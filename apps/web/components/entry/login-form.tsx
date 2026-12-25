@@ -1,4 +1,5 @@
 "use client";
+import { LoginDocumentNavigation } from "./login-session-gate";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
 import * as React from "react";
@@ -20,6 +21,7 @@ import {
 import { recordLoginAccountHint } from "@/lib/login-identity-hint";
 import { apiRequest } from "@/lib/api-client";
 import { auth as AuthContract } from "@repo/contracts";
+import { takeAidtVerification } from "@/lib/aidt-invitation-return";
 import { useSession } from "@/components/session/session-provider";
 import { sanitizeReturnTo } from "@/lib/return-to";
 import { useDesktopAccountService } from "@/lib/desktop-account-service";
@@ -47,6 +49,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
   const { t, locale } = useI18n();
   const edition = useEdition();
   const session = useSession();
+  const formNavigating = React.useContext(LoginDocumentNavigation);
   const account = useDesktopAccountService();
   const loginBlocked = account.pending || account.failed || Boolean(account.service && session.status !== "anonymous");
   // SSR controls must not accept edits before React can preserve their values.
@@ -197,14 +200,17 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
       await account.signIn(async () => {
         const out = await login(address, secret);
         installingSession = true;
+        if (formNavigating) formNavigating.current = true;
         await session.startSession(out);
         recordLoginAccountHint({ userId: out.userId, method: "email", email: address });
         // Redirect to sanitized `?next=` deep link or default landing route after login.
         // Use a document navigation after the session's atomic localStorage commit.
         // It prevents a stale RSC prefetch from racing the new bearer/current-org pair.
-        window.location.assign(sanitizeReturnTo(next));
+        const verifiedProject = takeAidtVerification(out);
+        window.location.assign(sanitizeReturnTo(next ?? verifiedProject));
       });
     } catch (e) {
+      if (formNavigating) formNavigating.current = false;
       // Expand safe reasonCodes (unverified / locked); keep credential mismatch generic
       // and fall back to unavailable for transport or dependency failures.
       if (edition === "local" && installingSession) {

@@ -130,6 +130,41 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
     vi.restoreAllMocks();
   });
 
+  it("requires explicit authorization for hosted group models and permits revocation", () => {
+    setAuthenticatedSession();
+    document.documentElement.dataset.edition = "cloud";
+    try {
+      render(<AidtStudioFrame groupScope={{ projectId: "p1", groupId: "ws-a" }} />);
+      const header = screen.getByTestId("aidt-studio-topbar");
+      expect(header).toHaveAttribute("data-aidt-execution-mode", "template");
+      fireEvent.click(screen.getByTestId("aidt-studio-model-policy-toggle"));
+      fireEvent.change(screen.getByLabelText("选择 AIDT 模型"), { target: { value: "workspacex-cloud" } });
+      fireEvent.click(screen.getByRole("checkbox"));
+      fireEvent.click(screen.getByRole("button", { name: "确认使用云端模型" }));
+      expect(header).toHaveAttribute("data-aidt-execution-mode", "explicit-cloud");
+      expect(header).toHaveAttribute("data-aidt-cloud-model", "workspacex-cloud");
+      fireEvent.click(screen.getByRole("button", { name: "切回模板引导" }));
+      expect(header).toHaveAttribute("data-aidt-execution-mode", "template");
+    } finally {
+      delete document.documentElement.dataset.edition;
+    }
+  });
+
+  it("keeps group inference local under preset A", () => {
+    setAuthenticatedSession();
+    document.documentElement.dataset.edition = "local";
+    try {
+      globalThis.fetch = vi.fn(async () => new Response("", { status: 503 }));
+      render(<AidtStudioFrame groupScope={{ projectId: "p1", groupId: "ws-a", hasGroupEngine: true }} />);
+      expect(screen.getByTestId("aidt-studio-topbar")).toHaveAttribute("data-aidt-execution-mode", "local");
+      fireEvent.click(screen.getByTestId("aidt-studio-model-policy-toggle"));
+      expect(screen.queryByLabelText("选择 AIDT 模型")).toBeNull();
+      expect(screen.getByTestId("aidt-studio-model-policy-panel")).toHaveTextContent("A 模式仅使用本机引擎");
+    } finally {
+      delete document.documentElement.dataset.edition;
+    }
+  });
+
   it("renders local mode with zero cloud fetches and clean iframe src when unauthenticated", () => {
     const fetchMock = vi.fn();
     globalThis.fetch = fetchMock as unknown as typeof fetch;

@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/lib/i18n/provider";
-import { listPublicationReviews, type AiCatalogKind } from "@/lib/ai-catalog-admin";
+import { listCatalogReviews, type AiCatalogKind } from "@/lib/ai-catalog-admin";
 import { CatalogPublicationReviews } from "./catalog-publication-reviews";
 import { ManagedAiCatalog } from "./managed-ai-catalog";
 import { PublicAiCatalog } from "./public-ai-catalog";
@@ -52,10 +52,9 @@ export function AiCatalogWorkspace(props: WorkspaceProps) {
   React.useEffect(() => {
     if (scope !== "platform" || reviewing) return;
     let current = true;
-    void listPublicationReviews().then(
-      rows => {
-        if (current) setPending(rows.filter(row => row.kind === kind && row.status === "pending").length);
-      },
+    const count = listCatalogReviews(kind, { countsOnly: "true" }).then(page => page.counts.pending);
+    void count.then(
+      value => { if (current) setPending(value); },
       () => { if (current) setPending(0); },
     );
     return () => { current = false; };
@@ -109,18 +108,22 @@ export function AiCatalogWorkspace(props: WorkspaceProps) {
         ))}
       </div>
   );
-  const inline = scope !== "member" && (active === "manage" || active === "drafts" || active === "public");
+  const legacyLibrary = scope === "organization" && active === "library" &&
+    (props.initialScreen === "catalog" || props.initialScreen === "work-catalog");
+  const inline = scope !== "member" && !legacyLibrary && !reviewing;
   return (
     <div className="mx-auto w-full min-w-0 max-w-screen-2xl space-y-5 px-4 py-5 sm:px-6 lg:px-9 lg:py-8">
       {!inline && tabBar}
       {active === "reviews" && scope === "platform" ? (
         <CatalogPublicationReviews kind={kind} />
-      ) : active === "public" && scope !== "platform" ? (
-        <PublicAiCatalog kind={kind} tabs={inline ? tabBar : undefined} />
-      ) : (active === "library" || scope === "member") && scope !== "platform" ? (
+      ) : active === "public" && scope === "member" ? (
+        <PublicAiCatalog kind={kind} />
+      ) : legacyLibrary || scope === "member" ? (
         props.children
       ) : (
         <ManagedAiCatalog
+          key={`${kind}:${active}`}
+          orgView={scope === "organization" && active !== "manage" && active !== "reviews" ? active : "all"}
           kind={kind}
           orgId={scope === "organization" ? props.orgId : null}
           draftsOnly={active === "drafts"}

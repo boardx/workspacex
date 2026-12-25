@@ -142,6 +142,24 @@ test('only the duplicate step 05 manual prototype is omitted from board photos a
   expect(buildIllustratedReportPdfHtml(ws).split(manual)).toHaveLength(3);
 });
 
+test('the final prototype label comes from the selected version even after switching to storyboard', () => {
+  setLang('zh');
+  const ws = makeSyntheticWorkshop();
+  const fifth = ws.steps[4];
+  fifth.prototypeScenario = 'storyboard';
+  fifth.prototypeStyle = 'illustration';
+  fifth.prototypeGallery = [
+    { id: 'ui', version: 1, dataUrl: 'data:image/png;base64,AAAA', scenario: 'app', style: 'modern-ui' },
+    { id: 'upload-id', version: 2, dataUrl: 'data:image/png;base64,BBBB', note: '手工上传草图' },
+  ];
+  fifth.selectedPrototypeId = 'upload-id';
+  const caption = () => buildIllustratedReportPdfHtml(ws).match(/<div class="rep-proto-cap">([\s\S]*?)<\/div>/)?.[1];
+  expect(caption()).toContain('V2 · 手工上传草图');
+  expect(caption()).not.toContain('storyboard');
+  fifth.selectedPrototypeId = 'ui';
+  expect(caption()).toContain('V1 · app · modern-ui');
+});
+
 test('report appendix includes every discussion in step order, including the ninth session', () => {
   setLang('zh');
   const ws = makeSyntheticWorkshop();

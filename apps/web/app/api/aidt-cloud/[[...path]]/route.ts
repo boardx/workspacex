@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cloudVoiceStatus, transcribeCloudSpeech } from "@/lib/aidt/cloud-speech";
+import { withWorkshopStore, type WorkshopHandler } from "@/lib/aidt/group-workshop";
 import { quoteHint } from "@/lib/aidt/cloud-workshop-input";
 import { CloudActionError } from "@/lib/aidt/cloud-personas";
 import {
   buildStepGuidanceReply,
   buildWorkshopReportMarkdown,
   CLOUD_ACADEMY_TEXTBOOKS,
-  getCloudAidtStore,
 } from "@/lib/aidt/cloud-aidt-store";
 import {
   AidtCollabError,
@@ -46,6 +46,11 @@ type RouteContext = {
 async function resolveSegments(context: RouteContext): Promise<string[]> {
   const resolved = await context.params;
   return Array.isArray(resolved?.path) ? resolved.path.map((s) => decodeURIComponent(s)) : [];
+}
+
+function route(method: Parameters<typeof withWorkshopStore>[0], handler: WorkshopHandler) {
+  return async (request: NextRequest, context: RouteContext) =>
+    withWorkshopStore(method, request, await resolveSegments(context), handler);
 }
 
 async function readJsonBody(request: NextRequest): Promise<Record<string, unknown>> {
@@ -108,10 +113,7 @@ function buildCloudModelsCatalog() {
   };
 }
 
-export async function GET(request: NextRequest, context: RouteContext): Promise<NextResponse> {
-  const segments = await resolveSegments(context);
-  const store = getCloudAidtStore();
-
+export const GET = route("GET", async (request, segments, store) => {
   if (segments.length === 0 || segments[0] === "status" || segments[0] === "health") {
     return NextResponse.json(buildCloudStatusPayload());
   }
@@ -275,15 +277,13 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
     path: `/${segments.join("/")}`,
     query: Object.fromEntries(request.nextUrl.searchParams.entries()),
   });
-}
+});
 
-export async function POST(request: NextRequest, context: RouteContext): Promise<NextResponse> {
-  const segments = await resolveSegments(context);
+export const POST = route("POST", async (request, segments, store, groupBody) => {
   if (segments[0] === "voice" && (segments[1] === "stt" || segments[1] === "transcribe")) {
     return transcribeCloudSpeech(request);
   }
-  const body = await readJsonBody(request);
-  const store = getCloudAidtStore();
+  const body = groupBody ?? await readJsonBody(request);
 
   if (segments[0] === "invitations" && segments[1]) {
     const tokenOrCode = segments[1];
@@ -353,7 +353,7 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
         return NextResponse.json({ ok: false, error: "工作坊步骤无效。" }, { status: 400 });
       }
       const subAction = segments[4] ?? "";
-      const actor = resolveAidtActorFromHeaders(request.headers);
+      const actor = groupBody ? null : resolveAidtActorFromHeaders(request.headers);
       if (subAction === "enter") {
         const ws = store.enterStep(workshopId, stepIndex);
         if (!ws) return workshopNotFound();
@@ -378,7 +378,7 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
           lang,
         );
         if (result) {
-          getAidtCloudCollab().recordDataUpdate(
+          if (actor) getAidtCloudCollab().recordDataUpdate(
             result.workshop,
             actor,
             `在第 ${stepIndex + 1} 步添加了协同笔记`,
@@ -404,7 +404,7 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
             { status: 404 },
           );
         }
-        getAidtCloudCollab().recordDataUpdate(
+        if (actor) getAidtCloudCollab().recordDataUpdate(
           ws,
           actor,
           `更新了第 ${stepIndex + 1} 步工作坊数据`,
@@ -507,12 +507,10 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
     mode: "cloud-web",
     path: `/${segments.join("/")}`,
   });
-}
+});
 
-export async function PATCH(request: NextRequest, context: RouteContext): Promise<NextResponse> {
-  const segments = await resolveSegments(context);
-  const body = await readJsonBody(request);
-  const store = getCloudAidtStore();
+export const PATCH = route("PATCH", async (request, segments, store, groupBody) => {
+  const body = groupBody ?? await readJsonBody(request);
 
   if (segments[0] === "workshops" && segments[1]) {
     const workshopId = segments[1];
@@ -576,12 +574,10 @@ export async function PATCH(request: NextRequest, context: RouteContext): Promis
   }
 
   return NextResponse.json({ ok: true, mode: "cloud-web", path: `/${segments.join("/")}` });
-}
+});
 
-export async function PUT(request: NextRequest, context: RouteContext): Promise<NextResponse> {
-  const segments = await resolveSegments(context);
-  const body = await readJsonBody(request);
-  const store = getCloudAidtStore();
+export const PUT = route("PUT", async (request, segments, store, groupBody) => {
+  const body = groupBody ?? await readJsonBody(request);
 
   if (segments[0] === "workshops" && segments[1]) {
     const workshopId = segments[1];
@@ -613,12 +609,9 @@ export async function PUT(request: NextRequest, context: RouteContext): Promise<
   }
 
   return NextResponse.json({ ok: true, mode: "cloud-web", path: `/${segments.join("/")}` });
-}
+});
 
-export async function DELETE(request: NextRequest, context: RouteContext): Promise<NextResponse> {
-  const segments = await resolveSegments(context);
-  const store = getCloudAidtStore();
-
+export const DELETE = route("DELETE", async (request, segments, store) => {
   if (segments[0] === "workshops" && segments[1]) {
     const workshopId = segments[1];
     if (segments[2] === "members" && segments[3]) {
@@ -657,4 +650,4 @@ export async function DELETE(request: NextRequest, context: RouteContext): Promi
   }
 
   return NextResponse.json({ ok: true, mode: "cloud-web", path: `/${segments.join("/")}` });
-}
+});

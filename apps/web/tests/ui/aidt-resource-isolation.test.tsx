@@ -27,7 +27,7 @@ vi.mock("@/features/aidt/lib/aidt-project-membership", () => ({ readAidtProjectM
 vi.mock("@/lib/live-projects", () => ({ listProjects: mocks.list, findProject: mocks.find, getProjectOverview: mocks.overview }));
 vi.mock("@/lib/live-project-resources", () => ({ listProjectResources: mocks.materials, PROJECT_RESOURCE_KIND_LABEL_ZH: { design: "设计", personal_transcription: "个人转录" } }));
 vi.mock("@/components/project/project-resource-section", () => ({ projectResourceHref: (_kind: string, id: string) => `/source/${encodeURIComponent(id)}`, describeProjectResourceFailure: () => "资料读取失败，访问资格需重新核对" }));
-vi.mock("@/components/project/project-collaborators-panel", () => ({ ProjectCollaboratorsPanel: (props: { readOnly: boolean }) => <div data-testid="native-roster" data-readonly={String(props.readOnly)} /> }));
+vi.mock("@/features/aidt/components/aidt-project-members", () => ({ AidtProjectMembers: (props: { canManage: boolean }) => <div data-testid="native-roster" data-readonly={String(!props.canManage)} /> }));
 vi.mock("@/features/aidt/components/project-aidt", () => ({ ProjectAidt: (props: unknown) => { mocks.workspace(props); return <div data-testid="native-aidt-workspace" />; } }));
 vi.mock("@/components/project/create-project-form", () => ({ CreateProjectForm: () => <input aria-label="创建表单草稿" defaultValue="" /> }));
 vi.mock("@/components/project/project-breadcrumb", () => ({ ProjectBreadcrumb: (props: unknown) => { mocks.breadcrumb(props); return <nav data-testid="native-board-return" />; } }));
@@ -36,7 +36,7 @@ const project = { id: "group", name: "本组", kind: "general", status: "active"
 function deferred<T>() { let resolve!: (value: T) => void; let reject!: (error: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 beforeEach(() => {
   vi.clearAllMocks(); aidtConfig.enabled = true;
-  mocks.organizations = []; mocks.session = { currentOrgId: "org", userId: "student-a", sessionToken: "token", orgIds: ["org"] }; mocks.identity.orgRole = "admin"; mocks.search = "";
+  mocks.organizations = []; mocks.session = { currentOrgId: "org", userId: "student-a", sessionToken: "token", orgIds: ["org"] }; mocks.identity.orgRole = "admin"; mocks.search = "view=overview";
   mocks.list.mockResolvedValue([project]); mocks.find.mockResolvedValue(project);
   // Exercise the real member-filtering loader. Organization management alone is not membership.
   mocks.roster.mockResolvedValue({ members: [
@@ -156,33 +156,22 @@ it("does not turn organization-admin visibility into actual group membership", a
 });
 
 
-it("opens members in a focused settings dialog and removes it immediately when the actor changes", async () => {
+it("removes the project members page immediately when the actor changes", async () => {
+  mocks.search = "members=1";
   const { rerender } = render(<AidtProjectWorkspace projectId="group" />);
-  await screen.findByTestId("native-aidt-workspace");
-  expect(screen.queryByTestId("native-roster")).toBeNull();
-  const trigger = screen.getByTestId("aidt-project-settings");
-  fireEvent.click(trigger);
-  expect(await screen.findByRole("dialog", { name: "小组设置" })).toBeVisible();
-  expect(screen.getByTestId("native-roster")).toHaveAttribute("data-readonly", "false");
-  fireEvent.click(screen.getByTestId("dialog-close"));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await waitFor(() => expect(trigger).toHaveFocus());
-  fireEvent.click(trigger);
-  await screen.findByTestId("native-roster");
+  expect(await screen.findByTestId("native-roster")).toHaveAttribute("data-readonly", "false");
   mocks.session = { ...mocks.session, userId: "student-b" };
+  mocks.membership.mockResolvedValue("collaborator");
   rerender(<AidtProjectWorkspace projectId="group" />);
   expect(screen.queryByTestId("native-roster")).toBeNull();
-  expect(screen.queryByRole("dialog")).toBeNull();
-  await screen.findByTestId("native-aidt-workspace");
-  expect(screen.queryByTestId("native-roster")).toBeNull();
+  expect(await screen.findByTestId("native-roster")).toHaveAttribute("data-readonly", "true");
 });
 
-it("keeps archived group members viewable in settings with the native panel read-only", async () => {
+it("keeps archived project members viewable with editing disabled", async () => {
+  mocks.search = "members=1";
   mocks.find.mockResolvedValue({ ...project, status: "archived", readOnlyReason: "archived" });
   mocks.overview.mockResolvedValue({ projectId: "group", name: "本组", status: "archived", kind: "general" });
   render(<AidtProjectWorkspace projectId="group" />);
-  await screen.findByTestId("native-aidt-workspace");
-  fireEvent.click(screen.getByTestId("aidt-project-settings"));
   expect(await screen.findByTestId("native-roster")).toHaveAttribute("data-readonly", "true");
 });
 

@@ -1,5 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, it, expect } from "vitest";
+import { Page } from "@repo/contracts/ai-catalog-admin";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import {
+  createCatalogSkill,
+  publishCatalogSkill,
+} from "../../src/infrastructure/skill/ai-catalog-skill-storage";
 import {
   ensureDatabase,
   migrateOnce,
@@ -9,10 +15,12 @@ import {
   resetOrgs,
   asApp,
 } from "../support/db";
+import { catalogMarkPublished } from "../../src/infrastructure/ai-catalog/catalog-publication-ledger";
 import { seedGateRecord } from "../work-eval/support/gate-record";
 const ORG = "org-catalog-skill-http",
   PLATFORM = "org-platform",
   OPS = "catalog-skill-ops",
+  DRAFT_OPS = `drafts-${randomUUID()}`,
   ADMIN = "catalog-skill-admin",
   MEMBER = "catalog-skill-member";
 let app: NestExpressApplication, base: string;
@@ -23,9 +31,10 @@ beforeAll(async () => {
   for (const orgId of [ORG, PLATFORM])
     await seedOrg({ orgId, projectId: `${orgId}-catalog-test` });
   await addCredential(OPS, "catalog-skill-ops@example.test", "Ops");
+  await addCredential(DRAFT_OPS, `${DRAFT_OPS}@example.test`, "Draft operator");
   await addOrgMember(ORG, ADMIN, "admin", null);
   await addOrgMember(ORG, MEMBER, "consultant", null);
-  process.env.PLATFORM_SUPERUSER_EMAILS = "catalog-skill-ops@example.test";
+  process.env.PLATFORM_SUPERUSER_EMAILS = `catalog-skill-ops@example.test,${DRAFT_OPS}@example.test`;
   process.env.KERNEL_ALLOW_TEST_PRINCIPAL = "1";
   process.env.KERNEL_QUIET = "1";
   const { createApp } = await import("../../src/main");
@@ -49,6 +58,44 @@ function request(user: string, path: string, body?: unknown) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
+it("paginates only the current operator's unpublished catalog Skills before applying the limit", async () => {
+  const ids = await asApp(PLATFORM, async (s) => {
+    // Read-only contracts sort before the drafts in the unfiltered catalog.
+    await s.query(
+      `INSERT INTO skill_contracts(id,org_id,name,duty,source,status,visibility,created_by)
+       VALUES($1,NULL,$1,'Legacy','自建','草稿','org-wide',$2)`,
+      [`legacy-${DRAFT_OPS}`, DRAFT_OPS],
+    );
+    const create = (tag: string, actor = DRAFT_OPS) =>
+      createCatalogSkill(s, PLATFORM, actor, {
+        name: `${DRAFT_OPS}-${tag}`,
+        stableName: `${DRAFT_OPS}-${tag}`,
+        description: "Catalog paging",
+        content: "# Draft",
+      });
+    await create("other", OPS);
+    // Freezing an imported version does not publish the entry in the catalog.
+    const frozen = await create("frozen");
+    await publishCatalogSkill(s, PLATFORM, frozen.id, frozen.versionId);
+    const released = await create("released");
+    await publishCatalogSkill(s, PLATFORM, released.id, released.versionId);
+    await catalogMarkPublished(s, "skill", released.id, released.versionId, DRAFT_OPS);
+    const own = [frozen.id];
+    for (let i = 0; i < 20; i++) own.push((await create(String(i))).id);
+    return own.sort();
+  });
+  const path = "/platform/ai-catalog?kind=skill&view=drafts&limit=20";
+  expect((await request(ADMIN, path)).status).toBe(403);
+  const first = Page.parse(await (await request(DRAFT_OPS, path)).json());
+  expect(first.entries.map((row) => row.id)).toEqual(ids.slice(0, 20));
+  expect(first.entries.every((row) => row.authoredByMe && row.hasDraft)).toBe(true);
+  expect(first.nextCursor).toBeTruthy();
+  const next = await request(DRAFT_OPS, `${path}&cursor=${first.nextCursor}`);
+  const last = Page.parse(await next.json());
+  expect(last.entries.map((row) => row.id)).toEqual(ids.slice(20));
+  expect(last.nextCursor).toBeNull();
+});
+
 it("public Skill requires an active organization enablement for its exact version", async () => {
   const path = `/platform/organizations/${PLATFORM}/ai-catalog`;
   expect(

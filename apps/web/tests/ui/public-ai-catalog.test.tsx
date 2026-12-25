@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { AiCatalogPage } from "@/lib/ai-catalog-admin";
 const state = vi.hoisted(() => ({
@@ -96,11 +97,34 @@ describe("public capability enablement", () => {
   });
 });
 
-it("offers upgrade and disable for an older enabled version", async () => {
+it.each(["agent", "skill"] as const)("updates %s usage immediately after enabling, disabling and re-enabling", async kind => {
+  const fresh = { ...page().entries[0]!, kind, tenantEnabled: false };
+  state.list.mockResolvedValue({ entries: [fresh], nextCursor: null });
+  state.enable.mockResolvedValue({});
+  state.disable.mockResolvedValue({});
+  render(<PublicAiCatalog kind={kind} />);
+  const list = within(await screen.findByTestId(`public-${kind}-list`));
+  expect(list.getByText("未启用")).toHaveClass("text-muted-foreground");
+  expect(list.queryByText("已停用")).toBeNull();
+  fireEvent.click(list.getByText(fresh.name));
+  fireEvent.click(screen.getByRole("button", { name: "为本组织启用" }));
+  expect(await list.findByText("已启用")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "停用" }));
+  expect(await list.findByText("已停用")).toBeInTheDocument();
+  expect(list.queryByText("未启用")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "为本组织启用" }));
+  expect(await list.findByText("已启用")).toBeInTheDocument();
+  expect(list.queryByText("已停用")).toBeNull();
+});
+
+it.each(["agent", "skill"] as const)("offers upgrade and disable for an older enabled %s version", async kind => {
   const older = page();
+  older.entries[0]!.kind = kind;
   older.entries[0]!.tenantEnabled = true;
   state.list.mockResolvedValue(older);
-  render(<PublicAiCatalog kind="agent" />);
+  render(<PublicAiCatalog kind={kind} />);
+  const list = await screen.findByTestId(`public-${kind}-list`);
+  expect(list).toHaveTextContent("可升级");
   fireEvent.click(await screen.findByText("Public agent"));
   expect(
     screen.getByRole("button", { name: "升级到此版本" }),
@@ -112,6 +136,7 @@ it("offers upgrade and disable for an older enabled version", async () => {
   expect(
     await screen.findByRole("button", { name: "为本组织启用" }),
   ).toBeInTheDocument();
+  expect(list).toHaveTextContent("已停用");
 });
 
 it("enables an offered exact Skill dependency on explicit request before retrying the Agent", async () => {
@@ -146,16 +171,25 @@ it("enables an offered exact Skill dependency on explicit request before retryin
   expect(state.enable.mock.calls[2]?.[2]).toBe(state.enable.mock.calls[0]?.[2]);
 });
 
-it("distinguishes an available upgrade from a disabled entry in the list and filters", async () => {
+it("filters untouched, explicitly disabled and upgradable offers for a member", async () => {
   state.role = "consultant";
-  const older = page();
-  older.entries[0]!.tenantEnabled = true;
-  state.list.mockResolvedValue(older);
+  const offer = page().entries[0]!;
+  state.list.mockResolvedValue({
+    entries: [
+      { ...offer, id: "fresh", name: "Untried", tenantEnabled: false },
+      { ...offer, id: "stopped", name: "Stopped", tenantEnabled: false, tenantDisabled: true },
+      { ...offer, tenantEnabled: true },
+    ],
+    nextCursor: null,
+  });
   render(<PublicAiCatalog kind="agent" />);
-  const list = await screen.findByTestId("public-agent-list");
-  expect(list).toHaveTextContent("可升级");
-  expect(list).not.toHaveTextContent("已停用");
-  fireEvent.change(screen.getByRole("combobox", { name: "使用状态" }), { target: { value: "可升级" } });
+  const filter = await screen.findByRole("combobox", { name: "使用状态" });
+  for (const [value, name] of [["未启用", "Untried"], ["已停用", "Stopped"], ["可升级", "Public agent"]] as const) {
+    fireEvent.change(filter, { target: { value } });
+    const row = within(screen.getByTestId("public-agent-list")).getByRole("button");
+    expect(row).toHaveTextContent(name);
+    expect(row).toHaveTextContent(value);
+  }
   fireEvent.click(screen.getByText("Public agent"));
   expect(screen.getByText("请联系组织管理员升级")).toBeVisible();
   expect(screen.queryByRole("button", { name: "升级到此版本" })).toBeNull();

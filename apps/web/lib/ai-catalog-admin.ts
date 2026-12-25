@@ -21,11 +21,14 @@ export async function listPublicAiCatalog(
 export async function listPlatformAiCatalog(
   kind: AiCatalogKind,
   cursor?: string,
+  view?: z.infer<typeof C.PlatformList>["view"],
 ): Promise<AiCatalogPage> {
   return C.Page.parse(
     await apiRequest<unknown>(C.operations.listPlatform.path, {
       query: {
         kind,
+        limit: String(C.ADMIN_CATALOG_PAGE_SIZE),
+        ...(view ? { view } : {}),
         ...(cursor ? { cursor } : {}),
       },
     }),
@@ -158,14 +161,15 @@ export async function reviewPlatformLegacySkill(
 }
 
 export type CatalogAudience = z.infer<typeof C.Publish>;
+export type OrganizationCatalogView = z.infer<typeof C.OrganizationList>["view"];
 export function authorCatalog(orgId: string) {
   const item = (path: string, row: AiCatalogEntry) =>
     entityPath(orgPath(path, orgId), row);
   return {
-    list: async (kind: AiCatalogKind, cursor?: string) =>
+    list: async (kind: AiCatalogKind, cursor?: string, view: OrganizationCatalogView = "all") =>
       C.Page.parse(
         await apiRequest(orgPath(C.operations.orgList.path, orgId), {
-          query: { kind, ...(cursor ? { cursor } : {}) },
+          query: { kind, view, limit: String(C.ADMIN_CATALOG_PAGE_SIZE), ...(cursor ? { cursor } : {}) },
         }),
       ),
     detail: (row: AiCatalogEntry) =>
@@ -203,6 +207,15 @@ export function disableTenantEntry(orgId: string, row: AiCatalogEntry) {
 export type ReviewAudit = z.infer<typeof C.ReviewAudit>;
 export type ReviewDecision = z.infer<typeof C.ReviewDecision>;
 export type PublicationReview = z.infer<typeof C.Review>;
+export type SkillReviewPage = z.infer<typeof C.SkillReviewPage>;
+export async function listCatalogReviews(
+  kind: AiCatalogKind,
+  query: Omit<z.input<typeof C.SkillReviewQuery>, "kind" | "limit">,
+): Promise<SkillReviewPage> {
+  return C.SkillReviewPage.parse(await apiRequest(C.operations.reviews.path, {
+    query: { kind, limit: String(C.ADMIN_CATALOG_PAGE_SIZE), ...query },
+  }));
+}
 export async function listPublicationReviews() {
   const op = C.operations.reviews;
   return op.out.parse(await apiRequest(op.path)).entries;

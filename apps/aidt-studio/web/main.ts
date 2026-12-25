@@ -1,3 +1,4 @@
+import { projectGroup, groupRequest } from './projectGroupBridge';
 import { createDrawingSetup } from './prototypeRuntime';
 import { printWorkshop } from './browserPrint';
 import './style.css';
@@ -1206,7 +1207,7 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const controller = new AbortController();
   const isSlow = /\/report\/generate|\/image\/generate|\/generate-image|\/generate-storyboard-frame|\/generate-3d|\/image\/test|\/voice-duplex|\/steps\/2\/action/.test(url);
   // A managed turn may pause for a user decision before producing its answer.
-  const timeoutMs = getActiveAidtCloudPayload()?.modelId === 'workspacex-cloud' && options?.method === 'POST'
+  const timeoutMs = projectGroup && isSlow && options?.method === 'POST' ? 1_800_000 : getActiveAidtCloudPayload()?.modelId === 'workspacex-cloud' && options?.method === 'POST'
     ? 360_000 : isSlow ? 300_000 : 180_000;
   const tid = window.setTimeout(() => controller.abort(), timeoutMs);
   const langInjectedBody = injectActiveLangIntoWorkshopBody(url, options?.method, options?.body);
@@ -1219,7 +1220,7 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
       ...options,
       ...(nextBody !== undefined ? { body: nextBody } : {}),
     };
-    const res = await (managedAidtRequest(path, init) ?? fetch(path, init));
+    const res = await (groupRequest(url, init) ?? managedAidtRequest(path, init) ?? fetch(path, init));
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const blockedMsg = resolveCloudBlockedToastMessage(res.status, data);
@@ -2085,6 +2086,10 @@ async function go(target: number) {
     return;
   }
   if (target === -2) {
+    if (projectGroup) {
+      window.parent.postMessage({ type: 'wsx:aidt-group-exit' }, window.location.origin);
+      return;
+    }
     // Always refresh Team Lobby list so 7/7 completion, reportConfirmed, and filters are 100% live
     if (workshop) {
       const idxInList = workshops.findIndex((w) => w.id === workshop!.id);
@@ -2265,14 +2270,18 @@ function renderTopbar() {
   // Plan A's policy names a default. The workshop may use another installed model.
   const activeModelName = currentEnginePayload().model;
   const localPlan = policy?.preset === 'local-only' || policy?.label === 'A';
-  const wsxPolicyPillText = localPlan
+  const wsxPolicyPillText = projectGroup && engineStatus.mode === 'cloud-web'
+    ? t('模板引导', 'Guided templates')
+    : projectGroup && !localPlan
+    ? `${t('本地', 'Local')} · ${activeModelName || t('未连接', 'Offline')}`
+    : localPlan
     ? `A · ${activeModelName || t('未连接', 'Offline')}`
     : policy?.model && policy.label && !policy.label.includes(policy.model)
       ? `${policy.label} · ${policy.model}`
       : policy?.label || policy?.model;
   const dotState = busy
     ? 'busy'
-    : activeCloud || (!localPlan && wsxPolicyPillText) || engineStatus.ok
+    : activeCloud || (!projectGroup && !localPlan && wsxPolicyPillText) || engineStatus.ok
       ? 'ok'
       : 'off';
   const teamOrTitle = workshop ? workshop.teamName?.trim() || workshop.title : '';
@@ -2516,7 +2525,7 @@ function renderDrawer() {
         ${
           imageTestState.text
             ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:${imageTestState.ok ? '#ecfdf5' : '#fef2f2'};color:${imageTestState.ok ? '#065f46' : '#991b1b'};font-size:12px;display:flex;gap:10px;align-items:center">
-                ${imageTestState.dataUrl ? `<img id="image-test-preview" src="${imageTestState.dataUrl}" alt="Test image" title="${t('点击放大查看', 'Click to zoom')}" style="width:112px;height:112px;object-fit:cover;border-radius:8px;border:1px solid rgba(0,0,0,0.14);flex-shrink:0;cursor:zoom-in" />` : ''}
+                ${imageTestState.dataUrl ? `<img id="image-test-preview" src="${escapeHtml(imageTestState.dataUrl)}" alt="Test image" title="${t('点击放大查看', 'Click to zoom')}" style="width:112px;height:112px;object-fit:cover;border-radius:8px;border:1px solid rgba(0,0,0,0.14);flex-shrink:0;cursor:zoom-in" />` : ''}
                 <div style="flex:1;min-width:0">
                   <div>${escapeHtml(imageTestState.text)}</div>
                   ${
@@ -2921,7 +2930,7 @@ function renderStep4RightWorkbenchHtml(): string {
                     ${roundPhotos
                       .map(
                         (p) => `<div class="s4-round-photo-thumb" data-lightbox-src="${escapeHtml(p.dataUrl)}" data-lightbox-title="${escapeHtml(t(`第 ${i + 1} 轮 · ${p.name}`, `Round ${i + 1} · ${p.name}`))}" style="cursor:zoom-in;display:flex;flex-direction:column;align-items:center;gap:3px;width:82px" title="${t('点击查看大图', 'Click to zoom')}">
-                          <img src="${p.dataUrl}" alt="${escapeHtml(p.name)}" style="width:82px;height:60px;object-fit:cover;border-radius:6px;border:1px solid var(--border);background:#fff;display:block" />
+                          <img src="${escapeHtml(p.dataUrl)}" alt="${escapeHtml(p.name)}" style="width:82px;height:60px;object-fit:cover;border-radius:6px;border:1px solid var(--border);background:#fff;display:block" />
                           <span style="font-size:10px;color:var(--muted);max-width:82px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</span>
                         </div>`
                       )
@@ -2978,7 +2987,7 @@ function renderStep4RightWorkbenchHtml(): string {
                     ${c.source ? `<span class="s4-proto-source">${escapeHtml(c.source)}</span>` : ''}
                     ${isSel ? `<span class="s4-proto-picked">✓ ${t('已选定', 'Selected')}</span>` : ''}
                   </div>
-                  ${c.photoDataUrl ? `<img class="s4-proto-thumb" src="${c.photoDataUrl}" alt="${escapeHtml(c.title || '')}" />` : ''}
+                  ${c.photoDataUrl ? `<img class="s4-proto-thumb" src="${escapeHtml(c.photoDataUrl)}" alt="${escapeHtml(c.title || '')}" />` : ''}
                   <h4 class="s4-proto-title">${escapeHtml(c.title || t(`候选创意原型 ${idx + 1}`, `Idea Prototype ${idx + 1}`))}</h4>
                   <div class="s4-proto-field"><span>${t('核心原型概念', 'Core Concept')}</span><p>${escapeHtml(c.description || c.rawInput || '—')}</p></div>
                   <div class="s4-proto-field"><span>${t('典型使用场景', 'Usage Scenario')}</span><p>${escapeHtml(c.usageScenario || '—')}</p></div>
@@ -3139,6 +3148,7 @@ function mountArtifactIframes() {
           );
         });
       };
+      if (projectGroup) frame.sandbox.add('allow-same-origin');
       frame.srcdoc =
         `<!doctype html><meta charset="utf-8"><style>${TEMPLATE_CSS}` +
         `body{background:#fff}article{width:96%;aspect-ratio:auto;min-height:420px;margin:8px auto;padding:3.5%;gap:12px}` +
@@ -3378,6 +3388,7 @@ function mountArtifactIframes() {
             isStoryboardProto: u.isStoryboard,
             storyboardCount: u.sbCount,
           });
+          if (projectGroup) previewFrame.sandbox.add('allow-same-origin');
           previewFrame.srcdoc = html;
         };
 
@@ -4347,7 +4358,7 @@ function openImageLightbox(src: string, title: string) {
         <button type="button" class="ghost" id="lb-close" style="flex-shrink:0;white-space:nowrap;cursor:pointer;">${t('✕ 关闭', '✕ Close')}</button>
       </div>
       <div style="padding:12px;background:#18181b;display:grid;place-items:center;overflow:auto;flex:1;min-height:0;">
-        <img src="${src}" alt="${escapeHtml(title)}" style="max-width:86vw;max-height:76vh;object-fit:contain;border-radius:6px;" />
+        <img src="${escapeHtml(src)}" alt="${escapeHtml(title)}" style="max-width:86vw;max-height:76vh;object-fit:contain;border-radius:6px;" />
       </div>
     </div>
   `;
@@ -4417,7 +4428,7 @@ function renderReview() {
             .map(
               (p, i) => `
             <figure style="margin:0;background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;cursor:pointer;" data-review-photo="${i}">
-              <img src="${p.dataUrl}" alt="${escapeHtml(p.name)}" style="width:100%;height:136px;object-fit:cover;display:block;" />
+              <img src="${escapeHtml(p.dataUrl)}" alt="${escapeHtml(p.name)}" style="width:100%;height:136px;object-fit:cover;display:block;" />
               <figcaption style="padding:8px 10px;font-size:12px;color:var(--muted);">
                 <strong style="display:block;color:var(--ink);margin-bottom:2px;">${escapeHtml(p.stepLabel)}</strong>
                 <span>${escapeHtml(p.name)}</span>
@@ -4849,7 +4860,7 @@ function renderStage() {
                   .map(
                     (p) => `
                   <div class="board-photo-chip" title="${escapeHtml(p.name)}">
-                    <img src="${p.dataUrl}" alt="${escapeHtml(p.name)}" />
+                    <img src="${escapeHtml(p.dataUrl)}" alt="${escapeHtml(p.name)}" />
                     <button type="button" class="board-photo-del" data-del-board-photo="${escapeHtml(p.id)}" title="${t('移除照片', 'Remove photo')}">×</button>
                   </div>`
                   )
@@ -4987,7 +4998,7 @@ function renderStage() {
               ${staged
                 .map(
                   (img) => `<div style="position:relative;display:inline-flex;align-items:center;gap:6px;background:#f7f5f0;border:1px solid var(--border);border-radius:8px;padding:3px 6px 3px 3px">
-                    <img src="${img.dataUrl}" alt="${escapeHtml(img.name)}" style="width:42px;height:42px;object-fit:cover;border-radius:6px;display:block" />
+                    <img src="${escapeHtml(img.dataUrl)}" alt="${escapeHtml(img.name)}" style="width:42px;height:42px;object-fit:cover;border-radius:6px;display:block" />
                     <span style="font-size:11px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)" title="${escapeHtml(img.name)}">${escapeHtml(img.name)}</span>
                     <button type="button" class="btn-remove-staged-img" data-img-id="${escapeHtml(img.id)}" aria-label="${t('移除图片', 'Remove image')}" style="border:none;background:rgba(0,0,0,.65);color:#fff;width:18px;height:18px;border-radius:999px;font-size:11px;line-height:1;cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center">×</button>
                   </div>`
@@ -5229,7 +5240,7 @@ function renderStage() {
       const thumbWrap = document.createElement('div');
       thumbWrap.style.cssText = 'margin-top:6px;display:inline-flex;align-items:center;gap:8px;padding:4px 8px;background:rgba(255,255,255,0.85);border:1px solid var(--border);border-radius:8px;cursor:zoom-in';
       thumbWrap.title = t('点击查看大图', 'Click to view full image');
-      thumbWrap.innerHTML = `<img src="${matchedPhoto.dataUrl}" alt="${escapeHtml(matchedPhoto.name)}" style="width:56px;height:42px;object-fit:cover;border-radius:5px;display:block" /><span style="font-size:11.5px;color:var(--accent);font-weight:600">🔍 ${t('点击查看原图', 'View Photo')}</span>`;
+      thumbWrap.innerHTML = `<img src="${escapeHtml(matchedPhoto.dataUrl)}" alt="${escapeHtml(matchedPhoto.name)}" style="width:56px;height:42px;object-fit:cover;border-radius:5px;display:block" /><span style="font-size:11.5px;color:var(--accent);font-weight:600">🔍 ${t('点击查看原图', 'View Photo')}</span>`;
       thumbWrap.addEventListener('click', () => openImageLightbox(matchedPhoto.dataUrl, matchedPhoto.name));
       userP.append(document.createElement('br'), thumbWrap);
     }
@@ -6049,7 +6060,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const box = document.createElement('div');
         box.className = 'card-box';
         box.innerHTML = `
-          <strong>${t(`第 1 步 · 核对并确认访谈提纲（V${st.guideVersion || 1}）`, `Step 1 · Review & Confirm Interview Guide (V${st.guideVersion || 1})`)}</strong>
+          <strong>${t(`第 1 步 · 核对并确认访谈提纲（V${Number(st.guideVersion) || 1}）`, `Step 1 · Review & Confirm Interview Guide (V${Number(st.guideVersion) || 1})`)}</strong>
           <p style="margin:4px 0 8px;font-size:12.5px;color:var(--muted)">${t('看看这些问题是否适合拿去问真实用户；满意后点下方按钮确认，再开始创建访谈对象。', 'Review these questions first. Once confirmed, you can start creating participants and recording interviews.')}</p>
           <p style="white-space:pre-line"><strong>${t('主要问题', 'Core Questions')}</strong>\n${escapeHtml(numberQuestions(st.guideDraft['主要问题']))}</p>
           <p style="white-space:pre-line"><strong>${t('扩展问题', 'Follow-up Questions')}</strong>\n${escapeHtml(numberQuestions(st.guideDraft['扩展问题']))}</p>
@@ -6879,7 +6890,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           const avatarBox = document.createElement('div');
           avatarBox.style.cssText = 'width:72px;height:72px;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:#faf8f4;display:flex;align-items:center;justify-content:center;flex-shrink:0';
           if (cardPhoto) {
-            avatarBox.innerHTML = `<img src="${cardPhoto}" alt="${escapeHtml(p.name)}" style="width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block" />`;
+            avatarBox.innerHTML = `<img src="${escapeHtml(cardPhoto)}" alt="${escapeHtml(p.name)}" style="width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block" />`;
           } else {
             avatarBox.innerHTML = `<span style="font-size:11px;color:var(--muted);text-align:center;padding:4px">${isPhotoBusy ? t('🎨 生成中…', 'Generating…') : t('👤 待生图', 'No Photo')}</span>`;
           }
@@ -6889,7 +6900,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           headMeta.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px">
               <strong style="font-size:13.5px;color:var(--ink);line-height:1.3">${escapeHtml(p.name || t(`用户画像 ${i + 1}`, `Persona ${i + 1}`))}</strong>
-              <span style="font-size:10.5px;padding:1px 7px;border-radius:999px;background:#f3f1ec;color:var(--muted);flex-shrink:0">V${p.version || 1}</span>
+              <span style="font-size:10.5px;padding:1px 7px;border-radius:999px;background:#f3f1ec;color:var(--muted);flex-shrink:0">V${Number(p.version) || 1}</span>
             </div>
             <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">👤 ${escapeHtml(p.role || '—')}</div>
           `;
@@ -7375,7 +7386,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         ${
           combinedPhoto?.dataUrl
             ? `<div style="display:flex;align-items:center;gap:12px;justify-content:center;flex-wrap:wrap">
-                 <img src="${combinedPhoto.dataUrl}" alt="Top 3" style="max-height:92px;max-width:180px;object-fit:contain;border-radius:8px;border:1px solid var(--border);background:#fff" />
+                 <img src="${escapeHtml(combinedPhoto.dataUrl)}" alt="Top 3" style="max-height:92px;max-width:180px;object-fit:contain;border-radius:8px;border:1px solid var(--border);background:#fff" />
                  <div style="text-align:left">
                    <strong style="color:#0a7a61;font-size:13px">✓ ${t('已上传 Top 3 最佳点子合照', 'Uploaded Top 3 Combined Photo')}</strong>
                    <div style="font-size:11.5px;color:var(--muted);margin-top:2px">${escapeHtml(combinedPhoto.name || 'Top3合照.jpg')} · ${t('点击或拖拽可替换照片', 'Click or drop to replace')}</div>
@@ -7449,7 +7460,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             <input type="file" class="sr-file-input top3-file-input" accept="image/*,.heic,.heif" />
             ${
               card.photoDataUrl
-                ? `<img src="${card.photoDataUrl}" alt="Top ${rank}" style="width:100%;height:110px;object-fit:contain;background:#f5f3ee;border-radius:6px;display:block" />`
+                ? `<img src="${escapeHtml(card.photoDataUrl)}" alt="Top ${rank}" style="width:100%;height:110px;object-fit:contain;background:#f5f3ee;border-radius:6px;display:block" />`
                 : `<div style="font-size:12px;color:var(--muted);padding:16px 8px;text-align:center">${t(`📷 点击或拖入第 ${rank} 名创意照片`, `📷 Click or drop Top #${rank} photo`)}</div>`
             }
           </div>
@@ -7784,15 +7795,15 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
               ${formaGallery
                 .map(
                   (v) =>
-                    `<button type="button" class="studio3d-ver-pill ${v.id === activeVer.id ? 'is-active' : ''}" data-pick-3d-ver="${escapeHtml(v.id)}">V${v.version}</button>`
+                    `<button type="button" class="studio3d-ver-pill ${v.id === activeVer.id ? 'is-active' : ''}" data-pick-3d-ver="${escapeHtml(v.id)}">V${Number(v.version) || 1}</button>`
                 )
                 .join('')}
             </div>
-            <span class="studio3d-hero-meta">3D V${activeVer.version} · ${escapeHtml(activeVer.note || activeVer.templateId || 'Forma')} · ${activeVer.elapsedMs || 20}ms</span>
+            <span class="studio3d-hero-meta">3D V${Number(activeVer.version) || 1} · ${escapeHtml(activeVer.note || activeVer.templateId || 'Forma')} · ${Number(activeVer.elapsedMs) || 20}ms</span>
           </div>
           <div class="studio3d-hero-body">
             <div class="studio3d-hero-img-wrap" id="btn-hero-3d-img" title="${t('点击打开 360° 交互式 3D 查看器', 'Click to open 360° interactive 3D viewer')}">
-              <img src="${activeVer.previewDataUrl}" alt="3D V${activeVer.version}" />
+              <img src="${escapeHtml(activeVer.previewDataUrl)}" alt="3D V${Number(activeVer.version) || 1}" />
               <span class="studio3d-hero-3d-badge">🧊 360°</span>
             </div>
             <div class="studio3d-hero-actions">
@@ -7803,7 +7814,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
               </div>
               <div id="studio3d-hero-voice-slot"></div>
               <button type="button" class="ghost" id="btn-hero-3d-lock" style="font-size:12px;width:100%" ${busy ? 'disabled' : ''}>
-                ✓ ${t(`已同步至右侧 5-1 原型展示板 (V${activeVer.version})`, `Synced to Prototype Board 5-1 (V${activeVer.version})`)}
+                ✓ ${t(`已同步至右侧 5-1 原型展示板 (V${Number(activeVer.version) || 1})`, `Synced to Prototype Board 5-1 (V${Number(activeVer.version) || 1})`)}
               </button>
             </div>
           </div>
@@ -8156,7 +8167,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             ? `<select class="sb2-version" id="sb2-version" ${busy ? 'disabled' : ''} title="${t('切换故事板版本', 'Switch version')}">${sbGallery
                 .map((deck) => {
                   const isAct = st.activeStoryboardId === deck.id || (!st.activeStoryboardId && deck.id === sbGallery[sbGallery.length - 1]?.id);
-                  return `<option value="${escapeHtml(deck.id)}" ${isAct ? 'selected' : ''}>V${deck.version} · ${deck.frames.length}${t('格', 'f')}</option>`;
+                  return `<option value="${escapeHtml(deck.id)}" ${isAct ? 'selected' : ''}>V${Number(deck.version) || 1} · ${deck.frames.length}${t('格', 'f')}</option>`;
                 })
                 .join('')}</select>`
             : ''
@@ -8251,7 +8262,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           th.draggable = !busy;
           th.title = f.title;
           th.innerHTML = `
-            ${f.dataUrl ? `<img src="${f.dataUrl}" alt="" />` : `<span class="sb2-thumb-empty"></span>`}
+            ${f.dataUrl ? `<img src="${escapeHtml(f.dataUrl)}" alt="" />` : `<span class="sb2-thumb-empty"></span>`}
             ${genHere ? '<span class="sb2-thumb-gen"><span class="sb-spinner"></span></span>' : ''}
             <em class="sb2-thumb-no">${String(i + 1).padStart(2, '0')}</em>`;
           th.addEventListener('click', () => {
@@ -8318,7 +8329,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
                 genHere
                   ? `<div class="sb2-loading"><div class="sb2-shimmer"></div><span class="sb-spinner"></span><strong>${t(`正在绘制第 ${numLabel} 格…`, `Drawing frame ${numLabel}…`)}</strong><small>${escapeHtml(activeImageEngineMeta().shortName)}</small></div>`
                   : frame.dataUrl
-                    ? `<img src="${frame.dataUrl}" alt="${escapeHtml(frame.title)}" class="sb2-img" />`
+                    ? `<img src="${escapeHtml(frame.dataUrl)}" alt="${escapeHtml(frame.title)}" class="sb2-img" />`
                     : `<div class="sb2-placeholder"><span>🎨</span><strong>${t('这一格还没有画面', 'No picture yet')}</strong><small>${uploadOnly || blocked ? t('点击下方「上传草图」', 'Click Upload sketch below') : t('点下方「绘制本格」，或上传你的手绘草图', 'Draw this frame or upload a sketch')}</small></div>`
               }
               <span class="sb2-badge">${numLabel} / ${String(frames.length).padStart(2, '0')}</span>
@@ -8807,7 +8818,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             <div class="proto-ver-img-wrap" style="aspect-ratio:16/9;min-height:135px;background:#f5f2eb;display:flex;align-items:center;justify-content:center">
               ${
                 slide.dataUrl
-                  ? `<img src="${slide.dataUrl}" alt="${escapeHtml(slide.title)}" style="width:100%;height:100%;object-fit:cover" /><span class="proto-ver-zoom" aria-hidden="true">🔍</span>`
+                  ? `<img src="${escapeHtml(slide.dataUrl)}" alt="${escapeHtml(slide.title)}" style="width:100%;height:100%;object-fit:cover" /><span class="proto-ver-zoom" aria-hidden="true">🔍</span>`
                   : `<div style="font-size:12.5px;color:var(--muted);padding:16px;text-align:center">${t(`第 ${numLabel} 页 16:9 配图待生成`, `Slide ${numLabel} visual pending`)}</div>`
               }
               <span class="proto-ver-badge">P${numLabel}</span>
@@ -9000,8 +9011,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           const elapsedLabel = ver.elapsedMs ? `${(ver.elapsedMs / 1000).toFixed(1)}s` : '';
           card.innerHTML = `
             <div class="proto-ver-img-wrap">
-              <img src="${ver.dataUrl}" alt="${t(`原型 V${ver.version}`, `Prototype V${ver.version}`)}" />
-              <span class="proto-ver-badge">V${ver.version}</span>
+              <img src="${escapeHtml(ver.dataUrl)}" alt="${t(`原型 V${Number(ver.version) || 1}`, `Prototype V${Number(ver.version) || 1}`)}" />
+              <span class="proto-ver-badge">V${Number(ver.version) || 1}</span>
               <span class="proto-ver-zoom" aria-hidden="true">🔍</span>
             </div>
             <div class="proto-ver-meta">
@@ -9172,7 +9183,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const tb = document.createElement('button');
         tb.type = 'button';
         tb.className = 'dschool-proto-thumb';
-        tb.innerHTML = `<img src="${item.src}" alt="${escapeHtml(item.label)}" /><span>${escapeHtml(item.label)}</span>`;
+        tb.innerHTML = `<img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.label)}" /><span>${escapeHtml(item.label)}</span>`;
         tb.onclick = () => openImageLightbox(item.src, item.label);
         strip.append(tb);
       });
@@ -10208,7 +10219,7 @@ function renderReportPage() {
             <strong>${t('生成完整图文项目总结报告（默认导出 PDF）', 'Generate Illustrated Project Report (PDF Default)')}</strong>
             <p>${t('自动整合第 01–06 步全部产物卡片、用户原话、投票结果、SD 原型与 Storyboard 迭代图、四象限反馈网格、白板照片及六章正文，生成可打印或另存为 PDF 的 A4 图文报告。', 'Automatically integrates all Step 01–06 artifacts, user quotes, dot-voting results, SD prototypes & storyboards, 4-quadrant feedback grid, whiteboard photos, and 6-chapter synthesis into a print-ready A4 PDF.')}</p>
             <div class="actions">
-              <button class="accent" id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' ? 'hidden' : ''} ${busy || (!engineStatus.ok && !getActiveAidtCloudPayload()) ? 'disabled' : ''}>
+              <button class="accent" id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' && !(projectGroup && getActiveAidtCloudPayload()) ? 'hidden' : ''} ${busy || (!engineStatus.ok && !getActiveAidtCloudPayload()) ? 'disabled' : ''}>
                 ${reportGeneration === 'model' ? reportProgress : getActiveAidtCloudPayload() ? t('✨ 云端模型生成图文报告 + 下载 PDF', '✨ Cloud Report + PDF') : t('✨ 本地模型生成图文报告 + 下载 PDF', '✨ Generate AI Illustrated Report + PDF')}
               </button>
               <button id="btn-gen-fast" ${busy ? 'disabled' : ''}>${reportGeneration === 'template' ? reportProgress : engineStatus.mode === 'cloud-web' ? t('快速整合全部产物并打印 / 另存为 PDF', 'Assemble and print / save as PDF') : t('⚡ 快速整合全部产物 + 下载 PDF', '⚡ Fast Assemble All Artifacts + PDF')}</button>
@@ -10512,6 +10523,7 @@ function renderReportPage() {
     iframe.className = 'report-pdf-preview-frame';
     iframe.title = t('图文项目总结报告 PDF 预览', 'Illustrated Project Report PDF Preview');
     iframe.setAttribute('sandbox', 'allow-same-origin');
+    if (projectGroup) iframe.sandbox.add('allow-same-origin', 'allow-modals');
     iframe.srcdoc = buildIllustratedReportPdfHtml(workshop);
     // Fit the A4 report to the (1/3-width) output panel by zooming its document
     const fitReport = () => {
@@ -10542,7 +10554,8 @@ function renderReportPage() {
         const saved = await persistEditorDraft(false);
         if (!saved) return;
       }
-      const res = await fetch(resolveApiUrl(`/api/workshops/${workshop.id}/report/markdown`));
+      const path = `/api/workshops/${workshop.id}/report/markdown`;
+      const res = await (groupRequest(path) ?? fetch(resolveApiUrl(path)));
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data?.error || t(`导出 Markdown 失败 (${res.status})`, `Markdown export failed (${res.status})`));
@@ -11657,7 +11670,7 @@ async function init() {
     await go(6);
   } else if (hash === '#models' || viewParam === 'models') {
     await go(8);
-  } else if (hash === '#overview') {
+  } else if (projectGroup || hash === '#overview') {
     await go(-1);
   } else if (hash === '#lobby' || viewParam === 'workshop') {
     await go(-2);
@@ -11730,7 +11743,7 @@ window.addEventListener('message', (event: MessageEvent) => {
   const v = String(payload.view || '').trim().toLowerCase();
   if (v === 'academy') void go(9);
   else if (v === 'models') void go(8);
-  else if (v === 'workshop') void go(-2);
+  else if (v === 'workshop') void go(projectGroup ? -1 : -2);
   else if (v === 'overview') void go(-1);
   else if (v === 'review') void go(6);
 });

@@ -434,7 +434,19 @@ pub async fn generate_text(
     temperature: f32,
     num_predict: i32,
 ) -> Result<String, String> {
-    generate_text_for(model, port, system, user_prompt, format, temperature, num_predict, TextTask::General(None)).await
+    let result = generate_text_for(
+        model, port, system, user_prompt, format, temperature, num_predict, TextTask::General(None),
+    ).await;
+    track_group_generation(result)
+}
+
+// Text and structured prompts both need to flag failed calls before the
+// workshop handler can turn them into a template reply.
+fn track_group_generation(result: Result<String, String>) -> Result<String, String> {
+    if !result.as_ref().is_ok_and(|text| !text.trim().is_empty()) {
+        crate::group_workshop::model_failed();
+    }
+    result
 }
 
 /// Report requests have a 300s UI deadline. Leave time to save the result
@@ -487,7 +499,7 @@ async fn generate_text_for(
     }
     // Unified WorkspaceX model routing: route Plan B/C/D through WSX_GATEWAY_URL while keeping Plan A on local Ollama.
     let wsx_policy = crate::wsx_policy::load_active_policy();
-    if wsx_policy.use_cloud {
+    if !crate::group_workshop::active() && wsx_policy.use_cloud {
         if let Some(gw_url) = crate::wsx_policy::resolve_wsx_gateway_url() {
             let sys_owned;
             let effective_sys = match format.as_ref() {
@@ -509,7 +521,7 @@ async fn generate_text_for(
         }
     }
     crate::isolation_guard::ensure_isolated_ollama_port_allowed(port)?;
-    if model.trim().is_empty() {
+    if model.trim().is_empty() || (crate::group_workshop::active() && model.trim() == "workspacex-cloud") {
         return Err("未指定本地模型".to_string());
     }
     let client = loopback_client(match task {
@@ -753,11 +765,13 @@ pub async fn generate_json_with_local_prompt(
     temperature: f32,
     num_predict: i32,
 ) -> Result<Value, String> {
-    let raw = generate_text_for(
+    let result = generate_text_for(
         model, port, system, user_prompt, Some(schema.clone()), temperature, num_predict,
         TextTask::General(local_prompt),
-    ).await?;
+    ).await;
+    let raw = track_group_generation(result)?;
     parse_structured_answer(&raw, &schema).map_err(|error| {
+        crate::group_workshop::model_failed();
         if let Some(ctx) = crate::cloud_llm::active_context() {
             ctx.record_block("cloud_execution_blocked: CLOUD_STRUCTURED_ANSWER_INVALID");
         }

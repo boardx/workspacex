@@ -6,5 +6,5 @@ import { isAidtModuleEnabled } from "@/lib/aidt-module-config";
 export default async function AidtProjectPage({ params }: { params: { projectId: string } }) {
   if (!isAidtModuleEnabled()) notFound();
   const { AidtProjectWorkspace } = await import("@/features/aidt/entry/workspace");
-  return <AppShell previewRole={null} fullscreen><div className={styles.workspace}><Suspense fallback={null}><AidtProjectWorkspace projectId={params.projectId} /></Suspense></div></AppShell>;
+  return <AppShell previewRole={null} fullscreen><div className={styles.workspace}><Suspense fallback={null}><AidtProjectWorkspace projectId={params.projectId} hasGroupEngine={Boolean(process.env.AIDT_ENGINE_URL?.trim())} /></Suspense></div></AppShell>;
 }

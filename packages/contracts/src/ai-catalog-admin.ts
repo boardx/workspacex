@@ -31,6 +31,12 @@ export const Entry = z
     reviewAudit: ReviewAudit.optional(),
     authoredByMe: z.boolean().optional(),
     tenantEnabled: z.boolean().optional(),
+    // True only for an explicit organization stop, across versions of the offer.
+    tenantDisabled: z.boolean().optional(),
+    // A locally authored entry may also have an approved platform release.
+    offer: z.object({ versionId: Id, enabled: z.boolean(), tenantEnabled: z.boolean() }).strict().optional(),
+    organizationAvailable: z.boolean().optional(),
+    libraryOnly: z.boolean().optional(),
     hasDraft: z.boolean().optional(),
     enabled: z.boolean(),
   })
@@ -38,14 +44,26 @@ export const Entry = z
 export const Page = z
   .object({ entries: z.array(Entry), nextCursor: z.string().nullable() })
   .strict();
+const DEFAULT_CATALOG_PAGE_SIZE = 50;
+const CatalogLimit = z.number().int().min(1).max(100);
 export const List = z
   .object({
     kind: Kind,
     orgId: Id.optional(),
     cursor: z.string().optional(),
-    limit: z.number().int().min(1).max(100).default(50),
+    limit: CatalogLimit.default(DEFAULT_CATALOG_PAGE_SIZE),
   })
   .strict();
+export const ADMIN_CATALOG_PAGE_SIZE = 20;
+export const PLATFORM_SKILL_PAGE_SIZE = ADMIN_CATALOG_PAGE_SIZE;
+export const OrganizationList = List.omit({ orgId: true }).extend({
+  view: z.enum(["all", "drafts", "library", "public"]).default("all"),
+  limit: CatalogLimit.default(ADMIN_CATALOG_PAGE_SIZE),
+});
+export const PlatformList = List.extend({
+  view: z.literal("drafts").optional(),
+  limit: CatalogLimit.default(ADMIN_CATALOG_PAGE_SIZE),
+}).refine(q => !q.view || !q.orgId);
 export const Enable = z
   .object({
     kind: Kind,
@@ -133,11 +151,29 @@ export const Review = ReviewAudit.extend({
   status: CatalogPublicationReviewStatus,
   definition: Write,
 });
+export const SkillReviewQuery = z.object({
+  kind: Kind,
+  status: CatalogPublicationReviewStatus.optional(),
+  search: z.string().trim().max(500).optional(),
+  cursor: z.string().optional(),
+  limit: CatalogLimit.default(ADMIN_CATALOG_PAGE_SIZE),
+  countsOnly: z.literal("true").optional(),
+}).strict();
+export const SkillReviewPage = z.object({
+  entries: z.array(Review),
+  nextCursor: Page.shape.nextCursor,
+  counts: z.object({
+    pending: z.number().int().nonnegative(),
+    approved: z.number().int().nonnegative(),
+    rejected: z.number().int().nonnegative(),
+  }),
+});
+const LegacyReviewsQuery = z.object({}).strict();
 const scopedOperations = {
   listPlatform: {
     method: "GET",
     path: "/platform/ai-catalog",
-    in: List,
+    in: PlatformList,
     out: Page,
   },
   listPublic: {
@@ -197,6 +233,7 @@ export const operations = {
   },
   orgList: {
     ...scopedOperations.listPlatform,
+    in: OrganizationList,
     path: "/organizations/:orgId/ai-catalog",
   },
   orgCreate: {
@@ -219,8 +256,8 @@ export const operations = {
   reviews: {
     method: "GET",
     path: "/platform/ai-catalog/reviews",
-    in: z.object({}),
-    out: z.object({ entries: z.array(Review) }),
+    in: z.union([SkillReviewQuery, LegacyReviewsQuery]),
+    out: z.union([SkillReviewPage, z.object({ entries: z.array(Review) }).strict()]),
   },
   review: {
     method: "POST",

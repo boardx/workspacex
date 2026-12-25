@@ -358,7 +358,10 @@ pub async fn execute_chat_via_wsx_gateway(
     }
     messages.push(json!({ "role": "user", "content": user_prompt }));
 
+    // Core reserves aidt-* for one-shot workshop inference. Never let it
+    // allocate a personal chat id for an engine-generated prompt.
     let payload = json!({
+        "threadId": format!("aidt-{}", uuid::Uuid::new_v4()),
         "messages": messages,
         "model": policy.effective_model,
         "forwardedProps": {
@@ -503,10 +506,13 @@ mod tests {
         // Mock WorkspaceX Core gateway serving /_core/models/chat/stream as AG-UI SSE.
         let captured_policy_header: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         let hdr_clone = Arc::clone(&captured_policy_header);
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let captured_requests = Arc::clone(&requests);
         let gw_app = Router::new().route(
             "/_core/models/chat/stream",
-            post(move |headers: HeaderMap, axum::Json(_body): axum::Json<Value>| {
+            post(move |headers: HeaderMap, axum::Json(body): axum::Json<Value>| {
                 let hdr_clone = Arc::clone(&hdr_clone);
+                captured_requests.lock().unwrap().push(body);
                 async move {
                     if let Some(v) = headers.get("x-workspacex-model-policy").and_then(|v| v.to_str().ok()) {
                         *hdr_clone.lock().unwrap() = Some(v.to_string());
@@ -563,6 +569,20 @@ mod tests {
         .await
         .expect("Plan B should route through WSX gateway");
         assert_eq!(cloud_reply, "Hello from WorkspaceX Cloud!");
+        crate::ollama::generate_text(
+            "qwen3.5:4b", ollama_port, "", "请为设计思维共情访谈拟定两栏访谈提纲：", None, 0.2, 64,
+        ).await.unwrap();
+        {
+            let bodies = requests.lock().unwrap();
+            assert_eq!(bodies.len(), 2);
+            for body in bodies.iter() {
+                let id = body["threadId"].as_str().expect("internal correlation id");
+                assert!(uuid::Uuid::parse_str(id.strip_prefix("aidt-").unwrap()).is_ok());
+                assert!(body["forwardedProps"].get("chatThreadId").is_none());
+            }
+            assert_ne!(bodies[0]["threadId"], bodies[1]["threadId"]);
+            assert_eq!(bodies[0]["messages"][1]["content"], "Say hi");
+        }
         assert_eq!(
             captured_policy_header.lock().unwrap().as_deref(),
             Some("hybrid-cn")

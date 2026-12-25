@@ -1,0 +1,299 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { AidtGroupsService } from "../../src/application/aidt-groups/service";
+import type { ModelCallCompletion, ModelCallPort, TokenUsageMeterPort } from "../../src/application/agent-run/ports";
+import { CreditConsumptionError } from "../../src/application/billing/credit-consumption";
+import { creditModelGateway } from "../../src/infrastructure/billing/credit-model-gateway";
+import { createProject } from "../../src/application/project/create-project";
+import { toOrgId } from "../../src/domain/org-id";
+import { PgAidtGroupRepository } from "../../src/infrastructure/aidt-groups/pg-aidt-group-repository";
+import { UuidIdFactory } from "../../src/infrastructure/artifact/uuid-id-factory";
+import { appConfig } from "../../src/infrastructure/db/pg-config";
+import { PgDatabase } from "../../src/infrastructure/db/pg-database";
+import { PgIdentityRepository } from "../../src/infrastructure/identity/pg-identity-repository";
+import { PgProjectRepository } from "../../src/infrastructure/project/pg-project-repository";
+import { AidtGroupsController } from "../../src/interface/controllers/aidt-groups.controller";
+import { addOrgMember, asApp, ensureDatabase, migrateOnce, resetOrgs } from "../support/db";
+
+const orgId = toOrgId("aidt-groups-" + randomUUID());
+const owner = { orgId, userId: "owner" }, alice = { orgId, userId: "alice" }, bob = { orgId, userId: "bob" };
+const outsider = { orgId, userId: "org-admin" };
+let db: PgDatabase, api: AidtGroupsController, projectId: string;
+
+async function project(name: string, aidt = true) {
+  return (await createProject({
+    repo: new PgProjectRepository(db, new UuidIdFactory()), identity: new PgIdentityRepository(db),
+  }, {
+    orgId, actorId: owner.userId, kind: "general", name, blueprintVersionId: null,
+    ...(aidt ? { profile: "aidt" as const } : {}),
+  })).id;
+}
+
+function snapshot(id: string, revision = 0) {
+  const now = new Date().toISOString();
+  return { revision, workshop: {
+    id, title: "课堂", teamName: "一组", members: "组员", tags: [], createdAt: now, updatedAt: now,
+    engine: { port: 11434, model: "workspacex-cloud", lang: "zh" },
+    steps: Array.from({length: 6}, (_, i) => ({ confirmed: i < 3, fields: {}, notes: [], interviews: [], chosen: "测试" })),
+    artifacts: { drafts: ["测试".repeat(30000)], saved: [null] },
+    report: { confirmed: false, markdown: null, facts: {} },
+  }};
+}
+
+beforeAll(async () => {
+  ensureDatabase();
+  await migrateOnce();
+  db = new PgDatabase(appConfig());
+  api = new AidtGroupsController(new AidtGroupsService(new PgAidtGroupRepository(db), () => true));
+}, 120000);
+
+beforeEach(async () => {
+  await resetOrgs(orgId);
+  await asApp(orgId, c => c.query("INSERT INTO organizations(id,name,kind) VALUES($1,'课堂组织','organization')", [orgId]));
+  for (const user of [owner, alice, bob, outsider]) {
+    await addOrgMember(orgId, user.userId, user === outsider ? "admin" : "consultant", null);
+  }
+  projectId = await project("课堂");
+  await asApp(orgId, c => c.query(`INSERT INTO general_project_members(org_id,project_id,user_id,role)
+    VALUES ($1,$2,'alice','collaborator'),($1,$2,'bob','collaborator')`, [orgId, projectId]));
+});
+
+afterAll(async () => { await resetOrgs(orgId); await db?.close(); });
+
+describe("project-bound AIDT groups", () => {
+  it("requires explicit membership, AIDT profile and correct project even for the owner", async () => {
+    await expect(api.list(outsider, projectId)).rejects.toMatchObject({ status: 404 });
+    await expect(api.list(owner, await project("普通项目", false))).rejects.toMatchObject({ status: 404 });
+    const { group } = await api.create(owner, projectId, { name: "一组" });
+    expect(group.memberIds).toEqual([owner.userId]);
+    await expect(api.read(owner, await project("另一个课堂"), group.id)).rejects.toMatchObject({ status: 404 });
+    await expect(api.list({ ...owner, orgId: toOrgId("other-org") }, projectId)).rejects.toMatchObject({ status: 404 });
+    expect(await asApp("other-org", async c => (await c.query(
+      "SELECT id FROM aidt_project_groups WHERE project_id=$1", [projectId],
+    )).rows)).toEqual([]);
+  });
+
+  it("restricts self-enrollment, validates every member atomically and removes stale assignments", async () => {
+    await expect(api.create(alice, projectId, { name: "一组", memberIds: [bob.userId] })).rejects.toMatchObject({ status: 403 });
+    const { group } = await api.create(alice, projectId, { name: "一组" });
+    expect(group.memberIds).toEqual([alice.userId]);
+    const { group: b } = await api.create(owner, projectId, { name: "二组", memberIds: [] });
+    await expect(api.join(bob, projectId, b.id, { userId: alice.userId })).rejects.toMatchObject({ status: 400 });
+    await expect(api.members(alice, projectId, group.id, { previousMemberIds: group.memberIds, revision: group.revision, memberIds: [] })).rejects.toMatchObject({ status: 403 });
+    await expect(api.members(owner, projectId, group.id, { previousMemberIds: group.memberIds, revision: group.revision, memberIds: [bob.userId, outsider.userId] })).rejects.toMatchObject({ status: 400 });
+    await expect(api.members(owner, projectId, b.id, { previousMemberIds: b.memberIds, revision: b.revision, memberIds: [alice.userId] })).rejects.toMatchObject({ status: 409 });
+    expect((await api.read(owner, projectId, group.id)).group.memberIds).toEqual([alice.userId]);
+    const removed = await api.members(owner, projectId, group.id, { previousMemberIds: group.memberIds, revision: group.revision, memberIds: [] });
+    expect(removed.group.memberIds).toEqual([]);
+    expect(removed.group.revision).toBe(1);
+    // An old management dialog cannot silently re-enroll a removed user.
+    await expect(api.members(owner, projectId, group.id, {
+      previousMemberIds: group.memberIds, revision: group.revision, memberIds: [alice.userId, bob.userId],
+    })).rejects.toMatchObject({ status: 409, response: { reasonCode: "AIDT_GROUP_REVISION_CONFLICT" } });
+    await expect(api.read(alice, projectId, group.id)).rejects.toMatchObject({ status: 403 });
+    const joined = await api.join(alice, projectId, b.id, {});
+    await asApp(orgId, c => c.query("DELETE FROM general_project_members WHERE project_id=$1 AND user_id='alice'", [projectId]));
+    await expect(api.read(alice, projectId, b.id)).rejects.toMatchObject({ status: 404 });
+    expect((await api.read(owner, projectId, b.id)).memberNames).toEqual([]);
+    await asApp(orgId, c => c.query(`INSERT INTO general_project_members(org_id,project_id,user_id,role)
+      VALUES ($1,$2,'alice','collaborator')`, [orgId, projectId]));
+    expect((await api.list(alice, projectId)).groups.every(g => !g.canOpen)).toBe(true);
+    await expect(api.members(owner, projectId, b.id, {
+      revision: joined.group.revision, previousMemberIds: joined.group.memberIds, memberIds: [alice.userId, bob.userId],
+    })).rejects.toMatchObject({ status: 409 });
+    await expect(api.read(alice, projectId, b.id)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("compares previous members as a set and leaves unchanged rosters untouched", async () => {
+    const { group } = await api.create(owner, projectId, { name: "一组", memberIds: [alice.userId, bob.userId] });
+    const reversed = [...group.memberIds].reverse();
+    const saved = await api.members(owner, projectId, group.id, {
+      revision: group.revision, previousMemberIds: reversed, memberIds: reversed,
+    });
+    expect(saved.group).toEqual(group);
+  });
+
+  it("serializes competing joins, allows retries and never auto-joins a newly added project member", async () => {
+    const {group: a} = await api.create(owner, projectId, {name: "一组"});
+    const {group: b} = await api.create(owner, projectId, {name: "二组"});
+    expect(b.memberIds).toEqual([]);
+    expect((await api.list(alice, projectId)).groups.every(g => !g.canOpen)).toBe(true);
+    const joined = await Promise.allSettled([a,b].map(g => api.join(alice, projectId, g.id, {})));
+    expect(joined.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(joined.find(r => r.status === "rejected")).toMatchObject({ reason: { status: 409 } });
+    const mine = (await api.list(alice, projectId)).groups.find(g => g.canOpen)!;
+    expect((await api.join(alice, projectId, mine.id, {})).group).toEqual(mine);
+  });
+
+  it("rejects stale owner lists racing self-enrollment without dropping either update silently", async () => {
+    const { group } = await api.create(owner, projectId, { name: "一组", memberIds: [] });
+    const [admin, joined] = await Promise.allSettled([
+      api.members(owner, projectId, group.id, { memberIds: [bob.userId], previousMemberIds: group.memberIds, revision: group.revision }),
+      api.join(alice, projectId, group.id, {}),
+    ]);
+    expect(joined.status).toBe("fulfilled");
+    const current = (await api.read(owner, projectId, group.id)).group;
+    if (admin.status === "fulfilled") expect(current.memberIds).toEqual([alice.userId, bob.userId]);
+    else {
+      expect(admin.reason).toMatchObject({ status: 409 });
+      expect(current.memberIds).toEqual([alice.userId]);
+    }
+  });
+
+  it("protects workshop snapshots, preserves extensions, checks revision and freezes archived projects", async () => {
+    const {group: a} = await api.create(owner, projectId, {name: "一组", memberIds: [alice.userId]});
+    const {group: b} = await api.create(owner, projectId, {name: "二组", memberIds: [bob.userId]});
+    await expect(api.save(alice, projectId, a.id, snapshot(b.id))).rejects.toMatchObject({ status: 400 });
+    await expect(api.save(bob, projectId, a.id, snapshot(a.id))).rejects.toMatchObject({ status: 403 });
+    const value = snapshot(a.id);
+    const writes = await Promise.allSettled([owner,alice].map(user => api.save(user, projectId, a.id, value)));
+    expect(writes.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(writes.find(r => r.status === "rejected")).toMatchObject({ reason: { status: 409 } });
+    const list = (await api.list(bob, projectId)).groups;
+    expect(list.find(g => g.id === a.id)).toMatchObject({ canOpen: false, completedSteps: 3, revision: 1 });
+    expect(JSON.stringify(list)).not.toContain("测试");
+    expect((await api.read(bob, projectId, b.id)).workshop).toBeNull();
+    const current = await api.read(owner, projectId, a.id);
+    expect(current.workshop).toEqual(value.workshop);
+    expect(current.memberNames).toEqual([alice.userId]);
+    expect(current.projectName).toBe("课堂");
+    await asApp(orgId, c => c.query("UPDATE projects SET status='archived' WHERE id=$1", [projectId]));
+    await expect(api.save(alice, projectId, a.id, snapshot(a.id, 1))).rejects.toMatchObject({ status: 403 });
+    await expect(api.create(owner, projectId, {name:"三组"})).rejects.toMatchObject({ status: 403 });
+    expect(await api.read(owner, projectId, a.id)).toEqual(current);
+  });
+});
+
+function generation(userId = alice.userId) {
+  const binding = { modelId: "workspacex-cloud", provider: "WorkspaceX" };
+  return {
+    revision: 0, instruction: "请帮助小组核对命题", prompt: "学生如何寻找自习室？",
+    cloud: {
+      ...binding, enabled: true, preset: "hybrid-cn", slotId: "chat.reasoning",
+      selectionMode: "explicit-user", explicitUserCloudConsent: true, explicitPrivacyOverride: false,
+      authorizationBinding: { ...binding, userId },
+    },
+  };
+}
+
+function managedController(options: {
+  productQuota?: boolean;
+  completion?: ModelCallCompletion;
+  beforeDispatch?: () => Promise<void>;
+  afterDispatch?: () => Promise<void>;
+  startRequest?: TokenUsageMeterPort["startRequest"];
+} = {}) {
+  const startRequest = vi.fn(options.startRequest ?? (async () => {}));
+  const record = vi.fn(async () => {});
+  const dispatched = vi.fn();
+  const adapter: ModelCallPort = {
+    supportsRequestAccounting: () => true,
+    async complete(input) {
+      const requestId = randomUUID(), startedAt = new Date().toISOString();
+      await options.beforeDispatch?.();
+      await input.beforeProviderDispatch!({
+        requestId, modelId: input.modelId, modelProvider: input.modelProvider,
+        serializedBody: input.user, outputTokenLimit: input.outputTokenLimit,
+      });
+      await input.onProviderRequest!({ phase: "started", requestId, startedAt });
+      dispatched(input);
+      await input.onProviderRequest!({
+        phase: "terminal", requestId, startedAt, endedAt: new Date().toISOString(),
+        outcome: "succeeded", usage: { total: 42 },
+      });
+      await options.afterDispatch?.();
+      return options.completion ?? { text: "请说明时间段和想找自习室的地点。" };
+    },
+  };
+  const managed = new AidtGroupsController(new AidtGroupsService(new PgAidtGroupRepository(db), () => true, {
+    port: creditModelGateway(adapter, db, { startRequest, record }),
+    provider: "configured", configuredId: "", productQuotaEnabled: Boolean(options.productQuota),
+    orgModels: { findAnyPublished: async () => ({ provider: "configured", modelId: "published" }) },
+  }));
+  return { managed, startRequest, record, dispatched };
+}
+
+describe("managed AIDT group generation", () => {
+  it("meters each authorized member or owner call with the principal and server model, leaving persistence to CAS", async () => {
+    const { group } = await api.create(alice, projectId, { name: "研究组" });
+    const { managed, startRequest, record, dispatched } = managedController();
+    for (const actor of [alice, owner]) {
+      const input = generation(actor.userId);
+      await expect(managed.generate(actor, projectId, group.id, input)).resolves.toEqual({
+        text: "请说明时间段和想找自习室的地点。", model: "published",
+      });
+      expect(startRequest).toHaveBeenLastCalledWith(orgId, expect.objectContaining({
+        userId: actor.userId, callPurpose: "auxiliary", modelProvider: "configured", modelId: "published",
+        maximumTokens: Buffer.byteLength(input.prompt) + 4096,
+      }));
+      expect(dispatched).toHaveBeenLastCalledWith(expect.objectContaining({
+        system: input.instruction, user: input.prompt, executionMode: "text-only",
+      }));
+      expect(record).toHaveBeenLastCalledWith(orgId, expect.objectContaining({ userId: actor.userId, tokensTotal: 42 }));
+    }
+    expect(startRequest).toHaveBeenCalledTimes(2);
+    expect((await api.read(alice, projectId, group.id)).group.revision).toBe(0);
+  });
+
+  it("rejects mismatched, automatic, local-only, cross-group, stale and archived requests before charging", async () => {
+    const { group } = await api.create(alice, projectId, { name: "研究组" });
+    const { managed, startRequest, dispatched } = managedController();
+    const input = generation();
+    for (const patch of [
+      { explicitUserCloudConsent: false }, { selectionMode: "silent-fallback" },
+      { preset: "local-only" }, { modelId: "client-model" },
+      { authorizationBinding: { ...input.cloud.authorizationBinding, endpoint: "https://example.test" } },
+    ]) {
+      await expect(managed.generate(alice, projectId, group.id, { ...input, cloud: { ...input.cloud, ...patch } }))
+        .rejects.toMatchObject({ status: 400 });
+    }
+    await expect(managed.generate(alice, projectId, group.id, generation(bob.userId))).rejects.toMatchObject({ status: 403 });
+    await expect(managed.generate(bob, projectId, group.id, generation(bob.userId))).rejects.toMatchObject({ status: 403 });
+    await expect(managed.generate(outsider, projectId, group.id, generation(outsider.userId))).rejects.toMatchObject({ status: 404 });
+    await expect(managed.generate(alice, projectId, group.id, { ...input, revision: 1 })).rejects.toMatchObject({ status: 409 });
+    await asApp(orgId, c => c.query("UPDATE projects SET status='archived' WHERE id=$1", [projectId]));
+    await expect(managed.generate(alice, projectId, group.id, input)).rejects.toMatchObject({ status: 403 });
+    expect(startRequest).not.toHaveBeenCalled();
+    expect(dispatched).not.toHaveBeenCalled();
+  });
+
+  it("blocks when credit or accounting is unavailable and never returns a template", async () => {
+    const { group } = await api.create(alice, projectId, { name: "研究组" });
+    for (const code of ["credit_required", "credit_accounting_unavailable"] as const) {
+      const { managed, dispatched } = managedController({
+        startRequest: async () => { throw new CreditConsumptionError(code, "user", alice.userId); },
+      });
+      await expect(managed.generate(alice, projectId, group.id, generation())).rejects.toMatchObject({
+        status: code === "credit_required" ? 402 : 503, response: { reasonCode: code.toUpperCase() },
+      });
+      expect(dispatched).not.toHaveBeenCalled();
+    }
+    const { managed, startRequest } = managedController({ productQuota: true });
+    await expect(managed.generate(alice, projectId, group.id, generation())).rejects.toMatchObject({ status: 503 });
+    expect(startRequest).not.toHaveBeenCalled();
+  });
+
+  it("does not present a partial or empty completion as a model result", async () => {
+    const { group } = await api.create(alice, projectId, { name: "研究组" });
+    for (const completion of [{ text: "一半", truncated: true }, { text: " " }]) {
+      const { managed, record } = managedController({ completion });
+      await expect(managed.generate(alice, projectId, group.id, generation())).rejects.toMatchObject({
+        status: 503, response: { reasonCode: "AIDT_GROUP_MODEL_UNAVAILABLE" },
+      });
+      expect(record).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("rechecks the revision before dispatch and group membership before disclosing output", async () => {
+    const { group } = await api.create(alice, projectId, { name: "研究组" });
+    const race = managedController({ beforeDispatch: async () => { await api.save(alice, projectId, group.id, snapshot(group.id)); } });
+    await expect(race.managed.generate(alice, projectId, group.id, generation())).rejects.toMatchObject({ status: 409 });
+    expect(race.startRequest).not.toHaveBeenCalled();
+    const removal = managedController({ afterDispatch: async () => {
+      await api.members(owner, projectId, group.id, { revision: 1, previousMemberIds: [alice.userId], memberIds: [] });
+    } });
+    await expect(removal.managed.generate(alice, projectId, group.id, { ...generation(), revision: 1 }))
+      .rejects.toMatchObject({ status: 403 });
+    expect(removal.record).toHaveBeenCalledTimes(1);
+  });
+});

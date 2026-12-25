@@ -12,6 +12,26 @@ import { PLATFORM_ORG_ID, isOrgId, toOrgId } from "../../domain/org-id";
 import { assertPrincipal, type Principal } from "../../domain/principal";
 import type { AiCatalogStorage } from "./storage-port";
 export const AI_CATALOG_ADMIN_SERVICE = Symbol("AI_CATALOG_ADMIN_SERVICE");
+function catalogOffset(cursor?: string): number {
+  if (!cursor) return 0;
+  try {
+    const { offset } = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+    if (!Number.isSafeInteger(offset) || offset < 0) throw new Error();
+    return offset;
+  } catch {
+    throw new ConflictException("INVALID_CURSOR");
+  }
+}
+
+function catalogPage<T>(rows: T[], limit: number, offset: number) {
+  return {
+    entries: rows.slice(0, limit),
+    nextCursor: rows.length > limit
+      ? Buffer.from(JSON.stringify({ offset: offset + limit })).toString("base64url")
+      : null,
+  };
+}
+
 /** Authorization and catalog orchestration; SQL lives behind the named storage port. */
 export class AiCatalogAdminService {
   constructor(
@@ -61,33 +81,27 @@ export class AiCatalogAdminService {
   }
   async list(p: Principal, raw: Record<string, unknown>) {
     assertPrincipal(p);
-    const q = C.List.parse({
-      ...raw,
-      limit: raw.limit ? Number(raw.limit) : 50,
-    });
-    let offset = 0;
-    if (q.cursor) {
-      try {
-        offset = JSON.parse(
-          Buffer.from(q.cursor, "base64url").toString("utf8"),
-        ).offset;
-        if (!Number.isSafeInteger(offset) || offset < 0) throw new Error();
-      } catch {
-        throw new ConflictException("INVALID_CURSOR");
-      }
-    }
-    const orgId = q.orgId ?? PLATFORM_ORG_ID;
+    const q = C.PlatformList.parse(raw);
+    return this.listPage(p, q.orgId ?? PLATFORM_ORG_ID, q);
+  }
+  async organizationList(
+    p: Principal, orgId: string, query: z.infer<typeof C.OrganizationList>,
+  ) {
+    await this.authorizeAuthoring(p, orgId);
+    return this.listPage(p, orgId, query);
+  }
+  private async listPage(
+    p: Principal, orgId: string,
+    q: z.infer<typeof C.PlatformList> | z.infer<typeof C.OrganizationList>,
+  ) {
+    const offset = catalogOffset(q.cursor);
     const rows = await this.transaction(orgId, async (s) => {
       await this.storage.catalogSetActor(s, p.userId);
-      return this.storage.catalogEntries(s, orgId, q.kind, q.limit + 1, offset);
+      return this.storage.catalogEntries(
+        s, orgId, q.kind, q.limit + 1, offset, undefined, undefined, q.view,
+      );
     });
-    const next = rows.length > q.limit ? { offset: offset + q.limit } : null;
-    return C.Page.parse({
-      entries: rows.slice(0, q.limit),
-      nextCursor: next
-        ? Buffer.from(JSON.stringify(next)).toString("base64url")
-        : null,
-    });
+    return C.Page.parse(catalogPage(rows, q.limit, offset));
   }
   async detail(
     orgId: string,
@@ -245,7 +259,15 @@ export class AiCatalogAdminService {
       ).find((r) => r.id === id);
     });
   }
-  async reviews() {
+  async reviews(query: z.infer<typeof C.operations.reviews.in> = {}) {
+    if ("kind" in query) {
+      const offset = catalogOffset(query.cursor);
+      return this.transaction(PLATFORM_ORG_ID, async (s) => {
+        const { entries, counts } = await this.storage.catalogSkillReviews(s, query, offset);
+        return C.SkillReviewPage.parse({ ...catalogPage(entries, query.limit, offset), counts });
+      });
+    }
+    // Older clients request the unpaged Agent/Skill queue without any query parameters.
     return this.transaction(PLATFORM_ORG_ID, async (s) => ({
       entries: await this.storage.catalogReviews(s),
     }));
@@ -309,6 +331,7 @@ export class AiCatalogAdminService {
         published: true,
         enabled: row.enabled,
         tenantEnabled: row.tenant_enabled,
+        tenantDisabled: row.tenant_disabled,
         ...(workSkillId.success ? { workSkillId: workSkillId.data } : {}),
       });
     });

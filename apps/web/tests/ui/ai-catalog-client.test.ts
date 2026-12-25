@@ -6,6 +6,7 @@ import {
   createPlatformAiCatalogEntry,
   getPlatformAiCatalogEntry,
   listPlatformAiCatalog,
+  listCatalogReviews,
   setPlatformAiCatalogState,
   updatePlatformAiCatalogEntry,
 } from "@/lib/ai-catalog-admin";
@@ -114,7 +115,20 @@ it("accepts an ordinary Agent detail without optional entity metadata", async ()
 it("paginates the platform catalog without an organization", async () => {
   request.mockResolvedValue({ entries: [entry], nextCursor: null });
   await listPlatformAiCatalog("skill", "page-2");
-  expect(request).toHaveBeenCalledWith("/platform/ai-catalog", { query: { kind: "skill", cursor: "page-2" } });
+  expect(request).toHaveBeenCalledWith("/platform/ai-catalog", { query: { kind: "skill", limit: "20", cursor: "page-2" } });
+});
+
+it("keeps draft scope and review filters when requesting another Skill page", async () => {
+  request.mockResolvedValueOnce({ entries: [], nextCursor: null });
+  await listPlatformAiCatalog("skill", "next", "drafts");
+  expect(request).toHaveBeenCalledWith("/platform/ai-catalog", {
+    query: { kind: "skill", limit: "20", view: "drafts", cursor: "next" },
+  });
+  request.mockResolvedValueOnce({ entries: [], nextCursor: null, counts: { pending: 0, approved: 2, rejected: 0 } });
+  await listCatalogReviews("skill", { cursor: "next", status: "approved", search: "docs" });
+  expect(request).toHaveBeenLastCalledWith("/platform/ai-catalog/reviews", {
+    query: { kind: "skill", limit: "20", cursor: "next", status: "approved", search: "docs" },
+  });
 });
 
 it("creates and edits a platform definition", async () => {
@@ -153,4 +167,23 @@ it("requires a reason when returning a submitted version", async () => {
   const { decidePublicationReview } = await import("@/lib/ai-catalog-admin");
   await expect(decidePublicationReview("submitted", {decision:"return",reason:"  "})).rejects.toThrow();
   expect(request).not.toHaveBeenCalled();
+});
+
+it.each(["agent", "skill"] as const)("pages every organization %s filter through the same authorized endpoint", async kind => {
+  request.mockResolvedValue({ entries: [], nextCursor: null });
+  for (const view of ["all", "drafts", "library", "public"] as const) {
+    await authorCatalog("org-b").list(kind, "second", view);
+    expect(request).toHaveBeenLastCalledWith("/organizations/org-b/ai-catalog", {
+      query: { kind, limit: "20", view, cursor: "second" },
+    });
+  }
+  await listPlatformAiCatalog(kind, "next", "drafts");
+  expect(request).toHaveBeenLastCalledWith("/platform/ai-catalog", {
+    query: { kind, limit: "20", view: "drafts", cursor: "next" },
+  });
+  request.mockResolvedValue({ entries: [], nextCursor: null, counts: { pending: 1, approved: 0, rejected: 0 } });
+  await listCatalogReviews(kind, { countsOnly: "true" });
+  expect(request).toHaveBeenLastCalledWith("/platform/ai-catalog/reviews", {
+    query: { kind, limit: "20", countsOnly: "true" },
+  });
 });

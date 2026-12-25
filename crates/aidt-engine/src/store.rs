@@ -13,6 +13,8 @@ pub struct Store {
     pub output_dir: PathBuf,
     pub models_dir: PathBuf,
     summary_cache: Mutex<HashMap<PathBuf, (SystemTime, Value)>>,
+    // Only populated for an authorized, request-scoped project group execution.
+    snapshot: Option<Mutex<Value>>,
 }
 
 impl Store {
@@ -43,6 +45,7 @@ impl Store {
             output_dir,
             models_dir,
             summary_cache: Mutex::new(HashMap::new()),
+            snapshot: None,
         }
     }
 
@@ -57,7 +60,26 @@ impl Store {
             output_dir,
             models_dir,
             summary_cache: Mutex::new(HashMap::new()),
+            snapshot: None,
         }
+    }
+
+    pub fn for_snapshot(&self, workshop: Value) -> Self {
+        // Reuse only the runtime and model locations. No real workshop/output
+        // directories are opened or created, even if the id matches a local one.
+        let scratch = std::env::temp_dir().join(format!("aidt-snapshot-{}", Uuid::new_v4()));
+        Self {
+            root_dir: self.root_dir.clone(),
+            data_dir: scratch.join("workshops"),
+            output_dir: scratch.join("output"),
+            models_dir: self.models_dir.clone(),
+            summary_cache: Mutex::new(HashMap::new()),
+            snapshot: Some(Mutex::new(workshop)),
+        }
+    }
+
+    pub fn is_snapshot(&self) -> bool {
+        self.snapshot.is_some()
     }
 
     pub fn sanitize_id(id: &str) -> Result<String, String> {
@@ -274,6 +296,10 @@ impl Store {
     }
 
     pub fn load_workshop(&self, id: &str) -> Option<Value> {
+        if let Some(snapshot) = &self.snapshot {
+            let ws = snapshot.lock().ok()?;
+            return (ws["id"].as_str() == Some(id)).then(|| ws.clone());
+        }
         let path = self.ws_path(id).ok()?;
         let raw = fs::read_to_string(path).ok()?;
         serde_json::from_str(&raw).ok()
@@ -302,6 +328,14 @@ impl Store {
             if !preserve_updated_at || !has_existing_ts {
                 obj.insert("updatedAt".to_string(), json!(Utc::now().to_rfc3339()));
             }
+        }
+        if let Some(snapshot) = &self.snapshot {
+            let mut current = snapshot.lock().map_err(|_| "小组工作坊快照不可用")?;
+            if current["id"].as_str() != Some(&id) {
+                return Err("小组工作坊编号不匹配".into());
+            }
+            *current = ws.clone();
+            return Ok(());
         }
         let path = self.ws_path(&id)?;
         let safe = Self::sanitize_id(&id)?;
@@ -356,6 +390,9 @@ impl Store {
         let raw_id = ws.get("id").and_then(|v| v.as_str()).unwrap_or("default");
         let id = Self::sanitize_id(raw_id).unwrap_or_else(|_| "default".to_string());
         let dir = self.output_dir.join(id);
+        if self.is_snapshot() {
+            return dir;
+        }
         let _ = fs::create_dir_all(&dir);
         if let Ok(s) = serde_json::to_string_pretty(ws) {
             let _ = fs::write(dir.join("workshop-snapshot.json"), s);

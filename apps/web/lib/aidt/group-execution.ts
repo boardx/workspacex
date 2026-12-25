@@ -1,0 +1,187 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { operations, type AidtGroupWorkshop } from "@repo/contracts/aidt-groups";
+import type { CloudWorkshop } from "./cloud-aidt-store";
+import { managedTask, modelActions, revisionActions } from "./group-managed-task";
+
+type Operation = {
+  execution: string | null;
+  segments: string[];
+  body: Record<string, unknown>;
+  workshop: CloudWorkshop;
+  authorization: string;
+  revision: number;
+  url: string;
+  signal: AbortSignal;
+  edit: () => Promise<NextResponse>;
+  restore: (snapshot: AidtGroupWorkshop) => CloudWorkshop;
+  failure: (status: number) => NextResponse;
+};
+
+// The legacy store treats unknown actions as a successful no-op. Never report
+// an unsupported operation as a saved edit or a successful model invocation.
+const edits = new Set([
+  "confirm_step", "choose_topic", "rechoose_topic", "confirm_guide", "add_interview", "select_interview",
+  "update_interview_meta", "delete_interview", "save_interview_transcript", "save_discovery_card",
+  "upload_discovery_photo", "delete_discovery_photo", "confirm_personas", "confirm_personas_stage",
+  "reopen_personas_stage", "choose_hmw", "upload_top3_combined_photo", "upload_top3_photo",
+  "select_top3_idea_card", "select_top3_idea", "save_feedback_grid", "sync_artifacts", "save_fields",
+  "upload_board_photo", "delete_board_photo", "save_activity_transcript", "set_prototype_config",
+  "upload_prototype_image", "select_prototype_version", "save_storyboard", "update_storyboard_frames",
+  "select_storyboard_version", "delete_storyboard_version", "update_storyboard_panels", "approve_storyboard",
+]);
+const enginePaths = /^steps\/(?:[0-5]\/(?:action|message|voice-duplex)|4\/(?:generate-image|generate-storyboard-frame|generate-ppt-slide|forma-options))$|^report\/generate$/;
+function isEdit(op: Operation) {
+  return op.segments[4] === "action" && typeof op.body.action === "string" &&
+    (edits.has(op.body.action) || op.body.action === "update_field" && op.segments[3] === "4");
+}
+const managed = operations.generate.in.shape.cloud;
+const cloudId = z.string().trim().min(1).max(200);
+// Desktop can also select a provider configured by the trusted engine. No
+// user-provided endpoint, token, or local-only policy crosses this boundary.
+const provider = managed.extend({
+  modelId: cloudId, provider: cloudId,
+  authorizationBinding: managed.shape.authorizationBinding.extend({ modelId: cloudId, provider: cloudId }),
+}).refine(c => c.modelId !== "workspacex-cloud" && c.modelId === c.authorizationBinding.modelId &&
+  c.provider === c.authorizationBinding.provider);
+
+function blocked(message: string) {
+  return NextResponse.json({ ok: false, code: "cloud_execution_blocked", error: "cloud_execution_blocked", message },
+    { status: 403, headers: { "Cache-Control": "private, no-store" } });
+}
+
+function unavailable(status = 502, error = "所选模型暂时无法完成请求，小组工作坊未更改。") {
+  return NextResponse.json({ ok: false, code: "AIDT_GROUP_EXECUTION_FAILED", error },
+    { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
+async function cloudFailure(response: Response) {
+  // Only convey known reason codes to the frame, never provider diagnostics.
+  const reason = (await response.text()).match(/\b(?:CLOUD_(?:(?:(?:PERSONAL|ORG|MEMBER)_)?CREDIT_REQUIRED|CREDIT_ACCOUNTING_UNAVAILABLE|ENDPOINT_UNCONFIGURED|SESSION_REJECTED|STRUCTURED_ANSWER_INVALID|PLAN_[A-Z_]+)|MANAGED_TEXT_ONLY|MONTHLY_TOKEN_BUDGET_EXCEEDED|CREDIT_ACCOUNTING_UNAVAILABLE|CREDIT_REQUIRED)\b/)?.[0];
+  if (reason?.startsWith("CREDIT_")) return blocked("CLOUD_" + reason);
+  if (reason) return blocked(reason);
+  if (response.status === 402) return blocked("CLOUD_CREDIT_REQUIRED");
+  if (response.status === 403) return blocked("请检查本次云端模型授权。");
+  return unavailable();
+}
+
+const fetchOptions = { cache: "no-store", redirect: "error" } as const;
+
+async function engine(op: Operation, base: string) {
+  const { authorization, execution, segments, workshop, body, revision, signal } = op;
+  const url = new URL(base.replace(/\/+$/, "") + "/api/");
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    return unavailable();
+  }
+  const headers = new Headers({ "content-type": "application/json" });
+  const payload: Record<string, unknown> = { ...body, asyncJob: false };
+  if (execution === "cloud") {
+    const binding = managed.safeParse(body.cloud);
+    if (binding.success) headers.set("authorization", authorization);
+    else if (!provider.safeParse(body.cloud).success) return blocked("请先授权所选的云端模型。");
+  } else if (!isEdit(op)) {
+    // New web snapshots use a cloud placeholder until the first local model
+    // selection. Resolve that placeholder from this engine, never from a cloud
+    // default or the user's independent workshop store.
+    const params = z.object({ port: z.number().int().optional(), model: z.string().optional(),
+      lang: z.string().optional() }).strict().parse(body.engine ?? {});
+    const settings = { ...workshop.engine, ...params };
+    if (!settings.model?.trim() || settings.model === "workspacex-cloud") {
+      const status = await fetch(new URL("engine/status", url), { ...fetchOptions, signal });
+      const info = status.ok ? await status.json() : null;
+      if (!info?.ok || typeof info.activeModel !== "string" || !info.activeModel ||
+          info.activeModel === "workspacex-cloud") return unavailable(422, "请在模型管理中选择可用的本地模型。");
+      settings.model = info.activeModel;
+      settings.port = info.port ?? 11434;
+    }
+    if (/(?:^|[-:])cloud$/i.test(settings.model.trim())) return unavailable(422, "A 模式仅允许本地模型。");
+    workshop.engine = settings;
+    payload.engine = settings;
+  }
+  const response = await fetch(new URL("group-workshop/execute", url), {
+    ...fetchOptions, method: "POST", signal, headers,
+    body: JSON.stringify({ path: "/api/" + segments.join("/"), workshop, body: payload }),
+  });
+  if (!response.ok) {
+    if (execution === "cloud") return cloudFailure(response);
+    return response.status === 400 || response.status === 422
+      ? unavailable(422, "当前操作无法执行，请检查工作坊步骤及本地模型配置。") : unavailable();
+  }
+  const data = await response.json();
+  const result = z.record(z.unknown()).parse(data.result);
+  const snapshot = operations.save.in.parse({ revision, workshop: data.workshop }).workshop;
+  if (snapshot.id !== workshop.id || result.ok === false || result.jobId ||
+      (segments[2] === "report" && snapshot.report.source !== (execution === "cloud" ? "cloud-llm" : "local-llm"))) {
+    return unavailable();
+  }
+  Object.assign(workshop, op.restore(snapshot));
+  return NextResponse.json({ ...result, workshop });
+}
+
+async function generate(op: Operation, action: string) {
+  const { revision, authorization, workshop, url, body, signal, segments } = op;
+  const binding = managed.safeParse(body.cloud);
+  if (!binding.success) return blocked("CLOUD_ENDPOINT_UNCONFIGURED");
+  const report = segments[2] === "report";
+  if ((!report && !["message", "action"].includes(segments[4]!)) ||
+      (Array.isArray(body.images) && body.images.length) || body.audioBase64 || body.dataUrl ||
+      (action === "summarize_activity" && !String(body.transcript ?? "").trim())) return blocked("MANAGED_TEXT_ONLY");
+
+  // Apply the same field extraction, evidence checks and stage transitions
+  // to this private copy. No write happens unless the model result is valid.
+  if (!report && !revisionActions.has(action)) {
+    const draft = await op.edit();
+    if (!draft.ok) return draft;
+  }
+  const task = managedTask(workshop, Number(segments[3]), action, body);
+  if (!task) return unavailable(422, "请检查当前步骤和输入内容后重试。");
+  const request = operations.generate.in.parse({
+    revision, cloud: binding.data, instruction: task.instruction, prompt: task.prompt,
+  });
+  const response = await fetch(url + "/generate", {
+    ...fetchOptions, method: operations.generate.method, signal,
+    headers: { authorization, "content-type": "application/json" }, body: JSON.stringify(request),
+  });
+  if (!response.ok) {
+    if ([401, 403, 404, 409].includes(response.status)) return op.failure(response.status);
+    return cloudFailure(response);
+  }
+  const { text, model } = operations.generate.out.parse(await response.json());
+  try {
+    const result = task.apply(text, model);
+    if (action !== "suggest_quote_hint") workshop.updatedAt = new Date().toISOString();
+    return NextResponse.json({ ok: true, aiPowered: true, model, ...result, workshop });
+  } catch {
+    return blocked("CLOUD_STRUCTURED_ANSWER_INVALID");
+  }
+}
+
+export async function executeGroupOperation(op: Operation): Promise<NextResponse> {
+  const { execution, segments, body } = op;
+  const path = segments.slice(2).join("/");
+  if (execution === "cloud" ? !body.cloud || body.useLocalModel === false : body.cloud != null) {
+    return blocked("请重新确认当前模式和云端模型授权。");
+  }
+  if (path === "report/fact" || segments[4] === "enter") return op.edit();
+  if (!enginePaths.test(path)) return unavailable(422, "小组工作坊暂不支持此操作。");
+  if (execution !== "local" && execution !== "cloud" && execution !== "template") return op.failure(400);
+  const base = process.env.AIDT_ENGINE_URL?.trim();
+  if (path === "report/generate" && body.useLocalModel === false) return op.edit();
+  try {
+    if (execution !== "template" && base) return await engine(op, base);
+    if (execution === "local") return unavailable(422, "未连接本地引擎，请在 WorkspaceX 客户端检查模型管理。");
+    const action = segments[4] === "action" ? body.action : segments[4] ?? "report";
+    if (typeof action !== "string") return op.failure(400);
+    if (segments[4] === "action") {
+      if (isEdit(op)) return op.edit();
+      if (!modelActions.has(action) && !(execution === "cloud" && revisionActions.has(action))) {
+        return unavailable(422, "网页版工作坊暂不支持此操作。");
+      }
+    }
+    if (execution === "cloud") return await generate(op, action);
+    if (body.useLocalModel === true) return unavailable(422, "请先选择可用的模型。");
+    return await op.edit();
+  } catch {
+    return unavailable();
+  }
+}

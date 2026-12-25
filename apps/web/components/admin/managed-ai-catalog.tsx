@@ -7,6 +7,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import {
   authorCatalog,
   type CatalogAudience,
+  type OrganizationCatalogView,
   createPlatformAiCatalogEntry,
   getPlatformAiCatalogEntry,
   listPlatformAiCatalog,
@@ -21,7 +22,10 @@ import {
 import { Publish } from "@repo/contracts/ai-catalog-admin";
 import { CatalogOrganizationPicker, type CatalogTarget } from "./catalog-organization-picker";
 import { CatalogReviewAudit } from "./catalog-publication-reviews";
-import { AiCatalogList } from "./ai-catalog-list";
+import { CatalogLoadMore } from "./catalog-load-more";
+import { CatalogEnablementControls, CatalogEnablementNotices, useCatalogEnablement } from "./catalog-enablement-actions";
+import { AiCatalogList, catalogAvailability } from "./ai-catalog-list";
+import { availabilityLabels } from "./entity-catalog";
 import { AdminModal } from "./panel";
 import { PlatformLegacySkillActions } from "./platform-legacy-skill-actions";
 import { AiCatalogDefinitionForm } from "./ai-catalog-definition-form";
@@ -31,12 +35,14 @@ export function ManagedAiCatalog({
   orgId,
   kind,
   draftsOnly,
+  orgView,
   tabs,
 }: {
   tabs?: React.ReactNode;
   kind: AiCatalogKind;
   orgId: string | null;
   draftsOnly: boolean;
+  orgView?: OrganizationCatalogView;
 }) {
   const { t, locale } = useI18n();
   const author = React.useMemo(
@@ -65,7 +71,7 @@ export function ManagedAiCatalog({
   const [refresh, setRefresh] = React.useState(0);
   const [importing, setImporting] = React.useState(false);
   function statusOf(row: AiCatalogEntry) {
-    if (draftsOnly && row.kind === "agent" && row.hasDraft) return t("aiCatalog.pendingVersion");
+    if ((orgId !== null || draftsOnly) && row.kind === "agent" && row.hasDraft) return t("aiCatalog.pendingVersion");
     if (row.reviewStatus === "pending") return t("aiCatalog.pending");
     if (row.published && row.hasDraft) return t("aiCatalog.newDraft");
     if (row.published) return t("aiCatalog.published");
@@ -80,7 +86,10 @@ export function ManagedAiCatalog({
   const [creating, setCreating] = React.useState(false);
   const [dirty, setDirty] = React.useState(false);
   const [discarding, setDiscarding] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
+  const [catalogBusy, setBusy] = React.useState(false);
+  const enablement = useCatalogEnablement();
+  // A successful enablement reloads the catalog and closes any open editor.
+  const busy = catalogBusy || enablement.busy;
   const generation = React.useRef(0);
   const detailRequest = React.useRef(0);
   const createdKey = React.useRef<string | null>(null);
@@ -93,7 +102,12 @@ export function ManagedAiCatalog({
     setTargets([]);
     setAudience(orgId ? "internal" : "all");
   }, [orgId]);
-  // Switching tabs keeps the loaded pages but drops the old selection and publication target.
+  const loadPage = React.useCallback((cursor?: string) => {
+    if (author) return author.list(kind, cursor, orgView);
+    if (draftsOnly) return listPlatformAiCatalog(kind, cursor, "drafts");
+    return cursor ? listPlatformAiCatalog(kind, cursor) : listPlatformAiCatalog(kind);
+  }, [author, kind, draftsOnly, orgView]);
+  // Never carry a selected publication target across tabs.
   React.useEffect(() => {
     selectEntry(null);
   }, [draftsOnly, selectEntry]);
@@ -114,7 +128,7 @@ export function ManagedAiCatalog({
     setDirty(false);
     setDiscarding(false);
     setError(null);
-    void (author?.list ?? listPlatformAiCatalog)(kind).then(
+    void loadPage().then(
       (result) => {
         if (request === generation.current) {
           setPage(result);
@@ -135,7 +149,7 @@ export function ManagedAiCatalog({
     );
     return invalidateRequests;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [author, kind, refresh, invalidateRequests]);
+  }, [loadPage, refresh, invalidateRequests]);
   const moreRequest = React.useRef<number | null>(null);
   async function more() {
     if (!page.nextCursor || busy || moreRequest.current === generation.current)
@@ -146,10 +160,7 @@ export function ManagedAiCatalog({
     const request = generation.current;
     setBusy(true);
     try {
-      const result = await (author?.list ?? listPlatformAiCatalog)(
-        kind,
-        page.nextCursor,
-      );
+      const result = await loadPage(cursor);
       if (request === generation.current)
         setPage((current) => {
           const entries = new Map(
@@ -172,6 +183,7 @@ export function ManagedAiCatalog({
   const [preview, setPreview] = React.useState<AiCatalogDetail | null>(null);
   const dialogTrigger = React.useRef<HTMLButtonElement | null>(null);
   async function edit(row: AiCatalogEntry, trigger: HTMLButtonElement, readOnly = false) {
+    if (busy) return;
     dialogTrigger.current = trigger;
     const request = generation.current;
     const ticket = ++detailRequest.current;
@@ -265,6 +277,7 @@ export function ManagedAiCatalog({
     else closeEditor();
   }
   function openEditor(trigger: HTMLButtonElement, fromFile: boolean) {
+    if (busy) return;
     dialogTrigger.current = trigger;
     setImporting(fromFile);
     setCreating(true);
@@ -283,6 +296,7 @@ export function ManagedAiCatalog({
     <>
       <AiCatalogList
         tabs={tabs}
+        hideAuthorFilter={draftsOnly}
         key={draftsOnly ? "drafts" : "manage"}
         kind={kind}
         currentOrgId={orgId}
@@ -317,6 +331,7 @@ export function ManagedAiCatalog({
         notices={
           <>
             {error && status !== "error" && !publishEntry && !disableEntry && !creating && !editing ? <p role="alert">{error}</p> : null}
+            <CatalogEnablementNotices state={enablement} />
             {notice ? <p role="status">{t(notice)}</p> : null}
           </>
         }
@@ -345,17 +360,24 @@ export function ManagedAiCatalog({
                 </>
               )}
               <dt>{t("aiCatalog.availabilityStatus")}</dt>
-              <dd>
-                {t(
-                  !row.enabled ? "aiCatalog.stateDisabled" : row.published ? "aiCatalog.stateEnabled" : "aiCatalog.unavailable",
-                )}
-              </dd>
+              <dd>{t(availabilityLabels[catalogAvailability(row)])}</dd>
               <dt>{t("aiCatalog.id")}</dt>
               <dd><EntryIdentifier key={row.id} value={row.id} label={t("aiCatalog.id")} /></dd>
               <dt>{t("aiCatalog.version")}</dt>
               <dd>{row.versionId ? <EntryIdentifier key={row.versionId} value={row.versionId} label={t("aiCatalog.version")} /> : "—"}</dd>
             </dl>
-            {row.entityType === "skill-contract" ? (
+            {orgId && (row.libraryOnly ? row.tenantEnabled && row.versionId : row.scope === "public" || row.offer) && (
+              <CatalogEnablementControls
+                state={enablement}
+                disabled={catalogBusy || creating || !!editing || !!publishEntry || !!disableEntry}
+                orgId={orgId}
+                row={row.offer ? { ...row, ...row.offer } : row}
+                canEnable
+                hideVersion={!row.offer || row.offer.versionId === row.versionId}
+                onChanged={() => setRefresh(n => n + 1)}
+              />
+            )}
+            {row.libraryOnly || (orgId && row.scope === "public") ? null : row.entityType === "skill-contract" ? (
               <>
                 <p className="text-13 text-muted-foreground">{t("aiCatalog.legacy")}</p>
                 <Button variant="outline" disabled={busy} onClick={event => void edit(row, event.currentTarget)}>
@@ -430,9 +452,12 @@ export function ManagedAiCatalog({
         )}
       />
       {status === "ready" && page.nextCursor ? (
-        <Button variant="outline" disabled={busy} onClick={() => void more()}>
-          {t("aiCatalog.more")}
-        </Button>
+        <CatalogLoadMore
+          cursor={page.nextCursor}
+          automatic={!error}
+          busy={busy}
+          onLoad={more}
+        />
       ) : null}
 
       {preview && (

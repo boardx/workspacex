@@ -1878,6 +1878,123 @@ pub async fn generate_prototype_image(
 
 const FLUX2_OUTLINE_PREFIX: &str = "A simplified black fountain-pen ink line drawing on pure white paper, drawn with crisp, clean, minimal black pen strokes and clear contours. Flat white interiors with zero shading, zero hatching, and generous white negative space.";
 
+fn local_outline_only(cloud_request: bool, policy: &crate::wsx_policy::WorkspaceXPolicy) -> bool {
+    !cloud_request && !policy.use_cloud && policy.canonical_preset == "local-only"
+}
+
+// The shared storyboard anchor can contain the *entire* plot, including future
+// events. Feed FLUX the current panel directly instead of asking a small model to
+// retell that plot. Keep dialogue in the caption, outside the drawing.
+fn local_panel_prompt(title: &str, desc: &str, prompt: &str, prefix: &str, note: &str) -> String {
+    const STYLE: &str = "One silent scene, visual gestures and blank screen shapes.";
+    let mut prompt = prompt.trim();
+    if let Some(cached) = prompt.strip_prefix(FLUX2_OUTLINE_PREFIX) {
+        // Old generated prompts can still describe earlier edits or other frames.
+        // The first full-width separator starts the editor's appended revisions.
+        // Later separators can be inside a spoken edit or between successive edits.
+        prompt = if !desc.trim().is_empty() || !title.trim().is_empty() {
+            cached.split_once('；').map(|(_, edits)| edits).unwrap_or_default()
+        } else {
+            cached.trim().trim_start_matches(STYLE)
+        };
+    }
+    if !note.trim().is_empty() {
+        if let Some(base) = prompt.strip_suffix(note.trim()).and_then(|s| s.strip_suffix('；')) {
+            prompt = base;
+        }
+    }
+    let mut parts = Vec::new();
+    let mut scene: String = desc.trim().chars().take(400).collect();
+    for (open, close) in [('“', '”'), ('"', '"'), ('「', '」')] {
+        let mut offset = 0;
+        while let Some(i) = scene[offset..].find(open) {
+            let start = offset + i;
+            let rest = &scene[start + open.len_utf8()..];
+            let Some(end) = rest.find(close) else { break };
+            let after = start + open.len_utf8() + end + close.len_utf8();
+            let before = scene[..start].trim_end().trim_end_matches([':', '：', ',']).trim_end();
+            if ["说", "问", "回答", "喊", "声音", "对白", " says", " asks", " replies"]
+                .iter().any(|verb| before.ends_with(verb)) {
+                scene.replace_range(start..after, " ");
+                offset = start + 1;
+            } else {
+                offset = after;
+            }
+        }
+    }
+    // Reserve the editor's separator in the generated base only. User edits
+    // retain their original punctuation even when redrawn without a new note.
+    let title = title.replace('；', ";");
+    let scene = scene.replace('；', ";");
+    for part in [note, &title, &scene, prompt, prefix] {
+        let cue: String = part.trim().chars().take(400).collect();
+        if !cue.is_empty() && !parts.iter().any(|s: &String| s.contains(&cue)) {
+            parts.push(cue);
+        }
+    }
+    format!("{FLUX2_OUTLINE_PREFIX} {STYLE} {}", parts.join(" · "))
+}
+
+#[cfg(test)]
+mod panel_tests {
+    use super::*;
+
+    #[test]
+    fn redrawing_keeps_the_frame_without_repeating_the_generated_prompt() {
+        let title = "01 · Entrance";
+        let desc = "A cyclist parks outside the library.";
+        let initial = local_panel_prompt(title, desc, "", "", "");
+        assert_eq!(local_panel_prompt(title, desc, &initial, "", ""), initial);
+        let old = format!("{initial}；改为「公交站」");
+        let edited = local_panel_prompt("候车", "标牌上写着：“东站”", &old, "", "改为「公交站」");
+        assert!(!edited.contains("library"));
+        assert_eq!(edited.matches("公交站").count(), 1);
+        assert!(edited.contains("东站"));
+    }
+
+    #[test]
+    fn redraw_preserves_compound_and_successive_voice_edits_once() {
+        let title = "门口";
+        let desc = "行人等车；雨还在下";
+        let base = local_panel_prompt(title, desc, "", "", "");
+        let first = "改为近景；加一辆自行车";
+        let saved = format!("{base}；{first}；保留站牌");
+        for note in ["保留站牌", ""] {
+            let prompt = local_panel_prompt(title, desc, &saved, "", note);
+            for cue in ["行人等车", "雨还在下", "改为近景", "加一辆自行车", "保留站牌"] {
+                assert_eq!(prompt.matches(cue).count(), 1, "{cue}: {prompt}");
+            }
+        }
+        let redraw = local_panel_prompt(title, desc, &format!("{base}；{first}"), "", "");
+        assert!(redraw.contains(first));
+    }
+
+    #[test]
+    fn local_ink_uses_the_current_moment_and_keeps_edits_outside_dialogue() {
+        let prompt = local_panel_prompt(
+            "图书馆门口",
+            "读者问：“能借书吗？”管理员伸手递卡。",
+            "玻璃门；改为近景",
+            "侧面",
+            "改为近景",
+        );
+        for cue in ["图书馆门口", "管理员伸手递卡", "玻璃门", "侧面", "改为近景"] {
+            assert!(prompt.contains(cue));
+        }
+        assert!(!prompt.contains("能借书吗"));
+        assert_eq!(prompt.matches("改为近景").count(), 1);
+    }
+
+    #[test]
+    fn cloud_requests_and_other_plans_keep_the_existing_editor() {
+        for plan in ["A", "B", "C", "D"] {
+            let policy = crate::wsx_policy::parse_policy_json(&json!({"preset": plan}), None, false);
+            assert_eq!(local_outline_only(false, &policy), plan == "A");
+            assert!(!local_outline_only(true, &policy));
+        }
+    }
+}
+
 /// Rewrite a single storyboard scene description into a unified 60–100 word FLUX.2 [klein] 4B
 /// simplified black fountain-pen ink line drawing English prompt, using a language-matched prompt editor instruction.
 pub async fn rewrite_flux2_outline_prompt(
@@ -1985,6 +2102,10 @@ pub async fn translate_storyboard_prompts(
         } else {
             format!("统一主角与方案轮廓：{}", if !idea.trim().is_empty() { idea.trim() } else { hmw.trim() })
         };
+        if local_outline_only(crate::cloud_llm::active_context().is_some(), &crate::wsx_policy::load_active_policy()) {
+            let prompts = frames.iter().map(|(t, d)| local_panel_prompt(t, d, "", "", "")).collect();
+            return (anchor, prompts);
+        }
         let mut out = Vec::with_capacity(frames.len());
         for (i, (title, desc)) in frames.iter().enumerate() {
             let raw_scene = if is_en {
@@ -2136,7 +2257,13 @@ pub async fn generate_storyboard_frame_image(
         } else {
             format!("{frame_title}，{frame_desc}")
         };
-        let (final_prompt, final_neg) = if !is_ppt_visual && style != "photorealistic" {
+        let outline = !is_ppt_visual && style != "photorealistic";
+        let (final_prompt, final_neg) = if outline && local_outline_only(
+            crate::cloud_llm::active_context().is_some(), &crate::wsx_policy::load_active_policy(),
+        ) {
+            let p = local_panel_prompt(frame_title, frame_desc, explicit_image_prompt, &sd_params.prompt_prefix, iteration_note);
+            (p, String::new())
+        } else if outline {
             let trimmed_note = iteration_note.trim();
             let raw_with_note = if !trimmed_note.is_empty() && !scene_body.contains(trimmed_note) {
                 format!("{scene_body}（重点修改要求：{trimmed_note}）")
