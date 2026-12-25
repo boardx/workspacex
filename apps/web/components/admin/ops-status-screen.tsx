@@ -8,6 +8,7 @@ import { Activity, ChartColumn, CircleOff, Clock, Loader2, Send } from "lucide-r
 import { Tabs, TabsList, TabsContent } from "@/components/ui/tabs";
 import { PlatformLink, PlatformTab } from "./platform-controls";
 import { AdminScreen } from "./admin-screen";
+import { ServiceAlertSettings } from "./service-alert-settings";
 import { PlatformExtractionSettingPanel } from "./platform-extraction-setting-panel";
 import { ConsolidationSettingPanel, ExtractionSloPanel } from "./memory-ops-panels";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -80,7 +81,10 @@ function OperationsBody({ state }: { state: UiState }) {
       state={state}
       moduleLabel={t("platformOps.title")}
       title={t("platformOps.title")}
-      titleAside={<PlatformLink href="/platform-admin/telemetry"><Send aria-hidden className="h-4 w-4"/>{t("adminNavigation.item.telemetry")}</PlatformLink>}
+      titleAside={<>
+        <PlatformLink href="/status"><Activity aria-hidden className="h-4 w-4" />{t("serviceStatus.title")}</PlatformLink>
+        <PlatformLink href="/platform-admin/telemetry"><Send aria-hidden className="h-4 w-4" />{t("adminNavigation.item.telemetry")}</PlatformLink>
+      </>}
       liveBacked
       hideOrgIdentity
       intro={t("platformOps.intro")}
@@ -96,7 +100,10 @@ function OperationsBody({ state }: { state: UiState }) {
           <PlatformTab value="memory">{t("platformOps.memoryTab")}</PlatformTab>
         </TabsList>
         {/* Keep drafts, receipts and in-flight operations owned by the same panel across tab changes. */}
-        <TabsContent value="uptime" forceMount className="mt-5 data-[state=inactive]:hidden"><ServiceUptimePanel /></TabsContent>
+        <TabsContent value="uptime" forceMount className="mt-5 space-y-5 data-[state=inactive]:hidden">
+          <ServiceUptimePanel />
+          <ServiceAlertSettings />
+        </TabsContent>
         <TabsContent value="mail" forceMount className="mt-5 grid min-w-0 items-start gap-5 data-[state=inactive]:hidden xl:grid-cols-2">
           <TestMailPanel />
           <PasswordResetThrottlePanel />

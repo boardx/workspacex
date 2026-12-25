@@ -6,6 +6,8 @@ import { orgPeopleRedesignZhCN } from "../namespaces/org-people-redesign";
 import { orgControlsRedesignZhCN } from "../namespaces/org-controls-redesign";
 import { workshopLiveZhCN } from "../namespaces/workshop-live";
 import { platformOpsStatusZhCN } from "../namespaces/platform-ops-status";
+import { serviceStatusZhCN } from "../namespaces/service-status";
+import { serviceAlertsZhCN } from "../namespaces/service-alerts";
 import { modelTestbenchZhCN } from "../namespaces/model-testbench";
 import { platformModelCatalogZhCN } from "../namespaces/platform-model-catalog";
 import { telemetrySettingsZhCN } from "../namespaces/telemetry-settings";
@@ -78,6 +80,8 @@ export const zhCN = {
 
   ...workshopLiveZhCN,
   ...platformOpsStatusZhCN,
+  ...serviceStatusZhCN,
+  ...serviceAlertsZhCN,
   ...modelTestbenchZhCN,
   ...platformModelCatalogZhCN,
   ...telemetrySettingsZhCN,

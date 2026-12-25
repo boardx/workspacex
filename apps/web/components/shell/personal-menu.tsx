@@ -4,7 +4,9 @@ import { navigationLabel } from "@/lib/i18n/navigation";
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, BrainCircuit, FlaskConical, FolderKanban, LogOut, MessageSquare, User } from "lucide-react";
+import { Activity, BarChart3, BrainCircuit, FlaskConical, FolderKanban, LogOut, MessageSquare, User } from "lucide-react";
+import { useOptionalSession } from "@/components/session/session-provider";
+import { isGuestLocalSession } from "@/lib/guest-chat-store";
 import { ThemeToggle } from "./theme-toggle";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { cn } from "@/lib/utils";
@@ -32,6 +34,8 @@ export function PersonalMenu({
   avatarInitial, onLogout, testIdSuffix = "",
 }: { avatarInitial: string; onLogout?: () => void; testIdSuffix?: string }) {
   const { t, locale } = useI18n();
+  const session = useOptionalSession();
+  const signedIn = session?.status === "authenticated" && session.session && !isGuestLocalSession(session.session.sessionToken);
   const drafts = PERSONAL_FEEDBACK_DRAFTS_ENTRY;
   const draftsActive = usePathname() === drafts.href;
   const [open, setOpen] = React.useState(false);
@@ -68,6 +72,14 @@ export function PersonalMenu({
         <MenuItem asChild data-testid="personal-menu-usage-item">
           <Link href="/usage" className="gap-2"><BarChart3 aria-hidden className="h-3.5 w-3.5"/>{t("ui.myAiUsage")}</Link>
         </MenuItem>
+        {signedIn && (
+          <MenuItem asChild>
+            <Link href="/status" data-testid="personal-menu-service-status" className="gap-2">
+              <Activity aria-hidden className="h-3.5 w-3.5" />
+              {t("serviceStatus.title")}
+            </Link>
+          </MenuItem>
+        )}
         <MenuItem asChild data-testid="personal-menu-billing-item">
           <Link href={PERSONAL_BILLING_ENTRY.href} data-testid="personal-menu-billing" className="gap-2">
             <PERSONAL_BILLING_ENTRY.icon aria-hidden className="h-3.5 w-3.5" />

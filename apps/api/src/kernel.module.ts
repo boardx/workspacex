@@ -203,6 +203,7 @@ import { SystemErrorLogController } from "./interface/controllers/system-error-l
 import { InboxController } from "./interface/controllers/inbox.controller";
 import { DesignWorkbenchController, PublicDesignShareController } from "./interface/controllers/design-workbench.controller";
 import { SystemMailController } from "./interface/controllers/system-mail.controller";
+import { ServiceAlertSettingsController } from "./interface/controllers/service-alert-settings.controller";
 import { SystemUptimeController } from "./interface/controllers/system-uptime.controller";
 import { SystemTelemetryController } from "./interface/controllers/system-telemetry.controller";
 import { CrmContactController } from "./interface/controllers/crm-contact.controller";
@@ -423,6 +424,7 @@ import { WORKFLOW_RUNTIME_SERVICE, type WorkflowRuntimeService } from "./applica
     PublicDesignShareController,
     SystemMailController,
     SystemUptimeController,
+    ServiceAlertSettingsController,
     SystemTelemetryController,
     FirstValueController,
     CrmContactController,

@@ -28,6 +28,7 @@
  *   逐条校验一次，不合格的编号丢弃。函数无行 ⇒ `null`（整节缺席）。
  */
 import { statfs } from "node:fs/promises";
+import { AGENT_SERVICE_NAME, API_SERVICE_NAME } from "../system/service-uptime-config";
 import { firstValueEvents as FV, instanceTelemetry as T } from "@repo/contracts";
 import type { DatabasePort } from "../../application/ports/database.port";
 import type {
@@ -47,12 +48,13 @@ export const TELEMETRY_FACT_TABLES = [
   "kernel_usage_counts_for_report",
 ] as const;
 
+// Instance telemetry measures the original public Web path, not a mean of independent component probes.
 const UPTIME_SQL = `SELECT count(*)::int AS total,
        count(*) FILTER (WHERE is_up)::int AS up,
        percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE is_up AND latency_ms IS NOT NULL) AS p50,
        percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE is_up AND latency_ms IS NOT NULL) AS p95
   FROM service_uptime_checks
- WHERE checked_at > $1 AND checked_at <= $2`;
+ WHERE checked_at > $1 AND checked_at <= $2 AND service NOT IN ($3, $4)`;
 
 const QUEUE_SQL = `SELECT q::int AS n FROM kernel_queue_depth_for_report() AS q`;
 
@@ -101,7 +103,9 @@ export class PgTelemetryFacts implements TelemetryFactsSource {
 
   async health(periodStart: Date, periodEnd: Date): Promise<{ facts: TelemetryHealthFacts; personalLocalExcluded: true } | null> {
     return this.db.withoutTenant(async (s) => {
-      const u = (await s.query<{ total: number; up: number; p50: number | null; p95: number | null }>(UPTIME_SQL, [periodStart, periodEnd])).rows[0];
+      const u = (await s.query<{ total: number; up: number; p50: number | null; p95: number | null }>(
+        UPTIME_SQL, [periodStart, periodEnd, API_SERVICE_NAME, AGENT_SERVICE_NAME],
+      )).rows[0];
       if (!u || u.total === 0) return null;
       const queue = (await s.query<{ n: number }>(QUEUE_SQL)).rows[0]?.n ?? 0;
       const migrations = (await s.query<{ n: number }>(MIGRATIONS_SQL)).rows[0]?.n ?? 0;

@@ -12,9 +12,23 @@ export interface ServiceUptimeProbeResult {
 
 /** Execute one HTTP health probe. Implementations handle timeouts/network errors without throwing -- a failed probe is an "outage" business outcome, not a port-level exception. */
 export interface ServiceUptimeProbe {
-  check(url: string, timeoutMs: number): Promise<ServiceUptimeProbeResult>;
+  check(url: string, timeoutMs: number, id?: ServiceStatusTarget["id"]): Promise<ServiceUptimeProbeResult>;
 }
 export const SERVICE_UPTIME_PROBE = Symbol("ServiceUptimeProbe");
+
+/** The public component ID is separate from the deployment's historical sample key. */
+export interface ServiceStatusTarget {
+  readonly id: "web" | "api" | "agent";
+  readonly service: string;
+  readonly url: string;
+}
+export const SERVICE_STATUS_TARGETS = Symbol("ServiceStatusTargets");
+
+/** Only recorded outcomes reach the observer. Probe addresses and raw errors stay internal. */
+export interface ServiceStatusObserver {
+  observe(input: { service: ServiceStatusTarget["id"]; checkedAt: Date; isUp: boolean }): Promise<void>;
+}
+export const SERVICE_STATUS_OBSERVER = Symbol("ServiceStatusObserver");
 
 export interface ServiceUptimeCheckRecord {
   readonly service: string;

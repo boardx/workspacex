@@ -6,6 +6,8 @@ import { orgPeopleRedesignEn } from "../namespaces/org-people-redesign";
 import { orgControlsRedesignEn } from "../namespaces/org-controls-redesign";
 import { workshopLiveEn } from "../namespaces/workshop-live";
 import { platformOpsStatusEn } from "../namespaces/platform-ops-status";
+import { serviceStatusEn } from "../namespaces/service-status";
+import { serviceAlertsEn } from "../namespaces/service-alerts";
 import { modelTestbenchEn } from "../namespaces/model-testbench";
 import { platformModelCatalogEn } from "../namespaces/platform-model-catalog";
 import { telemetrySettingsEn } from "../namespaces/telemetry-settings";
@@ -78,6 +80,8 @@ export const en: Record<keyof typeof zhCN, string> = {
   ...orgControlsRedesignEn,
   ...workshopLiveEn,
   ...platformOpsStatusEn,
+  ...serviceStatusEn,
+  ...serviceAlertsEn,
   ...modelTestbenchEn,
   ...platformModelCatalogEn,
   ...telemetrySettingsEn,

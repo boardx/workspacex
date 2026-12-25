@@ -3,14 +3,16 @@
  * 那一类）：没配就不探活,不拖垮 API 启动,也不在生产强制要求——这是运维自查的
  * 锦上添花能力,不是核心业务路径。
  */
-import type { ServiceUptimeTarget, ServiceUptimeTargetInfo } from "../../application/system/uptime-ports";
+import type { ServiceStatusTarget, ServiceUptimeTarget, ServiceUptimeTargetInfo } from "../../application/system/uptime-ports";
 
 export const DEV_APP_SERVICE_NAME = "dev_app";
 /** 没有显式 `DEV_APP_UPTIME_URL` 时探活本部署自己的公开地址（`APP_PUBLIC_URL`）。 */
 export const PUBLIC_APP_SERVICE_NAME = "public_app";
+export const API_SERVICE_NAME = "public_api";
+export const AGENT_SERVICE_NAME = "agent_runtime";
 
 export interface ServiceUptimeConfig {
-  /** 空字符串 = 未配置,worker 不启动计时器。 */
+  /** 空字符串表示未配置 Web 探测，其他组件仍可独立检查。 */
   readonly url: string;
   readonly timeoutMs: number;
   readonly service: string;
@@ -30,6 +32,18 @@ export function serviceUptimeConfig(env: NodeJS.ProcessEnv = process.env): Servi
   const publicUrl = (env.APP_PUBLIC_URL ?? "").trim();
   if (explicit.length > 0) return { url: explicit, timeoutMs: 10_000, service: DEV_APP_SERVICE_NAME };
   return { url: publicUrl, timeoutMs: 10_000, service: PUBLIC_APP_SERVICE_NAME };
+}
+
+/** Keep the existing Web probe (and its history) while checking API and Agent independently. */
+export function serviceStatusTargets(env: NodeJS.ProcessEnv = process.env): readonly ServiceStatusTarget[] {
+  const web = serviceUptimeConfig(env);
+  const targets: ServiceStatusTarget[] = [];
+  if (web.url) targets.push({ id: "web", service: web.service, url: web.url });
+  const app = env.APP_PUBLIC_URL?.trim();
+  if (app) targets.push({ id: "api", service: API_SERVICE_NAME, url: app.replace(/\/+$/, "") + "/api/healthz" });
+  const agent = env.KERNEL_DEEP_AGENT_BASE_URL?.trim();
+  if (agent) targets.push({ id: "agent", service: AGENT_SERVICE_NAME, url: agent.replace(/\/+$/, "") + "/healthz" });
+  return targets;
 }
 
 /**
