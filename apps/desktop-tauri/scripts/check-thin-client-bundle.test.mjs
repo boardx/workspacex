@@ -619,6 +619,15 @@ test("fails closed on external symlink, dangling symlink, and directory symlink 
   }
 });
 
+test("Windows NSIS bundles Chinese and English for OS-selected install and uninstall dialogs", () => {
+  const config = JSON.parse(readFileSync(join(__dirname, "../src-tauri/tauri.conf.json"), "utf8"));
+  const { languages, displayLanguageSelector } = config.bundle.windows.nsis;
+  assert.equal(displayLanguageSelector, false);
+  assert.equal(languages?.[0], "English", "Fallback for other system languages");
+  assert.ok(languages.includes("SimpChinese"));
+  assert.ok(languages.includes("TradChinese"));
+});
+
 test("inspects --tauri-conf bundle.resources and bundle.externalBin (clean passes, escaping/broken/model targets fail closed)", () => {
   const base = makeTempDir("thin-client-tauri-conf-");
   const outside = makeTempDir("thin-client-tauri-outside-");
