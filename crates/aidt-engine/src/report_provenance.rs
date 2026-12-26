@@ -83,11 +83,83 @@ pub fn apply_outcome_to_workshop_report(ws: &mut Value, outcome: &ReportGenerati
     let report = &mut ws["report"];
     report["markdown"] = json!(outcome.markdown);
     report["confirmed"] = json!(false);
+    report["archived"] = json!(false);
+    report["needsReview"] = json!(false);
     report["userEdited"] = json!(false);
     report["source"] = json!(outcome.source);
     report["model"] = outcome.model.as_ref().map(|m| json!(m)).unwrap_or(Value::Null);
     report["fallbackReason"] = outcome.fallback_reason.as_ref().map(|r| json!(r)).unwrap_or(Value::Null);
     report["generatedAt"] = json!(outcome.generated_at);
+}
+
+pub fn reopen_after_test_edit(ws: &mut Value) {
+    if ws["report"]["markdown"].as_str().is_some_and(|v| !v.trim().is_empty()) {
+        ws["report"]["confirmed"] = json!(false);
+        ws["report"]["archived"] = json!(false);
+        ws["report"]["needsReview"] = json!(true);
+    }
+}
+
+pub fn testing_card_changed(ws: &Value, card_idx: usize, body: &Value) -> bool {
+    if !crate::workflow::STEP_ARTIFACT_INDEXES[5].contains(&card_idx) {
+        return false;
+    }
+    let previous = ws["artifacts"]["saved"][card_idx].as_str()
+        .or_else(|| ws["artifacts"]["drafts"][card_idx].as_str());
+    body["html"].as_str().is_some_and(|html| !html.is_empty() && previous != Some(html))
+        || body["canvasMarkdown"].as_str().is_some_and(|md| {
+            ws["artifacts"]["canvasMarkdown"][card_idx.to_string()].as_str() != Some(md)
+        })
+}
+
+/// Snapshot only source material for the testing chapter. Progress flags and
+/// the derived summary of a populated feedback grid can change on a replay.
+pub fn capture_test_evidence(ws: &Value, idx: usize) -> impl FnOnce(&mut Value) {
+    fn snapshot(ws: &Value) -> Value {
+        let step = &ws["steps"][5];
+        let field = |key: &str| step["fields"][key].as_str().unwrap_or("").trim();
+        let grid = ["positive", "negative", "question", "newIdea"]
+            .map(|key| step["feedbackGrid"][key].as_str().unwrap_or("").trim());
+        let observations = if grid.iter().any(|v| !v.is_empty()) {
+            ""
+        } else if !field("现场反馈").is_empty() {
+            field("现场反馈")
+        } else {
+            field("测试发现")
+        };
+        let improvements = if field("本轮改进").is_empty() { field("优先改进项") } else { field("本轮改进") };
+        let photos: Vec<_> = step["boardPhotos"].as_array().into_iter().flatten().map(|p| &p["id"]).collect();
+        json!([field("测试目标"), improvements, grid, observations, photos])
+    }
+    let has_report = idx == 5 && ws["report"]["markdown"].as_str().is_some_and(|v| !v.trim().is_empty());
+    let before = has_report.then(|| snapshot(ws));
+    move |ws| {
+        if before.is_some_and(|previous| previous != snapshot(ws)) {
+            reopen_after_test_edit(ws);
+        }
+    }
+}
+
+pub fn apply_report_edit(report: &mut Value, body: &Value) {
+    if let Some(md) = body["markdown"].as_str() {
+        if report["markdown"].as_str() != Some(md) {
+            report["markdown"] = json!(md);
+            report["userEdited"] = json!(true);
+            report["confirmed"] = json!(false);
+            report["archived"] = json!(false);
+            report["needsReview"] = json!(false);
+        }
+    }
+    let previously_confirmed = report["confirmed"].as_bool().unwrap_or(false);
+    // Old snapshots recorded a single combined confirm-and-archive operation.
+    let previously_archived = previously_confirmed && report["archived"].as_bool().unwrap_or(true);
+    let confirmed = body["confirmed"].as_bool().unwrap_or(previously_confirmed)
+        && report["markdown"].as_str().is_some_and(|md| !md.trim().is_empty());
+    report["confirmed"] = json!(confirmed);
+    report["archived"] = json!(confirmed && body["archived"].as_bool().unwrap_or(previously_archived));
+    if confirmed {
+        report["needsReview"] = json!(false);
+    }
 }
 
 pub fn save_workshop_checked(
@@ -194,6 +266,98 @@ mod tests {
         })
         .await
         .unwrap_or_else(|_| panic!("report or mock Ollama on port {port} timed out"))
+    }
+
+    #[test]
+    fn test_evidence_changes_reopen_the_report_without_discarding_markdown() {
+        let (store, base) = make_temp_store();
+        let (mut ws, id) = seed_ready_workshop(&store);
+        ws["report"] = json!({"markdown": "# 原文", "confirmed": true, "facts": {}});
+        ws["steps"][5]["confirmed"] = json!(false);
+        ws["steps"][5]["feedbackGrid"] = json!({"negative":"看不清方向"});
+        let replay = capture_test_evidence(&ws, 5);
+        ws["steps"][5]["fields"]["现场反馈"] = json!("痛点卡点：看不清方向");
+        replay(&mut ws);
+        assert_eq!(ws["report"]["confirmed"], true);
+        assert!(ws["report"].get("archived").is_none());
+        for (path, new_value) in [
+            ("/steps/5/fields/测试目标", "测试方向提示"),
+            ("/steps/5/feedbackGrid/negative", "提示不够明显"),
+            ("/steps/5/fields/本轮改进", "增加对比度"),
+        ] {
+            let check = capture_test_evidence(&ws, 5);
+            *ws.pointer_mut(path).unwrap() = json!(new_value);
+            check(&mut ws);
+            save_workshop_checked(&store, &ws).unwrap();
+            ws = store.get_workshop(&id).unwrap();
+            assert_eq!(ws["report"]["confirmed"], false);
+            assert_eq!(ws["report"]["archived"], false);
+            assert_eq!(ws["report"]["needsReview"], true);
+            assert_eq!(ws["report"]["markdown"], "# 原文");
+            apply_report_edit(&mut ws["report"], &json!({"confirmed": true, "archived": true}));
+            assert_eq!(ws["report"]["needsReview"], false);
+        }
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn testing_card_edits_and_goal_changes_reopen_only_changed_reports() {
+        use axum::extract::{Path as AxumPath, State};
+        let (store, base) = make_temp_store();
+        let (mut ws, id) = seed_ready_workshop(&store);
+        ws["report"] = json!({"markdown": "# 原文", "confirmed": true, "archived": true});
+        ws["steps"][5]["confirmed"] = json!(true);
+        ws["artifacts"]["saved"][9] = json!("<article>原卡</article>");
+        save_workshop_checked(&store, &ws).unwrap();
+        let state = Arc::new(crate::AppState {
+            store, models: crate::models::ModelManager::new(), port: 3456, started_at: std::time::Instant::now(),
+        });
+        for (html, changed) in [("<article>原卡</article>", false), ("<article>新卡</article>", true)] {
+            let result = crate::api_put_artifact(
+                State(state.clone()), AxumPath((id.clone(), 9)), Json(json!({"html": html})),
+            ).await;
+            assert_eq!(result.status(), StatusCode::OK);
+            ws = state.store.get_workshop(&id).unwrap();
+            assert_eq!(ws["steps"][5]["confirmed"], !changed);
+            assert_eq!(ws["report"]["confirmed"], !changed);
+            assert_eq!(ws["report"]["archived"], !changed);
+        }
+        apply_report_edit(&mut ws["report"], &json!({"confirmed": true, "archived": true}));
+        save_workshop_checked(&state.store, &ws).unwrap();
+        let result = crate::api_step_action_inner(state.clone(), id.clone(), 5, json!({
+            "action": "update_field", "key": "测试目标", "value": "新的测试目标",
+        })).await;
+        assert_eq!(result.status(), StatusCode::OK);
+        ws = state.store.get_workshop(&id).unwrap();
+        assert_eq!(ws["report"]["confirmed"], false);
+        assert_eq!(ws["report"]["archived"], false);
+        assert_eq!(ws["report"]["needsReview"], true);
+        assert_eq!(ws["report"]["markdown"], "# 原文");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn report_confirmation_and_optional_archive_survive_reload() {
+        let (store, base) = make_temp_store();
+        let (mut ws, id) = seed_ready_workshop(&store);
+        let report = &mut ws["report"];
+        *report = json!({"facts": {}, "markdown": "# 旧报告", "confirmed": true});
+        apply_report_edit(report, &json!({"markdown": "# 旧报告"}));
+        assert_eq!(report["archived"], true);
+        apply_report_edit(report, &json!({"markdown": "# 修改后"}));
+        assert_eq!(report["confirmed"], false);
+        assert_eq!(report["archived"], false);
+        apply_report_edit(report, &json!({"confirmed": true}));
+        save_workshop_checked(&store, &ws).unwrap();
+        let mut loaded = store.get_workshop(&id).unwrap();
+        assert_eq!(loaded["report"]["confirmed"], true);
+        assert_eq!(loaded["report"]["archived"], false);
+        apply_report_edit(&mut loaded["report"], &json!({"archived": true}));
+        save_workshop_checked(&store, &loaded).unwrap();
+        let restored = store.get_workshop(&id).unwrap();
+        assert_eq!(restored["report"]["archived"], true);
+        assert_eq!(restored["report"]["markdown"], "# 修改后");
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[tokio::test]

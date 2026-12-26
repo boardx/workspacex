@@ -1,8 +1,10 @@
+import { workshopProgress } from './workshopProgress';
 import { bindComposerDictation, pttState } from './composerDictation';
 import { attachRecordingControl } from './recordingControl';
 import { createVoiceAction } from './voiceAction';
 import { projectGroup, groupRequest } from './projectGroupBridge';
-import { createDrawingSetup } from './prototypeRuntime';
+import { createDrawingSetup, prototypeTasks } from './prototypeRuntime';
+import { createWorkspacePrototypes, hasWorkspacePrototypes, openWorkspaceModel } from './workspacePrototypes';
 import { printWorkshop } from './browserPrint';
 import './style.css';
 import { createLocalProjectLobby, showDirectoryRetry } from './localProjectLobby';
@@ -13,6 +15,8 @@ import { marked } from 'marked';
 import type { EngineStatus, ImageEngineStatus, SdParams, StepState, Workshop, WorkshopSummary } from './types';
 import { open3DViewerModal } from './viewer3d';
 import { buildIllustratedReportPdfHtml, computeReportStats } from './reportBuilder';
+import { reportButtons, reportChange, reportState, reportStatus, reportSubtasks, updateReviewProgress, type ReportOperation } from './reportReview';
+import { downloadReportPdf } from './reportPdf';
 import { formatReportApiError, formatReportSourceNotice } from './reportProvenance';
 import { openStepMethodModal, renderAcademyPage, renderAcademyConceptChipsHtml, bindAcademyConceptChips } from './academy';
 import { narratorVoice, narratorSelectHtml, narratorSelectLightHtml, isCloudVoiceId, setCloudVoiceReady, isCloudVoiceReady, FacilitatorVoiceController, type VoiceStatus } from './voice';
@@ -68,6 +72,8 @@ import {
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
 import { createPersonaGeneration } from './personaGeneration';
 import { createRecordingInputs } from './recordingInput';
+import { appendTestForm } from './testStudio';
+import { iterationMatches, testProgress, testTasks, testView, verifyIteration, verifyTestSave, type TestCard, type TestSave } from './testWorkflow';
 import {
   getActiveAidtCloudPayload,
   getAidtGenerationStatus,
@@ -1334,10 +1340,21 @@ async function downloadPdfFromHtml(
   }
 }
 
-// The managed model accepts text and transcripts. Its prototype visuals
-// must come from uploads, including when the local image engine is installed.
+const webPrototype = createWorkspacePrototypes({
+  current: () => workshop,
+  disabled: () => busy || dirtyCard,
+  busy: value => { busy = value; renderTopbar(); render(); },
+  replace: value => { workshop = value; },
+  action: (id, body) => api(`/api/workshops/${id}/steps/4/action`, {
+    method: 'POST', body: JSON.stringify({ ...body, engine: currentEnginePayload() }),
+  }),
+  sync: source => postMaterializedArtifacts(source, 4, [6]),
+  select: versionId => void runStepAction(4, { action: 'select_forma_version', versionId }, [6]),
+});
+
+// Never route a managed workshop transcript or prompt into the desktop drawing engine.
 function prototypeRequiresUpload(): boolean {
-  return engineStatus.mode === 'cloud-web' || getActiveAidtCloudPayload()?.modelId === 'workspacex-cloud';
+  return hasWorkspacePrototypes(projectGroup) || engineStatus.mode === 'cloud-web' || getActiveAidtCloudPayload()?.modelId === 'workspacex-cloud';
 }
 
 function currentEnginePayload() {
@@ -1393,13 +1410,7 @@ function stageCanConfirm(idx: number, st: StepState): boolean {
     );
     return Boolean((st.canConfirm || hasFields) && hasVisual);
   }
-  if (idx === 5) {
-    const hasGoal = Boolean(st.fields['测试目标']?.trim());
-    const hasFeedback = Boolean(
-      st.feedbackGrid || st.fields['测试发现']?.trim() || st.fields['现场反馈']?.trim()
-    );
-    return Boolean(st.ready && hasGoal && hasFeedback);
-  }
+  if (idx === 5) return testProgress(st).complete;
   return false;
 }
 
@@ -2026,8 +2037,8 @@ function getStepOpeningTexts(): string[] {
       'Welcome to Step 5: Prototype. Turn your winning idea into a quick, testable sketch, storyboard, UI screen, or 3D model. Tell me who will test it and what you want them to understand.'
     ),
     t(
-      '欢迎来到第六步：测试与迭代。请先在白板上画一个大田字格，作为四格反馈表，并告诉我，你们这一轮最想验证的唯一测试目标是什么。确认后，我们可以先导出测试问题清单。',
-      'Welcome to Step 6: Test and Iterate. Draw a four-quadrant feedback grid on the board and tell me the single hypothesis you most want to validate in this round.'
+      STEP_META[5].spokenIntro,
+      STEP_META[5].spokenIntroEn
     ),
     t(
       '现在进入成果汇报。请分享你们的设计过程和收获，我会帮你们把六步成果整理成一份图文报告。',
@@ -2304,31 +2315,8 @@ function renderTopbar() {
           ? activeModelName || 'Local AI'
           : t('未连接', 'Offline');
 
-  const DT_MINI_STAGES = [
-    { short: t('理解', 'Understand'), cls: 'hex-understand' },
-    { short: t('共情', 'Empathize'), cls: 'hex-empathize' },
-    { short: t('定义', 'Define'), cls: 'hex-define' },
-    { short: t('创意', 'Ideate'), cls: 'hex-ideate' },
-    { short: t('原型', 'Prototype'), cls: 'hex-prototype' },
-    { short: t('测试', 'Test'), cls: 'hex-test' },
-  ];
-
-  const inStepFlow = workshop && ((page >= 0 && page <= 5) || page === 7);
-  const miniHexDockHtml = inStepFlow
-    ? `<nav class="dt-topbar-hex-dock" aria-label="${t('当前设计思维步骤', 'Design Thinking Progress')}">
-        ${DT_MINI_STAGES.map((stMeta, i) => {
-          const st = workshop!.steps[i];
-          const isCur = page === i;
-          const isDone = Boolean(st?.confirmed);
-          const open = isUnlocked(i);
-          return `<button type="button" class="dt-mini-hex ${stMeta.cls} ${isCur ? 'is-current' : isDone ? 'is-done' : ''}" data-top-step="${i}" ${!open ? 'disabled' : ''} title="0${i + 1} · ${escapeHtml(stepTitleByIdx(i))}">
-            <span class="dt-mini-hex-shape"><i>${isDone && !isCur ? '✓' : `0${i + 1}`}</i></span>
-            <span class="dt-mini-hex-lbl">${stMeta.short}</span>
-          </button>`;
-        }).join('')}
-        <button type="button" class="dt-mini-report ${page === 7 ? 'is-current' : workshop!.report.confirmed ? 'is-done' : ''}" data-top-step="7" ${!isUnlocked(7) ? 'disabled' : ''} title="${t('07 · 项目报告', '07 · Report')}">07 ${t('报告', 'Report')}</button>
-      </nav>`
-    : '';
+  const miniHexDockHtml = workshop && ((page >= 0 && page <= 5) || page === 7)
+    ? workshopProgress(workshop, page, isUnlocked, (i) => escapeHtml(stepTitleByIdx(i)), reportDirty) : '';
 
   const hasDownloadingModel = modelCatalog.some((m) => m.status === 'downloading');
 
@@ -3050,7 +3038,10 @@ function mountArtifactIframes() {
     if (!html) return;
 
     const editable = editingCard && idx === selectedCard;
-    const srcHash = `${editable ? '1' : '0'}:${html.length}:${html.slice(0, 64)}:${html.slice(-64)}`;
+    // Selecting another version moves a label without changing the board's length or endpoints.
+    const prototype = idx === 6 ? workshop!.steps[4] : undefined;
+    const selection = prototype ? `${prototype.selectedPrototypeId}:${prototype.selectedForma3dId}` : '';
+    const srcHash = `${editable ? '1' : '0'}:${selection}:${html.length}:${html.slice(0, 64)}:${html.slice(-64)}`;
     if (frame.dataset.srcHash !== srcHash) {
       frame.dataset.srcHash = srcHash;
       const markup = html.replaceAll('contenteditable="true"', `contenteditable="${editable}"`);
@@ -3105,6 +3096,8 @@ function mountArtifactIframes() {
           });
           doc.querySelectorAll<HTMLImageElement>('img[data-zoom-caption]').forEach((img) => {
             img.addEventListener('click', () => {
+              const id = img.getAttribute('data-prototype-3d-id');
+              if (id && workshop && openWorkspaceModel(workshop, id)) return;
               if (img.src) openImageLightbox(img.src, img.dataset.zoomCaption || img.alt || '');
             });
           });
@@ -4058,7 +4051,8 @@ function renderOverview() {
   ];
 
   const confirmedCount = workshop.steps.filter((s) => s.confirmed).length;
-  const completedTotalSteps = confirmedCount + (workshop.report.confirmed ? 1 : 0);
+  const reportDone = reportState(workshop.report, reportDirty).confirmed;
+  const completedTotalSteps = confirmedCount + Number(reportDone);
   const teamLabel = workshop.teamName?.trim() || workshop.title;
   const showProjectSub = Boolean(workshop.teamName?.trim() && workshop.title && workshop.title !== workshop.teamName.trim());
 
@@ -4068,7 +4062,7 @@ function renderOverview() {
   const nextStepLabel =
     firstUnconfirmed !== -1
       ? t(`继续第 0${nextStepNum} 步 →`, `Continue Step 0${nextStepNum} →`)
-      : workshop.report.confirmed
+      : reportDone
         ? t('查看第 07 步报告 →', 'View Step 07 Report →')
         : t('继续第 07 步 →', 'Continue Step 07 →');
 
@@ -4085,7 +4079,7 @@ function renderOverview() {
     return `<button type="button" class="stepper-node ${stateCls}" data-step="${i}" ${!open ? 'disabled' : ''}><span>0${i + 1}</span><span>${escapeHtml(stepTitleByIdx(i))}</span></button>`;
   });
   const step7Open = isUnlocked(7);
-  const step7Cls = workshop.report.confirmed
+  const step7Cls = reportDone
     ? 'done'
     : step7Open && workshop.report.markdown
       ? 'warn'
@@ -4115,6 +4109,7 @@ function renderOverview() {
     if (nextStepTarget === 1) return t('先确定访谈大纲，再执行用户访谈并完成用户发现卡。', 'Confirm interview guide, conduct user interviews, and complete Discovery Cards.');
     if (nextStepTarget === 2) return t('基于访谈综合用户画像并迭代完善，再定义开放式 HMW 设计挑战。', 'Synthesize & refine user personas, then define your HMW challenge.');
     if (nextStepTarget === 3) return t('依次完成 Crazy 8s、白板风暴与 SCAMPER，拍照投票选出最佳方案。', 'Run Crazy 8s, Brainstorm & SCAMPER, upload board photos and pick top idea.');
+    if (nextStepTarget === 4 && hasWorkspacePrototypes(projectGroup)) return t('输入提示词生成 UI 或 3D 模型，也可以上传草图。', 'Prompt a UI or 3D model, or upload a sketch.');
     if (nextStepTarget === 4 && prototypeRequiresUpload()) return t('创建故事板并上传草图，或上传 UI 原型图，再核对展示板。', 'Create a storyboard and upload sketches, or upload a UI prototype and review the board.');
     if (nextStepTarget === 4) return t('选择故事板、UI 界面或 3D 实体形态，生成可验证原型并同步至展示板。', 'Build a Storyboard, UI, or 3D prototype for real user testing.');
     if (nextStepTarget === 5) return t('设定测试目标，邀请真实用户试用原型并记录四象限反馈与改进项。', 'Set test goal, observe real users, and log 4-quadrant feedback & improvements.');
@@ -4177,9 +4172,9 @@ function renderOverview() {
     </section>
 
     <div class="dt-apple-report-row">
-      <button type="button" class="dt-apple-report-pill ${workshop.report.confirmed ? 'is-done' : ''}" data-step="7" ${!isUnlocked(7) ? 'disabled' : ''}>
+      <button type="button" class="dt-apple-report-pill ${reportDone ? 'is-done' : ''}" data-step="7" ${!isUnlocked(7) ? 'disabled' : ''}>
         <span class="dt-apple-report-dot">07</span>
-        <span>${workshop.report.confirmed ? t('查看并导出项目报告（PDF）', 'View & Export Project Report (PDF)') : t('生成完整图文项目报告（PDF）', 'Generate Illustrated Project Report (PDF)')}</span>
+        <span>${reportDone ? t('查看并导出项目报告（PDF）', 'View & Export Project Report (PDF)') : t('生成完整图文项目报告（PDF）', 'Generate Illustrated Project Report (PDF)')}</span>
         <span class="dt-apple-report-arrow">→</span>
       </button>
     </div>
@@ -4362,13 +4357,16 @@ function renderStage() {
 
   // Auto-materialize live preview cards whenever step materials are ready so right panel never stays blank!
   // Step 05 stays intentionally empty on entry until the user generates or uploads a prototype.
+  const test = idx === 5 ? testView(workshop, fieldDrafts) : null;
   const shouldPreviewCards =
     idx === 4
       ? hasStep5ProtoContent
-      : stageCanConfirm(idx, st) ||
-        (idx === 2 && Boolean(st.personaChosen)) ||
-        (idx === 5 && st.ready);
-  if (shouldPreviewCards) {
+      : stageCanConfirm(idx, st) || (idx === 2 && Boolean(st.personaChosen));
+  if (test) {
+    if (!dirtyCard && (test.card === 9 || !workshop.artifacts.saved[test.card])) {
+      workshop.artifacts.drafts[test.card] = currentTestCard(workshop, test.card);
+    }
+  } else if (shouldPreviewCards) {
     for (const ci of meta.cardIndexes) {
       if (idx === 1 && ci === 2 && !st.fields['一句原话'] && !st.fields['当时情境'] && !st.discoveryPhoto) {
         continue;
@@ -4383,7 +4381,7 @@ function renderStage() {
       }
     }
   }
-  const savedIndexes =
+  const savedIndexes = test ? [test.card] :
     idx === 4 && !hasStep5ProtoContent
       ? []
       : meta.cardIndexes.filter((i) => Boolean(workshop!.artifacts.saved[i]));
@@ -4611,89 +4609,14 @@ function renderStage() {
     }
     if (idx === 4) {
       const uploadOnly = prototypeRequiresUpload();
-      const hasPlan = Boolean(
-        (st.storyboardFrames?.length || 0) > 0 ||
-          (st.storyboardGallery?.length || 0) > 0 ||
-          (st.prototypeGallery?.length || 0) > 0 ||
-          (st.forma3dGallery?.length || 0) > 0 ||
-          st.customPrototypeImage
-      );
-      const hasVisual = Boolean(
-        st.storyboardFrames?.some((f) => f.dataUrl) ||
-          st.storyboardGallery?.some((d) => d.frames?.some((f) => f.dataUrl)) ||
-          (st.prototypeGallery?.length || 0) > 0 ||
-          (st.forma3dGallery?.length || 0) > 0 ||
-          st.customPrototypeImage
-      );
-      return [
-        {
-          id: 's5-plan',
-          label: t('选择原型形态', 'Choose Format'),
-          done: hasPlan,
-          action: uploadOnly ? t('选择故事板或 UI 界面原型。', 'Choose Storyboard or UI Prototype.') : t(
-            '选择 Storyboard 故事板、UI 界面或 3D 实体原型，并先生成首版故事线 / 原型方案。',
-            'Choose Storyboard, UI Prototype, or 3D Product Prototype and generate your first draft.'
-          ),
-        },
-        {
-          id: 's5-build',
-          label: uploadOnly ? t('上传原型画面', 'Upload Visuals') : t('生成原型画面', 'Build Visuals'),
-          done: hasVisual,
-          action: uploadOnly ? t('在故事板中逐格上传草图，或在 UI 界面原型中上传图片。', 'Upload sketches by frame or upload a UI prototype image.') : t(
-            '一键生成简化钢笔画分镜、UI 界面或 3D 实体模型（支持多类型、多版本同步展示在右侧）。',
-            'Generate simplified pen-ink storyboard panels, UI screens, or 3D models — multiple prototypes sync on the right.'
-          ),
-          showTimer: true,
-          timerLabel: t('⏱ 开始 15 分钟原型制作计时', '⏱ Start 15-Min Prototyping Timer'),
-        },
-        {
-          id: 's5-confirm',
-          label: t('确认原型展示板', 'Confirm Board'),
-          done: Boolean(st.confirmed),
-          action: uploadOnly ? t('核对右侧原型展示板，确认后进入测试。', 'Review and confirm the board before testing.') : t(
-            '核对右侧原型展示板（支持单图语音优化与分页预览打印），确认后进入第 06 步测试。',
-            'Review your Prototype Board on the right (voice-refine images or print per page), then confirm.'
-          ),
-        },
-      ];
+      return prototypeTasks(st, uploadOnly, hasWorkspacePrototypes(projectGroup));
     }
-    // idx === 5 (Test)
-    return [
-      {
-        id: 's6-goal',
-        label: t('设定测试目标', 'Set Test Goal'),
-        done: Boolean(st.fields['测试目标']),
-        action: t(
-          '先在下方写下本轮用户测试最想验证的 1 个核心问题或假设。',
-          'State the 1 core assumption or question you want real users to validate.'
-        ),
-      },
-      {
-        id: 's6-feedback',
-        label: t('现场测试记反馈', 'Run User Test'),
-        done: Boolean(st.feedbackGrid || st.fields['测试发现']),
-        action: t(
-          '邀请真实用户操作原型，如实记录有效之处、卡点、疑问与新点子，生成四象限反馈表（6-2）。',
-          'Observe real users testing your prototype and capture feedback for the 4-quadrant grid.'
-        ),
-        showTimer: true,
-        timerLabel: t('🎙 10 分钟用户测试录音', '🎙 10-Min User Test Recording'),
-      },
-      {
-        id: 's6-confirm',
-        label: t('定改进并确认', 'Confirm & Improve'),
-        done: Boolean(st.confirmed),
-        action: t(
-          '核对右侧测试清单与四象限反馈表，定下优先改进措施即可确认完成进入第 07 步。',
-          'Review your Feedback Grid on the right, lock in priority improvements, and confirm.'
-        ),
-      },
-    ];
+    return testTasks(st, Boolean(workshop?.artifacts.saved[7]));
   };
 
   const subtasks = buildStepSubtasks().map((s) => (st.confirmed ? { ...s, done: true } : s));
   const doneSubtaskCount = subtasks.filter((s) => s.done).length;
-  const activeSubtask = subtasks.find((s) => !s.done) || null;
+  const activeSubtask = test ? subtasks[test.card - 7] : subtasks.find((s) => !s.done) || null;
   const showPinByDefault = Boolean(activeSubtask && !st.confirmed);
   const initialPinTask = activeSubtask || subtasks[subtasks.length - 1];
 
@@ -4826,6 +4749,7 @@ function renderStage() {
                         '请围绕已确认的用户画像，在下方输入框发送一条「我们如何能够……」HMW 原稿，我会提供 3 个开放式改写版本供小组选定。',
                         'Draft a "How might we..." statement below; AI will suggest 3 open-ended rewrites for your team to pick.'
                       )}</small>`
+                  : test ? `<p>${escapeHtml(activeSubtask?.action || stepPrompt)}</p>`
                   : `<p>${escapeHtml(stepSubtitle)}<br>${t('最终产出：', 'Deliverables: ')}${meta.cardIndexes.map((i) => tArtifactTitle(CARD_TITLES[i])).join(isEn() ? ', ' : '、')}</p>
             <p>${escapeHtml(stepPrompt)}</p>
             ${
@@ -4844,8 +4768,8 @@ function renderStage() {
           <div id="notes-slot"></div>
           <div id="guide-slot"></div>
           ${busy && !pendingUserMessage ? `<div class="ai-thinking-bar">✦ ${generation.thinking}</div>` : ''}
-          <div class="actions confirmation" ${!stageCanConfirm(idx, st) ? 'hidden' : ''}>
-            <button class="primary" id="btn-confirm-step" ${st.confirmed || busy ? 'disabled' : ''}>
+          <div class="actions confirmation" ${!stageCanConfirm(idx, st) || (test && test.card !== 9 && !st.confirmed) ? 'hidden' : ''}>
+            <button class="primary" id="btn-confirm-step" ${st.confirmed || busy || test?.dirty() ? 'disabled' : ''}>
               ${st.confirmed ? t('✓ 本步已确认', '✓ Step Confirmed') : st.needsReview ? t('重新确认本步成果', 'Re-confirm Step Output') : t('确认本步成果', 'Confirm Step Output')}
             </button>
             ${st.confirmed ? `<button id="btn-next-step">${idx < 5 ? t(`进入第 0${idx + 2} 步 →`, `Next: Step 0${idx + 2} →`) : t('进入第 07 步生成报告 →', 'Next: Step 07 Report →')}</button>` : ''}
@@ -4907,6 +4831,7 @@ function renderStage() {
     : [];
   const canReuseArtifactPanel =
     idx !== 3 &&
+    (test?.card !== 9 || editingCard || iterationMatches(st, appEl.querySelector<HTMLIFrameElement>('[data-artifact] iframe')?.srcdoc)) &&
     Boolean(existingChatPanel) &&
     savedIndexes.length > 0 &&
     existingArtifactIndexes.length === savedIndexes.length &&
@@ -5211,6 +5136,10 @@ function renderStage() {
     pill.addEventListener('click', () => {
       const id = pill.dataset.subtaskId || '';
       if (!id || !linkedPinCard) return;
+      if (test) {
+        const target = (7 + Number(pill.dataset.subtaskIdx)) as TestCard;
+        if (target !== test.card) return switchTestCard(target);
+      }
       if (!linkedPinCard.hidden && focusedSubtaskId === id) {
         linkedPinCard.hidden = true;
         focusedSubtaskId = '';
@@ -5481,6 +5410,11 @@ function renderStage() {
 
   appEl.querySelector('#btn-confirm-step')?.addEventListener('click', async () => {
     if (!workshop || busy || !stageCanConfirm(idx, st) || st.confirmed) return;
+    if (test) {
+      if (test.card !== 9 || test.dirty()) return;
+      const artifacts = meta.cardIndexes.map(index => ({ index, html: currentTestCard(workshop!, index) }));
+      return saveTestStep({ action: 'confirm_step', artifacts }, []);
+    }
     if (dirtyCard) {
       showToast(t('请先保存右侧模板修改', 'Please save edits on the artifact card first'), 'warn');
       return;
@@ -7302,6 +7236,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
   // Step 05: Guided 4-Step SD Prototype Studio (Scenario -> Style -> SD Generate -> Chat Iterate & Gallery Pick)
   if (idx === 4) {
+    const workspacePrototypes = hasWorkspacePrototypes(projectGroup);
     const uploadOnly = prototypeRequiresUpload();
     // 4 Prototype Modes (Storyboard / PPT Pitch Deck / 3D Product / UI Interface) — all can be generated multiple times and co-exist on Card 5-1
     const SCENARIOS = [
@@ -7309,7 +7244,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       { id: '3d-forma', label: t('🧊 3D 实体产品原型', '🧊 3D Product Prototype') },
       { id: 'app', label: t('📱 UI 界面原型', '📱 UI Interface Prototype') },
     ];
-    const rawScenario = st.prototypeScenario === 'ppt' || (uploadOnly && st.prototypeScenario === '3d-forma')
+    const rawScenario = st.prototypeScenario === 'ppt' || (uploadOnly && !workspacePrototypes && st.prototypeScenario === '3d-forma')
       ? 'storyboard' : (st.prototypeScenario || 'storyboard');
     const curScenario =
       rawScenario === '3d-forma'
@@ -7368,7 +7303,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     const formaVerLabel = (formaStatus.version || '0.4.4').replace(/^forma\s+/i, '');
     const flux2Ready = Boolean(imageStatus.flux2Ready);
     const blocked = drawingBlocked();
-    box.innerHTML = uploadOnly
+    box.innerHTML = workspacePrototypes
+      ? `<strong>${t('原型工作台', 'Prototype Studio')}</strong>
+         <p>${t('输入提示词生成 UI 界面或 3D 模型。选中已有版本后，描述想调整的地方即可生成新版。', 'Describe a UI screen or 3D model. Select a version and describe your changes to iterate.')}</p>`
+      : uploadOnly
       ? `<strong>${t('原型工作台', 'Prototype Studio')}</strong>
          <p>${t('可在下方输入原型说明，上传界面截图或草图。每次上传 UI 原型都会创建新版本。', 'Upload sketches or UI screenshots. Add notes in the chat below. Uploads to the UI gallery retain earlier versions.')}</p>`
       : `
@@ -7435,7 +7373,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     const scChips = document.createElement('div');
     scChips.className = 'proto-studio-chips';
     SCENARIOS.forEach((sc) => {
-      if (uploadOnly && sc.id === '3d-forma') return;
+      if (uploadOnly && !workspacePrototypes && sc.id === '3d-forma') return;
       const b = document.createElement('button');
       b.type = 'button';
       b.className = curScenario === sc.id ? 'primary' : '';
@@ -7467,7 +7405,9 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     box.append(secSc);
 
     // ② Mode-specific Studio: Forma 3D vs Per-Step Storyboard vs Standard SD Prototype
-    if (curScenario === '3d-forma') {
+    if (curScenario === '3d-forma' && workspacePrototypes) {
+      webPrototype.render(box, curScenario, curStyle);
+    } else if (curScenario === '3d-forma') {
       if (!formaStatus.ok && !formaStatus.templates.length) {
         void refreshFormaStatus();
       }
@@ -7504,7 +7444,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
                 )
                 .join('')}
             </div>
-            <span class="studio3d-hero-meta">3D V${Number(activeVer.version) || 1} · ${escapeHtml(activeVer.note || activeVer.templateId || 'Forma')} · ${Number(activeVer.elapsedMs) || 20}ms</span>
+            <span class="studio3d-hero-meta">3D V${Number(activeVer.version) || 1} · ${escapeHtml(activeVer.note || activeVer.templateId || ('parts' in activeVer ? 'Three.js' : 'Forma'))}${activeVer.elapsedMs ? ' · ' + Number(activeVer.elapsedMs) + 'ms' : ''}</span>
           </div>
           <div class="studio3d-hero-body">
             <div class="studio3d-hero-img-wrap" id="btn-hero-3d-img" title="${t('点击打开 360° 交互式 3D 查看器', 'Click to open 360° interactive 3D viewer')}">
@@ -7512,7 +7452,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
               <span class="studio3d-hero-3d-badge">🧊 360°</span>
             </div>
             <div class="studio3d-hero-actions">
-              ${(glbUrl || stlUrl) ? `<button type="button" class="primary studio3d-btn-viewer" id="btn-hero-3d-open">🧊 ${t('360° 交互式 3D 查看', '360° Interactive 3D View')}</button>` : ''}
+              ${(glbUrl || stlUrl || 'parts' in activeVer) ? `<button type="button" class="primary studio3d-btn-viewer" id="btn-hero-3d-open">🧊 ${t('360° 交互式 3D 查看', '360° Interactive 3D View')}</button>` : ''}
               <div class="studio3d-dl-row">
                 ${glbUrl ? `<a class="ghost studio3d-dl-link" href="${glbUrl}" download="${escapeHtml(activeVer.glbFile || 'model.glb')}">📦 .GLB</a>` : ''}
                 ${stlUrl ? `<a class="ghost studio3d-dl-link" href="${stlUrl}" download="${escapeHtml(activeVer.stlFile || 'model.stl')}">🖨️ .STL (${t('3D打印', '3D Print')})</a>` : ''}
@@ -7525,6 +7465,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           </div>
         `;
         const openHeroViewer = () => {
+          if (workshop && openWorkspaceModel(workshop, activeVer.id)) return;
           if (glbUrl || stlUrl) {
             open3DViewerModal({
               glbUrl,
@@ -8626,7 +8567,11 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       secSt.innerHTML = `<div class="proto-step-label">${t('② 选择视觉风格', '② Visual Style')}</div>`;
       const stChips = document.createElement('div');
       stChips.className = 'proto-studio-chips';
-      STYLES.forEach((item) => {
+      const styles = workspacePrototypes ? [
+        { id: 'modern-ui', label: t('彩色界面', 'Color UI') },
+        { id: 'wireframe', label: t('线框图', 'Wireframe') },
+      ] : STYLES;
+      styles.forEach((item) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = curStyle === item.id ? 'primary' : '';
@@ -8636,7 +8581,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         stChips.append(b);
       });
       secSt.append(stChips);
-      if (!uploadOnly) box.append(secSt);
+      if (!uploadOnly || workspacePrototypes) box.append(secSt);
+      if (workspacePrototypes) webPrototype.render(box, 'app', curStyle);
 
       // ③ Generate button + upload fallback
       const secGen = document.createElement('div');
@@ -8851,6 +8797,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
   // Step 06: Stanford d.school Test & Feedback Capture Studio + Prototype Loop-Back
   if (idx === 5) {
+    const view = testView(workshop, fieldDrafts);
+    const owner = workshop.id;
     const studio = document.createElement('div');
     studio.className = 'card-box dschool-test-studio';
 
@@ -8862,7 +8810,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       <span>② ${t('让用户亲手操作原型', 'Let them experience it')}</span>
       <span>③ ${t('多问「你此刻在想什么？」', 'Ask "What are you thinking?"')}</span>
       <span>④ ${t('如实记录犹豫与原话', 'Capture hesitation & exact quotes')}</span>`;
-    studio.append(rules);
+    if (view.card === 8) studio.append(rules);
 
     // 2. Clickable Step 05 Prototype Showcase Strip (for live user presentation)
     const protoSt = workshop.steps[4];
@@ -8879,7 +8827,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     (protoSt?.forma3dGallery || []).forEach((m) => {
       if (m.previewDataUrl) protoThumbs.push({ src: m.previewDataUrl, label: `3D V${m.version}` });
     });
-    if (protoThumbs.length > 0) {
+    if (view.card === 8 && protoThumbs.length > 0) {
       const stripWrap = document.createElement('div');
       stripWrap.innerHTML = `<div style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:4px">🖼️ ${t(`第 05 步待测原型（共 ${protoThumbs.length} 张 · 点击全屏展示给测试用户）`, `Step 05 Prototypes (${protoThumbs.length} · Click to present full-screen)`)}</div>`;
       const strip = document.createElement('div');
@@ -8896,129 +8844,22 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       studio.append(stripWrap);
     }
 
-    // 3. Test Goal & Pre-Test Checklist Generation
-    if (!st.ready && st.fields['测试目标']) {
-      const prepRow = document.createElement('div');
-      prepRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1';
-      prepRow.innerHTML = `<div style="font-size:12.5px;color:#334155"><strong>${t('测试前准备', 'Pre-Test Checklist')}</strong> · ${t('可先生成「测试问题清单（6-1）」与空白「四格反馈表（6-2）」', 'Generate Test Checklist (6-1) & blank Feedback Grid (6-2)')}</div>`;
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'primary';
-      b.style.fontSize = '12px';
-      b.textContent = t('确认并生成测试材料（6-1 / 6-2）', 'Generate Test Materials (6-1 / 6-2)');
-      b.disabled = busy;
-      b.onclick = () => runStepAction(5, { action: 'confirm_test_materials' }, [7, 8]);
-      prepRow.append(b);
-      studio.append(prepRow);
-    }
-
-    // 4. Interactive 4-Quadrant Feedback Capture Grid Studio (+ / △ / ? / 💡) with per-quadrant SenseVoice!
-    const fg = st.feedbackGrid || { positive: '', negative: '', question: '', newIdea: '' };
-    const quadTitle = document.createElement('div');
-    quadTitle.innerHTML = `<strong style="font-size:13px">📋 ${t('d.school 四象限测试反馈捕获表（边测边记 / 支持逐格语音转录）', 'd.school 4-Quadrant Feedback Capture Grid (Live Typing or Voice)')}</strong>`;
-    studio.append(quadTitle);
-
-    const quadGrid = document.createElement('div');
-    quadGrid.className = 'dschool-quad-grid';
-    const quadDefs: Array<{ key: 'positive' | 'negative' | 'question' | 'newIdea'; cls: string; title: string; ph: string; val: string }> = [
-      { key: 'positive', cls: 'q-pos', title: t('+ 有效亮点（喜欢 / 顺手）', '+ Worked Well'), ph: t('记录用户眼前一亮或操作最顺畅的地方…', 'What delighted or worked smoothly…'), val: fg.positive || '' },
-      { key: 'negative', cls: 'q-neg', title: t('△ 痛点卡点（困惑 / 需要改）', '△ Needs Change / Friction'), ph: t('记录用户犹豫、报错、找不到按钮或吐槽的原话…', 'Where users hesitated, struggled, or pushed back…'), val: fg.negative || '' },
-      { key: 'question', cls: 'q-ask', title: t('? 用户疑问（没看懂 / 追问）', '? Questions Raised'), ph: t('记录用户主动提出的问题或未理解的概念…', 'Questions users asked during the test…'), val: fg.question || '' },
-      { key: 'newIdea', cls: 'q-new', title: t('💡 突发新点子（延伸灵感）', '💡 New Ideas'), ph: t('记录测试现场碰撞出的新功能或场景灵感…', 'Fresh ideas sparked during testing…'), val: fg.newIdea || '' },
-    ];
-    const quadInputs: Record<string, HTMLTextAreaElement> = {};
-    const saveGridBtn = document.createElement('button');
-    const loopBackBtn = document.createElement('button');
-    const feedbackControls = [saveGridBtn, loopBackBtn];
-    const feedbackOwner = workshop.id;
-    const recordingInput = createRecordingInputs(
-      () => !busy && page === 5 && workshop?.id === feedbackOwner, [saveGridBtn, loopBackBtn]
-    );
-    quadDefs.forEach((qd) => {
-      const qBox = document.createElement('div');
-      qBox.className = `dschool-quad-box ${qd.cls}`;
-      const qHead = document.createElement('div');
-      qHead.className = 'dschool-quad-head';
-      qHead.style.flexWrap = 'wrap';
-      qHead.innerHTML = `<strong>${escapeHtml(qd.title)}</strong>`;
-      const ta = document.createElement('textarea');
-      ta.placeholder = qd.ph;
-      ta.value = qd.val;
-      quadInputs[qd.key] = ta;
-      const vBtn = createPerImageVoiceOptimizeButton({
-        label: t('🎙 语音记', '🎙 Voice'),
-        purpose: 'feedback',
-        lockDuringRecording: feedbackControls,
-        disabled: busy,
-        onSpoken: (spoken) => {
-          ta.value = ta.value.trim() ? `${ta.value.trim()}\n${spoken}` : spoken;
-          showToast(t(`已转录至「${qd.title}」`, `Added voice note to "${qd.title}"`), 'ok');
-        },
-      });
-      vBtn.style.cssText = 'font-size:11.5px;padding:5px 9px;min-height:26px;white-space:nowrap';
-      feedbackControls.push(vBtn);
-      qHead.append(vBtn, recordingInput(ta, qd.title, vBtn));
-      attachRecordingControl(vBtn);
-      qBox.append(qHead, ta);
-      quadGrid.append(qBox);
+    appendTestForm(studio, {
+      st, view, busy, voice: createPerImageVoiceOptimizeButton,
+      current: () => !busy && page === 5 && workshop?.id === owner,
+      save: saveTestStep,
+      back: () => switchTestCard(7),
+      loop: carry => {
+        if (!carry) return;
+        if (workshop?.id === owner) webPrototype.suggest(workshop, carry);
+        iterDraftByKey.set(`step4-sb-${owner}`, t(`基于第 06 步用户测试反馈迭代：${carry}`, `Iterate from Step 06 test feedback: ${carry}`));
+        void go(4);
+      },
     });
-    studio.append(quadGrid);
-
-    // 5. Priority Improvements + Save & Sync + d.school Loop-Back to Step 05 Prototype!
-    const impWrap = document.createElement('div');
-    impWrap.innerHTML = `<label style="display:block;font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:4px">🛠️ ${t('本轮优先改进项（Top 1–3 具体改动动作）', 'Priority Improvements (Top 1–3 Concrete Changes)')}</label>`;
-    const impTa = document.createElement('textarea');
-    impTa.style.cssText = 'width:100%;min-height:58px;font-size:12.5px;line-height:1.5;padding:7px 9px;border:1px solid var(--border);border-radius:8px;box-sizing:border-box';
-    impTa.placeholder = t('例如：1. 增大扶手紧急按钮护圈防误触；2. 增加 5 秒语音取消倒计时…', 'e.g., 1. Add tactile guard around SOS button; 2. Add 5s voice cancel window…');
-    impTa.value = st.fields['优先改进项'] || st.fields['本轮改进'] || '';
-    impWrap.append(recordingInput(impTa, t('本轮优先改进项', 'Priority Improvements')), impTa);
-    studio.append(impWrap);
-
-    const loopBar = document.createElement('div');
-    loopBar.className = 'dschool-loop-bar';
-
-    saveGridBtn.type = 'button';
-    saveGridBtn.className = 'primary';
-    saveGridBtn.disabled = busy;
-    saveGridBtn.textContent = t('💾 保存四象限与改进项（同步右侧 6-2 / 6-3）', '💾 Save Grid & Improvements (Sync Cards 6-2 / 6-3)');
-    saveGridBtn.onclick = async () => {
-      if (!Object.values(quadInputs).some(input => input.value.trim())) {
-        showToast(t('请至少填写一项测试反馈。', 'Enter at least one observation.'), 'warn');
-        return;
-      }
-      const saved = await runStepAction(
-        5,
-        {
-          action: 'save_feedback_grid',
-          positive: quadInputs.positive.value.trim(),
-          negative: quadInputs.negative.value.trim(),
-          question: quadInputs.question.value.trim(),
-          newIdea: quadInputs.newIdea.value.trim(),
-          improvements: impTa.value.trim(),
-        },
-        [7, 8, 9]
-      );
-      if (saved) showToast(t('✓ 四象限测试反馈与改进项已同步至右侧卡片！', '✓ Feedback Grid & improvements synced to cards!'), 'ok');
-    };
-
-    loopBackBtn.type = 'button';
-    loopBackBtn.className = 'ghost';
-    loopBackBtn.disabled = busy;
-    loopBackBtn.style.cssText = 'border-color:#f97316;color:#c2410c;font-weight:600';
-    loopBackBtn.textContent = t('🔄 带着改进项回到第 05 步迭代 V2 原型', '🔄 Loop Back to Step 05 (Iterate V2 Prototype)');
-    loopBackBtn.onclick = () => {
-      const carry = impTa.value.trim() || quadInputs.negative.value.trim();
-      if (carry && workshop) {
-        iterDraftByKey.set(`step4-sb-${workshop.id}`, t(`基于第 06 步用户测试反馈迭代：${carry}`, `Iterate from Step 06 test feedback: ${carry}`));
-      }
-      showToast(t('已将本轮测试改进意见带入第 05 步原型迭代区！', 'Carried test improvements into Step 05 Prototype Studio!'), 'ok');
-      void go(4);
-    };
-
-    loopBar.append(saveGridBtn, loopBackBtn);
-    studio.append(loopBar);
-
-    if (st.ready && st.fields['现场反馈']) {
+    const canSynthesize = engineStatus.mode === 'cloud-web'
+      ? projectGroup && getActiveAidtCloudPayload()
+      : getActiveAidtCloudPayload() || engineStatus.ok;
+    if (view.card === 8 && !st.confirmed && st.fields['现场反馈'] && canSynthesize) {
       studio.append(
         createOptionIterationPanel({
           draftKey: `step5-fb-${workshop?.id || ''}`,
@@ -9031,6 +8872,63 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       );
     }
     container.append(studio);
+  }
+}
+
+function currentTestCard(ws: Workshop, index: number) {
+  const saved = ws.artifacts.saved[index];
+  if (saved && (index !== 9 || iterationMatches(ws.steps[5], saved))) return saved;
+  return materializeCard(ws, 5, index);
+}
+
+function switchTestCard(card: TestCard) {
+  if (!workshop || busy || page !== 5) return;
+  const view = testView(workshop, fieldDrafts);
+  if (card > view.latest) {
+    showToast(t('请先保存当前任务。', 'Save the current task first.'), 'warn');
+    return;
+  }
+  if (dirtyCard || view.dirty()) {
+    showToast(t('请先保存当前修改。', 'Save your changes first.'), 'warn');
+    return;
+  }
+  view.select(card);
+  editingCard = false;
+  render();
+}
+
+async function saveTestStep(change: TestSave, cards: number[]) {
+  if (!workshop || busy || page !== 5) return;
+  if (dirtyCard) {
+    showToast(t('请先保存右侧模板修改', 'Please save edits on the artifact card first'), 'warn');
+    return;
+  }
+  const owner = workshop.id;
+  const view = testView(workshop, fieldDrafts);
+  const current = () => page === 5 && workshop?.id === owner;
+  busy = true;
+  render();
+  try {
+    if (change.action === 'confirm_step') verifyIteration(workshop.steps[5], change.artifacts.find(card => card.index === 9)?.html);
+    const result = await api<{ workshop: Workshop }>(`/api/workshops/${owner}/steps/5/action`, {
+      method: 'POST', body: JSON.stringify(change),
+    });
+    if (!current()) return;
+    if (cards.length) verifyTestSave(owner, result.workshop, change);
+    const saved = cards.length ? await postMaterializedArtifacts(result.workshop, 5, cards) : result.workshop;
+    if (!current()) return;
+    verifyTestSave(owner, saved, change, change.action === 'confirm_step' ? STEP_META[5].cardIndexes : cards);
+    workshop = saved;
+    view.saved();
+    if (change.action === 'update_field') view.select(8);
+    editingCard = false;
+    showToast(change.action === 'confirm_step' ? t('第 06 步已确认。', 'Step 06 confirmed.')
+      : t('已保存。', 'Saved.'), 'ok');
+  } catch (err) {
+    if (current()) showToast((err as Error).message, 'error');
+  } finally {
+    busy = false;
+    render();
   }
 }
 
@@ -9647,6 +9545,18 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     if (workshop?.id !== ownerId) return;
     workshop = res.workshop;
     succeeded = true;
+    if (stepIndex === 5 && !workshop.steps[5].confirmed) {
+      const st = workshop.steps[5];
+      if (testProgress(st).complete && !iterationMatches(st, workshop.artifacts.saved[9])) {
+        // Chat has already saved the improvement. Keep that receipt intact if the card sync fails.
+        const { drafts, saved } = workshop.artifacts;
+        const synced = await postMaterializedArtifacts({ ...workshop, artifacts: { drafts: [...drafts], saved: [...saved] } }, 5, [9]);
+        if (workshop?.id !== ownerId || synced.id !== ownerId) return;
+        verifyIteration(st, synced.artifacts.saved[9]);
+        verifyIteration(synced.steps[5], synced.artifacts.saved[9]);
+        workshop = synced;
+      }
+    }
     if (res.generateDiscoveryCard) {
       await syncMaterializedArtifacts(1, [2]);
     }
@@ -9812,35 +9722,7 @@ function renderReportPage() {
         getLang()
       )
     : null;
-  const repSubtasks = [
-    {
-      id: 's7-facts',
-      label: t('补充报告资料', 'Add Details'),
-      done: Boolean(!nextFact || rep.markdown),
-      action: t(
-        '回顾前 6 步成果，补充团队分工、实施进展或成效证据（暂无可点「标为待补」）。',
-        'Review Steps 01–06 and add team roles, pilot progress, or evidence (or mark TBD).'
-      ),
-    },
-    {
-      id: 's7-gen',
-      label: t('生成六章图文报告', 'Generate Report'),
-      done: Boolean(rep.markdown),
-      action: t(
-        '点击下方「快速整合全部产物」，汇总全流程成果。',
-        'Click Generate AI Illustrated Report or Fast Assemble below to synthesize all 6 chapters.'
-      ),
-    },
-    {
-      id: 's7-export',
-      label: t('审阅并导出 PDF', 'Export PDF'),
-      done: Boolean(rep.confirmed),
-      action: t(
-        '核对右侧六章图文报告（支持在线编辑微调），点击右上角「导出 PDF」保存或打印。',
-        'Review the 6-chapter report on the right and click Download PDF to save or print.'
-      ),
-    },
-  ];
+  const repSubtasks = reportSubtasks(rep, reportDirty, !nextFact);
   const repDoneCount = repSubtasks.filter((s) => s.done).length;
   const repActiveTask = repSubtasks.find((s) => !s.done) || null;
   const repShowPin = Boolean(repActiveTask);
@@ -9926,12 +9808,12 @@ function renderReportPage() {
           }
           <div class="card-box">
             <strong>${t('生成完整图文项目总结报告（默认导出 PDF）', 'Generate Illustrated Project Report (PDF Default)')}</strong>
-            <p>${t('自动整合第 01–06 步全部产物卡片、用户原话、投票结果、SD 原型与 Storyboard 迭代图、四象限反馈网格、白板照片及六章正文，生成可打印或另存为 PDF 的 A4 图文报告。', 'Automatically integrates all Step 01–06 artifacts, user quotes, dot-voting results, SD prototypes & storyboards, 4-quadrant feedback grid, whiteboard photos, and 6-chapter synthesis into a print-ready A4 PDF.')}</p>
+            <p>${t('整合第 01–06 步的产物、用户原话、投票结果、原型、故事板、反馈和白板照片，下载 A4 图文报告。', 'Download an illustrated A4 report with artifacts, quotes, votes, prototypes, storyboards, feedback and whiteboard photos from Steps 01–06.')}</p>
             <div class="actions">
               <button class="accent" id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' && !(projectGroup && getActiveAidtCloudPayload()) ? 'hidden' : ''} ${busy || (!engineStatus.ok && !getActiveAidtCloudPayload()) ? 'disabled' : ''}>
                 ${reportGeneration === 'model' ? reportProgress : getActiveAidtCloudPayload() ? t('✨ 云端模型生成图文报告 + 下载 PDF', '✨ Cloud Report + PDF') : t('✨ 本地模型生成图文报告 + 下载 PDF', '✨ Generate AI Illustrated Report + PDF')}
               </button>
-              <button id="btn-gen-fast" ${busy ? 'disabled' : ''}>${reportGeneration === 'template' ? reportProgress : engineStatus.mode === 'cloud-web' ? t('快速整合全部产物并打印 / 另存为 PDF', 'Assemble and print / save as PDF') : t('⚡ 快速整合全部产物 + 下载 PDF', '⚡ Fast Assemble All Artifacts + PDF')}</button>
+              <button id="btn-gen-fast" ${busy ? 'disabled' : ''}>${reportGeneration === 'template' ? reportProgress : t('⚡ 快速整合全部产物 + 下载 PDF', '⚡ Fast Assemble All Artifacts + PDF')}</button>
             </div>
           </div>
           ${reportGeneration ? `<div class="ai-thinking-bar">✦ ${reportProgress}</div>` : ''}
@@ -9945,7 +9827,7 @@ function renderReportPage() {
             ${repNotice ? `<span id="report-source-badge" class="report-source-badge" data-report-source="${escapeHtml(repNotice.source)}" data-tone="${escapeHtml(repNotice.tone)}" title="${escapeHtml(repNotice.detailText)}">${escapeHtml(repNotice.badgeText)}</span>` : ''}
             ${(() => {
               const st = computeReportStats(workshop!);
-              const completedTotal = st.confirmedSteps + (rep.confirmed || rep.markdown ? 1 : 0);
+              const completedTotal = st.confirmedSteps + Number(reportState(rep, reportDirty).confirmed);
               return `<span id="report-word-count" class="badge-muted">${t(
                 `已完成 ${completedTotal}/7 步 · ${st.imageCount} 张图${rep.markdown ? ` · ${reportWordCount} 字` : ''}`,
                 `${completedTotal}/7 steps · ${st.imageCount} visuals${rep.markdown ? ` · ${reportWordCount} chars` : ''}`
@@ -10005,17 +9887,25 @@ function renderReportPage() {
     return res.workshop;
   };
 
-  const persistEditorDraft = async (confirmed: boolean): Promise<boolean> => {
-    if (!workshop) return false;
+  const persistEditorDraft = async (operation: ReportOperation): Promise<boolean> => {
+    if (!workshop || busy) return false;
+    const source = workshop;
     syncLiveReportEditor();
-    const md = (reportEditing && reportDraftMarkdown !== null ? reportDraftMarkdown : workshop.report.markdown) ?? '';
-    if (!md.trim()) return false;
+    const md = (reportEditing ? reportDraftMarkdown : source.report.markdown) ?? '';
+    const controls = appEl.querySelectorAll<HTMLButtonElement | HTMLTextAreaElement>(
+      '#report-body button:enabled, #report-body textarea:enabled, #btn-gen-fast:enabled, #btn-gen-ai:enabled'
+    );
+    busy = true;
+    controls.forEach(el => { el.disabled = true; });
     try {
-      const updated = await callReportMutation(`/api/workshops/${workshop.id}/report`, 'PUT', {
-        markdown: md,
-        confirmed,
-        userEdited: reportDirty || Boolean(workshop.report.userEdited),
-      });
+      const change = reportChange(source.report, md, operation);
+      if (!change) return true;
+      const updated = await callReportMutation(`/api/workshops/${source.id}/report`, 'PUT', change);
+      if (workshop !== source) return false;
+      if (updated.id !== source.id || updated.report?.markdown !== md || updated.report.confirmed !== change.confirmed ||
+          reportState(updated.report).archived !== change.archived) {
+        throw new Error(t('未收到最新报告，请核对后重试。', 'The latest report was not returned. Review and retry.'));
+      }
       workshop = updated;
       reportDraftMarkdown = reportEditing ? md : null;
       reportDirty = false;
@@ -10023,6 +9913,9 @@ function renderReportPage() {
     } catch (err) {
       showToast(formatReportApiError(err, getLang()), 'error', 4800);
       return false;
+    } finally {
+      busy = false;
+      controls.forEach(el => { el.disabled = false; });
     }
   };
 
@@ -10054,7 +9947,11 @@ function renderReportPage() {
     if (!workshop) return;
     const fullHtml = buildIllustratedReportPdfHtml(workshop);
     const filename = `${workshop.title || 'AIDT'}-${t('图文项目总结报告', 'Illustrated-Project-Report')}.pdf`;
-    await downloadPdfFromHtml(fullHtml, filename, 'a4-portrait', statusEl ?? null);
+    if (engineStatus.mode === 'cloud-web') {
+      await downloadReportPdf(fullHtml, filename, statusEl);
+    } else {
+      await downloadPdfFromHtml(fullHtml, filename, 'a4-portrait', statusEl ?? null);
+    }
   };
 
   const triggerGen = async (useLocalModel: boolean) => {
@@ -10063,7 +9960,7 @@ function renderReportPage() {
     if ((reportDirty || workshop.report.userEdited || workshop.report.confirmed) &&
       !(await showConfirmDialog(
         t('重新生成报告？', 'Regenerate report?'),
-        t('重新生成将覆盖现有报告正文并取消归档。建议先导出当前版本。', 'Generating a new report replaces this version and clears its confirmation. Export a copy first.'),
+        t('重新生成将覆盖正文并清除确认和归档状态。建议先导出当前版本。', 'Regenerating replaces the report and clears confirmation and archive status. Export a copy first.'),
         t('重新生成', 'Regenerate'), true
       ))) return;
     reportGeneration = useLocalModel ? 'model' : 'template';
@@ -10165,13 +10062,7 @@ function renderReportPage() {
   const actions = document.createElement('div');
   actions.className = 'actions';
   actions.style.cssText = 'margin-bottom:10px;gap:6px;flex-wrap:wrap';
-  actions.innerHTML = `
-    <button id="rep-pdf" class="accent" type="button" style="padding:6px 11px;font-size:12.5px">${engineStatus.mode === 'cloud-web' ? t('打印 / 另存为 PDF', 'Print / Save as PDF') : t('⬇ 下载图文 PDF', '⬇ Download PDF')}</button>
-    ${rep.markdown ? `<button id="rep-confirm" class="primary" style="padding:6px 11px;font-size:12.5px" ${rep.confirmed && !reportDirty ? 'disabled' : ''}>${rep.confirmed && !reportDirty ? t('✓ 已归档', '✓ Archived') : t('确认并归档', 'Confirm')}</button>` : ''}
-    ${rep.markdown ? `<button id="rep-toggle" style="padding:6px 11px;font-size:12.5px">${reportEditing ? t('切换 PDF 预览', 'PDF Preview') : t('编辑 Markdown', 'Edit MD')}</button>` : ''}
-    ${rep.markdown ? `<button id="rep-md" type="button" style="padding:6px 11px;font-size:12.5px">${t('导出 .md', 'Export .md')}</button>` : ''}
-    ${rep.confirmed ? `<button id="rep-home" style="padding:6px 11px;font-size:12.5px">${t('返回总览', 'Overview')}</button>` : ''}
-  `;
+  actions.innerHTML = reportButtons(rep, reportEditing, reportDirty);
   body.append(actions);
 
   if (repNotice?.isFallback) {
@@ -10187,20 +10078,8 @@ function renderReportPage() {
   const statusLine = document.createElement('p');
   statusLine.id = 'rep-pdf-status';
   statusLine.className = 'status-line';
-  statusLine.textContent = rep.confirmed
-    ? t(
-        '✓ 图文项目总结报告已整合全部产物并归档，随时可点击上方按钮下载 A4 印刷级 PDF。',
-        '✓ Illustrated report archived with all project artifacts — click above anytime to download print-ready A4 PDF.'
-      )
-    : rep.markdown
-      ? t(
-          '✨ 已整合第 01–06 步产物、原型图、白板照片与完整项目正文，下方为 PDF 实时排版预览。',
-          '✨ Integrated Steps 01–06 artifacts, prototypes, whiteboard photos & narrative. Live WYSIWYG PDF preview below.'
-        )
-      : t(
-          '下方已汇总第 01–06 步图文产物。请核对并补充资料，再选择左侧「快速整合全部产物」。',
-          '💡 All Step 01–06 visual artifacts are pre-assembled below. Download PDF directly or generate the AI 6-chapter synthesis on the left.'
-        );
+  statusLine.setAttribute('role', 'status');
+  statusLine.textContent = reportStatus(rep, reportDirty);
   body.append(statusLine);
 
   if (reportEditing && (reportDraftMarkdown !== null || rep.markdown)) {
@@ -10209,17 +10088,26 @@ function renderReportPage() {
     ta.value = reportDraftMarkdown ?? rep.markdown ?? '';
     ta.oninput = () => {
       reportDraftMarkdown = ta.value;
+      const wasDirty = reportDirty;
       reportDirty = ta.value !== (rep.markdown ?? '');
-      const confirmBtn = body.querySelector('#rep-confirm') as HTMLButtonElement | null;
-      if (confirmBtn && reportDirty) {
-        confirmBtn.disabled = false;
-        confirmBtn.textContent = t('确认并归档', 'Confirm');
+      if (reportDirty !== wasDirty) {
+        renderTopbar();
+        updateReviewProgress(appEl, rep, reportDirty);
+        repSubtasks.at(-1)!.done = reportState(rep, reportDirty).confirmed;
       }
+      const confirmed = reportState(rep, reportDirty).confirmed;
+      const confirmBtn = body.querySelector<HTMLButtonElement>('#rep-confirm');
+      if (confirmBtn) {
+        confirmBtn.disabled = confirmed || !ta.value.trim();
+        confirmBtn.textContent = confirmed ? t('✓ 已确认', '✓ Confirmed') : t('确认报告', 'Confirm Report');
+      }
+      body.querySelectorAll<HTMLButtonElement>('#rep-archive, #rep-home').forEach(el => { el.hidden = !confirmed; });
+      statusLine.textContent = reportStatus(rep, reportDirty);
       const wcEl = appEl.querySelector('#report-word-count');
       if (wcEl && workshop) {
         const len = ta.value.replace(/\s+/g, '').length;
         const st = computeReportStats(workshop);
-        const completedTotal = st.confirmedSteps + (rep.markdown ? 1 : 0);
+        const completedTotal = st.confirmedSteps + Number(confirmed);
         wcEl.textContent = t(
           `已完成 ${completedTotal}/7 步 · ${st.imageCount} 张图 · ${len} 字`,
           `${completedTotal}/7 steps · ${st.imageCount} visuals · ${len} chars`
@@ -10232,7 +10120,6 @@ function renderReportPage() {
     iframe.className = 'report-pdf-preview-frame';
     iframe.title = t('图文项目总结报告 PDF 预览', 'Illustrated Project Report PDF Preview');
     iframe.setAttribute('sandbox', 'allow-same-origin');
-    if (projectGroup) iframe.sandbox.add('allow-same-origin', 'allow-modals');
     iframe.srcdoc = buildIllustratedReportPdfHtml(workshop);
     // Fit the A4 report to the (1/3-width) output panel by zooming its document
     const fitReport = () => {
@@ -10260,8 +10147,9 @@ function renderReportPage() {
     if (btn) btn.disabled = true;
     try {
       if (reportEditing && (reportDirty || (reportDraftMarkdown !== null && reportDraftMarkdown !== workshop.report.markdown))) {
-        const saved = await persistEditorDraft(false);
+        const saved = await persistEditorDraft('save');
         if (!saved) return;
+        render();
       }
       const path = `/api/workshops/${workshop.id}/report/markdown`;
       const res = await (groupRequest(path) ?? fetch(resolveApiUrl(path)));
@@ -10289,7 +10177,7 @@ function renderReportPage() {
 
   body.querySelector('#rep-toggle')?.addEventListener('click', async () => {
     if (reportEditing) {
-      const ok = await persistEditorDraft(false);
+      const ok = await persistEditorDraft('save');
       if (!ok) return;
       reportEditing = false;
       reportDraftMarkdown = null;
@@ -10301,24 +10189,28 @@ function renderReportPage() {
     render();
   });
 
-  body.querySelector('#rep-confirm')?.addEventListener('click', async () => {
-    const ok = await persistEditorDraft(true);
-    if (!ok) return;
-    reportEditing = false;
-    reportDraftMarkdown = null;
-    render();
-  });
+  for (const operation of ['confirm', 'archive'] as const) {
+    body.querySelector('#rep-' + operation)?.addEventListener('click', async () => {
+      const ok = await persistEditorDraft(operation);
+      if (!ok) return;
+      reportEditing = false;
+      reportDraftMarkdown = null;
+      render();
+    });
+  }
 
   body.querySelector('#rep-pdf')?.addEventListener('click', async (e) => {
     if (!workshop) return;
     syncLiveReportEditor();
     const btn = e.currentTarget as HTMLButtonElement | null;
-    const statusEl = body.querySelector<HTMLElement>('#rep-pdf-status');
+    let statusEl = body.querySelector<HTMLElement>('#rep-pdf-status');
     if (btn) btn.disabled = true;
     try {
       if (reportEditing && (reportDirty || (reportDraftMarkdown !== null && reportDraftMarkdown !== workshop.report.markdown))) {
-        const saved = await persistEditorDraft(false);
+        const saved = await persistEditorDraft('save');
         if (!saved) return;
+        render();
+        statusEl = appEl.querySelector<HTMLElement>('#rep-pdf-status');
       }
       await triggerDownloadIllustratedPdf(statusEl);
     } catch (err) {

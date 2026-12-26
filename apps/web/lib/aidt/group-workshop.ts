@@ -6,7 +6,7 @@ import {
   CloudAidtWorkshopStore, createStarterWorkshop, getCloudAidtStore, type CloudWorkshop,
 } from "./cloud-aidt-store";
 import { cleanGroupArtifact } from "./group-artifact";
-import { executeGroupOperation } from "./group-execution";
+import { executeGroupOperation, usesPrototypePlans } from "./group-execution";
 
 type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 type GroupBody = Record<string, unknown>;
@@ -127,8 +127,9 @@ export async function withWorkshopStore(
     const workshop = restore(data);
     const store = new CloudAidtWorkshopStore(workshop, cleanGroupArtifact);
     const previousEngine = workshop.engine;
+    const execution = request.headers.get("x-aidt-execution");
     const result = method === "POST" ? await executeGroupOperation({
-      execution: request.headers.get("x-aidt-execution"), segments, body, workshop, authorization,
+      execution, segments, body, workshop, authorization,
       revision: group.revision, url, signal: request.signal, failure,
       edit: () => handle(request, segments, store, body),
       restore: snapshot => restore({ ...data, workshop: snapshot }),
@@ -136,7 +137,10 @@ export async function withWorkshopStore(
     if (!result.ok) return result;
     let current = group.revision;
     const unchangedEngine = method === "PATCH" && JSON.stringify(previousEngine) === JSON.stringify(workshop.engine);
+    // UI generation returns a plan. Only the rendered image creates a version.
     const readOnly = method === "GET" || unchangedEngine || segments[4] === "enter" ||
+      (segments[3] === "4" && segments[4] === "action" && body.action === "generate_prototype_image" &&
+        usesPrototypePlans(execution, body)) ||
       (segments[3] === "1" && segments[4] === "action" && body.action === "suggest_quote_hint");
     if (!readOnly) {
       const payload = JSON.stringify({ revision: current, workshop });

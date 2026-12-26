@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { CloudStepState, CloudWorkshop } from "./cloud-aidt-store";
 import { CloudActionError } from "./cloud-personas";
+import { uiPlanSchema, type Part, type UiPlan } from "./prototype-plans";
 
 export type StoryboardFrame = {
   index?: number; title: string; desc: string; imagePrompt?: string; dataUrl?: string | null;
@@ -10,6 +11,11 @@ export type StoryboardDeck = {
 };
 export type AidtPrototypeImage = {
   id: string; version: number; dataUrl: string; note: string; style?: string; scenario?: string;
+  uiPlan?: UiPlan;
+};
+export type PrototypeModel = {
+  id: string; version: number; parts?: Part[]; note?: string; previewDataUrl: string;
+  script: string; createdAt: string;
 };
 
 function text(value: unknown) {
@@ -80,6 +86,21 @@ function chooseSketch(step: CloudStepState, version: AidtPrototypeImage) {
   step.prototypeStyle = version.style;
 }
 
+export function storeModel(ws: CloudWorkshop, parts: Part[], note: string) {
+  const step = ws.steps[4]!;
+  const gallery = step.forma3dGallery ?? [];
+  const id = randomUUID();
+  step.forma3dGallery = [...gallery, {
+    id, version: (gallery.at(-1)?.version ?? 0) + 1, parts, note,
+    script: "", previewDataUrl: "", createdAt: new Date().toISOString(),
+  }];
+  step.selectedForma3dId = id;
+  step.prototypeScenario = "3d-forma";
+  step.fields["原型用途"] ||= ws.steps[3]?.fields["最想验证什么"] || ws.steps[2]?.hmwChoice || ws.title;
+  step.fields["展示图说明"] = note;
+  invalidateBoard(ws);
+}
+
 export function applyPrototypeAction(ws: CloudWorkshop, index: number, action: string, body: Record<string, unknown>) {
   const step = ws.steps[index]!;
   if (index !== 4) {
@@ -103,18 +124,39 @@ export function applyPrototypeAction(ws: CloudWorkshop, index: number, action: s
       step.fields[body.key] = text(body.value);
       break;
     case "upload_prototype_image": {
+      const plan = uiPlanSchema.optional().safeParse(body.uiPlan);
+      if (!plan.success) throw new CloudActionError(422, "INVALID_UI_PLAN", "请重新生成界面原型。");
       const version = {
         id: randomUUID(), version: sketches.length + 1, dataUrl: image(body.dataUrl),
-        scenario: "app", style: step.prototypeStyle, note: en ? "Uploaded sketch" : "手工上传草图",
+        scenario: "app", style: text(body.style).slice(0, 64) || step.prototypeStyle,
+        note: text(body.note).slice(0, 1200) || (en ? "Uploaded sketch" : "手工上传草图"),
+        ...(plan.data ? { uiPlan: plan.data } : {}),
       };
       step.prototypeGallery = [...sketches, version];
       chooseSketch(step, version);
+      if (version.uiPlan) step.fields["展示图说明"] = version.note;
+      break;
+    }
+    case "set_prototype_3d_preview":
+    case "select_forma_version": {
+      const model = step.forma3dGallery?.find(item => item.id === body.versionId);
+      if (!model?.parts?.length) throw new CloudActionError(404, "MODEL_NOT_FOUND", "未找到所选的 3D 原型。");
+      if (action === "set_prototype_3d_preview") {
+        if (model.id !== step.selectedForma3dId) throw new CloudActionError(409, "STALE_MODEL", "模型版本已切换。");
+        const preview = image(body.dataUrl);
+        if (preview.length > 1_500_000) throw new CloudActionError(413, "MODEL_PREVIEW_TOO_LARGE", "模型预览图过大。");
+        model.previewDataUrl = preview;
+      }
+      step.selectedForma3dId = model.id;
+      step.prototypeScenario = "3d-forma";
+      if (model.note) step.fields["展示图说明"] = model.note;
       break;
     }
     case "select_prototype_version": {
       const item = sketches.find((item) => item.id === body.versionId);
       if (!item) throw new CloudActionError(404, "PROTOTYPE_NOT_FOUND", "未找到所选原型版本。");
       chooseSketch(step, item);
+      if (item.note) step.fields["展示图说明"] = item.note;
       break;
     }
     case "save_storyboard":
@@ -164,9 +206,13 @@ export function applyPrototypeAction(ws: CloudWorkshop, index: number, action: s
     step.fields["原型用途"] ||= idea?.["最想验证什么"] || idea?.["怎么测试"] || ws.steps[2]?.hmwChoice || ws.title;
     step.fields["展示图说明"] ||= idea?.["一句话点子"] || (en ? "Uploaded sketch" : "手工上传草图");
   }
-  // Inline storyboard field edits are saved without a separate sync_artifacts
-  // call. Drop the stale cached board so confirmation uses the new frames.
-  if (action === "update_storyboard_frames") {
+  invalidateBoard(ws);
+}
+
+function invalidateBoard(ws: CloudWorkshop) {
+  const step = ws.steps[4]!;
+  // A selection or iteration must never leave the previous board in the report.
+  if (ws.artifacts) {
     ws.artifacts.saved[6] = null;
     ws.artifacts.drafts[6] = null;
   }
@@ -180,5 +226,6 @@ export function applyPrototypeAction(ws: CloudWorkshop, index: number, action: s
       testing.needsReview = true;
     }
     ws.report.confirmed = false;
+    ws.report.archived = false;
   }
 }

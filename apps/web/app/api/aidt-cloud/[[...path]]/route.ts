@@ -598,6 +598,7 @@ export const PUT = route("PUT", async (request, segments, store, groupBody) => {
         store.updateReport(workshopId, {
           markdown: typeof body.markdown === "string" ? body.markdown : undefined,
           confirmed: typeof body.confirmed === "boolean" ? body.confirmed : undefined,
+          archived: typeof body.archived === "boolean" ? body.archived : undefined,
           facts:
             body.facts && typeof body.facts === "object"
               ? (body.facts as Record<string, string>)

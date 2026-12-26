@@ -225,7 +225,7 @@ describe("AIDT Studio 3-Round Guided Progressive Flow Audit across 10 Projects",
 
       // --- Step 01: Understand ---
       // Sub-step 1a: Share pain -> 3 tailored candidates generated, Confirm STILL hidden
-      const s1Msg = store.addStepMessage(workshop.id, 0, p.painInput)!;
+      const s1Msg = store.addStepMessage(workshop.id, 0, `目标用户：${p.intervieweeFocus}，具体场景：${p.title}，遇到的问题：${p.painInput}`)!;
       expect(s1Msg.workshop.steps[0]!.candidates?.length).toBe(3);
       expect(s1Msg.workshop.steps[0]!.canConfirm).toBe(false);
       // Sub-step 1b: Pick proposition -> Confirm now revealed
@@ -312,7 +312,13 @@ describe("AIDT Studio 3-Round Guided Progressive Flow Audit across 10 Projects",
       expect(s6Goal.workshop.steps[5]!.canConfirm).toBe(false);
       const s6Feedback = store.addStepMessage(workshop.id, 5, p.testFeedback)!;
       expect(s6Feedback.workshop.steps[5]!.feedbackGrid).not.toBeNull();
-      expect(s6Feedback.workshop.steps[5]!.canConfirm).toBe(true);
+      expect(s6Feedback.workshop.steps[5]!.canConfirm).toBe(false);
+      const captured = store.applyStepAction(workshop.id, 5, { action: "save_feedback_grid", newIdea: p.testFeedback })!;
+      expect(captured.steps[5]!.canConfirm).toBe(false);
+      const iteration = store.applyStepAction(workshop.id, 5, {
+        action: "save_feedback_grid", newIdea: p.testFeedback, improvements: p.testFeedback.split(/希望|建议/).at(-1),
+      })!;
+      expect(iteration.steps[5]!.canConfirm).toBe(true);
       const s6Confirm = store.applyStepAction(workshop.id, 5, { action: "confirm_step" })!;
       expect(s6Confirm.steps[5]!.confirmed).toBe(true);
 
@@ -335,7 +341,7 @@ describe("AIDT Studio 3-Round Guided Progressive Flow Audit across 10 Projects",
       });
 
       // Step 01: pick -> canConfirm=true -> rechoose_topic -> canConfirm immediately revoked to false
-      store.addStepMessage(workshop.id, 0, p.painInput);
+      store.addStepMessage(workshop.id, 0, `目标用户：${p.intervieweeFocus}，具体场景：${p.title}，遇到的问题：${p.painInput}`);
       const picked = store.applyStepAction(workshop.id, 0, { action: "choose_topic", index: 1 })!;
       expect(picked.steps[0]!.canConfirm).toBe(true);
       const revoked = store.applyStepAction(workshop.id, 0, { action: "rechoose_topic" })!;

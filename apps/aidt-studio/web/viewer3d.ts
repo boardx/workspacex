@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
+import { SVGRenderer } from 'three/examples/jsm/renderers/SVGRenderer.js';
+import { exportPrototype, prototypeMesh, type PrototypePart } from './prototypeScene';
 
 export interface Viewer3DOptions {
+  parts?: PrototypePart[];
   glbUrl?: string;
   stlUrl?: string;
   glbFilename?: string;
@@ -97,7 +100,31 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
   const hintBar = document.createElement('div');
   hintBar.style.cssText =
     'padding:8px 16px;font-size:12px;color:#71717a;background:#faf9f6;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px';
-  hintBar.innerHTML = `<span>${tr('操作提示：左键拖拽 360° 旋转 · 滚轮缩放 · 右键拖拽平移', 'Controls: Left-drag to rotate · Scroll to zoom · Right-drag to pan')}</span><span>Three.js Offline WebGL</span>`;
+  hintBar.innerHTML = `<span>${tr('操作提示：左键拖拽 360° 旋转 · 滚轮缩放 · 右键拖拽平移', 'Controls: Left-drag to rotate · Scroll to zoom · Right-drag to pan')}</span><span>Three.js</span>`;
+
+  const parts = opts.parts;
+  if (parts) {
+    for (const format of ['glb', 'stl'] as const) {
+      const button = mkBtn(tr('下载 .', 'Download .') + format.toUpperCase(), 'primary');
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          const file = await exportPrototype(parts, format);
+          if (!overlay.isConnected) return;
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(file);
+          link.download = 'prototype.' + format;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+        } catch {
+          hintBar.textContent = tr('模型导出失败，请重试。', 'Export failed. Please try again.');
+        } finally {
+          button.disabled = false;
+        }
+      };
+      toolbar.insertBefore(button, closeBtn);
+    }
+  }
 
   dialog.append(header, stage, hintBar);
   overlay.append(dialog);
@@ -108,13 +135,27 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
   const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 5000);
   camera.position.set(3, 2.2, 3);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  const renderer = (() => {
+    try {
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('webgl2', { antialias: true, alpha: true });
+      if (!context) throw new Error('WebGL unavailable');
+      const webgl = new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: true });
+      webgl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      webgl.shadowMap.enabled = true;
+      webgl.shadowMap.type = THREE.PCFSoftShadowMap;
+      webgl.outputColorSpace = THREE.SRGBColorSpace;
+      webgl.toneMapping = THREE.ACESFilmicToneMapping;
+      webgl.toneMappingExposure = 1.1;
+      return webgl;
+    } catch {
+      const svg = new SVGRenderer();
+      svg.setPrecision(2);
+      svg.setClearColor(new THREE.Color(0xeff2f7), 1);
+      scene.add(new THREE.AmbientLight(0xdde4ef, 0.5));
+      return svg;
+    }
+  })();
   renderer.domElement.style.cssText = 'width:100%;height:100%;display:block';
   stage.append(renderer.domElement);
 
@@ -223,7 +264,12 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
     );
   };
 
-  if (opts.glbUrl) {
+  if (parts) {
+    loadedRoot = prototypeMesh(parts);
+    scene.add(loadedRoot);
+    fitCameraToObject(loadedRoot);
+    statusOverlay.style.display = 'none';
+  } else if (opts.glbUrl) {
     const gltfLoader = new GLTFLoader();
     gltfLoader.load(
       opts.glbUrl,
@@ -250,12 +296,16 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
     loadStlFallback();
   }
 
+  let needsRender = true;
+  controls.addEventListener('change', () => { needsRender = true; });
   const resize = () => {
     const w = stage.clientWidth || 800;
     const h = stage.clientHeight || 500;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h, false);
+    if (renderer instanceof SVGRenderer) renderer.setSize(w, h);
+    else renderer.setSize(w, h, false);
+    needsRender = true;
   };
   resize();
   const ro = new ResizeObserver(resize);
@@ -267,7 +317,8 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
     if (disposed) return;
     rafId = requestAnimationFrame(animate);
     controls.update();
-    renderer.render(scene, camera);
+    if (needsRender || !parts) renderer.render(scene, camera);
+    needsRender = false;
   };
   animate();
 
@@ -284,7 +335,7 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
       mats.forEach((m) => m.dispose());
     });
     controls.dispose();
-    renderer.dispose();
+    if (renderer instanceof THREE.WebGLRenderer) renderer.dispose();
     window.removeEventListener('keydown', onKeyDown);
     overlay.remove();
   };
@@ -306,6 +357,7 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
   };
   wireBtn.onclick = () => {
     wireframe = !wireframe;
+    needsRender = true;
     applyWireframe(wireframe);
     wireBtn.className = wireframe ? 'primary' : 'ghost';
   };

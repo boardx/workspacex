@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { recomputeCloudStepGate, type CloudWorkshop } from "./cloud-aidt-store";
+import { captureTestEvidence, recomputeCloudStepGate, type CloudWorkshop } from "./cloud-aidt-store";
+import { saveGrid } from "./cloud-workshop-input";
 
 export const modelActions = new Set([
   "regenerate_candidates", "regenerate_interview_guide", "suggest_quote_hint", "generate_personas",
@@ -69,7 +70,7 @@ export function managedTask(
     return task("用 Markdown 写含标题、至少 120 字的工作坊报告，覆盖问题、访谈证据、洞察、创意、原型、测试结果与下一步行动。缺失的材料标注待补充。", (markdown, model) => {
       if (markdown.length < 120 || !/^#{1,6}\s+\S/m.test(markdown)) throw new Error("Incomplete report");
       workshop.report = { ...workshop.report, markdown, model, source: "cloud-llm", fallbackReason: null,
-        generatedAt: new Date().toISOString(), userEdited: false, confirmed: false };
+        generatedAt: new Date().toISOString(), userEdited: false, confirmed: false, archived: false, needsReview: false };
       return {};
     });
   }
@@ -89,7 +90,9 @@ export function managedTask(
   if (action === "resynthesize_feedback" && index === 5) {
     return task('归纳反馈四象限。无证据的项保留空字符串。只返回 JSON {"positive":"","negative":"","question":"","newIdea":""}。', raw => {
       const field = z.string().trim().max(4096);
-      step.feedbackGrid = structured(z.object({ positive: field, negative: field, question: field, newIdea: field }), raw);
+      const checkReport = captureTestEvidence(workshop, index);
+      saveGrid(step, structured(z.object({ positive: field, negative: field, question: field, newIdea: field }), raw));
+      checkReport();
       recomputeCloudStepGate(index, step);
       return {};
     });

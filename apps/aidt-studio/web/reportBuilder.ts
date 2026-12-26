@@ -7,6 +7,7 @@ import {
   sanitizeReportLinkHref,
 } from './reportProvenance';
 import { LOGO_HORIZONTAL, LOGO_WORKSPACEX } from './templates';
+import { reportState } from './reportReview';
 import type { ActivityLog, BoardPhoto, Workshop } from './types';
 
 function esc(s: unknown): string {
@@ -83,12 +84,21 @@ function prototypeBoardPhotos(s5: Workshop['steps'][number] | undefined): BoardP
   return photos.filter((photo) => photo?.dataUrl !== manual);
 }
 
+function reportPortraits(step: Workshop['steps'][number] | undefined): BoardPhoto[] {
+  const candidates = step?.personaCandidates ?? [];
+  const photos = candidates.flatMap(person => person.photoDataUrl
+    ? [{ id: person.id, name: person.name, dataUrl: person.photoDataUrl }] : []);
+  if (step?.personaPhoto && !photos.some(item => item.dataUrl === step.personaPhoto)) {
+    photos.unshift({ id: 'legacy', name: step.personaChosen || t('用户画像', 'Persona'), dataUrl: step.personaPhoto });
+  }
+  return photos;
+}
+
 function renderPhotosGrid(photos: BoardPhoto[], captionPrefix: string): string {
   if (!photos.length) return '';
   return `
     <div class="rep-photo-grid">
       ${photos
-        .slice(0, 6)
         .map(
           (p, i) => `
         <figure class="rep-photo-item">
@@ -113,7 +123,10 @@ export function computeReportStats(ws: Workshop) {
   const imageCount =
     gallery.length +
     sbFrameImageCount +
-    (ws.steps[1]?.discoveryPhoto ? 1 : 0) +
+    (ws.steps[1]?.interviews?.length
+      ? ws.steps[1].interviews.filter(person => Boolean(person.photoDataUrl)).length
+      : Number(Boolean(ws.steps[1]?.discoveryPhoto))) +
+    reportPortraits(ws.steps[2]).length +
     (ws.steps[4]?.customPrototypeImage && !gallery.length ? 1 : 0) +
     boardPhotos.length;
   const forma3d = ws.steps[4]?.forma3dGallery || [];
@@ -149,7 +162,11 @@ export const REPORT_PDF_CSS = `
     .rep-fg-grid, .rep-narrative li { break-inside: avoid; }
     .rep-narrative h3 { break-after: avoid; }
   }
-  .rep-doc { max-width: 720px; margin: 0 auto; }
+  .rep-doc { max-width: 720px; margin: 0 auto; overflow-wrap: anywhere; }
+  .rep-doc img { max-width: 100%; }
+  .rep-narrative img { max-height: 860px; object-fit: contain; }
+  .rep-narrative pre { white-space: pre-wrap; }
+  .rep-narrative table { width: 100%; table-layout: fixed; }
 
   /* Cover */
   .rep-cover {
@@ -611,7 +628,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
   const hasIllustratedStoryboard =
     !is3dPrimary && storyboardFrames.length > 0 && storyboardFrames.some((f) => Boolean(f?.dataUrl));
   const heroProtoLabel = is3dPrimary
-    ? `3D V${selectedForma?.version || 1} · Forma + Sand3D (GLB / STL)${selectedForma?.note ? ` · ${selectedForma.note}` : ''}`
+    ? `3D V${selectedForma?.version || 1} · ${selectedForma && 'parts' in selectedForma ? 'Three.js' : 'Forma + Sand3D'} (GLB / STL)${selectedForma?.note ? ` · ${selectedForma.note}` : ''}`
     : selectedVer
       ? [`V${selectedVer.version}`, selectedVer.scenario || selectedVer.note, selectedVer.style].filter(Boolean).join(' · ')
       : s5?.customPrototypeImage
@@ -692,7 +709,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
           }
 
           <div class="rep-kpi-grid">
-            <div class="rep-kpi"><strong>${stats.confirmedSteps + (ws.report?.confirmed || ws.report?.markdown ? 1 : 0)}/7</strong><span style="white-space:nowrap">${t('完成步骤', 'Steps Done')}</span></div>
+            <div class="rep-kpi"><strong>${stats.confirmedSteps + Number(reportState(ws.report).confirmed)}/7</strong><span style="white-space:nowrap">${t('完成步骤', 'Steps Done')}</span></div>
             <div class="rep-kpi"><strong>${stats.savedCards}</strong><span style="white-space:nowrap">${t('标准产物', 'Artifacts')}</span></div>
             <div class="rep-kpi"><strong>${stats.prototypeCount || (heroProtoImg ? 1 : 0)}</strong><span style="white-space:nowrap">${t('原型版本', 'Prototypes')}</span></div>
             <div class="rep-kpi"><strong>${stats.photoCount}</strong><span style="white-space:nowrap">${t('白板档案', 'Board Photos')}</span></div>
@@ -795,6 +812,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
             ? `<div class="rep-spotlight ok"><div class="rep-spotlight-label">${t('确认版 HMW 问题卡 (3-2)', 'Confirmed HMW Card (3-2)')}</div><p class="rep-spotlight-text">${esc(confirmedHmw)}</p></div>`
             : ''
         }
+        ${renderPhotosGrid(reportPortraits(s3), t('用户画像', 'Persona'))}
         ${renderPhotosGrid(s3?.boardPhotos || [], t('第03步白板', 'Step 03 Board'))}
       </section>
 
@@ -874,14 +892,14 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
         }
         ${
           s5?.forma3dGallery?.length
-            ? `<div style="font-size:9pt;font-weight:600;color:#64615b;margin:10px 0 4px">${t(`🧊 3D 实体建模原型记录（Forma + Sand3D · 共 ${s5.forma3dGallery.length} 版 · 含 GLB / 3D 打印 STL）`, `🧊 3D Modeling Prototypes (Forma + Sand3D · ${s5.forma3dGallery.length} versions · GLB / STL ready)`)}</div>
+            ? `<div style="font-size:9pt;font-weight:600;color:#64615b;margin:10px 0 4px">${t(`🧊 3D 实体建模原型记录（共 ${s5.forma3dGallery.length} 版 · 可导出 GLB / STL）`, `🧊 3D Modeling Prototypes (${s5.forma3dGallery.length} versions · GLB / STL export)`)}</div>
               <div class="rep-gallery-grid">
                 ${s5.forma3dGallery
                   .map((v) => {
                     const isSel = s5.selectedForma3dId === v.id;
                     return `<figure class="rep-gallery-item ${isSel ? 'selected' : ''}">
                       <img src="${safeImgSrc(v.previewDataUrl)}" alt="3D V${v.version}" />
-                      <figcaption><strong>3D V${v.version}${isSel ? t(' · 最终选用', ' · Final') : ''}</strong><br/>${esc(v.note || v.templateId || 'Forma + Sand3D')}</figcaption>
+                      <figcaption><strong>3D V${v.version}${isSel ? t(' · 最终选用', ' · Final') : ''}</strong><br/>${esc(v.note || v.templateId || ('parts' in v ? 'Three.js' : 'Forma + Sand3D'))}</figcaption>
                     </figure>`;
                   })
                   .join('')}

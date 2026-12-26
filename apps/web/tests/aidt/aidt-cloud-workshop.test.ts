@@ -83,6 +83,28 @@ describe("browser workshop payloads", () => {
     await post(path,{action:"confirm_step",artifacts:cards});
     expect(store.get(id)?.artifacts.saved.slice(8)).toEqual(["四象限","迭代"]);
   });
+  it("advances test tasks only from saved evidence and keeps confirmation when returning from the report", async () => {
+    const { id } = store.create({}).workshop;
+    const path = ["workshops", id, "steps", "5", "action"];
+    const goal = { action: "update_field", key: "测试目标", value: " 核对发车时间 " };
+    const grid = { action: "save_feedback_grid", negative: "找不到时刻表" };
+    expect((await post(path, { ...goal, value: "  " })).status).toBe(422);
+    expect((await post(path, grid)).status).toBe(422);
+    expect((await post(path, goal)).ok).toBe(true);
+    const read = () => store.get(id)!.steps[5]!;
+    expect(read()).toMatchObject({ ready: true, canConfirm: false, confirmed: false, fields: { 测试目标: "核对发车时间" } });
+    expect((await post(path, grid)).ok).toBe(true);
+    await post(path, { action: "confirm_step" });
+    expect(read()).toMatchObject({ canConfirm: false, confirmed: false, feedbackGrid: { negative: grid.negative } });
+    expect((await post(path, { ...grid, improvements: " 首页增加时刻表 " })).ok).toBe(true);
+    expect(read()).toMatchObject({ canConfirm: true, confirmed: false, fields: { 本轮改进: "首页增加时刻表" } });
+    expect((await post(path, { action: "confirm_step" })).ok).toBe(true);
+    store.generateReport(id);
+    store.enterStep(id, 5);
+    expect(read()).toMatchObject({ confirmed: true, canConfirm: true, fields: { 优先改进项: "首页增加时刻表" } });
+    expect((await post(path, grid)).status).toBe(409);
+    expect((await post(path, goal)).status).toBe(409);
+  });
   it("never falls back to another workshop for a missing project", async () => {
     const { workshop } = store.create({ title: "active workspace" });
     for (const suffix of [["report","generate"], ["report","fact"], ["steps","0","message"], ["steps","0","enter"]]) {
