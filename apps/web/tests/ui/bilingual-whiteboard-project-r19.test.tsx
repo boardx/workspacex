@@ -894,9 +894,6 @@ describe("R19 Bilingual Whiteboard, Project Workbench & AIDT Host Verification",
 
       expect(await screen.findByTestId("aidt-project-aidt-p1")).toBeVisible();
       expect(screen.getByText("我的项目")).toBeVisible();
-      (screen.getByTestId("aidt-steps-disclosure") as HTMLDetailsElement).open = true;
-      expect(screen.getByText("理解与提出问题")).toBeVisible();
-
       const langBtn = screen.getByTestId("aidt-home-language-toggle");
       expect(langBtn).toHaveTextContent("EN");
       fireEvent.click(langBtn);
@@ -905,14 +902,7 @@ describe("R19 Bilingual Whiteboard, Project Workbench & AIDT Host Verification",
         expect(screen.getByTestId("aidt-home-language-toggle")).toHaveTextContent("中文");
       });
       expect(screen.getByText("My projects")).toBeVisible();
-      expect(screen.getByText("7-Step Design Thinking Workshop")).toBeVisible();
-      expect(screen.getByText("Understand & Frame Problem")).toBeVisible();
-      expect(screen.getByText("Generate Project Report")).toBeVisible();
-
-      // Open project selection dialog in English
-      fireEvent.click(screen.getByTestId("aidt-step-1"));
-      const dialog = within(await screen.findByRole("dialog", { name: "Choose a project" }));
-      expect(dialog.getByPlaceholderText("Search projects, courses or members")).toBeVisible();
+      expect(screen.queryByTestId("aidt-steps-disclosure")).toBeNull();
       assertZeroEnglishCjkLeak(document.body);
     });
 

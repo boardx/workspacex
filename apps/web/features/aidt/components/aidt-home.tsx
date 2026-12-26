@@ -13,19 +13,12 @@ import { isAidtModuleEnabled } from "@/features/aidt/lib/aidt-module-config";
 import { useI18n } from "@/lib/i18n/provider";
 import { aidtHref } from "../lib/project-aidt";
 import layout from "./aidt-projects.module.css";
-import { localizeAidtStepTitle, WORKSHOP_TILES, WorkshopOverview, WorkshopStepTile } from "./aidt-workshop-overview";
-import styles from "./aidt-workshop.module.css";
+import { localizeAidtStepTitle, WORKSHOP_TILES } from "./aidt-workshop-overview";
 import { loadAidtCourseGroups, type AidtCourseGroup } from "../lib/aidt-course-context";
 import { AidtCourseEntry } from "./aidt-course-entry";
-import { AidtCoursesPanel } from "./aidt-courses-panel";
 import { AidtCreateProjectForm } from "@/features/aidt/components/aidt-create-project-form";
 import { AidtStudioFrame } from "./aidt-studio-frame";
 import { GUEST_LOCAL_OFFLINE_TOKEN } from "@/lib/guest-workspace-store";
-type Destination = number | "review" | "overview";
-function destinationHref(projectId: string, destination: Destination) {
-  return aidtHref(projectId) + (destination === "overview" ? "" : "?start=" + destination);
-}
-
 export function AidtHome() {
   const { locale, t } = useI18n();
   const context = useOptionalSession();
@@ -44,16 +37,10 @@ export function AidtHome() {
   const [load, setLoad] = React.useState<{ key: string; projects: readonly AidtCourseGroup[] | null; error: boolean; partial?: boolean } | null>(null);
   const [revision, setRevision] = React.useState(0);
   const [creationScope, setCreationScope] = React.useState<string | null>(null);
-  const [selection, select] = React.useState<{ scope: string; destination: Destination } | null>(null);
+  const [selection, select] = React.useState<{ scope: string; destination: number } | null>(null);
   const destination = selection?.scope === key ? selection.destination : null;
   const [groupQuery, setGroupQuery] = React.useState("");
   const groupSearch = React.useRef<HTMLInputElement>(null);
-  const selectionTrigger = React.useRef<HTMLButtonElement | null>(null);
-  function choose(destination: Destination, trigger: HTMLButtonElement) {
-    setGroupQuery("");
-    selectionTrigger.current = trigger;
-    select({ scope: key, destination });
-  }
   React.useEffect(() => { setCreationScope(null); select(null); }, [key]);
   React.useEffect(() => {
     if (!enabled || isGuestLocal || !hasIdentity || !orgId || !userId || !bearer) return;
@@ -76,9 +63,7 @@ export function AidtHome() {
   const visibleGroups = current?.projects?.filter(group => matchesAidtGroup(group, groupQuery)) ?? [];
   const courseTags = [...new Set((current?.projects ?? []).flatMap(group => project.readAidtCourseTags(group.project.tags)))].sort((a, b) => a.localeCompare(b, locale));
   const memberSeparator = locale === "en" ? ", " : "、";
-  // Creation and course management retain their distinct server permissions.
   const canCreate = hasIdentity && (orgRole === "consultant" || orgRole === "lead" || orgRole === "admin");
-  const canManageCourses = hasIdentity && (orgRole === "lead" || orgRole === "admin");
   const destinationStep = typeof destination === "number" ? WORKSHOP_TILES.find(step => step.id === destination) : undefined;
   const destinationStepTitle = destinationStep ? localizeAidtStepTitle(destinationStep.id, destinationStep.title, locale, t) : "";
   if (!enabled) return <section role="status" data-testid="aidt-home-disabled">{t("aidtHost.home.moduleDisabled")}</section>;
@@ -106,32 +91,10 @@ export function AidtHome() {
       </header>
       {current?.partial && <p role="status">{current.projects?.length} {t("aidtHost.home.groupsPartial")}</p>}
     {!hasIdentity ? <p role="status">{t("aidtHost.home.loginRequired")}</p> : !current ? <p role="status" data-testid="aidt-home-loading">{t("aidtHost.home.loadingProjects")}</p> : current.error ? <div role="alert" data-testid="aidt-home-error"><p>{t("aidtHost.home.loadFailed")}</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>{t("aidtHost.home.retry")}</Button></div> : current.projects?.length === 0 ? <p className="rounded-lg border border-dashed border-border p-6 text-13 text-muted-foreground" data-testid="aidt-home-empty">{t("aidtHost.home.emptyBase")}{locale === "en" ? " " : ""}{canCreate ? t("aidtHost.home.emptyCanCreate") : t("aidtHost.home.emptyMember")}</p> : <AidtCourseEntry key={key} courseTags={courseTags} groups={current.projects ?? []} />}
-    <Link className="inline-flex items-center gap-2 text-13 text-muted-foreground transition-colors hover:text-card-foreground hover:underline" href="/aidt/studio?personal=1" data-testid="aidt-open-studio">
-      {t("aidtHost.home.openStudio")}<ArrowRight aria-hidden size={15} />
-    </Link>
-    {hasIdentity && orgId && userId && bearer && <details className="border-t border-border pt-5 text-13" data-testid="aidt-course-disclosure"><summary className="cursor-pointer rounded-md py-2 font-medium text-muted-foreground transition-colors hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{canManageCourses ? t("aidtHost.home.findAndManageByCourse") : t("aidtHost.home.findByCourse")}</summary><div className="mt-4"><AidtCoursesPanel key={key} actor={{ orgId, userId, sessionToken: bearer }} canManage={canManageCourses} permissionKey={orgRole} availableGroups={current?.projects ?? []} /></div></details>}
-    <details className="border-t border-border pt-5 text-13" data-testid="aidt-steps-disclosure">
-      <summary className="cursor-pointer rounded-md py-2 font-medium text-muted-foreground transition-colors hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        {t("aidtHost.home.browseSevenSteps")}
-      </summary>
-      <div className="mt-4">
-        <div className={layout.actions}>
-          <button className={layout.secondary} onClick={event => choose("overview", event.currentTarget)}>{t("aidtHost.home.navProjectOverview")}</button>
-          <button className={layout.secondary} onClick={event => choose("review", event.currentTarget)}>{t("aidtHost.home.navOutcomeReview")}</button>
-        </div>
-        <WorkshopOverview testId="aidt-home-overview" action={<button type="button" className={styles.primary} onClick={event => choose("review", event.currentTarget)}>{t("aidtHost.overview.reviewCompleted")}<ArrowRight aria-hidden size={16} /></button>}>
-          {WORKSHOP_TILES.map(step => <WorkshopStepTile key={step.id} step={step} onSelect={trigger => choose(step.id, trigger)}
-            status={step.id === 1 ? t("aidtHost.home.tileStartAfterSelect") : step.id === 7 ? t("aidtHost.home.tileConfirmSixFirst") : t("aidtHost.home.tileConfirmPrevFirst", { prev: String(step.id - 1).padStart(2, "0") })} />)}
-        </WorkshopOverview>
-      </div>
-    </details>
     <Dialog open={destination !== null} onOpenChange={open => { if (!open) select(null); }}>
-      <DialogContent className="max-h-[80dvh] overflow-auto" onCloseAutoFocus={event => {
-        event.preventDefault();
-        if (creationScope !== key && selectionTrigger.current?.isConnected) selectionTrigger.current.focus();
-      }}>
+      <DialogContent className="max-h-[80dvh] overflow-auto">
         <DialogTitle>{t("aidtHost.home.chooseGroupTitle")}</DialogTitle>
-        <DialogDescription>{destination === "review" ? t("aidtHost.home.chooseDescReview") : destination === "overview" ? t("aidtHost.home.chooseDescOverview") : t("aidtHost.home.chooseDescStep", { title: destinationStepTitle })}</DialogDescription>
+        <DialogDescription>{t("aidtHost.home.chooseDescStep", { title: destinationStepTitle })}</DialogDescription>
         {!hasIdentity ? <p>{t("aidtHost.home.loginRequired")}</p> : !current ? <p role="status">{t("aidtHost.home.loadingGroups")}</p> : current.error
           ? <div role="alert"><p>{t("aidtHost.home.groupsLoadFailed")}</p><Button variant="outline" onClick={() => setRevision(n => n + 1)}>{t("aidtHost.home.retry")}</Button></div>
           : current.projects?.length ? <>
@@ -140,7 +103,7 @@ export function AidtHome() {
             {groupQuery && <Button variant="ghost" size="sm" onClick={() => { setGroupQuery(""); groupSearch.current?.focus(); }}>{t("aidtHost.home.clearSearch")}</Button>}
             <ul aria-label={t("aidtHost.home.groupsAvailable").trim()} className="space-y-2">{visibleGroups.map(({ project: item, members }) => <li key={item.id}>
             <a className="flex items-center justify-between rounded-control border border-border px-4 py-3 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-              href={destinationHref(item.id, destination ?? "overview")}>
+              href={aidtHref(item.id) + "?start=" + destination}>
               <span className="min-w-0 break-words"><strong className="block">{item.name}</strong>
                 <span className="block text-12 text-muted-foreground">{[...project.readAidtCourseTags(item.tags), members.map(m => m.displayName).filter(Boolean).join(memberSeparator)].filter(Boolean).join(" · ")}</span>
                 {(item.status === "archived" || item.readOnlyReason) && <span className="text-12 text-muted-foreground">{t("aidtHost.home.readOnly")}</span>}
