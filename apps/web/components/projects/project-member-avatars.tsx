@@ -30,14 +30,18 @@ function MemberAvatar({ member }: { member: Member }) {
   </span>;
 }
 
+export function ProjectMemberAvatarStack({ members, limit = 5 }: { members: readonly Member[]; limit?: number }) {
+  const overflow = members.slice(limit);
+  return <span className="flex shrink-0 items-center -space-x-1">
+    {members.slice(0, limit).map(member => <MemberAvatar key={JSON.stringify([member.userId, member.avatarArtifactId])} member={member} />)}
+    {overflow.length > 0 && <span className="rounded-full bg-muted px-2 py-1 ring-2 ring-card" title={overflow.map(member => member.displayName).join(", ")}>+{overflow.length}</span>}
+  </span>;
+}
+
 export function ProjectMemberAvatars({ members }: { members: Member[] }) {
   const { t } = useI18n();
-  const overflow = members.slice(5);
   return <div className="flex w-full items-center justify-between gap-2 border-t border-border-subtle pt-3">
     <span>{t("projects.memberCount", { count: members.length })}</span>
-    <div className="flex items-center -space-x-1">
-      {members.slice(0, 5).map(member => <MemberAvatar key={JSON.stringify([member.userId, member.avatarArtifactId])} member={member} />)}
-      {overflow.length > 0 && <span className="rounded-full bg-muted px-2 py-1 ring-2 ring-card" title={overflow.map(member => member.displayName).join(", ")}>+{overflow.length}</span>}
-    </div>
+    <ProjectMemberAvatarStack members={members} />
   </div>;
 }

@@ -9,7 +9,7 @@ import { fileToImageSrc } from "@/lib/prototype-image-upload";
 import { cn } from "@/lib/utils";
 import formStyles from "./aidt-group-form.module.css";
 
-type Cover = { name: string; value: string };
+type Cover = { name: string; value: string; variant?: "project" | "group" };
 
 // Keep the Studio lobby palette and the existing group number treatment.
 const colors = [
@@ -17,24 +17,56 @@ const colors = [
   ["#ea580c", "#f59e0b"], ["#e11d48", "#f97316"], ["#991b1b", "#dc2626"],
 ] as const;
 
-function palette(seed: string) {
+function coverHash(seed: string) {
   let hash = 2166136261;
   for (let i = 0; i < seed.length; i++) hash = Math.imul(hash ^ seed.charCodeAt(i), 16777619);
-  return colors[(hash >>> 0) % colors.length]!;
+  return hash >>> 0;
 }
 
-export function AidtCoverPreview({ name, value, mine, seed, className }: Cover & {
+// Default project artwork is reproducible offline, including in the creation preview.
+const landscapes = [
+  ["#f5e9de", "#d77551", "#bd7656", "#934934", "#532f31"],
+  ["#f4efdf", "#eeaa55", "#99aa7d", "#4a8070", "#184c49"],
+  ["#f3ecf4", "#e79983", "#a7a0c7", "#766893", "#403758"],
+  ["#e9f0f4", "#f39a6d", "#8eafc5", "#4c7b98", "#203f60"],
+] as const;
+
+function ProjectLandscape({ hash, className }: { hash: number; className: string }) {
+  const [sky, sun, far, mid, near] = landscapes[hash % landscapes.length]!;
+  const horizon = 150 + (hash >>> 6) % 72;
+  return <svg viewBox="0 0 640 360" aria-hidden="true" className={className}>
+    <rect width="640" height="360" fill={sky} />
+    <g transform={hash & 4096 ? "translate(640 0) scale(-1 1)" : undefined}>
+      <circle cx={350 + (hash >>> 9) % 150} cy="106" r="58" fill={sun} />
+      <path d="M0 156 Q70 93 122 117 T243 146 Q298 104 352 145 T510 141 Q570 91 640 116 V360 H0Z" fill={far} opacity=".34" />
+      <path d={`M0 100 C96 108 167 232 332 ${horizon} S531 113 640 174 V360 H0Z`} fill={far} />
+      <path d="M0 249 C125 207 222 304 407 222 S549 169 640 155 V360 H0Z" fill={mid} />
+      <path d="M0 180 C190 189 215 291 395 290 S565 274 640 307 V360 H0Z" fill={near} />
+      <g stroke={sky} strokeWidth="1.5" opacity=".45" fill="none">
+        {Array.from({ length: 12 }, (_, i) => <path key={i} transform={`translate(0 ${i * 12})`}
+          d="M-5 194 C178 199 198 303 395 303 S560 289 645 322" />)}
+      </g>
+      <path d="M173 76q8 -1 12 6q4 -9 13 -10 M216 58q6 0 9 5q2 -6 9 -8 M224 93q5 -1 7 3q3 -5 8 -6"
+        stroke={near} strokeWidth="2.8" strokeLinecap="round" fill="none" />
+    </g>
+  </svg>;
+}
+
+export function AidtCoverPreview({ name, value, variant, mine, seed, className }: Cover & {
   mine?: boolean; seed?: string; className?: string;
 }) {
+  const [failed, setFailed] = React.useState<string | null>(null);
+  const style = cn("block aspect-video w-full object-cover", className);
+  if (value && value !== failed && AidtCover.safeParse(value).success) {
+    // eslint-disable-next-line @next/next/no-img-element -- bounded, embedded JPEG thumbnail
+    return <img className={style} alt="" src={value} loading="lazy" onError={() => setFailed(value)} />;
+  }
   const title = name.trim();
-  const [from, to] = mine ? colors[5] : palette(seed ?? title);
+  const hash = coverHash(seed ?? title);
+  if (variant === "project") return <ProjectLandscape hash={hash} className={style} />;
+  const [from, to] = mine ? colors[5] : colors[hash % colors.length]!;
   const ordinal = title.match(/^第\s*([一二三四五六七八九十百零〇两0-9]{1,3})\s*组/u)?.[1]
     ?? title.match(/^Group\s+(\d{1,3})\b/i)?.[1];
-  const style = cn("block aspect-video w-full object-cover", className);
-  if (value && AidtCover.safeParse(value).success) {
-    // eslint-disable-next-line @next/next/no-img-element -- bounded, embedded JPEG thumbnail
-    return <img className={style} alt="" src={value} />;
-  }
   return <svg viewBox="0 0 640 360" fill="white" aria-hidden="true" className={style}
     style={{ background: `linear-gradient(to bottom right, ${from}, ${to})` }}>
     <polygon points="498,-30 602,30 602,150 498,210 394,150 394,30" opacity=".12" />
@@ -72,7 +104,7 @@ async function generate(name: string, local: boolean, signal: AbortSignal): Prom
   throw new Error("COVER_UNAVAILABLE");
 }
 
-export function AidtCoverPicker({ name, value, onChange, disabled, en, onBusy, compact }: Cover & {
+export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, onBusy, compact }: Cover & {
   compact?: boolean;
   onChange: (dataUrl: string) => void; disabled: boolean; en: boolean; onBusy: (busy: boolean) => void;
 }) {
@@ -122,7 +154,7 @@ export function AidtCoverPicker({ name, value, onChange, disabled, en, onBusy, c
   }
 
   return <div className={compact ? formStyles.cover : "space-y-2"} aria-busy={busy}>
-    <AidtCoverPreview name={name} value={value} className="max-w-sm rounded-card" />
+    <AidtCoverPreview name={name} value={value} variant={variant} className="max-w-sm rounded-card" />
     <div className={compact ? formStyles.tools : "space-y-2"}>
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" variant={compact ? "outline" : "primary"} disabled={disabled || busy} onClick={() => void prepare()}>

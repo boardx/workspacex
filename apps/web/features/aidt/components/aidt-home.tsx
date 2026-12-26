@@ -4,7 +4,7 @@ import * as React from "react";
 import { project } from "@repo/contracts";
 import { AidtSheetBrand } from "./aidt-sheet-brand";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { QuickLanguageToggle } from "@/components/shell/language-switcher";
@@ -75,18 +75,20 @@ export function AidtHome() {
       <AidtSheetBrand />
       <QuickLanguageToggle testId="aidt-home-language-toggle" className="min-h-9 min-w-9 rounded-control px-2 text-12" />
     </header>
-    <div className={`${layout.content} space-y-6`} id="aidt-groups">
+    <div className={`${layout.content} ${layout.home} space-y-6`} id="aidt-groups">
       <header className={layout.hero}>
         <div>
-          <p className={layout.kicker}>{t("aidtHost.home.eyebrow")}</p>
+          <p className="font-medium">{t("aidtHost.home.eyebrow")}</p>
           <h1>{t("aidtHost.home.heroTitle")}</h1>
           <p>{t("aidtHost.home.heroDesc")}</p>
         </div>
         <nav className={layout.actions} aria-label={t("aidtHost.home.navAria")}>
-          <Link className={layout.secondary} href="/aidt/studio?view=academy">{t("aidtHost.home.navAcademy")}</Link>
-          {canCreate && <button className={layout.primary} onClick={() => setCreationScope(key)} data-testid="aidt-new">
-            <span aria-hidden>＋</span>{t("aidtHost.home.newGroupSpace")}
-          </button>}
+          <Button asChild variant="outline" size="lg" className="px-4">
+            <Link href="/aidt/studio?view=academy"><BookOpen aria-hidden size={16} />{t("aidtHost.home.navAcademy")}</Link>
+          </Button>
+          {canCreate && <Button type="button" variant="primary" size="lg" className="px-4" onClick={() => setCreationScope(key)} data-testid="aidt-new">
+            <Plus aria-hidden size={17} />{t("aidtHost.home.newGroupSpace")}
+          </Button>}
         </nav>
       </header>
       {current?.partial && <p role="status">{current.projects?.length} {t("aidtHost.home.groupsPartial")}</p>}
@@ -109,10 +111,20 @@ export function AidtHome() {
                 {(item.status === "archived" || item.readOnlyReason) && <span className="text-12 text-muted-foreground">{t("aidtHost.home.readOnly")}</span>}
               </span><ArrowRight className="shrink-0" aria-hidden size={16} /></a>
           </li>)}</ul></> : <p>{t("aidtHost.home.emptyBase")}</p>}
-        {canCreate && <Button variant="outline" onClick={() => { select(null); setCreationScope(key); }}>{t("aidtHost.home.newGroupSpace")}</Button>}
+        {canCreate && <Button variant="primary" onClick={() => { select(null); setCreationScope(key); }}>{t("aidtHost.home.newGroupSpace")}</Button>}
       </DialogContent>
     </Dialog>
-    <Dialog open={canCreate && creationScope === key} onOpenChange={(open) => setCreationScope(open ? key : null)}><DialogContent className="gap-6 rounded-2xl p-6 sm:p-8"><div className="space-y-2"><DialogTitle className="text-24 tracking-tight">{t("aidtHost.home.newGroupTitle")}</DialogTitle><DialogDescription>{t("aidtHost.home.newGroupDesc")}</DialogDescription></div><AidtCreateProjectForm key={key} courseTags={courseTags} cancel={<Button variant="ghost" type="button" onClick={() => setCreationScope(null)}>{t("wb.library.cancel")}</Button>} /></DialogContent></Dialog>
+    <Dialog open={canCreate && creationScope === key} onOpenChange={(open) => setCreationScope(open ? key : null)}>
+      <DialogContent className="gap-6 overflow-y-auto rounded-2xl p-6 sm:p-8">
+        <div className="space-y-2">
+          <DialogTitle className="text-24 tracking-tight">{t("aidtHost.home.newGroupTitle")}</DialogTitle>
+          <DialogDescription>{t("aidtHost.home.newGroupDesc")}</DialogDescription>
+        </div>
+        <AidtCreateProjectForm key={key} courseTags={courseTags} cancel={
+          <Button variant="ghost" type="button" onClick={() => setCreationScope(null)}>{t("wb.library.cancel")}</Button>
+        } />
+      </DialogContent>
+    </Dialog>
     </div>
   </section>;
 }
