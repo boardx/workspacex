@@ -5,6 +5,7 @@ import { Link2, RefreshCw, UsersRound } from "lucide-react";
 import { operations } from "@repo/contracts/aidt-groups";
 import { apiRequest, ApiError } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { ProjectInvitePendingList } from "@/components/project/project-invite-pending-list";
 import { ProjectInviteLinkSection } from "@/components/project/project-invite-link-section";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import { listOrgMembers } from "@/lib/live-org-admin";
 import {
   addNonWorkshopMember, listNonWorkshopMembers, removeNonWorkshopMember, type NonWorkshopMemberEntry,
 } from "@/lib/live-project-collaborators";
-import { describeInvitationFailure, listInvitations } from "@/lib/live-project-invitations";
+import { createEmailInvitations, describeInvitationFailure, listInvitations, MAX_EMAILS_PER_REQUEST } from "@/lib/live-project-invitations";
 import styles from "./aidt-project-members.module.css";
 import formStyles from "./aidt-projects.module.css";
 
@@ -22,6 +23,7 @@ type Props = {
   projectId: string;
   orgId: string;
   canManage: boolean;
+  owner: boolean;
   sessionToken: string;
   onChanged: () => void;
 };
@@ -52,42 +54,88 @@ function LoadFailure({ error, retry }: { error: unknown; retry: () => void }) {
   </div>;
 }
 
-function Invitation({ projectId }: { projectId: string }) {
+function Invitation({ projectId, orgId, members, busy }: {
+  projectId: string;
+  orgId: string;
+  members: Set<string>;
+  busy: boolean;
+}) {
   const { locale } = useI18n();
   const en = locale === "en";
   const links = useList(listInvitations, projectId);
   const active = links.value?.invitations.find(item => item.kind === "link" && item.status === "pending");
-  return <section className={styles.card} data-testid="aidt-invite-by-link">
+  const pending = links.value?.invitations.filter(item => item.kind === "email" && item.status === "pending");
+  return <>
+    <OrganizationPicker orgId={orgId} members={members} busy={busy} projectId={projectId} onInvited={links.reload} />
+    {!!pending?.length && <ProjectInvitePendingList projectId={projectId} items={pending} loadError={null}
+      onChanged={links.reload} onRetry={links.reload} />}
+    <section className={styles.card} data-testid="aidt-invite-by-link">
     <h3><Link2 size={18} aria-hidden />{en ? "Invite by link" : "通过链接邀请"}</h3>
     <p className="text-13 leading-relaxed text-muted-foreground">
-      {en ? "After signing in or registering, invitees join this organization first, then this AIDT project. Existing members join the project directly."
-        : "受邀人登录或注册后，会先加入本组织，再自动加入当前 AIDT 项目。已有组织成员直接加入项目。"}
+      {en ? "Invitees must accept before the project appears. Accepting also joins the organization if needed."
+        : "受邀人确认加入后才能看到项目。尚未加入本组织的受邀人会同时加入本组织。"}
     </p>
     {links.error != null && <LoadFailure error={links.error} retry={links.reload} />}
     {!links.value && links.loading && <p role="status">{en ? "Checking links…" : "正在检查邀请链接…"}</p>}
     {links.value && <fieldset disabled={links.loading} className="min-w-0">
       <ProjectInviteLinkSection aidt projectId={projectId} existing={active ?? null} onChanged={links.reload} />
     </fieldset>}
-  </section>;
+    </section>
+  </>;
 }
 
-function OrganizationPicker({ orgId, members, busy, add }: {
+function OrganizationPicker({ projectId, orgId, members, busy, onInvited }: {
+  projectId: string;
   orgId: string;
   members: Set<string>;
   busy: boolean;
-  add: (ids: string[]) => Promise<string[]>;
+  onInvited: () => void;
 }) {
-  const en = useI18n().locale === "en";
+  const { locale } = useI18n();
+  const en = locale === "en";
+  const [sending, setSending] = React.useState(false);
+  const [notice, setNotice] = React.useState("");
+  const [failure, setFailure] = React.useState("");
   const org = useList(listOrgMembers, orgId);
   const [search, setSearch] = React.useState("");
   const [selected, setSelected] = React.useState<string[]>([]);
   const candidates = org.value?.members.filter(m => m.status === "active" && !members.has(m.userId)) ?? [];
-  const picked = candidates.filter(m => selected.includes(m.userId)).map(m => m.userId);
+  const picked = candidates.filter(m => selected.includes(m.userId));
+  async function invite() {
+    if (busy || sending || !picked.length) return;
+    setSending(true);
+    setFailure("");
+    setNotice("");
+    try {
+      const { invitations } = await createEmailInvitations(projectId, picked.map(m => m.email));
+      const failed = picked.filter(m => {
+        const result = invitations.find(i => i.email.toLowerCase() === m.email.toLowerCase());
+        return !result || result.outcome === "send_failed" || result.outcome === "invalid_email";
+      });
+      setSelected(failed.map(m => m.userId));
+      if (failed.length) setFailure(en
+        ? `Could not send ${failed.length} invitation(s). Check pending invitations to resend.`
+        : `${failed.length} 封邀请发送失败，请检查邮箱或在待处理邀请中重发。`);
+      const pending = invitations.filter(i => i.outcome === "sent" || i.outcome === "already_pending").length;
+      if (pending) setNotice(en ? `Awaiting acceptance from ${pending} invitee(s).` : `${pending} 位受邀人待确认加入。`);
+      else if (!failed.length) setNotice(en ? "Already in the project. Refresh the roster." : "所选成员已在项目中，请刷新名单。");
+      if (!failed.length) setSearch("");
+      onInvited();
+    } catch (err) {
+      setFailure(describeInvitationFailure(err, locale));
+    } finally {
+      setSending(false);
+    }
+  }
   const term = search.trim().toLowerCase();
   const visible = candidates.filter(m => [m.displayName, m.email].some(s => s.toLowerCase().includes(term)));
   const label = en ? "Search by name or email" : "搜索姓名或邮箱";
   return <section className={styles.card} data-testid="aidt-invite-from-org">
-    <h3><UsersRound size={18} aria-hidden />{en ? "Add organization members" : "添加本组织成员"}</h3>
+    <h3><UsersRound size={18} aria-hidden />{en ? "Invite organization members" : "邀请本组织成员"}</h3>
+    <p className="text-13 text-muted-foreground">{en ? "Selected people receive email invitations. They can access the project once they accept."
+      : "向所选成员发送邮件邀请，对方确认加入后才能看到项目。"}</p>
+    {notice && <p role="status">{notice}</p>}
+    {failure && <p role="alert" className="text-destructive">{failure}</p>}
     {org.loading && <p role="status">{en ? "Loading members…" : "正在加载组织成员…"}</p>}
     {org.error != null && <LoadFailure error={org.error} retry={org.reload} />}
     {org.value && (candidates.length === 0
@@ -97,28 +145,29 @@ function OrganizationPicker({ orgId, members, busy, add }: {
         <div className="max-h-56 overflow-y-auto">
           {visible.length === 0 && <p className="py-3 text-13 text-muted-foreground">{en ? "No matches" : "没有匹配的组织成员"}</p>}
           {visible.map(m => <label key={m.userId} className="flex cursor-pointer items-center gap-3 rounded-lg p-2 transition-colors hover:bg-muted">
-            <input type="checkbox" className="h-4 w-4 shrink-0" checked={picked.includes(m.userId)} disabled={busy}
+            <input type="checkbox" className="h-4 w-4 shrink-0" checked={selected.includes(m.userId)} disabled={busy || sending}
               onChange={() => setSelected(ids => ids.includes(m.userId) ? ids.filter(id => id !== m.userId) : [...ids, m.userId])} />
             <span className="min-w-0 break-all text-14">{m.displayName}
               <span className="block text-12 text-muted-foreground">{m.email}</span>
             </span>
           </label>)}
         </div>
-        <Button variant="primary" disabled={busy || !picked.length} onClick={async () => {
-          const failed = await add(picked);
-          setSelected(failed);
-          if (!failed.length) setSearch("");
-        }}>{en ? `Add to project (${picked.length})` : `加入项目（${picked.length}）`}</Button>
+        {picked.length > MAX_EMAILS_PER_REQUEST && <p role="alert">
+          {en ? `Select up to ${MAX_EMAILS_PER_REQUEST} people per invitation.` : `一次最多邀请 ${MAX_EMAILS_PER_REQUEST} 人。`}
+        </p>}
+        <Button variant="primary" disabled={busy || sending || !picked.length || picked.length > MAX_EMAILS_PER_REQUEST} onClick={() => void invite()}>
+          {en ? `Send invitations (${picked.length})` : `发送邀请（${picked.length}）`}
+        </Button>
       </>)}
   </section>;
 }
 
 export function AidtProjectMembers(props: Props) {
   // Never retain a previous project's link, candidate selection or removal confirmation.
-  return <ProjectRoster key={JSON.stringify([props.orgId, props.projectId, props.canManage])} {...props} />;
+  return <ProjectRoster key={JSON.stringify([props.orgId, props.projectId, props.canManage, props.owner])} {...props} />;
 }
 
-function ProjectRoster({ projectId, orgId, canManage, sessionToken, onChanged }: Props) {
+function ProjectRoster({ projectId, orgId, canManage, owner, sessionToken, onChanged }: Props) {
   const [assigning, setAssigning] = React.useState(false);
   const { locale } = useI18n();
   const en = locale === "en";
@@ -126,32 +175,24 @@ function ProjectRoster({ projectId, orgId, canManage, sessionToken, onChanged }:
   const [removing, setRemoving] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<unknown>(null);
-  const [failedCount, setFailedCount] = React.useState(0);
   const members = roster.value?.members ?? [];
   const disabled = busy || roster.loading || roster.error != null;
 
-  async function change(ids: string[], action: "add" | "remove") {
+  async function change(userId: string, aidtAdmin?: boolean) {
+    if (disabled) return;
     setBusy(true);
     setError(null);
-    const failed: string[] = [];
-    // The API writes one membership per call. Keep failed selections available for retry.
-    for (const userId of ids) {
-      try {
-        if (action === "add") await addNonWorkshopMember({ projectId, userId, role: "collaborator" });
-        else await removeNonWorkshopMember(projectId, userId);
-      } catch (err) {
-        failed.push(userId);
-        setError(err);
-      }
-    }
-    setFailedCount(failed.length);
-    setBusy(false);
-    if (failed.length < ids.length) {
+    try {
+      if (aidtAdmin === undefined) await removeNonWorkshopMember(projectId, userId);
+      else await addNonWorkshopMember({ projectId, userId, role: "collaborator", aidtAdmin });
       setRemoving(null);
       roster.reload();
       onChanged();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
     }
-    return failed;
   }
 
   return <div className={styles.layout} data-testid="aidt-project-members">
@@ -167,26 +208,33 @@ function ProjectRoster({ projectId, orgId, canManage, sessionToken, onChanged }:
           </Button>
         </div>
       </header>
-      {canManage && assigning && <GroupAssignment projectId={projectId} sessionToken={sessionToken} members={members}
+      {canManage && assigning && <GroupAssignment owner={owner} projectId={projectId} sessionToken={sessionToken} members={members}
         close={() => setAssigning(false)} refresh={roster.reload} />}
       {(busy || roster.loading) && <p role="status" className="text-13 text-muted-foreground">{en ? "Updating members…" : "正在更新成员…"}</p>}
       {roster.error != null && <LoadFailure error={roster.error} retry={roster.reload} />}
       {error != null && <p role="alert" className="text-13 text-destructive">
-        {en ? `Failed to update ${failedCount} member(s). ` : `${failedCount} 位成员更新失败。`}{describeInvitationFailure(error, locale)}
+        {describeInvitationFailure(error, locale)}
       </p>}
       <ul className="divide-y divide-border">
         {members.map(m => <li key={m.userId} className="flex flex-wrap items-center gap-2 py-3">
           <Avatar initials={m.displayName.slice(0, 1)} />
           <span className="min-w-0 flex-1 break-all font-medium">{m.displayName}</span>
-          <span className="rounded-full bg-muted px-2 py-1 text-12 text-muted-foreground">{m.role === "owner" ? (en ? "Owner" : "项目负责人") : (en ? "Member" : "项目成员")}</span>
-          {canManage && m.role !== "owner" && (removing === m.userId
+          <span className="rounded-full bg-muted px-2 py-1 text-12 text-muted-foreground">{m.role === "owner" ? (en ? "Founder" : "创始人")
+            : m.aidtAdmin ? (en ? "Administrator" : "管理员") : (en ? "Member" : "成员")}</span>
+          {canManage && owner && m.role !== "owner" && removing !== m.userId &&
+            <Button variant="outline" size="sm" disabled={disabled} onClick={() => void change(m.userId, !m.aidtAdmin)}
+              aria-label={m.aidtAdmin ? (en ? `Demote ${m.displayName} to member` : `将${m.displayName}设为成员`)
+                : (en ? `Make ${m.displayName} administrator` : `将${m.displayName}设为管理员`)}>
+              {m.aidtAdmin ? (en ? "Make member" : "设为成员") : (en ? "Make administrator" : "设为管理员")}
+            </Button>}
+          {canManage && m.role !== "owner" && (owner || !m.aidtAdmin) && (removing === m.userId
             ? <div className="flex basis-full flex-wrap items-center justify-end gap-2 text-13">
               <span className="min-w-0 flex-1 basis-48">
                 {en ? "Remove from the project and their group? They will stay in the organization."
                   : "移出项目后，该成员会同时退出所属小组，仍保留组织成员身份。"}
               </span>
               <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setRemoving(null)}>{en ? "Cancel" : "取消"}</Button>
-              <Button variant="destructive" size="sm" disabled={disabled} onClick={() => void change([m.userId], "remove")}>{en ? "Confirm removal" : "确认移除"}</Button>
+              <Button variant="destructive" size="sm" disabled={disabled} onClick={() => void change(m.userId)}>{en ? "Confirm removal" : "确认移除"}</Button>
             </div>
             : <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setRemoving(m.userId)}
                 aria-label={en ? `Remove ${m.displayName}` : `移除 ${m.displayName}`}>{en ? "Remove" : "移除"}</Button>)}
@@ -194,15 +242,14 @@ function ProjectRoster({ projectId, orgId, canManage, sessionToken, onChanged }:
       </ul>
     </section>
     {canManage && <div className="flex min-w-0 flex-col gap-4">
-      {roster.value && <OrganizationPicker orgId={orgId} members={new Set(members.map(m => m.userId))}
-        busy={disabled} add={ids => change(ids, "add")} />}
-      <Invitation projectId={projectId} />
+      {roster.value && <Invitation projectId={projectId} orgId={orgId}
+        members={new Set(members.map(m => m.userId))} busy={disabled} />}
     </div>}
   </div>;
 }
 
-// Opened only by a project owner. Reuse the project roster and read fresh group revisions on demand.
-function GroupAssignment({ projectId, sessionToken, members, close, refresh }: Pick<Props, "projectId" | "sessionToken"> & {
+// Available to founders and delegated AIDT administrators. Reuse the project roster and read fresh group revisions on demand.
+function GroupAssignment({ projectId, owner, sessionToken, members, close, refresh }: Pick<Props, "projectId" | "owner" | "sessionToken"> & {
   members: readonly NonWorkshopMemberEntry[];
   close: () => void;
   refresh: () => void;
@@ -220,6 +267,7 @@ function GroupAssignment({ projectId, sessionToken, members, close, refresh }: P
   const group = groups.value?.find(g => g.id === selected) ?? groups.value?.[0];
   const assigned = new Map(groups.value?.flatMap(g => g.memberIds.map(id => [id, g] as const)));
   const rosterIds = new Set(members.map(m => m.userId));
+  const locked = new Set(members.filter(m => !owner && (m.role === "owner" || m.aidtAdmin)).map(m => m.userId));
   // A concurrent project invitation can put someone in the group before the local roster refreshes.
   const stale = group?.memberIds.some(id => !rosterIds.has(id));
   const changed = en ? "The group or its roster changed. Refresh the list." : "小组或成员分配已变更，请刷新列表后重试。";
@@ -227,7 +275,10 @@ function GroupAssignment({ projectId, sessionToken, members, close, refresh }: P
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!group || saving || stale) return;
-    const memberIds = new FormData(event.currentTarget).getAll("member");
+    // Disabled checkboxes are omitted by FormData. Preserve locked assignments explicitly.
+    const selectedIds = new Set(new FormData(event.currentTarget).getAll("member"));
+    const memberIds = members.filter(({ userId }) => locked.has(userId)
+      ? group.memberIds.includes(userId) : selectedIds.has(userId)).map(member => member.userId);
     const op = operations.members;
     const path = op.path.replace(":projectId", encodeURIComponent(projectId)).replace(":groupId", encodeURIComponent(group.id));
     setSaving(true);
@@ -265,7 +316,7 @@ function GroupAssignment({ projectId, sessionToken, members, close, refresh }: P
               const other = assigned.get(member.userId);
               const unavailable = other && other !== group;
               return <label key={member.userId}>
-                <input type="checkbox" name="member" value={member.userId} disabled={!!unavailable} defaultChecked={other === group} />
+                <input type="checkbox" name="member" value={member.userId} disabled={!!unavailable || locked.has(member.userId)} defaultChecked={other === group} />
                 {member.displayName || member.userId}
                 {unavailable && <small>{other.name}</small>}
               </label>;

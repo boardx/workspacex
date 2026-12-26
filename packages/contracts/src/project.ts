@@ -456,6 +456,8 @@ export const NonWorkshopMemberEntry = z
     userId: z.string(),
     displayName: z.string(),
     role: NonWorkshopMemberRole,
+    /** AIDT only. Delegates roster management without granting owner access to group work. */
+    aidtAdmin: z.boolean().optional(),
   })
   .strict();
 
@@ -1142,6 +1144,8 @@ export const operations = {
         projectId: z.string(),
         userId: z.string(),
         role: NonWorkshopMemberRole,
+        /** For AIDT, only a founder can change an accepted collaborator's admin flag. */
+        aidtAdmin: z.boolean().optional(),
       })
       .strict(),
     out: z
@@ -1149,6 +1153,7 @@ export const operations = {
         projectId: z.string(),
         userId: z.string(),
         role: NonWorkshopMemberRole,
+        aidtAdmin: z.boolean().optional(),
         provenanceEventId: z.string(),
       })
       .strict(),

@@ -945,6 +945,7 @@ export class ProjectController {
         projectId,
         userId: body.userId,
         role: body.role,
+        ...(body.aidtAdmin !== undefined ? { aidtAdmin: body.aidtAdmin } : {}),
       });
       return C.operations.addNonWorkshopMember.out.parse(result);
     } catch (e) {

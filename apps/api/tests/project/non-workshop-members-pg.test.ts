@@ -88,6 +88,21 @@ async function countRows(table: "general_project_members", projectId: string): P
 }
 
 describe("PgNonWorkshopMemberRepository（真实 PG）", () => {
+  it("locks AIDT role edits to accepted membership and rechecks founder/admin boundaries", async () => {
+    await addNonWorkshopMember(deps, { ...asUser(LEAD), userId: OWNER, role: "owner" });
+    await addNonWorkshopMember(deps, { ...asUser(OWNER), userId: COLLAB, role: "collaborator" });
+    await asApp(ORG, c => c.query("INSERT INTO project_tags(project_id, org_id, tag) VALUES ($1,$2,'workspacex:aidt')", [RESEARCH, ORG]));
+    const grant = { ...asUser(OWNER), userId: COLLAB, role: "collaborator" as const, aidtAdmin: true };
+    await expect(addNonWorkshopMember(deps, grant)).resolves.toMatchObject({ aidtAdmin: true });
+    const roster = await listNonWorkshopMembers(deps, asUser(COLLAB));
+    expect(roster.members.find(m => m.userId === COLLAB)?.aidtAdmin).toBe(true);
+    await expect(repo.upsertMember({ ...grant, kind: "general", userId: COLLEAGUE })).resolves.toEqual({ kind: "forbidden" });
+    await expect(repo.removeMember({ ...asUser(COLLAB), kind: "general", aidt: true, userId: OWNER })).resolves.toBe("forbidden");
+    await addNonWorkshopMember(deps, { ...grant, aidtAdmin: false });
+    await expect(repo.removeMember({ ...asUser(COLLAB), kind: "general", aidt: true, userId: COLLAB })).resolves.toBe("forbidden");
+    expect(await countRows("general_project_members", RESEARCH)).toBe(2);
+  });
+
   it("空 owner 时组织 lead 加第一位；写进 general_project_members，两个容器的名单互不串", async () => {
     await addNonWorkshopMember(deps, { ...asUser(LEAD), userId: OWNER, role: "owner" });
     expect(await countRows("general_project_members", RESEARCH)).toBe(1);
@@ -173,7 +188,7 @@ describe("PgNonWorkshopMemberRepository（真实 PG）", () => {
     });
     expect(await countRows("general_project_members", RESEARCH)).toBe(1);
     // 仓储层自己也能翻译 F124 的策略拒绝（不只靠用例预读）。
-    const outcome = await repo.upsertMember({ orgId: ORG_ID, projectId: RESEARCH, kind: "general", userId: COLLAB, role: "collaborator" });
+    const outcome = await repo.upsertMember({ actorId: OWNER, orgId: ORG_ID, projectId: RESEARCH, kind: "general", userId: COLLAB, role: "collaborator" });
     expect(outcome.kind).toBe("archived");
   });
 

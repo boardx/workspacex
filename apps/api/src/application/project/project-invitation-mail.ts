@@ -9,6 +9,7 @@
  */
 
 export interface InvitationMailInput {
+  readonly aidt?: boolean;
   readonly projectName: string;
   readonly inviterName: string;
   readonly appPublicUrl: string;
@@ -35,7 +36,7 @@ export function formatBeijingTime(d: Date): string {
 export function buildInvitationMail(input: InvitationMailInput): { subject: string; text: string } {
   const project = singleLine(input.projectName);
   const inviter = singleLine(input.inviterName);
-  const url = buildInviteUrl(input.appPublicUrl, input.token);
+  const url = buildInviteUrl(input.appPublicUrl, input.token) + (input.aidt ? "&entry=aidt" : "");
   return {
     subject: `${inviter} 邀请你加入项目「${project}」`,
     text: [

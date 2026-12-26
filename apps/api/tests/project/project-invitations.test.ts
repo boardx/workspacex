@@ -242,6 +242,20 @@ describe("负责人一侧的门（与 addNonWorkshopMember 同一道）", () => 
 /* ───────────────────────── 创建 ───────────────────────── */
 
 describe("createProjectInvitations", () => {
+  it("allows an AIDT administrator to invite by email before the invitee becomes a member", async () => {
+    const { deps, members, mail } = setup();
+    members.containers.set(PROJECT, { kind: "general", status: "active", aidt: true });
+    const standing = members.findStanding.bind(members);
+    members.findStanding = async (...args) => ({ ...await standing(...args), aidtAdmin: args[3] === "u-collab" });
+    const out = await createProjectInvitations(deps, { ...owner, actorId: "u-collab", emails: ["new@x.test"] });
+    expect(out.invitations[0]?.outcome).toBe("sent");
+    expect(mail.sent[0]?.text).toContain("&entry=aidt");
+    expect(members.collaborators).toEqual(new Set(["u-collab"]));
+    members.containers.set(PROJECT, { kind: "general", status: "active" });
+    await rejectsWith(createProjectInvitations(deps, { ...owner, actorId: "u-collab", emails: ["new@x.test"] }),
+      "PROJECT_ROLE_INSUFFICIENT");
+  });
+
   it("逐邮箱：规范化 + 去重 + 非法邮箱不落库；每个有效邮箱恰一封邮件；只有哈希交给仓储", async () => {
     const { deps, invitations, mail } = setup();
     const out = await createProjectInvitations(deps, { ...owner, emails: [" New@X.test ", "bad", "new@x.test", "b@x.test"] });

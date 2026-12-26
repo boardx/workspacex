@@ -36,6 +36,7 @@ export type NonWorkshopKind = Exclude<ProjectKind, "workshop">;
 export interface NonWorkshopContainer {
   readonly kind: ProjectKind;
   readonly status: "active" | "archived";
+  readonly aidt?: boolean;
 }
 
 /** Identical in name and shape to contract `NonWorkshopMemberEntry`. */
@@ -43,9 +44,11 @@ export interface NonWorkshopMemberRow {
   readonly userId: string;
   readonly displayName: string;
   readonly role: NonWorkshopMemberRole;
+  readonly aidtAdmin?: boolean;
 }
 
 export interface NonWorkshopStanding {
+  readonly aidtAdmin?: boolean;
   /** Caller's tier on the roster; `null` = not on the roster. */
   readonly memberRole: NonWorkshopMemberRole | null;
   /** Whether the roster already has at least one owner. */
@@ -58,9 +61,9 @@ export type UpsertNonWorkshopMemberOutcome =
   | { readonly kind: "not-found" }
   /** Rejected by F124 archive-freeze policy (42501). */
   | { readonly kind: "archived" }
-  | { readonly kind: "last-owner" };
+  | { readonly kind: "last-owner" | "forbidden" };
 
-export type RemoveNonWorkshopMemberOutcome = "removed" | "absent" | "last-owner";
+export type RemoveNonWorkshopMemberOutcome = "removed" | "absent" | "last-owner" | "forbidden";
 
 export interface NonWorkshopMemberRepository {
   /** `null` = container does not exist (or not in this org). Returns `kind` so the use case can reject workshop => 400. */
@@ -69,6 +72,8 @@ export interface NonWorkshopMemberRepository {
   /** Owners first, then by userId; `displayName` LEFT JOINs `credentials`, falling back to userId if missing. */
   listMembers(orgId: OrgId, projectId: string, kind: NonWorkshopKind): Promise<Guarded<readonly NonWorkshopMemberRow[]>>;
   upsertMember(cmd: {
+    readonly actorId: string;
+    readonly aidtAdmin?: boolean;
     readonly orgId: OrgId;
     readonly projectId: string;
     readonly kind: NonWorkshopKind;
@@ -76,6 +81,8 @@ export interface NonWorkshopMemberRepository {
     readonly role: NonWorkshopMemberRole;
   }): Promise<UpsertNonWorkshopMemberOutcome>;
   removeMember(cmd: {
+    readonly actorId: string;
+    readonly aidt: boolean;
     readonly orgId: OrgId;
     readonly projectId: string;
     readonly kind: NonWorkshopKind;

@@ -11,5 +11,6 @@ export async function readAidtProjectMembership(projectId: string, userId: strin
   if (signal?.aborted) throw new Error("AIDT_MEMBERSHIP_CANCELLED");
   const matches = response.members.filter((member) => member.userId === userId);
   if (matches.length > 1) throw new Error("AIDT_MEMBERSHIP_INCONSISTENT");
-  return matches[0]?.role ?? null;
+  const member = matches[0];
+  return member?.role === "collaborator" && member.aidtAdmin ? "admin" : member?.role ?? null;
 }

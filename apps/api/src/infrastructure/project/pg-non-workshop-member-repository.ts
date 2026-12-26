@@ -16,6 +16,7 @@
  * `displayName`：LEFT JOIN `credentials`（无租户表，`kernel-no-tenant-data`），缺则回落 `user_id`，
  * 与 `listWorkshopMembers` 同一处置——INNER JOIN 会让没有凭据行的人从名单里整行消失。
  */
+import { project } from "@repo/contracts";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import type {
   NonWorkshopContainer,
@@ -46,20 +47,37 @@ function isRlsViolation(e: unknown): boolean {
   return /row-level security|policy/i.test(message);
 }
 
-// Lock the project before reading membership so competing owner changes see the
-// previous transaction's committed result, including promotions.
-async function protectLastOwner(
+const aidtTag = project.PROJECT_CREATION_PROFILE_TAGS.aidt;
+const tagged = "EXISTS (SELECT 1 FROM project_tags t WHERE t.project_id = p.id AND t.org_id = p.org_id AND t.tag = $3)";
+
+// Lock first, then re-read both roles. A concurrent removal, promotion or change
+// of project profile must not turn an admin edit into a membership insertion.
+async function lockRoster(
+  session: TenantSession,
+  cmd: { orgId: OrgId; projectId: string; actorId: string; userId: string },
+) {
+  const row = await session.query<{ aidt: boolean }>(
+    `SELECT ${tagged} AS aidt FROM projects p WHERE p.id = $1 AND p.org_id = $2 FOR NO KEY UPDATE`,
+    [cmd.projectId, cmd.orgId, aidtTag],
+  );
+  if (!row.rows[0]?.aidt) return null;
+  const members = await session.query<{user_id: string; role: NonWorkshopMemberRole; aidt_admin: boolean}>(
+    `SELECT m.user_id, m.role, m.aidt_admin FROM general_project_members m
+       JOIN org_memberships o ON o.user_id=m.user_id AND o.org_id=m.org_id
+      WHERE m.project_id=$1 AND m.org_id=$2 AND m.user_id IN ($3,$4) FOR SHARE OF m,o`,
+    [cmd.projectId, cmd.orgId, cmd.actorId, cmd.userId],
+  );
+  return {
+    actor: members.rows.find(m => m.user_id === cmd.actorId),
+    target: members.rows.find(m => m.user_id === cmd.userId),
+  };
+}
+
+async function isLastOwner(
   session: TenantSession,
   table: "general_project_members",
   cmd: { orgId: OrgId; projectId: string; userId: string },
-  preservesOwner = false,
 ): Promise<boolean> {
-  await session.query(
-    "SELECT id FROM projects WHERE id = $1 AND org_id = $2 FOR NO KEY UPDATE",
-    [cmd.projectId, cmd.orgId],
-  );
-  if (preservesOwner) return false;
-
   const result = await session.query<{ user_id: string }>(
     `SELECT user_id FROM ${table}
       WHERE project_id = $1 AND org_id = $2 AND role = 'owner'
@@ -74,26 +92,28 @@ export class PgNonWorkshopMemberRepository implements NonWorkshopMemberRepositor
 
   async findContainer(orgId: OrgId, projectId: string): Promise<NonWorkshopContainer | null> {
     return this.db.withTenant(orgId, async (s) => {
-      const r = await s.query<{ kind: ProjectKind; status: "active" | "archived" }>(
-        `SELECT kind, status FROM projects WHERE id = $1 AND org_id = $2`,
-        [projectId, orgId],
+      const r = await s.query<{ kind: ProjectKind; status: "active" | "archived"; aidt: boolean }>(
+        `SELECT kind, status, ${tagged} AS aidt FROM projects p WHERE id = $1 AND org_id = $2`,
+        [projectId, orgId, aidtTag],
       );
       const row = r.rows[0];
-      return row === undefined ? null : { kind: row.kind, status: row.status };
+      return row === undefined ? null : { kind: row.kind, status: row.status, ...(row.aidt ? { aidt: true } : {}) };
     });
   }
 
   async findStanding(orgId: OrgId, projectId: string, kind: NonWorkshopKind, userId: string): Promise<NonWorkshopStanding> {
     const table = MEMBER_TABLE[kind];
     return this.db.withTenant(orgId, async (s) => {
-      const r = await s.query<{ member_role: NonWorkshopMemberRole | null; has_owner: boolean }>(
+      const r = await s.query<{ member_role: NonWorkshopMemberRole | null; has_owner: boolean; aidt_admin: boolean }>(
         `SELECT
+           (SELECT m.aidt_admin FROM ${table} m WHERE m.project_id = $1 AND m.org_id = $2 AND m.user_id = $3) AS aidt_admin,
            (SELECT m.role FROM ${table} m WHERE m.project_id = $1 AND m.org_id = $2 AND m.user_id = $3) AS member_role,
            EXISTS (SELECT 1 FROM ${table} o WHERE o.project_id = $1 AND o.org_id = $2 AND o.role = 'owner') AS has_owner`,
         [projectId, orgId, userId],
       );
       const row = r.rows[0];
-      return { memberRole: row?.member_role ?? null, containerHasOwner: row?.has_owner ?? false };
+      return { memberRole: row?.member_role ?? null, containerHasOwner: row?.has_owner ?? false,
+        ...(row?.aidt_admin ? { aidtAdmin: true } : {}) };
     });
   }
 
@@ -105,8 +125,8 @@ export class PgNonWorkshopMemberRepository implements NonWorkshopMemberRepositor
     const table = MEMBER_TABLE[kind];
     const ref = { kind: "project" as const, id: projectId };
     return this.db.withTenant(orgId, async (s) => {
-      const r = await s.query<{ user_id: string; display_name: string | null; role: NonWorkshopMemberRole }>(
-        `SELECT m.user_id, c.display_name, m.role
+      const r = await s.query<{ user_id: string; display_name: string | null; role: NonWorkshopMemberRole; aidt_admin: boolean }>(
+        `SELECT m.user_id, c.display_name, m.role, m.aidt_admin
            FROM ${table} m
            LEFT JOIN credentials c ON c.user_id = m.user_id
           WHERE m.project_id = $1 AND m.org_id = $2
@@ -115,12 +135,15 @@ export class PgNonWorkshopMemberRepository implements NonWorkshopMemberRepositor
       );
       return guard(
         ref,
-        r.rows.map((row) => ({ userId: row.user_id, displayName: row.display_name ?? row.user_id, role: row.role })),
+        r.rows.map((row) => ({ userId: row.user_id, displayName: row.display_name ?? row.user_id, role: row.role,
+          ...(row.aidt_admin ? { aidtAdmin: true } : {}) })),
       );
     });
   }
 
   async upsertMember(cmd: {
+    readonly actorId: string;
+    readonly aidtAdmin?: boolean;
     readonly orgId: OrgId;
     readonly projectId: string;
     readonly kind: NonWorkshopKind;
@@ -130,13 +153,25 @@ export class PgNonWorkshopMemberRepository implements NonWorkshopMemberRepositor
     const table = MEMBER_TABLE[cmd.kind];
     return this.db.withTenant(cmd.orgId, async (s) => {
       try {
-        if (await protectLastOwner(s, table, cmd, cmd.role === "owner")) {
+        const roster = await lockRoster(s, cmd);
+        if (roster) {
+          if (roster.actor?.role !== "owner" || roster.target?.role !== "collaborator" ||
+              cmd.role !== "collaborator" || cmd.aidtAdmin === undefined) return { kind: "forbidden" };
+          const result = await s.query(
+            `UPDATE ${table} SET aidt_admin = $4
+              WHERE user_id = $1 AND project_id = $2 AND org_id = $3 AND role = 'collaborator' RETURNING user_id`,
+            [cmd.userId, cmd.projectId, cmd.orgId, cmd.aidtAdmin],
+          );
+          return result.rows.length ? { kind: "written", role: cmd.role } : { kind: "forbidden" };
+        }
+        if (cmd.aidtAdmin !== undefined) return { kind: "forbidden" };
+        if (cmd.role !== "owner" && await isLastOwner(s, table, cmd)) {
           return { kind: "last-owner" };
         }
         const r = await s.query<{ role: NonWorkshopMemberRole }>(
           `INSERT INTO ${table} (user_id, project_id, org_id, role)
              VALUES ($1, $2, $3, $4)
-           ON CONFLICT (user_id, project_id) DO UPDATE SET role = EXCLUDED.role
+           ON CONFLICT (user_id, project_id) DO UPDATE SET role = EXCLUDED.role, aidt_admin = false
            RETURNING role`,
           [cmd.userId, cmd.projectId, cmd.orgId, cmd.role],
         );
@@ -152,6 +187,8 @@ export class PgNonWorkshopMemberRepository implements NonWorkshopMemberRepositor
   }
 
   async removeMember(cmd: {
+    readonly actorId: string;
+    readonly aidt: boolean;
     readonly orgId: OrgId;
     readonly projectId: string;
     readonly kind: NonWorkshopKind;
@@ -159,7 +196,13 @@ export class PgNonWorkshopMemberRepository implements NonWorkshopMemberRepositor
   }): Promise<RemoveNonWorkshopMemberOutcome> {
     const table = MEMBER_TABLE[cmd.kind];
     return this.db.withTenant(cmd.orgId, async (s) => {
-      if (await protectLastOwner(s, table, cmd)) return "last-owner";
+      const roster = await lockRoster(s, cmd);
+      if (!!roster !== cmd.aidt) return "forbidden";
+      if (roster) {
+        if (!roster.target) return "absent";
+        if (roster.target.role === "owner" || (roster.actor?.role !== "owner" &&
+            (!roster.actor?.aidt_admin || roster.target.aidt_admin))) return "forbidden";
+      } else if (await isLastOwner(s, table, cmd)) return "last-owner";
       const r = await s.query<{ user_id: string }>(
         `DELETE FROM ${table} WHERE user_id = $1 AND project_id = $2 AND org_id = $3 RETURNING user_id`,
         [cmd.userId, cmd.projectId, cmd.orgId],

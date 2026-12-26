@@ -61,6 +61,54 @@ beforeEach(async () => {
 afterAll(async () => { await resetOrgs(orgId); await db?.close(); });
 
 describe("project-bound AIDT groups", () => {
+  it("allows delegated group assignment without giving administrators access to all workshop content", async () => {
+    await asApp(orgId, c => c.query(
+      "UPDATE general_project_members SET aidt_admin=true WHERE org_id=$1 AND project_id=$2 AND user_id=$3",
+      [orgId, projectId, alice.userId],
+    ));
+    const { group } = await api.create(owner, projectId, { name: "小组", memberIds: [] });
+    const changed = await api.members(alice, projectId, group.id, {
+      previousMemberIds: [], memberIds: [bob.userId], revision: group.revision,
+    });
+    expect(changed.group.memberIds).toEqual([bob.userId]);
+    await expect(api.read(alice, projectId, group.id)).rejects.toMatchObject({ status: 403 });
+    expect((await api.read(owner, projectId, group.id)).group.memberIds).toEqual([bob.userId]);
+  });
+
+  it("locks founder and administrator assignments while permitting self-join and ordinary member changes", async () => {
+    await asApp(orgId, c => c.query(
+      "UPDATE general_project_members SET aidt_admin=true WHERE org_id=$1 AND project_id=$2 AND user_id=$3",
+      [orgId, projectId, alice.userId],
+    ));
+    const { group } = await api.create(owner, projectId, { name: "教师组", memberIds: [owner.userId] });
+    const edit = (memberIds: string[]) => api.members(alice, projectId, group.id, {
+      previousMemberIds: group.memberIds, memberIds, revision: group.revision,
+    });
+    await expect(edit([])).rejects.toMatchObject({ status: 403 });
+    await expect(edit([owner.userId, alice.userId])).rejects.toMatchObject({ status: 403 });
+    const changed = await edit([owner.userId, bob.userId]);
+    expect(changed.group.memberIds).toEqual(["bob", "owner"]);
+    // Promotion while the assignment editor is open must also protect the newly promoted admin.
+    await asApp(orgId, c => c.query(
+      "UPDATE general_project_members SET aidt_admin=true WHERE org_id=$1 AND project_id=$2 AND user_id=$3",
+      [orgId, projectId, bob.userId],
+    ));
+    await expect(api.members(alice, projectId, group.id, {
+      previousMemberIds: changed.group.memberIds, memberIds: [owner.userId], revision: changed.group.revision,
+    })).rejects.toMatchObject({ status: 403 });
+    await expect(api.create(alice, projectId, { name: "代建", memberIds: [bob.userId] })).rejects.toMatchObject({ status: 403 });
+    const joined = await api.join(alice, projectId, group.id, {});
+    expect(joined.group.memberIds).toEqual(["alice", "bob", "owner"]);
+    await expect(api.members(alice, projectId, group.id, {
+      previousMemberIds: joined.group.memberIds, memberIds: [owner.userId, bob.userId], revision: joined.group.revision,
+    })).rejects.toMatchObject({ status: 403 });
+    const released = await api.members(owner, projectId, group.id, {
+      previousMemberIds: joined.group.memberIds, memberIds: [owner.userId], revision: joined.group.revision,
+    });
+    expect(released.group.memberIds).toEqual([owner.userId]);
+    expect((await api.create(alice, projectId, { name: "自己的组", memberIds: [alice.userId] })).group.memberIds).toEqual([alice.userId]);
+  });
+
   it("requires explicit membership, AIDT profile and correct project even for the owner", async () => {
     await expect(api.list(outsider, projectId)).rejects.toMatchObject({ status: 404 });
     await expect(api.list(owner, await project("普通项目", false))).rejects.toMatchObject({ status: 404 });

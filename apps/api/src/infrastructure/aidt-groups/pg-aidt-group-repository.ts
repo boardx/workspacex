@@ -26,14 +26,15 @@ export class PgAidtGroupRepository implements AidtGroupRepository {
         FOR ${write ? "NO KEY UPDATE" : "SHARE"} OF p FOR SHARE OF o`, scope);
       // Hold both memberships until commit. Neither an org administrator nor an invitation
       // without an accepted project membership is entitled to view a group's work.
-      const membership = await s.query(`
-        SELECT m.user_id FROM general_project_members m
+      const membership = await s.query<{aidt_admin: boolean}>(`
+        SELECT m.aidt_admin FROM general_project_members m
         JOIN org_memberships o ON o.org_id=m.org_id AND o.user_id=m.user_id
         WHERE m.org_id=$1 AND m.project_id=$2 AND m.user_id=$3 FOR SHARE OF m,o`, [...scope, userId]);
 
       return run({
         identity: new PgIdentityRepository(this.db),
-        project: membership.rows.length ? projects.rows[0] ?? null : null,
+        project: membership.rows[0] && projects.rows[0]
+          ? { ...projects.rows[0], aidtAdmin: membership.rows[0].aidt_admin } : null,
 
         async summaries(groupId) {
           // Keep inline images and unpublished workshop content out of every list query.
@@ -62,6 +63,19 @@ export class PgAidtGroupRepository implements AidtGroupRepository {
             WHERE g.org_id=$1 AND g.project_id=$2 AND g.id=$3`, [...scope, groupId]);
           if (!rows.rows[0]) throw new Error("Missing AIDT group in locked project");
           return guard(ref, rows.rows[0]);
+        },
+
+        async canDelegateAssignments(changedIds, allowSelf) {
+          // This transaction already holds the project lock. Recheck removals as well as
+          // additions, since validateMembers sees only the proposed roster.
+          const targets = allowSelf ? changedIds.filter(id => id !== userId) : changedIds;
+          if (!targets.length) return true;
+          const ordinary = await s.query(`
+            SELECT m.user_id FROM general_project_members m
+            WHERE m.org_id=$1 AND m.project_id=$2 AND m.user_id=ANY($3::text[])
+              AND m.role='collaborator' AND NOT m.aidt_admin
+            FOR SHARE OF m`, [...scope, targets]);
+          return ordinary.rows.length === targets.length;
         },
 
         async assignment(id) {

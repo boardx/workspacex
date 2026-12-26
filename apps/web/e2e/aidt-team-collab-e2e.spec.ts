@@ -26,9 +26,14 @@ test("project membership and independent AIDT workshops across two signed-in bro
   await org.getByRole("searchbox").fill(FULLSTACK_E2E.collaborationMemberEmail);
   const memberOption = org.getByRole("checkbox", { name: FULLSTACK_E2E.collaborationMemberEmail });
   await memberOption.check();
-  await org.getByRole("button", { name: /加入项目/ }).click();
-  await expect(memberOption).toHaveCount(0);
+  await org.getByRole("button", { name: /发送邀请/ }).click();
+  // A pending email is not a membership, even if the isolated fixture has no mail transport.
+  await expect(page.getByTestId("project-invite-pending-list")).toContainText(FULLSTACK_E2E.collaborationMemberEmail);
+  await expect(page.getByTestId("aidt-project-members").getByRole("heading", { name: "项目成员 (1)" })).toBeVisible();
   await expect(page.getByTestId("aidt-invite-by-link")).toBeVisible();
+  await page.getByTestId("project-invite-url-generate").click();
+  const inviteUrl = await page.getByTestId("project-invite-url-value").inputValue();
+  const invitation = new URL(inviteUrl);
   await page.getByRole("link", { name: "项目小组" }).click();
   const card = (p: Page, group: string) => p.getByRole("listitem").filter({ has: p.getByRole("heading", { name: group, exact: true }) });
   for (const group of ["访谈组", "观察组"]) {
@@ -49,7 +54,10 @@ test("project membership and independent AIDT workshops across two signed-in bro
   const member = await browser.newPage({ baseURL });
   try {
     await login(member, false);
-    await member.getByRole("link").filter({ hasText: name }).click();
+    await expect(member.getByRole("link").filter({ hasText: name })).toHaveCount(0);
+    await member.goto(invitation.pathname + invitation.search);
+    await member.getByTestId("project-join-accept-button").click();
+    await expect(member.getByTestId("aidt-project-groups")).toBeVisible();
     await card(member, "访谈组").getByRole("button", { name: "加入小组" }).click();
     const frame = await open(member, "访谈组");
     const input = "设计任务 " + name + "。居民在社区食堂排队时看不清菜单，经常需要反复询问。";

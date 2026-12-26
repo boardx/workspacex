@@ -45,6 +45,8 @@ export type NonWorkshopMemberRole = z.infer<typeof project.NonWorkshopMemberRole
 export type NonWorkshopMemberAction = "read" | "manage";
 
 export interface NonWorkshopMemberAccessInput {
+  readonly aidt?: boolean;
+  readonly aidtAdmin?: boolean;
   readonly decisionId: string;
   readonly action: NonWorkshopMemberAction;
   /** Caller's role in this organization; `null` = not an org member. */
@@ -67,9 +69,12 @@ export function decideNonWorkshopMemberAccess(input: NonWorkshopMemberAccessInpu
   const isOrgManager = input.orgRole !== null && ORG_MANAGERS.includes(input.orgRole);
   let reason: NonWorkshopMemberAccessVerdict["reason"] = null;
 
-  if (input.action === "read") {
+  if (input.aidt && (!input.orgRole || !input.memberRole)) {
+    // An organization role or pending invitation alone never admits someone to a classroom.
+    reason = "NO_PROJECT_ROLE";
+  } else if (input.action === "read") {
     if (input.memberRole === null && !isOrgManager) reason = "NO_PROJECT_ROLE";
-  } else if (input.memberRole === "collaborator") {
+  } else if (input.memberRole === "collaborator" && !(input.aidt && input.aidtAdmin)) {
     reason = "PROJECT_ROLE_INSUFFICIENT";
   } else if (input.memberRole === null) {
     if (input.orgRole === null) reason = "NO_PROJECT_ROLE";
