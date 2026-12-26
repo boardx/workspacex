@@ -1,5 +1,6 @@
 import { bindComposerDictation, pttState } from './composerDictation';
-import { hasWorkspaceHost, microphoneMenu } from './workspaceDictation';
+import { attachRecordingControl } from './recordingControl';
+import { createVoiceAction } from './voiceAction';
 import { projectGroup, groupRequest } from './projectGroupBridge';
 import { createDrawingSetup } from './prototypeRuntime';
 import { printWorkshop } from './browserPrint';
@@ -1121,7 +1122,7 @@ function stopInterviewRecording(updateUi = false) {
     const btn = document.getElementById('btn-interview-rec') as HTMLButtonElement | null;
     if (btn) {
       btn.textContent = t('🎙️ 开始访谈录音', '🎙️ Start Interview Recording');
-      btn.classList.remove('accent');
+      btn.className = 'primary';
     }
   }
 }
@@ -1583,8 +1584,8 @@ function getStep4RoundConfig(round: 'crazy8' | 'brainstorm' | 'scamper'): { seco
       silentPrefixSeconds: 480,
       title: t('第 1 轮 · 18 分钟 Crazy 8s（前 8 分钟静默速写 + 后 10 分钟分享贴白板）', 'Round 1 · 18-Min Crazy 8s (8m Silent Sketch + 10m Share & Post)'),
       guideTip: t(
-        '每人拿一张 A4 纸对折三次得到 8 个格子，围绕本轮 HMW 挑战把 8 格填满（每格 1 个 idea、约 1 分钟 1 格，注意把握时间）；8 分钟后每人轮流分享想法并贴到白板上（后 10 分钟自动开启录音）。',
-        'Fold A4 three times into 8 panels. Fill all 8 panels (~1 min/panel) targeting your HMW challenge. After 8 min, share aloud for 10 min and post to the whiteboard.'
+        '把 A4 纸折成 8 格，围绕本轮 HMW 挑战每分钟画一个点子。速写时可点击「开始录音」，计时不变。8 分钟后轮流分享并贴到白板上，分享时默认自动录音。',
+        'Sketch one idea per minute in each of 8 panels. Click Record at any time without skipping the sketch period. Sharing begins after 8 minutes with recording on by default.'
       ),
       photoPrompt: t(
         '可拍下每位同学的八宫格草图上传，另请把主要点子记录在本轮讨论区。',
@@ -1595,8 +1596,8 @@ function getStep4RoundConfig(round: 'crazy8' | 'brainstorm' | 'scamper'): { seco
         'Welcome to Round 1 Crazy 8s! Fold an A4 sheet three times into 8 panels. Spend 8 quiet minutes filling all 8 panels (~1 min each) for your HMW challenge, then 10 minutes sharing and posting to the whiteboard.'
       ),
       phaseSwitchVoicePrompt: t(
-        '8 分钟静默速写时间到！现在进入 10 分钟小组轮流分享环节，请各位同学依次讲解自己的八宫格点子并贴到白板上，系统已自动开启高精度录音记录所有核心想法。',
-        '8 minutes of silent sketching are up! Now share your ideas aloud for 10 minutes and post them to the whiteboard — recording has started automatically.'
+        '现在进入小组分享。请轮流讲解自己的点子，并贴到白板上。',
+        'It’s time to share. Take turns presenting your ideas and posting them to the whiteboard.'
       ),
       endVoicePrompt: t(
         '第 1 轮 Crazy 8s 结束！请把八宫格纸拍照上传，我将为你们总结第 1 轮讨论的所有核心点子。',
@@ -4227,132 +4228,18 @@ function renderOverview() {
   });
 }
 
-function createPerImageVoiceOptimizeButton(opts: {
-  label?: string;
-  purpose?: 'image' | 'feedback';
-  lockDuringRecording?: HTMLButtonElement[];
-  disabled?: boolean;
-  onSpoken: (text: string) => void;
-}): HTMLButtonElement {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'ghost proto-voice-opt-btn';
-  const idleLabel = opts.label || t('🎤 语音优化', '🎤 Voice Tweak');
-  btn.textContent = idleLabel;
-  btn.disabled = Boolean(opts.disabled);
-  const feedback = opts.purpose === 'feedback';
-  const idleTitle = feedback
-    ? t('点击录制用户反馈，再点一次将转写内容追加到本格', 'Click to record feedback, then click again to append the transcript to this field')
-    : t('点击开始语音说出这张图的修改意见，再点一次自动优化重绘', 'Click to speak tweaks for this image, click again to regenerate');
-  btn.title = idleTitle;
-
-  let recHandle: LiveRecorderHandle | null = null;
-  let captured = '';
-  let recording = false;
-  let recordingError = '';
-  let locked: HTMLButtonElement[] = [];
+function createPerImageVoiceOptimizeButton(opts: Omit<Parameters<typeof createVoiceAction>[0], 'isCurrent' | 'beforeStart'>) {
   const ownerId = workshop?.id;
   const step = page;
-  const current = () => btn.isConnected && workshop?.id === ownerId && page === step;
-  let recTimerId: number | null = null;
-  let recStartMs = 0;
-
-  const stopTimer = () => {
-    if (recTimerId !== null) {
-      window.clearInterval(recTimerId);
-      recTimerId = null;
-    }
-  };
-  const renderRecLabel = () => {
-    const sec = Math.floor((Date.now() - recStartMs) / 1000);
-    const mm = Math.floor(sec / 60);
-    const ss = String(sec % 60).padStart(2, '0');
-    const preview = captured.trim();
-    const recordingLabel = feedback
-      ? t(`⏹ 正在录音 ${mm}:${ss} · 点击停止并追加`, `⏹ Recording ${mm}:${ss} · Stop & append`)
-      : t(`⏹ 正在录音 ${mm}:${ss} · 说完点此优化`, `⏹ Recording ${mm}:${ss} · Stop`);
-    btn.innerHTML = `<span class="rec-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:6px;vertical-align:middle"></span>${recordingLabel}`;
-    if (preview) {
-      btn.title = t(`已实时识别：「${preview}」`, `Heard: "${preview}"`);
-    }
-  };
-
-  const finishRecording = async () => {
-    if (!recording) return;
-    recording = false;
-    stopTimer();
-    btn.disabled = true;
-    btn.textContent = t('⏳ 转写中…', '⏳ Transcribing…');
-    try {
-      await recHandle?.stop();
-    } catch {
-      recordingError ||= t('录音转写中断，请重试', 'Transcription interrupted. Please retry.');
-    }
-    recHandle = null;
-    for (const control of locked) control.disabled = false;
-    locked = [];
-    if (!current()) return;
-    const finalText = captured.trim();
-    captured = '';
-    btn.classList.remove('is-recording');
-    btn.disabled = false;
-    btn.textContent = idleLabel;
-    btn.title = idleTitle;
-    if (recordingError) {
-      // Preserve feedback, but never redraw an image from incomplete instructions.
-      if (feedback && finalText) opts.onSpoken(finalText);
-      showToast(recordingError, 'error', 6000);
-    } else if (finalText) {
-      if (!feedback) {
-        showToast(t(`🎙 已识别语音修改：「${finalText}」—— 正在按此重绘…`, `🎙 Heard tweak: "${finalText}" — regenerating…`), 'ok', 9000);
-      }
-      opts.onSpoken(finalText);
-    } else {
-      showToast(t('未识别到语音内容，请靠近麦克风重试', 'No speech detected — please try again'), 'warn', 5000);
-    }
-  };
-
-  btn.addEventListener('click', async () => {
-    if (recording) return finishRecording();
-
-    voiceController.stopSpeaking();
-    if (voiceController.isActive()) voiceController.stop();
-    captured = '';
-    recordingError = '';
-    recording = true;
-    recStartMs = Date.now();
-    locked = opts.lockDuringRecording?.filter(control => control !== btn && !control.disabled) ?? [];
-    for (const control of locked) control.disabled = true;
-    btn.classList.add('is-recording');
-    renderRecLabel();
-    recTimerId = window.setInterval(() => {
-      if (current()) renderRecLabel();
-      else void finishRecording();
-    }, 500);
-    showToast(feedback
-      ? t('🎙 正在录制用户反馈，再点一次按钮将转写内容追加到本格。', '🎙 Recording feedback… click again to append the transcript to this field.')
-      : t('🎙 正在录音中（按钮闪烁红点）：请直接说出修改要求，说完再点一次按钮…', '🎙 Recording… speak your tweak, then click Stop'), 'ok', 6000);
-    recHandle = startSenseVoiceLiveRecorder({
-      owner: btn,
-      onText: (chunk) => {
-        const clean = chunk.trim();
-        if (clean) {
-          captured = captured ? `${captured}，${clean}` : clean;
-          if (recording) renderRecLabel();
-        }
-      },
-      onError: (errMsg) => {
-        // A terminal error may arrive while the user's stop is still draining.
-        recordingError = errMsg || t('麦克风录音启动失败', 'Microphone failed to start');
-        void finishRecording();
-      },
-      onDrainError: message => { recordingError = message; },
-    });
+  return createVoiceAction({
+    ...opts,
+    isCurrent: () => workshop?.id === ownerId && page === step,
+    beforeStart: () => {
+      voiceController.stopSpeaking();
+      if (voiceController.isActive()) voiceController.stop();
+    },
   });
-
-  return btn;
 }
-
 
 /** Keep a button's width constant while its label cycles through states (prevents neighbours from jumping). */
 function lockButtonWidth(btn: HTMLButtonElement, labels: string[]) {
@@ -5784,7 +5671,7 @@ function createOptionIterationPanel(opts: {
       `⏹ ${t('停止录音', 'Stop')} · ${t('转写中…', 'Transcribing…')}`,
       t('🎙 语音输入想法', '🎙 Voice Input'),
     ]);
-    micBtn.textContent = t('⏹ 停止录音 · 识别中', '⏹ Stop · Listening');
+    micBtn.textContent = t('正在开启麦克风…', 'Starting microphone…');
     liveHandle = startSenseVoiceLiveRecorder({
       owner: micBtn,
       onPartial: text => {
@@ -5835,7 +5722,7 @@ function createOptionIterationPanel(opts: {
     () => !busy && workshop?.id === ownerId && page === step, [submitBtn]
   );
   actions.append(micBtn, recordingInput(ta, opts.title || t('补充意见', 'Feedback'), micBtn), submitBtn);
-  if (hasWorkspaceHost()) micBtn.after(microphoneMenu());
+  attachRecordingControl(micBtn);
   wrap.append(ta, actions);
   return wrap;
 }
@@ -6079,7 +5966,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const recBtn = document.createElement('button');
       recBtn.id = 'btn-interview-rec';
       recBtn.type = 'button';
-      recBtn.className = interviewRecording ? 'accent' : 'primary';
+      recBtn.className = interviewRecording ? 'accent is-recording' : 'primary';
       recBtn.textContent = interviewRecording
         ? t('⏹ 停止录音', '⏹ Stop Recording')
         : t('🎙 现场实时录音', '🎙 Record Live');
@@ -6119,10 +6006,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const saveBadge = document.createElement('span');
       saveBadge.id = 'interview-save-badge';
       saveBadge.style.cssText = 'font-size:12px;color:var(--ok);margin-left:auto';
-      saveBadge.textContent = activeRec.transcript ? t('✓ 已有访谈记录', '✓ Transcript ready') : t('等待录入', 'Ready');
+      saveBadge.textContent = interviewRecording ? t('录音中', 'Recording') : activeRec.transcript ? t('✓ 已有访谈记录', '✓ Transcript ready') : t('等待录入', 'Ready');
 
       recControls.append(recBtn, uploadAudioBtn, uploadTextBtn, timerSpan, saveBadge, audioFileInput, textFileInput);
-      if (hasWorkspaceHost()) recBtn.after(microphoneMenu());
+      attachRecordingControl(recBtn);
       dataBox.append(recControls);
 
       const transcriptTa = document.createElement('textarea');
@@ -6161,7 +6048,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             if (page === 1 && clean && !interviewRecording && document.getElementById('btn-s2-unlock-discovery') &&
               document.activeElement?.id !== 'interview-transcript') render();
             const badge = document.getElementById('interview-save-badge');
-            if (badge) badge.textContent = t('✓ 已保存', '✓ Saved');
+            if (badge && !interviewRecording) badge.textContent = t('✓ 已保存', '✓ Saved');
             return true;
           } catch {
             showToast(t('访谈记录保存失败，请保留原文并重试。', 'Interview save failed. Keep a copy and retry.'), 'error');
@@ -6289,9 +6176,9 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         uploadAudioBtn.disabled = uploadTextBtn.disabled = true;
         interviewRecSeconds = 0;
         recBtn.textContent = t('⏹ 停止录音', '⏹ Stop Recording');
-        recBtn.className = 'accent';
+        recBtn.className = 'accent is-recording';
         timerSpan.textContent = '00:00';
-        saveBadge.textContent = t('录音中', 'Recording');
+        saveBadge.textContent = t('正在开启麦克风…', 'Starting microphone…');
         if (interviewRecTimerId !== null) clearInterval(interviewRecTimerId);
         interviewRecTimerId = window.setInterval(() => {
           interviewRecSeconds += 1;
@@ -6302,6 +6189,11 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         step2LiveRecorder = startSenseVoiceLiveRecorder({
           // The participant owns the session. Name edits and card changes replace the button.
           owner: appEl,
+          onPartial: text => {
+            if (!interviewRecording || !inCurrentInterview()) return;
+            const badge = document.getElementById('interview-save-badge');
+            if (badge) badge.textContent = text ? '…' + text.slice(-35) : t('录音中', 'Recording');
+          },
           onDrainError: msg => showToast(msg, 'error'),
           onText: (chunk) => {
             persistInterviewDraft(appendTranscript(chunk));
@@ -7030,7 +6922,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           <strong>${t('第 1 轮 · Crazy 8s 八宫格速写与分享（共 18 分钟）', 'Round 1 · Crazy 8s Sketching & Sharing (18 Min)')}</strong>
           <button id="btn-print-crazy8" type="button" class="ghost" style="font-size:12px;padding:4px 10px">${t('🖨 打印标准 A4 八宫格纸', '🖨 Print A4 Crazy 8s Sheet')}</button>
         </div>
-        <p style="margin-bottom:12px">${t('每人拿一张 A4 纸对折 3 次得到 8 个格子，前 8 分钟静默速写（约 1 分钟 1 格），后 10 分钟轮流分享并贴上白板（自动开启录音），结束后在弹窗内拍照上传并生成本轮核心点子总结。', 'Fold an A4 sheet 3 times into 8 panels. Sketch silently for 8 min (~1 min/panel), then share for 10 min (auto-recording) and post on the whiteboard.')}</p>
+        <p style="margin-bottom:12px">${t('每人拿一张 A4 纸对折 3 次得到 8 个格子，前 8 分钟静默速写（约 1 分钟 1 格），后 10 分钟轮流分享并贴上白板（默认自动录音，速写时也可手动开启），结束后在弹窗内拍照上传并生成本轮核心点子总结。', 'Fold an A4 sheet 3 times into 8 panels. Sketch silently for 8 min (~1 min/panel), then share for 10 min (auto-record by default, or start manually while sketching) and post on the whiteboard.')}</p>
         ${
           r1Done
             ? `<div style="padding:10px 12px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;margin:0 0 12px;font-size:12.5px;color:#065f46;line-height:1.55">
@@ -7702,6 +7594,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           });
           vBtn.style.cssText = 'width:100%;font-size:12px;padding:6px 10px';
           voiceSlot.append(vBtn);
+          attachRecordingControl(vBtn);
         }
         sec3d.append(hero);
       }
@@ -8310,6 +8203,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         uploadBtn.textContent = t('📷 上传草图', '📷 Upload sketch');
         uploadBtn.onclick = () => uploadInput.click();
         if (!uploadOnly) actions.append(drawBtn, voiceBtn, inferBtn);
+        attachRecordingControl(voiceBtn);
         actions.append(uploadBtn, uploadInput);
 
         editor.querySelectorAll<HTMLButtonElement>('.sb2-move').forEach((b) =>
@@ -8753,6 +8647,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           voicePptBtn.style.cssText = 'font-size:12px;padding:6px 8px;white-space:nowrap';
 
           btnRow.append(genOneBtn, voicePptBtn, upBtn, upInput);
+          attachRecordingControl(voicePptBtn);
           card.append(btnRow);
           slidesGrid.append(card);
         });
@@ -8886,8 +8781,9 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
               void triggerStep5SdGenerate(spoken);
             },
           });
-          voiceUiBtn.style.cssText = 'width:100%;margin-top:6px;font-size:12px;padding:6px 8px';
+          voiceUiBtn.style.cssText = 'width:100%;font-size:12px;padding:6px 8px';
           if (!uploadOnly) card.append(voiceUiBtn);
+          attachRecordingControl(voiceUiBtn);
           card.append(pickBtn);
           grid.append(card);
         });
@@ -9096,6 +8992,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       vBtn.style.cssText = 'font-size:11.5px;padding:5px 9px;min-height:26px;white-space:nowrap';
       feedbackControls.push(vBtn);
       qHead.append(vBtn, recordingInput(ta, qd.title, vBtn));
+      attachRecordingControl(vBtn);
       qBox.append(qHead, ta);
       quadGrid.append(qBox);
     });

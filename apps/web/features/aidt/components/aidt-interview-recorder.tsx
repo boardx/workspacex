@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
+import { MicDevicePicker } from "@/components/chat/chat-composer-pickers";
 import { Button } from "@/components/ui/button";
 import { pcmCheckWav } from "@/components/rec/use-local-microphone-check";
 import { startCapture, TARGET_SAMPLE_RATE, type CaptureHandle } from "@/lib/live-recording";
 import { openAsrDraftStream, type AsrDraftStreamHandle } from "@/lib/live-asr-draft";
+import { useAudioInputDevices } from "@/lib/use-audio-input-devices";
 import { readAidtResearchMaterial, uploadAidtResearchMaterial, type AidtMaterialReceipt, type AidtResearchMaterialReference } from "../lib/aidt-research-materials";
 
 /** Keep browser PCM below the original-file ingestion limit, including its WAV header. */
@@ -82,6 +84,8 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
   const [liveTranscript, setLiveTranscript] = React.useState("");
   const [partialTranscript, setPartialTranscript] = React.useState("");
   const [asrInterrupted, setAsrInterrupted] = React.useState(false);
+  const canListDevices = typeof navigator !== "undefined" && typeof navigator.mediaDevices?.enumerateDevices === "function";
+  const mic = useAudioInputDevices({ enabled: canListDevices });
 
   const clear = React.useCallback(() => {
     if (url.current) URL.revokeObjectURL(url.current);
@@ -148,9 +152,10 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
     setPhase("starting");
     setMessage("");
     try {
-      const handle = await startCapture();
+      const handle = await startCapture({ deviceId: mic.selectedDeviceId ?? undefined });
       if (active.current !== attempt) { await handle.stop(); return; }
       attempt.handle = handle;
+      if (canListDevices) mic.refresh();
       attempt.startedAt = new Date().toISOString();
       handle.onFrame(frame => {
         if (active.current !== attempt || attempt.stopping) return;
@@ -214,7 +219,7 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
       if (active.current !== attempt) return;
       active.current = null;
       setPhase("idle");
-      setMessage("无法开始录音。请确认浏览器已获麦克风权限，且麦克风可用。");
+      setMessage("无法开始录音。请确认浏览器已获麦克风权限，或切换麦克风后重试。");
     }
   }
 
@@ -252,15 +257,17 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
       {phase === "recording" && <span role="timer" aria-label={remainingMs === null ? "已录制时长" : "访谈剩余时间"} className="text-13 tabular-nums">{timestamp(remainingMs === null ? recordedSeconds * 1000 : Math.ceil(remainingMs / 1000) * 1000)}</span>}
     </div>
     {asrAllowed && !actionsRef && <label className="flex items-center gap-2 text-12"><input type="checkbox" checked={asrSelected} disabled={disabled || phase !== "idle" || !!preview} onChange={event => setAsrSelected(event.currentTarget.checked)} />本次录音同时请求实时转写</label>}
-    {!conversationOnly && <div className="flex flex-wrap gap-2">
-      {!observation && !preview && phase === "idle" && <Button type="button" size="sm" disabled={disabled}
+    {(!conversationOnly || !preview) && <div className="flex flex-wrap items-center gap-2">
+      {!conversationOnly && !observation && !preview && phase === "idle" && <Button type="button" size="sm" disabled={disabled}
         onClick={() => void start(actionsRef ? asrAllowed : asrSelected, true)}>8 分钟录音访谈</Button>}
-      {!preview && <Button type="button" size="sm"
+      {!conversationOnly && !preview && <Button type="button" size="sm"
         disabled={disabled && phase === "idle"}
         aria-disabled={phase === "starting" || phase === "stopping"}
         onClick={() => { if (phase === "recording") void stop(); else if (phase === "idle") void start(actionsRef ? asrAllowed : asrSelected); }}>
         {phase === "recording" || phase === "stopping" ? "停止录音" : "开始录音"}
       </Button>}
+      {!preview && <MicDevicePicker devices={mic.devices} selectedDeviceId={mic.selectedDeviceId} onSelect={mic.select}
+        disabled={disabled || phase !== "idle"} iconOnly testIdPrefix="aidt-interview" />}
       {preview && <Button variant="primary" type="button" size="sm" disabled={disabled || phase !== "idle"} onClick={() => void save()}>{preview.receipt ? "重试录音回读" : "保存本次录音原件"}</Button>}
       {preview && <Button type="button" size="sm" variant="ghost" disabled={phase !== "idle"} onClick={() => { clear(); setPreview(null); setMessage(""); }}>舍弃本页录音</Button>}
     </div>}

@@ -1,5 +1,6 @@
 import { getSpeechLocale, t } from './i18n';
 import { resolveApiUrl } from './runtimeConfig';
+import { preferredMicrophoneId } from './workspaceDictation';
 
 let qwenTtsMissingNotified = false;
 
@@ -124,6 +125,16 @@ function bytesToBase64(bytes: Uint8Array): string {
     bin += String.fromCharCode(...bytes.subarray(i, i + step));
   }
   return btoa(bin);
+}
+
+function voiceInputConstraints(): MediaTrackConstraints {
+  const deviceId = preferredMicrophoneId();
+  return {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+    ...(deviceId ? { deviceId: { ideal: deviceId } } : {}),
+  };
 }
 
 export class FacilitatorVoiceController {
@@ -442,16 +453,8 @@ export class FacilitatorVoiceController {
       if (preCtx && preCtx.state === 'suspended') {
         void preCtx.resume().catch(() => {});
       }
-      const preferredMic = localStorage.getItem('aidt_preferred_mic_id') || '';
-      const audioConstraints: MediaTrackConstraints = {
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      };
-      if (preferredMic) audioConstraints.deviceId = { ideal: preferredMic };
       this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: audioConstraints,
+        audio: { channelCount: 1, ...voiceInputConstraints() },
         video: false,
       });
       this.ctx = preCtx || new AudioContext();
@@ -686,9 +689,7 @@ export async function startPushToTalkRecording(
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error(t('当前环境不支持麦克风录音', 'Microphone recording is not supported here'));
   }
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: voiceInputConstraints() });
   const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ctx = new AudioCtx();
   if (ctx.state === 'suspended') {

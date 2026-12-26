@@ -38,6 +38,18 @@ function fireDeviceChange() {
 }
 
 describe("§7.3 输入设备选择状态", () => {
+  it("同页的访谈和计时录音同步选择，切回系统默认也同步", async () => {
+    const enumerate = vi.fn().mockResolvedValue([{ deviceId: "usb", label: "会议麦克风" }]);
+    const interview = renderHook(() => useAudioInputDevices({ enumerate }));
+    const timer = renderHook(() => useAudioInputDevices({ enumerate }));
+    await waitFor(() => expect(timer.result.current.devices).toHaveLength(1));
+    act(() => interview.result.current.select("usb"));
+    expect(timer.result.current.selectedDeviceId).toBe("usb");
+    act(() => timer.result.current.select(null));
+    expect(interview.result.current.selectedDeviceId).toBeNull();
+    expect(enumerate).toHaveBeenCalledTimes(2);
+  });
+
   it("挂载即枚举一次；devicechange 时再枚举（热插拔刷新）", async () => {
     const enumerate = vi.fn()
       .mockResolvedValueOnce([{ deviceId: "a", label: "麦A" }])

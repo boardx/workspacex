@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { openActivityTimerModal, recoverActivityTranscript } from '../web/activity';
 import { setLang } from '../web/i18n';
 
 const button = (name: string) => document.querySelector<HTMLButtonElement>(`#act-btn-${name}`)!;
 const status = () => document.querySelector('#act-rec-status')!;
+const transcript = () => document.querySelector<HTMLTextAreaElement>('#act-transcript')!;
 
 function openTimer(silentPrefixSeconds = 0) {
   setLang('zh');
@@ -42,13 +43,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('a microphone test waits for the final discussion words, then drains separately before resume', async () => {
+function stubTimerHost() {
   setLang('zh');
   const streams: MessagePort[] = [];
+  onTestFinished(() => {
+    window.dispatchEvent(new Event('pagehide'));
+    streams.forEach(port => port.close());
+  });
   const stops = vi.fn();
+  const starts = vi.fn();
   let selected = '';
   vi.stubGlobal('parent', {
-    postMessage(message: { type: string; action: string; deviceId: string }, _origin: string, ports: MessagePort[]) {
+    postMessage(message: { type: string; action: string; deviceId: string; muted?: boolean }, _origin: string, ports: MessagePort[]) {
       if (message.type !== 'wsx:aidt-dictation') return;
       if (message.action === 'select') { selected = message.deviceId; return; }
       const port = ports[0]!;
@@ -56,12 +62,18 @@ test('a microphone test waits for the final discussion words, then drains separa
         port.postMessage({ devices: [{ deviceId: 'external', label: 'USB' }], selected });
         port.close();
       } else if (message.action === 'start') {
+        starts(message.muted);
         streams.push(port);
         port.onmessage = event => stops(event.data);
         port.postMessage({ type: 'update', level: 0.1, partialText: '' });
       }
     },
   });
+  return { streams, starts, stops, selected: () => selected };
+}
+
+test('a microphone test waits for the final discussion words, then drains separately before resume', async () => {
+  const { streams, stops, selected } = stubTimerHost();
   const onSaveTranscript = vi.fn(async () => {});
   const onSummarize = vi.fn(async (text: string) => text);
   const onStopVoice = vi.fn();
@@ -78,10 +90,10 @@ test('a microphone test waits for the final discussion words, then drains separa
   streams[0]!.postMessage({ type: 'update', addition: '暂停前的末句', partialText: '', level: 0 });
   streams[0]!.postMessage({ type: 'finished' });
   const selector = () => document.querySelector<HTMLSelectElement>('#mic-diag-select')!;
-  await vi.waitFor(() => expect(selector()?.options.length).toBe(2));
+  await vi.waitFor(() => expect(selector()?.options.length).toBe(2), { timeout: 3000 });
   selector().value = 'external';
   selector().dispatchEvent(new Event('change'));
-  expect(selected).toBe('external');
+  expect(selected()).toBe('external');
   document.getElementById('mic-diag-start')!.click();
   expect(streams).toHaveLength(2);
   streams[1]!.postMessage({ type: 'update', addition: '测试一二三', partialText: '', level: 0.3 });
@@ -100,7 +112,114 @@ test('a microphone test waits for the final discussion words, then drains separa
   await vi.waitFor(() => expect(onSummarize).toHaveBeenCalledOnce());
   expect(onSummarize.mock.calls[0]?.[0]).toBe('暂停前的末句\n继续讨论');
   expect(JSON.stringify(onSaveTranscript.mock.calls)).not.toContain('测试');
-  streams.forEach(port => port.close());
+});
+
+test('Crazy 8s records on demand without skipping the sketch countdown or duplicating the mic at sharing', async () => {
+  const { streams, stops } = stubTimerHost();
+  const onSummarize = vi.fn(async (text: string) => text);
+  openActivityTimerModal({
+    stepIndex: 3, durationSeconds: 1080, silentPrefixSeconds: 480, existingPhotos: [],
+    onUploadPhoto: async () => [], onSummarize,
+  });
+  const sketchClock = document.querySelector('#act-hud-badge')!;
+  expect(sketchClock.textContent).toContain('08:00');
+  await Promise.resolve();
+  expect(streams).toHaveLength(0);
+  button('record').click();
+  await vi.waitFor(() => expect(streams).toHaveLength(1));
+  await vi.waitFor(() => expect(sketchClock.textContent).toMatch(/速写.*07:\d\d/), { timeout: 3000 });
+  expect(button('start-share-now').hidden).toBe(false);
+  button('pause').click();
+  await vi.waitFor(() => expect(stops).toHaveBeenCalledWith('stop'));
+  streams[0]!.postMessage({ type: 'update', addition: '草图', partialText: '', level: 0 });
+  streams[0]!.postMessage({ type: 'finished' });
+  await vi.waitFor(() => expect(transcript().value).toBe('草图'));
+  button('pause').click();
+  await vi.waitFor(() => expect(streams).toHaveLength(2));
+  button('start-share-now').click();
+  await Promise.resolve();
+  expect(button('start-share-now').hidden).toBe(true);
+  expect(streams).toHaveLength(2);
+  button('record').click();
+  await vi.waitFor(() => expect(stops).toHaveBeenCalledTimes(2));
+  streams[1]!.postMessage({ type: 'update', addition: '分享', partialText: '', level: 0 });
+  streams[1]!.postMessage({ type: 'finished' });
+  await vi.waitFor(() => expect(transcript().value).toBe('草图\n分享'));
+  expect(onSummarize).not.toHaveBeenCalled();
+});
+
+test('guidance mutes input visibly, then only confirmed words are saved before summary', async () => {
+  const { streams, starts, stops } = stubTimerHost();
+  let speaking = true;
+  const onSaveTranscript = vi.fn(async (_text: string) => {});
+  const onSummarize = vi.fn(async (text: string) => text);
+  openActivityTimerModal({
+    stepIndex: 0, existingPhotos: [], onUploadPhoto: async () => [],
+    isVoiceSpeaking: () => speaking, onStopVoice: () => { speaking = false; },
+    onSaveTranscript, onSummarize,
+  });
+  await vi.waitFor(() => expect(starts).toHaveBeenCalledWith(true));
+  await vi.waitFor(() => expect(status().textContent).toContain('播报'), { timeout: 3000 });
+  button('stop-voice').click();
+  await vi.waitFor(() => expect(stops).toHaveBeenCalledWith({ muted: false }));
+  const port = streams[0]!;
+  transcript().focus();
+  port.postMessage({ type: 'update', addition: '目标用户', partialText: '暂存', level: 0.2 });
+  await vi.waitFor(() => expect(transcript().value).toContain('暂存'));
+  expect(onSaveTranscript.mock.calls).toEqual([['目标用户']]);
+  button('finish').click();
+  await vi.waitFor(() => expect(stops).toHaveBeenCalledWith('stop'));
+  expect(onSummarize).not.toHaveBeenCalled();
+  port.postMessage({ type: 'update', addition: '最终结果', partialText: '', level: 0 });
+  port.postMessage({ type: 'finished' });
+  await vi.waitFor(() => expect(onSummarize).toHaveBeenCalledOnce());
+  expect(onSaveTranscript.mock.calls).toEqual([['目标用户'], ['目标用户\n最终结果']]);
+  expect(onSummarize.mock.calls[0]![0]).toBe('目标用户\n最终结果');
+  expect(onSaveTranscript.mock.invocationCallOrder[1]).toBeLessThan(onSummarize.mock.invocationCallOrder[0]!);
+});
+
+test('typing after provisional speech preserves the note but never saves provisional words', async () => {
+  const { streams } = stubTimerHost();
+  const saved = vi.fn(async (_text: string) => {});
+  const summarize = vi.fn(async (text: string) => text);
+  openActivityTimerModal({
+    stepIndex: 2, existingPhotos: [], initialTranscript: '既有记录',
+    onUploadPhoto: async () => [], onSaveTranscript: saved, onSummarize: summarize,
+  });
+  await vi.waitFor(() => expect(streams).toHaveLength(1));
+  const port = streams[0]!;
+  port.postMessage({ type: 'update', partialText: '未确认', level: 0.2 });
+  await vi.waitFor(() => expect(transcript().value).toContain('未确认'));
+  for (const ch of '补充') {
+    transcript().value += ch;
+    transcript().dispatchEvent(new Event('input'));
+  }
+  button('finish').click();
+  port.postMessage({ type: 'update', addition: '口述结论', partialText: '', level: 0 });
+  port.postMessage({ type: 'finished' });
+  await vi.waitFor(() => expect(summarize).toHaveBeenCalledOnce());
+  expect(summarize.mock.calls[0]![0]).toBe('既有记录\n补充\n口述结论');
+  expect(JSON.stringify(saved.mock.calls)).not.toContain('未确认');
+});
+
+test('a discussion can retry a failed stream in place without saving its partial words', async () => {
+  const { streams, stops } = stubTimerHost();
+  openActivityTimerModal({
+    stepIndex: 1, existingPhotos: [], initialTranscript: '已有笔记',
+    onUploadPhoto: async () => [], onSummarize: async text => text,
+  });
+  await vi.waitFor(() => expect(streams).toHaveLength(1));
+  streams[0]!.postMessage({ type: 'update', addition: '', partialText: '未确认', level: 0.2 });
+  await vi.waitFor(() => expect(transcript().value).toContain('未确认'));
+  streams[0]!.postMessage({ type: 'error', error: '暂时断开' });
+  await vi.waitFor(() => expect(transcript().value).toBe('已有笔记'));
+  button('record').click();
+  await vi.waitFor(() => expect(streams).toHaveLength(2));
+  button('record').click();
+  await vi.waitFor(() => expect(stops).toHaveBeenCalledWith('stop'));
+  streams[1]!.postMessage({ type: 'update', addition: '重试成功', partialText: '', level: 0 });
+  streams[1]!.postMessage({ type: 'finished' });
+  await vi.waitFor(() => expect(transcript().value).toBe('已有笔记\n重试成功'));
 });
 
 test('only recovers an unarchived discussion, excluding every past round and interview mirror', () => {
@@ -222,6 +341,22 @@ test('denying the microphone keeps manual notes available without fallback recog
   expect(mic.close).toHaveBeenCalledOnce();
 });
 
+test('a quiet microphone shows how to recover and clears the warning once audio returns', async () => {
+  const mic = openTimer();
+  mic.grant();
+  await Promise.resolve();
+  const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6_000);
+  try {
+    await vi.waitFor(() => expect(status().textContent).toContain('未检测到声音'), { timeout: 3000 });
+    mic.processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) } });
+    await vi.waitFor(() => expect(status().textContent).toContain('录音中'), { timeout: 3000 });
+  } finally {
+    time.mockRestore();
+  }
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ text: '第一句' })));
+  button('record').click();
+});
+
 test('finish releases the mic immediately while still waiting for the last transcription', async () => {
   const mic = openTimer();
   let complete!: (r: Response) => void;
@@ -257,4 +392,38 @@ test('resuming the sketch phase keeps the microphone off and shows the sketch co
   expect(status().textContent).toContain('静默速写');
   expect(status().classList.contains('is-recording')).toBe(false);
   expect(mic.getUserMedia).not.toHaveBeenCalled();
+});
+
+test.each([false, true])('automatic sharing starts the mic unless explicitly stopped (stopped=%s)', async stopped => {
+  const mic = openTimer(1);
+  expect(mic.getUserMedia).not.toHaveBeenCalled();
+  if (stopped) {
+    button('record').click();
+    mic.grant();
+    await Promise.resolve();
+    button('record').click();
+    expect(mic.track.stop).toHaveBeenCalledOnce();
+  }
+  await vi.waitFor(() => expect(button('start-share-now').hidden).toBe(true), { timeout: 3000 });
+  if (!stopped) {
+    mic.grant();
+    await Promise.resolve();
+  }
+  expect(mic.getUserMedia).toHaveBeenCalledOnce();
+  expect(status().classList.contains('is-recording')).toBe(!stopped);
+});
+
+test('stopping a manual sketch recording releases the local mic without ending the timer', async () => {
+  const mic = openTimer(480);
+  button('record').click();
+  mic.grant();
+  await vi.waitFor(() => expect(status().classList.contains('is-recording')).toBe(true));
+  button('record').click();
+  await vi.waitFor(() => expect(mic.track.stop).toHaveBeenCalledOnce());
+  expect(mic.onSummarize).not.toHaveBeenCalled();
+  expect(button('start-share-now').hidden).toBe(false);
+  button('pause').click();
+  button('pause').click();
+  expect(mic.getUserMedia).toHaveBeenCalledOnce();
+  expect(status().textContent).toContain('静默速写');
 });

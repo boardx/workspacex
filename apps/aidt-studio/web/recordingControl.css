@@ -1,0 +1,72 @@
+.recording-control {
+  display: inline-flex;
+  align-items: stretch;
+  vertical-align: middle;
+  max-width: 100%;
+  color: var(--ink);
+}
+
+.recording-control:has(.recording-device:not([hidden])) > button {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  padding-right: 8px;
+}
+
+.recording-device {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 28px;
+  min-height: 28px;
+  border: 1px solid var(--border);
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+  background: var(--surface-elevated);
+}
+
+.recording-control > button.ghost + .recording-device {
+  border-color: transparent;
+  border-left: 1px solid var(--border);
+  background: transparent;
+}
+
+.recording-control > button.primary + .recording-device {
+  color: white;
+  background: var(--ink);
+  border-color: var(--ink);
+  border-left: 1px solid rgb(255 255 255 / 30%);
+}
+
+.recording-device::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.recording-device .aidt-microphone {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.recording-control .recording-device:hover:not(:has(:disabled)) {
+  box-shadow: inset 0 0 0 30px rgb(128 128 128 / 15%);
+}
+
+.recording-device:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.recording-device:has(:disabled) {
+  opacity: .48;
+  cursor: not-allowed;
+}
