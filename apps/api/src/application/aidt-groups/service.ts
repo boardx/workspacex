@@ -3,8 +3,8 @@ import { isLocalOrg } from "../../domain/identity/local-org";
 import type { IdentityRepository } from "../identity/ports";
 import { randomUUID } from "node:crypto";
 import {
-  AIDT_GROUP_MEMBER_LIMIT, AidtGroupParams, operations,
-  type AidtGroupEdit, type AidtGroupError, type AidtGroupSummary, type AidtRosterChange,
+  AIDT_GROUP_MEMBER_LIMIT, AIDT_STORYBOARD_LIMITS, AidtGroupParams, operations,
+  type AidtGroupEdit, type AidtGroupError, type AidtGroupSummary, type AidtGroupWorkshop, type AidtRosterChange,
 } from "@repo/contracts/aidt-groups";
 import { ModelCallError, type ModelCallPort } from "../agent-run/ports";
 import { withCreditSubject } from "../billing/credit-execution-context";
@@ -58,9 +58,20 @@ interface ManagedModel {
   productQuotaEnabled: boolean;
 }
 
+type ImageFormat = "cover" | "portrait" | "storyboard";
+type WorkshopStep = AidtGroupWorkshop["steps"][number];
 export interface AidtImageService {
   identity: Pick<IdentityRepository, "findOrganization" | "findOrgMembership">;
-  generate(prompt: string, format: "cover" | "portrait"): Promise<string>;
+  generate(prompt: string, format: ImageFormat): Promise<string>;
+}
+
+// Workshop extensions are not typed by the snapshot schema. Only pass bounded
+// text from the selected frame to the provider, never links or inline images.
+function storyText(value: unknown, max: number) {
+  if (value == null) return "";
+  if (typeof value !== "string" || value.length > max ||
+      /(?:\/\/|data:image\/|;base64,|blob:)/i.test(value)) fail("AIDT_GROUP_INVALID");
+  return value.trim();
 }
 
 export class AidtGroupsService {
@@ -147,7 +158,7 @@ export class AidtGroupsService {
     });
   }
 
-  private async image(actor: Principal, prompt: string, format: "cover" | "portrait") {
+  private async image(actor: Principal, prompt: string, format: ImageFormat) {
     if (!this.enabled()) fail("AIDT_GROUP_NOT_FOUND");
     const images = this.images;
     if (!images) fail("AIDT_GROUP_MODEL_UNAVAILABLE");
@@ -173,27 +184,70 @@ export class AidtGroupsService {
     return this.image(actor, `Editorial illustration for “${input.data.name}”, vivid colors, landscape composition, subject centered in the middle horizontal band. No text or logos.`, "cover");
   }
 
+  private async workshopImage(
+    actor: GroupActor, id: string, revision: number, format: "portrait" | "storyboard",
+    prompt: (step: WorkshopStep) => string,
+  ) {
+    const authorizeImage = async ({ group }: Access) => {
+      const current = await group(id);
+      if (!current.canOpen) fail("AIDT_GROUP_FORBIDDEN");
+      if (current.revision !== revision) fail("AIDT_GROUP_REVISION_CONFLICT");
+    };
+    const text = await this.access(actor, true, async access => {
+      await authorizeImage(access);
+      const { tx, unwrap } = access;
+      const step = unwrap(await tx.detail(id)).workshop?.steps[format === "portrait" ? 2 : 4];
+      if (!step || step.confirmed) fail("AIDT_GROUP_INVALID");
+      return prompt(step);
+    });
+    // Recheck access and revision without loading the entire gallery twice.
+    const image = await this.image(actor, text, format);
+    await this.access(actor, true, authorizeImage);
+    return image;
+  }
+
   async portrait(actor: GroupActor, id: string, raw: unknown) {
     const input = operations.portrait.in.safeParse(raw);
     if (!input.success) fail("AIDT_GROUP_INVALID");
     const { revision, personaId } = input.data;
-    const authorizePortrait = () => this.access(actor, true, async ({ group, tx, unwrap }) => {
-      const current = await group(id);
-      if (!current.canOpen) fail("AIDT_GROUP_FORBIDDEN");
-      if (current.revision !== revision) fail("AIDT_GROUP_REVISION_CONFLICT");
-      const step = unwrap(await tx.detail(id)).workshop?.steps[2];
-      const people = step?.personaCandidates;
-      if (!step || step.confirmed || !Array.isArray(people)) fail("AIDT_GROUP_INVALID");
+    return this.workshopImage(actor, id, revision, "portrait", step => {
+      const people = step.personaCandidates;
+      if (!Array.isArray(people)) fail("AIDT_GROUP_INVALID");
       const index = people.findIndex(p => p?.id === personaId);
       if (index < 0) fail("AIDT_GROUP_INVALID");
       const role = people[index].role;
-      return { role: typeof role === "string" ? role.trim().slice(0, 120) : "", number: index + 1 };
+      // Only the selected role is needed. Do not include names, interviews, notes or other participants.
+      const label = typeof role === "string" ? role.trim().slice(0, 120) : "";
+      return `Portrait #${index + 1} for a fictional user persona. Role: “${label}”. A natural documentary headshot, soft daylight, centered face, simple background, no text.`;
     });
-    // Only the selected role is needed. Do not include names, interviews, notes or other participants.
-    const { role, number } = await authorizePortrait();
-    const image = await this.image(actor, `Portrait #${number} for a fictional user persona. Role: “${role}”. A natural documentary headshot, soft daylight, centered face, simple background, no text.`, "portrait");
-    await authorizePortrait();
-    return image;
+  }
+
+  async storyboardImage(actor: GroupActor, id: string, raw: unknown) {
+    const input = operations.storyboardImage.in.safeParse(raw);
+    if (!input.success) fail("AIDT_GROUP_INVALID");
+    const { revision, storyboardId, frameIndex, iterationNote } = input.data;
+    return this.workshopImage(actor, id, revision, "storyboard", step => {
+      const limits = AIDT_STORYBOARD_LIMITS;
+      if (step.activeStoryboardId !== storyboardId || !Array.isArray(step.storyboardGallery)) fail("AIDT_GROUP_INVALID");
+      const decks = step.storyboardGallery.filter(deck => deck?.id === storyboardId);
+      const deck = decks[0];
+      if (decks.length !== 1 || !Array.isArray(deck.frames) || deck.frames.length > limits.frames) fail("AIDT_GROUP_INVALID");
+      const frame = deck.frames[frameIndex];
+      if (!frame || typeof frame !== "object" || (frame.index != null && frame.index !== frameIndex)) {
+        fail("AIDT_GROUP_INVALID");
+      }
+      const title = storyText(frame.title, limits.title);
+      const desc = storyText(frame.desc, limits.desc);
+      const prompt = storyText(frame.imagePrompt, limits.imagePrompt);
+      const style = storyText(step.prototypeStyle || deck.style, limits.prototypeStyle) || "storyboard illustration";
+      const note = storyText(iterationNote ?? frame.iterationNote, limits.iterationNote);
+      if (!title && !desc && !prompt && !note) fail("AIDT_GROUP_INVALID");
+      return [
+        "Draw a single 16:9 storyboard panel. Keep key subjects in the middle horizontal band. No grid, captions or logos.",
+        `Style: ${style}`, title && `Title: ${title}`, desc && `Scene: ${desc}`,
+        prompt && `Visual direction: ${prompt}`, note && `Requested changes: ${note}`,
+      ].filter(Boolean).join("\n");
+    });
   }
 
   async generate(actor: GroupActor, id: string, raw: unknown) {

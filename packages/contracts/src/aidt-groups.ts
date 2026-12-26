@@ -14,6 +14,9 @@ const revision = z.number().int().min(0).max(2147483647);
 const empty = z.object({}).strict();
 export const AidtGroupParams = z.object({ projectId: id, groupId: id }).strict();
 export const AIDT_GROUP_BODY_LIMIT_BYTES = 16 * 1024 * 1024;
+export const AIDT_STORYBOARD_LIMITS = {
+  frames: 12, title: 500, desc: 4000, imagePrompt: 4000, prototypeStyle: 200, iterationNote: 1000,
+} as const;
 
 export const AidtGroupDetails = z.object({
   description: z.string().trim().max(500).optional(),
@@ -105,6 +108,11 @@ export const operations = {
   portrait: { method: "POST", path: `${resource}/portrait`,
     in: z.object({ revision, personaId: id, explicitImageConsent: z.literal(true) }).strict(),
     out: generatedImage, err: AidtGroupError },
+  storyboardImage: { method: "POST", path: `${resource}/storyboard-image`,
+    in: z.object({
+      revision, storyboardId: id, frameIndex: z.number().int().min(0).lt(AIDT_STORYBOARD_LIMITS.frames),
+      explicitImageConsent: z.literal(true), iterationNote: z.string().trim().max(AIDT_STORYBOARD_LIMITS.iterationNote).optional(),
+    }).strict(), out: generatedImage, err: AidtGroupError },
   list: { method: "GET", path: collection, in: empty,
     out: z.object({ groups: z.array(AidtGroupSummary) }).strict(), err: AidtGroupError },
   create: { method: "POST", path: collection,

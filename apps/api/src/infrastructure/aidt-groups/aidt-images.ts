@@ -46,10 +46,11 @@ export function aidtImages(
       }
       const { width, height } = imageSize(bytes);
       if (!width || !height || width > 2048 || height > 2048) throw new Error("generated_image_size");
-      // Store only a bounded, re-encoded thumbnail. Studio embeds a portrait in several saved cards.
-      for (const side of format === "cover" ? [832, 640, 416] : [480, 384, 256]) {
+      // Saved cards and storyboard versions can embed the same JPEG several times.
+      const landscape = format !== "portrait";
+      for (const side of landscape ? [832, 640, 416] : [480, 384, 256]) {
         const jpeg = await new Transformer(Buffer.from(bytes))
-          .resize(side, format === "cover" ? side * 9 / 16 : side).jpeg(82, signal);
+          .resize(side, landscape ? side * 9 / 16 : side).jpeg(82, signal);
         const thumbnail = AidtCover.safeParse("data:image/jpeg;base64," + jpeg.toString("base64"));
         if (thumbnail.success) return thumbnail.data;
       }

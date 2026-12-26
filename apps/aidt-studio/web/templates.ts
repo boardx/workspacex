@@ -782,7 +782,13 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
           sec.dataset.protoType = 'storyboard';
           const head = doc.createElement('div');
           head.className = 'proto-section-head';
-          head.innerHTML = `<div class="proto-section-title"><span class="proto-type-pill is-storyboard">🎬 Storyboard V${Number(deck.version) || 1}</span><h3>${escapeHtml(deck.title || `Storyboard V${Number(deck.version) || 1}`)}</h3></div><span class="proto-section-sub">${t(`共 ${deck.frames.length} 格分镜`, `${deck.frames.length} frames`)}</span>`;
+          // Legacy desktop decks embedded their initial size in the default title.
+          // Show the live count only in the subtitle, preserving custom titles.
+          const version = Number(deck.version) || 1;
+          const defaultTitle = /^(?:故事板 V\d+（\d+ 格）|Storyboard V\d+ \(\d+ frames\))$/;
+          const title = !deck.title || defaultTitle.test(deck.title)
+            ? t(`故事板 V${version}`, `Storyboard V${version}`) : deck.title;
+          head.innerHTML = `<div class="proto-section-title"><span class="proto-type-pill is-storyboard">🎬 Storyboard V${version}</span><h3>${escapeHtml(title)}</h3></div><span class="proto-section-sub">${t(`共 ${deck.frames.length} 格分镜`, `${deck.frames.length} frames`)}</span>`;
           sec.append(head);
 
           const grid = doc.createElement('div');

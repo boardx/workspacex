@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { operations, type AidtGroupWorkshop } from "@repo/contracts/aidt-groups";
+import { AIDT_GROUP_BODY_LIMIT_BYTES, operations, type AidtGroupWorkshop } from "@repo/contracts/aidt-groups";
+import { AIDT_COVER_MAX_CHARS } from "@repo/contracts/aidt-cover";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DELETE, GET, PATCH, POST, PUT } from "@/app/api/aidt-cloud/[[...path]]/route";
 import { createStarterWorkshop, getCloudAidtStore, type CloudWorkshop } from "@/lib/aidt/cloud-aidt-store";
@@ -474,6 +475,160 @@ describe("project group AIDT workshop bridge", () => {
   const portraitRoute = path + "/steps/2/action";
   const portrait = { action: "generate_persona_photo", personaId: "p1", explicitImageConsent: true };
   const jpeg = "data:image/jpeg;base64," + Buffer.from([255,216,255,224,0,255,217]).toString("base64");
+  const drawRoute = path + "/steps/4/generate-storyboard-frame";
+  const stepRoute = path + "/steps/4/action";
+  const draw = { storyboardId: "current", frameIndex: 1, totalFrames: 6, frameTitle: "第2格",
+    frameDesc: "登上公交车", imagePrompt: "车窗", iterationNote: "改成雨夜", style: "illustration", explicitImageConsent: true };
+  function storyboard(count = 6) {
+    const workshop = { ...createStarterWorkshop(), id };
+    const frames = Array.from({ length: count }, (_, index) => ({
+      index, title: "第" + (index + 1) + "格", desc: "登上公交车", imagePrompt: "车窗",
+      iterationNote: index === 1 ? draw.iterationNote : "", dataUrl: jpeg,
+    }));
+    Object.assign(workshop.steps[4]!, {
+      prototypeScenario: "storyboard", confirmed: false, activeStoryboardId: "current", storyboardFrames: frames,
+      storyboardGallery: [{ id: "old", version: 1, title: "初稿", frames: frames.slice(0, 3) },
+        { id: "current", version: 2, title: "第二版", frames }],
+    });
+    workshop.artifacts.saved[6] = workshop.artifacts.drafts[6] = "<p>初稿</p>";
+    return { ...initial, workshop };
+  }
+
+  it.each([6, 9])("serially draws and reloads %i full-sized frames, preserving prior versions and syncing the board", async count => {
+    const snapshot = storyboard(count);
+    const step = snapshot.workshop.steps[4]!;
+    const previous = step.storyboardGallery![0]!;
+    const headers = count === 6 ? version : cloudHeaders;
+    const selected = count === 6 ? {} : { cloud };
+    const images = Array.from({ length: count }, (_, i) => "data:image/jpeg;base64," +
+      Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc((AIDT_COVER_MAX_CHARS / 4 - 8) * 3, i),
+        Buffer.from([255, 217])]).toString("base64"));
+    let persisted: CloudWorkshop = snapshot.workshop;
+    for (const [index, dataUrl] of images.entries()) {
+      const { title, desc, imagePrompt, iterationNote } = step.storyboardFrames![index]!;
+      fetchApi.mockReset().mockResolvedValueOnce(Response.json({ ...snapshot, workshop: persisted, group: { ...group, revision: index } }))
+        .mockResolvedValueOnce(Response.json({ dataUrl }))
+        .mockResolvedValueOnce(Response.json({ group: { ...group, revision: index + 1 } }));
+      const res = await request("POST", drawRoute, { ...headers, "x-aidt-revision": String(index) }, {
+        ...selected, ...draw, frameIndex: index, totalFrames: count, frameTitle: title + " ", frameDesc: desc, imagePrompt,
+        iterationNote, arbitraryPrompt: "never forward to image service",
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-aidt-revision")).toBe(String(index + 1));
+      const [url, init] = fetchApi.mock.calls[1]!;
+      expect(url).toBe("http://api:3200/projects/project-1/aidt-groups/" + id + "/storyboard-image");
+      expect(new Headers(init?.headers).get("authorization")).toBe(scope.authorization);
+      expect(JSON.parse(String(init?.body))).toEqual({
+        revision: index, storyboardId: "current", frameIndex: index, explicitImageConsent: true, iterationNote,
+      });
+      const saved = operations.save.in.parse(JSON.parse(String(fetchApi.mock.calls[2]![1]?.body)));
+      expect(saved.revision).toBe(index);
+      persisted = saved.workshop as unknown as CloudWorkshop;
+      const result = persisted.steps[4]!;
+      expect(result.canConfirm).toBe(true);
+      expect(result.storyboardGallery![0]).toEqual(previous);
+      expect(result.storyboardGallery![1]!.frames).toEqual(result.storyboardFrames);
+      expect(result.storyboardFrames).toEqual(step.storyboardFrames!.map((f, i) => i <= index ? { ...f, dataUrl: images[i] } : f));
+      expect(persisted.artifacts.saved[6]).toBeNull();
+      expect(persisted.artifacts.drafts[6]).toBeNull();
+      expect((await res.json()).workshop).toEqual(persisted);
+    }
+    const html = images.map(src => '<img src="' + src + '" />').join("");
+    fetchApi.mockReset().mockResolvedValueOnce(Response.json({ ...snapshot, workshop: persisted, group: { ...group, revision: count } }))
+      .mockResolvedValueOnce(Response.json({ group: { ...group, revision: count + 1 } }));
+    const sync = await request("POST", stepRoute, { ...headers, "x-aidt-revision": String(count) },
+      { ...selected, action: "sync_artifacts", artifacts: [{ index: 6, html }] });
+    expect(sync.status).toBe(200);
+    const payload = String(fetchApi.mock.calls[1]![1]?.body);
+    expect(Buffer.byteLength(payload)).toBeLessThan(AIDT_GROUP_BODY_LIMIT_BYTES);
+    const saved = operations.save.in.parse(JSON.parse(payload));
+    fetchApi.mockResolvedValueOnce(Response.json({ ...snapshot, workshop: saved.workshop, group: { ...group, revision: count + 1 } }));
+    const read = (await (await request("GET", path, scope)).json()).workshop as CloudWorkshop;
+    expect(read.steps[4]!.storyboardFrames).toEqual(persisted.steps[4]!.storyboardFrames);
+    expect(read.artifacts.saved[6]).toBe(html);
+    expect(read.artifacts.drafts[6]).toBe(html);
+  });
+
+  it("rejects stale frame identities, content or consent before billing and isolates failed draws and CAS conflicts", async () => {
+    for (const patch of [
+      { storyboardId: "old" }, { frameIndex: -1 }, { frameIndex: 6 }, { totalFrames: 9 }, { frameTitle: "其他格" },
+      { frameDesc: "已更改" }, { imagePrompt: "其他画面" }, { iterationNote: "其他想法" }, { explicitImageConsent: false },
+    ]) {
+      fetchApi.mockReset().mockResolvedValueOnce(Response.json(storyboard()));
+      expect((await request("POST", drawRoute, version, { ...draw, ...patch })).ok).toBe(false);
+      expect(fetchApi).toHaveBeenCalledTimes(1);
+    }
+    for (const [headers, body] of [[local, draw], [cloudHeaders, { ...draw, cloud: { ...cloud, explicitUserCloudConsent: false } }]] as const) {
+      fetchApi.mockReset().mockResolvedValueOnce(Response.json(storyboard()));
+      expect((await request("POST", drawRoute, headers, body)).ok).toBe(false);
+      expect(fetchApi).toHaveBeenCalledTimes(1);
+    }
+    const stale = structuredClone(storyboard());
+    stale.workshop.steps[4]!.storyboardGallery![1]!.frames[1]!.imagePrompt = "已经变化";
+    fetchApi.mockReset().mockResolvedValueOnce(Response.json(stale));
+    expect((await request("POST", drawRoute, version, draw)).status).toBe(409);
+    expect(fetchApi).toHaveBeenCalledTimes(1);
+    for (const upstream of [Response.json({ dataUrl: "https://invalid" }), new Response("private", { status: 402 }),
+      new Response("private", { status: 409 }), new Response("private", { status: 500 })]) {
+      fetchApi.mockReset().mockResolvedValueOnce(Response.json(storyboard())).mockResolvedValueOnce(upstream);
+      const res = await request("POST", drawRoute, version, draw);
+      expect(res.ok).toBe(false);
+      expect(await res.text()).not.toContain("private");
+      expect(fetchApi).toHaveBeenCalledTimes(2);
+    }
+    fetchApi.mockReset().mockResolvedValueOnce(Response.json(storyboard())).mockResolvedValueOnce(Response.json({ dataUrl: jpeg }))
+      .mockResolvedValueOnce(new Response("{}", { status: 409 }));
+    const conflict = await request("POST", drawRoute, version, draw);
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).not.toHaveProperty("workshop");
+  });
+
+  it("sends only the selected frame's text for managed iteration and changes neither its image nor other frames", async () => {
+    const snapshot = storyboard();
+    const frames = snapshot.workshop.steps[4]!.storyboardFrames!;
+    const revised = { title: "雨夜", desc: "雨夜登上公交车", imagePrompt: "淋雨的车窗" };
+    fetchApi.mockResolvedValueOnce(Response.json(snapshot)).mockResolvedValueOnce(Response.json({ text: JSON.stringify(revised), model: "org-model" }))
+      .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+    const res = await request("POST", stepRoute, cloudHeaders, { cloud, action: "infer_storyboard_frame", frames,
+      storyboardId: "current", versionId: "current", frameIndex: 1, iterationNote: draw.iterationNote });
+    expect(res.status).toBe(200);
+    const { prompt } = operations.generate.in.parse(JSON.parse(String(fetchApi.mock.calls[1]![1]?.body)));
+    expect(JSON.parse(prompt)).toEqual({ title: draw.frameTitle, desc: draw.frameDesc, imagePrompt: draw.imagePrompt, iterationNote: draw.iterationNote });
+    const saved = (await res.json()).workshop.steps[4];
+    expect(saved.storyboardFrames).toEqual(frames.map((f, i) => i === 1 ? { ...f, title: "02 · 雨夜", desc: revised.desc } : f));
+    expect(saved.storyboardGallery[1].frames).toEqual(saved.storyboardFrames);
+  });
+
+  it("draws a newly created outline after saving the selected scene and reads it back on the same version", async () => {
+    let workshop: AidtGroupWorkshop | null = null;
+    let revision = 0;
+    fetchApi.mockImplementation(async (url, init) => {
+      if (init?.method === "GET") return Response.json({ ...initial, workshop, group: { ...group, revision } });
+      if (String(url).endsWith("/storyboard-image")) return Response.json({ dataUrl: jpeg });
+      const save = operations.save.in.parse(JSON.parse(String(init?.body)));
+      if (save.revision !== revision) return new Response("{}", { status: 409 });
+      workshop = save.workshop;
+      return Response.json({ group: { ...group, revision: ++revision } });
+    });
+    const act = async (body: unknown, route = stepRoute) => {
+      const res = await request("POST", route, { ...version, "x-aidt-revision": String(revision) }, body);
+      expect(res.status).toBe(200);
+      return (await res.json()).workshop.steps[4];
+    };
+    const outline = await act({ action: "regenerate_storyboard_frames", count: 6 });
+    const frames = outline.storyboardFrames;
+    const versionId = outline.activeStoryboardId;
+    Object.assign(frames[1], { title: draw.frameTitle, desc: draw.frameDesc, imagePrompt: draw.imagePrompt,
+      iterationNote: draw.iterationNote });
+    await act({ action: "update_storyboard_frames", frames, versionId });
+    await act({ ...draw, storyboardId: versionId }, drawRoute);
+    const read = (await (await request("GET", path, scope)).json()).workshop.steps[4];
+    frames[1].dataUrl = jpeg;
+    expect(read.storyboardFrames).toEqual(frames);
+    expect(read.storyboardGallery).toEqual([{ id: versionId, title: initial.projectName, version: 1, frames }]);
+    expect(revision).toBe(3);
+  });
+
   function people() {
     const workshop = { ...createStarterWorkshop(), id };
     Object.assign(workshop.steps[2]!, {

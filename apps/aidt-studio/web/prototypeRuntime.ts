@@ -117,7 +117,7 @@ export function createDrawingSetup(host: DrawingHost) {
   return { drawingBlocked, drawingStatusLabel, drawingSetupActions, bindDrawingSetup };
 }
 
-export function prototypeTasks(step: import('./types').StepState, noLocalEngine: boolean, workspace: boolean) {
+export function prototypeTasks(step: import('./types').StepState, noLocalEngine: boolean, workspace: boolean, storyboardImages = false) {
   const visual = Boolean(step.prototypeGallery?.length || step.forma3dGallery?.some(model => model.previewDataUrl) ||
     step.customPrototypeImage || step.storyboardFrames?.some(f => f.dataUrl) ||
     step.storyboardGallery?.some(deck => deck.frames?.some(f => f.dataUrl)));
@@ -132,9 +132,11 @@ export function prototypeTasks(step: import('./types').StepState, noLocalEngine:
     },
     {
       id: 's5-build',
-      label: uploadsOnly ? t('上传原型画面', 'Upload Visuals') : t('生成原型画面', 'Build Visuals'),
+      label: uploadsOnly && !storyboardImages ? t('上传原型画面', 'Upload Visuals') : t('生成原型画面', 'Build Visuals'),
       done: visual,
-      action: workspace ? t('输入提示词生成 UI 或 3D 模型，或上传界面截图和故事板草图。',
+      action: storyboardImages && step.prototypeScenario === 'storyboard'
+        ? t('用 AI 生成选中分镜或整套故事板，也可以上传草图。', 'Generate one or all storyboard frames, or upload sketches.') :
+        workspace ? t('输入提示词生成 UI 或 3D 模型，或上传界面截图和故事板草图。',
         'Describe a UI or 3D model, or upload UI screenshots and storyboard sketches.') :
         uploadsOnly ? t('在故事板中逐格上传草图，或在 UI 界面原型中上传图片。', 'Upload sketches by frame or upload a UI prototype image.') :
           t('生成钢笔画分镜、UI 界面或 3D 模型，多个版本会同步到右侧。', 'Generate storyboard panels, UI screens or 3D models. Versions sync on the right.'),

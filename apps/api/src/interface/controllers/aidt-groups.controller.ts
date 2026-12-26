@@ -68,6 +68,13 @@ export class AidtGroupsController {
     return respond(C.portrait.out, this.service.portrait({ ...actor, projectId }, id, body));
   }
 
+  @Post(C.storyboardImage.path)
+  storyboardImage(@CurrentPrincipal() actor: Principal, @Param("projectId") projectId: string,
+                  @Param("groupId") id: string, @Body() body: unknown) {
+    assertPrincipal(actor);
+    return respond(C.storyboardImage.out, this.service.storyboardImage({ ...actor, projectId }, id, body));
+  }
+
   @Post(C.generate.path)
   generate(@CurrentPrincipal() actor: Principal, @Param("projectId") projectId: string,
            @Param("groupId") id: string, @Body() body: unknown) {

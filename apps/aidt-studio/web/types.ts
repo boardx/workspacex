@@ -22,6 +22,7 @@ export interface StoryboardPanel {
 }
 
 export interface StoryboardFrame {
+  iterationNote?: string;
   index: number;
   title: string;
   desc: string;
