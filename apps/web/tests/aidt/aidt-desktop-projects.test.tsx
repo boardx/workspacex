@@ -65,7 +65,10 @@ beforeEach(() => {
       if (init?.method === "POST") return Response.json({ project: { id: wrongReceipt ? "wrong" : projectId, title: project.name } });
       return Response.json({ projects: existing });
     }
-    if (String(url).endsWith("/aidt-groups")) return Response.json({ groups: [] });
+    if (String(url).endsWith("/aidt-groups")) return Response.json({ groups: state.search === "group=ws-a" ? [{
+      id: "ws-a", name: "一组", memberIds: ["u"], revision: 0, canOpen: true,
+      updatedAt: "2026-12-26T00:00:00.000Z", completedSteps: 0, reported: false,
+    }] : [] });
     return new Response(null, { status: 404 });
   });
   vi.stubGlobal("fetch", requests);
@@ -239,4 +242,48 @@ it("does not unmount a recording local workshop on a model change", async () => 
   expect(screen.getByTestId("aidt-studio-iframe")).toBe(frame);
   fireEvent.click(change);
   expect(await screen.findByTestId("aidt-home-empty")).toBeVisible();
+});
+
+async function changeMode(mode: string) {
+  state.mode = mode;
+  await act(async () => { window.dispatchEvent(new Event("wsx:model-policy-changed")); });
+}
+
+it("keeps the same hosted group frame across mode changes and failed checks until explicitly leaving", async () => {
+  state.mode = "cloud-online";
+  state.search = "group=ws-a";
+  render(local(<AidtProjectWorkspace projectId={projectId} />));
+  const frame = await screen.findByTestId("aidt-studio-iframe");
+  const src = frame.getAttribute("src");
+  await changeMode("invalid");
+  expect(screen.getByTestId("aidt-studio-iframe")).toBe(frame);
+  await changeMode("local-only");
+  expect(screen.getByRole("link", { name: "切换工作区" })).toHaveAttribute("href", "/aidt");
+  expect(screen.getByTestId("aidt-studio-iframe")).toBe(frame);
+  expect(frame.getAttribute("src")).toBe(src);
+  await changeMode("cloud-online");
+  expect(screen.queryByRole("link", { name: "切换工作区" })).toBeNull();
+  expect(screen.getByTestId("aidt-studio-iframe")).toBe(frame);
+  expect(state.membership).toHaveBeenCalledOnce();
+  expect(requests.mock.calls.some(([url]) => url === localProjects)).toBe(false);
+  expect(writes()).toHaveLength(0);
+});
+
+it("switches the hosted lobby to the local directory immediately without an open project", async () => {
+  state.mode = "cloud-online";
+  render(local(<AidtHome />));
+  await screen.findByTestId("aidt-home-empty");
+  await changeMode("local-only");
+  expect(await screen.findByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?view=workshop");
+  expect(screen.queryByTestId("aidt-home-empty")).toBeNull();
+  expect(writes()).toHaveLength(0);
+});
+
+it("does not mount either workspace when the initial gateway mode check fails", async () => {
+  state.mode = "invalid";
+  render(local(<AidtProjectWorkspace projectId={projectId} />));
+  expect(await screen.findByRole("alert")).toHaveTextContent("无法确认客户端工作区模式");
+  expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
+  expect(state.membership).not.toHaveBeenCalled();
+  expect(requests.mock.calls.some(([url]) => url === localProjects)).toBe(false);
 });

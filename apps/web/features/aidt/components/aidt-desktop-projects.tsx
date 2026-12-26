@@ -66,7 +66,7 @@ export function AidtDesktopProjects({ projectId, children }: Props) {
 
 function DesktopSource({ recoveryOrg, projectId, children }: Props & { recoveryOrg: string | null }) {
   const { locale, t } = useI18n();
-  const [source, setSource] = React.useState<"checking" | "local" | "local-changed" | "host" | "failed">("checking");
+  const [source, setSource] = React.useState<"checking" | "local" | "local-changed" | "host" | "host-changed" | "failed">("checking");
   const [revision, retry] = React.useReducer(n => n + 1, 0);
   React.useEffect(() => {
     if (!["127.0.0.1", "localhost", "[::1]"].includes(window.location.hostname)) {
@@ -80,28 +80,38 @@ function DesktopSource({ recoveryOrg, projectId, children }: Props & { recoveryO
       const { signal } = active;
       void gatewayUsesLocalProjects(signal).then(local => {
         // A model change must not tear down an active recorder or an unsaved draft.
-        if (!signal.aborted) setSource(current => local ? "local"
-          : current === "local" || current === "local-changed" ? "local-changed" : "host");
+        if (!signal.aborted) setSource(current => {
+          // The hosted lobby has no recorder. Change its creation flow immediately.
+          if (local) return projectId && current.startsWith("host") ? "host-changed" : "local";
+          return current.startsWith("local") ? "local-changed" : "host";
+        });
       }).catch(() => {
-        if (!signal.aborted) setSource(current => current.startsWith("local") ? current : "failed");
+        if (!signal.aborted) setSource(current =>
+          current.startsWith("local") || (projectId && current.startsWith("host")) ? current : "failed");
       });
     };
     check();
     const stop = subscribeModelPolicyChange(check);
     return () => { stop(); active?.abort(); };
-  }, [revision]);
+  }, [projectId, revision]);
   if (source === "checking") return <p role="status" className="p-4">{t("aidtHost.workspace.loadingProject")}</p>;
   if (source === "failed") return <div className="space-y-3 p-4" role="alert">
     <p>{locale === "en" ? "Cannot check the desktop workspace mode." : "无法确认客户端工作区模式。"}</p>
     <Button variant="outline" onClick={retry}>{t("aidtHost.home.retry")}</Button>
   </div>;
-  if (source === "host") return <>{children}</>;
-  return <div className="flex h-full min-h-0 flex-col">
+  // Keep the same parent and child position when toggling either notice. A
+  // cloud group URL cannot be opened locally, so leave it via the project list.
+  return <div className={source === "host" ? "contents" : "flex h-full min-h-0 flex-col"}>
+    {source === "host-changed" && <div role="status" className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-2 text-13">
+      {locale === "en" ? "Local mode is on. Before leaving, finish recording and copy unsaved edits or return to cloud mode to save."
+        : "已切换到本机模式。离开前，请先结束录音并复制未保存的内容，或切回云端模式保存。"}
+      <Button size="sm" asChild><Link href="/aidt" prefetch={false}>{locale === "en" ? "Switch workspace" : "切换工作区"}</Link></Button>
+    </div>}
     {source === "local-changed" && <div role="status" className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-2 text-13">
       {locale === "en" ? "Mode changed. Save your work and finish recording before leaving." : "模式已切换。离开本机工作坊前，请先保存内容并结束录音。"}
       <Button size="sm" onClick={() => setSource("host")}>{locale === "en" ? "Switch workspace" : "切换工作区"}</Button>
     </div>}
-    <LocalDirectory recoveryOrg={recoveryOrg} projectId={projectId} />
+    {source === "host" || source === "host-changed" ? children : <LocalDirectory recoveryOrg={recoveryOrg} projectId={projectId} />}
   </div>;
 }
 
