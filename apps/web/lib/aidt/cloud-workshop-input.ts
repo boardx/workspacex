@@ -3,16 +3,22 @@ import { CloudActionError } from "./cloud-personas";
 
 const topicFields = ["目标用户", "具体场景", "遇到的问题"] as const;
 
+// A bare 时 can start the next clause without a comma (排队时找不到窗口).
+// Keep it inside time expressions such as 午休时间, 高峰时段 and 半小时.
+const timeBoundary = /(?:的?时候|(?<!小)时(?![间段期刻长区限候])|期间)/u;
+const eventPattern = new RegExp(String.raw`^(.{1,60}?)(?:${timeBoundary.source}|过程中)[，,\s]*([^，,\s].*)$`, "u");
+const painPattern = new RegExp(String.raw`^([^，,。\s]{1,16}?)在([^，,。]{1,50}?)(?:${timeBoundary.source}|中(?=[，,\s]))[，,\s]*([^，,\s].*)$`, "u");
+
 /** Parse only explicit relationships. Otherwise ask for the missing sticky note. */
 function spokenBrief(message: string, knownUser?: string) {
   const text = message.trim().replace(/[。！？?]+$/u, "");
   const goal = /^在(.{1,50}?)(?:的?场景(?:中|下)?|中|时)[，,\s]*(?:我们)?(?:如何|怎样|怎么)(?:能|才能)?(?:帮助|让|帮)([^，,。；;\s]{1,32}?)(?:[，,\s]+|(?=设计|制定|解决|找到|改善|实现|学习|建立|提升|降低|完成))(.+)$/u.exec(text);
   if (goal) return { 目标用户: goal[2]!, 具体场景: goal[1]!, 遇到的问题: goal[3]! };
-  const event = /^(.{1,60}?)(?:时(?:候)?|期间|过程中)[，,\s]*(.+)$/u.exec(text);
+  const event = eventPattern.exec(text);
   if (event && knownUser && !event[1]!.startsWith(knownUser)) {
     return { 目标用户: knownUser, 具体场景: event[1]!, 遇到的问题: event[2]! };
   }
-  const pain = /^([^，,。\s]{1,16}?)在([^，,。]{1,50}?)(?:时(?:候)?|期间|中(?=[，,\s]))[，,\s]*(.+)$/u.exec(text);
+  const pain = painPattern.exec(text);
   if (pain) return { 目标用户: pain[1]!, 具体场景: pain[2]!, 遇到的问题: pain[3]! };
   const parts = text.split(/[，,；;\n]+/u).map(s => s.trim()).filter(Boolean);
   if (parts.length >= 2) {

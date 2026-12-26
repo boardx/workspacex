@@ -151,3 +151,29 @@ it("keeps the audience in a spoken follow-up and lets a revision replace it", ()
   store.applyStepAction(id, 0, { action: "regenerate_candidates", feedback: "首次创业的学生在路演时，不知道如何说明商业模式和增长飞轮" });
   expect(steps[0]!.fields).toMatchObject({ 目标用户: "首次创业的学生", 具体场景: "路演" });
 });
+
+it.each(["午休时间在食堂排队", "午餐时段在食堂排队", "花半小时在食堂排队"])(
+  "keeps the whole scene %s until the participant supplies a problem", scene => {
+    const { id, steps } = store.create({}).workshop;
+    store.addStepMessage(id, 0, "学生");
+    const followUp = store.addStepMessage(id, 0, scene)!;
+    expect(steps[0]!.fields).toEqual({ 目标用户: "学生", 具体场景: scene });
+    expect(followUp.reply).toContain("遇到的问题");
+    expect(steps[0]!.candidates).toBeNull();
+    store.addStepMessage(id, 0, "不知道还要等多久");
+    expect(steps[0]!.fields).toEqual({ 目标用户: "学生", 具体场景: scene, 遇到的问题: "不知道还要等多久" });
+    expect(steps[0]!.candidates).toHaveLength(3);
+  },
+);
+
+it.each([
+  ["学生在午休时间排队时找不到窗口", false],
+  ["午休时间排队时候，找不到窗口", true],
+  ["学生在午休时间排队期间，找不到窗口", false],
+] as const)("uses the actual temporal clause after a time expression in %s", (message, separateUser) => {
+  const { id, steps } = store.create({}).workshop;
+  if (separateUser) store.addStepMessage(id, 0, "学生");
+  store.addStepMessage(id, 0, message);
+  expect(steps[0]!.fields).toEqual({ 目标用户: "学生", 具体场景: "午休时间排队", 遇到的问题: "找不到窗口" });
+  expect(steps[0]!.candidates).toHaveLength(3);
+});
