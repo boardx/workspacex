@@ -8,7 +8,7 @@ import { useAsrDraft, type UseAsrDraftOptions } from "./use-asr-draft";
 import { useAudioInputDevices } from "./use-audio-input-devices";
 
 /** Both Chat composers use the same capture device and the same draft-only ASR policy. */
-export function useChatDictation(options: Pick<UseAsrDraftOptions, "sessionToken" | "getBaseText" | "onTranscript" | "locale">) {
+export function useChatDictation(options: Pick<UseAsrDraftOptions, "sessionToken" | "getBaseText" | "onTranscript" | "locale" | "muted">) {
   const edition = useEdition();
   const desktop = edition === "local" || requiresLocalDictation(options.sessionToken);
   const transport: UseAsrDraftOptions["transport"] = !desktop ? "realtime"

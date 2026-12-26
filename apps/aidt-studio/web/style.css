@@ -8866,3 +8866,12 @@ button.is-recording { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .topbar-zoom-pct:hover {
   color: var(--ink) !important;
 }
+
+.aidt-microphone {
+  width: auto;
+  max-width: 9em;
+  min-width: 3em;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  padding: 5px;
+}

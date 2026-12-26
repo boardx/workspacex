@@ -17,7 +17,7 @@ export function createRecordingInputs(isCurrent: () => boolean, actions: HTMLBut
     button.type = 'button';
     button.className = 'ghost';
     button.style.cssText = 'font-size:12px;padding:5px 9px;white-space:nowrap';
-    const idle = t('🎵 上传录音', '🎵 Upload Audio');
+    const idle = t('↑ 上传录音', '↑ Upload Audio');
     button.textContent = idle;
     button.setAttribute('aria-label', `${idle} · ${label}`);
     button.disabled = target.disabled || !isCurrent();
