@@ -2,6 +2,7 @@
 import { matchesAidtGroup } from "../lib/aidt-group-search";
 import * as React from "react";
 import { project } from "@repo/contracts";
+import { AidtFormDialogContent } from "./aidt-form-dialog";
 import { AidtSheetBrand } from "./aidt-sheet-brand";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, BookOpen, Plus } from "lucide-react";
@@ -98,7 +99,13 @@ function AidtHostedHome() {
         </nav>
       </header>
       {current?.partial && <p role="status">{current.projects?.length} {t("aidtHost.home.groupsPartial")}</p>}
-    {!hasIdentity ? <p role="status">{t("aidtHost.home.loginRequired")}</p> : !current ? <p role="status" data-testid="aidt-home-loading">{t("aidtHost.home.loadingProjects")}</p> : current.error ? <div role="alert" data-testid="aidt-home-error"><p>{t("aidtHost.home.loadFailed")}</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>{t("aidtHost.home.retry")}</Button></div> : current.projects?.length === 0 ? <p className="rounded-lg border border-dashed border-border p-6 text-13 text-muted-foreground" data-testid="aidt-home-empty">{t("aidtHost.home.emptyBase")}{locale === "en" ? " " : ""}{canCreate ? t("aidtHost.home.emptyCanCreate") : t("aidtHost.home.emptyMember")}</p> : <AidtCourseEntry key={key} courseTags={courseTags} groups={current.projects ?? []} />}
+    {!hasIdentity ? <p role="status">{t("aidtHost.home.loginRequired")}</p> : !current ? <p role="status" data-testid="aidt-home-loading">{t("aidtHost.home.loadingProjects")}</p> : current.error ? <div role="alert" data-testid="aidt-home-error"><p>{t("aidtHost.home.loadFailed")}</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>{t("aidtHost.home.retry")}</Button></div> : current.projects?.length === 0 ? <p className="rounded-lg border border-dashed border-border p-6 text-13 text-muted-foreground" data-testid="aidt-home-empty">{t("aidtHost.home.emptyBase")}{locale === "en" ? " " : ""}{canCreate ? t("aidtHost.home.emptyCanCreate") : t("aidtHost.home.emptyMember")}</p> : <AidtCourseEntry
+      key={key} courseTags={courseTags} groups={current.projects ?? []}
+      editor={orgId && userId && bearer ? {
+        actor: { orgId, userId, sessionToken: bearer },
+        onSaved: () => setRevision(n => n + 1),
+      } : undefined}
+    />}
     <Dialog open={destination !== null} onOpenChange={open => { if (!open) select(null); }}>
       <DialogContent className="max-h-[80dvh] overflow-auto">
         <DialogTitle>{t("aidtHost.home.chooseGroupTitle")}</DialogTitle>
@@ -120,17 +127,37 @@ function AidtHostedHome() {
         {canCreate && <Button variant="primary" onClick={() => { select(null); setCreationScope(key); }}>{t("aidtHost.home.newGroupSpace")}</Button>}
       </DialogContent>
     </Dialog>
-    <Dialog open={canCreate && creationScope === key} onOpenChange={(open) => setCreationScope(open ? key : null)}>
-      <DialogContent className="gap-6 overflow-y-auto rounded-2xl p-6 sm:p-8">
-        <div className="space-y-2">
-          <DialogTitle className="text-24 tracking-tight">{t("aidtHost.home.newGroupTitle")}</DialogTitle>
-          <DialogDescription>{t("aidtHost.home.newGroupDesc")}</DialogDescription>
-        </div>
-        <AidtCreateProjectForm key={key} courseTags={courseTags} cancel={
-          <Button variant="ghost" type="button" onClick={() => setCreationScope(null)}>{t("wb.library.cancel")}</Button>
-        } />
-      </DialogContent>
-    </Dialog>
+    {canCreate && creationScope === key && <NewProjectDialog courseTags={courseTags} onClose={refresh => {
+      setCreationScope(null);
+      if (refresh) setRevision(n => n + 1);
+    }} />}
     </div>
   </section>;
+}
+
+function NewProjectDialog({ courseTags, onClose }: { courseTags: readonly string[]; onClose: (refresh: boolean) => void }) {
+  const { locale, t } = useI18n();
+  const [state, setState] = React.useState<"idle" | "pending" | "slow" | "settled">("idle");
+  const pending = state === "pending" || state === "slow";
+  React.useEffect(() => {
+    if (state !== "pending") return;
+    // A slow POST may already be committed. Offer a list refresh without allowing another POST.
+    const timer = window.setTimeout(() => setState("slow"), 30_000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  function dismiss() {
+    if (!pending) onClose(state === "settled");
+  }
+  return <Dialog open onOpenChange={open => { if (!open) dismiss(); }}>
+    <AidtFormDialogContent title={t("aidtHost.home.newGroupTitle")} description={t("aidtHost.home.newGroupDesc")} hideClose={pending}>
+      {state === "slow" && <p role="status" className="px-6 pt-3 text-13">
+        {locale === "en" ? "This is taking longer than usual. Check your projects before creating another one."
+          : "处理时间较长，请先查看项目列表，避免重复创建。"}
+      </p>}
+      <AidtCreateProjectForm courseTags={courseTags} onPendingChange={busy => setState(busy ? "pending" : "settled")}
+        cancel={state === "slow"
+          ? <Button variant="outline" type="button" onClick={() => onClose(true)}>{t("projectWorkbench.backList")}</Button>
+          : <Button variant="outline" type="button" disabled={pending} onClick={dismiss}>{t("wb.library.cancel")}</Button>} />
+    </AidtFormDialogContent>
+  </Dialog>;
 }

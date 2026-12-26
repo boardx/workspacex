@@ -1,5 +1,7 @@
 "use client";
 import { project as projectContract } from "@repo/contracts";
+import { AidtProjectFields } from "./aidt-form-dialog";
+import styles from "./aidt-group-form.module.css";
 import { AidtCoverPicker } from "./aidt-cover-picker";
 import { Input } from "@/components/ui/input";
 import * as React from "react";
@@ -11,7 +13,11 @@ import { useI18n } from "@/lib/i18n/provider";
 import { createProject, findProject } from "@/lib/live-projects";
 
 /** Module-local profile orchestration; the shared form only owns native form controls. */
-export function AidtCreateProjectForm({ cancel, courseTags = [] }: { cancel: React.ReactNode; courseTags?: readonly string[] }) {
+export function AidtCreateProjectForm({ cancel, courseTags = [], onPendingChange }: {
+  cancel: React.ReactNode;
+  courseTags?: readonly string[];
+  onPendingChange?: (pending: boolean) => void;
+}) {
   const { t, locale } = useI18n();
   const [cover, setCover] = React.useState("");
   const [generating, setGenerating] = React.useState(false);
@@ -29,6 +35,7 @@ export function AidtCreateProjectForm({ cancel, courseTags = [] }: { cancel: Rea
   const create = React.useCallback(async (input: Parameters<typeof createProject>[0]) => {
     const current = () => mounted.current && lifecycle.current.scope === scope && lifecycle.current.generation === generation && isAidtModuleEnabled();
     if (!current() || !session?.userId || !session.currentOrgId || !session.sessionToken || input.orgId !== session.currentOrgId) return null;
+    onPendingChange?.(true);
     try {
       const out = savedProject ?? await createProject({ ...input, profile: "aidt", ...(cover ? { aidtCover: cover } : {}), ...(courseTag.trim() ? { courseTag: courseTag.trim() } : {}) });
       if (!current()) return null;
@@ -40,16 +47,29 @@ export function AidtCreateProjectForm({ cancel, courseTags = [] }: { cancel: Rea
     } catch (error) {
       if (!current()) return null;
       throw error;
+    } finally {
+      if (current()) onPendingChange?.(false);
     }
-  }, [scope, generation, savedProject, session, courseTag, cover]);
+  }, [scope, generation, savedProject, session, courseTag, cover, onPendingChange]);
   if (!isAidtModuleEnabled()) return <section role="status" data-testid="aidt-create-disabled"><p>{t("aidtHost.home.moduleDisabled")}</p>{cancel}</section>;
   if (!session?.userId || !session.currentOrgId || !session.sessionToken) return <section role="status" data-testid="aidt-create-identity-required"><p>{t("aidtHost.home.loginRequired")}</p>{cancel}</section>;
-  return <CreateProjectForm key={scope} className="flex flex-col gap-5 [&_input]:h-12 [&_input]:rounded-xl [&_input]:text-16 [&_button]:h-11 [&_button]:rounded-full [&_button]:px-5" additionalBusy={generating} additionalFields={(disabled, name) => <><label className="flex flex-col gap-1.5">
-    <span className="text-12 text-muted-foreground">{t("aidtHost.createForm.courseTagOptional")}</span>
-    <Input list={listId} value={courseTag} onChange={event => setCourseTag(event.target.value)} maxLength={projectContract.AIDT_COURSE_TAG_MAX}
-      placeholder={t("aidtHost.createForm.courseTagPlaceholder")} disabled={disabled} />
-    <datalist id={listId}>{courseTags.map(tag => <option key={tag} value={tag} />)}</datalist>
-  </label>
-    <AidtCoverPicker variant="project" name={name} en={locale === "en"} value={cover} onChange={setCover} disabled={disabled} onBusy={setGenerating} />
-  </>} cancel={cancel} createProjectAction={create} createdHref={aidtHref} nameLabel={t("aidtHost.createForm.groupName")} namePlaceholder={t("aidtHost.createForm.groupNamePlaceholder")} nameLocked={savedProject !== null} submitLabel={savedProject ? t("aidtHost.createForm.retryOpenGroup") : t("aidtHost.createForm.createGroup")} failurePrefix={savedProject ? t("aidtHost.createForm.receiptPrefix") : undefined} />;
+  return <CreateProjectForm key={scope} className={styles["project-form"]} footerClassName={styles.footer}
+    additionalBusy={generating} renderFields={(nameField, disabled, name) =>
+      <AidtProjectFields cover={
+        <AidtCoverPicker variant="project" name={name} en={locale === "en"} value={cover}
+          onChange={setCover} disabled={disabled} onBusy={setGenerating} />
+      }>
+        {nameField}
+        <label className="flex flex-col gap-1.5">
+          <span>{t("aidtHost.createForm.courseTagOptional")}</span>
+          <Input list={listId} value={courseTag} onChange={event => setCourseTag(event.target.value)}
+            maxLength={projectContract.AIDT_COURSE_TAG_MAX}
+            placeholder={t("aidtHost.createForm.courseTagPlaceholder")} disabled={disabled} />
+          <datalist id={listId}>{courseTags.map(tag => <option key={tag} value={tag} />)}</datalist>
+        </label>
+      </AidtProjectFields>}
+    cancel={cancel} createProjectAction={create} createdHref={aidtHref} nameLabel={t("aidtHost.createForm.groupName")}
+    namePlaceholder={t("aidtHost.createForm.groupNamePlaceholder")} nameLocked={savedProject !== null}
+    submitLabel={savedProject ? t("aidtHost.createForm.retryOpenGroup") : t("aidtHost.createForm.createGroup")}
+    failurePrefix={savedProject ? t("aidtHost.createForm.receiptPrefix") : undefined} />;
 }
