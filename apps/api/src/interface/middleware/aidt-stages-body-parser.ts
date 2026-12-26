@@ -2,7 +2,7 @@ import { PayloadTooLargeException } from "@nestjs/common";
 import { json, type Express, type Request, type Response, type NextFunction } from "express";
 import { project } from "@repo/contracts";
 import { AIDT_COVER_MAX_CHARS } from "@repo/contracts/aidt-cover";
-import { AIDT_GROUP_BODY_LIMIT_BYTES, operations as groups } from "@repo/contracts/aidt-groups";
+import { AIDT_GROUP_BODY_LIMIT_BYTES, AIDT_GROUP_ROSTER_MAX_BYTES, operations as groups } from "@repo/contracts/aidt-groups";
 import { AIDT_OUTPUT_EDIT_PATH } from "@repo/contracts/aidt-workshop/output-edits";
 import { operations, STAGE_REQUEST_BODY_LIMIT_BYTES } from "@repo/contracts/aidt-stages";
 
@@ -19,8 +19,10 @@ function bounded(limit: number, reasonCode: string) {
 }
 
 export function registerAidtStageBodyParser(app: Pick<Express, "put" | "post">): void {
-  // Base64 is ASCII. Reserve an additional 16 KiB for project / group metadata.
-  app.post([project.operations.createProject.path, groups.create.path], bounded(AIDT_COVER_MAX_CHARS + 16 * 1024, "AIDT_COVER_TOO_LARGE"));
+  // The cover is ASCII. Only group creation can also carry a complete member roster.
+  const coverAndMetadata = AIDT_COVER_MAX_CHARS + 16 * 1024;
+  app.post(project.operations.createProject.path, bounded(coverAndMetadata, "AIDT_COVER_TOO_LARGE"));
+  app.post(groups.create.path, bounded(coverAndMetadata + AIDT_GROUP_ROSTER_MAX_BYTES, "AIDT_GROUP_TOO_LARGE"));
   app.put([operations.save.path, AIDT_OUTPUT_EDIT_PATH], bounded(STAGE_REQUEST_BODY_LIMIT_BYTES, "AIDT_STAGE_TOO_LARGE"));
   app.put(groups.save.path, bounded(AIDT_GROUP_BODY_LIMIT_BYTES, "AIDT_GROUP_TOO_LARGE"));
 }

@@ -1,3 +1,6 @@
+import { project } from "@repo/contracts";
+import { AIDT_COVER_MAX_CHARS } from "@repo/contracts/aidt-cover";
+import { AIDT_GROUP_MEMBER_LIMIT, operations as groups } from "@repo/contracts/aidt-groups";
 import { AIDT_OUTPUT_EDIT_PATH } from "@repo/contracts/aidt-workshop/output-edits";
 import express, { json, type Request, type Response, type NextFunction } from "express";
 import { createServer } from "node:http";
@@ -11,7 +14,13 @@ async function withParser(run: (base: string) => Promise<void>) {
   registerAidtStageBodyParser(app);
   app.use(json());
   app.put(["/projects/:projectId/aidt/stages/:stageId", AIDT_OUTPUT_EDIT_PATH], (_request, response) => response.json({ accepted: true }));
-  app.post(["/ordinary", "/projects", "/projects/:projectId/aidt-groups"], (_request, response) => response.json({ accepted: true }));
+  app.post("/ordinary", (_request, response) => response.json({ accepted: true }));
+  for (const operation of [project.operations.createProject, groups.create]) {
+    app.post(operation.path, (request, response) => {
+      const accepted = operation.in.safeParse(request.body).success;
+      response.status(accepted ? 200 : 400).json({ accepted });
+    });
+  }
   app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
     response.status(error instanceof HttpException ? error.getStatus() : 413).json({ rejected: true });
   });
@@ -41,20 +50,37 @@ it("rejects an oversized UTF-8 stage body even when its character count is below
   });
 });
 
-it("bounds project and group creation independently of ordinary endpoints", async () => {
+it("fits a full group roster and cover without increasing project or ordinary limits", async () => {
   await withParser(async (base) => {
-    const post = async (path: string, length: number) => {
+    const post = async (path: string, input: unknown) => {
       const response = await fetch(base + path, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ aidtCover: "a".repeat(length) }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
       });
       await response.arrayBuffer();
       return response.status;
     };
-    for (const path of ["/projects", "/projects/p/aidt-groups"]) {
-      expect(await post(path, 120_000)).toBe(200);
-      expect(await post(path, 150_000)).toBe(413);
-    }
-    expect(await post("/ordinary", 120_000)).toBe(413);
+    // Nearest legal base64 length below the cover limit, including JPEG start and end markers.
+    const prefix = "data:image/jpeg;base64,";
+    const bytes = Math.floor((AIDT_COVER_MAX_CHARS - prefix.length) / 4) * 3;
+    const cover = prefix + Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(bytes - 5), Buffer.from([255, 217])]).toString("base64");
+    const projectInput = { orgId: "o", name: "项目", kind: "general", profile: "aidt", blueprintVersionId: null, aidtCover: cover };
+    expect(await post("/projects", projectInput)).toBe(200);
+    expect(await post("/projects", { ...projectInput, name: "x".repeat(20_000) })).toBe(413);
+    expect(await post("/ordinary", projectInput)).toBe(413);
+
+    const path = "/projects/p/aidt-groups";
+    const memberIds = Array.from({ length: AIDT_GROUP_MEMBER_LIMIT }, (_, i) => String(i).padStart(36, "0"));
+    const group = { name: "小组", memberIds, cover };
+    expect(await post(path, group)).toBe(200);
+    const detail = "中".repeat(500);
+    const max = groups.create.in.parse({
+      ...group, name: "组".repeat(120), description: detail, task: detail, scenario: detail,
+      tags: Array.from({ length: 10 }, (_, i) => String(i).padEnd(32, "签")),
+      memberIds: memberIds.map(id => id.padEnd(200, "\u0001")),
+    });
+    expect(await post(path, max)).toBe(200);
+    expect(await post(path, { ...group, memberIds: [...memberIds, "extra"] })).toBe(400);
+    expect(await post(path, { ...group, cover: cover + "AAAA" })).toBe(400);
+    expect(await post(path, { ...group, description: "x".repeat(1024 * 1024) })).toBe(413);
   });
 });
