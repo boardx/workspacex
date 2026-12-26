@@ -1,11 +1,28 @@
-import { hasWorkspaceHost, microphoneMenu, startWorkspaceDictation } from './workspaceDictation';
+import { hasWorkspaceHost, startWorkspaceDictation } from './workspaceDictation';
 import { startPushToTalkRecording, type PushToTalkSession } from './voice';
 import { showToast } from './ui';
 import { isEn, t } from './i18n';
 
 export let pttState: 'idle' | 'recording' | 'transcribing' = 'idle';
 
-/** One composer owns the microphone, pending transcript and HUD timer until the next render. */
+interface Recording {
+  draft: string;
+  confirmed: string;
+  started: number;
+  pointerId?: number;
+  mode: 'holding' | 'locked' | 'cancel' | 'transcribing';
+  stream?: ReturnType<typeof startWorkspaceDictation>;
+  local?: PushToTalkSession;
+  timer?: number;
+}
+
+function transcript({ draft, confirmed }: Recording, partial = '') {
+  const speech = [confirmed, partial].filter(Boolean).join(' ').trim();
+  if (!speech) return draft;
+  return draft + (draft && !/\s$/.test(draft) ? ' ' : '') + speech;
+}
+
+/** One composer owns the microphone and its provisional text until the next render. */
 export function bindComposerDictation(
   appEl: HTMLElement,
   input: HTMLTextAreaElement,
@@ -17,245 +34,221 @@ export function bindComposerDictation(
     submit: () => Promise<void>;
   },
 ) {
-  // Push-to-Talk button (Hold to speak -> Release to transcribe & send to facilitator)
-  const pttBtn = appEl.querySelector('#btn-ptt') as HTMLButtonElement | null;
-  const pttHud = appEl.querySelector('#ptt-hud') as HTMLElement | null;
-  const pttHudTime = appEl.querySelector('#ptt-hud-time') as HTMLElement | null;
-  const pttHudTip = appEl.querySelector('#ptt-hud-tip') as HTMLElement | null;
-  const pttHudBars = appEl.querySelector('#ptt-hud-bars') as HTMLElement | null;
-  const pttHudCancel = appEl.querySelector('#ptt-hud-cancel') as HTMLButtonElement | null;
-  if (pttBtn && pttHud) {
-    if (hasWorkspaceHost()) pttBtn.after(microphoneMenu());
-    let live: ReturnType<typeof startWorkspaceDictation> | null = null;
-    let disposed = false;
-    let confirmed = '';
-    let failed = false;
-    let pttSession: PushToTalkSession | null = null;
-    let pttHolding = false;
-    let pttLocked = false;
-    let pttCancelled = false;
-    let pttStartMs = 0;
-    let pttTick: number | null = null;
+  const button = appEl.querySelector<HTMLButtonElement>('#btn-ptt')!;
+  const label = button.querySelector<HTMLElement>('.ptt-btn-label')!;
+  const idleLabel = label.textContent ?? '';
+  const idleTitle = button.title;
+  const cancelButton = appEl.querySelector<HTMLButtonElement>('#btn-ptt-cancel')!;
+  const send = appEl.querySelector<HTMLButtonElement>('#btn-send')!;
+  const upload = appEl.querySelector<HTMLElement>('.composer-upload')!;
+  const device = appEl.querySelector<HTMLElement>('.ptt-device');
+  const meter = appEl.querySelector<HTMLElement>('.ptt-meter')!;
+  const time = meter.querySelector<HTMLElement>('#ptt-time')!;
+  const bars = meter.querySelectorAll<HTMLElement>('.ptt-bars i');
+  const voiceState = appEl.querySelector<HTMLElement>('#voice-state-text');
+  const removeImage = appEl.querySelectorAll<HTMLButtonElement>('.btn-remove-staged-img');
+  let active: Recording | undefined;
+  let disposed = false;
 
-    const pttLabelEl = pttBtn.querySelector('.ptt-btn-label') as HTMLElement | null;
-    const setPttUi = (mode: 'idle' | 'recording' | 'locked' | 'cancel' | 'transcribing') => {
-      pttBtn.classList.toggle('is-recording', mode === 'recording' || mode === 'locked');
-      pttBtn.classList.toggle('is-cancel', mode === 'cancel');
-      pttBtn.classList.toggle('is-transcribing', mode === 'transcribing');
-      pttHud.hidden = mode === 'idle';
-      pttHud.classList.toggle('is-cancel', mode === 'cancel');
-      pttHud.classList.toggle('is-transcribing', mode === 'transcribing');
-      if (pttHudCancel) pttHudCancel.hidden = mode === 'transcribing';
-      if (pttLabelEl) {
-        if (mode === 'locked') pttLabelEl.textContent = `⏹ ${t('停止并发送', 'Stop & Send')}`;
-        else if (mode === 'recording') pttLabelEl.textContent = t('松开或再点发送', 'Release / Click to Send');
-        else if (mode === 'cancel') pttLabelEl.textContent = t('松开取消', 'Release to Cancel');
-        else if (mode === 'transcribing') pttLabelEl.textContent = t('识别中…', 'Transcribing…');
-        else pttLabelEl.textContent = `🎙 ${t('语音说话', 'Voice')}`;
-      }
-      if (pttHudTip) {
-        if (mode === 'cancel') pttHudTip.textContent = t('✕ 松开即可取消发送', '✕ Release to cancel');
-        else if (mode === 'transcribing') pttHudTip.textContent = t('正在识别语音…', 'Transcribing voice…');
-        else if (mode === 'locked') pttHudTip.textContent = t('正在连续录音 · 再次点击按钮停止并发送', 'Continuous recording · Click button again to send');
-        else pttHudTip.textContent = t('单击保持连续录音 · 长按松开发送', 'Click for hands-free · Hold & release to send');
-      }
-      const stEl = document.getElementById('voice-state-text');
-      if (stEl) stEl.textContent = formatVoiceState();
-    };
-
-    const stopPttTick = () => {
-      if (pttTick !== null) {
-        clearInterval(pttTick);
-        pttTick = null;
-      }
-    };
-
-    const finishRecording = async (forceCancel = false) => {
-      pttHolding = false;
-      pttLocked = false;
-      stopPttTick();
-      const sess = pttSession;
-      pttSession = null;
-
-      const stream = live;
-      // Keep the port cancellable through the last ASR frame.
-      if (forceCancel || pttCancelled) live = null;
-      if (forceCancel || pttCancelled || (!sess && !stream)) {
-        stream?.cancel();
-        sess?.cancel();
-        pttState = 'idle';
-        setPttUi('idle');
-        return;
-      }
-
-      const elapsed = Date.now() - pttStartMs;
-      if (elapsed < 250) {
-        live = null;
-        stream?.cancel();
-        sess?.cancel();
-        pttState = 'idle';
-        setPttUi('idle');
-        showToast(t('说话时间太短，请再试一次', 'Recording too short, please try again'), 'warn');
-        return;
-      }
-
-      pttState = 'transcribing';
-      setPttUi('transcribing');
-      try {
-        let text = '';
-        if (stream) {
-          await stream.stop();
-          live = null;
-          if (disposed || failed) return;
-          text = confirmed.trim();
-        } else if (sess) {
-          const { wavBase64 } = await sess.stopAndEncode();
-          if (disposed) return;
-          const data = await api<{ text?: string }>('/api/voice/transcribe', {
-            method: 'POST',
-            body: JSON.stringify({ audioBase64: wavBase64, lang: isEn() ? 'en' : 'zh' }),
-          });
-          text = (data?.text || '').trim();
-        }
-        if (disposed) return;
-        pttState = 'idle';
-        setPttUi('idle');
-        if (!text) {
-          showToast(t('未识别到清晰语音，请靠近麦克风重试', 'No clear speech detected — please try again'), 'warn');
-          return;
-        }
-        const existing = input.value.trim();
-        input.value = existing ? `${existing} ${text}` : text;
-        await submit();
-      } catch (err) {
-        if (disposed) return;
-        pttState = 'idle';
-        setPttUi('idle');
-        showToast((err as Error).message || t('语音识别失败，请重试', 'Voice transcription failed'), 'error');
-      }
-    };
-
-    const startHold = async (ev: PointerEvent) => {
-      if (disposed || busy() || pttState === 'transcribing') return;
-      if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-      ev.preventDefault();
-      // If already in continuous click-to-record mode, clicking again stops & sends!
-      if (pttLocked) {
-        await finishRecording(false);
-        return;
-      }
-      if (pttHolding) return;
-      try { pttBtn.setPointerCapture(ev.pointerId); } catch {}
-      pttHolding = true;
-      pttLocked = false;
-      pttCancelled = false;
-      pttStartMs = Date.now();
-      pttState = 'recording';
-      stopSpeaking();
-      if (pttHudTime) pttHudTime.textContent = '0:00';
-      setPttUi('recording');
-
-      pttTick = window.setInterval(() => {
-        if ((!pttHolding && !pttLocked) || !pttHudTime) return;
-        const sec = Math.floor((Date.now() - pttStartMs) / 1000);
-        pttHudTime.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-      }, 250);
-
-      try {
-        const meter = (lvl: number) => {
-          if (!pttHudBars) return;
-          const spans = pttHudBars.querySelectorAll('span');
-          spans.forEach((sp, i) => {
-            const wave = Math.max(0.18, Math.min(1, lvl * (0.7 + ((i % 3) * 0.25)) + 0.12));
-            (sp as HTMLElement).style.transform = `scaleY(${wave.toFixed(2)})`;
-          });
-        };
-        if (hasWorkspaceHost()) {
-          confirmed = '';
-          failed = false;
-          live = startWorkspaceDictation({
-            owner: pttBtn,
-            onLevel: meter,
-            onStatus: message => { if (pttHudTip) pttHudTip.textContent = message; },
-            onText: text => { confirmed = [confirmed, text].filter(Boolean).join(' '); },
-            onPartial: text => {
-              if (pttHudTip && (text || confirmed)) pttHudTip.textContent = [confirmed, text].join(' ').trim();
-            },
-            onError: message => {
-              failed = true;
-              void finishRecording(true);
-              if (confirmed && input.isConnected) input.value = [input.value, confirmed].filter(Boolean).join(' ');
-              showToast(message, 'error');
-            },
-          });
-          return;
-        }
-        const sess = await startPushToTalkRecording(meter);
-        if (disposed || (!pttHolding && !pttLocked)) {
-          sess.cancel();
-          return;
-        }
-        pttSession = sess;
-      } catch (err) {
-        if (disposed) return;
-        pttHolding = false;
-        pttLocked = false;
-        pttState = 'idle';
-        stopPttTick();
-        setPttUi('idle');
-        showToast((err as Error).message || t('无法访问麦克风，请检查系统权限', 'Microphone permission denied'), 'error');
-      }
-    };
-
-    const moveHold = (ev: PointerEvent) => {
-      if (!pttHolding || pttLocked) return;
-      const r = pttBtn.getBoundingClientRect();
-      const pad = 48;
-      const outside =
-        ev.clientX < r.left - pad ||
-        ev.clientX > r.right + pad ||
-        ev.clientY < r.top - pad ||
-        ev.clientY > r.bottom + pad;
-      if (outside !== pttCancelled) {
-        pttCancelled = outside;
-        setPttUi(pttCancelled ? 'cancel' : 'recording');
-      }
-    };
-
-    const endHold = async (ev: PointerEvent, forceCancel = false) => {
-      if (!pttHolding) return;
-      try { pttBtn.releasePointerCapture(ev.pointerId); } catch {}
-      const elapsed = Date.now() - pttStartMs;
-      // Quick click (< 500ms) inside button enters hands-free continuous recording mode!
-      if (!forceCancel && !pttCancelled && elapsed < 500) {
-        pttHolding = false;
-        pttLocked = true;
-        setPttUi('locked');
-        return;
-      }
-      await finishRecording(forceCancel);
-    };
-
-    pttHudCancel?.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      void finishRecording(true);
-    });
-    pttBtn.addEventListener('pointerdown', (ev) => { void startHold(ev); });
-    pttBtn.addEventListener('pointermove', moveHold);
-    pttBtn.addEventListener('pointerup', (ev) => { void endHold(ev, false); });
-    pttBtn.addEventListener('pointercancel', (ev) => { void endHold(ev, true); });
-    pttBtn.addEventListener('contextmenu', (ev) => ev.preventDefault());
-
-    return () => {
-      disposed = true;
-      pttHolding = pttLocked = false;
-      stopPttTick();
-      live?.cancel();
-      pttSession?.cancel();
-      if (pttState !== 'idle' && !pttCancelled && !failed && confirmed) {
-        input.value = [input.value, confirmed].filter(Boolean).join(' ');
-      }
-      pttState = 'idle';
-    };
+  function updateUi() {
+    const mode = active?.mode;
+    pttState = mode === 'transcribing' ? 'transcribing' : mode ? 'recording' : 'idle';
+    input.readOnly = !!active;
+    send.disabled = !!active || input.disabled;
+    removeImage.forEach(btn => { btn.disabled = !!active; });
+    cancelButton.hidden = meter.hidden = !active;
+    upload.hidden = !!active;
+    if (device) device.hidden = !!active;
+    button.disabled = input.disabled || mode === 'transcribing';
+    button.classList.toggle('is-recording', mode === 'holding' || mode === 'locked');
+    button.classList.toggle('is-cancel', mode === 'cancel');
+    button.classList.toggle('is-transcribing', mode === 'transcribing');
+    switch (mode) {
+      case 'locked': label.textContent = t('停止并发送', 'Stop & send'); break;
+      case 'holding': label.textContent = t('松开发送', 'Release to send'); break;
+      case 'cancel': label.textContent = t('松开取消', 'Release to cancel'); break;
+      case 'transcribing': label.textContent = t('识别中…', 'Transcribing…'); break;
+      default: label.textContent = idleLabel;
+    }
+    button.title = active ? label.textContent : idleTitle;
+    if (voiceState) voiceState.textContent = formatVoiceState();
   }
+
+  // Partial results are a preview only. Never feed them back into the saved draft.
+  function preview(value: string) {
+    if (input.value === value) return;
+    input.value = value;
+    input.scrollTop = input.scrollHeight;
+  }
+
+  function reset(recording: Recording, value: string) {
+    // Cancelling the port also resolves stop(). Invalidate this run before either can resume.
+    active = undefined;
+    clearInterval(recording.timer);
+    recording.stream?.cancel();
+    recording.local?.cancel();
+    preview(value);
+    updateUi();
+  }
+
+  function cancel() {
+    if (active) reset(active, active.draft);
+  }
+
+  function fail(recording: Recording, message: string) {
+    if (active !== recording) return;
+    reset(recording, transcript(recording));
+    showToast(message, 'error');
+  }
+
+  async function finish(recording: Recording) {
+    if (recording.mode === 'transcribing') return;
+    if (recording.mode === 'cancel' || (!recording.stream && !recording.local)) return cancel();
+    if (Date.now() - recording.started < 250) {
+      cancel();
+      showToast(t('说话时间太短，请再试一次', 'Recording too short, please try again'), 'warn');
+      return;
+    }
+
+    clearInterval(recording.timer);
+    recording.mode = 'transcribing';
+    updateUi();
+    try {
+      if (recording.stream) {
+        await recording.stream.stop();
+      } else if (recording.local) {
+        const { wavBase64 } = await recording.local.stopAndEncode();
+        if (active !== recording) return;
+        const data = await api<{ text?: string }>('/api/voice/transcribe', {
+          method: 'POST',
+          body: JSON.stringify({ audioBase64: wavBase64, lang: isEn() ? 'en' : 'zh' }),
+        });
+        recording.confirmed = data?.text?.trim() || '';
+      }
+    } catch (err) {
+      fail(recording, (err as Error).message || t('语音识别失败，请重试', 'Voice transcription failed'));
+      return;
+    }
+    if (active !== recording) return;
+    reset(recording, transcript(recording));
+    if (!recording.confirmed.trim()) {
+      showToast(t('未识别到清晰语音，请靠近麦克风重试', 'No clear speech detected — please try again'), 'warn');
+      return;
+    }
+    await submit();
+  }
+
+  async function start(pointer?: PointerEvent) {
+    if (disposed || busy() || input.disabled || button.disabled) return;
+    if (active) {
+      if (active.mode === 'locked') await finish(active);
+      return;
+    }
+    if (pointer) {
+      try { button.setPointerCapture(pointer.pointerId); } catch {}
+    }
+    const recording: Recording = {
+      draft: input.value, confirmed: '', started: Date.now(),
+      mode: pointer ? 'holding' : 'locked', pointerId: pointer?.pointerId,
+    };
+    active = recording;
+    stopSpeaking();
+    updateUi();
+    time.textContent = '0:00';
+    recording.timer = window.setInterval(() => {
+      const sec = Math.floor((Date.now() - recording.started) / 1000);
+      time.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    }, 1000);
+    const onLevel = (level: number) => {
+      if (active !== recording) return;
+      bars.forEach((bar, i) => {
+        const height = Math.max(0.18, Math.min(1, level * (0.7 + (i % 3) * 0.25) + 0.12));
+        bar.style.transform = `scaleY(${height.toFixed(2)})`;
+      });
+    };
+    onLevel(0);
+    try {
+      if (hasWorkspaceHost()) {
+        recording.stream = startWorkspaceDictation({
+          owner: button, onLevel,
+          onStatus: message => {
+            if (active === recording && voiceState && recording.mode !== 'transcribing') voiceState.textContent = message;
+          },
+          onText: text => { recording.confirmed = [recording.confirmed, text].filter(Boolean).join(' '); },
+          // Every update delivers addition first, then the current (possibly empty) partial.
+          onPartial: text => {
+            if (active === recording) preview(transcript(recording, text));
+          },
+          onError: message => fail(recording, message),
+        });
+      } else {
+        const session = await startPushToTalkRecording(onLevel);
+        if (active === recording) recording.local = session;
+        else session.cancel();
+      }
+    } catch (err) {
+      fail(recording, (err as Error).message || t('无法访问麦克风，请检查系统权限', 'Microphone permission denied'));
+    }
+  }
+
+  function holding(event: PointerEvent) {
+    if (!active || active.pointerId !== event.pointerId) return;
+    if (active.mode === 'holding' || active.mode === 'cancel') return active;
+  }
+
+  function shouldCancel({ clientX: x, clientY: y }: PointerEvent) {
+    // Pointer capture routes releases over Cancel back to the mic, even inside its touch tolerance.
+    const target = cancelButton.getBoundingClientRect();
+    if (target.width && x >= target.left && x <= target.right && y >= target.top && y <= target.bottom) return true;
+    const r = button.getBoundingClientRect();
+    const pad = 48;
+    return x < r.left - pad || x > r.right + pad || y < r.top - pad || y > r.bottom + pad;
+  }
+
+  button.disabled ||= input.disabled;
+  button.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || event.isPrimary === false) return;
+    event.preventDefault();
+    void start(event);
+  });
+  button.addEventListener('pointermove', event => {
+    const recording = holding(event);
+    if (!recording) return;
+    const mode = shouldCancel(event) ? 'cancel' : 'holding';
+    if (recording.mode !== mode) {
+      recording.mode = mode;
+      updateUi();
+    }
+  });
+  button.addEventListener('pointerup', event => {
+    const recording = holding(event);
+    if (!recording) return;
+    if (recording.mode === 'cancel' || shouldCancel(event)) return cancel();
+    if (Date.now() - recording.started < 500) {
+      recording.mode = 'locked';
+      updateUi();
+    } else {
+      void finish(recording);
+    }
+  });
+  button.addEventListener('pointercancel', event => { if (holding(event)) cancel(); });
+  button.addEventListener('contextmenu', event => event.preventDefault());
+  button.addEventListener('click', event => {
+    if (event.detail === 0) void start(); // keyboard or assistive activation only
+  });
+  cancelButton.addEventListener('click', cancel);
+  const onKey = (event: KeyboardEvent) => {
+    if (active && event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) {
+      event.preventDefault();
+      cancel();
+    }
+  };
+  document.addEventListener('keydown', onKey);
+
+  return () => {
+    disposed = true;
+    document.removeEventListener('keydown', onKey);
+    // render() reads this value into the old step's draft immediately after disposal.
+    if (active) reset(active, active.mode === 'cancel' ? active.draft : transcript(active));
+  };
 }
