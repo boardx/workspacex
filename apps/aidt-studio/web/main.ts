@@ -1,6 +1,7 @@
 import { bindComposerDictation, pttState } from './composerDictation';
-import { attachRecordingControl } from './recordingControl';
-import { createVoiceAction } from './voiceAction';
+import { appendSpeech, InlineTranscript } from './inlineTranscript';
+import { attachRecordingControl, setRecordingState } from './recordingControl';
+import { confirmedVoiceInput, createVoiceAction } from './voiceAction';
 import { projectGroup, groupRequest } from './projectGroupBridge';
 import { createDrawingSetup } from './prototypeRuntime';
 import { printWorkshop } from './browserPrint';
@@ -989,6 +990,7 @@ let crazyTimerId: number | null = null;
 // Step 02 post-interview live recording & magic-wand hint state
 let step2SubStage: 'interview' | 'card' | null = null;
 let interviewRecording = false;
+let interviewDraining = false;
 let interviewRecSeconds = 0;
 let interviewRecTimerId: number | null = null;
 let interviewNativeSpeechActive = false;
@@ -997,6 +999,8 @@ let interviewRecognition: any = null;
 let interviewBaseTranscript = '';
 let interviewTranscriptDraft: string | null = null;
 let step2LiveRecorder: LiveRecorderHandle | null = null;
+// Re-rendering a card must not promote its provisional words to the participant's saved draft.
+let interviewSpeech: { key: string; draft: InlineTranscript } | undefined;
 const step2QuoteHintById = new Map<string, { quote: string; reason: string; aiPowered: boolean }>();
 const step2DiscoveryUnlockedIds = new Set<string>();
 let step2MagicBusy = false;
@@ -1088,7 +1092,12 @@ function stopInterviewRecording(updateUi = false) {
   if (step2LiveRecorder) {
     const h = step2LiveRecorder;
     step2LiveRecorder = null;
-    step2Stopping = h.stop();
+    interviewSpeech = undefined;
+    interviewDraining = true;
+    step2Stopping = h.stop().finally(() => {
+      interviewDraining = false;
+      if (page === 1 && document.getElementById('btn-interview-rec')) render();
+    });
   }
   if (interviewRecTimerId !== null) {
     clearInterval(interviewRecTimerId);
@@ -1123,8 +1132,7 @@ function stopInterviewRecording(updateUi = false) {
   if (updateUi) {
     const btn = document.getElementById('btn-interview-rec') as HTMLButtonElement | null;
     if (btn) {
-      btn.textContent = t('🎙️ 开始访谈录音', '🎙️ Start Interview Recording');
-      btn.className = 'primary';
+      setRecordingState(btn, false);
     }
   }
 }
@@ -1507,8 +1515,8 @@ function formatVoiceState(): string {
     return t('引导师正在语音播报…', 'Facilitator is speaking…');
   }
   return t(
-    '点击「录音」开始，再点发送。也可以长按，松开发送',
-    'Click Record, then click again to send. Or hold to talk and release to send.'
+    '点击「语音输入」开始，再点发送。也可以长按，松开发送',
+    'Click Voice input, then click again to send. Or hold to talk and release to send.'
   );
 }
 
@@ -4207,22 +4215,6 @@ function createPerImageVoiceOptimizeButton(opts: Omit<Parameters<typeof createVo
   });
 }
 
-/** Keep a button's width constant while its label cycles through states (prevents neighbours from jumping). */
-function lockButtonWidth(btn: HTMLButtonElement, labels: string[]) {
-  const prev = btn.textContent;
-  const prevMin = btn.style.minWidth;
-  btn.style.minWidth = '';
-  let maxW = btn.getBoundingClientRect().width;
-  for (const l of labels) {
-    btn.textContent = l;
-    maxW = Math.max(maxW, btn.getBoundingClientRect().width);
-  }
-  btn.textContent = prev;
-  btn.style.minWidth = maxW > 0 ? `${Math.ceil(maxW)}px` : prevMin;
-  btn.style.justifyContent = 'center';
-  btn.style.textAlign = 'center';
-}
-
 function openImageLightbox(src: string, title: string) {
   document.getElementById('aidt-lightbox')?.remove();
   const box = document.createElement('div');
@@ -5435,7 +5427,7 @@ function renderStage() {
   const releaseDictation = bindComposerDictation(appEl, input, {
     busy: () => busy,
     stopSpeaking: () => voiceController.stopSpeaking(),
-    formatVoiceState, api,
+    formatVoiceState,
     submit: async () => { await submitStepMessage(idx, input, { fromVoice: true }); },
   });
   releaseComposer = () => {
@@ -5457,7 +5449,7 @@ function renderStage() {
       // Status updates can replace the composer, so use the current draft, never the old DOM.
       const draft = appEl.querySelector<HTMLTextAreaElement>('#chat-input');
       if (!isCurrent() || !draft || draft.dataset.step !== String(idx)) return;
-      draft.value = draft.value.trim() ? `${draft.value.trim()}\n${text}` : text;
+      draft.value = appendSpeech(draft.value, text);
       draft.dispatchEvent(new Event('input'));
       showToast(t('录音已转写，请核对后发送。', 'Audio transcribed. Review before sending.'));
     } catch (err) {
@@ -5564,8 +5556,9 @@ function createOptionIterationPanel(opts: {
   ta.placeholder = opts.placeholder;
   ta.value = iterDraftByKey.get(opts.draftKey) || '';
   ta.disabled = Boolean(opts.disabled);
+  const draft = new InlineTranscript(ta.value);
   ta.addEventListener('input', () => {
-    iterDraftByKey.set(opts.draftKey, ta.value);
+    iterDraftByKey.set(opts.draftKey, draft.edit(ta.value));
   });
 
   const actions = document.createElement('div');
@@ -5574,7 +5567,6 @@ function createOptionIterationPanel(opts: {
   const micBtn = document.createElement('button');
   micBtn.type = 'button';
   micBtn.className = 'iter-mic-btn';
-  micBtn.textContent = t('🎙 语音输入想法', '🎙 Voice Input');
   micBtn.disabled = Boolean(opts.disabled);
 
   let localRec = false;
@@ -5584,16 +5576,12 @@ function createOptionIterationPanel(opts: {
   const ownerId = workshop?.id;
   const step = page;
   const current = () => wrap.isConnected && workshop?.id === ownerId && page === step;
-  const preview = document.createElement('div');
-  preview.className = 'iter-panel-head';
-  preview.setAttribute('role', 'status');
-
   const stopLocalSpeech = (): Promise<boolean> => {
     // Stop, submit and switching recorders must all wait on the same last segment.
     if (!localRec) return draining ?? Promise.resolve(true);
     localRec = false;
     micBtn.disabled = true;
-    micBtn.textContent = t('⏳ 转写中…', '⏳ Transcribing…');
+    setRecordingState(micBtn, true, t('转写中…', 'Transcribing…'));
     const h = liveHandle;
     liveHandle = null;
     draining = Promise.resolve().then(() => h?.stop()).catch(() => {
@@ -5601,11 +5589,9 @@ function createOptionIterationPanel(opts: {
     }).then(() => {
       if (activeIterSpeechStop === stopLocalSpeech) activeIterSpeechStop = null;
       draining = null;
-      preview.remove();
-      micBtn.classList.remove('is-recording');
+      draft.partial('', ta);
       micBtn.disabled = Boolean(opts.disabled);
-      micBtn.style.minWidth = '';
-      micBtn.textContent = t('🎙 语音输入想法', '🎙 Voice Input');
+      setRecordingState(micBtn, false);
       if (recordingError && current()) showToast(recordingError, 'error');
       return !recordingError;
     });
@@ -5630,33 +5616,15 @@ function createOptionIterationPanel(opts: {
     recordingError = '';
     localRec = true;
     activeIterSpeechStop = stopLocalSpeech;
-    micBtn.classList.add('is-recording');
-    lockButtonWidth(micBtn, [
-      t('⏹ 停止录音 · 识别中', '⏹ Stop · Listening'),
-      `⏹ ${t('停止录音', 'Stop')} · ${t('录音中', 'Recording')}`,
-      `⏹ ${t('停止录音', 'Stop')} · ${t('转写中…', 'Transcribing…')}`,
-      t('🎙 语音输入想法', '🎙 Voice Input'),
-    ]);
-    micBtn.textContent = t('正在开启麦克风…', 'Starting microphone…');
+    setRecordingState(micBtn, true);
     liveHandle = startSenseVoiceLiveRecorder({
       owner: micBtn,
       onPartial: text => {
+        if (current()) draft.partial(text, ta);
+      },
+      onText: chunk => {
         if (!current()) return;
-        preview.textContent = text;
-        if (!text) preview.remove();
-        else if (!preview.isConnected) wrap.insertBefore(preview, actions);
-      },
-      onText: (chunk) => {
-        const clean = chunk.trim();
-        if (!clean || !current()) return;
-        preview.remove();
-        ta.value = [ta.value.trim(), clean].filter(Boolean).join(' ');
-        iterDraftByKey.set(opts.draftKey, ta.value);
-      },
-      onStatus: (stMsg) => {
-        if (localRec) {
-          micBtn.textContent = `⏹ ${t('停止录音', 'Stop')} · ${stMsg}`;
-        }
+        iterDraftByKey.set(opts.draftKey, draft.commit(chunk, ta));
       },
       onError: (errMsg) => {
         recordingError = errMsg || t('无法启动语音录音，请检查麦克风权限或点击右上角测麦克风', 'Unable to start voice recording');
@@ -5679,7 +5647,7 @@ function createOptionIterationPanel(opts: {
       submitBtn.disabled = false;
       if (!complete || !current() || busy) return;
     }
-    const feedback = ta.value.trim();
+    const feedback = draft.committed.trim();
     iterDraftByKey.delete(opts.draftKey);
     void opts.onSubmit(feedback);
   });
@@ -5932,11 +5900,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const recBtn = document.createElement('button');
       recBtn.id = 'btn-interview-rec';
       recBtn.type = 'button';
-      recBtn.className = interviewRecording ? 'accent is-recording' : 'primary';
-      recBtn.textContent = interviewRecording
-        ? t('⏹ 停止录音', '⏹ Stop Recording')
-        : t('🎙 现场实时录音', '🎙 Record Live');
-      recBtn.disabled = busy || step2AudioUploadBusy || step2DocUploadBusy;
+      recBtn.classList.toggle('is-recording', interviewRecording);
+      recBtn.disabled = busy || step2AudioUploadBusy || step2DocUploadBusy || interviewDraining;
 
       const audioFileInput = document.createElement('input');
       audioFileInput.type = 'file';
@@ -5945,7 +5910,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const uploadAudioBtn = document.createElement('button');
       uploadAudioBtn.type = 'button';
       uploadAudioBtn.className = 'ghost';
-      uploadAudioBtn.disabled = busy || step2AudioUploadBusy || step2DocUploadBusy || interviewRecording;
+      uploadAudioBtn.disabled = busy || step2AudioUploadBusy || step2DocUploadBusy || interviewRecording || interviewDraining;
       uploadAudioBtn.textContent = step2AudioUploadBusy
         ? t('⏳ 正在分段转写录音…', '⏳ Transcribing audio…')
         : t('↑ 上传录音文件', '↑ Upload Audio');
@@ -5958,7 +5923,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const uploadTextBtn = document.createElement('button');
       uploadTextBtn.type = 'button';
       uploadTextBtn.className = 'ghost';
-      uploadTextBtn.disabled = busy || step2AudioUploadBusy || step2DocUploadBusy || interviewRecording;
+      uploadTextBtn.disabled = busy || step2AudioUploadBusy || step2DocUploadBusy || interviewRecording || interviewDraining;
       uploadTextBtn.textContent = step2DocUploadBusy
         ? t('⏳ 正在解析文档…', '⏳ Extracting text…')
         : t('📄 上传文档 (Word/TXT/PDF)', '📄 Upload Doc (Word/TXT/PDF)');
@@ -5976,6 +5941,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
       recControls.append(recBtn, uploadAudioBtn, uploadTextBtn, timerSpan, saveBadge, audioFileInput, textFileInput);
       attachRecordingControl(recBtn);
+      if (interviewDraining) setRecordingState(recBtn, true, t('转写中…', 'Transcribing…'));
       dataBox.append(recControls);
 
       const transcriptTa = document.createElement('textarea');
@@ -5991,7 +5957,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         fieldDrafts[tKey] ??
         activeRec.transcript ??
         '';
-      transcriptTa.value = currentTranscript;
+      transcriptTa.value = interviewSpeech?.key === tKey ? interviewSpeech.draft.visible : currentTranscript;
       transcriptTa.disabled = busy;
 
       const persistInterviewDraft = (text: string, now = false) => {
@@ -6035,12 +6001,16 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         state.timer = window.setTimeout(commit, 1000);
       };
 
-      const appendTranscript = (text: string) => {
-        const ta = inCurrentInterview() ? document.querySelector<HTMLTextAreaElement>('#interview-transcript') : null;
-        const prev = (fieldDrafts[tKey] ?? ta?.value ?? activeRec.transcript ?? '').trim();
-        const merged = prev ? `${prev}\n${text}` : text;
+      const currentField = () => {
+        const field = inCurrentInterview() ? document.querySelector<HTMLTextAreaElement>('#interview-transcript') : null;
+        return field?.dataset.owner === activeId ? field : null;
+      };
+      const appendTranscript = (text: string, documentUpload = false) => {
+        const ta = currentField();
+        const prev = fieldDrafts[tKey] ?? ta?.value ?? activeRec.transcript ?? '';
+        const merged = documentUpload ? [prev, text].filter(Boolean).join('\n') : appendSpeech(prev, text);
         fieldDrafts[tKey] = merged;
-        if (ta?.dataset.owner === activeId) {
+        if (ta) {
           ta.value = merged;
           ta.scrollTop = ta.scrollHeight;
         }
@@ -6048,8 +6018,9 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       };
 
       transcriptTa.addEventListener('input', () => {
-        fieldDrafts[tKey] = transcriptTa.value;
-        persistInterviewDraft(transcriptTa.value);
+        const value = interviewSpeech?.key === tKey ? interviewSpeech.draft.edit(transcriptTa.value) : transcriptTa.value;
+        fieldDrafts[tKey] = value;
+        persistInterviewDraft(value);
       });
       transcriptTa.addEventListener('blur', () => {
         if (transcriptTa.value.trim() && document.getElementById('btn-s2-unlock-discovery')) {
@@ -6117,7 +6088,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             showToast(t('未能从文档中提取到有效文字，请确认文档非纯图片扫描件', 'No readable text found in document'), 'warn', 4000);
             return;
           }
-          const saved = await persistInterviewDraft(appendTranscript(text), true);
+          const saved = await persistInterviewDraft(appendTranscript(text, true), true);
           if (!saved || !inCurrentInterview()) return;
           showToast(t(`✓ 已导入文档「${file.name}」（共 ${text.length} 字）`, `✓ Imported "${file.name}" (${text.length} chars)`), 'ok', 4000);
         } catch (err) {
@@ -6140,9 +6111,12 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
         interviewRecording = true;
         uploadAudioBtn.disabled = uploadTextBtn.disabled = true;
+        container.querySelectorAll<HTMLButtonElement>('#btn-s2-magic-quote, #btn-s2-save-discovery')
+          .forEach(button => { button.disabled = true; });
         interviewRecSeconds = 0;
-        recBtn.textContent = t('⏹ 停止录音', '⏹ Stop Recording');
-        recBtn.className = 'accent is-recording';
+        setRecordingState(recBtn, true);
+        const draft = new InlineTranscript(transcriptTa.value);
+        interviewSpeech = { key: tKey, draft };
         timerSpan.textContent = '00:00';
         saveBadge.textContent = t('正在开启麦克风…', 'Starting microphone…');
         if (interviewRecTimerId !== null) clearInterval(interviewRecTimerId);
@@ -6156,13 +6130,17 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           // The participant owns the session. Name edits and card changes replace the button.
           owner: appEl,
           onPartial: text => {
-            if (!interviewRecording || !inCurrentInterview()) return;
-            const badge = document.getElementById('interview-save-badge');
-            if (badge) badge.textContent = text ? '…' + text.slice(-35) : t('录音中', 'Recording');
+            if (interviewSpeech?.draft === draft) draft.partial(text, currentField());
           },
           onDrainError: msg => showToast(msg, 'error'),
-          onText: (chunk) => {
-            persistInterviewDraft(appendTranscript(chunk));
+          onText: chunk => {
+            // A final turn may arrive after stop or after this participant's card was redrawn.
+            if (interviewSpeech?.draft === draft) {
+              fieldDrafts[tKey] = draft.commit(chunk, currentField());
+              persistInterviewDraft(draft.committed);
+            } else {
+              persistInterviewDraft(appendTranscript(chunk));
+            }
           },
           onStatus: (msg) => {
             const badge = document.getElementById('interview-save-badge');
@@ -6225,7 +6203,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       magicBtn.type = 'button';
       magicBtn.className = 'ghost';
       magicBtn.style.cssText = 'font-size:12px;padding:4px 10px;border-color:#e5b567;background:#fffbeb;color:#92400e;font-weight:600';
-      magicBtn.disabled = busy || step2MagicBusy;
+      magicBtn.disabled = busy || step2MagicBusy || interviewRecording || interviewDraining;
       magicBtn.textContent = step2MagicBusy
         ? t('🪄 AI 正在分析访谈…', '🪄 Analyzing interview…')
         : t('🪄 魔法棒 · AI 帮我挑一句并解释', '🪄 Magic Wand · AI Pick & Explain');
@@ -6442,11 +6420,11 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       saveCardBtn.id = 'btn-s2-save-discovery';
       saveCardBtn.type = 'button';
       saveCardBtn.className = 'primary';
-      saveCardBtn.disabled = busy || interviewRecording || step2AudioUploadBusy || step2DocUploadBusy;
+      saveCardBtn.disabled = busy || interviewRecording || interviewDraining || step2AudioUploadBusy || step2DocUploadBusy;
       // Quote analysis rebuilds this card on completion, invalidating any open file picker.
       const recordingInput = createRecordingInputs(
         () => page === 1 && inCurrentInterview() && !busy && !step2MagicBusy &&
-          !interviewRecording && !step2AudioUploadBusy && !step2DocUploadBusy,
+          !interviewRecording && !interviewDraining && !step2AudioUploadBusy && !step2DocUploadBusy,
         [saveCardBtn, magicBtn]
       );
       quoteHead.append(recordingInput(quoteTa, t('用户引言', 'User Quote')));
@@ -7552,13 +7530,11 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const voiceSlot = hero.querySelector('#studio3d-hero-voice-slot') as HTMLElement | null;
         if (voiceSlot) {
           const vBtn = createPerImageVoiceOptimizeButton({
-            label: t('🎤 语音说出修改意见', '🎤 Voice Tweak 3D'),
             disabled: busy,
             onSpoken: (spoken) => {
               void triggerStep5FormaGenerate(spoken, activeVer.templateId || '', '');
             },
           });
-          vBtn.style.cssText = 'width:100%;font-size:12px;padding:6px 10px';
           voiceSlot.append(vBtn);
           attachRecordingControl(vBtn);
         }
@@ -8071,7 +8047,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const titleEl = editor.querySelector('#sb-ed-title') as HTMLInputElement;
         const descEl = editor.querySelector('#sb-ed-desc') as HTMLTextAreaElement;
         const promptEl = editor.querySelector('#sb-ed-prompt') as HTMLTextAreaElement;
-        const stash = () => sbEdits.set(editKey(fIdx), { title: titleEl.value, desc: descEl.value, prompt: promptEl.value });
+        const stash = () => sbEdits.set(editKey(fIdx), { title: titleEl.value, desc: descEl.value, prompt: confirmedVoiceInput(promptEl) });
         [titleEl, descEl, promptEl].forEach((el) => {
           el.addEventListener('input', stash);
           el.addEventListener('change', () => {
@@ -8104,14 +8080,13 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           void triggerStep5StoryboardFrame(fIdx, frames.length, lf.title, lf.desc, '', lf.imagePrompt || '');
         };
         const voiceBtn = createPerImageVoiceOptimizeButton({
-          label: t('🎤 说出修改', '🎤 Speak a tweak'),
           disabled: busy || blocked,
+          input: promptEl,
+          lockDuringRecording: [drawBtn],
           onSpoken: (spoken) => {
             stash();
             const lf = collectLiveFrames()[fIdx];
-            const merged = lf.imagePrompt ? `${lf.imagePrompt}；${spoken}` : spoken;
-            sbEdits.set(editKey(fIdx), { title: lf.title, desc: lf.desc, prompt: merged });
-            void triggerStep5StoryboardFrame(fIdx, frames.length, lf.title, lf.desc, spoken, merged);
+            void triggerStep5StoryboardFrame(fIdx, frames.length, lf.title, lf.desc, spoken, promptEl.value.trim());
           },
         });
         const inferBtn = document.createElement('button');
@@ -8331,7 +8306,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             title: (c.querySelector('.ppt-slide-title-input') as HTMLInputElement)?.value.trim() || slides[i]?.title || `${String(i + 1).padStart(2, '0')} · ${t('幻灯片', 'Slide')}`,
             bullets: bullets.length ? bullets : slides[i]?.bullets || [],
             speakerNotes: (c.querySelector('.ppt-slide-notes-input') as HTMLTextAreaElement)?.value.trim() ?? slides[i]?.speakerNotes ?? '',
-            imagePrompt: (c.querySelector('.ppt-slide-prompt-input') as HTMLTextAreaElement)?.value.trim() || slides[i]?.imagePrompt || '',
+            imagePrompt: confirmedVoiceInput(c.querySelector<HTMLTextAreaElement>('.ppt-slide-prompt-input')!).trim() || slides[i]?.imagePrompt || '',
           };
         });
       };
@@ -8598,19 +8573,14 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           upBtn.onclick = () => upInput.click();
 
           const voicePptBtn = createPerImageVoiceOptimizeButton({
-            label: t('🎤 语音优化', '🎤 Voice'),
             disabled: busy,
-            onSpoken: (spoken) => {
+            input: card.querySelector<HTMLTextAreaElement>('.ppt-slide-prompt-input')!,
+            lockActionsIn: box,
+            onSpoken: () => {
               const live = collectLiveSlides();
-              const cur = live[sIdx] || slide;
-              const promptEl = card.querySelector('.ppt-slide-prompt-input') as HTMLTextAreaElement | null;
-              const curPrompt = promptEl?.value.trim() || cur.imagePrompt || '';
-              const mergedPrompt = curPrompt ? `${curPrompt}；${spoken}` : spoken;
-              if (promptEl) promptEl.value = mergedPrompt;
-              void triggerStep5PptSlide(sIdx, live.length, { ...cur, imagePrompt: mergedPrompt });
+              void triggerStep5PptSlide(sIdx, live.length, live[sIdx] || slide);
             },
           });
-          voicePptBtn.style.cssText = 'font-size:12px;padding:6px 8px;white-space:nowrap';
 
           btnRow.append(genOneBtn, voicePptBtn, upBtn, upInput);
           attachRecordingControl(voicePptBtn);
@@ -8741,13 +8711,11 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           pickBtn.disabled = busy || isSelected;
           pickBtn.onclick = () => runStepAction(4, { action: 'select_prototype_version', versionId: ver.id }, [6]);
           const voiceUiBtn = createPerImageVoiceOptimizeButton({
-            label: t('🎤 语音优化此图（生成新版）', '🎤 Voice Optimize UI'),
             disabled: busy || blocked,
             onSpoken: (spoken) => {
               void triggerStep5SdGenerate(spoken);
             },
           });
-          voiceUiBtn.style.cssText = 'width:100%;font-size:12px;padding:6px 8px';
           if (!uploadOnly) card.append(voiceUiBtn);
           attachRecordingControl(voiceUiBtn);
           card.append(pickBtn);
@@ -8946,16 +8914,14 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       ta.value = qd.val;
       quadInputs[qd.key] = ta;
       const vBtn = createPerImageVoiceOptimizeButton({
-        label: t('🎙 语音记', '🎙 Voice'),
+        input: ta,
         purpose: 'feedback',
         lockDuringRecording: feedbackControls,
         disabled: busy,
-        onSpoken: (spoken) => {
-          ta.value = ta.value.trim() ? `${ta.value.trim()}\n${spoken}` : spoken;
+        onSpoken: () => {
           showToast(t(`已转录至「${qd.title}」`, `Added voice note to "${qd.title}"`), 'ok');
         },
       });
-      vBtn.style.cssText = 'font-size:11.5px;padding:5px 9px;min-height:26px;white-space:nowrap';
       feedbackControls.push(vBtn);
       qHead.append(vBtn, recordingInput(ta, qd.title, vBtn));
       attachRecordingControl(vBtn);

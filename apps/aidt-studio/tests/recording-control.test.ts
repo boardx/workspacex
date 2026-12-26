@@ -58,7 +58,9 @@ test('standalone device discovery does not capture audio and shares the saved in
   expect(localStorage.getItem('aidt_preferred_mic_id')).toBeNull();
   expect(getUserMedia).not.toHaveBeenCalled();
   expect(start).not.toHaveBeenCalled();
-  expect(button.textContent).toBe('访谈录音');
+  expect(button.textContent).toBe('语音输入');
+  expect(button.querySelector('svg')).not.toBeNull();
+  expect(select.parentElement!.querySelector('svg')).not.toBeNull();
   button.click();
   expect(start).toHaveBeenCalledOnce();
 });

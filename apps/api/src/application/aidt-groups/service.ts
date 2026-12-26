@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   AIDT_GROUP_MEMBER_LIMIT, AidtGroupParams, operations,
-  type AidtGroupError, type AidtGroupSummary,
+  type AidtGroupEdit, type AidtGroupError, type AidtGroupSummary, type AidtRosterChange,
 } from "@repo/contracts/aidt-groups";
 import { ModelCallError, type ModelCallPort } from "../agent-run/ports";
 import { withCreditSubject } from "../billing/credit-execution-context";
@@ -114,7 +114,7 @@ export class AidtGroupsService {
       const id = `ws-${randomUUID()}`;
       await checkMembers(tx, id, ids);
       await tx.create(id, name, details);
-      await tx.setMembers(id, ids, true);
+      await tx.setMembers(id, ids, "create");
       return { group: await group(id) };
     });
   }
@@ -187,6 +187,16 @@ export class AidtGroupsService {
   async members(actor: GroupActor, id: string, raw: unknown) {
     const input = operations.members.in.safeParse(raw);
     if (!input.success) fail("AIDT_GROUP_INVALID");
+    return this.replaceRoster(actor, id, input.data);
+  }
+
+  async edit(actor: GroupActor, id: string, raw: unknown) {
+    const input = operations.edit.in.safeParse(raw);
+    if (!input.success) fail("AIDT_GROUP_INVALID");
+    return this.replaceRoster(actor, id, input.data);
+  }
+
+  private replaceRoster(actor: GroupActor, id: string, input: AidtRosterChange | AidtGroupEdit) {
     return this.access(actor, true, async ({ group, tx, owner }) => {
       if (!owner && !tx.project?.aidtAdmin) fail("AIDT_GROUP_FORBIDDEN");
       const current = await group(id);
@@ -194,15 +204,19 @@ export class AidtGroupsService {
       // edits. Compare after taking that lock, including idempotent replacements.
       // Removing a project or org member cascades the assignment without changing
       // the workshop revision. Also compare the roster the editor actually opened.
-      if (current.revision !== input.data.revision || !sameMembers(current.memberIds, input.data.previousMemberIds)) {
+      const { memberIds: ids, previousMemberIds, revision, ...profile } = input;
+      if (current.revision !== revision || !sameMembers(current.memberIds, previousMemberIds)) {
         fail("AIDT_GROUP_REVISION_CONFLICT");
       }
-      const ids = input.data.memberIds;
       await checkMembers(tx, id, ids, { previousIds: current.memberIds });
-      if (sameMembers(current.memberIds, ids)) {
+      if ("name" in profile) {
+        const { name, ...details } = profile;
+        await tx.setMembers(id, ids, { name, details });
+      } else if (sameMembers(current.memberIds, ids)) {
         return { group: current };
+      } else {
+        await tx.setMembers(id, ids, "members");
       }
-      await tx.setMembers(id, ids, false);
       return { group: await group(id) };
     });
   }
@@ -214,7 +228,7 @@ export class AidtGroupsService {
       if (current.memberIds.includes(actor.userId)) return { group: current };
       const ids = [...current.memberIds, actor.userId];
       await checkMembers(tx, id, ids, "join");
-      await tx.setMembers(id, ids, false);
+      await tx.setMembers(id, ids, "members");
       return { group: await group(id) };
     });
   }

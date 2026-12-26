@@ -1,9 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Search } from "lucide-react";
-import { AIDT_GROUP_MEMBER_LIMIT, operations, type AidtGroupSummary } from "@repo/contracts/aidt-groups";
-import { Avatar } from "@/components/ui/avatar";
+import { Search, X } from "lucide-react";
+import { AIDT_GROUP_MEMBER_LIMIT, AidtGroupDetails, operations, type AidtGroupSummary } from "@repo/contracts/aidt-groups";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listNonWorkshopMembers, type NonWorkshopMemberEntry } from "@/lib/live-project-collaborators";
@@ -14,6 +13,8 @@ import styles from "./aidt-group-form.module.css";
 type Props = {
   en: boolean;
   projectId: string;
+  projectTags?: readonly string[];
+  existing?: AidtGroupSummary;
   canAssign: boolean;
   owner: boolean;
   userId: string;
@@ -25,12 +26,12 @@ type Props = {
   children: React.ReactNode;
 };
 
-type RosterProps = Pick<Props, "projectId" | "groups" | "en" | "owner" | "userId" | "saving" | "onProjectMembersChange"> & {
+type RosterProps = Pick<Props, "projectId" | "existing" | "groups" | "en" | "owner" | "userId" | "saving" | "onProjectMembersChange"> & {
   selected: ReadonlySet<string>;
   onToggle: (id: string) => void;
 };
 
-function GroupRoster({ projectId, groups, en, owner, userId, selected, onToggle, saving, onProjectMembersChange }: RosterProps) {
+function GroupRoster({ projectId, existing, groups, en, owner, userId, selected, onToggle, saving, onProjectMembersChange }: RosterProps) {
   const [members, setMembers] = React.useState<NonWorkshopMemberEntry[] | null>();
   const [query, setQuery] = React.useState("");
   const [version, retry] = React.useReducer((v: number) => v + 1, 0);
@@ -45,61 +46,68 @@ function GroupRoster({ projectId, groups, en, owner, userId, selected, onToggle,
     return () => { current = false; };
   }, [projectId, version, onProjectMembersChange]);
 
-  const assigned = new Set(groups.flatMap(group => group.memberIds));
-  const available = members?.filter(member => !assigned.has(member.userId) && (
-    owner || member.userId === userId || (member.role === "collaborator" && !member.aidtAdmin)
-  ));
+  const assigned = new Map(groups.filter(g => g.id !== existing?.id).flatMap(g => g.memberIds.map(id => [id, g.name] as const)));
   const term = query.trim().toLowerCase();
-  const visible = available?.filter(m => groupMemberName(m, en).toLowerCase().includes(term));
+  const visible = members?.filter(m => groupMemberName(m, en).toLowerCase().includes(term));
   const label = en ? "Group members" : "小组成员";
   const search = en ? "Search by name" : "搜索成员姓名";
   const full = selected.size >= AIDT_GROUP_MEMBER_LIMIT;
 
-  return <fieldset className={styles.roster} aria-label={label}>
-    <div className={styles.directory}>
-      <div className={styles.legend}>
-        {label}
-        <span className={styles.count} aria-live="polite">{en ? `${selected.size} selected` : `已选 ${selected.size} 人`}</span>
-      </div>
-      {members === null ? <Button type="button" variant="outline" onClick={retry}>
-        {en ? "Could not load members. Retry" : "名单加载失败，点击重试"}
-      </Button> : !available ? <p role="status" className={styles.hint}>{en ? "Loading…" : "加载中…"}</p>
-        : !available.length ? <p className={styles.hint}>{en ? "No unassigned members" : "没有未分组的成员"}</p>
-        : <>
-          <div className={styles.search}>
-            <Search size={16} aria-hidden />
-            <Input type="search" aria-label={search} placeholder={search} value={query} onChange={e => setQuery(e.target.value)}
-              onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} />
-          </div>
-          <div className={styles.people}>
-            {!visible?.length && <p role="status" className={styles.empty}>{en ? "No matching members" : "没有匹配的成员"}</p>}
-            {visible?.map(member => {
-              const name = groupMemberName(member, en);
-              const checked = selected.has(member.userId);
-              return <label key={member.userId} className={styles.person}>
-                <Avatar initials={Array.from(name)[0]!} />
-                <span className={styles.username} title={name}>{name}</span>
-                {member.userId === userId && <small>{en ? "You" : "我"}</small>}
-                <input type="checkbox" aria-label={name} checked={checked} disabled={saving || (!checked && full)}
-                  onChange={() => onToggle(member.userId)} />
-              </label>;
-            })}
-          </div>
-        </>}
-      <p className={styles.hint}>{full
-        ? en ? "Group member limit reached." : "已达到小组人数上限。"
-        : en ? "You can also assign members later in Project members." : "可稍后在「项目成员」中分配组员。"}</p>
+  return <fieldset className={styles.field} aria-label={label}>
+    <div className={styles.legend}>
+      {label}
+      {members && <span className={styles.count} aria-live="polite">{selected.size} / {members.length}</span>}
     </div>
+    {members === null ? <Button type="button" variant="outline" onClick={retry}>
+      {en ? "Could not load members. Retry" : "名单加载失败，点击重试"}
+    </Button> : !members ? <p role="status" className={styles.hint}>{en ? "Loading…" : "加载中…"}</p>
+      : !members.length ? <p className={styles.hint}>{en ? "Add project members before assigning groups." : "请先在「项目成员」中添加成员。"}</p>
+      : <>
+        {members.length > 8 && <div className={styles.search}>
+          <Search size={16} aria-hidden />
+          <Input type="search" aria-label={search} placeholder={search} value={query} onChange={e => setQuery(e.target.value)}
+            onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} />
+        </div>}
+        <div className={styles.people}>
+          {!visible?.length && <p role="status" className={styles.hint}>{en ? "No matching members" : "没有匹配的成员"}</p>}
+          {visible?.map(member => {
+            const name = groupMemberName(member, en);
+            const checked = selected.has(member.userId);
+            const other = assigned.get(member.userId);
+            // Delegates may self-assign only on creation. Keep any protected people
+            // already in the group selected even though their checkbox is disabled.
+            const protectedRole = !owner && (member.role !== "collaborator" || member.aidtAdmin)
+              && (existing || member.userId !== userId);
+            const reason = other || (protectedRole ? (en ? "Founder only" : "仅创始人可调整") : "");
+            return <label key={member.userId} className={styles.person}>
+              <input type="checkbox" aria-label={name} checked={checked} disabled={saving || !!reason || (!checked && full)}
+                onChange={() => onToggle(member.userId)} />
+              <span>{name}{reason && <small>{reason}</small>}</span>
+            </label>;
+          })}
+        </div>
+      </>}
+    {full && <p className={styles.hint}>{en ? "Group member limit reached." : "已达到小组人数上限。"}</p>}
   </fieldset>;
 }
 
+const separator = /[,，、;；\r\n\t]/u;
+function mergedTags(tags: readonly string[], draft: string) {
+  const added = draft.split(separator).map(tag => tag.trim().replace(/^#+/, "").trim()).filter(Boolean);
+  return [...new Set([...tags, ...added])];
+}
+
 export function AidtGroupForm(props: Props) {
-  const { en, canAssign, saving, onSave, onCancel, children } = props;
-  const [name, setName] = React.useState("");
-  const [cover, setCover] = React.useState("");
+  const { en, existing, canAssign, saving, onSave, onCancel, children } = props;
+  const [name, setName] = React.useState(existing?.name ?? "");
+  const [cover, setCover] = React.useState(existing?.cover ?? "");
   const [busy, setBusy] = React.useState(false);
   const [invalid, setInvalid] = React.useState(false);
-  const [selected, setSelected] = React.useState(new Set<string>());
+  const [selected, setSelected] = React.useState(new Set(existing?.memberIds));
+  const [tags, setTags] = React.useState(existing?.tags ?? []);
+  const [draft, setDraft] = React.useState("");
+  const suggestions = [...new Set([...(props.projectTags ?? []), ...props.groups.flatMap(g => g.tags ?? [])])].slice(0, 8);
+  const tagId = React.useId();
 
   function toggle(id: string) {
     setSelected(current => {
@@ -110,58 +118,96 @@ export function AidtGroupForm(props: Props) {
     });
   }
 
+  function commitTags(text = draft) {
+    const next = mergedTags(tags, text);
+    const valid = AidtGroupDetails.shape.tags.safeParse(next).success;
+    setInvalid(!valid);
+    if (valid) {
+      setTags(next);
+      setDraft("");
+    } else setDraft(text);
+  }
+
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || saving) return;
+    if (busy || saving || !name.trim()) return;
     const data = new FormData(event.currentTarget);
     const value = (key: string) => String(data.get(key) ?? "").trim();
-    const tags = [...new Set(value("tags").split(/[，,、\s]+/u).map(tag => tag.replace(/^#+/, "")).filter(Boolean))];
-    const input = operations.create.in.safeParse({
+    const finalTags = mergedTags(tags, draft);
+    const input = (existing ? operations.edit : operations.create).in.safeParse({
       name,
       ...Object.fromEntries(["description", "task", "scenario"].filter(key => value(key)).map(key => [key, value(key)])),
-      ...(tags.length ? { tags } : {}),
+      ...(finalTags.length || existing ? { tags: finalTags } : {}),
       ...(cover ? { cover } : {}),
       ...(canAssign ? { memberIds: [...selected] } : {}),
+      ...(existing ? { revision: existing.revision, previousMemberIds: existing.memberIds } : {}),
     });
     setInvalid(!input.success);
     if (input.success) onSave(input.data);
   }
 
   return <form className={styles.form} onSubmit={submit}>
-    <div className={styles.content} data-assign={canAssign}>
-      <label className={`${styles.name} ${styles.field}`}>
-        <span>{en ? "Group name" : "小组名称"}</span>
-        <Input required value={name} disabled={saving} onChange={e => setName(e.target.value)} maxLength={120} autoFocus
-          placeholder={en ? "e.g. Community research" : "例如，社区调研组"} />
-      </label>
-      {canAssign && <GroupRoster {...props} selected={selected} onToggle={toggle} />}
+    <div className={styles.content}>
+      <AidtCoverPicker variant="group" name={name.trim()} value={cover} tags={mergedTags(tags, draft)}
+        mine={canAssign ? selected.has(props.userId) : true} onChange={setCover} disabled={saving} onBusy={setBusy} en={en} />
       <div className={styles.details}>
-        {!canAssign && <p className={styles.hint}>{en ? "You’ll join this group automatically." : "创建后你会自动加入该小组。"}</p>}
-        <AidtCoverPicker compact name={name.trim()} value={cover} onChange={setCover} disabled={saving} onBusy={setBusy} en={en} />
-        <label className={styles.field}>{en ? "Description" : "小组描述"}
-          <textarea name="description" rows={2} maxLength={500} disabled={saving}
-            placeholder={en ? "What will this group work on?" : "简单介绍小组的目标和分工"} />
+        <label className={styles.field}>
+          <span className={styles.name}>{en ? "Group name" : "小组名称"}</span>
+          <Input required value={name} disabled={saving} onChange={e => setName(e.target.value)} maxLength={120} autoFocus
+            placeholder={en ? "e.g. Group 1" : "例如，第 1 组"} />
         </label>
-        <div className={styles.pair}>
-          <label className={styles.field}>{en ? "Task" : "小组任务"}
-            <Input name="task" maxLength={500} disabled={saving} placeholder={en ? "e.g. Interview residents" : "例如，访谈社区居民"} />
-          </label>
-          <label className={styles.field}>{en ? "Scenario" : "负责场景"}
-            <Input name="scenario" maxLength={500} disabled={saving} placeholder={en ? "e.g. Course enrollment" : "例如，社区课程报名"} />
-          </label>
+        {canAssign ? <GroupRoster {...props} selected={selected} onToggle={toggle} />
+          : <p className={styles.hint}>{en ? "You’ll join this group automatically." : "创建后你会自动加入该小组。"}</p>}
+        <div className={styles.field}>
+          <label htmlFor={tagId}>{en ? "Tags" : "标签"}</label>
+          <div className={styles.tags}>
+            {tags.map(tag => <button type="button" key={tag} aria-label={(en ? "Remove " : "移除") + tag} disabled={saving}
+              onClick={() => { setTags(tags.filter(t => t !== tag)); setInvalid(false); }}>#{tag}<X size={13} aria-hidden /></button>)}
+            <input id={tagId} disabled={saving} aria-invalid={invalid} value={draft}
+              placeholder={en ? "Type a tag and press Enter" : "输入标签后回车"}
+              onChange={e => { setDraft(e.target.value); setInvalid(false); }} onBlur={() => { if (draft) commitTags(); }}
+              onPaste={e => {
+                const pasted = e.clipboardData.getData("text/plain");
+                if (!separator.test(pasted)) return;
+                e.preventDefault();
+                const input = e.currentTarget;
+                commitTags(draft.slice(0, input.selectionStart ?? 0) + pasted + draft.slice(input.selectionEnd ?? draft.length));
+              }}
+              onKeyDown={e => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (e.key === "Enter" || separator.test(e.key)) { e.preventDefault(); commitTags(); }
+                else if (e.key === "Backspace" && !draft) setTags(tags.slice(0, -1));
+              }} />
+          </div>
+          {invalid && <p role="alert" className={styles.error}>{en ? "Use up to 10 tags of 32 characters each." : "标签最多 10 个，每个不超过 32 字。"}</p>}
+          {!!suggestions.length && <div className={styles.suggestions}>
+            {suggestions.map(tag => <button type="button" key={tag} disabled={saving || tags.includes(tag)}
+              onClick={() => commitTags(draft + "," + tag)}>#{tag}</button>)}
+          </div>}
         </div>
-        <label className={styles.field}>{en ? "Tags" : "标签"}
-          <Input name="tags" disabled={saving} aria-invalid={invalid} onChange={() => setInvalid(false)}
-            placeholder={en ? "Optional, separate with commas or spaces" : "选填，用逗号或空格分隔"} />
-        </label>
+        <details className={styles.more}>
+          <summary>{en ? "Additional details" : "更多信息"}</summary>
+          <label className={styles.field}>{en ? "Description" : "小组描述"}
+            <textarea name="description" rows={2} maxLength={500} disabled={saving} defaultValue={existing?.description}
+              placeholder={en ? "What will this group work on?" : "简单介绍小组的目标和分工"} />
+          </label>
+          <div className={styles.pair}>
+            <label className={styles.field}>{en ? "Task" : "小组任务"}
+              <Input name="task" maxLength={500} disabled={saving} defaultValue={existing?.task} />
+            </label>
+            <label className={styles.field}>{en ? "Scenario" : "负责场景"}
+              <Input name="scenario" maxLength={500} disabled={saving} defaultValue={existing?.scenario} />
+            </label>
+          </div>
+        </details>
       </div>
     </div>
-    {invalid && <p role="alert" className={styles.error}>{en ? "Use up to 10 tags of 32 characters each." : "标签最多 10 个，每个不超过 32 字。"}</p>}
     {children}
     <footer className={styles.footer}>
-      <Button variant="outline" disabled={saving} type="button" onClick={onCancel}>{en ? "Cancel" : "取消"}</Button>
+      <Button variant="ghost" disabled={saving} type="button" onClick={onCancel}>{en ? "Cancel" : "取消"}</Button>
       <Button variant="primary" className={styles.submit} disabled={saving || busy || !name.trim()} type="submit">
-        {saving ? (en ? "Creating…" : "正在创建…") : (en ? "Create group" : "创建小组")}
+        {existing ? (saving ? en ? "Saving…" : "正在保存…" : en ? "Save" : "保存")
+          : saving ? (en ? "Creating…" : "正在创建…") : (en ? "Create group" : "创建小组")}
       </Button>
     </footer>
   </form>;

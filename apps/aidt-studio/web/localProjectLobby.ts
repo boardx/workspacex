@@ -1,5 +1,6 @@
 import { escHtml as esc } from './activity';
 import { t } from './i18n';
+import { assignedElsewhere, renderLocalProjectMembers } from './localProjectMembers';
 import { openLocalProjectEditor, type EditorValues } from './localProjectEditor';
 import { resolveApiUrl } from './runtimeConfig';
 import type { Workshop, WorkshopSummary } from './types';
@@ -10,6 +11,7 @@ interface Project {
   id: string;
   title: string;
   members: string[];
+  courseTag?: string;
   tags: string[];
   coverUrl: string;
   updatedAt: string;
@@ -18,6 +20,7 @@ interface Project {
 interface Group extends WorkshopSummary {
   localProjectId: string;
   memberNames: string[];
+  localGroupDetails?: EditorValues['localGroupDetails'];
 }
 
 interface Catalog {
@@ -83,6 +86,10 @@ function roster(names: string[]) {
     <span class="lp-count">${t(`共 ${names.length} 人`, `${names.length} member${names.length === 1 ? '' : 's'}`)}</span>`;
 }
 
+function labels(item: Project | Group) {
+  return 'courseTag' in item && item.courseTag ? [...new Set([item.courseTag, ...item.tags])] : item.tags ?? [];
+}
+
 function tagsHtml(tags: string[] = []) {
   return tags.map(tag => `<button type="button" data-tag-pick="${esc(tag)}">#${esc(tag)}</button>`).join('');
 }
@@ -96,6 +103,7 @@ function progress(g: Group) {
 function card(item: Project | Group, groups: Group[], active?: string) {
   const isGroup = 'localProjectId' in item;
   const name = isGroup ? groupName(item) : item.title;
+  const details = isGroup ? item.localGroupDetails : undefined;
   const names = isGroup ? item.memberNames : item.members;
   const id = esc(item.id);
   const enter = isGroup ? 'data-enter-ws' : 'data-enter-project';
@@ -108,8 +116,11 @@ function card(item: Project | Group, groups: Group[], active?: string) {
       <span class="lp-card-title">${esc(name)}</span>
       ${done || (isGroup && active === item.id) ? `<span class="lp-badge">${done ? t('已完成', 'Completed') : t('当前', 'Current')}</span>` : ''}
     </button>
+    ${details?.description ? `<p>${esc(details.description)}</p>` : ''}
+    ${details?.task ? `<p>${t('任务', 'Task')} · ${esc(details.task)}</p>` : ''}
+    ${details?.scenario ? `<p>${t('负责场景', 'Scenario')} · ${esc(details.scenario)}</p>` : ''}
     <div class="lp-members">${roster(names)}</div>
-    ${item.tags?.length ? `<div class="lp-tags">${tagsHtml(item.tags)}</div>` : ''}
+    ${labels(item).length ? `<div class="lp-tags">${tagsHtml(labels(item))}</div>` : ''}
     <div class="lp-stats">${meta}<time>${esc(item.updatedAt?.slice(0, 10))}</time></div>
     <footer>
       <button type="button" class="lp-link" ${enter}="${id}">${label} <span aria-hidden="true">→</span></button>
@@ -188,6 +199,19 @@ export function createLocalProjectLobby(host: Host) {
     }
   }
 
+  const memberGroups = () => groupsOf(selected).map(g => ({ id: g.id, name: groupName(g), members: g.memberNames }));
+
+  async function changeMembers(path: string, body: object) {
+    const seq = ++request;
+    const result = await api<Catalog>(path, { method: 'PATCH', body: JSON.stringify(body) });
+    if (seq !== request) return;
+    apply(result);
+    const active = host.active();
+    const group = active && groupOf(active.id);
+    if (group) host.setActive({ ...active, members: group.members, updatedAt: group.updatedAt });
+    if (app.classList.contains('lp')) host.render();
+  }
+
   function edit(kind: 'project' | 'group', item?: Project | Group) {
     const project = current();
     const group = kind === 'group';
@@ -196,17 +220,22 @@ export function createLocalProjectLobby(host: Host) {
       name: 'localProjectId' in item ? groupName(item) : item.title,
       members: 'localProjectId' in item ? item.memberNames : item.members,
       tags: item.tags || [], coverUrl: item.coverUrl,
+      courseTag: 'courseTag' in item ? item.courseTag : undefined,
+      localGroupDetails: 'localProjectId' in item ? item.localGroupDetails : undefined,
     } : undefined;
-    const suggestions = [...new Set([...catalog.projects, ...catalog.workshops].flatMap(r => r.tags || []))];
+    const sources = group && project ? [project, ...groupsOf(project.id)] : [...catalog.projects, ...catalog.workshops];
+    const suggestions = [...new Set(sources.flatMap(labels))].filter(tag => tag.length <= 32);
     openLocalProjectEditor({
       kind, existing, roster: project?.members, projectName: project?.title, suggestions,
+      assignedElsewhere: assignedElsewhere(memberGroups(), item?.id),
+      courseTags: [...new Set(catalog.projects.flatMap(p => p.courseTag ? [p.courseTag] : []))].sort(),
       defaultCover: projectArtwork, apiWithJobPoll: host.apiWithJobPoll, imageSettings: host.imageSettings(),
-      async onSave({ name, ...values }: EditorValues) {
+      async onSave({ name, members, ...values }: EditorValues) {
         const path = group
           ? item ? groupPath(project!.id, item.id) : groupsPath(project!.id)
           : item ? projectPath(item.id) : base;
         const body = group
-          ? { ...values, teamName: name, ...(!item && { engine: host.engine() }) }
+          ? { ...values, members, teamName: name, ...(item ? { previousMembers: existing!.members } : { engine: host.engine() }) }
           : { ...values, title: name };
         const result = await api<Catalog & { project?: Project; workshop?: Workshop }>(path, {
           method: item ? 'PATCH' : 'POST', body: JSON.stringify(body),
@@ -254,7 +283,7 @@ export function createLocalProjectLobby(host: Host) {
     const project = current();
     const groups = groupsOf(selected);
     const list = project ? groups : catalog.projects;
-    const tagList = [...new Set(list.flatMap(item => item.tags || []))];
+    const tagList = [...new Set(list.flatMap(labels))];
     if (!tagList.includes(filter.tag)) filter.tag = '';
     const hash = project ? '#project-' + encodeURIComponent(project.id) : '#lobby';
     if (location.hash !== hash) location.hash = hash;
@@ -273,7 +302,7 @@ export function createLocalProjectLobby(host: Host) {
           <h1>${project ? esc(project.title) : t('我的项目', 'My projects')}</h1>
           ${project ? `<div class="lp-members">${roster(project.members)}</div>` :
             `<p>${t(`共 ${list.length} 个项目`, `${list.length} projects`)} · ${t('选择项目，管理小组与成员', 'Select a project to manage groups and members')}</p>`}
-          ${project?.tags.length ? `<div class="lp-tags">${project.tags.map(tag => `<span>#${esc(tag)}</span>`).join('')}</div>` : ''}
+          ${project && labels(project).length ? `<div class="lp-tags">${labels(project).map(tag => `<span>#${esc(tag)}</span>`).join('')}</div>` : ''}
         </div>
         <div class="lp-actions">
           <button type="button" ${project ? 'data-edit-project' : 'id="lobby-open-academy"'}>${project ? t('编辑项目', 'Edit project') : t('学习中心', 'Learning hub')}</button>
@@ -287,16 +316,19 @@ export function createLocalProjectLobby(host: Host) {
       <section id="lobby-teams-list"></section>`;
     const content = app.querySelector<HTMLElement>('#lobby-teams-list')!;
     if (project && membersTab) {
-      content.innerHTML = `<div class="lp-member-head">
-        <span>${t('本机项目成员', 'Local project members')}</span>
-        <button type="button" data-edit-project>${t('管理成员', 'Manage members')}</button></div>
-        ${project.members.map(name => `<div class="lp-person"><strong>${esc(name)}</strong>
-          <span>${groups.filter(g => g.memberNames.includes(name)).map(g => esc(groupName(g))).join(t('、', ', ')) || t('未分组', 'Unassigned')}</span>
-        </div>`).join('') || `<p class="lp-muted">${t('还没有成员，请先添加项目成员。', 'Add your first project member.')}</p>`}`;
+      renderLocalProjectMembers(content, {
+        members: project.members,
+        groups: memberGroups(),
+        contacts: catalog.projects.flatMap(p => p.members),
+        refresh: async () => { await refresh(); if (app.classList.contains('lp')) host.render(); },
+        update: body => changeMembers(projectPath(project.id), { ...body, previousMembers: project.members }),
+        assign: (group, members) => changeMembers(groupPath(project.id, group.id), { members, previousMembers: group.members }),
+      });
       return;
     }
     if (!list.length) {
-      content.innerHTML = `<div class="lp-empty"><p>${emptyText}</p><button type="button" data-new>${newLabel}</button></div>`;
+      content.innerHTML = `<div class="lp-empty"><p>${emptyText}</p><button type="button" data-new>${newLabel}</button>
+        ${project ? `<button type="button" data-tab="members">${t('添加项目成员', 'Add project members')}</button>` : ''}</div>`;
       return;
     }
     content.innerHTML = `<div class="lp-toolbar">
@@ -315,9 +347,9 @@ export function createLocalProjectLobby(host: Host) {
         const children = group ? [item] : groupsOf(item.id);
         const done = children.length > 0 && children.every(finished);
         if (filter.status !== 'all' && done !== (filter.status === 'done')) return '';
-        if (filter.tag && !item.tags?.includes(filter.tag)) return '';
-        const terms = [item.title, ...(item.tags || []), ...(group ? [] : item.members),
-          ...children.flatMap(g => [groupName(g), ...g.memberNames, ...(g.tags || [])])];
+        if (filter.tag && !labels(item).includes(filter.tag)) return '';
+        const terms = [item.title, ...labels(item), ...(group ? [] : item.members),
+          ...children.flatMap(g => [groupName(g), ...g.memberNames, ...(g.tags || []), ...Object.values(g.localGroupDetails || {})])];
         if (q && !terms.some(term => term.toLowerCase().includes(q))) return '';
         return card(item, children, host.active()?.id);
       }).join('') || `<div class="lp-empty">${t('没有符合条件的结果', 'No matching results')} <button type="button" data-clear>${t('清除筛选', 'Clear filters')}</button></div>`;
@@ -372,7 +404,7 @@ export function createLocalProjectLobby(host: Host) {
   app.addEventListener('click', event => {
     if (!app.classList.contains('lp') || !(event.target instanceof Element)) return;
     const btn = event.target.closest('button');
-    if (!btn) return;
+    if (!btn || btn.closest('.lp-roster')) return;
     btn.disabled = true;
     void handle(btn).catch(error => showToast(error.message, 'error')).finally(() => { btn.disabled = false; });
   });

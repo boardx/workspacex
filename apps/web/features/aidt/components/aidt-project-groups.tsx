@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Layers, Plus, UsersRound } from "lucide-react";
 import { operations, type AidtGroupSummary } from "@repo/contracts/aidt-groups";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { AidtGroupForm } from "./aidt-group-form";
 import type { NonWorkshopMemberEntry } from "@/lib/live-project-collaborators";
 import formStyles from "./aidt-group-form.module.css";
@@ -13,6 +14,7 @@ import { QuickLanguageToggle } from "@/components/shell/language-switcher";
 import { apiRequest, ApiError } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n/provider";
 import { aidtHref } from "../lib/project-aidt";
+import { groupMemberName } from "../lib/aidt-group-member-name";
 import { AidtGroupCard } from "./aidt-group-card";
 import { AidtProjectMembers } from "./aidt-project-members";
 import { AidtStudioFrame } from "./aidt-studio-frame";
@@ -22,6 +24,7 @@ import styles from "./aidt-projects.module.css";
 type Props = {
   projectId: string;
   projectName: string;
+  projectTags?: readonly string[];
   projectMembers: readonly NonWorkshopMemberEntry[];
   onProjectMembersChange: (members: readonly NonWorkshopMemberEntry[]) => void;
   orgId: string;
@@ -33,7 +36,7 @@ type Props = {
   hasGroupEngine?: boolean;
 };
 
-export function AidtProjectGroups({ projectId, projectName, projectMembers, onProjectMembersChange, orgId, userId, sessionToken, owner, admin, readOnly, hasGroupEngine }: Props) {
+export function AidtProjectGroups({ projectId, projectName, projectTags, projectMembers, onProjectMembersChange, orgId, userId, sessionToken, owner, admin, readOnly, hasGroupEngine }: Props) {
   const { locale } = useI18n();
   const en = locale === "en";
   const search = useSearchParams();
@@ -46,7 +49,11 @@ export function AidtProjectGroups({ projectId, projectName, projectMembers, onPr
   const [directory, setDirectory] = React.useState<AidtGroupSummary[]>();
   const [failed, setFailed] = React.useState(false);
   const [revision, reload] = React.useReducer((value: number) => value + 1, 0);
-  const [creating, setCreating] = React.useState(false);
+  const [editor, setEditor] = React.useState<"new" | AidtGroupSummary | null>(null);
+  const existing = editor && editor !== "new" ? editor : undefined;
+  const [query, setQuery] = React.useState("");
+  const [status, setStatus] = React.useState("all");
+  const [tag, setTag] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState("");
   const canManage = (owner || !!admin) && !readOnly;
@@ -69,9 +76,21 @@ export function AidtProjectGroups({ projectId, projectName, projectMembers, onPr
   const groups = directory ?? [];
   const myGroup = groups.find(g => g.memberIds.includes(userId));
   const selected = groups.find(g => g.id === groupId);
+  const tags = [...new Set(groups.flatMap(g => g.tags ?? []))];
+  const term = query.trim().toLowerCase();
+  const visible = groups.filter(group => {
+    const done = group.completedSteps === 6 && group.reported;
+    if (status !== "all" && (status === "done") !== done) return false;
+    if (tag && !group.tags?.includes(tag)) return false;
+    return !term || [group.name, ...group.tags ?? [], ...group.memberIds.map(id => groupMemberName(membersById.get(id), en))]
+      .some(text => text.toLowerCase().includes(term));
+  });
+  const searchLabel = en ? "Search groups, members or tags" : "搜索小组、成员或标签";
+  function clearFilters() { setQuery(""); setStatus("all"); setTag(""); }
+  function closeEditor() { setEditor(null); setError(""); }
 
-  async function save(kind: "join" | "create", id: string, body: unknown) {
-    if (saving || readOnly) return;
+  async function save(kind: "join" | "create" | "edit", id: string, body: unknown) {
+    if (saving || readOnly || (kind === "edit" && !canManage)) return;
     setSaving(true);
     setError("");
     try {
@@ -79,7 +98,8 @@ export function AidtProjectGroups({ projectId, projectName, projectMembers, onPr
       const path = op.path.replace(":projectId", encodeURIComponent(projectId)).replace(":groupId", encodeURIComponent(id));
       const { group } = op.out.parse(await apiRequest<unknown>(path, { method: op.method, body, sessionToken }));
       setDirectory(prev => prev && (kind === "create" ? [group, ...prev] : prev.map(g => g.id === group.id ? group : g)));
-      setCreating(false);
+      if (kind !== "join") clearFilters();
+      closeEditor();
     } catch (err) {
       setError(err instanceof ApiError && err.status === 409
         ? en ? "The group or its roster changed. Refresh the list." : "小组或成员分配已变更，请刷新列表后重试。"
@@ -124,8 +144,8 @@ export function AidtProjectGroups({ projectId, projectName, projectMembers, onPr
               <p>{readOnly ? (en ? "Read only" : "当前项目只读") :
                 en ? "Each group completes six design steps and confirms its report in step seven. Materials and progress are saved separately." : "各组独立完成六个设计步骤，在第七步确认报告。资料和进度按组保存。"}</p>
             </div>
-            {!readOnly && (canManage || !myGroup) && <button className={styles.primary} disabled={saving} onClick={() => { setError(""); setCreating(true); }}>
-              <Plus size={17} />{en ? "New group" : "新建小组"}
+            {!readOnly && (canManage || !myGroup) && <button className={formStyles.create} disabled={saving} onClick={() => { setError(""); setEditor("new"); }}>
+              <Plus size={17} aria-hidden />{en ? "New group" : "新建小组"}
             </button>}
           </div>
           {!groups.length && <div className={styles.empty}>
@@ -134,30 +154,46 @@ export function AidtProjectGroups({ projectId, projectName, projectMembers, onPr
             {!readOnly && <p>{en ? "Create a group to start a workshop." : "新建小组后就可以进入 AIDT 工作坊。"}</p>}
             {canManage && <Link href={url + "?members=1"} className={styles.secondary}><UsersRound size={16} />{en ? "Invite project members" : "邀请项目成员"}</Link>}
           </div>}
-          {error && !creating && <div role="alert" className={styles.notice}>{error}<button onClick={reload}>{en ? "Refresh" : "刷新"}</button></div>}
+          {error && !editor && <div role="alert" className={styles.notice}>{error}<button onClick={reload}>{en ? "Refresh" : "刷新"}</button></div>}
+          {!!groups.length && <div className={formStyles.filters}>
+            <Input type="search" value={query} aria-label={searchLabel} placeholder={searchLabel} onChange={event => setQuery(event.target.value)} />
+            <div>
+              {[["all", en ? "All" : "全部"], ["active", en ? "In progress" : "进行中"], ["done", en ? "Completed" : "已完成"]].map(([key, label]) =>
+                <button type="button" key={key} aria-pressed={status === key} onClick={() => setStatus(key!)}>{label}</button>)}
+            </div>
+            {!!tags.length && <div>
+              <button type="button" aria-pressed={!tag} onClick={() => setTag("")}>{en ? "All tags" : "全部标签"}</button>
+              {tags.map(item => <button type="button" key={item} aria-pressed={tag === item} onClick={() => setTag(item)}>#{item}</button>)}
+            </div>}
+          </div>}
+          {!!groups.length && !visible.length && <div className={styles.empty}>
+            {en ? "No matching results" : "没有符合条件的结果"}
+            <button className={styles.secondary} type="button" onClick={clearFilters}>{en ? "Clear filters" : "清除筛选"}</button>
+          </div>}
           <ul className={styles.grid}>
-            {groups.map(group => <AidtGroupCard key={group.id}
+            {visible.map(group => <AidtGroupCard key={group.id}
               group={group} projectName={projectName} membersById={membersById} en={en}
               mine={group === myGroup} saving={saving}
               href={url + "?group=" + encodeURIComponent(group.id) + (target ? "&start=" + target : "")}
               onJoin={!myGroup && !readOnly ? () => void save("join", group.id, {}) : undefined}
+              onEdit={canManage ? () => { setError(""); setEditor(group); } : undefined}
             />)}
           </ul>
         </>}
-      <Dialog open={creating} onOpenChange={open => { if (!open && !saving) { setCreating(false); setError(""); } }}>
-        <DialogContent className={`${formStyles.dialog} max-h-[calc(100dvh-2rem)] gap-0 overflow-hidden rounded-2xl p-0 ${canManage ? "max-w-[832px]" : "max-w-[512px]"}`}>
+      <Dialog open={!!editor} onOpenChange={open => { if (!open && !saving) closeEditor(); }}>
+        <DialogContent className={`${formStyles.dialog} max-h-[calc(100dvh-2rem)] max-w-[860px] gap-0 overflow-hidden rounded-2xl p-0`}>
           <header className={formStyles.heading}>
-            <Layers size={42} className={formStyles.mark} aria-hidden />
             <div className="min-w-0">
-              <DialogTitle className="text-20">{en ? "New group" : "新建小组"}</DialogTitle>
+              <DialogTitle className="text-20">{existing ? en ? "Edit group" : "编辑小组" : en ? "New group" : "新建小组"}</DialogTitle>
               <DialogDescription className="truncate" title={projectName}>{projectName}</DialogDescription>
             </div>
           </header>
-          <AidtGroupForm en={en} owner={owner} userId={userId} projectId={projectId} groups={groups} canAssign={canManage}
+          <AidtGroupForm key={existing?.id ?? "new"} existing={existing} projectTags={projectTags}
+            en={en} owner={owner} userId={userId} projectId={projectId} groups={groups} canAssign={canManage}
             saving={saving} onProjectMembersChange={onProjectMembersChange}
-            onCancel={() => { setCreating(false); setError(""); }} onSave={body => void save("create", "", body)}>
+            onCancel={closeEditor} onSave={body => void save(existing ? "edit" : "create", existing?.id ?? "", body)}>
             {error && <div role="alert" className={`${styles.notice} ${formStyles.feedback}`}>{error}
-              <button type="button" className={styles.secondary} onClick={() => { setCreating(false); reload(); }}>{en ? "Refresh list" : "刷新列表"}</button>
+              <button type="button" className={styles.secondary} onClick={() => { closeEditor(); clearFilters(); reload(); }}>{en ? "Refresh list" : "刷新列表"}</button>
             </div>}
           </AidtGroupForm>
         </DialogContent>

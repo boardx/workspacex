@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Timer } from "lucide-react";
-import { MicDevicePicker } from "@/components/chat/chat-composer-pickers";
+import { AidtRecordingControl } from "./aidt-recording-control";
 import { openAudioInput } from "@/lib/live-recording";
 import { useAudioInputDevices } from "@/lib/use-audio-input-devices";
 import { useAidtCardTimer } from "./aidt-card-timer";
@@ -111,20 +111,18 @@ export function AidtWhiteboardTimer(props: Parameters<typeof useAidtCardTimer>[0
     }
   }
 
+  const startLabel = "开始 " + minutes + " 分钟计时 + 自动录音";
+  const action = mic === "opening" ? "取消录音" : mic === "recording" ? "停止录音" : mic === "failed" ? "重试录音" : "开始录音";
   return <div className="mr-2 inline-flex flex-wrap items-center gap-1">
-    <button type="button" disabled={!clock.canControl || clock.busy}
-      className="inline-flex items-center gap-1 rounded-lg bg-destructive px-3 py-2 text-13 font-semibold text-destructive-foreground"
+    {active ? <button type="button" disabled={!clock.canControl || clock.busy}
+      className="inline-flex h-8 items-center gap-1 rounded-pill border border-border px-3 text-13 font-medium disabled:bg-disabled disabled:text-disabled-foreground"
       onClick={() => void toggleTimer()}>
-      <Timer className="size-4" aria-hidden />
-      {active ? "结束计时 · " + clock.time : "开始 " + minutes + " 分钟计时 + 自动录音"}
-    </button>
-    {active && (capturing || canRecord) && <button type="button" disabled={clock.busy && !capturing}
-      className="rounded-lg border border-border px-3 py-2 text-13"
-      onClick={() => capturing ? stopRecording() : void record()}>
-      {mic === "opening" ? "取消录音" : mic === "recording" ? "停止录音" : mic === "failed" ? "重试录音" : "开始录音"}
-    </button>}
-    {canRecord && !capturing && <MicDevicePicker devices={devices.devices} selectedDeviceId={devices.selectedDeviceId}
-      onSelect={devices.select} disabled={clock.busy} iconOnly side="down" testIdPrefix="aidt-whiteboard" />}
+      <Timer className="size-4" aria-hidden />结束计时 · {clock.time}
+    </button> : <AidtRecordingControl mic={devices} name={startLabel} label={startLabel} prefix="aidt-whiteboard" side="down"
+      disabled={!clock.canControl || clock.busy} onClick={() => void toggleTimer()} />}
+    {active && (capturing || canRecord) && <AidtRecordingControl mic={devices} prefix="aidt-whiteboard" side="down"
+      name={action} label={action} disabled={clock.busy && !capturing} recording={mic === "recording"} pending={mic === "opening"}
+      onClick={() => capturing ? stopRecording() : void record()} />}
     {(notice || clock.error) && <span role="status">{clock.error || notice}</span>}
   </div>;
 }

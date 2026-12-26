@@ -384,6 +384,9 @@ impl Store {
                         });
                         if let Some(project) = data.get("localProjectId").and_then(Value::as_str) {
                             summary["localProjectId"] = json!(project);
+                            if let Some(details) = data.get("localGroupDetails").filter(|v| v.is_object()) {
+                                summary["localGroupDetails"] = details.clone();
+                            }
                         }
                         cache.insert(path, (mtime, summary.clone()));
                         items.push(summary);

@@ -60,7 +60,7 @@ test('the discovery card pauses both file pickers until quote analysis succeeds 
   const input = button.parentElement!.querySelector('input')!;
   Object.defineProperty(input, 'files', { value: [new File(['sample'], 'observation.wav', { type: 'audio/wav' })] });
   input.dispatchEvent(new Event('change'));
-  await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>('#s2-obs-input')!.value).toBe('已有观察\n再次确认'));
+  await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>('#s2-obs-input')!.value).toBe('已有观察 再次确认'));
   expect(stt).toHaveBeenCalledOnce();
   expect(document.querySelector<HTMLTextAreaElement>('#s2-quote-input')!.value).toBe('');
 }, 20_000);

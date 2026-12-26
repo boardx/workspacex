@@ -15,6 +15,10 @@ async function withParser(run: (base: string) => Promise<void>) {
   app.use(json());
   app.put(["/projects/:projectId/aidt/stages/:stageId", AIDT_OUTPUT_EDIT_PATH], (_request, response) => response.json({ accepted: true }));
   app.post("/ordinary", (_request, response) => response.json({ accepted: true }));
+  app.put(groups.edit.path, (request, response) => {
+    const accepted = groups.edit.in.safeParse(request.body).success;
+    response.status(accepted ? 200 : 400).json({ accepted });
+  });
   for (const operation of [project.operations.createProject, groups.create]) {
     app.post(operation.path, (request, response) => {
       const accepted = operation.in.safeParse(request.body).success;
@@ -79,6 +83,12 @@ it("fits a full group roster and cover without increasing project or ordinary li
       memberIds: memberIds.map(id => id.padEnd(200, "\u0001")),
     });
     expect(await post(path, max)).toBe(200);
+    const edited = await fetch(base + path + "/ws-a/details", {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...max, previousMemberIds: max.memberIds, revision: 1 }),
+    });
+    expect(edited.status).toBe(200);
+    expect(await edited.json()).toEqual({ accepted: true });
     expect(await post(path, { ...group, memberIds: [...memberIds, "extra"] })).toBe(400);
     expect(await post(path, { ...group, cover: cover + "AAAA" })).toBe(400);
     expect(await post(path, { ...group, description: "x".repeat(1024 * 1024) })).toBe(413);

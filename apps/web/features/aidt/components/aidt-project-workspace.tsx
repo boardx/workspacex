@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { project } from "@repo/contracts";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -30,8 +31,9 @@ export function AidtProjectWorkspace({ projectId, hasGroupEngine }: { projectId:
   const userId = session?.userId;
   const enabled = isAidtModuleEnabled();
   const hasIdentity = Boolean(orgId && userId && bearer);
-  const key = JSON.stringify([orgId, userId, bearer, projectId]);
-  const guideSnapshots = React.useMemo<GuideSnapshots>(() => new Map(), [key]);
+  const { key, guideSnapshots } = React.useMemo<{ key: string; guideSnapshots: GuideSnapshots }>(() => ({
+    key: JSON.stringify([orgId, userId, bearer, projectId]), guideSnapshots: new Map(),
+  }), [orgId, userId, bearer, projectId]);
   const [load, setLoad] = React.useState<{ key: string; membership?: AidtProjectMembership | null; project: ProjectListItem | null; overview: ProjectOverview | null; error: "denied" | "failed" | null } | null>(null);
   const onProjectMembersChange = React.useCallback((members: AidtProjectMembership["members"]) => {
     if (!userId) return;
@@ -89,6 +91,7 @@ export function AidtProjectWorkspace({ projectId, hasGroupEngine }: { projectId:
   if (!step && !["overview", "review"].includes(search.get("view") ?? "") &&
       current?.project && isAidtProject(current.project) && current.overview && orgId && userId && bearer) {
     return <AidtProjectGroups hasGroupEngine={hasGroupEngine} key={JSON.stringify([key, current.membership?.role, search.get("group"), search.get("members")])} projectId={projectId} projectName={current.project.name}
+      projectTags={project.readAidtCourseTags(current.project.tags)}
       projectMembers={current.membership?.members ?? []} onProjectMembersChange={onProjectMembersChange}
       orgId={orgId} userId={userId} sessionToken={bearer}
       owner={current.membership?.role === "owner"} admin={current.membership?.role === "admin"}
