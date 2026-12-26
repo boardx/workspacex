@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { project as projectContract } from "@repo/contracts";
-import { ArrowUpRight, Search, UserRoundPlus } from "lucide-react";
+import { ArrowUpRight, Pencil, Search, UserRoundPlus } from "lucide-react";
 import { ProjectMemberAvatarStack } from "@/components/projects/project-member-avatars";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
@@ -10,8 +10,9 @@ import type { AidtCourseGroup } from "../lib/aidt-course-context";
 import { matchesAidtGroup } from "../lib/aidt-group-search";
 import { aidtHref } from "../lib/project-aidt";
 import { AidtCoverPreview } from "./aidt-cover-picker";
+import { AidtProjectEditDialog, type AidtProjectEditor } from "./aidt-project-edit-dialog";
 
-function AidtProjectCard({ project, members }: AidtCourseGroup) {
+function AidtProjectCard({ project, members, onEdit }: AidtCourseGroup & { onEdit?: (trigger: HTMLButtonElement) => void }) {
   const { locale, t } = useI18n();
   const titleId = React.useId();
   const href = aidtHref(project.id);
@@ -23,7 +24,7 @@ function AidtProjectCard({ project, members }: AidtCourseGroup) {
   const readOnly = project.readOnlyReason === "org-disabled" ? t("aidtHost.courseEntry.orgDisabledReadOnly")
     : project.status === "archived" || project.readOnlyReason === "archived" ? t("aidtHost.courseEntry.archivedReadOnly") : null;
 
-  return <li className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-md [container-type:inline-size]">
+  return <li className="relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-md [container-type:inline-size]">
     <a href={href} data-testid={`aidt-project-${project.id}`}
       className="group flex flex-1 flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
       <AidtCoverPreview variant="project" name={project.name} value={project.aidtCover ?? ""} />
@@ -40,6 +41,10 @@ function AidtProjectCard({ project, members }: AidtCourseGroup) {
         </div>}
       </div>
     </a>
+    {onEdit && <Button type="button" variant="outline" size="sm" aria-describedby={titleId}
+      className="absolute right-3 top-3 h-8 rounded-full px-3 shadow-sm" onClick={event => onEdit(event.currentTarget)}>
+      <Pencil size={14} aria-hidden />{t("projects.edit")}
+    </Button>}
     <a href={`${href}?members=1`} data-testid={`aidt-group-invite-${project.id}`} aria-describedby={titleId}
       className="flex items-center gap-2.5 border-t border-border-subtle px-4 py-3.5 text-12 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
       <ProjectMemberAvatarStack members={roster} limit={3} />
@@ -56,8 +61,16 @@ function AidtProjectCard({ project, members }: AidtCourseGroup) {
 }
 
 /** Project membership is real. Course enrollment is not inferred or created here. */
-export function AidtCourseEntry({ groups, courseTags }: { groups: readonly AidtCourseGroup[]; courseTags: readonly string[] }) {
+export function AidtCourseEntry({ groups, courseTags, editor }: {
+  groups: readonly AidtCourseGroup[];
+  courseTags: readonly string[];
+  editor?: AidtProjectEditor;
+}) {
   const { t } = useI18n();
+  const [editing, setEditing] = React.useState<{ id: string; trigger: HTMLButtonElement } | null>(null);
+  // canLink comes from the full project roster's owner role, never from the organization role.
+  const canEdit = (group: AidtCourseGroup) => group.canLink && group.project.status === "active" && group.project.readOnlyReason === null;
+  const target = editing && groups.find(group => group.project.id === editing.id && canEdit(group));
   const [filter, setFilter] = React.useState("");
   const [query, setQuery] = React.useState("");
   const search = query.trim();
@@ -88,7 +101,10 @@ export function AidtCourseEntry({ groups, courseTags }: { groups: readonly AidtC
         : search ? t("aidtHost.courseEntry.noMatchQuery", { query: search }) : t("aidtHost.courseEntry.noGroupsInCourse")}</p>
     </div>
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-5" aria-label={t("aidtHost.courseEntry.myGroupsAria")} data-testid="aidt-course-group-list">
-      {visible.map(group => <AidtProjectCard key={group.project.id} {...group} />)}
+      {visible.map(group => <AidtProjectCard key={group.project.id} {...group}
+        onEdit={editor && canEdit(group) ? trigger => setEditing({ id: group.project.id, trigger }) : undefined} />)}
     </ul>
+    {editor && target && editing && <AidtProjectEditDialog {...editor} item={target.project} courseTags={courseTags}
+      trigger={editing.trigger} onClose={() => setEditing(null)} />}
   </section>;
 }

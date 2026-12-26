@@ -13,6 +13,7 @@ import { bindComposerToolbar, composerToolbar, MAX_COMPOSER_IMAGES } from './com
 import { resolveApiUrl, resolveMediaUrl, isEmbeddedRuntime } from './runtimeConfig';
 import { marked } from 'marked';
 import type { EngineStatus, ImageEngineStatus, SdParams, StepState, Workshop, WorkshopSummary } from './types';
+import { activityRound, step4Progress, step4Subtasks, type Step4Stage } from './step4Rounds';
 import { open3DViewerModal } from './viewer3d';
 import { buildIllustratedReportPdfHtml, computeReportStats } from './reportBuilder';
 import { reportButtons, reportChange, reportState, reportStatus, reportSubtasks, updateReviewProgress, type ReportOperation } from './reportReview';
@@ -430,7 +431,7 @@ let sand3dSearchForWs = '';
 let sand3dSearchItems: Sand3dSearchItem[] = [];
 let selectedSand3dRef: Sand3dSearchItem | null = null;
 let formaBaseTab: 'ai' | 'sand3d' = 'ai';
-let step4Stage: 'crazy8' | 'brainstorm' | 'scamper' | 'converge' = 'crazy8';
+let step4Stage: Step4Stage = 'crazy8';
 let llmTestState: { testing: boolean; ok?: boolean; text: string } = { testing: false, text: '' };
 let imageTestState: { testing: boolean; ok?: boolean; text: string; dataUrl?: string } = { testing: false, text: '' };
 let imageStatus: ImageEngineStatus & {
@@ -2875,18 +2876,17 @@ function renderStep4RightWorkbenchHtml(): string {
             .map((log, i) => {
               const mins = Math.max(1, Math.round((log.durationSeconds || 60) / 60));
               const timeStr = log.timestamp ? new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-              const logPhotoIds: string[] = Array.isArray((log as any).photoIds) ? (log as any).photoIds : [];
-              const allBoardPhotos = st?.boardPhotos || [];
-              const roundPhotos = logPhotoIds.length
-                ? allBoardPhotos.filter((p) => logPhotoIds.includes(p.id))
-                : i === 0 && logs.length === 1
-                  ? allBoardPhotos
-                  : [];
+              const round = activityRound(log.title) ?? i + 1;
+              const allBoardPhotos = st.boardPhotos || [];
+              const ids = log.photoIds;
+              const roundPhotos = Array.isArray(ids)
+                ? allBoardPhotos.filter(p => ids.includes(p.id))
+                : logs.length === 1 ? allBoardPhotos : [];
               const roundPhotosHtml = roundPhotos.length
                 ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 6px;padding:8px;background:#faf8f4;border-radius:8px;border:1px solid var(--border)">
                     ${roundPhotos
                       .map(
-                        (p) => `<div class="s4-round-photo-thumb" data-lightbox-src="${escapeHtml(p.dataUrl)}" data-lightbox-title="${escapeHtml(t(`第 ${i + 1} 轮 · ${p.name}`, `Round ${i + 1} · ${p.name}`))}" style="cursor:zoom-in;display:flex;flex-direction:column;align-items:center;gap:3px;width:82px" title="${t('点击查看大图', 'Click to zoom')}">
+                        (p) => `<div class="s4-round-photo-thumb" data-lightbox-src="${escapeHtml(p.dataUrl)}" data-lightbox-title="${escapeHtml(t(`第 ${round} 轮 · ${p.name}`, `Round ${round} · ${p.name}`))}" style="cursor:zoom-in;display:flex;flex-direction:column;align-items:center;gap:3px;width:82px" title="${t('点击查看大图', 'Click to zoom')}">
                           <img src="${escapeHtml(p.dataUrl)}" alt="${escapeHtml(p.name)}" style="width:82px;height:60px;object-fit:cover;border-radius:6px;border:1px solid var(--border);background:#fff;display:block" />
                           <span style="font-size:10px;color:var(--muted);max-width:82px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</span>
                         </div>`
@@ -2897,7 +2897,7 @@ function renderStep4RightWorkbenchHtml(): string {
               return `
                 <details class="s4-round-report" ${i === logs.length - 1 ? 'open' : ''}>
                   <summary>
-                    <span class="s4-round-badge">${t(`第 ${i + 1} 轮`, `Round ${i + 1}`)}</span>
+                    <span class="s4-round-badge">${t(`第 ${round} 轮`, `Round ${round}`)}</span>
                     <span class="s4-round-title">${escapeHtml(log.title || t('小组头脑风暴', 'Team Brainstorm'))}${log.aiPowered === false ? t(' · 仅录音摘录', ' · Transcript excerpts only') : ''}</span>
                     <span class="s4-round-meta">${mins} ${t('分钟', 'min')}${roundPhotos.length ? ` · 📷 ${roundPhotos.length}` : ''}${timeStr ? ` · ${timeStr}` : ''}</span>
                   </summary>
@@ -4408,6 +4408,7 @@ function renderStage() {
 
   interface StepSubtaskItem {
     id: string;
+    stage?: Step4Stage;
     label: string;
     done: boolean;
     action: string;
@@ -4551,62 +4552,7 @@ function renderStage() {
         },
       ];
     }
-    if (idx === 3) {
-      const hasSelected = Boolean(st.selectedTop3Id);
-      return [
-        {
-          id: 's4-crazy8',
-          label: t('Crazy 8s 草图', 'Crazy 8s'),
-          done: step4Stage !== 'crazy8',
-          action: t(
-            '8 分钟每人静默画出 8 个点子草图，再轮流讲解并上传本轮草图照片。',
-            '8 minutes silent sketching (8 ideas each), then share and upload your sketch photo.'
-          ),
-          showTimer: true,
-          timerLabel: t('⏱ 开启第 1 轮（8 分钟静默 + 10 分钟分享）', '⏱ Start Round 1 (8m Sketch + 10m Share)'),
-        },
-        {
-          id: 's4-brainstorm',
-          label: t('白板便利贴风暴', 'Brainstorm'),
-          done: step4Stage === 'scamper' || step4Stage === 'converge' || Boolean(st.confirmed),
-          action: t(
-            '30 分钟白板便利贴风暴（延迟评判、鼓励狂野、延伸他人点子），完成后拍照上传。',
-            '30-min whiteboard brainstorm (defer judgment, build on others), then upload photo.'
-          ),
-          showTimer: true,
-          timerLabel: t('🎙 开启第 2 轮 30 分钟风暴', '🎙 Start Round 2 Brainstorm (30m)'),
-        },
-        {
-          id: 's4-scamper',
-          label: t('SCAMPER 深化', 'SCAMPER'),
-          done: step4Stage === 'converge' || Boolean(st.confirmed),
-          action: t(
-            '用 SCAMPER 7 维度升级高潜力点子（可选），或直接跳过进入线下投票 Top 3。',
-            'Push top ideas further with SCAMPER (optional), or skip straight to Top-3 voting.'
-          ),
-          showTimer: true,
-          timerLabel: t('🎙 开启第 3 轮 SCAMPER（10 分钟）', '🎙 Start Round 3 SCAMPER (10m)'),
-        },
-        {
-          id: 's4-converge',
-          label: t('投票选定方案', 'Vote & Pick'),
-          done: Boolean(st.confirmed),
-          action: hasSelected
-            ? t(
-                '已选定推进原型的最佳点子！核对右侧点子卡片无误后，点击下方「确认本步成果」进入第 05 步。',
-                'Top idea selected! Review on the right and click Confirm below to enter Step 05.'
-              )
-            : st.ideas.requiresVoteNotes
-              ? t('按投票排名填写 3 条点子，生成卡片后选择 1 个进入原型制作。', 'Enter your top 3 ideas in vote order and pick one to prototype.')
-              : t(
-                '把票数最多的 3 个最佳点子摆在一起拍 1 张合照上传，生成 3 张点子卡片并选定 1 个。',
-                'Upload 1 photo of your top 3 voted ideas to generate 3 Idea Cards, then pick 1.'
-              ),
-          showTimer: !hasSelected,
-          timerLabel: t('🔊 语音提醒小组线下投票 Top 3', '🔊 Speak Top-3 Voting Reminder'),
-        },
-      ];
-    }
+    if (idx === 3) return step4Subtasks(st);
     if (idx === 4) {
       const uploadOnly = prototypeRequiresUpload();
       return prototypeTasks(st, uploadOnly, hasWorkspacePrototypes(projectGroup));
@@ -4616,9 +4562,12 @@ function renderStage() {
 
   const subtasks = buildStepSubtasks().map((s) => (st.confirmed ? { ...s, done: true } : s));
   const doneSubtaskCount = subtasks.filter((s) => s.done).length;
-  const activeSubtask = test ? subtasks[test.card - 7] : subtasks.find((s) => !s.done) || null;
+  const activeSubtask = idx === 3
+    ? subtasks.find(task => task.stage === step4Stage)
+    : test ? subtasks[test.card - 7] : subtasks.find(task => !task.done);
   const showPinByDefault = Boolean(activeSubtask && !st.confirmed);
   const initialPinTask = activeSubtask || subtasks[subtasks.length - 1];
+  let focusedSubtask = showPinByDefault ? initialPinTask : undefined;
 
   const taskFlowDockHtml = `
     <div class="task-strip-wrap task-flow-dock" id="task-flow-dock">
@@ -4931,13 +4880,14 @@ function renderStage() {
         });
       }
     } else if (idx === 3) {
-      if (step4Stage === 'converge') {
-        speakVotingGuide();
-        return;
+      const stage = focusedSubtask?.stage;
+      if (!stage) return;
+      if (stage !== step4Stage) {
+        step4Stage = stage;
+        render();
       }
-      const roundKey: 'crazy8' | 'brainstorm' | 'scamper' =
-        step4Stage === 'brainstorm' ? 'brainstorm' : step4Stage === 'scamper' ? 'scamper' : 'crazy8';
-      const cfg = getStep4RoundConfig(roundKey);
+      if (stage === 'converge') return speakVotingGuide();
+      const cfg = getStep4RoundConfig(stage);
       launchStepActivityTimer(3, cfg.seconds, false, cfg);
     } else {
       launchStepActivityTimer(idx);
@@ -5106,14 +5056,12 @@ function renderStage() {
     linkedPinCard.style.setProperty('--pin-arrow-x', `${Math.round(clampedX)}px`);
   };
 
-  let focusedSubtaskId = showPinByDefault ? initialPinTask?.id || '' : '';
-
   const syncLinkedPinToSubtask = (targetId: string) => {
     if (!linkedPinCard || !linkedPinText) return;
     const task = subtasks.find((s) => s.id === targetId);
     const pill = subtaskPills.find((p) => p.dataset.subtaskId === targetId) || null;
     if (!task || !pill) return;
-    focusedSubtaskId = targetId;
+    focusedSubtask = task;
     linkedPinCard.hidden = false;
     linkedPinCard.dataset.pinSubtask = targetId;
     subtaskPills.forEach((p) => p.classList.toggle('is-pin-target', p === pill));
@@ -5140,9 +5088,9 @@ function renderStage() {
         const target = (7 + Number(pill.dataset.subtaskIdx)) as TestCard;
         if (target !== test.card) return switchTestCard(target);
       }
-      if (!linkedPinCard.hidden && focusedSubtaskId === id) {
+      if (!linkedPinCard.hidden && focusedSubtask?.id === id) {
         linkedPinCard.hidden = true;
-        focusedSubtaskId = '';
+        focusedSubtask = undefined;
         subtaskPills.forEach((p) => p.classList.remove('is-pin-target'));
         return;
       }
@@ -5153,7 +5101,7 @@ function renderStage() {
   appEl.querySelector('#btn-close-linked-pin')?.addEventListener('click', () => {
     if (!linkedPinCard) return;
     linkedPinCard.hidden = true;
-    focusedSubtaskId = '';
+    focusedSubtask = undefined;
     subtaskPills.forEach((p) => p.classList.remove('is-pin-target'));
   });
 
@@ -5163,8 +5111,8 @@ function renderStage() {
   }
   if (taskDockEl && typeof ResizeObserver !== 'undefined') {
     const ro = new ResizeObserver(() => {
-      if (!focusedSubtaskId || !linkedPinCard || linkedPinCard.hidden) return;
-      const pill = subtaskPills.find((p) => p.dataset.subtaskId === focusedSubtaskId) || null;
+      if (!focusedSubtask || !linkedPinCard || linkedPinCard.hidden) return;
+      const pill = subtaskPills.find((p) => p.dataset.subtaskId === focusedSubtask?.id) || null;
       positionLinkedPinArrow(pill);
     });
     ro.observe(taskDockEl);
@@ -6763,7 +6711,6 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
   // Step 04: Focused 3-Round Ideation (① Crazy 8s -> ② 30-Min Brainstorm -> ③ Optional SCAMPER -> ④ Top-3 Convergence)
   if (idx === 3) {
     const flow = st.ideas;
-    const sheets = st.crazy8Sheets || [];
     const boardPhotosCount = (st.boardPhotos || []).length;
     const top3 =
       st.top3Cards && st.top3Cards.length >= 3
@@ -6782,11 +6729,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             validationGoal: '',
           }));
 
-    const actLogs = st.activityLogs || [];
-    const r1Done = actLogs.some((l) => /第\s*1\s*轮|Crazy\s*8/i.test(l.title || '')) || sheets.length > 0;
-    const r2Done = actLogs.some((l) => /第\s*2\s*轮|30\s*分钟|便利贴|IDEO/i.test(l.title || ''));
-    const r3Done = actLogs.some((l) => /第\s*3\s*轮|SCAMPER/i.test(l.title || ''));
-    const convDone = Boolean(st.selectedTop3Id);
+    const { r1Done, r2Done, r3Done, convDone } = step4Progress(st);
 
     const stepper = document.createElement('div');
     stepper.className = 'step4-stepper';

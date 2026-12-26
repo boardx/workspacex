@@ -4,7 +4,7 @@ vi.mock("@/features/aidt/lib/aidt-module-config", () => ({
   isAidtModuleEnabled: () => aidtConfig.enabled,
 }));
 import { beforeEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AidtHome } from "@/features/aidt/entry/home";
 import { AidtProjectWorkspace } from "@/features/aidt/entry/workspace";
 import { AidtCreateProjectForm } from "@/features/aidt/components/aidt-create-project-form";
@@ -76,6 +76,67 @@ it("uses atomic AIDT creation and retries its readback without creating or taggi
   expect(api.create).toHaveBeenCalledWith({ orgId: "o1", name: "食堂设计", kind: "general", blueprintVersionId: null, profile: "aidt" });
   expect(api.find).toHaveBeenCalledTimes(2);
   expect(api.tag).not.toHaveBeenCalled();
+});
+
+async function openNewProject() {
+  render(<AidtHome />);
+  await screen.findByTestId("aidt-project-p1");
+  fireEvent.click(screen.getByTestId("aidt-new"));
+  fireEvent.change(screen.getByTestId("project-new-name"), { target: { value: special.name } });
+  return screen.getByRole("dialog", { name: "新建项目" });
+}
+
+it("keeps the new project dialog open through POST and readback, then retries only the readback", async () => {
+  let created!: (value: { id: string }) => void;
+  let failed!: (error: Error) => void;
+  api.create.mockImplementationOnce(() => new Promise(resolve => { created = resolve; }));
+  api.find.mockImplementationOnce(() => new Promise((_, reject) => { failed = reject; }));
+  const dialog = await openNewProject();
+  const submit = screen.getByTestId("project-new-create");
+  const cancel = within(dialog).getByRole("button", { name: "取消" });
+  function expectLocked() {
+    expect(submit).toBeDisabled();
+    expect(cancel).toBeDisabled();
+    expect(within(dialog).queryByTestId("dialog-close")).toBeNull();
+    fireEvent.click(cancel);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(dialog).toBeVisible();
+  }
+  fireEvent.click(submit);
+  expectLocked();
+  await act(async () => created({ id: special.id }));
+  expect(api.find).toHaveBeenCalledTimes(1);
+  expectLocked();
+  await act(async () => failed(new Error("offline")));
+  expect(cancel).toBeEnabled();
+  expect(within(dialog).getByRole("alert")).toHaveTextContent("已收到创建回执");
+  fireEvent.click(within(dialog).getByRole("button", { name: "重试打开项目" }));
+  await waitFor(() => expect(api.push).toHaveBeenCalledWith("/aidt/p1"));
+  expect(api.create).toHaveBeenCalledTimes(1);
+  expect(api.find).toHaveBeenCalledTimes(2);
+});
+
+it.each(["create", "find"] as const)("offers a list refresh for a slow %s without resubmitting or navigating late", async stage => {
+  let finish!: (value: typeof special) => void;
+  api[stage].mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const dialog = await openNewProject();
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByTestId("project-new-create"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(within(dialog).getByRole("status")).toHaveTextContent("避免重复创建");
+    expect(screen.getByTestId("project-new-create")).toBeDisabled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "回到项目列表" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => finish(special));
+    expect(api.groups).toHaveBeenCalledTimes(2);
+    expect(api.create).toHaveBeenCalledTimes(1);
+    expect(api.find).toHaveBeenCalledTimes(stage === "create" ? 0 : 1);
+    expect(api.push).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("refuses ordinary projects and requires the existing membership guard even when tags match", async () => {
   api.find.mockResolvedValue({ ...special, tags: [] });
@@ -224,4 +285,21 @@ it("submits the optional normalized course tag with the AIDT creation request", 
   fireEvent.click(screen.getByTestId("project-new-create"));
   await waitFor(() => expect(api.push).toHaveBeenCalledWith("/aidt/p1"));
   expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ name: "第三组", courseTag: "设计思维" }));
+});
+
+it("uses the same wide project form for creation and editing and keeps actions outside the cover pane", async () => {
+  api.groups.mockResolvedValue([{ project: special, canLink: true, members: [] }]);
+  render(<AidtHome />);
+  await screen.findByTestId("aidt-project-p1");
+  for (const label of ["新建项目", "编辑项目"]) {
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    const dialog = await screen.findByRole("dialog", { name: label });
+    expect(dialog).toHaveClass("max-w-[832px]");
+    const panel = within(dialog);
+    expect(panel.getByLabelText("项目名称")).toBeVisible();
+    const cover = panel.getByRole("heading", { name: "项目封面" }).parentElement!;
+    expect(within(cover).getByRole("button", { name: "上传图片" })).toBeVisible();
+    expect(dialog.querySelector("form > footer button[type=submit]")).toBeVisible();
+    fireEvent.click(panel.getByRole("button", { name: "取消" }));
+  }
 });

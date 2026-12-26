@@ -22,13 +22,14 @@ export const PROJECT_NAME_MAX_LENGTH = 60;
 
 export function CreateProjectForm({
   cancel, className, autoFocus = true, createProjectAction = createProject, createdHref,
-  nameLabel, namePlaceholder, intro, additionalFields, additionalBusy = false, nameLocked = false, submitLabel, failurePrefix,
+  nameLabel, namePlaceholder, intro, renderFields, footerClassName, additionalBusy = false, nameLocked = false, submitLabel, failurePrefix,
 }: {
   /** Presentation and creation extension points; the default is always an ordinary project. */
   cancel: React.ReactNode; className?: string; autoFocus?: boolean;
   createProjectAction?: (input: Parameters<typeof createProject>[0]) => Promise<{ id: string } | null>;
   createdHref?: (projectId: string) => string;
-  nameLabel?: string; namePlaceholder?: string; intro?: React.ReactNode; additionalFields?: (busy: boolean, name: string) => React.ReactNode; additionalBusy?: boolean;
+  nameLabel?: string; namePlaceholder?: string; intro?: React.ReactNode; footerClassName?: string;
+  renderFields?: (nameField: React.ReactNode, busy: boolean, name: string) => React.ReactNode; additionalBusy?: boolean;
   nameLocked?: boolean; submitLabel?: string; failurePrefix?: React.ReactNode;
 }) {
   const { t, locale } = useI18n();
@@ -44,7 +45,7 @@ export function CreateProjectForm({
   const nearLimit = name.length >= PROJECT_NAME_MAX_LENGTH - 15;
   const canSubmit = trimmed !== "" && !busy && !additionalBusy;
   const handleCreate = React.useCallback(async () => {
-    if (trimmed === "" || lock.current) return;
+    if (trimmed === "" || additionalBusy || lock.current) return;
     lock.current = true; setBusy(true); setError(null);
     try {
       const out = await createProjectAction({ orgId, name: trimmed, kind: "general", blueprintVersionId: null });
@@ -55,16 +56,18 @@ export function CreateProjectForm({
       setError({ failure: e, code: e instanceof ApiError ? e.reasonCode : null });
       setBusy(false); lock.current = false;
     }
-  }, [trimmed, orgId, router, createProjectAction, createdHref]);
-  return <form className={className ?? "flex flex-col gap-3"} data-testid="project-new-details" onSubmit={(e) => { e.preventDefault(); void handleCreate(); }}>
-    {intro}
+  }, [trimmed, additionalBusy, orgId, router, createProjectAction, createdHref]);
+  const nameField = <>
     <label className="flex flex-col gap-1.5"><span className="text-12 text-muted-foreground">{nameLabel ?? t("projects.name")}</span>
       <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={namePlaceholder ?? t("projects.namePlaceholder")} aria-label={nameLabel ?? t("projects.name")} maxLength={PROJECT_NAME_MAX_LENGTH} data-testid="project-new-name" className="h-9 text-12" disabled={busy || nameLocked} autoFocus={autoFocus} />
     </label>
     {nearLimit && <p className="-mt-1 text-right text-11 text-muted-foreground" data-testid="project-new-name-count" aria-live="polite">{name.length} / {PROJECT_NAME_MAX_LENGTH}</p>}
-    {additionalFields?.(busy || nameLocked, trimmed)}
+  </>;
+  return <form className={className ?? "flex flex-col gap-3"} data-testid="project-new-details" onSubmit={(e) => { e.preventDefault(); void handleCreate(); }}>
+    {intro}
+    {renderFields ? renderFields(nameField, busy || nameLocked, trimmed) : nameField}
     {error !== null && <p role="alert" data-testid="project-new-error" data-reason={error.code ?? undefined} className="text-12 text-destructive">{failurePrefix}{t("projects.createFailed", { error: describeCreateProjectError(error.failure, locale) })}</p>}
-    <div className="flex items-center justify-end gap-2">{cancel}<Button type="submit" size="sm" variant="primary" disabled={!canSubmit} data-testid="project-new-create">{busy ? t("projects.creating") : submitLabel ?? t("projects.create")}</Button></div>
+    <footer className={footerClassName ?? "flex items-center justify-end gap-2"}>{cancel}<Button type="submit" size="sm" variant="primary" disabled={!canSubmit} data-testid="project-new-create">{busy ? t("projects.creating") : submitLabel ?? t("projects.create")}</Button></footer>
   </form>;
 }
 
