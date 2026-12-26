@@ -100,6 +100,8 @@ fn compiled_tauri_context_identifier_matches_feature_mode() {
     #[cfg(not(feature = "isolated-preview"))]
     {
         assert_eq!(ctx.config().identifier, "com.workspacex.local");
+        let main = ctx.config().app.windows.iter().find(|w| w.label == "main").unwrap();
+        assert_eq!(main.zoom_hotkeys_enabled, cfg!(target_os = "windows"));
     }
 }
 

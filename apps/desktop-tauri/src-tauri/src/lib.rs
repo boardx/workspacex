@@ -1278,15 +1278,21 @@ fn build_aidt_engine_env(
     aidt_env
 }
 
+// wry configures WebView2's IsPinchZoomEnabled and IsZoomControlEnabled together.
+// On other platforms this enables an unrelated whole-window keyboard zoom polyfill.
+const ENABLE_WEBVIEW2_PINCH: bool = cfg!(target_os = "windows");
+
 fn build_tauri_context() -> tauri::Context {
     #[cfg(feature = "isolated-preview")]
-    {
-        tauri::generate_context!("preview-config/tauri.conf.json")
-    }
+    let mut context = tauri::generate_context!("preview-config/tauri.conf.json");
     #[cfg(not(feature = "isolated-preview"))]
-    {
-        tauri::generate_context!()
+    let mut context = tauri::generate_context!();
+    for window in &mut context.config_mut().app.windows {
+        if window.label == "main" {
+            window.zoom_hotkeys_enabled = ENABLE_WEBVIEW2_PINCH;
+        }
     }
+    context
 }
 
 // The bundled web app has its own account-service selector. A developer server
@@ -1788,6 +1794,7 @@ pub fn run() {
                 };
                 let mut builder =
                     WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                        .zoom_hotkeys_enabled(ENABLE_WEBVIEW2_PINCH)
                         .title(title)
                         .inner_size(1360.0, 880.0)
                         .min_inner_size(960.0, 640.0)
