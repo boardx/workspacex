@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Layers, Plus, UsersRound } from "lucide-react";
 import { operations, type AidtGroupSummary } from "@repo/contracts/aidt-groups";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { AidtFormDialogContent } from "./aidt-form-dialog";
 import { AidtGroupForm } from "./aidt-group-form";
 import type { NonWorkshopMemberEntry } from "@/lib/live-project-collaborators";
 import formStyles from "./aidt-group-form.module.css";
@@ -181,13 +182,8 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
           </ul>
         </>}
       <Dialog open={!!editor} onOpenChange={open => { if (!open && !saving) closeEditor(); }}>
-        <DialogContent className={`${formStyles.dialog} max-h-[calc(100dvh-2rem)] max-w-[860px] gap-0 overflow-hidden rounded-2xl p-0`}>
-          <header className={formStyles.heading}>
-            <div className="min-w-0">
-              <DialogTitle className="text-20">{existing ? en ? "Edit group" : "编辑小组" : en ? "New group" : "新建小组"}</DialogTitle>
-              <DialogDescription className="truncate" title={projectName}>{projectName}</DialogDescription>
-            </div>
-          </header>
+        <AidtFormDialogContent group narrow={!canManage} hideClose={saving}
+          title={existing ? en ? "Edit group" : "编辑小组" : en ? "New group" : "新建小组"} description={projectName}>
           <AidtGroupForm key={existing?.id ?? "new"} existing={existing} projectTags={projectTags}
             en={en} owner={owner} userId={userId} projectId={projectId} groups={groups} canAssign={canManage}
             saving={saving} onProjectMembersChange={onProjectMembersChange}
@@ -196,7 +192,7 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
               <button type="button" className={styles.secondary} onClick={() => { closeEditor(); clearFilters(); reload(); }}>{en ? "Refresh list" : "刷新列表"}</button>
             </div>}
           </AidtGroupForm>
-        </DialogContent>
+        </AidtFormDialogContent>
       </Dialog>
     </main>
   </section>;

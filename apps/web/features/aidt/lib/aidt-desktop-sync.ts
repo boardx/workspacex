@@ -13,6 +13,7 @@ const localBase = "/_aidt/api/workshops";
 export interface DesktopWorkshop {
   id: string;
   title: string;
+  teamName?: string;
   confirmedCount: number;
   reportConfirmed: boolean;
 }
@@ -52,7 +53,7 @@ export function desktopAidtSync(auth: AidtSyncAuthorization, cloudApiBase: strin
   const transport = createHttpAidtCloudSyncTransport({ cloudApiBase, fetchImpl });
 
   async function list(): Promise<DesktopSnapshot> {
-    const [local, remote] = await Promise.all([fetchImpl(localBase), transport.listCloudWorkshops(auth)]);
+    const [local, remote] = await Promise.all([fetchImpl(localBase + "?createDefault=false"), transport.listCloudWorkshops(auth)]);
     if (!local.ok) checkResponse(local.status);
     if (remote.status !== "ok") checkResponse(remote.httpStatus);
     if (remote.storageAuthority !== "cloud-authoritative" || remote.workshops.some((ws) =>

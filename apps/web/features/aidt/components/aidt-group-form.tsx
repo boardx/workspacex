@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Search, X } from "lucide-react";
 import { AIDT_GROUP_MEMBER_LIMIT, AidtGroupDetails, operations, type AidtGroupSummary } from "@repo/contracts/aidt-groups";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listNonWorkshopMembers, type NonWorkshopMemberEntry } from "@/lib/live-project-collaborators";
@@ -53,41 +54,47 @@ function GroupRoster({ projectId, existing, groups, en, owner, userId, selected,
   const search = en ? "Search by name" : "搜索成员姓名";
   const full = selected.size >= AIDT_GROUP_MEMBER_LIMIT;
 
-  return <fieldset className={styles.field} aria-label={label}>
-    <div className={styles.legend}>
-      {label}
-      {members && <span className={styles.count} aria-live="polite">{selected.size} / {members.length}</span>}
+  return <fieldset className={styles.roster} aria-label={label}>
+    <div className={styles.directory}>
+      <div className={styles.legend}>
+        {label}
+        {members && <span className={styles.count} aria-live="polite">{selected.size} / {members.length}</span>}
+      </div>
+      {members === null ? <Button type="button" variant="outline" onClick={retry}>
+        {en ? "Could not load members. Retry" : "名单加载失败，点击重试"}
+      </Button> : !members ? <p role="status" className={styles.hint}>{en ? "Loading…" : "加载中…"}</p>
+        : !members.length ? <p className={styles.hint}>{en ? "Add project members before assigning groups." : "请先在「项目成员」中添加成员。"}</p>
+        : <>
+          <div className={styles.search}>
+            <Search size={16} aria-hidden />
+            <Input type="search" aria-label={search} placeholder={search} value={query} onChange={e => setQuery(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} />
+          </div>
+          <div className={styles.people}>
+            {!visible?.length && <p role="status" className={styles.empty}>{en ? "No matching members" : "没有匹配的成员"}</p>}
+            {visible?.map(member => {
+              const name = groupMemberName(member, en);
+              const checked = selected.has(member.userId);
+              const other = assigned.get(member.userId);
+              // Delegates may self-assign only on creation. Keep any protected people
+              // already in the group selected even though their checkbox is disabled.
+              const protectedRole = !owner && (member.role !== "collaborator" || member.aidtAdmin)
+                && (existing || member.userId !== userId);
+              const reason = other || (protectedRole ? (en ? "Founder only" : "仅创始人可调整") : "");
+              return <label key={member.userId} className={styles.person}>
+                <Avatar initials={Array.from(name)[0]!} />
+                <span className={styles.username} title={name}>{name}</span>
+                {reason ? <small title={reason}>{reason}</small> : member.userId === userId && <small>{en ? "You" : "我"}</small>}
+                <input type="checkbox" aria-label={name} checked={checked} disabled={saving || !!reason || (!checked && full)}
+                  onChange={() => onToggle(member.userId)} />
+              </label>;
+            })}
+          </div>
+        </>}
+      {!!members?.length && <p className={styles.hint}>{full
+        ? en ? "Group member limit reached." : "已达到小组人数上限。"
+        : en ? "You can also assign members later in Project members." : "可稍后在「项目成员」中分配组员。"}</p>}
     </div>
-    {members === null ? <Button type="button" variant="outline" onClick={retry}>
-      {en ? "Could not load members. Retry" : "名单加载失败，点击重试"}
-    </Button> : !members ? <p role="status" className={styles.hint}>{en ? "Loading…" : "加载中…"}</p>
-      : !members.length ? <p className={styles.hint}>{en ? "Add project members before assigning groups." : "请先在「项目成员」中添加成员。"}</p>
-      : <>
-        {members.length > 8 && <div className={styles.search}>
-          <Search size={16} aria-hidden />
-          <Input type="search" aria-label={search} placeholder={search} value={query} onChange={e => setQuery(e.target.value)}
-            onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} />
-        </div>}
-        <div className={styles.people}>
-          {!visible?.length && <p role="status" className={styles.hint}>{en ? "No matching members" : "没有匹配的成员"}</p>}
-          {visible?.map(member => {
-            const name = groupMemberName(member, en);
-            const checked = selected.has(member.userId);
-            const other = assigned.get(member.userId);
-            // Delegates may self-assign only on creation. Keep any protected people
-            // already in the group selected even though their checkbox is disabled.
-            const protectedRole = !owner && (member.role !== "collaborator" || member.aidtAdmin)
-              && (existing || member.userId !== userId);
-            const reason = other || (protectedRole ? (en ? "Founder only" : "仅创始人可调整") : "");
-            return <label key={member.userId} className={styles.person}>
-              <input type="checkbox" aria-label={name} checked={checked} disabled={saving || !!reason || (!checked && full)}
-                onChange={() => onToggle(member.userId)} />
-              <span>{name}{reason && <small>{reason}</small>}</span>
-            </label>;
-          })}
-        </div>
-      </>}
-    {full && <p className={styles.hint}>{en ? "Group member limit reached." : "已达到小组人数上限。"}</p>}
   </fieldset>;
 }
 
@@ -147,17 +154,17 @@ export function AidtGroupForm(props: Props) {
   }
 
   return <form className={styles.form} onSubmit={submit}>
-    <div className={styles.content}>
-      <AidtCoverPicker variant="group" name={name.trim()} value={cover} tags={mergedTags(tags, draft)}
-        mine={canAssign ? selected.has(props.userId) : true} onChange={setCover} disabled={saving} onBusy={setBusy} en={en} />
+    <div className={styles.content} data-assign={canAssign}>
+      <label className={`${styles.name} ${styles.field}`}>
+        <span>{en ? "Group name" : "小组名称"}</span>
+        <Input required value={name} disabled={saving} onChange={e => setName(e.target.value)} maxLength={120} autoFocus
+          placeholder={en ? "e.g. Community research" : "例如，社区调研组"} />
+      </label>
+      {canAssign && <GroupRoster {...props} selected={selected} onToggle={toggle} />}
       <div className={styles.details}>
-        <label className={styles.field}>
-          <span className={styles.name}>{en ? "Group name" : "小组名称"}</span>
-          <Input required value={name} disabled={saving} onChange={e => setName(e.target.value)} maxLength={120} autoFocus
-            placeholder={en ? "e.g. Group 1" : "例如，第 1 组"} />
-        </label>
-        {canAssign ? <GroupRoster {...props} selected={selected} onToggle={toggle} />
-          : <p className={styles.hint}>{en ? "You’ll join this group automatically." : "创建后你会自动加入该小组。"}</p>}
+        {!canAssign && <p className={styles.hint}>{en ? "You’ll join this group automatically." : "创建后你会自动加入该小组。"}</p>}
+        <AidtCoverPicker variant="group" name={name.trim()} value={cover} tags={mergedTags(tags, draft)}
+          mine={canAssign ? selected.has(props.userId) : true} onChange={setCover} disabled={saving} onBusy={setBusy} en={en} />
         <div className={styles.field}>
           <label htmlFor={tagId}>{en ? "Tags" : "标签"}</label>
           <div className={styles.tags}>
@@ -193,10 +200,12 @@ export function AidtGroupForm(props: Props) {
           </label>
           <div className={styles.pair}>
             <label className={styles.field}>{en ? "Task" : "小组任务"}
-              <Input name="task" maxLength={500} disabled={saving} defaultValue={existing?.task} />
+              <Input name="task" maxLength={500} disabled={saving} defaultValue={existing?.task}
+                placeholder={en ? "e.g. Interview residents" : "例如，访谈社区居民"} />
             </label>
             <label className={styles.field}>{en ? "Scenario" : "负责场景"}
-              <Input name="scenario" maxLength={500} disabled={saving} defaultValue={existing?.scenario} />
+              <Input name="scenario" maxLength={500} disabled={saving} defaultValue={existing?.scenario}
+                placeholder={en ? "e.g. Course enrollment" : "例如，社区课程报名"} />
             </label>
           </div>
         </details>
@@ -204,8 +213,8 @@ export function AidtGroupForm(props: Props) {
     </div>
     {children}
     <footer className={styles.footer}>
-      <Button variant="ghost" disabled={saving} type="button" onClick={onCancel}>{en ? "Cancel" : "取消"}</Button>
-      <Button variant="primary" className={styles.submit} disabled={saving || busy || !name.trim()} type="submit">
+      <Button variant="outline" disabled={saving} type="button" onClick={onCancel}>{en ? "Cancel" : "取消"}</Button>
+      <Button variant="primary" disabled={saving || busy || !name.trim()} type="submit">
         {existing ? (saving ? en ? "Saving…" : "正在保存…" : en ? "Save" : "保存")
           : saving ? (en ? "Creating…" : "正在创建…") : (en ? "Create group" : "创建小组")}
       </Button>

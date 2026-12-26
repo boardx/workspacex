@@ -135,6 +135,7 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
     document.documentElement.dataset.edition = "cloud";
     try {
       render(<AidtStudioFrame groupScope={{ projectId: "p1", groupId: "ws-a" }} />);
+      expect(screen.getByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?groupId=ws-a&imageService=workspace");
       const header = screen.getByTestId("aidt-studio-topbar");
       expect(header).toHaveAttribute("data-aidt-execution-mode", "template");
       fireEvent.click(screen.getByTestId("aidt-studio-model-policy-toggle"));
@@ -156,6 +157,7 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
     try {
       globalThis.fetch = vi.fn(async () => new Response("", { status: 503 }));
       render(<AidtStudioFrame groupScope={{ projectId: "p1", groupId: "ws-a", hasGroupEngine: true }} />);
+      expect(screen.getByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?groupId=ws-a");
       expect(screen.getByTestId("aidt-studio-topbar")).toHaveAttribute("data-aidt-execution-mode", "local");
       fireEvent.click(screen.getByTestId("aidt-studio-model-policy-toggle"));
       expect(screen.queryByLabelText("选择 AIDT 模型")).toBeNull();
@@ -199,7 +201,7 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
         orgId: headers.get("x-org-id") ?? undefined,
       });
 
-      if (url === "/_aidt/api/workshops" && method === "GET") {
+      if (url === (edition === "local" ? "/_aidt/api/workshops?createDefault=false" : "/_aidt/api/workshops") && method === "GET") {
         return jsonResponse({
           workshops: [{ id: "syn-ws-frame-1", title: "Synthetic Frame Workshop" }],
         });
@@ -259,7 +261,7 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
       expect(syncButton).toBeVisible();
       fireEvent.click(syncButton);
       fireEvent.click(await screen.findByText("Synthetic Frame Workshop"));
-      const upload = await screen.findByRole("button", { name: "仅上传所选项目" });
+      const upload = await screen.findByRole("button", { name: "仅上传所选小组" });
       expect(claims).toHaveLength(0);
       fireEvent.click(upload);
       expect(await screen.findByText(/与云端一致/)).toBeVisible();

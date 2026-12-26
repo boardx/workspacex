@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { AidtCover } from "@repo/contracts/aidt-groups";
+import { ApiError, apiRequest } from "@/lib/api-client";
+import { AidtCover, operations } from "@repo/contracts/aidt-groups";
 import { RotateCcw, Sparkles, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useIsLocalEdition } from "@/lib/edition";
@@ -79,7 +80,16 @@ export function AidtCoverPreview({ name, value, variant, mine, seed, className }
   </svg>;
 }
 
-async function generate(name: string, local: boolean, signal: AbortSignal, tags?: readonly string[]): Promise<Blob> {
+function usesWorkspaceImages(local: boolean) {
+  return !local && process.env.NEXT_PUBLIC_AIDT_EXTERNAL_ENGINE !== "1";
+}
+
+async function generate(name: string, local: boolean, signal: AbortSignal, tags?: readonly string[]): Promise<Blob | string> {
+  if (usesWorkspaceImages(local)) {
+    const op = operations.cover;
+    const result = await apiRequest<unknown>(op.path, { method: op.method, signal, body: { name } });
+    return op.out.parse(result).dataUrl;
+  }
   // Only use the name and explicit tags. Never forward members, files or tokens.
   const topic = tags?.length ? `${name} · ${tags.join(", ")}` : name;
   const prompt = `Editorial illustration for “${topic}”, landscape cover, centered subject, vivid colors, no text or logos.`;
@@ -97,7 +107,7 @@ async function generate(name: string, local: boolean, signal: AbortSignal, tags?
     const response = await fetch(image.imageUrl, { signal, redirect: "error" });
     if (response.ok) return response.blob();
   }
-  // An unconfigured web deployment can return a readiness response without producing an image.
+  // A separately configured Studio engine returns its original raster for local compression.
   if (!local && typeof image.dataUrl === "string" && image.dataUrl.length <= 28_000_000) {
     const match = /^data:(image\/(?:png|jpeg|webp));base64,([a-zA-Z0-9+/]+={0,2})$/.exec(image.dataUrl);
     if (match) return new Blob([Uint8Array.from(atob(match[2]!), c => c.charCodeAt(0))], { type: match[1] });
@@ -137,13 +147,21 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
     }, 300_000);
     try {
       const image = file ?? await generate(title, local, controller.signal, tags);
-      if (!/^image\/(?:png|jpeg|webp)$/i.test(image.type) || !image.size || image.size > 20 * 1024 * 1024) {
+      if (typeof image !== "string" && (!/^image\/(?:png|jpeg|webp)$/i.test(image.type) || !image.size || image.size > 20 * 1024 * 1024)) {
         throw new Error("INVALID_COVER");
       }
-      const thumbnail = AidtCover.parse(await fileToImageSrc(image));
+      const thumbnail = typeof image === "string" ? image : AidtCover.parse(await fileToImageSrc(image));
       if (!controller.signal.aborted) onChange(thumbnail);
-    } catch {
-      if (!controller.signal.aborted) setError(file
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      if (cause instanceof ApiError) {
+        if (cause.status === 402) return setError(en ? "Not enough credits to generate a cover." : "可用额度不足，暂时无法生成封面。");
+        if (cause.status === 401) return setError(en ? "Sign in again to generate a cover." : "请重新登录后生成封面。");
+        if (cause.status === 403) return setError(en ? "Image generation is not available in this workspace." : "当前工作区不允许生成图片。");
+        if (cause.status === 503) return setError(en ? "Image service unavailable. Check the model and billing settings."
+          : "图片服务暂不可用，请联系管理员检查图片模型和计费配置。");
+      }
+      setError(file
         ? en ? "Choose a valid JPG, PNG or WebP up to 20 MB." : "请选择不超过 20 MB 的有效 JPG、PNG 或 WebP 图片。"
         : local
           ? en ? "Check your local image model and drawing runtime in Models." : "请在模型管理中检查本地图片模型及绘图运行时。"
@@ -179,11 +197,13 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
       {busy ? <div role="status" className="flex items-center gap-2 text-12">
         {en ? "Preparing cover…" : "正在准备封面…"}
         <Button type="button" variant="ghost" size="xs" onClick={() => active.current?.abort()}>{en ? "Cancel" : "取消处理"}</Button>
-      </div> : <p className="text-12 text-muted-foreground">{group
+      </div> : <p className="text-12 text-muted-foreground">{usesWorkspaceImages(local)
+        ? en ? "Only the name is sent to the workspace image service." : "生成时仅发送名称给工作区图片服务。"
+        : group
         ? local ? en ? "AI uses the name and tags on this device." : "AI 根据名称和标签在本机生成封面。"
-          : en ? "Generating sends the group name and tags to the workspace image service." : "生成时将小组名称和标签发给工作区图片服务。"
+          : en ? "The configured engine uses the group name and tags." : "独立引擎根据小组名称和标签生成封面。"
         : local ? en ? "AI uses the name on this device." : "AI 根据名称在本机生成封面。"
-          : en ? "Generating sends the name to the workspace image service." : "点击生成会将名称发给工作区的图片服务。"}</p>}
+          : en ? "The configured engine uses the name." : "独立引擎根据名称生成封面。"}</p>}
       {error && <p role="alert" className="text-12 text-destructive">{error}</p>}
     </div>
   </div>;

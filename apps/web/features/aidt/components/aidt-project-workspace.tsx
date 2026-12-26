@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { QuickLanguageToggle } from "@/components/shell/language-switcher";
 import { ArrowLeft } from "lucide-react";
-import { useOptionalSession } from "@/components/session/session-provider";
+import { useOptionalSession, type SessionInfo } from "@/components/session/session-provider";
 import { ApiError } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n/provider";
 import { findProject, getProjectOverview, type ProjectListItem, type ProjectOverview } from "@/lib/live-projects";
@@ -16,24 +16,35 @@ import { AidtEntityHistory } from "./aidt-entity-history";
 import { AidtEntityId } from "@repo/contracts/aidt-stages";
 import { AidtProjectOrgAccess } from "./aidt-project-org-access";
 import { AidtProjectGroups } from "./aidt-project-groups";
+import { AidtDesktopProjects, useAidtSessionGeneration } from "./aidt-desktop-projects";
 import { isAidtModuleEnabled } from "@/features/aidt/lib/aidt-module-config";
 import { readAidtProjectMembership, resolveAidtMembership, type AidtProjectMembership } from "@/features/aidt/lib/aidt-project-membership";
 import { ProjectAidt } from "@/features/aidt/components/project-aidt";
 import { GuideSnapshotContext, type GuideSnapshots } from "../lib/aidt-guide-cache";
 import styles from "./aidt-workshop.module.css";
 
-export function AidtProjectWorkspace({ projectId, hasGroupEngine }: { projectId: string; hasGroupEngine?: boolean }) {
+type WorkspaceProps = { projectId: string; hasGroupEngine?: boolean };
+
+export function AidtProjectWorkspace(props: WorkspaceProps) {
+  const session = useOptionalSession()?.session;
+  const generation = useAidtSessionGeneration(session?.sessionToken);
+  const scope = JSON.stringify([session?.currentOrgId, session?.userId, generation, props.projectId]);
+  return <AidtDesktopProjects projectId={props.projectId}>
+    <AidtHostedWorkspace key={scope} scope={scope} session={session} {...props} />
+  </AidtDesktopProjects>;
+}
+
+function AidtHostedWorkspace({ projectId, hasGroupEngine, scope: key, session }: WorkspaceProps & {
+  scope: string; session?: SessionInfo | null;
+}) {
   const { t } = useI18n();
   const search = useSearchParams();
-  const session = useOptionalSession()?.session;
   const orgId = session?.currentOrgId;
   const bearer = session?.sessionToken;
   const userId = session?.userId;
   const enabled = isAidtModuleEnabled();
   const hasIdentity = Boolean(orgId && userId && bearer);
-  const { key, guideSnapshots } = React.useMemo<{ key: string; guideSnapshots: GuideSnapshots }>(() => ({
-    key: JSON.stringify([orgId, userId, bearer, projectId]), guideSnapshots: new Map(),
-  }), [orgId, userId, bearer, projectId]);
+  const [guideSnapshots] = React.useState<GuideSnapshots>(() => new Map());
   const [load, setLoad] = React.useState<{ key: string; membership?: AidtProjectMembership | null; project: ProjectListItem | null; overview: ProjectOverview | null; error: "denied" | "failed" | null } | null>(null);
   const onProjectMembersChange = React.useCallback((members: AidtProjectMembership["members"]) => {
     if (!userId) return;

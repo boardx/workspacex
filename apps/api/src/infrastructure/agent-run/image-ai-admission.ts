@@ -27,6 +27,19 @@ export interface ImageAiReceipt {
 export interface ImageAiAdmission {
  start(context:ImageBillingContext,request:ImageDispatchRequest):Promise<ImageAiReceipt>;
 }
+/** Non-run callers bind the payer to their authenticated request, never to synthetic run IDs. */
+export type ImageAdmission = ImageAiAdmission | {
+ startAuxiliary(request: ImageDispatchRequest): Promise<ImageAiReceipt>;
+};
+export function startImageAdmission(admission: ImageAdmission, context: ImageBillingContext | undefined,
+ request: ImageDispatchRequest, productQuota: boolean) {
+ if ("startAuxiliary" in admission) {
+  if (context || productQuota) throw new Error("IMAGE_NATIVE_ADMISSION_REQUIRED");
+  return admission.startAuxiliary(request);
+ }
+ if (!context) throw new Error("IMAGE_ACCOUNTING_CONTEXT_REQUIRED");
+ return admission.start(context, request);
+}
 export interface ImageAiAdmissionDependencies {
  readonly admission:AiAdmissionPort;readonly usage:TokenUsageMeterPort;
  /** Must authorize the current run/lease/member and resolve an immutable audited native tariff. */

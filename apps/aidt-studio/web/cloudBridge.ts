@@ -224,6 +224,7 @@ export function resolveCloudBlockedToastMessage(status: number, data: unknown): 
   const code = typeof data.code === 'string' ? data.code.trim() : '';
   if (!err.startsWith('cloud_execution_blocked') && !code.startsWith('cloud_execution_blocked')) return null;
   const msg = typeof data.message === 'string' ? data.message.trim() : '';
+  if (msg === 'CLOUD_AUTH_REQUIRED') return t('请重新确认当前云端模型授权后再试。', 'Confirm access to the selected cloud model and retry.');
   if (/SIGN_IN_REQUIRED|CLOUD_SESSION_REJECTED/.test(msg)) return t('请重新登录 WorkspaceX 并确认云端模型授权。', 'Sign in to WorkspaceX again and confirm cloud access.');
   if (/\bCLOUD_CREDIT_ACCOUNTING_UNAVAILABLE\b/.test(`${msg} ${err} ${code}`)) {
     return t('暂时无法核对 Credit 用量。请稍后手动重试。', 'Credit accounting is temporarily unavailable. Please retry manually later.');

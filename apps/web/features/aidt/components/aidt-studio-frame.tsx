@@ -79,6 +79,10 @@ type PendingAidtConflict = ClaimLocalBundleResponseValue["conflicts"][number] & 
 };
 
 export interface AidtStudioFrameProps {
+  readonly localDirectory?: {
+    readonly projectId?: string;
+    readonly onListChange?: (visible: boolean) => void;
+  };
   readonly groupScope?: AidtGroupScope;
   readonly start?: string;
   readonly initialView?: string | null;
@@ -224,6 +228,7 @@ export function formatWsxModelPolicySync(
 }
 
 export function AidtStudioFrame({
+  localDirectory,
   groupScope,
   start,
   initialView,
@@ -238,7 +243,7 @@ export function AidtStudioFrame({
   const prevLocaleRef = React.useRef(locale);
 
   const searchParams = useSearchParams();
-  const routeView = searchParams?.get("view") ?? initialView ?? null;
+  const routeView = localDirectory ? "workshop" : searchParams?.get("view") ?? initialView ?? null;
   const [selectedView, setSelectedView] = React.useState<string | null>(routeView);
   const sessionCtx = useOptionalSession();
   const [groupFailure, setGroupFailure] = React.useState<number | null>(null);
@@ -253,7 +258,7 @@ export function AidtStudioFrame({
   const isAuthenticated = Boolean(sessionToken && orgId);
   // The desktop engine also lists pre-login and other local-only workshops.
   // Never auto-claim that directory on sign-in or network recovery.
-  const autoSync = !groupId && isAuthenticated && process.env.NEXT_PUBLIC_EDITION !== "local";
+  const autoSync = !localDirectory && !groupId && isAuthenticated && process.env.NEXT_PUBLIC_EDITION !== "local";
 
   const managedDesktop = isAuthenticated && process.env.NEXT_PUBLIC_EDITION === "local" &&
     typeof window !== "undefined" && ["127.0.0.1", "localhost"].includes(window.location.hostname);
@@ -773,11 +778,35 @@ export function AidtStudioFrame({
   // Never include sessionToken or auth credentials in the iframe URL or DOM attributes.
   const iframeSrc = resolveAidtStudioUrl(
     selectedView,
-    groupId ? `/_aidt/index.html?groupId=${encodeURIComponent(groupId)}` : process.env.NEXT_PUBLIC_AIDT_STUDIO_URL,
+    localDirectory ? "/_aidt/index.html"
+      : groupId ? `/_aidt/index.html?groupId=${encodeURIComponent(groupId)}${webGroup ? "&imageService=workspace" : ""}`
+      : process.env.NEXT_PUBLIC_AIDT_STUDIO_URL,
     initialLangRef.current,
-  ) + (groupId && start && selectedView !== "academy" ? start === "review" ? "#review" : "#step-" + start : "");
+  ) + (selectedView === "academy" ? "" : localDirectory?.projectId ? "#project-" + encodeURIComponent(localDirectory.projectId)
+    : groupId && start ? start === "review" ? "#review" : "#step-" + start : "");
   const activeTabId = selectedView === "academy" ? "academy" : "workshop";
-  const backHref = projectId ? aidtHref(projectId) : isAuthenticated ? "/aidt" : "/chat?guest=1";
+  // Recovery replaces the frame. Offer it only on the local projects list, never
+  // inside an active group where it could interrupt a recording or unsaved draft.
+  const onListChange = localDirectory?.onListChange;
+  React.useEffect(() => {
+    const frame = iframeRef.current;
+    if (!frame || !onListChange) return;
+    let detach: (() => void) | undefined;
+    const observe = () => {
+      detach?.();
+      const view = frame.contentDocument?.defaultView;
+      if (!view) return onListChange(false);
+      const update = () => onListChange(selectedView === "workshop" &&
+        (!view.location.hash || view.location.hash === "#lobby"));
+      update();
+      view.addEventListener("hashchange", update);
+      detach = () => view.removeEventListener("hashchange", update);
+    };
+    frame.addEventListener("load", observe);
+    observe();
+    return () => { frame.removeEventListener("load", observe); detach?.(); };
+  }, [onListChange, selectedView]);
+  const backHref = projectId ? aidtHref(projectId) : onListChange ? "/home" : isAuthenticated ? "/aidt" : "/chat?guest=1";
   React.useLayoutEffect(() => {
     if (!projectId || !groupId || !sessionToken) return;
     setGroupFailure(null);
@@ -808,7 +837,7 @@ export function AidtStudioFrame({
         data-aidt-execution-mode={activeCloudConfirmation ? "explicit-cloud" : webGroup ? "template" : "local"}
         data-aidt-cloud-model={activeCloudConfirmation?.modelId ?? ""}
         data-storage-authority={
-          isAuthenticated ? "cloud-authoritative" : "offline-recovery-staging"
+          localDirectory ? "local" : isAuthenticated ? "cloud-authoritative" : "offline-recovery-staging"
         }
         data-sync-phase={isAuthenticated ? syncState.phase : "unauthenticated"}
         className="flex h-[38px] shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3"
@@ -850,7 +879,7 @@ export function AidtStudioFrame({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {!autoSync && syncAuth && (
+          {!localDirectory && !autoSync && syncAuth && (
             <AidtDesktopSync key={JSON.stringify([syncAuth.tenantId, syncAuth.userId])} auth={syncAuth} />
           )}
           {isAuthenticated && syncState.phase === "auth-expired" ? (

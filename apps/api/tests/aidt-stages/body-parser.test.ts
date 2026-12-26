@@ -15,6 +15,10 @@ async function withParser(run: (base: string) => Promise<void>) {
   app.use(json());
   app.put(["/projects/:projectId/aidt/stages/:stageId", AIDT_OUTPUT_EDIT_PATH], (_request, response) => response.json({ accepted: true }));
   app.post("/ordinary", (_request, response) => response.json({ accepted: true }));
+  app.patch(project.operations.updateAidtProject.path, (request, response) => {
+    const accepted = project.operations.updateAidtProject.in.safeParse({ ...request.body, ...request.params }).success;
+    response.status(accepted ? 200 : 400).json({ accepted });
+  });
   app.put(groups.edit.path, (request, response) => {
     const accepted = groups.edit.in.safeParse(request.body).success;
     response.status(accepted ? 200 : 400).json({ accepted });
@@ -56,13 +60,14 @@ it("rejects an oversized UTF-8 stage body even when its character count is below
 
 it("fits a full group roster and cover without increasing project or ordinary limits", async () => {
   await withParser(async (base) => {
-    const post = async (path: string, input: unknown) => {
+    const requestStatus = async (method: string, path: string, input: unknown) => {
       const response = await fetch(base + path, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
+        method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
       });
       await response.arrayBuffer();
       return response.status;
     };
+    const post = (path: string, input: unknown) => requestStatus("POST", path, input);
     // Nearest legal base64 length below the cover limit, including JPEG start and end markers.
     const prefix = "data:image/jpeg;base64,";
     const bytes = Math.floor((AIDT_COVER_MAX_CHARS - prefix.length) / 4) * 3;
@@ -71,6 +76,10 @@ it("fits a full group roster and cover without increasing project or ordinary li
     expect(await post("/projects", projectInput)).toBe(200);
     expect(await post("/projects", { ...projectInput, name: "x".repeat(20_000) })).toBe(413);
     expect(await post("/ordinary", projectInput)).toBe(413);
+
+    const projectPath = project.operations.updateAidtProject.path.replace(":projectId", "p");
+    expect(await requestStatus("PATCH", projectPath, { aidtCover: cover })).toBe(200);
+    expect(await requestStatus("PATCH", projectPath, { aidtCover: cover, name: "x".repeat(20_000) })).toBe(413);
 
     const path = "/projects/p/aidt-groups";
     const memberIds = Array.from({ length: AIDT_GROUP_MEMBER_LIMIT }, (_, i) => String(i).padStart(36, "0"));
@@ -89,6 +98,9 @@ it("fits a full group roster and cover without increasing project or ordinary li
     });
     expect(edited.status).toBe(200);
     expect(await edited.json()).toEqual({ accepted: true });
+    expect(await requestStatus("PUT", path + "/ws-a/details", {
+      ...max, previousMemberIds: max.memberIds, revision: 1, description: "x".repeat(256 * 1024),
+    })).toBe(413);
     expect(await post(path, { ...group, memberIds: [...memberIds, "extra"] })).toBe(400);
     expect(await post(path, { ...group, cover: cover + "AAAA" })).toBe(400);
     expect(await post(path, { ...group, description: "x".repeat(1024 * 1024) })).toBe(413);

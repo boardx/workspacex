@@ -1,6 +1,7 @@
 const APP_COMMANDS: &[&str] = &[
     "get_desktop_info",
     "open_in_browser",
+    "wechat_login_code",
     "check_for_update",
     "get_update_status",
     "download_update",
