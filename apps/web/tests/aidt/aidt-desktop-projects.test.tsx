@@ -1,0 +1,203 @@
+import * as React from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { EditionProvider } from "@/lib/edition";
+import { GUEST_LOCAL_ORG_ID } from "@/lib/guest-workspace-store";
+import { AIDT_PROJECT_TAG } from "@/features/aidt/lib/project-aidt";
+import { AidtHome } from "@/features/aidt/entry/home";
+import { AidtProjectWorkspace } from "@/features/aidt/entry/workspace";
+
+const state = vi.hoisted(() => ({
+  org: "o1", search: "", mode: "local-only", groups: vi.fn(), find: vi.fn(), overview: vi.fn(), membership: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(state.search) }));
+vi.mock("@/components/session/session-provider", () => ({
+  useOptionalSession: () => ({
+    status: "authenticated",
+    session: { userId: "u", sessionToken: "synthetic-token", orgIds: [state.org], currentOrgId: state.org },
+    identity: { orgRole: "lead" },
+  }),
+}));
+vi.mock("@/features/aidt/lib/aidt-module-config", () => ({ isAidtModuleEnabled: () => true }));
+vi.mock("@/features/aidt/lib/aidt-course-context", () => ({ loadAidtCourseGroups: state.groups }));
+vi.mock("@/features/aidt/lib/aidt-project-membership", () => ({ readAidtProjectMembership: state.membership }));
+vi.mock("@/lib/live-projects", () => ({ findProject: state.find, getProjectOverview: state.overview }));
+vi.mock("@/features/aidt/components/project-aidt", () => ({ ProjectAidt: () => null }));
+
+const projectId = "proj-" + "a".repeat(32);
+const project = {
+  id: projectId, name: "本机示例", kind: "general", status: "active", readOnlyReason: null,
+  members: [{ userId: "local-guest-user", displayName: "本地访客", avatarArtifactId: null }],
+  tags: [AIDT_PROJECT_TAG, "课程：设计", "校园"],
+};
+const localProjects = "/_aidt/api/local-projects";
+const requests = vi.fn<typeof fetch>();
+const local = (child: React.ReactNode) => <EditionProvider edition="local">{child}</EditionProvider>;
+const writes = () => requests.mock.calls.filter(([, init]) => init?.method === "POST");
+let existing: { id: string }[];
+let oldEngine: boolean;
+let wrongReceipt: boolean;
+let legacyResult: "ok" | "broken" | "partial";
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("NEXT_PUBLIC_EDITION", "local");
+  vi.stubEnv("NEXT_PUBLIC_AIDT_STUDIO_URL", "https://studio.invalid/");
+  state.org = "o1"; state.search = ""; state.mode = "local-only";
+  existing = []; oldEngine = false; wrongReceipt = false; legacyResult = "ok";
+  state.groups.mockResolvedValue([]);
+  state.find.mockResolvedValue(project);
+  state.overview.mockResolvedValue({ projectId, status: "active", name: project.name });
+  state.membership.mockResolvedValue({ role: "owner", members: [] });
+  requests.mockImplementation(async (url, init) => {
+    if (url === "/_core/mode") return Response.json({ ok: true, mode: state.mode, cloud_region_selectable: true });
+    if (url === "/api/projects?orgId=o1" && legacyResult === "broken") return new Response(null, { status: 500 });
+    if (url === "/api/projects?orgId=o1") return Response.json([
+      ...(legacyResult === "partial" ? [{ id: "no-fields" }] : []),
+      project,
+      { ...project, name: "云端", id: "prj-cloud" },
+      { ...project, name: "普通", id: "proj-" + "b".repeat(32), tags: [] },
+      { ...project, name: "归档", id: "proj-" + "c".repeat(32), status: "archived" },
+    ]);
+    if (url === localProjects) {
+      if (oldEngine) return new Response(null, { status: 404 });
+      if (init?.method === "POST") return Response.json({ project: { id: wrongReceipt ? "wrong" : projectId, title: project.name } });
+      return Response.json({ projects: existing });
+    }
+    if (String(url).endsWith("/aidt-groups")) return Response.json({ groups: [] });
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal("fetch", requests);
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+it("uses the desktop engine for signed-in local-only users and imports only after confirmation", async () => {
+  render(local(<AidtHome />));
+  expect(await screen.findByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?view=workshop");
+  const open = await screen.findByRole("button", { name: "在本机工作坊打开" });
+  expect(screen.getByText(project.name)).toBeVisible();
+  expect(screen.getByText(/切换云账号后仍可见/)).toBeVisible();
+  expect(screen.queryByText("云端")).toBeNull();
+  expect(screen.queryByText("普通")).toBeNull();
+  expect(screen.queryByText("归档")).toBeNull();
+  expect(writes()).toHaveLength(0);
+  fireEvent.click(open);
+  await waitFor(() => expect(screen.getByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?view=workshop#project-" + projectId));
+  expect(writes()).toHaveLength(1);
+  expect(JSON.parse(String(writes()[0]?.[1]?.body))).toEqual({
+    importId: projectId, title: project.name, members: [], tags: ["课程：设计", "校园"],
+  });
+  expect(state.groups).not.toHaveBeenCalled();
+  for (const [url, init] of requests.mock.calls) {
+    expect(["/_core/mode", "/api/projects?orgId=o1", localProjects]).toContain(url);
+    expect(init?.credentials).toBe("omit");
+    expect(init?.redirect).toBe("error");
+    expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+  }
+});
+
+it("recovers a stuck project link, rejects wrong receipts, and retries with the same id", async () => {
+  wrongReceipt = true;
+  render(local(<AidtProjectWorkspace projectId={projectId} />));
+  fireEvent.click(await screen.findByRole("button", { name: "在本机工作坊打开" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("打开失败");
+  expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
+  wrongReceipt = false;
+  fireEvent.click(screen.getByRole("button", { name: "在本机工作坊打开" }));
+  expect(await screen.findByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?view=workshop#project-" + projectId);
+  expect(writes()).toHaveLength(2);
+  expect(writes()[0]?.[1]?.body).toEqual(writes()[1]?.[1]?.body);
+  expect(state.membership).not.toHaveBeenCalled();
+  expect(state.find).not.toHaveBeenCalled();
+});
+
+it("reopens an already imported link without another write", async () => {
+  existing = [{ id: projectId }];
+  render(local(<AidtProjectWorkspace projectId={projectId} />));
+  expect(await screen.findByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?view=workshop#project-" + projectId);
+  expect(writes()).toHaveLength(0);
+});
+
+it("never probes the unscoped default org or falls back to a different project", async () => {
+  state.org = GUEST_LOCAL_ORG_ID;
+  render(local(<AidtProjectWorkspace projectId={projectId} />));
+  await screen.findByRole("alert");
+  expect(requests.mock.calls.some(([url]) => String(url).startsWith("/api/projects"))).toBe(false);
+  expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
+  expect(writes()).toHaveLength(0);
+});
+
+it("reports a missing desktop engine and retries without creating projects", async () => {
+  oldEngine = true;
+  render(local(<AidtHome />));
+  expect(await screen.findByRole("alert")).toHaveTextContent("更新");
+  oldEngine = false;
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  await screen.findByTestId("aidt-studio-iframe");
+  expect(writes()).toHaveLength(0);
+});
+
+it("keeps cloud membership and empty groups on authenticated desktop when cloud-online", async () => {
+  state.mode = "cloud-online";
+  render(local(<AidtProjectWorkspace projectId={projectId} />));
+  expect(await screen.findByText("项目里还没有小组")).toBeVisible();
+  expect(state.membership).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
+  expect(requests.mock.calls.some(([url]) => url === localProjects)).toBe(false);
+});
+
+it("does not probe the desktop on the web even when an id looks like a local project", async () => {
+  render(<AidtHome />);
+  await screen.findByTestId("aidt-home-empty");
+  expect(requests).not.toHaveBeenCalled();
+});
+
+it.each(["broken", "partial"] as const)("keeps the live workshop when previous data is %s, including on retry", async result => {
+  legacyResult = result;
+  render(local(<AidtHome />));
+  const frame = await screen.findByTestId("aidt-studio-iframe");
+  expect(await screen.findByRole("alert")).toHaveTextContent("旧版本机项目读取失败");
+  if (result === "partial") expect(screen.getByText(project.name)).toBeVisible();
+  legacyResult = "ok";
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  expect(await screen.findByText(project.name)).toBeVisible();
+  expect(screen.getByTestId("aidt-studio-iframe")).toBe(frame);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("does not reinterpret a group deep link as a local project", async () => {
+  state.search = "group=cloud";
+  render(local(<AidtProjectWorkspace projectId={projectId} />));
+  expect(await screen.findByRole("alert")).toHaveTextContent("云端模式");
+  expect(requests.mock.calls.some(([url]) => url === localProjects)).toBe(false);
+  expect(writes()).toHaveLength(0);
+});
+
+it("keeps the hosted flow on loopback local web with no gateway", async () => {
+  requests.mockResolvedValueOnce(new Response(null, { status: 404 }));
+  render(local(<AidtHome />));
+  await screen.findByTestId("aidt-home-empty");
+  expect(state.groups).toHaveBeenCalledOnce();
+  expect(requests).toHaveBeenCalledTimes(1);
+});
+
+it("does not import a project if the gateway mode changed after the list loaded", async () => {
+  render(local(<AidtHome />));
+  const button = await screen.findByRole("button", { name: "在本机工作坊打开" });
+  state.mode = "cloud-online";
+  fireEvent.click(button);
+  expect(await screen.findByRole("alert")).toHaveTextContent("打开失败");
+  expect(writes()).toHaveLength(0);
+});
+
+it("cancels an in-flight confirmation when switching organizations", async () => {
+  const { rerender } = render(local(<AidtHome />));
+  const button = await screen.findByRole("button", { name: "在本机工作坊打开" });
+  let finish!: (response: Response) => void;
+  requests.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+  fireEvent.click(button);
+  state.org = "o2";
+  rerender(local(<AidtHome />));
+  await act(async () => { finish(Response.json({ ok: true, mode: "local-only", cloud_region_selectable: true })); });
+  expect(writes()).toHaveLength(0);
+  expect(screen.queryByText(project.name)).toBeNull();
+});

@@ -16,7 +16,7 @@ vi.mock("@/components/session/session-provider", () => ({
 
 const auth = { tenantId: "org", userId: "user", sessionToken: "synthetic", syncAuthorized: true };
 const local = {
-  id: "ws-demo", title: "Demo", confirmedCount: 1, reportConfirmed: true,
+  id: "ws-demo", title: "Demo", teamName: "Group A", confirmedCount: 1, reportConfirmed: true,
   steps: [{ confirmed: true, interviews: [{ transcript: "模拟" }] }],
   artifacts: { saved: ["ok"] }, report: { confirmed: true, markdown: "# Report" },
 };
@@ -39,7 +39,7 @@ function server() {
         expect(JSON.parse(String(init.body))).toMatchObject({ workshopId: local.id, steps: local.steps });
         state.localExists = true;
       }
-      return Response.json({ workshops: [{ id: "skipped", title: "Guest" }, ...(state.localExists ? [local] : [])] });
+      return Response.json({ workshops: [{ id: "skipped", title: "Demo", teamName: "Group B" }, ...(state.localExists ? [local] : [])] });
     }
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer synthetic");
     if (url.includes("/sync/claim-local-bundle")) {
@@ -79,8 +79,11 @@ it("never auto-claims on desktop login or reconnect, then verifies just the chos
   render(<AidtStudioFrame />);
   window.dispatchEvent(new Event("online"));
   fireEvent.click(screen.getByTestId("aidt-desktop-sync"));
-  fireEvent.click(await screen.findByText("Demo"));
-  const upload = await screen.findByText("仅上传所选项目");
+  expect(await screen.findByText("Group B")).toBeVisible();
+  expect(screen.getAllByText("Demo")).toHaveLength(2);
+  expect(screen.getByText(/项目级名单、封面和标签保留在本机/)).toBeVisible();
+  fireEvent.click(screen.getByText("Group A"));
+  const upload = await screen.findByText("仅上传所选小组");
   expect(state.uploads).toEqual([]);
   fireEvent.click(upload);
   expect(await screen.findByText(/与云端一致/)).toBeVisible();
@@ -96,8 +99,8 @@ it("does not show success when cloud registration rejects a large payload", asyn
   state.status = 413;
   render(<AidtStudioFrame />);
   fireEvent.click(screen.getByTestId("aidt-desktop-sync"));
-  fireEvent.click(await screen.findByText("Demo"));
-  fireEvent.click(await screen.findByText("仅上传所选项目"));
+  fireEvent.click(await screen.findByText("Group A"));
+  fireEvent.click(await screen.findByText("仅上传所选小组"));
   expect(await screen.findByRole("alert")).toHaveTextContent("超过云端上传限制");
 });
 
@@ -130,8 +133,8 @@ it("reports an unexpected HTTP status without exposing the upstream response bod
   state.status = 502;
   render(<AidtStudioFrame />);
   fireEvent.click(screen.getByTestId("aidt-desktop-sync"));
-  fireEvent.click(await screen.findByText("Demo"));
-  fireEvent.click(await screen.findByText("仅上传所选项目"));
+  fireEvent.click(await screen.findByText("Group A"));
+  fireEvent.click(await screen.findByText("仅上传所选小组"));
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("HTTP 502");
   expect(alert).not.toHaveTextContent("private upstream error");
@@ -158,7 +161,7 @@ it("uploads only one compact record, then reads and restores the original across
         restored.push(JSON.parse(String(init.body)));
         return Response.json({ ok: true });
       }
-      if (url === "/_aidt/api/workshops") return Response.json({ workshops: present ? [local] : [] });
+      if (url === "/_aidt/api/workshops?createDefault=false") return Response.json({ workshops: present ? [local] : [] });
       return present ? Response.json({ workshop: large }) : new Response(null, { status: 404 });
     }
     if (init?.method === "POST") {
@@ -212,7 +215,7 @@ it("does not expand a valid legacy writeback or accept altered steps, report or 
   };
   let current = record;
   const sync = desktopAidtSync(auth, "/api", async (url) =>
-    url === "/_aidt/api/workshops" ? Response.json({ workshops: [] }) :
+    url === "/_aidt/api/workshops?createDefault=false" ? Response.json({ workshops: [] }) :
     String(url).startsWith("/_aidt/") ? new Response(null, { status: 404 }) :
       Response.json({ ok: true, orgId: "org", syncedAt: time, workshops: [current] }));
   expect((await sync.list()).cloud[0]?.payload).toEqual(full);
@@ -240,7 +243,7 @@ it("expands a server-named conflict copy only under its verified original identi
     isConflictCopy: true, conflictOfWorkshopId: full.workshopId,
   };
   const sync = desktopAidtSync(auth, "/api", async (url) =>
-    url === "/_aidt/api/workshops" ? Response.json({ workshops: [] }) :
+    url === "/_aidt/api/workshops?createDefault=false" ? Response.json({ workshops: [] }) :
     String(url).startsWith("/_aidt/") ? new Response(null, { status: 404 }) :
       Response.json({ ok: true, orgId: "org", syncedAt: time, workshops: [record] }));
   const result = await sync.check(copy.workshopId, await sync.list());
