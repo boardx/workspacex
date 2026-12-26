@@ -30,7 +30,7 @@ function AidtProjectCard({ project, members }: AidtCourseGroup) {
       <div className="space-y-2 px-5 py-4">
         <div className="flex items-center justify-between gap-3">
           <h3 id={titleId} className="line-clamp-2 min-w-0 break-words text-20 font-semibold tracking-tight" title={project.name}>{project.name}</h3>
-          <span className="inline-flex shrink-0 items-center gap-1 text-12 text-muted-foreground group-hover:text-card-foreground">
+          <span className="inline-flex shrink-0 items-center gap-1 text-12 text-muted-foreground transition-colors group-hover:text-card-foreground">
             {t("aidtHost.courseEntry.enterGroup")}<ArrowUpRight aria-hidden size={16} />
           </span>
         </div>
