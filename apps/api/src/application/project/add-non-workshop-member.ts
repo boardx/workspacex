@@ -28,11 +28,13 @@ export interface AddNonWorkshopMemberDeps extends NonWorkshopMemberDeps {
 }
 
 export interface AddNonWorkshopMemberInput extends NonWorkshopMemberActor {
+  readonly aidtAdmin?: boolean;
   readonly userId: string;
   readonly role: NonWorkshopMemberRole;
 }
 
 export interface AddNonWorkshopMemberOutput {
+  readonly aidtAdmin?: boolean;
   readonly projectId: string;
   readonly userId: string;
   readonly role: NonWorkshopMemberRole;
@@ -45,6 +47,18 @@ export async function addNonWorkshopMember(
 ): Promise<AddNonWorkshopMemberOutput> {
   const gate = await authorizeNonWorkshopMember(deps, input, "manage");
   if (gate.container.status === "archived") throw new ProjectError("PROJECT_ARCHIVED");
+  // In AIDT the invitation acceptance flow is the only way to join. The write
+  // repository repeats these checks after locking the project to cover races.
+  const delegation = input.aidtAdmin === undefined ? {} : { aidtAdmin: input.aidtAdmin };
+  if (gate.container.aidt) {
+    if (!gate.owner || input.aidtAdmin === undefined || input.role !== "collaborator") {
+      throw new ProjectError("PROJECT_ROLE_INSUFFICIENT");
+    }
+    const target = await deps.members.findStanding(input.orgId, input.projectId, gate.container.kind, input.userId);
+    if (target.memberRole !== "collaborator") throw new ProjectError("PROJECT_ROLE_INSUFFICIENT");
+  } else if (input.aidtAdmin !== undefined) {
+    throw new ProjectError("PROJECT_ROLE_INSUFFICIENT");
+  }
 
   let targetInOrg: boolean;
   try {
@@ -55,6 +69,8 @@ export async function addNonWorkshopMember(
   if (!targetInOrg) throw new ProjectError("ORG_ROLE_INSUFFICIENT");
 
   const outcome = await deps.members.upsertMember({
+    actorId: input.actorId,
+    ...delegation,
     orgId: input.orgId,
     projectId: input.projectId,
     kind: gate.container.kind,
@@ -64,6 +80,7 @@ export async function addNonWorkshopMember(
   switch (outcome.kind) {
     case "not-found":
       throw new ProjectError("NO_PROJECT_ROLE");
+    case "forbidden":
     case "last-owner":
       throw new ProjectError("PROJECT_ROLE_INSUFFICIENT");
     case "archived":
@@ -77,10 +94,10 @@ export async function addNonWorkshopMember(
     type: "role-changed",
     actorId: input.actorId,
     target: { kind: "membership", id: `${input.projectId}:${input.userId}` },
-    detail: { op: "non-workshop-member-upserted", containerKind: gate.container.kind, role: outcome.role },
+    detail: { op: "non-workshop-member-upserted", containerKind: gate.container.kind, role: outcome.role, ...delegation },
   });
 
-  if (deps.notifier !== undefined && input.userId !== input.actorId) {
+  if (!gate.container.aidt && deps.notifier !== undefined && input.userId !== input.actorId) {
     try {
       await deps.notifier.notifyAdded({
         orgId: input.orgId,
@@ -94,5 +111,5 @@ export async function addNonWorkshopMember(
     }
   }
 
-  return { projectId: input.projectId, userId: input.userId, role: outcome.role, provenanceEventId };
+  return { projectId: input.projectId, userId: input.userId, role: outcome.role, ...delegation, provenanceEventId };
 }

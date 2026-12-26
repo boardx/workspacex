@@ -26,14 +26,15 @@ export class PgAidtGroupRepository implements AidtGroupRepository {
         FOR ${write ? "NO KEY UPDATE" : "SHARE"} OF p FOR SHARE OF o`, scope);
       // Hold both memberships until commit. Neither an org administrator nor an invitation
       // without an accepted project membership is entitled to view a group's work.
-      const membership = await s.query(`
-        SELECT m.user_id FROM general_project_members m
+      const membership = await s.query<{aidt_admin: boolean}>(`
+        SELECT m.aidt_admin FROM general_project_members m
         JOIN org_memberships o ON o.org_id=m.org_id AND o.user_id=m.user_id
         WHERE m.org_id=$1 AND m.project_id=$2 AND m.user_id=$3 FOR SHARE OF m,o`, [...scope, userId]);
 
       return run({
         identity: new PgIdentityRepository(this.db),
-        project: membership.rows.length ? projects.rows[0] ?? null : null,
+        project: membership.rows[0] && projects.rows[0]
+          ? { ...projects.rows[0], aidtAdmin: membership.rows[0].aidt_admin } : null,
 
         async summaries(groupId) {
           // Keep inline images and unpublished workshop content out of every list query.

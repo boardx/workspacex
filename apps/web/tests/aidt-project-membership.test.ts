@@ -19,3 +19,8 @@ it("missing identity and cancelled reads make no request even with legacy flags"
   vi.stubEnv("NEXT_PUBLIC_ENABLE_AIDT", "true"); await expect(readAidtProjectMembership("p","","t")).rejects.toThrow();
   const controller=new AbortController();controller.abort();await expect(readAidtProjectMembership("p","me","t",controller.signal)).rejects.toThrow();expect(mocks.request).not.toHaveBeenCalled();
 });
+
+it("maps scoped administrator delegation without making the actor a founder", async () => {
+  mocks.request.mockResolvedValueOnce({ members: [{ userId: "me", displayName: "老师", role: "collaborator", aidtAdmin: true }] });
+  expect(await readAidtProjectMembership("p", "me", "t")).toBe("admin");
+});

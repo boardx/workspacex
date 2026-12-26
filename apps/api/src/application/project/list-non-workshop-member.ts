@@ -42,6 +42,7 @@ export interface NonWorkshopMemberActor {
 }
 
 export interface NonWorkshopMemberGate {
+  readonly owner: boolean;
   readonly container: NonWorkshopContainer & { readonly kind: NonWorkshopKind };
   readonly decision: PermissionDecision;
 }
@@ -72,12 +73,14 @@ export async function authorizeNonWorkshopMember(
     decisionId: deps.ids.next(),
     action,
     orgRole: orgMembership?.orgRole ?? null,
+    aidt: !!container.aidt,
+    aidtAdmin: !!standing.aidtAdmin,
     memberRole: standing.memberRole,
     containerHasOwner: standing.containerHasOwner,
   });
   if (verdict.reason !== null) throw new ProjectError(verdict.reason);
 
-  return { container: { kind, status: container.status }, decision: verdict.decision };
+  return { owner: standing.memberRole === "owner", container: { ...container, kind }, decision: verdict.decision };
 }
 
 export interface ListNonWorkshopMembersOutput {

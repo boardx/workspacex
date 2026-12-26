@@ -37,6 +37,7 @@ export async function listNonWorkshopMembers(projectId: string): Promise<ListNon
 
 export async function addNonWorkshopMember(input: {
   projectId: string; userId: string; role: NonWorkshopMemberRole;
+  aidtAdmin?: boolean;
 }): Promise<AddNonWorkshopMemberOut> {
   return apiRequest<AddNonWorkshopMemberOut>(
     collaboratorPath(project.operations.addNonWorkshopMember.path, input.projectId),

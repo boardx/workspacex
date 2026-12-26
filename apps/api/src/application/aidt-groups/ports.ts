@@ -9,7 +9,7 @@ export type GroupDetail = { workshop: AidtGroupWorkshop | null; projectName: str
 
 export interface GroupTransaction {
   identity: IdentityRepository;
-  project: { writable: boolean } | null;
+  project: { writable: boolean; aidtAdmin?: boolean } | null;
   summaries(groupId?: string): Promise<Guarded<GroupRow[]>>;
   detail(groupId: string): Promise<Guarded<GroupDetail>>;
   assignment(userId: string): Promise<string | null>;

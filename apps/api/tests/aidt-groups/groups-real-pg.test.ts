@@ -61,6 +61,20 @@ beforeEach(async () => {
 afterAll(async () => { await resetOrgs(orgId); await db?.close(); });
 
 describe("project-bound AIDT groups", () => {
+  it("allows delegated group assignment without giving administrators access to all workshop content", async () => {
+    await asApp(orgId, c => c.query(
+      "UPDATE general_project_members SET aidt_admin=true WHERE org_id=$1 AND project_id=$2 AND user_id=$3",
+      [orgId, projectId, alice.userId],
+    ));
+    const { group } = await api.create(owner, projectId, { name: "小组", memberIds: [] });
+    const changed = await api.members(alice, projectId, group.id, {
+      previousMemberIds: [], memberIds: [bob.userId], revision: group.revision,
+    });
+    expect(changed.group.memberIds).toEqual([bob.userId]);
+    await expect(api.read(alice, projectId, group.id)).rejects.toMatchObject({ status: 403 });
+    expect((await api.read(owner, projectId, group.id)).group.memberIds).toEqual([bob.userId]);
+  });
+
   it("requires explicit membership, AIDT profile and correct project even for the owner", async () => {
     await expect(api.list(outsider, projectId)).rejects.toMatchObject({ status: 404 });
     await expect(api.list(owner, await project("普通项目", false))).rejects.toMatchObject({ status: 404 });

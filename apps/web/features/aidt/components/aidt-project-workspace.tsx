@@ -33,7 +33,7 @@ export function AidtProjectWorkspace({ projectId, hasGroupEngine }: { projectId:
   const hasIdentity = Boolean(orgId && userId && bearer);
   const key = JSON.stringify([orgId, userId, bearer, projectId]);
   const guideSnapshots = React.useMemo<GuideSnapshots>(() => new Map(), [key]);
-  const [load, setLoad] = React.useState<{ key: string; owner?: boolean; project: ProjectListItem | null; overview: ProjectOverview | null; error: "denied" | "failed" | null } | null>(null);
+  const [load, setLoad] = React.useState<{ key: string; owner?: boolean; admin?: boolean; project: ProjectListItem | null; overview: ProjectOverview | null; error: "denied" | "failed" | null } | null>(null);
   const [revision, setRevision] = React.useState(0);
   React.useEffect(() => {
     if (!enabled || !hasIdentity || !orgId || !userId || !bearer) return;
@@ -47,13 +47,15 @@ export function AidtProjectWorkspace({ projectId, hasGroupEngine }: { projectId:
       // Overview permits some organization management observers. The real group roster
       // must also include this actor before any teaching content is mounted.
       let owner = false;
+      let admin = false;
       if (isAidtProject(project)) {
         const role = await readAidtProjectMembership(projectId, userId, bearer, cancellation.signal).catch(() => { throw new Error("AIDT_MEMBERSHIP_LOOKUP_FAILED"); });
         if (!active) return;
         owner = role === "owner";
+        admin = role === "admin";
         if (!role) { setLoad({ key, project: null, overview: null, error: "denied" }); return; }
       }
-      if (active) setLoad({ key, project, overview, owner, error: null });
+      if (active) setLoad({ key, project, overview, owner, admin, error: null });
     }).catch((e: unknown) => {
       if (active) setLoad({ key, project: null, overview: null, error: e instanceof ApiError && e.status === 403 ? "denied" : "failed" });
     });
@@ -78,7 +80,7 @@ export function AidtProjectWorkspace({ projectId, hasGroupEngine }: { projectId:
   if (!step && !["overview", "review"].includes(search.get("view") ?? "") &&
       current?.project && isAidtProject(current.project) && current.overview && orgId && userId && bearer) {
     return <AidtProjectGroups hasGroupEngine={hasGroupEngine} key={JSON.stringify([key, search.get("group"), search.get("members")])} projectId={projectId} projectName={current.project.name}
-      courseTags={readAidtCourseTags(current.project.tags)} orgId={orgId} userId={userId} sessionToken={bearer} owner={!!current.owner}
+      courseTags={readAidtCourseTags(current.project.tags)} orgId={orgId} userId={userId} sessionToken={bearer} owner={!!current.owner} admin={!!current.admin}
       readOnly={current.overview.status !== "active" || current.project.readOnlyReason !== null} />;
   }
   return <div className="flex h-full min-h-0 flex-col bg-card" data-testid="aidt-project-workspace">

@@ -25,11 +25,12 @@ type Props = {
   userId: string;
   sessionToken: string;
   owner: boolean;
+  admin?: boolean;
   readOnly: boolean;
   hasGroupEngine?: boolean;
 };
 
-export function AidtProjectGroups({ projectId, projectName, courseTags = [], orgId, userId, sessionToken, owner, readOnly, hasGroupEngine }: Props) {
+export function AidtProjectGroups({ projectId, projectName, courseTags = [], orgId, userId, sessionToken, owner, admin, readOnly, hasGroupEngine }: Props) {
   const { locale } = useI18n();
   const en = locale === "en";
   const search = useSearchParams();
@@ -45,7 +46,7 @@ export function AidtProjectGroups({ projectId, projectName, courseTags = [], org
   const [creating, setCreating] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState("");
-  const canManage = owner && !readOnly;
+  const canManage = (owner || !!admin) && !readOnly;
 
   React.useEffect(() => {
     const abort = new AbortController();
@@ -103,7 +104,7 @@ export function AidtProjectGroups({ projectId, projectName, courseTags = [], org
         <Link href={url} aria-current={!membersTab ? "page" : undefined}><Layers size={17} />{en ? "Groups" : "项目小组"}</Link>
         <Link href={url + "?members=1"} aria-current={membersTab ? "page" : undefined}><UsersRound size={17} />{en ? "Project members" : "项目成员"}</Link>
       </nav>
-      {membersTab ? <AidtProjectMembers projectId={projectId} orgId={orgId} canManage={canManage} sessionToken={sessionToken} onChanged={reload} />
+      {membersTab ? <AidtProjectMembers projectId={projectId} orgId={orgId} canManage={canManage} owner={owner} sessionToken={sessionToken} onChanged={reload} />
         : failed ? <div role="alert" className={styles.notice}>
           {en ? "Could not load groups." : "暂时无法加载小组。"}
           <button className={styles.secondary} onClick={reload}>{en ? "Retry" : "重试"}</button>

@@ -8,7 +8,7 @@ vi.mock("@/lib/api-client", async original => ({
   ...await original<typeof import("@/lib/api-client")>(), apiRequest: vi.fn(),
 }));
 
-const props = { projectId: "p1", orgId: "org-1", canManage: true, sessionToken: "test-session", onChanged: vi.fn() };
+const props = { projectId: "p1", orgId: "org-1", canManage: true, owner: true, sessionToken: "test-session", onChanged: vi.fn() };
 const api = vi.mocked(apiRequest);
 const owner = { userId: "u1", displayName: "黄老师", role: "owner" };
 const member = { userId: "u2", displayName: "小王", role: "collaborator" };
@@ -25,15 +25,14 @@ const firstGroup = {
 const secondGroup = { ...firstGroup, id: "ws-b", name: "二组", memberIds: [], revision: 3 };
 
 function mockApis({ existing = false, rejectOne = false } = {}) {
-  const roster = [owner, member];
+  const roster: Array<typeof owner & { aidtAdmin?: boolean }> = [owner, member];
   let live = existing;
   api.mockImplementation(async (path, opts) => {
     if (path === "/projects/p1/collaborators") {
       if (opts?.method === "POST") {
-        const { userId, role } = opts.body as { userId: string; role: string };
-        if (role !== "collaborator") throw Error("incorrect role");
-        if (rejectOne && userId === other.userId) throw Error("failure");
-        roster.push(userId === candidate.userId ? candidate : other);
+        const { userId, role, aidtAdmin } = opts.body as { userId: string; role: string; aidtAdmin: boolean };
+        if (role !== "collaborator" || userId !== member.userId) throw Error("incorrect role");
+        roster[1] = { ...member, aidtAdmin };
         return {};
       }
       return { members: [...roster] };
@@ -43,6 +42,12 @@ function mockApis({ existing = false, rejectOne = false } = {}) {
       members: [...[owner, member, candidate, other].map(m => ({ ...m, status: "active", email: m.userId + "@example.test" })),
         { userId: "u5", displayName: "已停用", status: "suspended", email: "inactive@example.test" }],
     };
+    if (path === "/projects/p1/invitations" && opts?.method === "POST") {
+      const { emails } = opts.body as { emails: string[] };
+      return { invitations: emails.map(email => ({
+        email, outcome: rejectOne && email.startsWith("u4@") ? "send_failed" : "sent",
+      })) };
+    }
     if (path === "/projects/p1/invitations") return { invitations: live ? [link] : [] };
     if (path === "/projects/p1/invitations/link") {
       live = true;
@@ -78,7 +83,7 @@ describe("AIDT 项目成员", () => {
     mockApis();
     render(<I18nProvider initialLocale="en"><AidtProjectMembers {...props} canManage={false} /></I18nProvider>);
     expect(await screen.findByText("小王")).toBeInTheDocument();
-    expect(screen.getByText("Owner")).toBeInTheDocument();
+    expect(screen.getByText("Founder")).toBeInTheDocument();
     expect(api).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
@@ -131,7 +136,7 @@ describe("AIDT 项目成员", () => {
     expect(api.mock.calls.some(([, opts]) => opts?.method === "POST")).toBe(false);
   });
 
-  it("按姓名和邮箱筛选，跨搜索多选，排除已加入和已停用，批量添加后回读", async () => {
+  it("按姓名和邮箱筛选，跨搜索多选，排除已加入和已停用，发送邀请后不提前写入成员名单", async () => {
     mockApis();
     render(<AidtProjectMembers {...props} />);
     const field = await screen.findByRole("searchbox");
@@ -141,30 +146,53 @@ describe("AIDT 项目成员", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.change(field, { target: { value: "U4@" } });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "加入项目（2）" }));
-    await waitFor(() => expect(props.onChanged).toHaveBeenCalledTimes(1));
-    for (const userId of ["u3", "u4"]) {
-      expect(api).toHaveBeenCalledWith("/projects/p1/collaborators", {
-        method: "POST", body: { projectId: "p1", userId, role: "collaborator" },
-      });
-    }
-    expect(await screen.findByRole("button", { name: "移除 小陈" })).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "发送邀请（2）" }));
+    expect(await screen.findByText("2 位受邀人待确认加入。")).toBeInTheDocument();
+    expect(api).toHaveBeenCalledWith("/projects/p1/invitations", {
+      method: "POST", body: { projectId: "p1", emails: ["u3@example.test", "u4@example.test"] },
+    });
+    expect(api.mock.calls.some(([path, opts]) => path.endsWith("/collaborators") && opts?.method === "POST")).toBe(false);
+    expect(screen.queryByRole("button", { name: "移除 小陈" })).toBeNull();
+    expect(props.onChanged).not.toHaveBeenCalled();
+  });
+
+  it("创始人可以任免管理员，自己不能被降级或移除", async () => {
+    mockApis();
+    render(<AidtProjectMembers {...props} />);
+    fireEvent.click(await screen.findByRole("button", { name: "将小王设为管理员" }));
+    expect(await screen.findByText("管理员")).toBeInTheDocument();
+    expect(api).toHaveBeenCalledWith("/projects/p1/collaborators", {
+      method: "POST", body: { projectId: "p1", userId: "u2", role: "collaborator", aidtAdmin: true },
+    });
+    expect(screen.getByText("创始人")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /黄老师/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "将小王设为成员" }));
+    expect(await screen.findByText("成员")).toBeInTheDocument();
+    expect(props.onChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it("管理员可邀请、分组和移除普通成员，但不能任免管理员", async () => {
+    mockApis();
+    render(<AidtProjectMembers {...props} owner={false} />);
+    await screen.findByRole("searchbox");
+    expect(screen.getByRole("button", { name: "分配组员" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /设为管理员/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "移除 黄老师" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "移除 小王" }));
     expect(api.mock.calls.some(([path]) => path.endsWith("/u2"))).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "确认移除" }));
     expect(await screen.findByRole("checkbox", { name: /小王/ })).toBeInTheDocument();
-    expect(props.onChanged).toHaveBeenCalledTimes(2);
+    expect(props.onChanged).toHaveBeenCalledTimes(1);
   });
 
-  it("批量添加部分失败，只保留失败项供重试", async () => {
+  it("批量邀请部分失败，只保留失败项供重试", async () => {
     mockApis({ rejectOne: true });
     render(<AidtProjectMembers {...props} />);
     for (const box of await screen.findAllByRole("checkbox")) fireEvent.click(box);
-    fireEvent.click(screen.getByRole("button", { name: "加入项目（2）" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("1 位成员更新失败");
-    await screen.findByRole("button", { name: "移除 小陈" });
+    fireEvent.click(screen.getByRole("button", { name: "发送邀请（2）" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("1 封邀请发送失败");
+    expect(screen.queryByRole("button", { name: "移除 小陈" })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: /小陈/ })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /小周/ })).toBeChecked();
   });
 

@@ -32,14 +32,22 @@ export async function removeNonWorkshopMember(
 ): Promise<RemoveNonWorkshopMemberOutput> {
   const gate = await authorizeNonWorkshopMember(deps, input, "manage");
   if (gate.container.status === "archived") throw new ProjectError("PROJECT_ARCHIVED");
+  if (gate.container.aidt) {
+    const target = await deps.members.findStanding(input.orgId, input.projectId, gate.container.kind, input.userId);
+    if (target.memberRole === "owner" || (target.aidtAdmin && !gate.owner)) {
+      throw new ProjectError("PROJECT_ROLE_INSUFFICIENT");
+    }
+  }
 
   const outcome = await deps.members.removeMember({
+    actorId: input.actorId,
+    aidt: !!gate.container.aidt,
     orgId: input.orgId,
     projectId: input.projectId,
     kind: gate.container.kind,
     userId: input.userId,
   });
-  if (outcome === "last-owner") throw new ProjectError("PROJECT_ROLE_INSUFFICIENT");
+  if (outcome === "last-owner" || outcome === "forbidden") throw new ProjectError("PROJECT_ROLE_INSUFFICIENT");
   if (outcome === "absent") {
     return { projectId: input.projectId, userId: input.userId, removed: false, provenanceEventId: null };
   }

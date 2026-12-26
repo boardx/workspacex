@@ -106,6 +106,44 @@ function seeded(): FakeMembers {
   return m;
 }
 
+describe("AIDT roster authorization", () => {
+  function classroom() {
+    const roster = seeded();
+    roster.containers.set(RESEARCH, { kind: "general", status: "active", aidt: true });
+    roster.seed(RESEARCH, "colleague", "collaborator");
+    const standing = roster.findStanding.bind(roster);
+    roster.findStanding = async (org, id, kind, user) => ({
+      ...await standing(org, id, kind, user), aidtAdmin: user === "collab",
+    });
+    return roster;
+  }
+
+  it("keeps uninvited organization admins off the roster, including requests to add them directly", async () => {
+    const d = deps(classroom());
+    await expect(listNonWorkshopMembers(d, actor("admin"))).rejects.toMatchObject({ reasonCode: "NO_PROJECT_ROLE" });
+    for (const userId of ["admin", "owner"]) {
+      await expect(addNonWorkshopMember(d, { ...actor("owner"), userId, role: "collaborator", aidtAdmin: true }))
+        .rejects.toMatchObject({ reasonCode: "PROJECT_ROLE_INSUFFICIENT" });
+    }
+    await expect(removeNonWorkshopMember(d, { ...actor("owner"), userId: "owner" }))
+      .rejects.toMatchObject({ reasonCode: "PROJECT_ROLE_INSUFFICIENT" });
+  });
+
+  it("only the founder can grant administration, admins can remove ordinary members", async () => {
+    const d = deps(classroom());
+    const change = { userId: "colleague", role: "collaborator" as const, aidtAdmin: true };
+    await expect(addNonWorkshopMember(d, { ...actor("collab"), ...change }))
+      .rejects.toMatchObject({ reasonCode: "PROJECT_ROLE_INSUFFICIENT" });
+    for (const userId of ["owner", "collab"]) {
+      await expect(removeNonWorkshopMember(d, { ...actor("collab"), userId }))
+        .rejects.toMatchObject({ reasonCode: "PROJECT_ROLE_INSUFFICIENT" });
+    }
+    await expect(addNonWorkshopMember(d, { ...actor("owner"), ...change })).resolves.toMatchObject({ role: "collaborator" });
+    await expect(removeNonWorkshopMember(deps(classroom()), { ...actor("collab"), userId: "colleague" }))
+      .resolves.toMatchObject({ removed: true });
+  });
+});
+
 describe("listNonWorkshopMembers：名单上的人与组织管理者可读", () => {
   it("owner / collaborator / 组织 lead / admin 都能读；两类容器各自分派", async () => {
     const m = seeded();

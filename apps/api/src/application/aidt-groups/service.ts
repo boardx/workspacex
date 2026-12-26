@@ -176,7 +176,7 @@ export class AidtGroupsService {
     const input = operations.members.in.safeParse(raw);
     if (!input.success) fail("AIDT_GROUP_INVALID");
     return this.access(actor, true, async ({ group, tx, owner }) => {
-      if (!owner) fail("AIDT_GROUP_FORBIDDEN");
+      if (!owner && !tx.project?.aidtAdmin) fail("AIDT_GROUP_FORBIDDEN");
       const current = await group(id);
       // inProject holds the same project write lock for creation, joining and roster
       // edits. Compare after taking that lock, including idempotent replacements.

@@ -74,6 +74,7 @@ async function deliver(
   context: InvitationMailContext,
   token: string,
   expiresAt: Date,
+  aidt = false,
 ): Promise<InvitationSendError | null> {
   try {
     const content = buildInvitationMail({
@@ -82,6 +83,7 @@ async function deliver(
       appPublicUrl: deps.appPublicUrl(),
       token,
       expiresAt,
+      aidt,
     });
     await deps.mail.send({ to, subject: content.subject, text: content.text });
     return null;
@@ -102,7 +104,7 @@ export async function createProjectInvitations(
   deps: ManageProjectInvitationsDeps,
   input: NonWorkshopMemberActor & { readonly emails: readonly string[] },
 ): Promise<CreateOut> {
-  await gateForWrite(deps, input);
+  const gate = await gateForWrite(deps, input);
   const now = clock(deps);
   const newToken = deps.newToken ?? newInvitationToken;
   const newId = deps.newId ?? newInvitationId;
@@ -142,7 +144,7 @@ export async function createProjectInvitations(
           return;
         }
         if (plan === undefined) return; // Repository only returns emails we submitted; unreachable.
-        const error = await deliver(deps, item.email, prepared.context, plan.token, plan.expiresAt);
+        const error = await deliver(deps, item.email, prepared.context, plan.token, plan.expiresAt, gate.container.aidt);
         if (error !== null) {
           // A writeback failure must not mask the fact that the email failed to send: let it throw (500 beats silently dropping the signal).
           await deps.invitations.recordSendFailure({ orgId: input.orgId, invitationId: item.invitationId, error });
@@ -238,7 +240,7 @@ export async function resendProjectInvitation(
   deps: ManageProjectInvitationsDeps,
   input: NonWorkshopMemberActor & { readonly invitationId: string },
 ): Promise<ResendOut> {
-  await gateForWrite(deps, input);
+  const gate = await gateForWrite(deps, input);
   const now = clock(deps);
   const token = (deps.newToken ?? newInvitationToken)();
 
@@ -265,7 +267,7 @@ export async function resendProjectInvitation(
     }
   }
 
-  const error = await deliver(deps, prepared.email, prepared.context, token, prepared.expiresAt);
+  const error = await deliver(deps, prepared.email, prepared.context, token, prepared.expiresAt, gate.container.aidt);
   if (error !== null) {
     await deps.invitations.recordSendFailure({ orgId: input.orgId, invitationId: input.invitationId, error });
   }
