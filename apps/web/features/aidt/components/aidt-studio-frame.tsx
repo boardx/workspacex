@@ -79,7 +79,7 @@ type PendingAidtConflict = ClaimLocalBundleResponseValue["conflicts"][number] & 
 };
 
 export interface AidtStudioFrameProps {
-  readonly localDirectory?: { readonly projectId?: string };
+  readonly localDirectory?: { readonly projectId?: string; readonly fromList?: boolean };
   readonly groupScope?: AidtGroupScope;
   readonly start?: string;
   readonly initialView?: string | null;
@@ -780,7 +780,7 @@ export function AidtStudioFrame({
   ) + (selectedView === "academy" ? "" : localDirectory?.projectId ? "#project-" + encodeURIComponent(localDirectory.projectId)
     : groupId && start ? start === "review" ? "#review" : "#step-" + start : "");
   const activeTabId = selectedView === "academy" ? "academy" : "workshop";
-  const backHref = projectId ? aidtHref(projectId) : localDirectory && !localDirectory.projectId ? "/home" : isAuthenticated ? "/aidt" : "/chat?guest=1";
+  const backHref = projectId ? aidtHref(projectId) : localDirectory?.fromList ? "/home" : isAuthenticated ? "/aidt" : "/chat?guest=1";
   React.useLayoutEffect(() => {
     if (!projectId || !groupId || !sessionToken) return;
     setGroupFailure(null);
@@ -853,7 +853,7 @@ export function AidtStudioFrame({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {!autoSync && syncAuth && (
+          {!localDirectory && !autoSync && syncAuth && (
             <AidtDesktopSync key={JSON.stringify([syncAuth.tenantId, syncAuth.userId])} auth={syncAuth} />
           )}
           {isAuthenticated && syncState.phase === "auth-expired" ? (

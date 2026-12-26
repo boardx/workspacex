@@ -35,6 +35,7 @@ const requests = vi.fn<typeof fetch>();
 const local = (child: React.ReactNode) => <EditionProvider edition="local">{child}</EditionProvider>;
 const writes = () => requests.mock.calls.filter(([, init]) => init?.method === "POST");
 let existing: { id: string }[];
+let another: boolean;
 let oldEngine: boolean;
 let wrongReceipt: boolean;
 let legacyResult: "ok" | "broken" | "partial";
@@ -43,7 +44,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_EDITION", "local");
   vi.stubEnv("NEXT_PUBLIC_AIDT_STUDIO_URL", "https://studio.invalid/");
   state.org = "o1"; state.search = ""; state.mode = "local-only";
-  existing = []; oldEngine = false; wrongReceipt = false; legacyResult = "ok";
+  existing = []; another = false; oldEngine = false; wrongReceipt = false; legacyResult = "ok";
   state.groups.mockResolvedValue([]);
   state.find.mockResolvedValue(project);
   state.overview.mockResolvedValue({ projectId, status: "active", name: project.name });
@@ -54,6 +55,7 @@ beforeEach(() => {
     if (url === "/api/projects?orgId=o1") return Response.json([
       ...(legacyResult === "partial" ? [{ id: "no-fields" }] : []),
       project,
+      ...(another ? [{ ...project, id: "proj-" + "d".repeat(32), name: "第二个旧项目" }] : []),
       { ...project, name: "云端", id: "prj-cloud" },
       { ...project, name: "普通", id: "proj-" + "b".repeat(32), tags: [] },
       { ...project, name: "归档", id: "proj-" + "c".repeat(32), status: "archived" },
@@ -200,4 +202,29 @@ it("cancels an in-flight confirmation when switching organizations", async () =>
   await act(async () => { finish(Response.json({ ok: true, mode: "local-only", cloud_region_selectable: true })); });
   expect(writes()).toHaveLength(0);
   expect(screen.queryByText(project.name)).toBeNull();
+});
+
+it("keeps other old projects available after recovering one from the list", async () => {
+  another = true;
+  render(local(<AidtHome />));
+  const open = await screen.findAllByRole("button", { name: "在本机工作坊打开" });
+  expect(open).toHaveLength(2);
+  fireEvent.click(open[0]!);
+  await waitFor(() => expect(screen.getByTestId("aidt-studio-iframe").getAttribute("src")).toContain(projectId));
+  expect(await screen.findByText("第二个旧项目")).toBeVisible();
+  expect(screen.queryByText(project.name)).toBeNull();
+  expect(screen.getByTestId("aidt-studio-back")).toHaveAttribute("href", "/home");
+  expect(writes()).toHaveLength(1);
+});
+
+it("does not unmount a recording local workshop on a model change", async () => {
+  render(local(<AidtHome />));
+  const frame = await screen.findByTestId("aidt-studio-iframe");
+  expect(screen.queryByTestId("aidt-desktop-sync")).toBeNull();
+  state.mode = "cloud-online";
+  act(() => { window.dispatchEvent(new Event("wsx:model-policy-changed")); });
+  const change = await screen.findByRole("button", { name: "切换工作区" });
+  expect(screen.getByTestId("aidt-studio-iframe")).toBe(frame);
+  fireEvent.click(change);
+  expect(await screen.findByTestId("aidt-home-empty")).toBeVisible();
 });

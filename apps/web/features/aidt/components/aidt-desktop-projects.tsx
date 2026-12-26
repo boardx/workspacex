@@ -66,7 +66,7 @@ export function AidtDesktopProjects({ projectId, children }: Props) {
 
 function DesktopSource({ recoveryOrg, projectId, children }: Props & { recoveryOrg: string | null }) {
   const { locale, t } = useI18n();
-  const [source, setSource] = React.useState<"checking" | "local" | "host" | "failed">("checking");
+  const [source, setSource] = React.useState<"checking" | "local" | "local-changed" | "host" | "failed">("checking");
   const [revision, retry] = React.useReducer(n => n + 1, 0);
   React.useEffect(() => {
     if (!["127.0.0.1", "localhost", "[::1]"].includes(window.location.hostname)) {
@@ -79,8 +79,12 @@ function DesktopSource({ recoveryOrg, projectId, children }: Props & { recoveryO
       active = new AbortController();
       const { signal } = active;
       void gatewayUsesLocalProjects(signal).then(local => {
-        if (!signal.aborted) setSource(local ? "local" : "host");
-      }).catch(() => { if (!signal.aborted) setSource("failed"); });
+        // A model change must not tear down an active recorder or an unsaved draft.
+        if (!signal.aborted) setSource(current => local ? "local"
+          : current === "local" || current === "local-changed" ? "local-changed" : "host");
+      }).catch(() => {
+        if (!signal.aborted) setSource(current => current.startsWith("local") ? current : "failed");
+      });
     };
     check();
     const stop = subscribeModelPolicyChange(check);
@@ -92,7 +96,13 @@ function DesktopSource({ recoveryOrg, projectId, children }: Props & { recoveryO
     <Button variant="outline" onClick={retry}>{t("aidtHost.home.retry")}</Button>
   </div>;
   if (source === "host") return <>{children}</>;
-  return <LocalDirectory recoveryOrg={recoveryOrg} projectId={projectId} />;
+  return <div className="flex h-full min-h-0 flex-col">
+    {source === "local-changed" && <div role="status" className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-2 text-13">
+      {locale === "en" ? "Mode changed. Save your work and finish recording before leaving." : "模式已切换。离开本机工作坊前，请先保存内容并结束录音。"}
+      <Button size="sm" onClick={() => setSource("host")}>{locale === "en" ? "Switch workspace" : "切换工作区"}</Button>
+    </div>}
+    <LocalDirectory recoveryOrg={recoveryOrg} projectId={projectId} />
+  </div>;
 }
 
 async function readPreviousProjects(orgId: string, signal: AbortSignal) {
@@ -124,6 +134,10 @@ function LocalDirectory({ recoveryOrg, projectId }: { recoveryOrg: string | null
   const [revision, retry] = React.useReducer(n => n + 1, 0);
   const [existing, setExisting] = React.useState<Set<string> | null>();
   const [opened, setOpened] = React.useState<string>();
+  const onOpen = React.useCallback((id: string) => {
+    setOpened(id);
+    if (!projectId) setExisting(ids => new Set(ids).add(id));
+  }, [projectId]);
 
   React.useEffect(() => {
     if (unsupported) return;
@@ -146,10 +160,10 @@ function LocalDirectory({ recoveryOrg, projectId }: { recoveryOrg: string | null
   </div>;
   if (!existing) return <p role="status" className="p-4">{t("aidtHost.workspace.loadingProject")}</p>;
   // Recovery is optional. A stalled legacy read or its retry must never replace the live workshop.
-  return <div className="flex h-full min-h-0 flex-col">
-    {recoveryOrg && !opened && <PreviousProjects orgId={recoveryOrg} projectId={projectId} existing={existing} onOpen={setOpened} />}
-    {(!projectId || opened) && <AidtStudioFrame key={opened} localDirectory={{ projectId: opened }} />}
-  </div>;
+  return <>
+    {recoveryOrg && (!projectId || !opened) && <PreviousProjects orgId={recoveryOrg} projectId={projectId} existing={existing} onOpen={onOpen} />}
+    {(!projectId || opened) && <AidtStudioFrame key={opened} localDirectory={{ projectId: opened, fromList: !projectId }} />}
+  </>;
 }
 
 function UnavailableLink() {
