@@ -1,12 +1,16 @@
 import { AidtCoverPreview } from "./aidt-cover-picker";
+import { useState } from "react";
 import Link from "next/link";
+import { ChevronDown, UsersRound } from "lucide-react";
 import type { AidtGroupSummary } from "@repo/contracts/aidt-groups";
+import type { NonWorkshopMemberEntry } from "@/lib/live-project-collaborators";
+import { groupMemberName } from "../lib/aidt-group-member-name";
 import styles from "./aidt-group-card.module.css";
 
 type Props = {
-  group: Pick<AidtGroupSummary, "description" | "task" | "scenario" | "tags" | "cover" | "id" | "name" | "canOpen" | "updatedAt" | "completedSteps" | "reported">;
+  group: AidtGroupSummary;
   projectName: string;
-  courseTags: readonly string[];
+  membersById: ReadonlyMap<string, NonWorkshopMemberEntry>;
   mine: boolean;
   en: boolean;
   href: string;
@@ -39,9 +43,30 @@ function Progress({ done, en }: { done: number; en: boolean }) {
   </div>;
 }
 
-export function AidtGroupCard({ group, projectName, courseTags, mine, en, href, saving, onJoin }: Props) {
-  const status = group.reported ? (en ? "Report done" : "已成稿")
-    : group.completedSteps === 6 ? (en ? "Report pending" : "待确认报告") : (en ? "In progress" : "进行中");
+function GroupMembers({ group, membersById, en }: Pick<Props, "group" | "membersById" | "en">) {
+  const [expanded, setExpanded] = useState(false);
+  const count = group.memberIds.length;
+  const shown = expanded ? group.memberIds : group.memberIds.slice(0, 3);
+  const label = en ? `${count} member${count === 1 ? "" : "s"}` : `${count} 人`;
+  return <div className={styles.members}>
+    <UsersRound size={16} aria-hidden />
+    {!count ? <span>{en ? "No members yet" : "暂无成员"}</span> : <>
+      <div className={styles.names}>
+        {shown.map((id, i) => <span key={id}>
+          {i > 0 && (en ? ", " : "、")}{groupMemberName(membersById.get(id), en)}
+        </span>)}
+        {!expanded && count > shown.length && "…"}
+      </div>
+      {count > 3 ? <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? (en ? "Less" : "收起") : label}<ChevronDown size={14} aria-hidden />
+      </button> : <span className={styles.count}>{label}</span>}
+    </>}
+  </div>;
+}
+
+export function AidtGroupCard({ group, projectName, membersById, mine, en, href, saving, onJoin }: Props) {
+  const reportStatus = group.reported ? (en ? "Report done" : "已成稿")
+    : group.completedSteps === 6 ? (en ? "Report pending" : "待确认报告") : null;
   const heading = <>
     <Cover group={group} mine={mine} en={en} />
     <h3 className={styles.name} title={group.name}>{group.name}</h3>
@@ -54,13 +79,13 @@ export function AidtGroupCard({ group, projectName, courseTags, mine, en, href, 
       {group.description && <p className="break-words text-13">{group.description}</p>}
       {group.task && <p className="break-words text-13">{en ? "Task" : "任务"} · {group.task}</p>}
       {group.scenario && <p className="break-words text-13">{en ? "Scenario" : "负责场景"} · {group.scenario}</p>}
-      <div className={styles.tags}>
-        {(group.tags?.length ? group.tags : courseTags.length ? courseTags.slice(0, 3) : ["Design Thinking"]).map(tag =>
-          <span key={tag} title={tag}>#{tag}</span>)}
-        <span>#{status}</span>
-      </div>
+      {!!group.tags?.length && <div className={styles.tags}>
+        {group.tags.map(tag => <span key={tag} title={tag}>#{tag}</span>)}
+      </div>}
+      <GroupMembers group={group} membersById={membersById} en={en} />
       <div className={styles.foot}>
         <Progress done={group.completedSteps} en={en} />
+        {reportStatus && <span className={styles.report}>{reportStatus}</span>}
         <time dateTime={group.updatedAt}>{updated.format(new Date(group.updatedAt))}</time>
       </div>
       <div className={styles.actions}>

@@ -5,7 +5,14 @@ vi.mock("@/lib/api-client", () => ({ apiRequest: mocks.request }));
 beforeEach(() => { vi.clearAllMocks(); vi.stubEnv("NEXT_PUBLIC_ENABLE_AIDT", "true"); mocks.request.mockResolvedValue({ members: [{ userId: "me", displayName: "学生", role: "collaborator" }] }); });
 afterEach(() => vi.unstubAllEnvs());
 it("reuses the native collaborator contract with captured bearer and cancellation", async () => {
-  const controller = new AbortController(); expect(await readAidtProjectMembership("p/1", "me", "captured-token", controller.signal)).toBe("collaborator");
+  const controller = new AbortController();
+  const members = [
+    { userId: "teacher", displayName: "老师", role: "owner" },
+    { userId: "me", displayName: "学生", role: "collaborator" },
+  ];
+  mocks.request.mockResolvedValueOnce({ members });
+  expect(await readAidtProjectMembership("p/1", "me", "captured-token", controller.signal)).toEqual({ role: "collaborator", members });
+  expect(mocks.request).toHaveBeenCalledTimes(1);
   expect(mocks.request).toHaveBeenCalledWith("/projects/p%2F1/collaborators", { method: "GET", sessionToken: "captured-token", signal: controller.signal });
 });
 it("a readable managed roster without the actor never establishes membership", async () => { expect(await readAidtProjectMembership("p", "admin", "t")).toBeNull(); });
@@ -21,6 +28,7 @@ it("missing identity and cancelled reads make no request even with legacy flags"
 });
 
 it("maps scoped administrator delegation without making the actor a founder", async () => {
-  mocks.request.mockResolvedValueOnce({ members: [{ userId: "me", displayName: "老师", role: "collaborator", aidtAdmin: true }] });
-  expect(await readAidtProjectMembership("p", "me", "t")).toBe("admin");
+  const members = [{ userId: "me", displayName: "老师", role: "collaborator", aidtAdmin: true }];
+  mocks.request.mockResolvedValueOnce({ members });
+  expect(await readAidtProjectMembership("p", "me", "t")).toEqual({ role: "admin", members });
 });

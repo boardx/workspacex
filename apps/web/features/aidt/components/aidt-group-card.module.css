@@ -74,3 +74,26 @@
 .actions button:disabled { cursor: wait; }
 .actions .open { flex: 1; background: #18181b; color: #fff; box-shadow: 0 1px 2px #0002; }
 .actions .open:hover { background: #323236; }
+
+.members {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: #414859;
+  font-size: 13px;
+  line-height: 1.65;
+  padding-top: 2px;
+}
+.members > svg { flex: none; align-self: flex-start; margin-top: 3px; color: #687084; }
+.names { min-width: 0; max-height: 12rem; overflow-y: auto; overflow-wrap: anywhere; }
+.members button, .count { flex: none; margin-left: auto; font-size: 12px; color: #5f6573; }
+.members button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  gap: 3px;
+  font-weight: 600;
+  color: #5145df;
+}
+.members button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.report { font-size: 12px; font-weight: 500; color: #414859; }
