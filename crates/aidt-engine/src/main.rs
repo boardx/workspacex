@@ -3,6 +3,8 @@ mod group_workshop;
 mod image;
 mod interview_quote;
 mod isolation_guard;
+mod local_projects;
+use local_projects::normalize_tags;
 mod model_aliases;
 mod models;
 mod ollama;
@@ -54,6 +56,7 @@ async fn api_health(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     Json(json!({
         "ok": true,
         "server": "aidt-rust",
+        "localProjects": true,
         "version": env!("CARGO_PKG_VERSION"),
         "uptimeSecs": state.started_at.elapsed().as_secs(),
         "sttReady": voice::find_sensevoice_runtime(&state.store.root_dir).is_some(),
@@ -922,12 +925,6 @@ async fn api_export_pdf(
     }
 }
 
-async fn api_list_workshops(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    let active = state.store.get_or_create_default();
-    let workshops = state.store.list_workshops();
-    Json(json!({ "workshops": workshops, "active": active }))
-}
-
 fn hydration_result_to_response(
     store: &Store,
     res: Result<Value, (StatusCode, String)>,
@@ -982,39 +979,18 @@ pub(crate) async fn api_create_workshop(
     if let Some(model) = body.pointer("/engine/model").and_then(|v| v.as_str()) {
         ws["engine"]["model"] = json!(model);
     }
-    if let Some(cover) = body.get("coverImage").and_then(|v| v.as_str()).map(str::trim).filter(|s| s.starts_with("data:image")) {
-        let id = ws.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        match state.store.save_cover_data_url(&id, cover) {
-            Ok(ver) => ws["coverVersion"] = json!(ver),
-            Err(e) => return json_err(StatusCode::BAD_REQUEST, e),
-        }
-    }
-    if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+    let cover = body.get("coverImage").and_then(Value::as_str).map(str::trim).filter(|s| s.starts_with("data:image"));
+    if let Err(resp) = local_projects::save_workshop(&state.store, &mut ws, cover) {
         return resp;
     }
     Json(json!({ "workshop": ws, "workshops": state.store.list_workshops() })).into_response()
-}
-
-fn normalize_tags(tags: &[Value]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for t in tags {
-        if let Some(s) = t.as_str() {
-            let clean: String = s.trim().trim_start_matches('#').chars().take(16).collect();
-            if !clean.is_empty() && !out.iter().any(|x| x == &clean) {
-                out.push(clean);
-            }
-        }
-        if out.len() >= 8 {
-            break;
-        }
-    }
-    out
 }
 
 async fn api_get_workshop_cover(
     State(state): State<Arc<AppState>>,
     AxumPath(id): AxumPath<String>,
 ) -> Response {
+    let _guard = state.store.local_projects_lock.lock().unwrap_or_else(|e| e.into_inner());
     match state.store.find_cover(&id) {
         Some((path, mime)) => match fs::read(&path) {
             Ok(bytes) => (
@@ -1057,6 +1033,7 @@ async fn api_patch_workshop(
     AxumPath(id): AxumPath<String>,
     Json(body): Json<Value>,
 ) -> Response {
+    let _guard = state.store.local_projects_lock.lock().unwrap_or_else(|e| e.into_inner());
     let Some(mut ws) = state.store.load_workshop(&id) else {
         return json_err(StatusCode::NOT_FOUND, "未找到对应的工作坊");
     };
@@ -1067,29 +1044,23 @@ async fn api_patch_workshop(
         ws["teamName"] = json!(team.trim());
     }
     if let Some(mem) = body.get("members").and_then(|v| v.as_str()) {
+        if let Err(e) = local_projects::validate_bound_members(&state.store, &ws, mem) {
+            return json_err(StatusCode::BAD_REQUEST, e);
+        }
         ws["members"] = json!(mem.trim());
     }
     if let Some(tags) = body.get("tags").and_then(|v| v.as_array()) {
         ws["tags"] = json!(normalize_tags(tags));
     }
-    if let Some(cover) = body.get("coverImage").and_then(|v| v.as_str()).map(str::trim) {
-        if cover.is_empty() {
-            state.store.remove_cover(&id);
-            ws["coverVersion"] = json!("");
-        } else if cover.starts_with("data:image") {
-            match state.store.save_cover_data_url(&id, cover) {
-                Ok(ver) => ws["coverVersion"] = json!(ver),
-                Err(e) => return json_err(StatusCode::BAD_REQUEST, e),
-            }
-        }
-    }
+    let cover = body.get("coverImage").and_then(Value::as_str).map(str::trim)
+        .filter(|s| s.is_empty() || s.starts_with("data:image"));
     if let Some(port) = body.pointer("/engine/port").and_then(|v| v.as_u64()) {
         ws["engine"]["port"] = json!(port);
     }
     if let Some(model) = body.pointer("/engine/model").and_then(|v| v.as_str()) {
         ws["engine"]["model"] = json!(model);
     }
-    if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+    if let Err(resp) = local_projects::save_workshop(&state.store, &mut ws, cover) {
         return resp;
     }
     Json(json!({ "workshop": ws, "workshops": state.store.list_workshops() })).into_response()
@@ -1099,10 +1070,13 @@ async fn api_delete_workshop(
     State(state): State<Arc<AppState>>,
     AxumPath(id): AxumPath<String>,
 ) -> impl IntoResponse {
-    state.store.delete_workshop(&id);
+    let _guard = state.store.local_projects_lock.lock().unwrap_or_else(|e| e.into_inner());
+    if let Err(e) = state.store.delete_workshop(&id) {
+        return json_err(StatusCode::INTERNAL_SERVER_ERROR, e);
+    }
     let active = state.store.get_or_create_default();
     let workshops = state.store.list_workshops();
-    Json(json!({ "active": active, "workshops": workshops }))
+    Json(json!({ "active": active, "workshops": workshops })).into_response()
 }
 
 async fn api_step_enter(
@@ -8463,7 +8437,8 @@ pub(crate) fn build_app_router(state: Arc<AppState>) -> Router {
         .route("/api/models/delete", post(api_models_delete))
         .route("/api/export/pdf", post(api_export_pdf))
         .route("/api/group-workshop/execute", post(group_workshop::execute))
-        .route("/api/workshops", get(api_list_workshops).post(api_create_workshop))
+        .merge(local_projects::routes())
+        .route("/api/workshops", get(local_projects::list_workshops).post(api_create_workshop))
         .route("/api/workshops/:id/cover", get(api_get_workshop_cover))
         .route(
             "/api/workshops/:id",

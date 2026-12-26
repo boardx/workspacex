@@ -5,6 +5,7 @@ import { projectGroup, groupRequest } from './projectGroupBridge';
 import { createDrawingSetup } from './prototypeRuntime';
 import { printWorkshop } from './browserPrint';
 import './style.css';
+import { createLocalProjectLobby, showDirectoryRetry } from './localProjectLobby';
 import './composerToolbar.css';
 import { bindComposerToolbar, composerToolbar, MAX_COMPOSER_IMAGES } from './composerToolbar';
 import { resolveApiUrl, resolveMediaUrl, isEmbeddedRuntime } from './runtimeConfig';
@@ -97,6 +98,7 @@ function requestWorkspaceXModelManager(): void {
   } catch {}
 }
 
+let localLobby: ReturnType<typeof createLocalProjectLobby> | undefined;
 let workshop: Workshop | null = null;
 let workshops: WorkshopSummary[] = [];
 let engineStatus: EngineStatus = {
@@ -2060,7 +2062,7 @@ async function refreshCloudVoiceStatus() {
 let lastWorkPage: number | null = null;
 
 async function go(target: number) {
-  if (!workshop && target !== 8 && target !== -2) return;
+  if (!workshop && target !== 8 && target !== 9 && target !== -2) return;
   if (page !== 8 && page !== 9 && (target === 8 || target === 9)) lastWorkPage = page;
   if (
     dirtyCard &&
@@ -2090,7 +2092,9 @@ async function go(target: number) {
     render();
     return;
   }
-  if (target === -2) {
+  if (target === -2 && localLobby) {
+    await localLobby.refresh();
+  } else if (target === -2) {
     if (projectGroup) {
       window.parent.postMessage({ type: 'wsx:aidt-group-exit' }, window.location.origin);
       return;
@@ -2141,7 +2145,7 @@ async function go(target: number) {
   } else if (target === 8) {
     location.hash = 'models';
   } else if (target === -2) {
-    location.hash = 'lobby';
+    if (!localLobby) location.hash = 'lobby';
   } else if (target === -1) {
     location.hash = 'overview';
   } else {
@@ -2337,7 +2341,7 @@ function renderTopbar() {
           <img src="${LOGO_WORKSPACEX}" alt="WorkspaceX" />
         </div>
       </div>
-      ${workshop && page !== -2 && page !== 8 && page !== 9 ? `<button type="button" class="topbar-back-btn" id="bc-back" title="${escapeHtml(page === -1 ? t('返回项目列表', 'Back to Projects') : t('返回项目总览', 'Back to Overview'))}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg><span>${page === -1 ? t('项目列表', 'Projects') : t('总览', 'Overview')}</span></button>` : ''}
+      ${workshop && page !== -2 && page !== 8 && page !== 9 ? `<button type="button" class="topbar-back-btn" id="bc-back" title="${escapeHtml(page === -1 ? localLobby ? t('返回项目小组', 'Back to Groups') : t('返回项目列表', 'Back to Projects') : t('返回项目总览', 'Back to Overview'))}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg><span>${page === -1 ? localLobby ? t('项目小组', 'Groups') : t('项目列表', 'Projects') : t('总览', 'Overview')}</span></button>` : ''}
       ${(page === 8 || page === 9) ? `<button type="button" class="topbar-back-btn" id="bc-back-generic" title="${t('返回', 'Back')}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg><span>${t('返回', 'Back')}</span></button>` : ''}
     </div>
     ${miniHexDockHtml}
@@ -2432,6 +2436,7 @@ function renderTopbar() {
       requestWorkspaceXModelManager();
       return;
     }
+    if (!workshop) return void go(8);
     drawerOpen = !drawerOpen;
     drawerEl.hidden = !drawerOpen;
     if (drawerOpen) renderDrawer();
@@ -2756,47 +2761,6 @@ function renderDrawer() {
       return;
     }
     void go(8);
-  });
-
-  drawerEl.querySelector('#ws-new')?.addEventListener('click', async () => {
-    const title = await showPromptDialog(
-      t('新建工作坊', 'New Workshop'),
-      t('请输入新工作坊名称：', 'Enter a name for the new workshop:'),
-      t(`设计思维工作坊 · 第 ${workshops.length + 1} 轮`, `Design Thinking Workshop · Round ${workshops.length + 1}`),
-      t('输入工作坊名称', 'Workshop name')
-    );
-    if (!title) return;
-    const res = await api<{ workshop: Workshop; workshops: WorkshopSummary[] }>('/api/workshops', {
-      method: 'POST',
-      body: JSON.stringify({ title, engine: workshop!.engine }),
-    });
-    workshop = res.workshop;
-    workshops = res.workshops;
-    step2SubStage = null;
-  stopInterviewRecording(false);
-    interviewTranscriptDraft = null;
-    clearAllInputDrafts();
-    page = -1;
-    renderTopbar();
-    renderDrawer();
-    render();
-  });
-
-  drawerEl.querySelectorAll('[data-load-ws]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const id = btn.getAttribute('data-load-ws');
-      if (!id) return;
-      const res = await api<{ workshop: Workshop }>(`/api/workshops/${id}`);
-      workshop = res.workshop;
-      step2SubStage = null;
-  stopInterviewRecording(false);
-      interviewTranscriptDraft = null;
-      clearAllInputDrafts();
-      page = -1;
-      renderTopbar();
-      renderDrawer();
-      render();
-    });
   });
 }
 
@@ -3895,6 +3859,8 @@ function openProjectModal(editId?: string) {
 }
 
 function renderLobby() {
+  if (localLobby) return localLobby.render();
+  if (!workshop) return;
   const query = lobbySearch.trim().toLowerCase();
   const isWorkshopDone = (w: WorkshopSummary) => w.confirmedCount >= 6 && Boolean(w.reportConfirmed);
   const doneCount = workshops.filter(isWorkshopDone).length;
@@ -11138,7 +11104,7 @@ function render() {
   }
 
   renderTopbar();
-  if (!workshop && page !== 8 && page !== -2) return;
+  if (!workshop && page !== 8 && page !== 9 && page !== -2) return;
   if (page === -2) renderLobby();
   else if (page === 8) renderModelsPage();
   else if (page === 9) {
@@ -11340,18 +11306,40 @@ async function init() {
     });
   }
 
-  void api<{ version?: string }>('/api/health')
-    .then((h) => {
-      if (h?.version) {
-        appVersion = h.version;
-        renderTopbar();
-      }
-    })
-    .catch(() => {});
+  await loadDirectory();
+}
 
-  const data = await api<{ workshops: WorkshopSummary[]; active: Workshop }>('/api/workshops');
-  workshops = data.workshops;
-  workshop = data.active;
+async function loadDirectory() {
+  const health = await api<{ version?: string; localProjects?: boolean }>('/api/health').catch(() => null);
+  if (!projectGroup && !health) return showDirectoryRetry(appEl, loadDirectory);
+  if (health?.version) appVersion = health.version;
+  if (!projectGroup && health?.localProjects) {
+    localLobby = createLocalProjectLobby({
+      app: appEl, api, apiWithJobPoll, engine: currentEnginePayload, render,
+      imageSettings: () => ({
+        port: imagePort, imageBackend, ollamaPort: currentOllamaPort(),
+        ollamaModel: workshop?.engine.model || engineStatus.activeModel || '',
+      }),
+      active: () => workshop,
+      setActive(next) {
+        if (workshop?.id !== next?.id) {
+          step2SubStage = null;
+          stopInterviewRecording(false);
+          interviewTranscriptDraft = null;
+          clearAllInputDrafts();
+        }
+        workshop = next;
+        if (drawerOpen) renderDrawer();
+      },
+      enter: () => go(-1), academy: () => void go(9),
+    });
+    await localLobby.refresh(true);
+  } else {
+    // Legacy engines and hosted project groups still use the original workshop API.
+    const data = await api<{ workshops: WorkshopSummary[]; active: Workshop }>('/api/workshops');
+    workshops = data.workshops;
+    workshop = data.active;
+  }
   if (workshop && workshop.engine?.lang !== getLang()) {
     syncWorkshopLangToBackend(getLang());
   }
@@ -11406,7 +11394,12 @@ async function init() {
   const hash = location.hash;
   const viewParam = new URLSearchParams(location.search).get('view')?.trim().toLowerCase() || '';
   const stepMatch = hash.match(/^#step-([1-7])$/);
-  if (stepMatch) {
+  if (localLobby && (hash.startsWith('#project-') || hash === '#lobby' ||
+      (!workshop && (stepMatch || hash === '#overview' || hash === '#review')) ||
+      (!hash && viewParam === 'workshop'))) {
+    page = -2;
+    render();
+  } else if (stepMatch) {
     const n = Number(stepMatch[1]);
     await go(n === 7 ? 7 : n - 1);
   } else if (hash === '#academy' || viewParam === 'academy') {

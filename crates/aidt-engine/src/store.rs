@@ -2,16 +2,51 @@ use chrono::Utc;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
 use uuid::Uuid;
+
+pub(crate) struct CoverChange {
+    pub version: String,
+    previous: Option<(PathBuf, PathBuf)>,
+    published: Option<PathBuf>,
+}
+
+impl CoverChange {
+    pub fn commit(mut self) {
+        self.published = None;
+        if let Some((_, backup)) = self.previous.take() {
+            let _ = fs::remove_file(backup);
+        }
+    }
+}
+
+impl Drop for CoverChange {
+    fn drop(&mut self) {
+        let original = self.previous.as_ref().map(|(path, _)| path);
+        if self.published.as_ref() != original {
+            if let Some(new) = &self.published {
+                let _ = fs::remove_file(new);
+            }
+        }
+        if let Some((original, backup)) = &self.previous {
+            // Never discard the backup if an external file lock prevents a restore.
+            if fs::rename(backup, original).is_ok() {
+                // rename is a no-op when both paths still point to one inode.
+                let _ = fs::remove_file(backup);
+            }
+        }
+    }
+}
 
 pub struct Store {
     pub root_dir: PathBuf,
     pub data_dir: PathBuf,
     pub output_dir: PathBuf,
     pub models_dir: PathBuf,
+    pub(crate) local_projects_lock: Mutex<()>,
     summary_cache: Mutex<HashMap<PathBuf, (SystemTime, Value)>>,
     // Only populated for an authorized, request-scoped project group execution.
     snapshot: Option<Mutex<Value>>,
@@ -44,6 +79,7 @@ impl Store {
             data_dir,
             output_dir,
             models_dir,
+            local_projects_lock: Mutex::new(()),
             summary_cache: Mutex::new(HashMap::new()),
             snapshot: None,
         }
@@ -59,6 +95,7 @@ impl Store {
             data_dir,
             output_dir,
             models_dir,
+            local_projects_lock: Mutex::new(()),
             summary_cache: Mutex::new(HashMap::new()),
             snapshot: None,
         }
@@ -73,6 +110,7 @@ impl Store {
             data_dir: scratch.join("workshops"),
             output_dir: scratch.join("output"),
             models_dir: self.models_dir.clone(),
+            local_projects_lock: Mutex::new(()),
             summary_cache: Mutex::new(HashMap::new()),
             snapshot: Some(Mutex::new(workshop)),
         }
@@ -122,8 +160,7 @@ impl Store {
         }
     }
 
-    /// Save a data-URL cover image; returns a new cache-busting version string.
-    pub fn save_cover_data_url(&self, id: &str, data_url: &str) -> Result<String, String> {
+    pub(crate) fn decode_cover(data_url: &str) -> Result<(&'static str, Vec<u8>), String> {
         use base64::Engine;
         let (meta, payload) = data_url.split_once(";base64,").ok_or("封面图片格式无效")?;
         let ext = if meta.contains("jpeg") || meta.contains("jpg") {
@@ -141,10 +178,67 @@ impl Store {
         if bytes.len() > 12 * 1024 * 1024 {
             return Err("封面图片请控制在 12 MB 以内".into());
         }
-        self.remove_cover(id);
-        let safe = Self::sanitize_id(id)?;
-        fs::write(self.covers_dir().join(format!("{safe}.{ext}")), bytes).map_err(|e| e.to_string())?;
-        Ok(Utc::now().timestamp_millis().to_string())
+        Ok((ext, bytes))
+    }
+
+    /// Stage a complete file first, then keep a reversible replacement until
+    /// the project/workshop JSON is safely renamed. None is an explicit clear.
+    pub(crate) fn replace_cover(
+        &self,
+        id: &str,
+        image: Option<(&str, &[u8])>,
+    ) -> io::Result<CoverChange> {
+        let safe = Self::sanitize_id(id).map_err(io::Error::other)?;
+        let dir = self.covers_dir();
+        let nonce = Uuid::new_v4().simple().to_string();
+        let staged = dir.join(format!("{nonce}.tmp"));
+        let dest = image.map(|(ext, _)| dir.join(format!("{safe}.{ext}")));
+        let mut change = CoverChange {
+            version: if image.is_some() { nonce.clone() } else { String::new() },
+            previous: None,
+            published: None,
+        };
+        let install = || -> io::Result<()> {
+            if let Some((_, bytes)) = image {
+                let mut file = fs::File::create(&staged)?;
+                file.write_all(bytes)?;
+                file.sync_all()?;
+            }
+            if let Some((original, _)) = self.find_cover(&safe) {
+                let backup = dir.join(format!("{nonce}.bak"));
+                if Some(&original) == dest.as_ref() {
+                    // Preserve the old inode across the atomic same-name swap.
+                    if fs::hard_link(&original, &backup).is_err() {
+                        if let Err(e) = fs::copy(&original, &backup) {
+                            let _ = fs::remove_file(backup);
+                            return Err(e);
+                        }
+                    }
+                } else {
+                    fs::rename(&original, &backup)?;
+                }
+                change.previous = Some((original, backup));
+            }
+            if let Some(path) = dest {
+                fs::rename(&staged, &path)?;
+                change.published = Some(path);
+            }
+            Ok(())
+        };
+        install().map_err(|e| {
+            let _ = fs::remove_file(staged);
+            e
+        })?;
+        Ok(change)
+    }
+
+    #[cfg(test)]
+    pub fn save_cover_data_url(&self, id: &str, data_url: &str) -> Result<String, String> {
+        let (ext, bytes) = Self::decode_cover(data_url)?;
+        let change = self.replace_cover(id, Some((ext, &bytes))).map_err(|e| e.to_string())?;
+        let version = change.version.clone();
+        change.commit();
+        Ok(version)
     }
 
     pub fn create_empty_workshop(&self, title: &str, team_name: &str, members: &str) -> Value {
@@ -228,6 +322,10 @@ impl Store {
     }
 
     pub fn list_workshops(&self) -> Vec<Value> {
+        self.workshop_inventory().0
+    }
+
+    pub(crate) fn workshop_inventory(&self) -> (Vec<Value>, usize) {
         let mut items: Vec<Value> = Vec::new();
         let mut cache = self.summary_cache.lock().unwrap_or_else(|e| e.into_inner());
         let mut live_paths = std::collections::HashSet::new();
@@ -251,6 +349,10 @@ impl Store {
                 }
                 if let Ok(raw) = fs::read_to_string(&path) {
                     if let Ok(data) = serde_json::from_str::<Value>(&raw) {
+                        let Some(id) = data.get("id").and_then(Value::as_str) else { continue; };
+                        if Self::sanitize_id(id).as_deref() != Ok(id) || self.ws_path(id).ok().as_ref() != Some(&path) {
+                            continue;
+                        }
                         let confirmed_count = data
                             .get("steps")
                             .and_then(|s| s.as_array())
@@ -260,7 +362,7 @@ impl Store {
                                     .count()
                             })
                             .unwrap_or(0);
-                        let summary = json!({
+                        let mut summary = json!({
                             "id": data.get("id").and_then(|v| v.as_str()).unwrap_or(""),
                             "title": data.get("title").and_then(|v| v.as_str()).unwrap_or("未命名工作坊"),
                             "teamName": data.get("teamName").and_then(|v| v.as_str()).unwrap_or(""),
@@ -280,6 +382,9 @@ impl Store {
                                 ))
                                 .unwrap_or_default(),
                         });
+                        if let Some(project) = data.get("localProjectId").and_then(Value::as_str) {
+                            summary["localProjectId"] = json!(project);
+                        }
                         cache.insert(path, (mtime, summary.clone()));
                         items.push(summary);
                     }
@@ -292,7 +397,8 @@ impl Store {
             let tb = b.get("updatedAt").and_then(|v| v.as_str()).unwrap_or("");
             tb.cmp(ta)
         });
-        items
+        let skipped = live_paths.len().saturating_sub(items.len());
+        (items, skipped)
     }
 
     pub fn load_workshop(&self, id: &str) -> Option<Value> {
@@ -302,7 +408,9 @@ impl Store {
         }
         let path = self.ws_path(id).ok()?;
         let raw = fs::read_to_string(path).ok()?;
-        serde_json::from_str(&raw).ok()
+        let mut workshop: Value = serde_json::from_str(&raw).ok()?;
+        crate::local_projects::apply_project_title(self, &mut workshop);
+        Some(workshop)
     }
 
     #[allow(dead_code)]
@@ -341,8 +449,7 @@ impl Store {
         let safe = Self::sanitize_id(&id)?;
         let tmp_path = self.data_dir.join(format!("{safe}.{}.json.tmp", Uuid::new_v4().simple()));
         let content = serde_json::to_string_pretty(ws).map_err(|e| e.to_string())?;
-        fs::write(&tmp_path, content).map_err(|e| e.to_string())?;
-        fs::rename(&tmp_path, &path).map_err(|e| {
+        fs::write(&tmp_path, content).and_then(|_| fs::rename(&tmp_path, &path)).map_err(|e| {
             let _ = fs::remove_file(&tmp_path);
             e.to_string()
         })?;
@@ -370,12 +477,11 @@ impl Store {
         ws
     }
 
-    pub fn delete_workshop(&self, id: &str) {
-        if let Ok(path) = self.ws_path(id) {
-            let _ = fs::remove_file(&path);
-            if let Ok(mut cache) = self.summary_cache.lock() {
-                cache.remove(&path);
-            }
+    pub fn delete_workshop(&self, id: &str) -> Result<(), String> {
+        let path = self.ws_path(id)?;
+        fs::remove_file(&path).map_err(|e| e.to_string())?;
+        if let Ok(mut cache) = self.summary_cache.lock() {
+            cache.remove(&path);
         }
         self.remove_cover(id);
         if let Ok(safe) = Self::sanitize_id(id) {
@@ -384,6 +490,7 @@ impl Store {
                 let _ = fs::remove_dir_all(&asset_dir);
             }
         }
+        Ok(())
     }
 
     pub fn export_outputs(&self, ws: &Value) -> PathBuf {
@@ -438,7 +545,7 @@ mod tests {
         assert_eq!(list2.len(), 1);
         assert_eq!(list2[0]["title"], "测试工作坊 B");
 
-        store.delete_workshop(&id);
+        store.delete_workshop(&id).unwrap();
         assert!(store.load_workshop(&id).is_none());
         let _ = fs::remove_dir_all(&base);
     }
@@ -486,7 +593,7 @@ mod tests {
         assert!(store.find_cover(&id).is_some());
 
         // Deleting workshop must also remove its cover file
-        store.delete_workshop(&id);
+        store.delete_workshop(&id).unwrap();
         assert!(store.find_cover(&id).is_none());
         let _ = fs::remove_dir_all(&base);
     }

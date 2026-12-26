@@ -1,0 +1,633 @@
+//! Desktop-only project metadata. A group is still a regular workshop, so
+//! steps, reports, uploads and cloud hydration keep their existing IDs.
+use crate::{json_err, persist_workshop, store::CoverChange, AppState, Store};
+use axum::{
+    extract::{Path, Query, State},
+    http::StatusCode,
+    response::Response,
+    routing::{get, patch, post},
+    Json, Router,
+};
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, HashMap},
+    fs,
+    path::PathBuf,
+    sync::Arc,
+};
+use uuid::Uuid;
+
+type Result<T> = std::result::Result<T, Response>;
+type ApiResult = Result<Json<Value>>;
+
+pub fn routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/api/local-projects", get(list).post(create))
+        .route("/api/local-projects/:project", patch(edit).delete(remove))
+        .route("/api/local-projects/:project/groups", post(create_group))
+        .route(
+            "/api/local-projects/:project/groups/:group",
+            patch(edit_group).delete(remove_group),
+        )
+}
+
+fn invalid(message: impl Into<String>) -> Response {
+    json_err(StatusCode::BAD_REQUEST, message)
+}
+
+fn storage(error: impl std::fmt::Display) -> Response {
+    json_err(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        format!("本地项目读写失败：{error}"),
+    )
+}
+
+// The leading dot keeps metadata outside the namespace of old workshop
+// asset directories. The old flat *.json scanner never sees these files.
+fn directory(store: &Store) -> PathBuf {
+    store.data_dir.join(".local-projects")
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+fn project_id(ws: &Value) -> String {
+    match ws["localProjectId"].as_str() {
+        Some(id) => id.to_owned(),
+        None => format!("legacy-{}", ws["id"].as_str().unwrap_or_default()),
+    }
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct Project {
+    id: String,
+    title: String,
+    members: Vec<String>,
+    tags: Vec<String>,
+    cover_url: String,
+    updated_at: String,
+}
+
+impl Project {
+    fn new(id: String) -> Self {
+        Self {
+            id,
+            title: String::new(),
+            members: Vec::new(),
+            tags: Vec::new(),
+            cover_url: String::new(),
+            updated_at: String::new(),
+        }
+    }
+
+    fn check_roster(&self, roster: &[String]) -> std::result::Result<(), String> {
+        if let Some(unknown) = roster.iter().find(|name| !self.members.contains(name)) {
+            return Err(format!("请先把「{unknown}」添加到项目成员"));
+        }
+        Ok(())
+    }
+
+    fn path(&self, store: &Store) -> PathBuf {
+        directory(store).join(format!("{}.json", self.id))
+    }
+
+    fn write(&self, store: &Store) -> Result<()> {
+        let dir = directory(store);
+        fs::create_dir_all(&dir).map_err(storage)?;
+        let tmp = dir.join(format!("{}.tmp", Uuid::new_v4()));
+        let serialized = serde_json::to_vec(self).map_err(storage)?;
+        fs::write(&tmp, serialized)
+            .and_then(|_| fs::rename(&tmp, self.path(store)))
+            .map_err(|err| {
+                let _ = fs::remove_file(&tmp);
+                storage(err)
+            })
+    }
+
+    fn save(&mut self, store: &Store, raw: Option<&str>) -> Result<()> {
+        // A virtual legacy project's cover still belongs to its first group.
+        // Copy it once, before editing or deleting that group.
+        let mut change = cover(store, &self.id, raw)?;
+        if raw.is_none()
+            && !self.cover_url.is_empty()
+            && !self.path(store).try_exists().map_err(storage)?
+        {
+            if let Some((src, _)) = self
+                .id
+                .strip_prefix("legacy-")
+                .and_then(|id| store.find_cover(id))
+            {
+                let bytes = fs::read(&src).map_err(storage)?;
+                let ext = src
+                    .extension()
+                    .and_then(|v| v.to_str())
+                    .ok_or_else(|| storage("封面格式无效"))?;
+                change = Some(
+                    store
+                        .replace_cover(&self.id, Some((ext, &bytes)))
+                        .map_err(storage)?,
+                );
+            } else {
+                self.cover_url.clear();
+            }
+        }
+        if let Some(update) = &change {
+            self.cover_url = cover_url(&self.id, &update.version);
+        }
+        self.write(store)?;
+        if let Some(update) = change {
+            update.commit();
+        }
+        Ok(())
+    }
+
+    fn materialize(&mut self, store: &Store) -> Result<()> {
+        if !self.path(store).try_exists().map_err(storage)? {
+            self.save(store, None)?;
+        }
+        Ok(())
+    }
+}
+
+fn bound_project(store: &Store, ws: &Value) -> std::result::Result<Option<Project>, String> {
+    let id = project_id(ws);
+    if !valid_id(&id) {
+        return Ok(None);
+    }
+    let bytes = match fs::read(directory(store).join(format!("{id}.json"))) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.to_string()),
+    };
+    let project: Project = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    if project.id != id {
+        return Err("项目编号无效".to_string());
+    }
+    Ok(Some(project))
+}
+
+/// Read the current project title when generating a report or opening a
+/// group. Renaming a project never rewrites historical reports or large media.
+pub(crate) fn apply_project_title(store: &Store, ws: &mut Value) {
+    if let Ok(Some(project)) = bound_project(store, ws) {
+        ws["title"] = json!(project.title);
+    }
+}
+
+// Legacy PATCH and cloud replay must not bypass a saved project's roster.
+pub(crate) fn validate_bound_members(
+    store: &Store,
+    ws: &Value,
+    raw: &str,
+) -> std::result::Result<(), String> {
+    if let Some(project) = bound_project(store, ws)? {
+        project.check_roster(&names(ws, raw))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn normalize_tags(tags: &[Value]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for t in tags {
+        if let Some(s) = t.as_str() {
+            let clean: String = s.trim().trim_start_matches('#').chars().take(16).collect();
+            if !clean.is_empty() && !out.iter().any(|x| x == &clean) {
+                out.push(clean);
+            }
+        }
+        if out.len() >= 8 {
+            break;
+        }
+    }
+    out
+}
+
+const SEPARATORS: &[char] = &[',', '，', '、', ';', '；', '\n', '\r', '\t'];
+
+fn names(ws: &Value, raw: &str) -> Vec<String> {
+    // Only the pre-project form advertised spaces as separators. Preserve
+    // Western full names and new explicitly selected names intact.
+    let legacy_chinese = ws.get("localProjectId").is_none()
+        && raw.chars().all(|c| {
+            matches!(c, '㐀'..='䶿' | '一'..='鿿') || c.is_whitespace() || SEPARATORS.contains(&c)
+        });
+    let mut members = vec![];
+    for name in raw
+        .split(|c: char| SEPARATORS.contains(&c) || (legacy_chinese && c.is_whitespace()))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if !members.iter().any(|n| n == name) {
+            members.push(name.to_string());
+        }
+    }
+    members
+}
+
+fn members(body: &Value) -> Result<Option<Vec<String>>> {
+    let Some(value) = body.get("members") else {
+        return Ok(None);
+    };
+    let mut result = vec![];
+    for raw in value.as_array().ok_or_else(|| invalid("请提供成员名单"))? {
+        let name = raw.as_str().unwrap_or_default().trim();
+        if name.is_empty() || name.contains(SEPARATORS) {
+            return Err(invalid("请逐个填写有效的成员姓名"));
+        }
+        if !result.iter().any(|n| n == name) {
+            result.push(name.to_string());
+        }
+    }
+    Ok(Some(result))
+}
+
+fn field(body: &Value, key: &str, fallback: &str, error: &str) -> Result<String> {
+    let name = body
+        .get(key)
+        .map(|s| s.as_str().unwrap_or_default())
+        .unwrap_or(fallback)
+        .trim();
+    if name.is_empty() {
+        return Err(invalid(error));
+    }
+    Ok(name.to_string())
+}
+
+fn cover_url(id: &str, version: &str) -> String {
+    if version.is_empty() {
+        String::new()
+    } else {
+        format!("/api/workshops/{id}/cover?v={version}")
+    }
+}
+
+fn cover_image(body: &Value) -> Result<Option<&str>> {
+    body.get("coverImage")
+        .map(|raw| raw.as_str().ok_or_else(|| invalid("封面格式无效")))
+        .transpose()
+}
+
+fn cover(store: &Store, id: &str, raw: Option<&str>) -> Result<Option<CoverChange>> {
+    let Some(data) = raw.map(str::trim) else {
+        return Ok(None);
+    };
+    let image = if data.is_empty() {
+        None
+    } else {
+        if !data.starts_with("data:image/") {
+            return Err(invalid("封面必须为图片"));
+        }
+        Some(Store::decode_cover(data).map_err(invalid)?)
+    };
+    let bytes = image.as_ref().map(|(ext, bytes)| (*ext, bytes.as_slice()));
+    store.replace_cover(id, bytes).map(Some).map_err(storage)
+}
+
+pub(crate) fn save_workshop(store: &Store, ws: &mut Value, raw: Option<&str>) -> Result<()> {
+    let id = ws["id"].as_str().ok_or_else(|| invalid("小组编号无效"))?;
+    let change = cover(store, id, raw)?;
+    if let Some(update) = &change {
+        ws["coverVersion"] = json!(update.version);
+    }
+    persist_workshop(store, ws)?;
+    if let Some(update) = change {
+        update.commit();
+    }
+    Ok(())
+}
+
+struct Catalog {
+    projects: BTreeMap<String, Project>,
+    groups: Vec<Value>,
+    skipped_count: usize,
+    unreadable_groups: usize,
+}
+
+impl Catalog {
+    fn read(store: &Store) -> Result<Self> {
+        let dir = directory(store);
+        let mut projects = BTreeMap::new();
+        let mut skipped_count = 0;
+        if dir.try_exists().map_err(storage)? {
+            for entry in fs::read_dir(dir).map_err(storage)? {
+                let path = entry.map_err(storage)?.path();
+                if path.extension().and_then(|x| x.to_str()) != Some("json") {
+                    continue;
+                }
+                let parsed = fs::read(&path)
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice::<Project>(&bytes).ok());
+                let Some(p) = parsed.filter(|p| valid_id(&p.id) && p.path(store) == path) else {
+                    skipped_count += 1;
+                    continue;
+                };
+                projects.insert(p.id.clone(), p);
+            }
+        }
+        let (workshops, unreadable_groups) = store.workshop_inventory();
+        skipped_count += unreadable_groups;
+        let mut groups = Vec::new();
+        for mut ws in workshops {
+            let id = project_id(&ws);
+            // Never fabricate an editable replacement for a corrupt parent.
+            // Only old, unbound workshops may project a virtual parent.
+            if !valid_id(&id)
+                || (!projects.contains_key(&id)
+                    && (ws.get("localProjectId").is_some()
+                        || directory(store)
+                            .join(format!("{id}.json"))
+                            .try_exists()
+                            .unwrap_or(true)))
+            {
+                skipped_count += 1;
+                continue;
+            }
+            let roster = names(&ws, ws["members"].as_str().unwrap_or_default());
+            let parent = projects.entry(id.clone()).or_insert_with(|| Project {
+                id: id.clone(),
+                title: ws["title"].as_str().unwrap_or_default().to_string(),
+                members: roster.clone(),
+                tags: ws["tags"]
+                    .as_array()
+                    .map(|tags| normalize_tags(tags))
+                    .unwrap_or_default(),
+                cover_url: ws["coverUrl"].as_str().unwrap_or_default().to_string(),
+                updated_at: ws["updatedAt"].as_str().unwrap_or_default().to_string(),
+            });
+            ws["title"] = json!(parent.title);
+            ws["localProjectId"] = json!(id);
+            ws["memberNames"] = json!(roster);
+            groups.push(ws);
+        }
+        Ok(Self {
+            projects,
+            groups,
+            skipped_count,
+            unreadable_groups,
+        })
+    }
+
+    fn project(&self, id: &str) -> Result<Project> {
+        self.projects
+            .get(id)
+            .cloned()
+            .ok_or_else(|| json_err(StatusCode::NOT_FOUND, "未找到本地项目"))
+    }
+
+    fn group(&self, project: &str, id: &str) -> Result<()> {
+        if !self
+            .groups
+            .iter()
+            .any(|w| w["id"] == id && w["localProjectId"] == project)
+        {
+            return Err(json_err(StatusCode::NOT_FOUND, "该项目中未找到这个小组"));
+        }
+        Ok(())
+    }
+
+    fn response(self) -> Value {
+        let mut projects = self.projects.into_values().collect::<Vec<_>>();
+        projects.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        let mut out = json!({"projects":projects, "workshops":self.groups});
+        if self.skipped_count > 0 {
+            out["skippedCount"] = json!(self.skipped_count);
+        }
+        out
+    }
+}
+
+// Serialize reads and mutations for membership checks and project deletion.
+// All storage is local and no lock is held across an await.
+fn with_catalog(state: &AppState, action: impl FnOnce(&Store, Catalog) -> ApiResult) -> ApiResult {
+    let store = &state.store;
+    let _guard = store
+        .local_projects_lock
+        .lock()
+        .map_err(|_| storage("项目暂时不可用"))?;
+    action(store, Catalog::read(store)?)
+}
+
+fn active_workshop(store: &Store, groups: &[Value]) -> Option<Value> {
+    groups
+        .first()
+        .and_then(|ws| ws["id"].as_str())
+        .and_then(|id| store.load_workshop(id))
+}
+
+// Desktop sync needs a read-only inventory. Legacy Studio keeps its
+// auto-created first workshop unless the caller explicitly opts out.
+pub(crate) async fn list_workshops(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Json<Value> {
+    let store = &state.store;
+    if query
+        .get("createDefault")
+        .is_some_and(|flag| flag == "false")
+    {
+        let workshops = store.list_workshops();
+        let active = active_workshop(store, &workshops);
+        return Json(json!({ "workshops": workshops, "active": active }));
+    }
+    let active = store.get_or_create_default();
+    Json(json!({ "workshops": store.list_workshops(), "active": active }))
+}
+
+async fn list(State(state): State<Arc<AppState>>) -> ApiResult {
+    with_catalog(&state, |store, catalog| {
+        let active = active_workshop(store, &catalog.groups);
+        let mut out = catalog.response();
+        out["active"] = json!(active);
+        Ok(Json(out))
+    })
+}
+
+async fn create(State(state): State<Arc<AppState>>, Json(body): Json<Value>) -> ApiResult {
+    save_project(&state, None, body)
+}
+
+async fn edit(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> ApiResult {
+    save_project(&state, Some(id), body)
+}
+
+// Only SQLite project IDs are accepted for explicit desktop recovery.
+// The source ID is also the local ID, so a retry cannot create a duplicate.
+fn import_id(value: &Value) -> Result<&str> {
+    let id = value.as_str().unwrap_or_default();
+    let hex = id.strip_prefix("proj-").unwrap_or_default();
+    if hex.len() != 32
+        || !hex
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    {
+        return Err(invalid("本机导入项目编号无效"));
+    }
+    Ok(id)
+}
+
+fn project_response(catalog: Catalog, project: Project) -> ApiResult {
+    let mut out = catalog.response();
+    out["project"] = json!(project);
+    Ok(Json(out))
+}
+
+fn save_project(state: &AppState, id: Option<String>, body: Value) -> ApiResult {
+    with_catalog(state, |store, catalog| {
+        let mut p = match (id, body.get("importId")) {
+            (Some(id), _) => catalog.project(&id)?,
+            (None, Some(value)) => {
+                let id = import_id(value)?;
+                if let Some(existing) = catalog.projects.get(id).cloned() {
+                    return project_response(catalog, existing);
+                }
+                if directory(store)
+                    .join(format!("{id}.json"))
+                    .try_exists()
+                    .map_err(storage)?
+                {
+                    return Err(json_err(
+                        StatusCode::CONFLICT,
+                        "原项目无法读取，已保留本机数据",
+                    ));
+                }
+                Project::new(id.to_string())
+            }
+            (None, None) => Project::new(format!("project-{}", Uuid::new_v4().simple())),
+        };
+        p.title = field(&body, "title", &p.title, "请填写项目名称")?;
+        if let Some(roster) = members(&body)? {
+            for group in catalog
+                .groups
+                .iter()
+                .filter(|g| g["localProjectId"] == p.id)
+            {
+                for name in group["memberNames"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                {
+                    if !roster.iter().any(|n| n == name) {
+                        return Err(json_err(
+                            StatusCode::CONFLICT,
+                            format!("请先将「{name}」从小组中移除，再移出项目"),
+                        ));
+                    }
+                }
+            }
+            p.members = roster;
+        }
+        if let Some(tags) = body["tags"].as_array() {
+            p.tags = normalize_tags(tags);
+        }
+        p.updated_at = Utc::now().to_rfc3339();
+        p.save(store, cover_image(&body)?)?;
+        project_response(Catalog::read(store)?, p)
+    })
+}
+
+async fn remove(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult {
+    with_catalog(&state, |store, catalog| {
+        let p = catalog.project(&id)?;
+        if catalog.unreadable_groups > 0 {
+            return Err(json_err(
+                StatusCode::CONFLICT,
+                "无法确认未能读取的小组归属，请先恢复数据再删除项目",
+            ));
+        }
+        if catalog.groups.iter().any(|w| w["localProjectId"] == id) {
+            return Err(json_err(StatusCode::CONFLICT, "请先移除项目内的所有小组"));
+        }
+        fs::remove_file(p.path(store)).map_err(storage)?;
+        store.remove_cover(&id);
+        Ok(Json(Catalog::read(store)?.response()))
+    })
+}
+
+async fn create_group(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> ApiResult {
+    save_group(&state, id, None, body)
+}
+
+async fn edit_group(
+    State(state): State<Arc<AppState>>,
+    Path((pid, wid)): Path<(String, String)>,
+    Json(body): Json<Value>,
+) -> ApiResult {
+    save_group(&state, pid, Some(wid), body)
+}
+
+fn save_group(state: &AppState, pid: String, wid: Option<String>, body: Value) -> ApiResult {
+    with_catalog(state, |store, catalog| {
+        let mut project = catalog.project(&pid)?;
+        let mut ws = if let Some(id) = wid {
+            catalog.group(&pid, &id)?;
+            store
+                .load_workshop(&id)
+                .ok_or_else(|| storage("无法打开小组工作坊"))?
+        } else {
+            let mut ws = store.create_empty_workshop(&project.title, "", "");
+            if let Some(model) = body.pointer("/engine/model").and_then(Value::as_str) {
+                ws["engine"]["model"] = json!(model);
+            }
+            if let Some(lang @ ("en" | "zh")) = body.pointer("/engine/lang").and_then(Value::as_str)
+            {
+                ws["engine"]["lang"] = json!(lang);
+            }
+            if let Some(port) = body.pointer("/engine/port").and_then(Value::as_u64) {
+                ws["engine"]["port"] = json!(port);
+            }
+            ws
+        };
+        let name = field(
+            &body,
+            "teamName",
+            ws["teamName"].as_str().unwrap_or_default(),
+            "请填写小组名称",
+        )?;
+        let roster = members(&body)?
+            .unwrap_or_else(|| names(&ws, ws["members"].as_str().unwrap_or_default()));
+        project.check_roster(&roster).map_err(invalid)?;
+        project.materialize(store)?;
+        ws["localProjectId"] = json!(pid);
+        ws["title"] = json!(project.title);
+        ws["teamName"] = json!(name);
+        ws["members"] = json!(roster.join(", "));
+        if let Some(tags) = body["tags"].as_array() {
+            ws["tags"] = json!(normalize_tags(tags));
+        }
+        save_workshop(store, &mut ws, cover_image(&body)?)?;
+        let mut out = Catalog::read(store)?.response();
+        out["workshop"] = ws;
+        Ok(Json(out))
+    })
+}
+
+async fn remove_group(
+    State(state): State<Arc<AppState>>,
+    Path((pid, wid)): Path<(String, String)>,
+) -> ApiResult {
+    with_catalog(&state, |store, catalog| {
+        catalog.group(&pid, &wid)?;
+        catalog.project(&pid)?.materialize(store)?;
+        store.delete_workshop(&wid).map_err(storage)?;
+        Ok(Json(Catalog::read(store)?.response()))
+    })
+}
+
+#[cfg(test)]
+mod tests;
