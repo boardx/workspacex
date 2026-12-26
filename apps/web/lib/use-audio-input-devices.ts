@@ -18,6 +18,10 @@ import { enumerateInputDevices, type AudioInputDevice } from "./live-recording";
 /** localStorage 键（contract.md §7.3-3）。全站唯一，跟随既有 `wsx.` 前缀。 */
 export const MIC_DEVICE_STORAGE_KEY = "wsx.micDeviceId";
 
+// AIDT can mount several recorders side by side. The browser's storage event
+// does not notify other pickers in the same document.
+const selectionListeners = new Set<(deviceId: string | null) => void>();
+
 export interface UseAudioInputDevicesResult {
   /** 可选设备列表；未授权时各项 label 为空串（UI 据此显示占位）。 */
   readonly devices: readonly AudioInputDevice[];
@@ -52,6 +56,10 @@ export function useAudioInputDevices(deps: UseAudioInputDevicesDeps = {}): UseAu
   const enabled = deps.enabled ?? true;
   const [devices, setDevices] = React.useState<readonly AudioInputDevice[]>([]);
   const [remembered, setRemembered] = React.useState<string | null>(() => readRemembered());
+  React.useEffect(() => {
+    selectionListeners.add(setRemembered);
+    return () => { selectionListeners.delete(setRemembered); };
+  }, []);
   const enumerateRef = React.useRef(deps.enumerate);
   enumerateRef.current = deps.enumerate;
 
@@ -75,7 +83,7 @@ export function useAudioInputDevices(deps: UseAudioInputDevicesDeps = {}): UseAu
   }, [enabled, refresh]);
 
   const select = React.useCallback((deviceId: string | null) => {
-    setRemembered(deviceId);
+    for (const notify of selectionListeners) notify(deviceId);
     if (typeof window === "undefined") return;
     try {
       if (deviceId === null) window.localStorage.removeItem(MIC_DEVICE_STORAGE_KEY);

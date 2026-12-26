@@ -1,6 +1,6 @@
 import { AUDIO_FILE_ACCEPT, escHtml } from './activity';
 import { t } from './i18n';
-import { hasWorkspaceHost, microphoneMenu } from './workspaceDictation';
+import { microphoneMenu } from './workspaceDictation';
 
 export const MAX_COMPOSER_IMAGES = 24;
 
@@ -62,7 +62,7 @@ export function composerToolbar({ busy, audioBusy, status, imageCount, batchSize
         <button id="btn-ptt" class="ptt-btn" type="button" title="${recordingHint}" ${disabled}>
           ${icon('mic')} <span class="ptt-btn-label">${t('录音', 'Record')}</span>
         </button>
-        ${hasWorkspaceHost() ? `<span class="ptt-device">${icon('down')}</span>` : ''}
+        <span class="ptt-device">${icon('down')}</span>
       </div>
       <button id="btn-send" class="send-btn" type="button" aria-label="${t('发送消息', 'Send message')}" ${disabled}>${icon('send')}</button>
     </div>

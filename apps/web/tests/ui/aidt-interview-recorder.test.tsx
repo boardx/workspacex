@@ -1,10 +1,11 @@
 import * as React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { AidtInterviewRecorder } from "@/features/aidt/components/aidt-interview-recorder";
+import { AidtInterviewRecorder, type AidtInterviewRecorderActions } from "@/features/aidt/components/aidt-interview-recorder";
+import { MIC_DEVICE_STORAGE_KEY } from "@/lib/use-audio-input-devices";
 
 const mocks = vi.hoisted(() => ({ start: vi.fn(), asr: vi.fn(), upload: vi.fn(), read: vi.fn(), stop: vi.fn() }));
-vi.mock("@/lib/live-recording", () => ({ TARGET_SAMPLE_RATE: 16000, startCapture: mocks.start }));
+vi.mock("@/lib/live-recording", async original => ({ ...await original<typeof import("@/lib/live-recording")>(), startCapture: mocks.start }));
 vi.mock("@/lib/live-asr-draft", () => ({ openAsrDraftStream: mocks.asr }));
 vi.mock("@/features/aidt/lib/aidt-research-materials", () => ({
   readAidtResearchMaterial: mocks.read,
@@ -21,7 +22,44 @@ beforeEach(() => {
   mocks.upload.mockResolvedValue(source);
   mocks.read.mockResolvedValue({ reference: source });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.removeItem(MIC_DEVICE_STORAGE_KEY); });
+
+it("retries the chosen microphone without starting capture on selection or opening a second stream", async () => {
+  const enumerateDevices = vi.fn().mockResolvedValue([{ kind: "audioinput", deviceId: "usb", label: "USB mic" }]);
+  vi.stubGlobal("navigator", { mediaDevices: { enumerateDevices } });
+  mocks.start.mockRejectedValueOnce(new Error("permission denied"));
+  render(<AidtInterviewRecorder projectId="p" participantCode="U01" sessionToken="s" asrAllowed={false} disabled={false} onAttached={vi.fn()} />);
+  const picker = screen.getByTestId("aidt-interview-mic-device-select");
+  fireEvent.click(picker);
+  fireEvent.click(await screen.findByRole("option", { name: "USB mic" }));
+  expect(mocks.start).not.toHaveBeenCalled();
+  const start = screen.getByRole("button", { name: "开始录音" });
+  fireEvent.click(start);
+  expect(picker).toBeDisabled();
+  await screen.findByText(/无法开始录音/);
+  expect(mocks.start).toHaveBeenCalledWith({ deviceId: "usb" });
+  expect(picker).toBeEnabled();
+  fireEvent.click(start);
+  await screen.findByText("正在录音 · U01");
+  expect(mocks.start).toHaveBeenCalledTimes(2);
+  expect(mocks.start).toHaveBeenLastCalledWith({ deviceId: "usb" });
+  expect(enumerateDevices).toHaveBeenCalledTimes(2);
+  expect(picker).toBeDisabled();
+  expect(mocks.asr).not.toHaveBeenCalled();
+});
+
+it("uses the remembered Chat input for observations started from the conversation", async () => {
+  localStorage.setItem(MIC_DEVICE_STORAGE_KEY, "usb");
+  const actions = React.createRef<AidtInterviewRecorderActions>();
+  render(<AidtInterviewRecorder actionsRef={actions} conversationOnly observation projectId="p" participantCode="O1"
+    sessionToken="s" asrAllowed={false} disabled={false} onAttached={vi.fn()} />);
+  expect(screen.getByTestId("aidt-interview-mic-device-select")).toHaveAttribute("data-selected-device", "usb");
+  expect(screen.queryByRole("button", { name: "开始录音" })).toBeNull();
+  expect(mocks.start).not.toHaveBeenCalled();
+  await act(async () => { await actions.current!.start(true); });
+  expect(mocks.start).toHaveBeenCalledWith({ deviceId: "usb" });
+  expect(mocks.asr).not.toHaveBeenCalled();
+});
 
 it("never opens the microphone without permission and stops it when leaving the recipient", async () => {
   const onAttached = vi.fn();
