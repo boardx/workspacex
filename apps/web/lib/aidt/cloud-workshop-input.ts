@@ -3,33 +3,101 @@ import { CloudActionError } from "./cloud-personas";
 
 const topicFields = ["目标用户", "具体场景", "遇到的问题"] as const;
 
-/** Studio accepts the three sticky notes separately, as labelled lines, or as a single account. */
+/** Parse only explicit relationships. Otherwise ask for the missing sticky note. */
+function spokenBrief(message: string) {
+  const text = message.trim().replace(/[。！？?]+$/u, "");
+  const goal = /^在(.{1,50}?)(?:的?场景(?:中|下)?|中|时)[，,\s]*(?:我们)?(?:如何|怎样|怎么)(?:能|才能)?(?:帮助|让|帮)([^，,。；;\s]{1,32}?)(?:[，,\s]+|(?=设计|制定|解决|找到|改善|实现|学习|建立|提升|降低|完成))(.+)$/u.exec(text);
+  if (goal) return { 目标用户: goal[2]!, 具体场景: goal[1]!, 遇到的问题: goal[3]! };
+  const parts = text.split(/[，,；;\n]+/u).map(s => s.trim()).filter(Boolean);
+  if (parts.length >= 3 && parts[0]!.length <= 16 && !/[。？！]/u.test(parts[0]!)) {
+    return { 目标用户: parts[0]!, 具体场景: parts[1]!, 遇到的问题: parts.slice(2).join("，") };
+  }
+  const pain = /^([^，,。\s]{1,16}?)在(.{1,50}?)(?:时|中|期间)[，,\s]*(.+)$/u.exec(text);
+  if (pain) return { 目标用户: pain[1]!, 具体场景: pain[2]!, 遇到的问题: pain[3]! };
+  return null;
+}
+
+function labelledBrief(message: string) {
+  const fields: Record<string, string> = {};
+  const labels = [...message.matchAll(/(?:^|[\s，,；;])(目标用户|具体场景|遇到的问题)\s*[:：]\s*/g)];
+  for (const [i, match] of labels.entries()) {
+    const value = message.slice(match.index + match[0].length, labels[i+1]?.index).trim();
+    if (value) fields[match[1]!] = value;
+  }
+  return Object.keys(fields).length ? fields : null;
+}
+
 export function captureTopic(step: CloudStepState, message: string, en: boolean) {
   const fields = step.fields;
   const custom = /^(?:自拟命题|custom topic)\s*[:：]\s*(.+)/i.exec(message)?.[1]?.trim();
-  const labels = [...message.matchAll(/(?:^|[\s，,；;])(目标用户|具体场景|遇到的问题)\s*[:：]\s*/g)];
-  if (labels.length) {
-    for (const [i, match] of labels.entries()) {
-      const value = message.slice(match.index + match[0].length, labels[i+1]?.index).trim();
-      if (value) fields[match[1]!] = value;
-    }
-  } else if (!custom) {
-    const missing = topicFields.find(key => !fields[key]);
-    if (missing === "目标用户" && message.length >= 16 && /[，,。；;\n]|导致|because|\w+\s+\w+\s+\w+/i.test(message)) {
-      // Free-form briefs are evidence as a whole. Do not guess a person from an arbitrary prefix.
-      fields["遇到的问题"] = message;
-    } else {
-      fields[missing ?? "遇到的问题"] = message;
-    }
+  if (custom) {
+    step.chosen = custom;
+    return { prompt: "", brief: "" };
   }
+  const described = labelledBrief(message) ?? spokenBrief(message);
+  if (described) Object.assign(fields, described);
+  else {
+    const missing = topicFields.find(key => !fields[key]);
+    const narrative = missing === "目标用户" && message.length >= 16 && /[，,。；;\n]|导致|because|\w+\s+\w+\s+\w+/i.test(message);
+    fields[narrative ? "遇到的问题" : missing ?? "遇到的问题"] = message;
+  }
+  step.chosen = null;
   const brief = topicFields.map(key => fields[key]).filter(Boolean).join(" · ");
-  if (!fields["遇到的问题"] || (labels.length && !topicFields.every(key => fields[key]))) {
-    const next = topicFields.find(key => !fields[key])!;
+  const next = topicFields.find(key => !fields[key]);
+  // English free-form topic titles are also accepted by the standalone workshop API.
+  if (next && !(fields["遇到的问题"] && /^[\x20-\x7e]+$/.test(message))) {
     return { prompt: en ? `Please describe the ${["target user", "scenario", "problem"][topicFields.indexOf(next)]}.`
       : `已记录「${brief}」。请补充「${next}」。`, brief: "" };
   }
-  step.chosen = custom || null;
   return { prompt: "", brief };
+}
+
+/** Keep revision instructions out of the propositions read to participants. */
+export function buildTailoredCandidates(fields: Record<string, string>, feedback = "", revise = false): string[] {
+  // A saved workshop may contain the original unsplit question in the problem field.
+  const existing = spokenBrief(fields["遇到的问题"] || "");
+  if (existing && !fields["目标用户"] && !fields["具体场景"]) Object.assign(fields, existing);
+  const edit = labelledBrief(feedback) ?? (/^在/.test(feedback) ? spokenBrief(feedback) : null);
+  if (edit) Object.assign(fields, edit);
+  const focus = /(?:聚焦|侧重|重点关注|只关注|限定在|改为研究)\s*([^，。；！?？]{2,36})/u.exec(feedback)?.[1];
+  const user = fields["目标用户"] || "受访者";
+  const scene = fields["具体场景"];
+  const context = scene ? `在${scene.replace(/^在/, "")}这一场景中，` : "";
+  const problem = fields["遇到的问题"]?.replace(/[。？?]+$/, "") || "";
+  const subject = focus ? `${problem}（聚焦${focus}）` : problem;
+  if (/商业模式/.test(problem) && /增长飞轮/.test(problem)) {
+    const lead = context + user + (focus ? `围绕${focus}` : "");
+    return revise ? [
+      `${lead}上次调整商业模式时，哪条客户反馈改变了定价决定？`,
+      `${lead}尝试建立增长飞轮时，用户在哪个环节流失，团队如何发现？`,
+      `${lead}如何用一次小规模实验检验商业模式能否支撑增长飞轮持续运转？`,
+    ] : [
+      `${lead}如何验证商业模式中的付费假设，哪些行为能说明客户愿意付费？`,
+      `${lead}怎样识别从首次使用到主动推荐之间阻碍增长飞轮运转的环节？`,
+      `${lead}如何判断商业模式的调整对增长飞轮中的复购和推荐产生了什么影响？`,
+    ];
+  }
+  if (/^[\x20-\x7e]+$/.test(problem) && !scene) {
+    return revise ? [
+      `Who last tried to address “${problem}”, and what happened?`,
+      `What evidence would change a decision about “${problem}”?`,
+      `How would participants measure an improvement in “${problem}”?`,
+    ] : [
+      `Where do participants encounter friction with “${problem}”?`,
+      `How do participants currently make decisions about “${problem}”?`,
+      `Which workarounds do people use for “${problem}”, and what do they cost?`,
+    ];
+  }
+  const anchor = `${context}${user}围绕「${subject}」`;
+  return revise ? [
+    `${anchor}最近做了哪些尝试，结果怎样？`,
+    `${anchor}通常在哪一步需要他人协助，为什么？`,
+    `${anchor}如何判断一次改进是否有效，能观察到哪些变化？`,
+  ] : [
+    `${anchor}最常遇到的障碍是什么，在什么条件下出现？`,
+    `${anchor}如何比较现有做法，哪些取舍影响最终决定？`,
+    `${anchor}已经采用哪些替代办法，这些办法带来了什么额外成本？`,
+  ];
 }
 
 export function quoteHint(transcript: unknown) {

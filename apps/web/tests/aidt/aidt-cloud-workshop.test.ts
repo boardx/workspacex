@@ -103,3 +103,30 @@ describe("browser workshop payloads", () => {
     expect((await post(["export","pdf"],{})).ok).toBe(false);
   });
 });
+
+it("separates an oral design brief and rewrites the research angles after criticism", () => {
+  const { id, steps } = store.create({}).workshop;
+  store.addStepMessage(id, 0, "在创新创业的场景如何帮助创业者，设计商业模式和公司的增长飞轮战略");
+  const step = steps[0]!;
+  expect(step.fields).toMatchObject({ 目标用户: "创业者", 具体场景: "创新创业", 遇到的问题: "设计商业模式和公司的增长飞轮战略" });
+  const previous = step.candidates!;
+  expect(new Set(previous).size).toBe(3);
+  store.applyStepAction(id, 0, { action: "regenerate_candidates", feedback: "你的问题结构是错误的" });
+  expect(step.candidates).toHaveLength(3);
+  for (const question of step.candidates!) {
+    expect(previous).not.toContain(question);
+    expect(question).toMatch(/创新创业.*创业者.*(商业模式|增长飞轮)/);
+    expect(question).not.toMatch(/结构|补充条件|避免|目标用户/);
+  }
+  store.applyStepAction(id, 0, { action: "regenerate_candidates", feedback: "目标用户：首次创业的学生" });
+  expect(step.candidates!.every(q => q.includes("首次创业的学生"))).toBe(true);
+});
+
+it("fills the remaining field from a follow-up instead of losing the original problem", () => {
+  const { id, steps } = store.create({}).workshop;
+  const result = store.addStepMessage(id, 0, "具体场景：午休，遇到的问题：排队太久")!;
+  expect(result.reply).toContain("目标用户");
+  store.addStepMessage(id, 0, "学生");
+  expect(steps[0]!.fields).toMatchObject({目标用户:"学生",具体场景:"午休",遇到的问题:"排队太久"});
+  expect(steps[0]!.candidates).toHaveLength(3);
+});

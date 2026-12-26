@@ -7,7 +7,7 @@
  * `/_aidt/api/*` before Next.js is reached.
  */
 
-import { captureTopic, saveGrid } from "./cloud-workshop-input";
+import { buildTailoredCandidates, captureTopic, saveGrid } from "./cloud-workshop-input";
 import { archiveDiscussion } from "./cloud-activity";
 import { applyIdeaAction, type CloudIdeaCard } from "./cloud-ideas";
 import { CloudActionError, synthesizePersonas } from "./cloud-personas";
@@ -360,18 +360,6 @@ export function recomputeCloudStepGate(stepIndex: number, step: CloudStepState):
   );
   step.ready = hasGoal;
   step.canConfirm = Boolean(hasGoal && hasFeedback);
-}
-
-function buildTailoredCandidates(fields: Record<string, string>, feedback = ""): string[] {
-  const user = fields["目标用户"] || "目标用户";
-  const scene = fields["具体场景"] ? `在「${fields["具体场景"]}」这一场景中，` : "";
-  const problem = fields["遇到的问题"] || "尚待核实的困难";
-  const constraint = feedback.trim() ? `（补充条件：${feedback.trim()}）` : "";
-  return [
-    `${scene}如何帮助${user}解决「${problem}」的问题？${constraint}`,
-    `对于首次遇到「${problem}」的${user}，怎样让下一步选择更清楚？${constraint}`,
-    `${scene}${user}需要提前获得什么信息，才能避免「${problem}」？${constraint}`,
-  ];
 }
 
 function buildTailoredInterviewGuide(
@@ -866,7 +854,7 @@ export class CloudAidtWorkshopStore {
       step.confirmed = false;
     } else if (action === "regenerate_candidates") {
       const feedback = typeof payload.feedback === "string" ? payload.feedback : "";
-      step.candidates = step.fields["遇到的问题"] ? buildTailoredCandidates(step.fields, feedback) : null;
+      step.candidates = step.fields["遇到的问题"] ? buildTailoredCandidates(step.fields, feedback, true) : null;
       step.chosen = null;
       step.ready = false;
     } else if (action === "confirm_guide") {
