@@ -92,7 +92,13 @@ export function AidtHome() {
         </nav>
       </header>
       {current?.partial && <p role="status">{current.projects?.length} {t("aidtHost.home.groupsPartial")}</p>}
-    {!hasIdentity ? <p role="status">{t("aidtHost.home.loginRequired")}</p> : !current ? <p role="status" data-testid="aidt-home-loading">{t("aidtHost.home.loadingProjects")}</p> : current.error ? <div role="alert" data-testid="aidt-home-error"><p>{t("aidtHost.home.loadFailed")}</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>{t("aidtHost.home.retry")}</Button></div> : current.projects?.length === 0 ? <p className="rounded-lg border border-dashed border-border p-6 text-13 text-muted-foreground" data-testid="aidt-home-empty">{t("aidtHost.home.emptyBase")}{locale === "en" ? " " : ""}{canCreate ? t("aidtHost.home.emptyCanCreate") : t("aidtHost.home.emptyMember")}</p> : <AidtCourseEntry key={key} courseTags={courseTags} groups={current.projects ?? []} />}
+    {!hasIdentity ? <p role="status">{t("aidtHost.home.loginRequired")}</p> : !current ? <p role="status" data-testid="aidt-home-loading">{t("aidtHost.home.loadingProjects")}</p> : current.error ? <div role="alert" data-testid="aidt-home-error"><p>{t("aidtHost.home.loadFailed")}</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>{t("aidtHost.home.retry")}</Button></div> : current.projects?.length === 0 ? <p className="rounded-lg border border-dashed border-border p-6 text-13 text-muted-foreground" data-testid="aidt-home-empty">{t("aidtHost.home.emptyBase")}{locale === "en" ? " " : ""}{canCreate ? t("aidtHost.home.emptyCanCreate") : t("aidtHost.home.emptyMember")}</p> : <AidtCourseEntry
+      key={key} courseTags={courseTags} groups={current.projects ?? []}
+      editor={orgId && userId && bearer ? {
+        actor: { orgId, userId, sessionToken: bearer },
+        onSaved: () => setRevision(n => n + 1),
+      } : undefined}
+    />}
     <Dialog open={destination !== null} onOpenChange={open => { if (!open) select(null); }}>
       <DialogContent className="max-h-[80dvh] overflow-auto">
         <DialogTitle>{t("aidtHost.home.chooseGroupTitle")}</DialogTitle>

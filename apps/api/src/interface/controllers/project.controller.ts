@@ -69,6 +69,7 @@ import { getProjectOverview } from "../../application/project/get-project-overvi
 import { archiveProject } from "../../application/project/archive-project";
 import { unarchiveProject } from "../../application/project/unarchive-project";
 import { renameProject, updateProjectTags } from "../../application/project/update-project-tags";
+import { AIDT_PROJECT_EDITOR, updateAidtProject, type AidtProjectEditor, type AidtProjectEdit } from "../../application/project/update-aidt-project";
 import { addProjectMember } from "../../application/project/add-project-member";
 import { changeProjectRole } from "../../application/project/change-project-role";
 import { removeProjectMember } from "../../application/project/remove-project-member";
@@ -234,6 +235,7 @@ export class ProjectController {
     @Inject(EVIDENCE_SOURCE_REPOSITORY) private readonly evidenceSources: ProjectEvidenceSourcePort,
     @Inject(LOGGER_PORT) private readonly logger: LoggerPort,
     @Inject(PROJECT_MEMBER_ADDED_NOTIFIER) private readonly memberAddedNotifier: ProjectMemberAddedNotifier,
+    @Inject(AIDT_PROJECT_EDITOR) private readonly aidtEditor: AidtProjectEditor,
   ) {}
 
   /**
@@ -700,6 +702,26 @@ export class ProjectController {
         throw new ForbiddenException({ reasonCode: e.reasonCode });
       }
       throw e;
+    }
+  }
+
+  @Patch(C.operations.updateAidtProject.path)
+  async editAidtProject(
+    @CurrentPrincipal() principal: Principal,
+    @Param("projectId") projectId: string,
+    @Body(new ZodBodyPipe(C.operations.updateAidtProject.in)) input: AidtProjectEdit,
+  ) {
+    assertPrincipal(principal);
+    if (input.projectId !== projectId) throw new BadRequestException("project_id_mismatch");
+    try {
+      return await updateAidtProject({ repo: this.identity, ids: this.decisions }, this.aidtEditor, principal, input);
+    } catch (error) {
+      if (!(error instanceof ProjectError)) throw error;
+      const body = { reasonCode: error.reasonCode };
+      if (error.reasonCode === "AUTH_SERVICE_UNAVAILABLE") throw new ServiceUnavailableException(body);
+      if (error.reasonCode === "PROJECT_NOT_FOUND") throw new NotFoundException(body);
+      if (error.reasonCode === "PROJECT_TAG_LIMIT_EXCEEDED") throw new BadRequestException(body);
+      throw new ForbiddenException(body);
     }
   }
 
