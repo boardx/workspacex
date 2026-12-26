@@ -17,6 +17,13 @@ export interface Viewer3DOptions {
 
 let active3DViewerCleanup: (() => void) | null = null;
 
+// Use the narrower half-angle to keep the whole bounding sphere in view
+// during rotation, including when a portrait screen limits horizontal space.
+export function orbitDistance(radius: number, verticalFov: number, aspect: number) {
+  const tangent = Math.tan(THREE.MathUtils.degToRad(verticalFov / 2)) * Math.min(1, aspect);
+  return 1.1 * radius / Math.sin(Math.atan(tangent));
+}
+
 export function open3DViewerModal(opts: Viewer3DOptions) {
   if (active3DViewerCleanup) {
     active3DViewerCleanup();
@@ -193,7 +200,6 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
   const fitCameraToObject = (obj: THREE.Object3D) => {
     const box = new THREE.Box3().setFromObject(obj);
     const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z, 0.001);
     const scale = 3.0 / maxDim;
     obj.scale.multiplyScalar(scale);
@@ -210,7 +216,8 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
     const radius = Math.max(finalSize.length() * 0.5, 1.0);
 
     initialTarget = finalCenter.clone();
-    initialCamPos = finalCenter.clone().add(new THREE.Vector3(radius * 1.45, radius * 1.05, radius * 1.45));
+    const direction = new THREE.Vector3(1.45, 1.05, 1.45).normalize();
+    initialCamPos = finalCenter.clone().addScaledVector(direction, orbitDistance(radius, camera.fov, camera.aspect));
     camera.position.copy(initialCamPos);
     controls.target.copy(initialTarget);
     controls.update();
@@ -301,6 +308,12 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
   const resize = () => {
     const w = stage.clientWidth || 800;
     const h = stage.clientHeight || 500;
+    const ratio = orbitDistance(1, camera.fov, w / h) / orbitDistance(1, camera.fov, camera.aspect);
+    if (loadedRoot && ratio !== 1) {
+      // Keep the user's zoom and orbit relative to the new viewport.
+      initialCamPos.sub(initialTarget).multiplyScalar(ratio).add(initialTarget);
+      camera.position.sub(controls.target).multiplyScalar(ratio).add(controls.target);
+    }
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     if (renderer instanceof SVGRenderer) renderer.setSize(w, h);

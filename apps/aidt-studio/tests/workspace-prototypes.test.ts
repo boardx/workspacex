@@ -6,7 +6,7 @@ import { materializeCard } from '../web/templates';
 import type { Workshop } from '../web/types';
 import { exportPrototype, prototypeMesh, validParts, type PrototypePart } from '../web/prototypeScene';
 import { createWorkspacePrototypes, hasWorkspacePrototypes } from '../web/workspacePrototypes';
-import { open3DViewerModal } from '../web/viewer3d';
+import { open3DViewerModal, orbitDistance } from '../web/viewer3d';
 import { getActiveAidtCloudPayload, injectCloudPolicyIntoSerializedBody, setActiveAidtCloudPayload } from '../web/cloudBridge';
 
 const uiPlan = {
@@ -95,6 +95,15 @@ function mount(kind: 'app' | '3d-forma', fail?: 'save' | 'sync') {
   first.click();
   return { root, action, sync, workshop: () => current };
 }
+
+test.each([0.52, 1, 1.62])('rotating a prototype keeps its bounding sphere visible at aspect %s', aspect => {
+  const radius = 2.25;
+  const halfHeight = 21 * Math.PI / 180;
+  const halfWidth = Math.atan(Math.tan(halfHeight) * aspect);
+  const angularRadius = Math.asin(radius / orbitDistance(radius, 42, aspect));
+  expect(angularRadius).toBeLessThan(Math.min(halfHeight, halfWidth));
+  expect(angularRadius).toBeGreaterThan(0.8 * Math.min(halfHeight, halfWidth));
+});
 
 test('needs both the project group and the host capability, regardless of URL query parameters', () => {
   expect(hasWorkspacePrototypes('group')).toBe(false);
