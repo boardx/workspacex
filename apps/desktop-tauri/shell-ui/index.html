@@ -1092,7 +1092,7 @@
       let lang = normalizeShellLang(getStore("wsx_shell_lang", sysIsZh ? "zh-CN" : "en"));
       const isEn = () => lang === "en";
       const tr = (zhText, enText) => (isEn() ? enText : zhText);
-      let cloudRegion = getStore("wsx_cloud_region", sysIsZh ? "cn" : "us");
+      let cloudRegion = getStore("wsx_cloud_region", "cn"); // Match the gateway's initial mode, independent of UI language.
       let activeView = "home";
       let lastNoticePair = null;
       let lastPolicyStatusPair = ["加载策略中…", "Loading policy…"];
