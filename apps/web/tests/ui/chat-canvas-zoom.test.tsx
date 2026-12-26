@@ -91,3 +91,16 @@ it("keeps the WebView2 pinch setting from zooming the whole desktop with Ctrl +/
   view.unmount();
   expect(key("+")).toBe(true);
 });
+
+it("blocks WebView2 page zoom even when the canvas editor stops bubbling", async () => {
+  vi.stubGlobal("__TAURI__", {});
+  const { unmount } = await openCanvas();
+  const editor = screen.getByTestId("canvas-inline-editor");
+  for (const key of ["+", "=", "-", "0"]) {
+    expect(fireEvent.keyDown(editor, { key, ctrlKey: true })).toBe(false);
+  }
+  expect(fireEvent.keyDown(editor, { key: "c", ctrlKey: true })).toBe(true);
+  expect(fireEvent.keyDown(editor, { key: "=", ctrlKey: true, altKey: true })).toBe(true);
+  unmount();
+  expect(fireEvent.keyDown(window, { key: "-", ctrlKey: true })).toBe(true);
+});

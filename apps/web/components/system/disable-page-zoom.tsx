@@ -36,7 +36,8 @@ export function DisablePageZoom(): null {
       }
     };
 
-    window.addEventListener("keydown", preventDesktopPageZoom);
+    // Inline canvas editors stop bubbling to prevent canvas shortcuts during text edits.
+    window.addEventListener("keydown", preventDesktopPageZoom, true);
     window.addEventListener("wheel", preventCtrlWheelZoom, { passive: false });
     // Safari 专有事件，标准 TS lib.dom 里没有类型声明，其他浏览器直接忽略这几个事件名。
     window.addEventListener("gesturestart", preventSafariGesture as EventListener);
@@ -44,7 +45,7 @@ export function DisablePageZoom(): null {
     window.addEventListener("gestureend", preventSafariGesture as EventListener);
 
     return () => {
-      window.removeEventListener("keydown", preventDesktopPageZoom);
+      window.removeEventListener("keydown", preventDesktopPageZoom, true);
       window.removeEventListener("wheel", preventCtrlWheelZoom);
       window.removeEventListener("gesturestart", preventSafariGesture as EventListener);
       window.removeEventListener("gesturechange", preventSafariGesture as EventListener);
