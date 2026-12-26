@@ -70,6 +70,16 @@ const writeTodosParametersSchema = z.object({
 
 const searchDocumentsParametersSchema = z.object({ query: z.string() });
 
+const canvasUpdateParameters = z.object({
+  mode: z.string().optional(),
+  templateName: z.string().optional(),
+}).passthrough();
+const canvasReceipt = z.object({
+  ok: z.boolean().optional(),
+  newRevision: z.number().int().positive().optional(),
+  templateName: z.string().optional(),
+});
+
 const TODO_STATUS_TEXT: Record<string, MessageKey> = {
   pending: "chatTools.pending",
   in_progress: "chatTools.inProgress",
@@ -97,6 +107,43 @@ function ToolStatusIcon({ status }: { status: ToolCardStatus }) {
     return <CheckCircle2 aria-hidden className="h-3.5 w-3.5 shrink-0 text-success" />;
   }
   return <Loader2 aria-hidden className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />;
+}
+
+// The local receipt arrives before the assistant generates the actual canvas.
+// Display selection separately from a confirmed server-side revision.
+function CanvasUpdateCard({ status, parameters, result }: {
+  status: "inProgress" | "executing" | "complete";
+  parameters: Partial<z.infer<typeof canvasUpdateParameters>>;
+  result: string | undefined;
+}) {
+  const { t } = useI18n();
+  const outcome = useToolCardStatus(status);
+  const receipt = React.useMemo(() => {
+    if (!result) return undefined;
+    try {
+      return canvasReceipt.safeParse(JSON.parse(result)).data;
+    } catch {
+      return undefined;
+    }
+  }, [result]);
+  const selected = outcome === "complete" && parameters.mode === "local-canvas-template" && receipt?.ok === true;
+  const revision = outcome === "complete" ? receipt?.newRevision : undefined;
+  const templateName = receipt?.templateName ?? parameters.templateName;
+  const failure = outcome === "failed" && result && !isEmptyToolResult(result) && !/^\s*[{[]/.test(result)
+    ? result
+    : null;
+  return (
+    <Card data-testid="copilotkit-v2-tool-canvas-update" data-tool-status={outcome}>
+      <CardContent className="flex flex-wrap items-center gap-1.5 p-2.5 text-11">
+        <ToolStatusIcon status={outcome} />
+        <span className="font-medium">{t(selected ? "chatTools.canvasSelected" : "chatTools.name.wx_canvas_update")}</span>
+        {templateName ? <span className="break-words text-muted-foreground">{templateName}</span> : null}
+        {revision ? <span>{t("chatTools.canvasRevision", { revision })}</span> : null}
+        {!isSettled(outcome) ? <Badge tone="neutral">{t("chatTools.inProgress")}</Badge> : null}
+        {outcome === "failed" ? <span className="text-destructive">{failure ?? t("chatTools.stepFailed")}</span> : null}
+      </CardContent>
+    </Card>
+  );
 }
 
 /**
@@ -241,6 +288,16 @@ function SearchDocumentsCard({
  * 与 `CopilotKitV2Panel` 是否已经挂载无关，所以放在同一个组件里、panel 内部渲染即可。
  */
 export function CopilotKitV2ToolRenderers(): null {
+  useRenderTool(
+    {
+      name: "wx_canvas_update",
+      parameters: canvasUpdateParameters,
+      render: ({ status, parameters, result }) => (
+        <CanvasUpdateCard status={status} parameters={parameters} result={result} />
+      ),
+    },
+    [],
+  );
   useRenderTool(
     {
       name: "write_todos",
