@@ -60,6 +60,7 @@ import { COPILOTKIT_V2_SELECTED_AGENT_HEADER } from "@/lib/copilotkit-v2-agent-h
 import { buildAguiAgentQuery } from "@/lib/copilotkit-v2-agent-query";
 import { buildAguiUrl } from "@/lib/copilotkit-v2-agui-url";
 import { buildGuestMcpTurn } from "@/lib/guest-mcp-turn";
+import { journeyMapQuestion, journeyMapTemplate, localJourneyIntent } from "@/lib/chat-workbench/local-journey-map";
 import {
   extractAttachmentTextFromBytes,
   formatAttachmentGroundingBlock,
@@ -740,8 +741,20 @@ function createGuestLocalAguiFetch(
     // instruct the local model to emit ONE valid ```canvas fenced block so ChatCanvasFabric
     // renders the interactive workshop canvas preview (with Maximize & Insert to Board).
     const trimmedUserPrompt = rawLastUserMessage.trim();
+    const journeyIntent = toolToInvoke || explicitSkill
+      ? null : localJourneyIntent(trimmedUserPrompt, rawMessages.slice(0, -1));
+    if (journeyIntent === "clarify") {
+      return guestEventStream([
+        ...events,
+        { type: EventType.TEXT_MESSAGE_START, messageId: assistantMessageId, role: "assistant" },
+        { type: EventType.TEXT_MESSAGE_CONTENT, messageId: assistantMessageId, delta: journeyMapQuestion },
+        { type: EventType.TEXT_MESSAGE_END, messageId: assistantMessageId },
+        { type: EventType.RUN_FINISHED, threadId, runId },
+      ]);
+    }
     const detectedCanvasTemplate: { key: string; name: string; schemaHint: string } | null = (() => {
       if (toolToInvoke || explicitSkill) return null;
+      if (journeyIntent === "canvas") return journeyMapTemplate;
       if (/用户画像|人物画像|\bpersona\b/i.test(trimmedUserPrompt)) {
         return {
           key: "persona",
@@ -815,14 +828,6 @@ function createGuestLocalAguiFetch(
             "- <要点>",
             "```",
           ].join("\n"),
-        };
-      }
-      if (/用户旅程|客户旅程|journey\s*map/i.test(trimmedUserPrompt)) {
-        return {
-          key: "journey-map",
-          name: "用户旅程图 (Journey Map)",
-          schemaHint:
-            "请直接输出且仅输出一个 ```canvas 代码块，首行写 `模板: journey-map`，随后按阶段用 `## 阶段名` 与 `- 要点` 组织便签。",
         };
       }
       if (/商业模式画布|商业画布|business\s*model\s*canvas|\bbmc\b/i.test(trimmedUserPrompt)) {
@@ -1672,6 +1677,18 @@ function createAuthenticatedAguiFetch(
         }
       }
 
+      // Signed-in Plan A uses the core endpoint directly, bypassing guest routing.
+      if ((policyHeader ?? forwardedPreset) === "local-only" && !forwardedProps.skillInvoke &&
+          workingBody && Array.isArray(workingBody.messages)) {
+        const current = workingBody.messages.at(-1);
+        if (current?.role === "user" && typeof current.content === "string" && !current.content.trim().startsWith("/")) {
+          const intent = localJourneyIntent(current.content, workingBody.messages.slice(0, -1));
+          if (intent) {
+            const content = intent === "canvas" ? journeyMapTemplate.schemaHint : `先询问用户：“${journeyMapQuestion}”`;
+            workingBody = { ...workingBody, messages: [{ role: "system", content }, ...workingBody.messages] };
+          }
+        }
+      }
       const augmentedBody = await augmentDesktopBodyWithEdgeKg(coreUrl, workingBody, forwardedProps);
       const finalBody = augmentedBody ?? (workingBody ? JSON.stringify(workingBody) : undefined);
       return fetch(`${coreUrl}/api/copilotkit`, {
