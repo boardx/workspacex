@@ -14,9 +14,14 @@
 .sb2 .sb2-ed-actions { align-items: center; justify-content: center; margin-top: 8px; }
 .sb2 .sb2-placeholder { text-align: center; padding: 0 8px; }
 .sb2 .sb2-actionbar button { white-space: nowrap; }
-@container (min-width: 760px) {
-  .sb2 .sb2-editor { grid-template-columns: minmax(0, 1.3fr) minmax(340px, 1fr); }
+.sb2 .sb2-thumb { flex-shrink: 1; min-width: 60px; }
+@container (min-width: 660px) {
+  .sb2 .sb2-editor { grid-template-columns: minmax(0, 1.3fr) minmax(326px, 1fr); }
   .sb2 .sb2-visual { position: sticky; top: 12px; }
+}
+@container (min-width: 660px) and (max-width: 820px) {
+  .sb2 .sb2-stage { grid-template-columns: 26px minmax(0, 1fr) 26px; gap: 2px; }
+  .sb2 .sb2-nav { width: 26px; height: 26px; }
 }
 @container (max-width: 460px) {
   .sb2 .sb2-stage { grid-template-columns: 26px minmax(0, 1fr) 26px; gap: 2px; }
