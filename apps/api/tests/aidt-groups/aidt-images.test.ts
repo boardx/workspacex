@@ -14,7 +14,7 @@ const env = { KERNEL_IMAGE_PROVIDER: "openai", KERNEL_OPENAI_API_KEY: "fixture",
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
-it.each(["portrait", "cover"] as const)("meters the signed-in principal and encodes a bounded %s", async format => {
+it.each(["portrait", "cover", "storyboard"] as const)("meters the signed-in principal and encodes a bounded %s", async format => {
   const pixels = new Uint8Array(1024 * 1024 * 4).fill(210);
   const png = await Transformer.fromRgbaPixels(pixels, 1024, 1024).png();
   const startRequest = vi.fn(async () => {}), record = vi.fn(async () => {});
@@ -29,7 +29,7 @@ it.each(["portrait", "cover"] as const)("meters the signed-in principal and enco
   expect(AidtCover.parse(image)).toBe(image);
   const { width, height, type } = imageSize(Buffer.from(image.split(",")[1]!, "base64"));
   expect(type).toBe("jpg");
-  expect(width / height).toBe(format === "cover" ? 16 / 9 : 1);
+  expect(width / height).toBe(format === "portrait" ? 1 : 16 / 9);
   expect(startRequest).toHaveBeenCalledWith(actor.orgId, expect.objectContaining({
     userId: actor.userId, callPurpose: "auxiliary", runId: null, nativeMaximum: { unit: "image", quantity: 1n },
   }));

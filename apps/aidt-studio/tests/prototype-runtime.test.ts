@@ -46,7 +46,7 @@ test('local Step 05 repairs sd-cli without reloading weights or dispatching a ge
   }));
   const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
   const repair = () => button('.proto-studio-box [data-install-sd-cli]');
-  const draw = () => button('#sb2-gen-missing');
+  const draw = () => button('#sb2-gen-all');
   sync('local-only');
   await vi.waitFor(() => expect(draw()).toBeTruthy());
   expect(document.querySelector('.sb2-count')?.textContent).toContain('0/6');

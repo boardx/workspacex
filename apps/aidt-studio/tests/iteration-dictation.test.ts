@@ -48,7 +48,8 @@ test('embedded voice edits wait for the final segment, preserve typed correction
     if (url.endsWith('/generate-storyboard-frame')) redraw();
     if (url.endsWith('/steps/4/action')) {
       const body = JSON.parse(String(init?.body));
-      if (body.action === 'regenerate_storyboard_frames') regenerate(body.feedback);
+      if (body.action === 'infer_storyboard_frame') regenerate(body.frameIndex, body.iterationNote);
+      if (body.action === 'update_storyboard_frames') Object.assign(steps[4], { storyboardFrames: body.frames });
     }
     return Response.json({ ok: true, flux2Ready: true, models: [], workshops: [], active: workshop, workshop });
   });
@@ -86,14 +87,14 @@ test('embedded voice edits wait for the final segment, preserve typed correction
   draft.value = '周二';
   draft.dispatchEvent(new Event('input', { bubbles: true }));
   mic.click();
-  button('#sb2-newver').click();
+  submit.click();
   submit.click();
   await vi.waitFor(() => expect(stops).toHaveBeenCalledTimes(3));
   expect(mic.disabled).toBe(true);
   expect(regenerate).not.toHaveBeenCalled();
   port.postMessage({ type: 'update', addition: '上午取号', partialText: '', level: 0 });
   port.postMessage({ type: 'finished' });
-  await vi.waitFor(() => expect(regenerate).toHaveBeenCalledWith('周二 上午取号'));
+  await vi.waitFor(() => expect(regenerate).toHaveBeenCalledWith(0, '周二 上午取号'));
   expect(regenerate).toHaveBeenCalledOnce();
   port.close();
 }, 20_000);

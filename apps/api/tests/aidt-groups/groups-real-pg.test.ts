@@ -358,6 +358,70 @@ describe("managed AIDT group generation", () => {
 });
 
 describe("AIDT workshop image ownership", () => {
+  const dataUrl = "data:image/jpeg;base64," + Buffer.from([255, 216, 255, 224, 0, 255, 217]).toString("base64");
+  function imageController() {
+    const generate = vi.fn(async (_prompt: string, _format: string) => dataUrl);
+    const images = new AidtGroupsController(new AidtGroupsService(new PgAidtGroupRepository(db), () => true,
+      undefined, { generate, identity: new PgIdentityRepository(db) }));
+    return { generate, images };
+  }
+
+  it.each([6, 9])("renders only the selected saved frame in a %i-panel storyboard", async count => {
+    const { group } = await api.create(alice, projectId, { name: "小学" });
+    const raw = snapshot(group.id);
+    const frames = Array.from({ length: count }, (_, index) => ({
+      index, title: "private", desc: "private", imagePrompt: "private", dataUrl,
+    }));
+    Object.assign(frames[count - 1]!, { title: "放学", desc: "校门口接孩子", imagePrompt: "低角度，黄昏" });
+    Object.assign(raw.workshop.steps[4]!, {
+      prototypeScenario: "storyboard", prototypeStyle: "水彩", activeStoryboardId: "v2", storyboardFrames: frames,
+      storyboardGallery: [{ id: "v1", frames: [{ title: "private" }] }, { id: "v2", frames }],
+    });
+    await api.save(alice, projectId, group.id, raw);
+    const { generate, images } = imageController();
+    const input = { storyboardId: "v2", frameIndex: count - 1, iterationNote: "增加校车", revision: 1, explicitImageConsent: true };
+    await expect(images.storyboardImage(alice, projectId, group.id, input)).resolves.toEqual({ dataUrl });
+    expect(generate).toHaveBeenCalledTimes(1);
+    const [prompt, format] = generate.mock.calls[0]!;
+    expect(format).toBe("storyboard");
+    for (const part of ["放学", "校门口接孩子", "低角度，黄昏", "水彩", "增加校车"]) expect(prompt).toContain(part);
+    expect(prompt).not.toMatch(/private|组员|data:image|base64/i);
+    expect((await api.read(alice, projectId, group.id)).group.revision).toBe(1);
+
+    generate.mockResolvedValueOnce("https://fixture.invalid/provider-image");
+    await expect(images.storyboardImage(alice, projectId, group.id, input)).rejects.toMatchObject({ status: 503 });
+    generate.mockImplementationOnce(async () => {
+      await api.save(alice, projectId, group.id, { ...raw, revision: 1 });
+      return dataUrl;
+    });
+    await expect(images.storyboardImage(alice, projectId, group.id, input)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("refuses invalid, stale, unauthorized or confirmed storyboard requests before dispatch", async () => {
+    const { group } = await api.create(alice, projectId, { name: "小学" });
+    const raw = snapshot(group.id);
+    const frames = [{ title: "进校门", desc: "小学生背书包" }, { title: "https://fixture.invalid", desc: "" }];
+    Object.assign(raw.workshop.steps[4]!, {
+      activeStoryboardId: "v1", storyboardFrames: frames, storyboardGallery: [{ id: "v1", frames }, { id: "v2", frames }],
+    });
+    await api.save(alice, projectId, group.id, raw);
+    const { generate, images } = imageController();
+    const input = { storyboardId: "v1", frameIndex: 0, revision: 1, explicitImageConsent: true };
+    for (const invalid of [
+      { storyboardId: "v2" }, { frameIndex: 1 }, { frameIndex: 2 }, { frameIndex: -1 }, { frameIndex: 0.5 },
+      { frameIndex: 12 }, { explicitImageConsent: false }, { iterationNote: dataUrl }, { iterationNote: "a".repeat(1001) },
+      { prompt: "override" }, { imageUrl: "https://fixture.invalid" }, { model: "override" },
+    ]) {
+      await expect(images.storyboardImage(alice, projectId, group.id, { ...input, ...invalid })).rejects.toMatchObject({ status: 400 });
+    }
+    await expect(images.storyboardImage(bob, projectId, group.id, input)).rejects.toMatchObject({ status: 403 });
+    await expect(images.storyboardImage(alice, projectId, group.id, { ...input, revision: 0 })).rejects.toMatchObject({ status: 409 });
+    raw.workshop.steps[4]!.confirmed = true;
+    await api.save(alice, projectId, group.id, { ...raw, revision: 1 });
+    await expect(images.storyboardImage(alice, projectId, group.id, { ...input, revision: 2 })).rejects.toMatchObject({ status: 400 });
+    expect(generate).not.toHaveBeenCalled();
+  });
+
   it("uses the saved role only and refuses stale, unauthorized or unconfirmed requests before dispatch", async () => {
     const { group } = await api.create(alice, projectId, { name: "小学" });
     const raw = snapshot(group.id);
@@ -365,10 +429,7 @@ describe("AIDT workshop image ownership", () => {
       { id: "p1", name: "Private", role: "教师", summary: "private interview" },
     ] });
     await api.save(alice, projectId, group.id, raw);
-    const dataUrl = "data:image/jpeg;base64," + Buffer.from([255, 216, 255, 224, 0, 255, 217]).toString("base64");
-    const generate = vi.fn(async () => dataUrl);
-    const images = new AidtGroupsController(new AidtGroupsService(new PgAidtGroupRepository(db), () => true,
-      undefined, { generate, identity: new PgIdentityRepository(db) }));
+    const { generate, images } = imageController();
     const input = { personaId: "p1", revision: 1, explicitImageConsent: true };
     for (const invalid of [{ revision: 0 }, { personaId: "unknown" }, { explicitImageConsent: false },
       { prompt: "override" }, { model: "override" }]) {
