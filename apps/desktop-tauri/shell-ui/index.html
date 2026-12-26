@@ -1512,11 +1512,13 @@
           showLocalWebNotice(failClosedReasonPair("跳转至 AIDT 创新工作台", "navigation to AIDT Innovation Studio"));
           return;
         }
-        if (aidtStudioUrl && aidtStudioBundled) {
+        // The workspace restores its own localhost session and still admits offline guests.
+        // Only standalone installs without a web workspace need the raw Studio entry.
+        if (!localWebReady && !localWebBooting && !localWebBundled && aidtStudioBundled && aidtStudioUrl) {
           window.location.href = aidtStudioUrl;
           return;
         }
-        openWorkspaceRoute("/aidt?guest=1", "AIDT 创新工作台", true, "AIDT Innovation Studio");
+        openWorkspaceRoute("/aidt", "AIDT 创新工作台", true, "AIDT Innovation Studio");
       };
       $("open-cloud-dh-btn").onclick = () => openWorkspaceRoute("/workspace/messages?view=3d&guest=1", "3D 会议数字人", true, "3D Meeting Digital Human");
       $("open-cloud-skills-btn").onclick = () => {

@@ -123,6 +123,7 @@ function findNodeByTestId(node, testId) {
 
 async function runShellUi({
   origin = "http://127.0.0.1:41234",
+  search = "",
   tauriInvoke = null,
   fetchHandler = null,
 } = {}) {
@@ -145,7 +146,7 @@ async function runShellUi({
 
   const locationObj = {
     origin,
-    href: `${origin}/`,
+    href: `${origin}/${search}`,
   };
 
   const windowObj = {
@@ -1099,6 +1100,36 @@ test("[POSITIVE] Test 11: get_desktop_info & /_core/health agree on isolated_mod
   env.getEl("open-cloud-skills-btn").click();
   assert.equal(env.locationObj.href, "https://app.workspacex.cn/skill");
 });
+
+for (const { name, native, webMode, ready, expected } of [
+  { name: "bundled desktop", native: true, webMode: "upstream-proxy", ready: true, expected: "http://localhost:41234/aidt" },
+  { name: "browser launcher", native: false, webMode: "upstream-proxy", ready: true, expected: "http://localhost:41234/aidt" },
+  { name: "desktop during web startup", native: true, webMode: "upstream-proxy", ready: false, expected: null },
+  { name: "standalone local Studio", native: true, webMode: "api-only", ready: false, expected: "http://127.0.0.1:41234/_aidt/" },
+]) {
+  test(`AIDT launcher respects the workspace session in ${name}`, async () => {
+    const env = await runShellUi({
+      search: "?stay_launcher=1",
+      tauriInvoke: native ? async (cmd) => cmd === "get_desktop_info" ? {
+        isolated_mode: false,
+        gateway_url: "http://127.0.0.1:41234",
+        local_web_bundled: webMode === "upstream-proxy",
+        aidt_studio_bundled: true,
+        aidt_studio_url: "http://127.0.0.1:41234/_aidt/",
+      } : { ok: true, update_available: false } : null,
+      fetchHandler: async (url) => {
+        if (url.endsWith("/_core/health")) return makeJsonResponse({ ok: true, isolated_mode: false });
+        if (url.endsWith("/_core/status")) return makeJsonResponse({ web_mode: webMode, web_reachable: ready });
+        return makeJsonResponse({});
+      },
+    });
+    const launcherUrl = "http://127.0.0.1:41234/?stay_launcher=1";
+    assert.equal(env.locationObj.href, launcherUrl);
+    env.getEl("open-cloud-aidt").click();
+    assert.equal(env.locationObj.href, expected ?? launcherUrl);
+    if (!expected) assert.equal(env.getEl("local-web-notice").classList.contains("visible"), true);
+  });
+}
 
 // ============================================================================
 // ROUND 04: v0.3.22 + D5.6 + RC-03 CANCEL/DELETE + X02 DISK WARNING TESTS

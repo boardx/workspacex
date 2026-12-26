@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, Layers, Plus, UsersRound } from "lucide-react";
+import { ArrowLeft, Layers, Plus, UsersRound } from "lucide-react";
 import { operations, type AidtGroupSummary } from "@repo/contracts/aidt-groups";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { AidtGroupForm } from "./aidt-group-form";
@@ -137,9 +137,6 @@ export function AidtProjectGroups({ projectId, projectName, courseTags = [], org
               onJoin={!myGroup && !readOnly ? () => void save("join", group.id, {}) : undefined}
             />)}
           </ul>
-          <Link className={styles.archive} href={url + "?view=overview"}>
-            {en ? "Previous project workspace" : "旧版项目资料"} <ArrowRight size={15} />
-          </Link>
         </>}
       <Dialog open={creating} onOpenChange={open => { if (!open && !saving) { setCreating(false); setError(""); } }}>
         <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-2xl">

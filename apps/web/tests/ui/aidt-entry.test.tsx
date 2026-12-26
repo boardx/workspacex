@@ -3,7 +3,6 @@ const aidtConfig = vi.hoisted(() => ({ enabled: true }));
 vi.mock("@/features/aidt/lib/aidt-module-config", () => ({
   isAidtModuleEnabled: () => aidtConfig.enabled,
 }));
-vi.mock("@/features/aidt/components/aidt-courses-panel", () => ({ AidtCoursesPanel: ({ canManage }: { canManage: boolean }) => <span data-testid="course-management" data-can-manage={String(canManage)} /> }));
 import { beforeEach, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AidtHome } from "@/features/aidt/entry/home";
@@ -24,6 +23,7 @@ vi.mock("@/components/project/project-collaborators-panel", () => ({ ProjectColl
 vi.mock("@/features/aidt/components/project-aidt", () => ({ ProjectAidt: (props: unknown) => { api.workspace(props); return <div data-testid="six-step-workspace" />; } }));
 const special = { id: "p1", name: "食堂设计", kind: "general", status: "active", readOnlyReason: null, tags: [AIDT_PROJECT_TAG] };
 beforeEach(() => {
+  window.history.replaceState(null, "", "/aidt");
   vi.clearAllMocks(); aidtConfig.enabled = true; api.role = "lead"; api.list.mockResolvedValue([special, { ...special, id: "ordinary", tags: [] }]);
   api.find.mockResolvedValue(special); api.overview.mockResolvedValue({ projectId: "p1", name: "食堂设计", status: "active", kind: "general" });
   api.membership.mockResolvedValue("owner"); api.groups.mockResolvedValue([{ project: special, members: [{ userId: "u1", displayName: "学生甲" }] }]);
@@ -33,38 +33,23 @@ it("has its own AIDT list and entry, showing only the special profile", async ()
   render(<AidtHome />);
   expect(await screen.findByTestId("aidt-project-p1")).toHaveAttribute("href", "/aidt/p1");
   expect(screen.queryByTestId("aidt-project-ordinary")).toBeNull();
+  for (const id of ["aidt-open-studio", "aidt-course-disclosure", "aidt-steps-disclosure"]) {
+    expect(screen.queryByTestId(id)).toBeNull();
+  }
   expect(screen.getByTestId("aidt-new")).toBeVisible();
 });
-it.each([
-  ["review", "/aidt/p2?start=review"],
-  ["aidt-step-2", "/aidt/p2?start=2"],
-  ["aidt-step-7", "/aidt/p2?start=7"],
-])("selects a project before choosing a group for %s from the workshop home", async (entry, href) => {
-  api.groups.mockResolvedValue([special, { ...special, id: "p2", name: "交通设计" }].map(project => ({ project, members: [] })));
-  render(<AidtHome />);
-  await screen.findByTestId("aidt-project-p2");
-  const stepsDisclosure = screen.getByTestId("aidt-steps-disclosure") as HTMLDetailsElement;
-  stepsDisclosure.open = true;
-  expect(screen.getAllByTestId(/^aidt-step-[1-7]$/)).toHaveLength(7);
-  expect(screen.queryByText(/^已完成|^待确认$/)).toBeNull();
-  fireEvent.click(entry === "review" ? screen.getAllByRole("button", { name: "成果回顾" })[0]! : screen.getByTestId(entry));
-  const picker = within(screen.getByRole("dialog", { name: "选择项目" }));
-  expect(picker.getByRole("link", { name: "交通设计" })).toHaveAttribute("href", href);
-  expect(picker.getByRole("link", { name: "食堂设计" })).toBeVisible();
-});
 it("finds a group by member in the destination picker and restores the complete list", async () => {
+  window.history.replaceState(null, "", "/aidt?step=2");
   api.groups.mockResolvedValue([
     { project: special, members: [{ userId: "u1", displayName: "学生甲" }] },
     { project: { ...special, id: "p2" }, members: [{ userId: "u2", displayName: "学生乙" }] },
   ]);
   render(<AidtHome />);
   await screen.findByTestId("aidt-project-p2");
-  (screen.getByTestId("aidt-steps-disclosure") as HTMLDetailsElement).open = true;
-  fireEvent.click(screen.getByRole("button", { name: "项目总览" }));
   const picker = within(screen.getByRole("dialog"));
   const search = picker.getByRole("searchbox", { name: "查找目标项目" });
   fireEvent.change(search, { target: { value: "学生乙" } });
-  expect(picker.getByRole("link")).toHaveAttribute("href", "/aidt/p2");
+  expect(picker.getByRole("link")).toHaveAttribute("href", "/aidt/p2?start=2");
   fireEvent.click(picker.getByRole("button", { name: "清除搜索" }));
   expect(search).toHaveFocus();
   expect(picker.getAllByRole("link")).toHaveLength(2);
@@ -115,8 +100,6 @@ it("allows a consultant to create without exposing course management", async () 
   render(<AidtHome />);
   await screen.findByTestId("aidt-project-p1");
   expect(screen.getByTestId("aidt-new")).toBeVisible();
-  expect(screen.getByTestId("course-management")).toHaveAttribute("data-can-manage", "false");
-  expect(screen.getByTestId("aidt-course-disclosure")).not.toHaveTextContent("与管理");
   fireEvent.click(screen.getByTestId("aidt-new"));
   fireEvent.change(screen.getByTestId("project-new-name"), { target: { value: "普通成员的小组" } });
   fireEvent.click(screen.getByTestId("project-new-create"));
@@ -137,7 +120,6 @@ it("allows the active administrator role to create groups, matching current serv
   render(<AidtHome />);
   await screen.findByTestId("aidt-project-p1");
   expect(screen.getByTestId("aidt-new")).toBeVisible();
-  expect(screen.getByTestId("course-management")).toHaveAttribute("data-can-manage", "true");
 });
 
 it("lists actual learning-group memberships rather than managed-only organization projects", async () => {
@@ -173,8 +155,6 @@ it("loads one authorized membership projection without per-group roster probes o
 
 it("creates a group with one name field and postpones the research topic", async () => {
   render(<AidtHome />); await screen.findByTestId("aidt-project-p1");
-  const courses = screen.getByTestId("aidt-course-disclosure") as HTMLDetailsElement;
-  expect(courses.open).toBe(false);
   fireEvent.click(screen.getByTestId("aidt-new"));
   expect(screen.getByRole("dialog")).toHaveTextContent("每个小组独立开展 AIDT 工作坊");
   expect(screen.getAllByRole("textbox")).toHaveLength(1);
@@ -190,7 +170,6 @@ it.each([null, "compliance"])("does not offer creation before a permitted role i
   api.role = role;
   render(<AidtHome />); await screen.findByTestId("aidt-project-p1");
   expect(screen.queryByTestId("aidt-new")).toBeNull();
-  expect(screen.getByTestId("course-management")).toHaveAttribute("data-can-manage", "false");
   expect(api.create).not.toHaveBeenCalled();
 });
 
