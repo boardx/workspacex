@@ -614,20 +614,17 @@ fn persist_assistant_reply_sqlite(
     Ok(())
 }
 
-// Once the HTTP headers have been sent, Ollama reports generation failures
-// in the NDJSON stream. An error after the first tokens still fails the run.
-fn ollama_delta(line: &str) -> Result<Option<String>, &'static str> {
-    if line.is_empty() {
-        return Ok(None);
-    }
-    let event: Value = serde_json::from_str(line).map_err(|_| "本地模型响应格式无效。")?;
-    if !event["error"].is_null() {
-        return Err("本地模型响应中断，请检查模型状态后重试。");
-    }
-    Ok(event["message"]["content"].as_str()
-        .or_else(|| event["response"].as_str())
-        .map(str::to_owned))
+// Ollama's model card is not the context allocated by a running daemon.
+// Match the desktop runtime's 8K default, respecting explicitly configured slots.
+fn local_chat_context() -> u64 {
+    std::env::var("OLLAMA_CONTEXT_LENGTH")
+        .ok()
+        .and_then(|raw| raw.parse().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(8192)
 }
+
+const LOCAL_CHAT_IDLE_TIMEOUT: Duration = Duration::from_secs(180);
 
 async fn stream_from_ollama(
     state: &GatewayState,
@@ -645,11 +642,15 @@ async fn stream_from_ollama(
         "messages": messages,
         "stream": true,
         "think": false,
-        "options": { "num_predict": 1024 }
+        "options": { "num_ctx": local_chat_context(), "num_predict": 4096 }
     });
-    let resp = crate::gateway::ollama_chat::post(
-        state, &ollama_base, &payload, Duration::from_secs(180),
-    ).await?;
+    let resp = tokio::select! {
+        biased;
+        _ = tx.closed() => return Err(StreamFailure::Interrupted),
+        response = crate::gateway::ollama_chat::post(
+            state, &ollama_base, &payload, LOCAL_CHAT_IDLE_TIMEOUT,
+        ) => response?,
+    };
 
     if resp.status() == StatusCode::NOT_FOUND {
         return Err(StreamFailure::ModelUnavailable);
@@ -663,71 +664,58 @@ async fn stream_from_ollama(
     let mut buf = Vec::<u8>::new();
     let mut byte_stream = resp.bytes_stream();
 
-    loop {
-        let chunk_res = tokio::select! {
+    // Do not commit a partial response as a successful turn. A final NDJSON
+    // record may contain visible text and may lack a trailing newline.
+    'stream: loop {
+        let chunk = tokio::select! {
             biased;
-            _ = tx.closed() => {
-                return Ok(accumulated);
-            }
-            next_chunk = byte_stream.next() => {
-                match next_chunk {
-                    Some(c) => c,
-                    None => break,
-                }
-            }
+            _ = tx.closed() => return Err(StreamFailure::Interrupted),
+            next = tokio::time::timeout(LOCAL_CHAT_IDLE_TIMEOUT, byte_stream.next()) =>
+                next.map_err(|_| StreamFailure::Interrupted)?,
         };
-        let chunk = chunk_res.map_err(|_| "本地模型响应中断，请重试。")?;
-        buf.extend_from_slice(&chunk);
+        let eof = chunk.is_none();
+        match chunk {
+            Some(bytes) => buf.extend_from_slice(&bytes.map_err(|_| StreamFailure::Interrupted)?),
+            None => buf.push(b'\n'),
+        }
         while let Some(nl_pos) = buf.iter().position(|&b| b == b'\n') {
-            let line_bytes: Vec<u8> = buf.drain(..=nl_pos).collect();
-            let line = String::from_utf8_lossy(&line_bytes);
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
+            let line: Vec<u8> = buf.drain(..=nl_pos).collect();
+            if line.iter().all(u8::is_ascii_whitespace) {
                 continue;
             }
-            if let Some(content) = ollama_delta(trimmed)? {
-                let clean = filter.push(&content);
-                if !clean.is_empty() {
-                    accumulated.push_str(&clean);
-                    if !send_sse(tx, &json!({
-                        "type": "TEXT_MESSAGE_CONTENT",
-                        "messageId": message_id,
-                        "delta": clean,
-                    })).await {
-                        return Ok(accumulated);
-                    }
-                }
+            let event: Value = serde_json::from_slice(&line).map_err(|_| StreamFailure::Interrupted)?;
+            if !event["error"].is_null() {
+                return Err("本地模型响应中断，请检查模型状态后重试。".into());
             }
-        }
-    }
-
-    if !buf.is_empty() {
-        let tail = String::from_utf8_lossy(&buf);
-        if let Some(content) = ollama_delta(tail.trim())? {
-            let clean = filter.push(&content);
+            let content = event["message"]["content"].as_str()
+                .or_else(|| event["response"].as_str())
+                .unwrap_or_default();
+            let done = event["done"] == true;
+            let mut clean = filter.push(content);
+            if done {
+                clean.push_str(&filter.finish());
+            }
             if !clean.is_empty() {
                 accumulated.push_str(&clean);
-                let _ = send_sse(tx, &json!({
+                if !send_sse(tx, &json!({
                     "type": "TEXT_MESSAGE_CONTENT",
                     "messageId": message_id,
                     "delta": clean,
-                })).await;
+                })).await {
+                    return Err(StreamFailure::Interrupted);
+                }
+            }
+            if done {
+                match event["done_reason"].as_str() {
+                    Some("length") => return Err(StreamFailure::OutputLimit),
+                    Some("stop") | None => break 'stream,
+                    _ => return Err(StreamFailure::Interrupted),
+                }
             }
         }
-    }
-
-    let rem = filter.finish();
-    if !rem.is_empty() {
-        accumulated.push_str(&rem);
-        let _ = send_sse(
-            tx,
-            &json!({
-                "type": "TEXT_MESSAGE_CONTENT",
-                "messageId": message_id,
-                "delta": rem,
-            }),
-        )
-        .await;
+        if eof {
+            return Err(StreamFailure::Interrupted);
+        }
     }
 
     if accumulated.trim().is_empty() {

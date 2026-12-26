@@ -5,6 +5,8 @@ use std::time::Duration;
 /// A live daemon can list a model but fail to load it for inference.
 pub(crate) enum StreamFailure {
     ModelUnavailable,
+    Interrupted,
+    OutputLimit,
     Runtime(String),
 }
 
@@ -14,6 +16,14 @@ impl StreamFailure {
             Self::ModelUnavailable => (
                 "LOCAL_CHAT_MODEL_UNAVAILABLE",
                 "本地引擎无法加载所选模型，请检查模型安装或重启本地服务。".to_owned(),
+            ),
+            Self::Interrupted => (
+                "LOCAL_STREAM_INTERRUPTED",
+                "本地模型响应中断，你可以发送“继续”或重试。".to_owned(),
+            ),
+            Self::OutputLimit => (
+                "LOCAL_CHAT_OUTPUT_LIMIT",
+                "本次回答达到本地模型的长度上限，你可以发送“继续”获取剩余内容。".to_owned(),
             ),
             Self::Runtime(reason) => ("LOCAL_RUNTIME_UNAVAILABLE", reason),
         };
@@ -44,15 +54,16 @@ pub(crate) async fn post(
     timeout: Duration,
 ) -> Result<reqwest::Response, &'static str> {
     let url = format!("{base}/api/chat");
-    let send = || {
-        state
-            .client
-            .post(&url)
-            .timeout(timeout)
-            .json(payload)
-            .send()
+    let send = || async {
+        let req = state.client.post(&url).json(payload);
+        // A reqwest request timeout also expires during a healthy stream.
+        // Bound the wait for headers here and each body read in the consumer.
+        let req = if payload["stream"] == true { req } else { req.timeout(timeout) };
+        tokio::time::timeout(timeout, req.send())
+            .await
+            .map_err(|_| "等待本地模型响应超时，请稍后重试。")
     };
-    match send().await {
+    match send().await? {
         Ok(response) => return Ok(response),
         Err(e)
             if e.is_connect()
@@ -77,7 +88,7 @@ pub(crate) async fn post(
     if state.is_isolated() {
         return Err("隔离模式禁止连接宿主机上的 Ollama。");
     }
-    send().await.map_err(|_| "无法连接本地 AI 运行时，请重试。")
+    send().await?.map_err(|_| "无法连接本地 AI 运行时，请重试。")
 }
 
 #[cfg(test)]
