@@ -19,7 +19,7 @@ import { CopilotChatConfigurationProvider } from "@copilotkit/react-core/v2";
 import { AlertTriangle, Info, ArrowDown } from "lucide-react";
 import { shouldOfferBannerRetry } from "@/lib/copilotkit-v2-banner-retry";
 import { cn } from "@/lib/utils";
-import { queuedReplyCopy } from "@/lib/chat-composer-running-reply";
+import { PendingReplies } from "./workbench/pending-replies";
 import { ArtifactLandingCtx, V2AssistantMessage, FollowUpSuggestions } from "@/components/chat/copilotkit-v2-assistant-message";
 import { V2UserMessage, UserMessageAttachmentsCtx } from "@/components/chat/copilotkit-v2-user-message";
 import { CopilotKitV2MessageActionsProvider } from "@/components/chat/copilotkit-v2-message-actions";
@@ -101,7 +101,9 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
     projectId,
     projectedMessages,
     queuedFailed,
-    queuedReply,
+    queuedReplies,
+    cancelQueuedReply,
+    moveQueuedReply,
     resendInterjection,
     resolvedChatThreadId,
     retryQueuedReply,
@@ -120,7 +122,6 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
     setLivePlan,
     beginRunDispatch,
     setPlanStepRecoveryOffered,
-    setQueuedReply,
     streamSlots,
     followUpSuggestions,
     templateSuggestions,
@@ -627,21 +628,19 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
           容器：第一行多行任务输入（`textarea`，不再是单行 `input`），第二行左
           （附件/`@Agent`/`/技能`/任务模式）右（麦克风+发送）。
         */}
+        <PendingReplies
+          items={queuedReplies}
+          failed={queuedFailed}
+          retry={retryQueuedReply}
+          move={moveQueuedReply}
+          cancel={(entry) => {
+            cancelQueuedReply(entry.id);
+            if (!props.inputDraft) setInputDraft(entry.text);
+          }}
+        />
         <NativeChatComposer {...props} />
         <div className={cn("flex min-w-0 items-center justify-between gap-3 text-12 text-muted-foreground", composerFooterVisible ? "mt-2" : "hidden")}>
-          {queuedReply !== null ? (
-            <span data-testid="chat-task-workbench-composer-queued-reply" className="flex min-w-0 items-center gap-2">
-              <span className="truncate">{queuedFailed ? t("chatComposer.queuedRetained") : queuedReplyCopy(queuedReply)}</span>
-              {queuedFailed ? <button type="button" onClick={retryQueuedReply}>{t("ui.retry")}</button> : null}
-              <button
-                type="button"
-                className="shrink-0 underline-offset-2 transition-colors duration-fast hover:text-card-foreground hover:underline"
-                onClick={() => { setInputDraft(queuedReply); setQueuedReply(null); }}
-              >
-                {t("common.cancel")}
-              </button>
-            </span>
-          ) : runningReplyAck !== null ? (
+          {runningReplyAck !== null ? (
             <span data-testid="chat-task-workbench-composer-running-reply-ack">{runningReplyAck}</span>
           ) : sendDisabledReason !== null
             && sendDisabledReason !== RECORDING_SEND_REASON

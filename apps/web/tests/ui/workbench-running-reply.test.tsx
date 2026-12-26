@@ -7,6 +7,30 @@ vi.mock("@/lib/agent-kernel-interject", async importOriginal => ({...await impor
 const agent = { addMessage: vi.fn() } as unknown as AbstractAgent;
 describe("queued draft acceptance", () => {
   beforeEach(() => sessionStorage.clear());
+  it("moves the third submission to the front, cancels one duplicate and sends in the new order with original IDs", async () => {
+    const send = vi.fn().mockResolvedValue(true);
+    const { result, rerender } = renderHook(({ text, ready }) => useRunningReply({
+      agent, threadId: "moves", draftScope: "local", sessionToken: null,
+      run: { runId: null, status: null }, inputDraft: text, localQueue: { ready, send },
+      enqueue: vi.fn(), clearDraft: vi.fn(), setError: vi.fn(),
+    }), { initialProps: { text: "", ready: false } });
+    for (const text of ["same", "same", "multi\nline"]) {
+      rerender({ text, ready: false });
+      await act(() => result.current.sendWhileRunning());
+    }
+    const original = result.current.queuedReplies;
+    const third = original[2]!;
+    act(() => result.current.moveQueuedReply(third.id, -1));
+    act(() => result.current.moveQueuedReply(third.id, -1));
+    expect(result.current.queuedReplies).toEqual([third, original[0], original[1]]);
+    act(() => result.current.cancelQueuedReply(original[0]!.id));
+    expect(result.current.queuedReplies).toEqual([third, original[1]]);
+    expect(JSON.parse(sessionStorage.getItem("workbench-queued-replies:local")!).moves).toEqual([third, original[1]]);
+    rerender({ text: "next", ready: true });
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls).toEqual([[third.text, third.id], [original[1]!.text, original[1]!.id]]);
+    expect(result.current.queuedReplies).toEqual([]);
+  });
   it("delivers local replies after the current run, in order, with the same identity on retry", async () => {
     interject.mockReset().mockResolvedValue({ interjectionId: "unexpected" });
     const enqueue = vi.fn().mockResolvedValue(true), clearDraft = vi.fn();
@@ -19,14 +43,14 @@ describe("queued draft acceptance", () => {
     await act(() => result.current.sendWhileRunning());
     rerender({ text: "second", ready: false });
     await act(() => result.current.sendWhileRunning({ forceQueue: true }));
-    expect(result.current.queuedReply).toBe("first\nsecond");
+    expect(result.current.queuedReplies.map((item) => item.text)).toEqual(["first", "second"]);
     expect(clearDraft).toHaveBeenCalledWith(5);
     expect(send).not.toHaveBeenCalled();
     rerender({ text: "new draft", ready: true });
     await waitFor(() => expect(result.current.queuedFailed).toBe(true));
-    expect(result.current.queuedReply).toBe("first\nsecond");
+    expect(result.current.queuedReplies.map((item) => item.text)).toEqual(["first", "second"]);
     act(() => result.current.retryQueuedReply());
-    await waitFor(() => expect(result.current.queuedReply).toBeNull());
+    await waitFor(() => expect(result.current.queuedReplies).toEqual([]));
     expect(send.mock.calls.map(([text]) => text)).toEqual(["first", "first", "second"]);
     expect(send.mock.calls[0]![1]).toEqual(send.mock.calls[1]![1]);
     expect(send.mock.calls[0]![1]).toEqual(expect.any(String));
@@ -47,10 +71,10 @@ describe("queued draft acceptance", () => {
     rerender({ text: "later", ready: false });
     expect(result.current.interjectPending).toBe(false);
     await act(() => result.current.sendWhileRunning());
-    expect(result.current.queuedReply).toBe("later");
-    act(() => result.current.setQueuedReply(null));
+    expect(result.current.queuedReplies.map((item) => item.text)).toEqual(["later"]);
+    act(() => result.current.cancelQueuedReply(result.current.queuedReplies[0]!.id));
     await act(async () => finish(false));
-    expect(result.current.queuedReply).toBe("sending");
+    expect(result.current.queuedReplies.map((item) => item.text)).toEqual(["sending"]);
     expect(result.current.queuedFailed).toBe(true);
     expect(send).toHaveBeenCalledOnce();
   });
@@ -58,7 +82,7 @@ describe("queued draft acceptance", () => {
     const enqueue = vi.fn().mockResolvedValue(true);
     const { result, rerender } = renderHook(({ text }) => useRunningReply({ agent, threadId: "a", run: { runId: "run", status: "paused" }, inputDraft: text, sessionToken: null, enqueue, clearDraft: vi.fn(), setError: vi.fn() }), { initialProps: { text: "first" } });
     await act(() => result.current.sendWhileRunning());
-    await waitFor(() => expect(result.current.queuedReply).toBeNull());
+    await waitFor(() => expect(result.current.queuedReplies).toEqual([]));
     rerender({ text: "second" });
     await act(() => result.current.sendWhileRunning());
     await waitFor(() => expect(enqueue).toHaveBeenCalledTimes(2));
@@ -81,12 +105,12 @@ describe("queued draft acceptance", () => {
     const { result, rerender } = renderHook(({ threadId }) => useRunningReply({ agent, threadId, run: { runId: null, status: null }, inputDraft: "keep me", sessionToken: null, enqueue, clearDraft: vi.fn(), setError: vi.fn() }), { initialProps: { threadId: "a" } });
     await act(() => result.current.sendWhileRunning());
     await waitFor(() => expect(result.current.queuedFailed).toBe(true));
-    expect(result.current.queuedReply).toBe("keep me");
+    expect(result.current.queuedReplies.map((item) => item.text)).toEqual(["keep me"]);
     rerender({ threadId: "b" });
-    expect(result.current.queuedReply).toBeNull();
+    expect(result.current.queuedReplies).toEqual([]);
     rerender({ threadId: "a" });
     act(() => result.current.retryQueuedReply());
-    await waitFor(() => expect(result.current.queuedReply).toBeNull());
+    await waitFor(() => expect(result.current.queuedReplies).toEqual([]));
     expect(enqueue.mock.calls[0]![1]).toEqual(enqueue.mock.calls[1]![1]);
   });
   it("restores unacknowledged drafts after refresh without silently submitting again", async () => {
@@ -97,11 +121,11 @@ describe("queued draft acceptance", () => {
     await waitFor(() => expect(first.result.current.queuedFailed).toBe(true));
     first.unmount();
     const second = renderHook(useReply);
-    expect(second.result.current.queuedReply).toBe("local draft");
+    expect(second.result.current.queuedReplies.map((item) => item.text)).toEqual(["local draft"]);
     expect(enqueue).toHaveBeenCalledTimes(1);
     enqueue.mockResolvedValue(true);
     act(() => second.result.current.retryQueuedReply());
-    await waitFor(() => expect(second.result.current.queuedReply).toBeNull());
+    await waitFor(() => expect(second.result.current.queuedReplies).toEqual([]));
   });
   it("lets the user explicitly queue while a run is running", async () => {
     const enqueue = vi.fn().mockResolvedValue(true);
@@ -133,9 +157,9 @@ it("late queue ACK from another tenant cannot remove the current tenant's same-t
   await act(()=>result.current.sendWhileRunning());
   await waitFor(()=>expect(enqueue).toHaveBeenCalledTimes(1));
   rerender({scope:"org-b"});
-  await waitFor(()=>expect(result.current.queuedReply).toBe("B draft"));
+  await waitFor(()=>expect(result.current.queuedReplies.map((item) => item.text)).toEqual(["B draft"]));
   await act(async()=>finish(true));
-  expect(result.current.queuedReply).toBe("B draft");
+  expect(result.current.queuedReplies.map((item) => item.text)).toEqual(["B draft"]);
   expect(result.current.queuedFailed).toBe(true);
   expect(enqueue).toHaveBeenCalledTimes(1);
 });

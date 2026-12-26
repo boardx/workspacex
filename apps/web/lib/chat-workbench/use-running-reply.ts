@@ -5,7 +5,7 @@ import type { ChatHostInterjectionRun } from "@/lib/chat-host-interjection-run";
 import { classifyInterjectFailure, interjectAgentRun, INTERJECT_FAILURE_COPY, INTERJECT_UNKNOWN_FAILURE_COPY } from "@/lib/agent-kernel-interject";
 import { resolveRunningReplyRoute, runningReplyAckCopy } from "@/lib/chat-composer-running-reply";
 
-type QueuedReply = { id: string; text: string };
+export type QueuedReply = { id: string; text: string };
 const EMPTY_QUEUE: QueuedReply[] = [];
 function restoredFailures(queues: Record<string, QueuedReply[]>): Record<string, boolean> {
   return Object.fromEntries(Object.entries(queues).filter(([, replies]) => replies.length > 0).map(([id]) => [id, true]));
@@ -95,18 +95,31 @@ export function useRunningReply({ agent, threadId, draftScope, run, inputDraft, 
     const timer = window.setTimeout(() => setRunningReplyAck(null), 4_000);
     return () => window.clearTimeout(timer);
   }, [runningReplyAck]);
-  // A local send lasts for the entire turn. Only unsent replies can be cancelled.
-  const pending = localDelivery ? queue.filter((entry) => entry.id !== localDelivery) : queue;
+  // A local send lasts for the entire turn. Freeze any in-flight entry until ACK.
+  const pending = delivering ? queue.filter((entry) => entry.id !== delivering) : queue;
   return {
-    queuedReply: pending.length ? pending.map((entry) => entry.text).join("\n") : null,
+    queuedReplies: pending,
     queuedFailed,
     retryQueuedReply: () => setFailedThreads((previous) => ({ ...previous, [threadId]: false })),
-    setQueuedReply: (text: string | null) => {
-      const replacement = text === null ? [] : [{ id: crypto.randomUUID(), text }];
-      setQueues((previous) => ({ ...previous, [threadId]: [
-        ...(previous[threadId] ?? []).filter((entry) => entry.id === localDelivery), ...replacement,
-      ] }));
-      setFailedThreads((previous) => ({ ...previous, [threadId]: false }));
+    cancelQueuedReply: (id: string) => {
+      if (!pending.some((entry) => entry.id === id)) return;
+      setQueues((previous) => ({
+        ...previous, [threadId]: (previous[threadId] ?? []).filter((entry) => entry.id !== id),
+      }));
+      if (pending.length === 1) setFailedThreads((previous) => ({ ...previous, [threadId]: false }));
+    },
+    moveQueuedReply: (id: string, direction: -1 | 1) => {
+      if (id === delivering) return;
+      setQueues((previous) => {
+        const entries = [...(previous[threadId] ?? [])];
+        const index = entries.findIndex((item) => item.id === id);
+        const target = index + direction;
+        const neighbor = entries[target];
+        if (index < 0 || !neighbor || neighbor.id === delivering) return previous;
+        entries[target] = entries[index]!;
+        entries[index] = neighbor;
+        return { ...previous, [threadId]: entries };
+      });
     },
     runningReplyAck, interjectPending: interjectPending || (!!delivering && !localDelivery), sendWhileRunning,
   };
