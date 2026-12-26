@@ -135,6 +135,7 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
     document.documentElement.dataset.edition = "cloud";
     try {
       render(<AidtStudioFrame groupScope={{ projectId: "p1", groupId: "ws-a" }} />);
+      expect(screen.getByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?groupId=ws-a&imageService=workspace");
       const header = screen.getByTestId("aidt-studio-topbar");
       expect(header).toHaveAttribute("data-aidt-execution-mode", "template");
       fireEvent.click(screen.getByTestId("aidt-studio-model-policy-toggle"));
@@ -156,6 +157,7 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
     try {
       globalThis.fetch = vi.fn(async () => new Response("", { status: 503 }));
       render(<AidtStudioFrame groupScope={{ projectId: "p1", groupId: "ws-a", hasGroupEngine: true }} />);
+      expect(screen.getByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?groupId=ws-a");
       expect(screen.getByTestId("aidt-studio-topbar")).toHaveAttribute("data-aidt-execution-mode", "local");
       fireEvent.click(screen.getByTestId("aidt-studio-model-policy-toggle"));
       expect(screen.queryByLabelText("选择 AIDT 模型")).toBeNull();

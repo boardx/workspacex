@@ -470,4 +470,69 @@ describe("project group AIDT workshop bridge", () => {
     expect(await res.json()).toMatchObject({ error: "cloud_execution_blocked", message });
     expect(fetchApi).toHaveBeenCalledTimes(2);
   });
+
+  const portraitRoute = path + "/steps/2/action";
+  const portrait = { action: "generate_persona_photo", personaId: "p1", explicitImageConsent: true };
+  const jpeg = "data:image/jpeg;base64," + Buffer.from([255,216,255,224,0,255,217]).toString("base64");
+  function people() {
+    const workshop = { ...createStarterWorkshop(), id };
+    Object.assign(workshop.steps[2]!, {
+      activePersonaId: "p1", confirmed: false, personaCandidates: [
+        { id: "p1", role: "教师", summary: "private interview" },
+        { id: "p2", photoDataUrl: "data:image/png;base64,YWJj" },
+      ],
+    });
+    return { ...initial, workshop };
+  }
+
+  it("generates only the selected portrait with explicit consent and persists it at the same revision", async () => {
+    fetchApi.mockResolvedValueOnce(Response.json(people()))
+      .mockResolvedValueOnce(Response.json({ dataUrl: jpeg }))
+      .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+    const res = await request("POST", portraitRoute, version, { ...portrait, prompt: "ignored" });
+    expect(res.headers.get("x-aidt-revision")).toBe("1");
+    const [url, init] = fetchApi.mock.calls[1]!;
+    expect(String(url)).toBe("http://api:3200/projects/project-1/aidt-groups/" + id + "/portrait");
+    expect(new Headers(init?.headers).get("authorization")).toBe(scope.authorization);
+    expect(JSON.parse(String(init?.body))).toEqual({ revision: 0, personaId: "p1", explicitImageConsent: true });
+    const saved = operations.save.in.parse(JSON.parse(String(fetchApi.mock.calls[2]![1]?.body)));
+    expect(saved.revision).toBe(0);
+    expect(saved.workshop.steps[2]).toMatchObject({ personaPhoto: jpeg, personaCandidates: [
+      { id: "p1", role: "教师", photoDataUrl: jpeg }, { id: "p2", photoDataUrl: "data:image/png;base64,YWJj" },
+    ] });
+    expect((await res.json()).workshop.steps[2]).toEqual(saved.workshop.steps[2]);
+    fetchApi.mockResolvedValueOnce(Response.json({ ...initial, workshop: saved.workshop, group: { ...group, revision: 1 } }));
+    expect((await (await request("GET", path, scope)).json()).workshop.steps[2].personaPhoto).toBe(jpeg);
+  });
+
+  it("rejects missing consent, local mode, invalid images and billing failures without replacing a photo", async () => {
+    for (const [headers, body] of [[version, { ...portrait, explicitImageConsent: false }], [local, portrait]] as const) {
+      fetchApi.mockReset().mockResolvedValueOnce(Response.json(people()));
+      expect((await request("POST", portraitRoute, headers, body)).ok).toBe(false);
+      expect(fetchApi).toHaveBeenCalledTimes(1);
+    }
+    for (const upstream of [Response.json({ ok: true }), Response.json({ dataUrl: "https://invalid" }),
+      Response.json({ reasonCode: "CREDIT_REQUIRED" }, { status: 402 })]) {
+      fetchApi.mockReset().mockResolvedValueOnce(Response.json(people())).mockResolvedValueOnce(upstream);
+      const res = await request("POST", portraitRoute, cloudHeaders, { ...portrait, cloud });
+      expect(res.ok).toBe(false);
+      expect(fetchApi).toHaveBeenCalledTimes(2);
+      if (upstream.status === 402) expect((await res.json()).error).toContain("额度不足");
+    }
+  });
+
+  it("allows upload and removal without model requests and rejects external images", async () => {
+    for (const action of ["upload_persona_photo", "delete_persona_photo"]) {
+      fetchApi.mockReset().mockResolvedValueOnce(Response.json(people()))
+        .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+      const res = await request("POST", portraitRoute, version, { action, personaId: "p2", dataUrl: jpeg });
+      expect((await res.json()).workshop.steps[2].personaCandidates[1].photoDataUrl)
+        .toBe(action === "upload_persona_photo" ? jpeg : null);
+      expect(fetchApi.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "PUT"]);
+    }
+    fetchApi.mockReset().mockResolvedValueOnce(Response.json(people()));
+    const res = await request("POST", portraitRoute, version, { action: "upload_persona_photo", personaId: "p1", dataUrl: "https://external" });
+    expect(res.status).toBe(422);
+    expect(fetchApi).toHaveBeenCalledTimes(1);
+  });
 });

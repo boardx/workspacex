@@ -1,3 +1,6 @@
+import type { Principal } from "../../domain/principal";
+import { isLocalOrg } from "../../domain/identity/local-org";
+import type { IdentityRepository } from "../identity/ports";
 import { randomUUID } from "node:crypto";
 import {
   AIDT_GROUP_MEMBER_LIMIT, AidtGroupParams, operations,
@@ -55,11 +58,17 @@ interface ManagedModel {
   productQuotaEnabled: boolean;
 }
 
+export interface AidtImageService {
+  identity: Pick<IdentityRepository, "findOrganization" | "findOrgMembership">;
+  generate(prompt: string, format: "cover" | "portrait"): Promise<string>;
+}
+
 export class AidtGroupsService {
   constructor(
     private readonly repo: AidtGroupRepository,
     private readonly enabled: () => boolean,
     private readonly managed?: ManagedModel,
+    private readonly images?: AidtImageService,
   ) {}
 
   private async access<T>(actor: GroupActor, write: boolean, fn: (access: Access) => Promise<T>) {
@@ -136,6 +145,55 @@ export class AidtGroupsService {
       if (!await tx.save(id, input.data.revision, input.data.workshop)) fail("AIDT_GROUP_REVISION_CONFLICT");
       return { group: await group(id) };
     });
+  }
+
+  private async image(actor: Principal, prompt: string, format: "cover" | "portrait") {
+    if (!this.enabled()) fail("AIDT_GROUP_NOT_FOUND");
+    const images = this.images;
+    if (!images) fail("AIDT_GROUP_MODEL_UNAVAILABLE");
+    if (this.managed?.productQuotaEnabled) fail("CREDIT_ACCOUNTING_UNAVAILABLE");
+    const org = await images.identity.findOrganization(actor.orgId);
+    if (!org || isLocalOrg(org.kind) || !await images.identity.findOrgMembership(actor.userId, actor.orgId)) {
+      fail("AIDT_GROUP_FORBIDDEN");
+    }
+    try {
+      const dataUrl = await withCreditSubject(actor, () => images.generate(prompt, format));
+      return operations.cover.out.parse({ dataUrl });
+    } catch (error) {
+      if (error instanceof CreditConsumptionError) {
+        fail(error.code === "credit_required" ? "CREDIT_REQUIRED" : "CREDIT_ACCOUNTING_UNAVAILABLE");
+      }
+      fail("AIDT_GROUP_MODEL_UNAVAILABLE");
+    }
+  }
+
+  async cover(actor: Principal, raw: unknown) {
+    const input = operations.cover.in.safeParse(raw);
+    if (!input.success) fail("AIDT_GROUP_INVALID");
+    return this.image(actor, `Editorial illustration for “${input.data.name}”, vivid colors, landscape composition, subject centered in the middle horizontal band. No text or logos.`, "cover");
+  }
+
+  async portrait(actor: GroupActor, id: string, raw: unknown) {
+    const input = operations.portrait.in.safeParse(raw);
+    if (!input.success) fail("AIDT_GROUP_INVALID");
+    const { revision, personaId } = input.data;
+    const authorizePortrait = () => this.access(actor, true, async ({ group, tx, unwrap }) => {
+      const current = await group(id);
+      if (!current.canOpen) fail("AIDT_GROUP_FORBIDDEN");
+      if (current.revision !== revision) fail("AIDT_GROUP_REVISION_CONFLICT");
+      const step = unwrap(await tx.detail(id)).workshop?.steps[2];
+      const people = step?.personaCandidates;
+      if (!step || step.confirmed || !Array.isArray(people)) fail("AIDT_GROUP_INVALID");
+      const index = people.findIndex(p => p?.id === personaId);
+      if (index < 0) fail("AIDT_GROUP_INVALID");
+      const role = people[index].role;
+      return { role: typeof role === "string" ? role.trim().slice(0, 120) : "", number: index + 1 };
+    });
+    // Only the selected role is needed. Do not include names, interviews, notes or other participants.
+    const { role, number } = await authorizePortrait();
+    const image = await this.image(actor, `Portrait #${number} for a fictional user persona. Role: “${role}”. A natural documentary headshot, soft daylight, centered face, simple background, no text.`, "portrait");
+    await authorizePortrait();
+    return image;
   }
 
   async generate(actor: GroupActor, id: string, raw: unknown) {

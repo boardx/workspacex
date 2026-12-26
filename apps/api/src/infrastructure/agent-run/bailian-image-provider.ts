@@ -6,7 +6,7 @@ import {CreditConsumptionError} from "../../application/billing/credit-consumpti
  * by DefaultStandardImageService through the existing guarded artifact path.
  */
 import {randomUUID} from "node:crypto";
-import {readReportedImageQuantity,type ImageAiAdmission,type ImageAiReceipt} from "./image-ai-admission";
+import {startImageAdmission,readReportedImageQuantity,type ImageAdmission,type ImageAiReceipt} from "./image-ai-admission";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ModelCallInput } from "../../application/agent-run/ports";
 import { ModelCallError, type ModelCallPort } from "../../application/agent-run/ports";
@@ -66,7 +66,7 @@ interface TaskResponse {
 
 export class BailianImageProvider implements ModelCallPort {
   private accountingFault=false;
-  constructor(private readonly config: BailianImageProviderConfig,private readonly nativeAdmission?:ImageAiAdmission,private readonly productQuotaEnabled=false) {}
+  constructor(private readonly config: BailianImageProviderConfig,private readonly nativeAdmission?:ImageAdmission,private readonly productQuotaEnabled=false) {}
 
   resolveRequest(input:Pick<z.infer<typeof ImageGenerateInput>,'sizeProfile'|'generationProfile'>):{modelId:string;dimension:1024|2048}{
     if(isRoutedImageModel(this.config.modelId))return resolveImageProfile(input);
@@ -111,12 +111,11 @@ export class BailianImageProvider implements ModelCallPort {
     const timeoutMs=Math.min(120_000,Math.max(1,this.config.timeoutMs));
     const signal=callerSignal ? AbortSignal.any([callerSignal,AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
     if(this.accountingFault)throw new ModelCallError("MODEL_CALL_FAILED","IMAGE_ACCOUNTING_REPAIR_REQUIRED");
-    if(this.nativeAdmission&&!accountingContext)throw new ModelCallError("MODEL_CALL_FAILED","IMAGE_ACCOUNTING_CONTEXT_REQUIRED");
     let dispatchStarted=false;
     let receipt:ImageAiReceipt|undefined,quantity:bigint|null=null,outcome:"succeeded"|"failed"="failed";
     try {
       signal.throwIfAborted();
-      receipt=this.nativeAdmission?await this.nativeAdmission.start(accountingContext!,{requestId:randomUUID(),modelProvider:BAILIAN_IMAGE_PROVIDER_NAME,modelId,serializedBody:body,quantity:1n}):undefined;
+      receipt=this.nativeAdmission?await startImageAdmission(this.nativeAdmission,accountingContext,{requestId:randomUUID(),modelProvider:BAILIAN_IMAGE_PROVIDER_NAME,modelId,serializedBody:body,quantity:1n},this.productQuotaEnabled):undefined;
       signal.throwIfAborted();
       dispatchStarted=true;
       if(sync){

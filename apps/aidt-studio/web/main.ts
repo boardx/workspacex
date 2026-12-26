@@ -72,6 +72,7 @@ import {
 } from './templates';
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
 import { createPersonaGeneration } from './personaGeneration';
+import { personaPhoto } from './personaCards';
 import { createRecordingInputs } from './recordingInput';
 import { appendTestForm } from './testStudio';
 import { iterationMatches, testProgress, testTasks, testView, verifyIteration, verifyTestSave, type TestCard, type TestSave } from './testWorkflow';
@@ -1010,12 +1011,10 @@ let step2MagicBusy = false;
 let step2AudioUploadBusy = false;
 let composerAudioBusy = false;
 let step2DocUploadBusy = false;
-let step3PortraitBusy = false;
-let step3PortraitBusyId: string | null = null;
 let step3IteratingPersonaId: string | null = null;
 const personaGeneration = createPersonaGeneration({
   current: () => workshop,
-  disabled: () => busy || step3PortraitBusy,
+  disabled: () => busy,
   setBusy: (value) => { busy = value; render(); },
   replace: (next) => { workshop = next; },
   generate: async (id, count, append) => {
@@ -1025,13 +1024,20 @@ const personaGeneration = createPersonaGeneration({
     });
     return res.workshop;
   },
+  workspaceImages: !!projectGroup && new URLSearchParams(location.search).get('imageService') === 'workspace',
+  portrait: async (id, request) => {
+    const res = await api<{ workshop: Workshop }>(`/api/workshops/${id}/steps/2/action`, {
+      method: 'POST',
+      body: JSON.stringify({ ...request, engine: currentEnginePayload() }),
+    });
+    return res.workshop;
+  },
   sync: (source) => postMaterializedArtifacts(source, 2, [3]),
 });
 let shouldScrollConvToBottom = false;
 // A pending response for one participant must never cancel or replace another's notes.
 const transcriptWrites = new Map<string, { timer?: number; writing?: Promise<boolean> }>();
 let step2Stopping: Promise<void> = Promise.resolve();
-const autoPersonaPhotoAttempted = new Set<string>();
 
 function getSavedRightPanePct(): number {
   try {
@@ -1245,9 +1251,9 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
             showToast(blockedMsg, 'warn', 15000);
           }
         }, 0);
-        throw new Error(blockedMsg);
+        throw Object.assign(new Error(blockedMsg), { status: res.status });
       }
-      throw new Error(data?.error || t(`请求失败 (${res.status})`, `Request failed (${res.status})`));
+      throw Object.assign(new Error(data?.error || t(`请求失败 (${res.status})`, `Request failed (${res.status})`)), { status: res.status });
     }
     return data as T;
   } catch (err) {
@@ -6409,52 +6415,6 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const genRow = document.createElement('div');
       genRow.className = 'actions';
       genRow.style.margin = '0 0 12px';
-      if (candidates.length > 0) {
-        const missingPhotos = candidates.filter((p) => !(p.photoDataUrl || (p.id === st.activePersonaId ? st.personaPhoto || '' : '')));
-        if (missingPhotos.length > 0) {
-          const batchPhotoBtn = document.createElement('button');
-          batchPhotoBtn.type = 'button';
-          batchPhotoBtn.className = 'primary';
-          batchPhotoBtn.disabled = busy || step3PortraitBusy;
-          batchPhotoBtn.textContent = step3PortraitBusy
-            ? t('🎨 正在生成画像肖像…', '🎨 Generating Portraits…')
-            : t(`🎨 一键生成全部画像肖像（${missingPhotos.length} 张）`, `🎨 Generate All Portraits (${missingPhotos.length})`);
-          batchPhotoBtn.onclick = async () => {
-            if (step3PortraitBusy || busy) return;
-            step3PortraitBusy = true;
-            let okCount = 0;
-            try {
-              for (const item of missingPhotos) {
-                step3PortraitBusyId = item.id;
-                render();
-                try {
-                  const res = await api<{ workshop: Workshop }>(`/api/workshops/${workshop!.id}/steps/2/action`, {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      action: 'generate_persona_photo',
-                      personaId: item.id,
-                      engine: currentEnginePayload(),
-                    }),
-                  });
-                  workshop = res.workshop;
-                  okCount++;
-                } catch (err) {
-                  showToast((err as Error).message || t(`「${item.name}」肖像生成失败`, `Portrait failed for ${item.name}`), 'warn', 4000);
-                }
-              }
-              await syncMaterializedArtifacts(2, [3]);
-              if (okCount > 0) {
-                showToast(t(`✓ 已为 ${okCount} 位用户画像生成肖像`, `✓ Generated ${okCount} persona portrait(s)`), 'ok');
-              }
-            } finally {
-              step3PortraitBusy = false;
-              step3PortraitBusyId = null;
-              render();
-            }
-          };
-          genRow.append(batchPhotoBtn);
-        }
-      }
       personaGeneration.render(multiBox, genRow);
 
       if (candidates.length > 0) {
@@ -6462,10 +6422,9 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:12px;margin-bottom:14px';
 
         candidates.forEach((p, i) => {
-          const cardPhoto = p.photoDataUrl || (p.id === st.activePersonaId ? st.personaPhoto || '' : '');
-          const isPhotoBusy = step3PortraitBusy && step3PortraitBusyId === p.id;
+          const cardPhoto = personaPhoto(st, p);
+          const isPhotoBusy = personaGeneration.isGeneratingPortrait(p.id);
           const isIterOpen = step3IteratingPersonaId === p.id;
-          const pKey = `${workshop?.id || ''}:${p.id}`;
 
           const card = document.createElement('div');
           card.style.cssText = 'border:1px solid var(--border);background:#fff;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 3px rgba(0,0,0,0.03)';
@@ -6496,37 +6455,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           const photoBtns = document.createElement('div');
           photoBtns.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;align-items:center';
 
-          const aiImgBtn = document.createElement('button');
-          aiImgBtn.type = 'button';
-          aiImgBtn.className = 'ghost';
-          aiImgBtn.style.cssText = 'font-size:11px;padding:3px 7px';
-          aiImgBtn.disabled = busy || step3PortraitBusy;
-          aiImgBtn.textContent = isPhotoBusy ? t('⏳ 生成中…', '⏳…') : t('🎨 AI生图', '🎨 AI Photo');
-          aiImgBtn.onclick = async () => {
-            if (!workshop) return;
-            step3PortraitBusy = true;
-            step3PortraitBusyId = p.id;
-            render();
-            try {
-              const res = await api<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/2/action`, {
-                method: 'POST',
-                body: JSON.stringify({
-                  action: 'generate_persona_photo',
-                  personaId: p.id,
-                  engine: currentEnginePayload(),
-                }),
-              });
-              workshop = res.workshop;
-              await syncMaterializedArtifacts(2, [3]);
-              showToast(t(`✓ 已为「${p.name}」生成中国人写实肖像并同步右侧`, `✓ Generated portrait for "${p.name}"`), 'ok');
-            } catch (err) {
-              showToast((err as Error).message || t('AI 生成肖像失败，可手工上传照片', 'AI portrait failed; try uploading a photo'), 'warn', 4500);
-            } finally {
-              step3PortraitBusy = false;
-              step3PortraitBusyId = null;
-              render();
-            }
-          };
+          const aiImgBtn = personaGeneration.portraitButton(workshop!, p);
 
           const upInput = document.createElement('input');
           upInput.type = 'file';
@@ -6536,7 +6465,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           upBtn.type = 'button';
           upBtn.className = 'ghost';
           upBtn.style.cssText = 'font-size:11px;padding:3px 7px';
-          upBtn.disabled = busy || step3PortraitBusy;
+          upBtn.disabled = busy;
           upBtn.textContent = t('📷 上传', '📷 Upload');
           upBtn.onclick = () => upInput.click();
           upInput.onchange = async () => {
@@ -6545,8 +6474,9 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             if (!f) return;
             try {
               const dataUrl = await compressImageToDataUrl(f, 1024);
-              await runStepAction(2, { action: 'upload_persona_photo', personaId: p.id, dataUrl }, [3]);
-              showToast(t(`✓ 已更新「${p.name}」肖像并同步右侧`, `✓ Updated photo for "${p.name}"`), 'ok');
+              if (await runStepAction(2, { action: 'upload_persona_photo', personaId: p.id, dataUrl }, [3])) {
+                showToast(t(`✓ 已更新「${p.name}」肖像并同步右侧`, `✓ Updated photo for "${p.name}"`), 'ok');
+              }
             } catch (err) {
               showToast((err as Error).message || t('上传照片失败', 'Failed to upload photo'), 'error');
             }
@@ -6558,13 +6488,13 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             delBtn.type = 'button';
             delBtn.className = 'ghost';
             delBtn.style.cssText = 'font-size:11px;padding:3px 6px;color:#b91c1c;border-color:#fca5a5';
-            delBtn.disabled = busy || step3PortraitBusy;
+            delBtn.disabled = busy;
             delBtn.title = t('删除照片', 'Delete photo');
             delBtn.textContent = '🗑';
             delBtn.onclick = async () => {
-              autoPersonaPhotoAttempted.add(pKey);
-              await runStepAction(2, { action: 'delete_persona_photo', personaId: p.id }, [3]);
-              showToast(t('✓ 已清空照片', '✓ Photo cleared'), 'ok');
+              if (await runStepAction(2, { action: 'delete_persona_photo', personaId: p.id }, [3])) {
+                showToast(t('✓ 已清空照片', '✓ Photo cleared'), 'ok');
+              }
             };
             photoBtns.append(delBtn);
           }
@@ -6626,7 +6556,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         confirmRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border)';
         const confirmHint = document.createElement('span');
         confirmHint.style.cssText = 'font-size:12px;color:var(--muted)';
-        confirmHint.textContent = t('右侧已同步展示全部用户画像卡（3-1）。完善满意后，点击确认进入 HMW 问题定义。', 'All persona cards are synced on the right. Confirm when ready to define HMW.');
+        confirmHint.textContent = t('请核对右侧用户画像卡（3-1），确认后进入 HMW 问题定义。', 'Review the persona cards on the right. Confirm when ready to define HMW.');
         const confirmPersonasBtn = document.createElement('button');
         confirmPersonasBtn.id = 'btn-s3-confirm-personas';
         confirmPersonasBtn.type = 'button';

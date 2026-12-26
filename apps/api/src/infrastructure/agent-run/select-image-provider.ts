@@ -14,7 +14,7 @@
  * 两家都没 key ⇒ `null`，与改动前一致（`STANDARD_IMAGE_SERVICE` 提供 `null`，
  * `wx_image_generate` 不出现在可调用工具里）。
  */
-import type {ImageAiAdmission} from "./image-ai-admission";
+import type {ImageAdmission} from "./image-ai-admission";
 import { BailianImageProvider, readBailianImageProviderConfig } from "./bailian-image-provider";
 import { OpenAiImageProvider, readOpenAiImageProviderConfig } from "./openai-image-provider";
 import type {ImageRequestAccounting} from "../../application/agent-run/image-request-accounting";
@@ -45,7 +45,7 @@ function isExplicitNonDashScopeTextEndpoint(env: NodeJS.ProcessEnv): boolean {
   }
 }
 
-export function selectImageProvider(env: NodeJS.ProcessEnv = process.env,accounting?:ImageRequestAccounting,nativeAdmission?:ImageAiAdmission): SelectedImageProvider | null {
+export function selectImageProvider(env: NodeJS.ProcessEnv = process.env,accounting?:ImageRequestAccounting,nativeAdmission?:ImageAdmission): SelectedImageProvider | null {
   /*
    * 2026-09-22 —— 本地版**一家都不选**，而且这条判断必须在读 key 之前。
    *

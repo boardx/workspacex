@@ -25,7 +25,7 @@ const edits = new Set([
   "confirm_step", "choose_topic", "rechoose_topic", "confirm_guide", "add_interview", "select_interview",
   "update_interview_meta", "delete_interview", "save_interview_transcript", "save_discovery_card",
   "upload_discovery_photo", "delete_discovery_photo", "confirm_personas", "confirm_personas_stage",
-  "reopen_personas_stage", "choose_hmw", "upload_top3_combined_photo", "upload_top3_photo",
+  "upload_persona_photo", "delete_persona_photo", "reopen_personas_stage", "choose_hmw", "upload_top3_combined_photo", "upload_top3_photo",
   "select_top3_idea_card", "select_top3_idea", "save_feedback_grid", "sync_artifacts", "save_fields",
   "upload_board_photo", "delete_board_photo", "save_activity_transcript", "set_prototype_config",
   "upload_prototype_image", "select_prototype_version", "save_storyboard", "update_storyboard_frames",
@@ -179,6 +179,34 @@ async function generate(op: Operation, action: string) {
   }
 }
 
+// Image consent is independent of the optional text model. The API builds the prompt
+// from the saved persona at this revision. Never trust a client prompt or a remote URL.
+async function generatePortrait(op: Operation) {
+  const { authorization, body, workshop, revision, signal, url } = op;
+  const step = workshop.steps[2];
+  const person = step?.personaCandidates?.find(p => p.id === body.personaId);
+  if (!step || !person || step.confirmed) return unavailable(422, "请检查要修改的画像和步骤。");
+  if (body.explicitImageConsent !== true || (op.execution === "cloud" && !managed.safeParse(body.cloud).success)) {
+    return unavailable(422, "请确认使用工作区图片服务生成肖像。");
+  }
+  const input = operations.portrait.in.parse({ revision, personaId: person.id, explicitImageConsent: true });
+  const response = await fetch(url + "/portrait", {
+    ...fetchOptions, method: operations.portrait.method, signal, body: JSON.stringify(input),
+    headers: { authorization, "content-type": "application/json" },
+  });
+  if (!response.ok) {
+    if ([401, 403, 404, 409].includes(response.status)) return op.failure(response.status);
+    if (response.status === 402) return unavailable(402, "可用额度不足，暂时无法生成肖像。");
+    return unavailable(502, "肖像生成失败，请重试或联系管理员检查图片模型和计费配置。");
+  }
+  const result = operations.portrait.out.safeParse(await response.json());
+  if (!result.success) return unavailable(502, "图片服务未返回有效肖像，请重试。");
+  person.photoDataUrl = result.data.dataUrl;
+  if (step.activePersonaId === person.id) step.personaPhoto = person.photoDataUrl;
+  workshop.updatedAt = new Date().toISOString();
+  return NextResponse.json({ ok: true, workshop });
+}
+
 export async function executeGroupOperation(op: Operation): Promise<NextResponse> {
   const { execution, segments, body } = op;
   const path = segments.slice(2).join("/");
@@ -206,6 +234,7 @@ export async function executeGroupOperation(op: Operation): Promise<NextResponse
     const action = segments[4] === "action" ? body.action : segments[4] ?? "report";
     if (typeof action !== "string") return op.failure(400);
     if (segments[4] === "action") {
+      if (path === "steps/2/action" && action === "generate_persona_photo") return await generatePortrait(op);
       if (isEdit(op)) return op.edit();
       if (!modelActions.has(action) && !(execution === "cloud" && revisionActions.has(action))) {
         return unavailable(422, "网页版工作坊暂不支持此操作。");

@@ -24,6 +24,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
 
@@ -97,6 +98,7 @@ it.each(["cancel", "timeout"])("leaves the previous cover intact and releases th
 });
 
 it("uses real image data from the configured web engine and rejects readiness-only or oversized results", async () => {
+  vi.stubEnv("NEXT_PUBLIC_AIDT_EXTERNAL_ENGINE", "1");
   const fetch = vi.fn()
     .mockResolvedValueOnce(Response.json({ ok: true, message: "Ready" }))
     .mockImplementation(async () => Response.json({ ok: true, dataUrl: "data:image/png;base64,dGVzdA==" }));
@@ -115,4 +117,31 @@ it("uses real image data from the configured web engine and rejects readiness-on
   fireEvent.click(generate);
   await waitFor(() => expect(onChange).toHaveBeenCalledWith(jpeg));
   expect(vi.mocked(fileToImageSrc).mock.calls[0]?.[0].type).toBe("image/png");
+});
+
+it("uses the authenticated image API on Web and sends only the group name", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ dataUrl: jpeg }));
+  vi.stubGlobal("fetch", fetch);
+  const { onChange } = setup();
+  fireEvent.click(screen.getByRole("button", { name: "AI 生成封面" }));
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith(jpeg));
+  const [url, init] = fetch.mock.calls[0]!;
+  expect(String(url)).toMatch(/\/projects\/aidt-cover$/);
+  expect(JSON.parse(String(init?.body))).toEqual({ name: "第 23 组" });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fileToImageSrc).not.toHaveBeenCalled();
+});
+
+it("keeps the previous image on a readiness response or insufficient credits", async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ ok: true, message: "Ready" }))
+    .mockResolvedValueOnce(Response.json({ reasonCode: "CREDIT_REQUIRED" }, { status: 402 }));
+  vi.stubGlobal("fetch", fetch);
+  const { onChange, container } = setup(false, jpeg);
+  const generate = screen.getByRole("button", { name: "AI 生成封面" });
+  fireEvent.click(generate);
+  expect(await screen.findByRole("alert")).toHaveTextContent("未能生成封面");
+  fireEvent.click(generate);
+  expect(await screen.findByRole("alert")).toHaveTextContent("额度不足");
+  expect(onChange).not.toHaveBeenCalled();
+  expect(container.querySelector("img")).toHaveAttribute("src", jpeg);
 });
