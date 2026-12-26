@@ -73,3 +73,36 @@ it("reports repeated startup failures without leaving the next attempt busy", as
   }
   expect(openAsrDraftStream).not.toHaveBeenCalled();
 });
+
+it.each(["during", "after"])("requires review on stop %s recovery, without treating a partial as final", async phase => {
+  vi.useFakeTimers();
+  try {
+    const recording = await start();
+    act(() => { handlers.onFinal("已确认"); handlers.onPartial("临时猜测"); });
+    act(() => handlers.onError("ASR_PROVIDER_UNAVAILABLE"));
+    expect(recording.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: "connecting", reconnecting: true }));
+    if (phase === "after") {
+      await act(async () => vi.advanceTimersByTimeAsync(1000));
+      act(() => handlers.onFinal("恢复后"));
+    }
+    recording.send("stop");
+    if (phase === "after") act(() => { handlers.onFinal("尾句"); handlers.onFinished(); });
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(openAsrDraftStream).toHaveBeenCalledTimes(phase === "after" ? 2 : 1);
+    expect(recording.postMessage.mock.calls.map(([m]) => m.addition).filter(Boolean))
+      .toEqual(phase === "after" ? ["已确认", "恢复后", "尾句"] : ["已确认"]);
+    expect(recording.postMessage).toHaveBeenLastCalledWith({ type: "error", error: expect.stringContaining("核对") });
+    expect(recording.postMessage).not.toHaveBeenCalledWith({ type: "finished" });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("discards an unconfirmed preview on stop timeout while keeping confirmed words", async () => {
+  const recording = await start();
+  act(() => { handlers.onFinal("已确认"); handlers.onPartial("未确认"); });
+  recording.send("stop");
+  act(() => handlers.onError("ASR_PROVIDER_UNAVAILABLE"));
+  expect(recording.postMessage.mock.calls.map(([m]) => m.addition).filter(Boolean)).toEqual(["已确认"]);
+  expect(recording.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: "error" }));
+});

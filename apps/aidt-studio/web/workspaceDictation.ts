@@ -58,7 +58,10 @@ export function startWorkspaceDictation(callbacks: {
         timeout = window.setTimeout(() => terminate(unavailable, true), 90000);
       }
       listening = false;
-      callbacks.onStatus?.(t('正在连接…', 'Connecting…'));
+      if (data.reconnecting) callbacks.onPartial?.('');
+      callbacks.onStatus?.(data.reconnecting
+        ? t('语音连接中断，正在重连…', 'Connection lost. Reconnecting…')
+        : t('正在连接…', 'Connecting…'));
       return;
     }
     if (data.type !== 'update') return;

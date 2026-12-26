@@ -23,7 +23,11 @@ export function AidtDictationBridge({ frame, sessionToken, locale }: {
   locale: string;
 }) {
   const active = useRef<Recording | null>(null);
-  const dictation = useChatDictation({ sessionToken, locale, muted: () => !!active.current?.muted, getBaseText: () => "", onTranscript: () => {} });
+  const dictation = useChatDictation({
+    sessionToken, locale, muted: () => !!active.current?.muted,
+    preservePartialOnError: false,
+    getBaseText: () => "", onTranscript: () => {},
+  });
   const current = useRef(dictation);
   current.current = dictation;
   const { speech } = dictation;
@@ -96,7 +100,7 @@ export function AidtDictationBridge({ frame, sessionToken, locale }: {
     const r = active.current;
     if (!r) return;
     if (speech.status === "connecting") {
-      r.port.postMessage({ type: "connecting" });
+      r.port.postMessage({ type: "connecting", reconnecting: speech.reconnecting });
       return;
     }
     if (speech.listening) r.started = true;
@@ -112,9 +116,14 @@ export function AidtDictationBridge({ frame, sessionToken, locale }: {
       close(r, speech.error || (locale === "en" ? "Recording failed" : "录音失败"));
       active.current = null;
     } else if (speech.status === "idle" && (r.started || r.stopping)) {
-      close(r);
+      // Even a successful reconnect cannot recover audio lost during the outage.
+      // Return the confirmed turns above, but require review before Studio acts on them.
+      close(r, speech.connectionInterrupted
+        ? locale === "en" ? "Voice connection interrupted. Check the transcript before submitting."
+          : "语音连接曾中断，转写可能不完整，请核对后再提交。"
+        : undefined);
       active.current = null;
     }
-  }, [attempt, speech.status, speech.listening, speech.error, speech.committedText, speech.partialText, speech.level, locale]);
+  }, [attempt, speech.status, speech.listening, speech.reconnecting, speech.connectionInterrupted, speech.error, speech.committedText, speech.partialText, speech.level, locale]);
   return null;
 }
