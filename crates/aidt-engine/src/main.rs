@@ -15,6 +15,7 @@ mod pdf;
 mod persona_iteration;
 mod report_provenance;
 mod store;
+mod storyboard;
 mod top3;
 mod voice;
 mod workflow;
@@ -3777,11 +3778,12 @@ async fn api_step4_generate_storyboard_frame_sync(
     let Some(mut ws) = state.store.load_workshop(&id) else {
         return json_err(StatusCode::NOT_FOUND, "未找到该工作坊");
     };
-    let frame_index = body.get("frameIndex").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-    if frame_index >= 12 {
-        return json_err(StatusCode::BAD_REQUEST, "分镜序号超出范围（0-11）");
-    }
-    let total_frames = body.get("totalFrames").and_then(|v| v.as_u64()).unwrap_or(6).clamp(1, 12) as usize;
+    let edit = match storyboard::FrameEdit::prepare(&mut ws, &body) {
+        Ok(edit) => edit,
+        Err((status, message)) => return json_err(status, message),
+    };
+    let frame_index = edit.index;
+    let total_frames = edit.total;
     let use_prev_ref = body.get("usePrevRef").and_then(|v| v.as_bool()).unwrap_or(false);
     let img2img_strength = body.get("strength").and_then(|v| v.as_f64()).unwrap_or(0.74);
     let style = body
@@ -3789,12 +3791,6 @@ async fn api_step4_generate_storyboard_frame_sync(
         .and_then(|v| v.as_str())
         .or_else(|| ws.pointer("/steps/4/prototypeStyle").and_then(|v| v.as_str()))
         .unwrap_or("storyboard")
-        .to_string();
-    let iteration_note = body
-        .get("iterationNote")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .trim()
         .to_string();
     let img_port = body.get("imagePort").and_then(|v| v.as_u64()).unwrap_or(8090) as u16;
     let sd_obj = body.get("sdParams");
@@ -3842,57 +3838,6 @@ async fn api_step4_generate_storyboard_frame_sync(
     let (model, port) = extract_engine(&body, &ws);
     let models_dir = state.store.models_dir.clone();
 
-    // Ensure storyboardFrames exists
-    if ws["steps"][4]
-        .get("storyboardFrames")
-        .and_then(|v| v.as_array())
-        .map(|a| a.is_empty())
-        .unwrap_or(true)
-    {
-        ws["steps"][4]["storyboardFrames"] = json!(default_storyboard_frames(&ws, 9));
-    }
-
-    let existing_title = ws
-        .pointer(&format!("/steps/4/storyboardFrames/{frame_index}/title"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let existing_desc = ws
-        .pointer(&format!("/steps/4/storyboardFrames/{frame_index}/desc"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-
-    let frame_title = body
-        .get("frameTitle")
-        .and_then(|v| v.as_str())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| {
-            if !existing_title.is_empty() {
-                existing_title
-            } else {
-                format!("第 {} 步", frame_index + 1)
-            }
-        });
-    let frame_desc = body
-        .get("frameDesc")
-        .and_then(|v| v.as_str())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or(existing_desc);
-
-    let existing_prompt = ws
-        .pointer(&format!("/steps/4/storyboardFrames/{frame_index}/imagePrompt"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let explicit_image_prompt = body
-        .get("imagePrompt")
-        .and_then(|v| v.as_str())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or(existing_prompt);
     let story_anchor = body
         .get("storyAnchor")
         .and_then(|v| v.as_str())
@@ -3917,36 +3862,34 @@ async fn api_step4_generate_storyboard_frame_sync(
         img_port,
         frame_index,
         total_frames,
-        &frame_title,
-        &frame_desc,
-        &explicit_image_prompt,
+        edit.field(&ws, "title"),
+        edit.field(&ws, "desc"),
+        edit.field(&ws, "imagePrompt"),
         &story_anchor,
         prev_frame_data_url.as_deref(),
         img2img_strength,
         &idea,
         &purpose,
         &style,
-        &iteration_note,
+        edit.field(&ws, "iterationNote"),
         &sd_params,
         &model,
         port,
     )
     .await
     {
-        Ok(frame) => {
-            if let Some(latest) = state.store.load_workshop(&id) {
-                ws = latest;
+        Ok(image) => {
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
             }
-            if ws["steps"][4].get("storyboardFrames").and_then(|v| v.as_array()).is_none() {
-                ws["steps"][4]["storyboardFrames"] = json!([]);
-            }
-            if let Some(arr) = ws["steps"][4]["storyboardFrames"].as_array_mut() {
-                while arr.len() <= frame_index {
-                    let i = arr.len();
-                    arr.push(json!({ "index": i, "title": format!("第 {} 步", i + 1), "desc": "" }));
-                }
-                arr[frame_index] = frame.clone();
-            }
+            let Some(mut latest) = state.store.load_workshop(&id) else {
+                return json_err(StatusCode::NOT_FOUND, "未找到该工作坊");
+            };
+            let frame = match edit.apply_image(&ws, &mut latest, image) {
+                Ok(frame) => frame,
+                Err((status, message)) => return json_err(status, message),
+            };
+            ws = latest;
             ws["steps"][4]["prototypeScenario"] = json!("storyboard");
             ws["steps"][4]["prototypeStyle"] = json!(style);
             ws["steps"][4]["prototypeImage"] = json!(2);
@@ -3960,10 +3903,7 @@ async fn api_step4_generate_storyboard_frame_sync(
             }
             ws["steps"][4]["canConfirm"] = json!(true);
             upsert_storyboard_gallery_entry(&mut ws, false, None);
-            if let Some(msg) = cloud_llm::active_block_error() {
-                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
-            }
-            if frame_index + 1 >= total_frames {
+            if edit.just_completed(&ws) {
                 if let Some(notes) = ws.pointer_mut("/steps/4/notes").and_then(|v| v.as_array_mut()) {
                     notes.push(json!({
                         "value": format!("🎞️ 逐格生成分镜故事板（共 {total_frames} 步单场景图）"),
@@ -5521,41 +5461,8 @@ async fn api_step_action_inner(
             }
         }
         ("update_storyboard_frames", 4) => {
-            if let Some(frames) = body.get("frames").and_then(|v| v.as_array()) {
-                if !frames.is_empty() && frames.len() <= 12 {
-                    let existing = ws["steps"][4]
-                        .get("storyboardFrames")
-                        .and_then(|v| v.as_array())
-                        .cloned()
-                        .unwrap_or_default();
-                    let merged: Vec<Value> = frames
-                        .iter()
-                        .enumerate()
-                        .map(|(i, incoming)| {
-                            let mut item = incoming.clone();
-                            let incoming_has_img = item
-                                .get("dataUrl")
-                                .and_then(|v| v.as_str())
-                                .map(|s| !s.trim().is_empty())
-                                .unwrap_or(false);
-                            if !incoming_has_img && existing.len() == frames.len() {
-                                if let Some(prev_img) = existing
-                                    .get(i)
-                                    .and_then(|e| e.get("dataUrl"))
-                                    .and_then(|v| v.as_str())
-                                    .filter(|s| !s.trim().is_empty())
-                                {
-                                    if let Some(obj) = item.as_object_mut() {
-                                        obj.insert("dataUrl".to_string(), json!(prev_img));
-                                    }
-                                }
-                            }
-                            item
-                        })
-                        .collect();
-                    ws["steps"][4]["storyboardFrames"] = json!(merged);
-                    upsert_storyboard_gallery_entry(&mut ws, false, None);
-                }
+            if let Err((status, message)) = storyboard::update_frames(&mut ws, &body) {
+                return json_err(status, message);
             }
         }
         ("select_storyboard_version", 4) => {
@@ -5760,208 +5667,24 @@ async fn api_step_action_inner(
             upsert_ppt_gallery_entry(&mut ws, true);
         }
         ("infer_storyboard_frame", 4) => {
-            let frame_index = body.get("frameIndex").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            let live_frames = body.get("frames").and_then(|v| v.as_array()).cloned();
-            let async_job = body.get("asyncJob").and_then(|v| v.as_bool()).unwrap_or(false);
-            let frame_is_en = is_en;
-            let frame_lang = active_ws_lang.clone();
-
-            let run_infer = move |mut target_ws: Value, bg_model: String, bg_port: u16, live_opt: Option<Vec<Value>>| async move {
-                target_ws["engine"]["lang"] = json!(frame_lang);
-                if let Some(arr) = live_opt {
-                    if !arr.is_empty() {
-                        target_ws["steps"][4]["storyboardFrames"] = json!(arr);
-                    }
-                }
-                let frames_snapshot = target_ws
-                    .pointer("/steps/4/storyboardFrames")
-                    .and_then(|v| v.as_array())
-                    .cloned()
-                    .unwrap_or_default();
-                let total = frames_snapshot.len().max(1);
-                let idx_clamped = frame_index.min(total - 1);
-                let num_label = format!("{:02}", idx_clamped + 1);
-
-                let idea = target_ws.pointer("/steps/3/fields/一句话点子").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-                let hmw = target_ws.pointer("/steps/2/hmwChoice").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-                let persona = target_ws.pointer("/steps/2/fields/画像名称").and_then(|v| v.as_str())
-                    .or_else(|| target_ws.pointer("/steps/0/fields/目标用户").and_then(|v| v.as_str()))
-                    .unwrap_or(if frame_is_en { "Target User" } else { "目标用户" })
-                    .trim()
-                    .to_string();
-                let anchor = target_ws.pointer("/steps/4/storyboardAnchor").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-
-                let fmt_frame = |i: usize| -> String {
-                    let f = &frames_snapshot[i];
-                    let ft = f.get("title").and_then(|v| v.as_str()).unwrap_or("").trim();
-                    let fd = f.get("desc").and_then(|v| v.as_str()).unwrap_or("").trim();
-                    let fp = f.get("imagePrompt").and_then(|v| v.as_str()).unwrap_or("").trim();
-                    if frame_is_en {
-                        format!("Frame {:02} [{}]: {} (Visual: {})", i + 1, ft, fd, fp)
-                    } else {
-                        format!("第 {:02} 格 [{}]：{}（画面：{}）", i + 1, ft, fd, fp)
-                    }
-                };
-                let prev_ctx = if idx_clamped > 0 {
-                    fmt_frame(idx_clamped - 1)
-                } else if frame_is_en {
-                    "(None — opening frame)".to_string()
-                } else {
-                    "（无上一格，本格为开篇第 1 格）".to_string()
-                };
-                let next_ctx = if idx_clamped + 1 < total {
-                    fmt_frame(idx_clamped + 1)
-                } else if frame_is_en {
-                    "(None — closing resolution frame)".to_string()
-                } else {
-                    "（无下一格，本格为结尾收束格）".to_string()
-                };
-                let cur_f = &frames_snapshot[idx_clamped];
-                let cur_title = cur_f.get("title").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-                let cur_desc = cur_f.get("desc").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-                let outline_all: String = (0..total)
-                    .map(|i| {
-                        let mark = if i == idx_clamped {
-                            if frame_is_en { "[<- TARGET FRAME]" } else { "【← 待推演本格】" }
-                        } else {
-                            ""
-                        };
-                        let ft = frames_snapshot[i].get("title").and_then(|v| v.as_str()).unwrap_or("");
-                        let fd = frames_snapshot[i].get("desc").and_then(|v| v.as_str()).unwrap_or("");
-                        format!("{:02}. {}: {} {}", i + 1, ft, fd, mark)
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-
-                let schema = json!({
-                    "type": "object",
-                    "required": ["title", "desc", "imagePrompt"],
-                    "properties": {
-                        "title": { "type": "string" },
-                        "desc": { "type": "string" },
-                        "imagePrompt": { "type": "string" }
-                    }
-                });
-                let has_existing_desc = cur_desc.chars().count() >= 10;
-                let (sys_p, prompt, mut new_title, mut new_desc, mut new_prompt) = if frame_is_en {
-                    let task_instruction = if has_existing_desc {
-                        format!(
-                            "[Expand & Continue] Current draft: \"{cur_desc}\". Keep this opening and genuinely expand the action with concrete user interactions, real-time product/service feedback, and emotional shift (40-75 words, bridging smoothly to the next frame)."
-                        )
-                    } else {
-                        "[Draft New Frame] Currently blank — bridge naturally from the previous frame into the next frame from the protagonist's perspective (35-65 words with concrete actions).".to_string()
-                    };
-                    let p = format!(
-                        "Complete the storyboard scene & visual prompt in English for [Frame {num_label} of {total}].\n\n\
-                        [Project Context]\n- Protagonist: {persona}\n- HMW: {hmw}\n- Winning Concept: {idea}\n- Visual Bible: {anchor}\n\n\
-                        [Adjacent Frames]\n- Previous: {prev_ctx}\n- Next: {next_ctx}\n- Current Frame: Title \"{cur_title}\", Desc \"{cur_desc}\"\n\n\
-                        {task_instruction}\n\n\
-                        [Full Outline]\n{outline_all}\n\n\
-                        [Strict Output]\n1. title: \"{num_label} · 2-5 word title\".\n2. desc: concrete English scene description.\n3. imagePrompt: 20-40 word clean single-shot black-and-white pencil line-art sketch description."
-                    );
-                    (
-                        "You are an expert Design Thinking storyboard writer. Return strict JSON in English with concrete action and product interaction details.",
-                        p,
-                        format!("{num_label} · Key Transition"),
-                        format!("As {persona} experiences \"{idea}\", this step bridges smoothly from the prior moment into the next action with clear, reassuring feedback."),
-                        format!("Medium-wide single shot, {persona} interacting naturally with the core product touchpoint, clean minimal black-and-white pencil line sketch"),
-                    )
-                } else {
-                    let task_instruction = if has_existing_desc {
-                        format!(
-                            "【续写扩充任务（重要）】本格已有开头内容：「{cur_desc}」。请在此基础上**真正向后续写与扩充情节**（严禁仅仅替换同义词或改动形容词！）：\n\
-                            - 保留原有开端，并往后新增具体的用户操作动作、产品/服务的实时反馈细节、以及这一步带来的情绪或结果变化；\n\
-                            - 续写后的 desc 长度为 70-110 个中文字，必须比原文明显更具体、更有画面动作感，并与下一格自然衔接。"
-                        )
-                    } else {
-                        "【新写推演任务】本格目前为空，请自然衔接上一格的起因并平滑过渡到下一格，以主人公亲历视角撰写 55-85 个中文字的具体场景与交互动作。".to_string()
-                    };
-                    let p = format!(
-                        "请根据以下设计思维故事板的完整上下文，为【第 {num_label} 格（共 {total} 格）】完成分镜续写与画面描述。\n\n\
-                        【项目上下文】\n\
-                        - 主人公/用户：{persona}\n\
-                        - HMW 挑战：{hmw}\n\
-                        - 选定核心创意：{idea}\n\
-                        - 视觉锚点：{anchor}\n\n\
-                        【紧邻上下文】\n\
-                        - 上一格：{prev_ctx}\n\
-                        - 下一格：{next_ctx}\n\
-                        - 本格当前内容：标题「{cur_title}」，内容「{cur_desc}」\n\n\
-                        {task_instruction}\n\n\
-                        【完整故事板大纲】\n{outline_all}\n\n\
-                        【严格输出规范】\n\
-                        1. title：严格格式「{num_label} · 4-7字简短标题」（如「{num_label} · 安心启程」）。\n\
-                        2. desc：严格按上述任务要求输出有实质推进与交互细节的中文描述，禁止只是改写形容词，也不要重复前后格文案。\n\
-                        3. imagePrompt：30-55 个中文字的极简铅笔线条单镜头画面描述（必须准确对应续写后的具体动作与核心道具，锁定同一主人公，严禁屏幕汉字、语音气泡、多格分镜或暖色调描述）。"
-                    );
-                    (
-                        "你是专业设计思维故事板编剧。严格输出符合 JSON Schema 的中文结果，续写时必须新增具体情节动作与产品交互细节，严禁只替换形容词。",
-                        p,
-                        format!("{num_label} · 关键过渡"),
-                        format!("{persona}在体验「{idea}」的这一步中，顺畅衔接上一环节并做好进入下一步的准备，整体操作自然安心。"),
-                        format!("中全景，{persona}自然操作核心产品装置，简洁环境轮廓，极简黑白铅笔线条速写留白"),
-                    )
-                };
-
-                if let Ok(res) = ollama::generate_json(
-                    &bg_model,
-                    bg_port,
-                    sys_p,
-                    &prompt,
-                    schema,
-                    0.68,
-                    800,
-                ).await {
-                    if let Some(t) = res.get("title").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                        let stripped = t.trim_start_matches(|c: char| c.is_ascii_digit() || c == '·' || c == '.' || c == ' ' || c == '-');
-                        new_title = format!("{num_label} · {}", if stripped.is_empty() { t } else { stripped });
-                    }
-                    if let Some(d) = res.get("desc").and_then(|v| v.as_str()).map(str::trim).filter(|s| s.chars().count() >= 8) {
-                        new_desc = d.to_string();
-                    }
-                    if let Some(p) = res.get("imagePrompt").and_then(|v| v.as_str()).map(str::trim).filter(|s| s.chars().count() >= 8) {
-                        new_prompt = p.to_string();
-                    }
-                }
-
-                let existing_data_url = frames_snapshot[idx_clamped].get("dataUrl").cloned();
-                let mut updated_frame = json!({
-                    "index": idx_clamped,
-                    "title": new_title,
-                    "desc": new_desc,
-                    "imagePrompt": new_prompt
-                });
-                if let Some(du) = existing_data_url {
-                    updated_frame["dataUrl"] = du;
-                }
-                if let Some(arr) = target_ws["steps"][4]["storyboardFrames"].as_array_mut() {
-                    if idx_clamped < arr.len() {
-                        arr[idx_clamped] = updated_frame.clone();
-                    }
-                }
-                upsert_storyboard_gallery_entry(&mut target_ws, false, None);
-                (target_ws, updated_frame)
-            };
-
-            if async_job {
+            if body.get("asyncJob").and_then(Value::as_bool).unwrap_or(false) {
                 let job_id = uuid::Uuid::new_v4().to_string();
                 set_async_job(&job_id, json!({ "status": "running" }));
-                let bg_state = state.clone();
-                let bg_ws_id = id.clone();
                 let bg_job_id = job_id.clone();
-                let bg_model = model.clone();
-                let bg_is_en = is_en;
                 spawn_with_active_cloud(async move {
-                    let Some(latest_ws) = bg_state.store.load_workshop(&bg_ws_id) else {
-                        set_async_job(&bg_job_id, json!({ "status": "error", "error": if bg_is_en { "Workshop not found" } else { "未找到该工作坊" } }));
-                        return;
-                    };
-                    let (mut updated_ws, frame) = run_infer(latest_ws, bg_model, port, live_frames).await;
+                    let result = storyboard::infer_frame(&state.store, &id, ws, &body, &model, port).await;
                     if let Some(msg) = cloud_llm::active_block_error() {
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": msg }));
                         return;
                     }
-                    if let Err(e) = bg_state.store.save_workshop(&mut updated_ws) {
+                    let (mut updated_ws, frame) = match result {
+                        Ok(ok) => ok,
+                        Err((_, message)) => {
+                            set_async_job(&bg_job_id, json!({ "status": "error", "error": message }));
+                            return;
+                        }
+                    };
+                    if let Err(e) = state.store.save_workshop(&mut updated_ws) {
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": format!("保存工作坊数据失败: {e}") }));
                         return;
                     }
@@ -5971,10 +5694,15 @@ async fn api_step_action_inner(
                     }));
                 });
                 return Json(json!({ "jobId": job_id, "status": "running" })).into_response();
-            } else {
-                let (updated_ws, _frame) = run_infer(ws, model.clone(), port, live_frames).await;
-                ws = updated_ws;
             }
+            let result = storyboard::infer_frame(&state.store, &id, ws, &body, &model, port).await;
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
+            ws = match result {
+                Ok((updated_ws, _)) => updated_ws,
+                Err((status, message)) => return json_err(status, message),
+            };
         }
         ("regenerate_storyboard_frames", 4) => {
             let count = body
@@ -6141,6 +5869,9 @@ async fn api_step_action_inner(
             }
         }
         ("translate_storyboard_prompts", 4) => {
+            if let Err((status, message)) = storyboard::check_version(&ws, &body) {
+                return json_err(status, message);
+            }
             if let Some(incoming) = body.get("frames").and_then(|v| v.as_array()) {
                 if !incoming.is_empty() && incoming.len() <= 12 {
                     ws["steps"][4]["storyboardFrames"] = json!(incoming);
@@ -6176,11 +5907,14 @@ async fn api_step_action_inner(
             ws["steps"][4]["storyboardAnchor"] = json!(anchor);
             if let Some(arr) = ws["steps"][4]["storyboardFrames"].as_array_mut() {
                 for (i, f) in arr.iter_mut().enumerate() {
-                    if let Some(p) = prompts.get(i) {
-                        f["imagePrompt"] = json!(p);
+                    if f.get("imagePrompt").and_then(Value::as_str).unwrap_or("").trim().is_empty() {
+                        if let Some(p) = prompts.get(i) {
+                            f["imagePrompt"] = json!(p);
+                        }
                     }
                 }
             }
+            upsert_storyboard_gallery_entry(&mut ws, false, None);
         }
         ("regenerate_hmw", 2) => {
             let fields = &ws["steps"][2]["fields"];

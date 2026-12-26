@@ -68,6 +68,7 @@ import {
   numberQuestions,
 } from './templates';
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
+import { createStoryboardStudio } from './storyboardStudio';
 import { createPersonaGeneration } from './personaGeneration';
 import { personaPhoto } from './personaCards';
 import { createRecordingInputs } from './recordingInput';
@@ -393,14 +394,7 @@ function openUpdateModal() {
     }
   });
 }
-let storyboardGenStatus = '';
-let storyboardGenProgress = { current: 0, total: 0 };
-let storyboardCancelRequested = false;
-let storyboardUsePrevRef = false;
-let storyboardCountDraft: number | null = null;
-let sbFocusIdx = 0;
-let storyboardGeneratingIdx: number | null = null;
-const sbEdits = new Map<string, { title: string; desc: string; prompt: string }>();
+
 let pptGenStatus = '';
 let pptGenProgress = { current: 0, total: 0 };
 let pptCancelRequested = false;
@@ -1010,6 +1004,43 @@ let step2AudioUploadBusy = false;
 let composerAudioBusy = false;
 let step2DocUploadBusy = false;
 let step3IteratingPersonaId: string | null = null;
+const workspaceImages = !!projectGroup && new URLSearchParams(location.search).get('imageService') === 'workspace';
+const storyboard = createStoryboardStudio({
+  current: () => workshop,
+  replace: next => { workshop = next; },
+  busy: () => busy,
+  refresh: value => { busy = value; renderTopbar(); render(); },
+  workspaceImages,
+  // A desktop project can draw through the local group engine even when
+  // the user has selected the managed model for text.
+  uploadOnly: () => projectGroup ? engineStatus.mode === 'cloud-web' : prototypeRequiresUpload(),
+  localBlocked: () => drawingBlocked() || Boolean(projectGroup && prototypeRequiresUpload() && !imageStatus.flux2Ready),
+  engineName: () => activeImageEngineMeta().shortName,
+  localParams: () => ({ imagePort, steps: sdParams.steps, sdParams: buildSdParamsPayload() }),
+  request: async (id, path, body, abort) => {
+    const url = `/api/workshops/${id}/steps/4/${path}`;
+    const payload = { ...body, engine: currentEnginePayload() };
+    const res = path === 'generate-storyboard-frame' || ['infer_storyboard_frame', 'regenerate_storyboard_frames'].includes(String(body.action))
+      ? await apiWithJobPoll<{ workshop: Workshop }>(url, payload, abort)
+      : await api<{ workshop: Workshop }>(url, { method: 'POST', body: JSON.stringify(payload) });
+    return res.workshop;
+  },
+  sync: () => syncMaterializedArtifacts(4, [6]),
+  refreshEngine: refreshImageEngine,
+  cancel: () => { void api('/api/image/cancel', { method: 'POST', body: '{}' }).catch(() => {}); },
+  drain: () => activeIterSpeechStop?.() ?? Promise.resolve(true),
+  iteration: createOptionIterationPanel,
+  promptVoice: (input, lockActionsIn, disabled, complete) => {
+    const controls = { input, lockActionsIn };
+    return createPerImageVoiceOptimizeButton({
+      ...controls, disabled, lockDuringRecording: Array.from(lockActionsIn.querySelectorAll('button')),
+      onSpoken: complete,
+    });
+  },
+  resize: fileToResizedDataUrl,
+  lightbox: openImageLightbox,
+  escape: escapeHtml,
+});
 const personaGeneration = createPersonaGeneration({
   current: () => workshop,
   disabled: () => busy,
@@ -1022,7 +1053,7 @@ const personaGeneration = createPersonaGeneration({
     });
     return res.workshop;
   },
-  workspaceImages: !!projectGroup && new URLSearchParams(location.search).get('imageService') === 'workspace',
+  workspaceImages,
   portrait: async (id, request) => {
     const res = await api<{ workshop: Workshop }>(`/api/workshops/${id}/steps/2/action`, {
       method: 'POST',
@@ -1349,8 +1380,8 @@ async function downloadPdfFromHtml(
   }
 }
 
-// The managed model accepts text and transcripts. Its prototype visuals
-// must come from uploads, including when the local image engine is installed.
+// Managed text models cannot draw. Project storyboards can separately opt in
+// to the host's metered image service without routing images to a text model.
 function prototypeRequiresUpload(): boolean {
   return engineStatus.mode === 'cloud-web' || getActiveAidtCloudPayload()?.modelId === 'workspacex-cloud';
 }
@@ -4129,6 +4160,7 @@ function renderOverview() {
     if (nextStepTarget === 1) return t('先确定访谈大纲，再执行用户访谈并完成用户发现卡。', 'Confirm interview guide, conduct user interviews, and complete Discovery Cards.');
     if (nextStepTarget === 2) return t('基于访谈综合用户画像并迭代完善，再定义开放式 HMW 设计挑战。', 'Synthesize & refine user personas, then define your HMW challenge.');
     if (nextStepTarget === 3) return t('依次完成 Crazy 8s、白板风暴与 SCAMPER，拍照投票选出最佳方案。', 'Run Crazy 8s, Brainstorm & SCAMPER, upload board photos and pick top idea.');
+    if (nextStepTarget === 4 && workspaceImages) return t('在故事板中使用 AI 生图或上传草图，也可以上传 UI 原型图。', 'Generate storyboard frames with AI or upload sketches and UI mockups.');
     if (nextStepTarget === 4 && prototypeRequiresUpload()) return t('创建故事板并上传草图，或上传 UI 原型图，再核对展示板。', 'Create a storyboard and upload sketches, or upload a UI prototype and review the board.');
     if (nextStepTarget === 4) return t('选择故事板、UI 界面或 3D 实体形态，生成可验证原型并同步至展示板。', 'Build a Storyboard, UI, or 3D prototype for real user testing.');
     if (nextStepTarget === 5) return t('设定测试目标，邀请真实用户试用原型并记录四象限反馈与改进项。', 'Set test goal, observe real users, and log 4-quadrant feedback & improvements.');
@@ -4581,9 +4613,9 @@ function renderStage() {
         },
         {
           id: 's5-build',
-          label: uploadOnly ? t('上传原型画面', 'Upload Visuals') : t('生成原型画面', 'Build Visuals'),
+          label: uploadOnly && !workspaceImages ? t('上传原型画面', 'Upload Visuals') : t('生成原型画面', 'Build Visuals'),
           done: hasVisual,
-          action: uploadOnly ? t('在故事板中逐格上传草图，或在 UI 界面原型中上传图片。', 'Upload sketches by frame or upload a UI prototype image.') : t(
+          action: workspaceImages ? t('选择分镜，用 AI 生成本格或全部画面，也可上传草图或 UI 原型。', 'Generate one or all storyboard images, or upload sketches and UI mockups.') : uploadOnly ? t('在故事板中逐格上传草图，或在 UI 界面原型中上传图片。', 'Upload sketches by frame or upload a UI prototype image.') : t(
             '一键生成简化钢笔画分镜、UI 界面或 3D 实体模型（支持多类型、多版本同步展示在右侧）。',
             'Generate simplified pen-ink storyboard panels, UI screens, or 3D models — multiple prototypes sync on the right.'
           ),
@@ -5434,6 +5466,7 @@ function renderStage() {
     busy = true;
     renderTopbar();
     try {
+      if (idx === 4 && !await storyboard.flush()) return;
       const cardList = meta.cardIndexes.map((cardIndex) => ({
         index: cardIndex,
         html: workshop!.artifacts.saved[cardIndex] || materializeCard(workshop!, idx, cardIndex),
@@ -5443,6 +5476,8 @@ function renderStage() {
         body: JSON.stringify({ action: 'confirm_step', artifacts: cardList }),
       });
       workshop = res.workshop;
+    } catch (error) {
+      showToast((error as Error).message, 'error');
     } finally {
       busy = false;
       renderTopbar();
@@ -5486,6 +5521,8 @@ const iterDraftByKey = new Map<string, string>();
 let activeIterSpeechStop: (() => Promise<boolean>) | null = null;
 
 function createOptionIterationPanel(opts: {
+  value?: string;
+  onDraft?: (value: string) => void;
   draftKey: string;
   title?: string;
   placeholder: string;
@@ -5508,11 +5545,17 @@ function createOptionIterationPanel(opts: {
   ta.className = 'iter-textarea';
   ta.rows = 2;
   ta.placeholder = opts.placeholder;
-  ta.value = iterDraftByKey.get(opts.draftKey) || '';
+  ta.value = opts.value ?? iterDraftByKey.get(opts.draftKey) ?? '';
+  if (opts.title) ta.setAttribute('aria-label', opts.title);
+  if (opts.onDraft) ta.maxLength = 1000;
+  const saveDraft = (text: string) => {
+    if (opts.onDraft) opts.onDraft(text);
+    else iterDraftByKey.set(opts.draftKey, text);
+  };
   ta.disabled = Boolean(opts.disabled);
   const draft = new InlineTranscript(ta.value);
   ta.addEventListener('input', () => {
-    iterDraftByKey.set(opts.draftKey, draft.edit(ta.value));
+    saveDraft(draft.edit(ta.value));
   });
 
   const actions = document.createElement('div');
@@ -5578,7 +5621,7 @@ function createOptionIterationPanel(opts: {
       },
       onText: chunk => {
         if (!current()) return;
-        iterDraftByKey.set(opts.draftKey, draft.commit(chunk, ta));
+        saveDraft(draft.commit(chunk, ta));
       },
       onError: (errMsg) => {
         recordingError = errMsg || t('无法启动语音录音，请检查麦克风权限或点击右上角测麦克风', 'Unable to start voice recording');
@@ -7642,470 +7685,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
       box.append(sec3d);
     } else if (curScenario === 'storyboard') {
-      // ===== Apple-style 2-layer Storyboard Studio: filmstrip (browse / drag-reorder) + single-frame focus editor =====
-      const frames = Array.isArray(st.storyboardFrames) ? st.storyboardFrames : [];
-      const sbGallery = Array.isArray(st.storyboardGallery) ? st.storyboardGallery : [];
-      const hasFrames = frames.length > 0;
-      const wsKey = workshop.id;
-      if (sbFocusIdx >= frames.length) sbFocusIdx = Math.max(0, frames.length - 1);
-      const isGenerating = storyboardGenProgress.total > 0 || storyboardGeneratingIdx !== null;
-
-      const editPrefix = `${wsKey}:${st.activeStoryboardId || 'draft'}:`;
-      const editKey = (i: number) => `${editPrefix}${i}`;
-      const collectLiveFrames = () =>
-        frames.map((f, i) => {
-          const e = sbEdits.get(editKey(i));
-          return {
-            ...f,
-            index: i,
-            title: (e?.title ?? f.title) || `${String(i + 1).padStart(2, '0')}`,
-            desc: e?.desc ?? f.desc ?? '',
-            imagePrompt: e?.prompt ?? f.imagePrompt ?? f.englishPrompt ?? '',
-          };
-        });
-      const reindex = (list: ReturnType<typeof collectLiveFrames>) =>
-        list.map((item, idx2) => {
-          const nn = String(idx2 + 1).padStart(2, '0');
-          const cleanedTitle = item.title.replace(/^\d{1,2}\s*[·.\-、]\s*/, '');
-          return { ...item, index: idx2, title: `${nn} · ${cleanedTitle || item.title}` };
-        });
-      const commitFrames = (list: ReturnType<typeof collectLiveFrames>) => {
-        for (const k of [...sbEdits.keys()]) if (k.startsWith(editPrefix)) sbEdits.delete(k);
-        return runStepAction(4, { action: 'update_storyboard_frames', versionId: st.activeStoryboardId, frames: list }, [6]);
-      };
-
-      const triggerRegenStoryboardAsync = async (feedback: string) => {
-        if (!workshop || busy) return;
-        const count = Math.max(3, Math.min(12, storyboardCountDraft || (hasFrames ? frames.length : 6)));
-        storyboardCountDraft = count;
-        busy = true;
-        renderTopbar();
-        render();
-        try {
-          const done = await apiWithJobPoll<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/4/action`, {
-            action: 'regenerate_storyboard_frames',
-            count,
-            lang: isEn() ? 'en' : 'zh',
-            feedback,
-            engine: currentEnginePayload(),
-          });
-          if (done.workshop) workshop = done.workshop;
-          storyboardCountDraft = workshop.steps[4]?.storyboardFrames?.length || count;
-          sbFocusIdx = 0;
-          await syncMaterializedArtifacts(4, [6]);
-          showToast(uploadOnly ? t('已生成文字故事线，请逐格上传草图。', 'Storyline ready. Upload sketches for each frame.') : t(`✓ 已生成 ${storyboardCountDraft} 格故事线，接下来生成画面`, `✓ ${storyboardCountDraft}-frame storyline ready`), 'ok');
-        } catch (err) {
-          showToast((err as Error).message || t('生成故事线失败，请重试', 'Failed to generate storyline'), 'error');
-        } finally {
-          busy = false;
-          renderTopbar();
-          render();
-        }
-      };
-
-      const studio = document.createElement('div');
-      studio.className = 'sb2';
-
-      // --- Layer 0 · compact toolbar (style · frame count · version) ---
-      const curCount = storyboardCountDraft ?? (hasFrames ? frames.length : 6);
-      const toolbar = document.createElement('div');
-      toolbar.className = 'sb2-toolbar';
-      toolbar.innerHTML = `
-        <div class="sb2-seg" role="group" aria-label="${t('画面风格', 'Style')}">
-          ${STYLES.map((s) => `<button type="button" class="${curStyle === s.id ? 'is-on' : ''}" data-sb-style="${s.id}" ${busy ? 'disabled' : ''}>${s.id === 'illustration' ? t('🖋️ 简化钢笔画', '🖋️ Pen Ink') : t('🎬 电影感', '🎬 Cinematic')}</button>`).join('')}
-        </div>
-        <div class="sb2-seg" role="group" aria-label="${t('格数', 'Frames')}">
-          ${[6, 9].map((n) => `<button type="button" class="${curCount === n ? 'is-on' : ''}" data-sb-count="${n}" ${busy ? 'disabled' : ''}>${n} ${t('格', 'frames')}</button>`).join('')}
-        </div>
-        ${
-          sbGallery.length > 1
-            ? `<select class="sb2-version" id="sb2-version" ${busy ? 'disabled' : ''} title="${t('切换故事板版本', 'Switch version')}">${sbGallery
-                .map((deck) => {
-                  const isAct = st.activeStoryboardId === deck.id || (!st.activeStoryboardId && deck.id === sbGallery[sbGallery.length - 1]?.id);
-                  return `<option value="${escapeHtml(deck.id)}" ${isAct ? 'selected' : ''}>V${Number(deck.version) || 1} · ${deck.frames.length}${t('格', 'f')}</option>`;
-                })
-                .join('')}</select>`
-            : ''
-        }
-        <span class="sb2-spacer"></span>
-        ${hasFrames ? `<button type="button" class="ghost sb2-newver" id="sb2-newver" ${busy ? 'disabled' : ''}>${t('＋ 新版本', '＋ New version')}</button>` : ''}
-      `;
-      if (uploadOnly) toolbar.querySelector('[data-sb-style]')?.parentElement?.remove();
-      toolbar.querySelectorAll<HTMLButtonElement>('[data-sb-style]').forEach((b) =>
-        b.addEventListener('click', () => void runStepAction(4, { action: 'set_prototype_config', scenario: curScenario, style: b.dataset.sbStyle }, []))
-      );
-      toolbar.querySelectorAll<HTMLButtonElement>('[data-sb-count]').forEach((b) =>
-        b.addEventListener('click', () => {
-          storyboardCountDraft = Number(b.dataset.sbCount) || 6;
-          render();
-        })
-      );
-      toolbar.querySelector<HTMLSelectElement>('#sb2-version')?.addEventListener('change', (e) =>
-        void runStepAction(4, { action: 'select_storyboard_version', versionId: (e.target as HTMLSelectElement).value }, [6])
-      );
-      studio.append(toolbar);
-
-      // --- Primary action / live progress bar ---
-      const doneImgCount = frames.filter((f) => Boolean(f.dataUrl)).length;
-      const missingImgCount = frames.length - doneImgCount;
-      const actionBar = document.createElement('div');
-      actionBar.className = 'sb2-actionbar';
-      if (isGenerating) {
-        const curIdx = storyboardGeneratingIdx ?? 0;
-        const pct = storyboardGenProgress.total > 0 ? Math.round(((storyboardGenProgress.current - 1) / storyboardGenProgress.total) * 100) : 0;
-        actionBar.innerHTML = `
-          <div class="sb2-progress">
-            <span class="sb-spinner sb2-spin-sm"></span>
-            <div class="sb2-progress-text">
-              <strong>${storyboardGenProgress.total > 0 ? t(`正在绘制第 ${curIdx + 1} 格`, `Drawing frame ${curIdx + 1}`) : t(`正在绘制第 ${curIdx + 1} 格`, `Drawing frame ${curIdx + 1}`)}</strong>
-              <small>${storyboardGenProgress.total > 0 ? t(`${storyboardGenProgress.current} / ${storyboardGenProgress.total} · ${activeImageEngineMeta().shortName}`, `${storyboardGenProgress.current} / ${storyboardGenProgress.total} · ${activeImageEngineMeta().shortName}`) : activeImageEngineMeta().shortName}</small>
-            </div>
-            <div class="sb2-progress-track"><i style="width:${Math.max(4, pct)}%"></i></div>
-          </div>
-          <button type="button" class="sb2-stop" id="sb2-stop" ${storyboardCancelRequested ? 'disabled' : ''}>${storyboardCancelRequested ? t('正在停止…', 'Stopping…') : t('⏹ 停止', '⏹ Stop')}</button>`;
-        actionBar.querySelector('#sb2-stop')?.addEventListener('click', () => {
-          storyboardCancelRequested = true;
-          void api('/api/image/cancel', { method: 'POST', body: '{}' }).catch(() => {});
-          render();
-        });
-      } else if (!hasFrames) {
-        actionBar.innerHTML = `<button type="button" class="accent sb2-primary" id="sb2-gen-story" ${busy ? 'disabled' : ''}>${busy ? t('⏳ 正在编写故事线…', '⏳ Writing storyline…') : t(`✨ 生成 ${curCount} 格故事线`, `✨ Generate ${curCount}-frame storyline`)}</button>`;
-      } else if (uploadOnly) {
-        actionBar.textContent = t(`已上传 ${doneImgCount}/${frames.length} 格。选中分镜，再点「上传草图」。`, `${doneImgCount}/${frames.length} uploaded. Select a frame and click Upload sketch.`);
-      } else {
-        actionBar.innerHTML = `
-          ${missingImgCount > 0 ? `<button type="button" class="accent sb2-primary" id="sb2-gen-missing" ${busy || blocked ? 'disabled' : ''}>${t(`🎨 绘制 ${missingImgCount} 格画面`, `🎨 Draw ${missingImgCount} frames`)}</button>` : ''}
-          <button type="button" class="${missingImgCount > 0 ? 'ghost' : 'primary'} sb2-secondary" id="sb2-gen-all" ${busy || blocked ? 'disabled' : ''}>${missingImgCount > 0 ? t('全部重绘', 'Redraw all') : t(`🔄 重绘全部 ${frames.length} 格`, `🔄 Redraw all ${frames.length}`)}</button>
-          <span class="sb2-count tabular-nums">${t(`当前故事板已出图 ${doneImgCount}/${frames.length}`, `Current storyboard · ${doneImgCount}/${frames.length} drawn`)}</span>`;
-        actionBar.querySelector('#sb2-gen-missing')?.addEventListener('click', () => void triggerStep5StoryboardGenerateAll(collectLiveFrames(), true));
-        actionBar.querySelector('#sb2-gen-all')?.addEventListener('click', () => void triggerStep5StoryboardGenerateAll(collectLiveFrames(), false));
-      }
-      studio.append(actionBar);
-      if (!uploadOnly && hasFrames && doneImgCount === 0 && !isGenerating) {
-        const hintBar = document.createElement('div');
-        hintBar.style.cssText = 'margin:4px 0 8px;padding:8px 12px;border-radius:10px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:12.5px;line-height:1.5';
-        hintBar.textContent = blocked ? t(
-          `当前故事板只有 ${frames.length} 格文字，尚未出图。请先${imageStatus.flux2WeightsReady ? '安装绘图运行时' : '下载 FLUX.2 权重'}，或逐格上传草图。`,
-          `This storyboard has ${frames.length} text frames and no images. ${imageStatus.flux2WeightsReady ? 'Install the drawing runtime' : 'Download FLUX.2 weights'} or upload sketches.`
-        ) : t(
-          `💡 已生成 ${frames.length} 格文字故事线，尚未出图：请点击上方「🎨 绘制 ${frames.length} 格画面」批量出图，或在下方选中任意一格点击「🎨 绘制本格」。`,
-          `💡 ${frames.length}-frame storyline ready (no images yet): click "🎨 Draw ${frames.length} frames" above to render all, or draw any single frame below.`
-        );
-        studio.append(hintBar);
-      }
-
-      if (!hasFrames) {
-        const empty = document.createElement('div');
-        empty.className = 'sb2-empty';
-        empty.innerHTML = `
-          <div class="sb2-empty-strip">${Array.from({ length: curCount }, (_, i) => `<span>${String(i + 1).padStart(2, '0')}</span>`).join('')}</div>
-          <strong>${t('先写故事，再画画面', 'Story first, then pictures')}</strong>
-          <p>${uploadOnly ? t('先生成文字提纲，再逐格编辑并上传手绘草图。', 'Create an outline, then edit each frame and upload sketches.') : t('AI 会以主人公视角写出起承转合的分镜故事；生成后你可以逐格修改、重绘或上传手绘草图。', 'AI writes a protagonist-driven storyline; then edit, redraw or upload sketches frame by frame.')}</p>`;
-        studio.append(empty);
-      } else {
-        // --- Layer 1 · Filmstrip (browse · switch · drag to reorder) ---
-        const strip = document.createElement('div');
-        strip.className = 'sb2-strip';
-        let dragSrc: number | null = null;
-        frames.forEach((f, i) => {
-          const th = document.createElement('button');
-          th.type = 'button';
-          const genHere = storyboardGeneratingIdx === i;
-          th.className = `sb2-thumb ${i === sbFocusIdx ? 'is-focus' : ''} ${f.dataUrl ? 'has-img' : ''} ${genHere ? 'is-gen' : ''}`;
-          th.draggable = !busy;
-          th.title = f.title;
-          th.innerHTML = `
-            ${f.dataUrl ? `<img src="${escapeHtml(f.dataUrl)}" alt="" />` : `<span class="sb2-thumb-empty"></span>`}
-            ${genHere ? '<span class="sb2-thumb-gen"><span class="sb-spinner"></span></span>' : ''}
-            <em class="sb2-thumb-no">${String(i + 1).padStart(2, '0')}</em>`;
-          th.addEventListener('click', () => {
-            sbFocusIdx = i;
-            render();
-          });
-          th.addEventListener('dragstart', (e) => {
-            dragSrc = i;
-            th.classList.add('is-drag');
-            e.dataTransfer?.setData('text/plain', String(i));
-            if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
-          });
-          th.addEventListener('dragend', () => {
-            dragSrc = null;
-            strip.querySelectorAll('.sb2-thumb').forEach((x) => x.classList.remove('is-drag', 'is-over'));
-          });
-          th.addEventListener('dragover', (e) => {
-            if (dragSrc === null || dragSrc === i) return;
-            e.preventDefault();
-            th.classList.add('is-over');
-          });
-          th.addEventListener('dragleave', () => th.classList.remove('is-over'));
-          th.addEventListener('drop', (e) => {
-            e.preventDefault();
-            if (dragSrc === null || dragSrc === i) return;
-            const live = collectLiveFrames();
-            const [moved] = live.splice(dragSrc, 1);
-            live.splice(i, 0, moved);
-            sbFocusIdx = i;
-            void commitFrames(reindex(live));
-          });
-          strip.append(th);
-        });
-        if (frames.length < 12) {
-          const add = document.createElement('button');
-          add.type = 'button';
-          add.className = 'sb2-thumb sb2-thumb-add';
-          add.disabled = busy;
-          add.title = t('在末尾添加一格', 'Add a frame at the end');
-          add.innerHTML = '<span>＋</span>';
-          add.addEventListener('click', () => {
-            const live = collectLiveFrames();
-            live.push({ index: live.length, title: `${String(live.length + 1).padStart(2, '0')} · ${t('新场景', 'New scene')}`, desc: '', imagePrompt: '' } as any);
-            sbFocusIdx = live.length - 1;
-            void commitFrames(live);
-          });
-          strip.append(add);
-        }
-        studio.append(strip);
-
-        // --- Layer 2 · Focus editor (one frame at a time, ← → to move) ---
-        const fIdx = sbFocusIdx;
-        const frame = frames[fIdx];
-        const live = collectLiveFrames()[fIdx];
-        const numLabel = String(fIdx + 1).padStart(2, '0');
-        const genHere = storyboardGeneratingIdx === fIdx;
-        const editor = document.createElement('div');
-        editor.className = 'sb2-editor';
-        editor.innerHTML = `
-          <div class="sb2-stage ${genHere ? 'is-gen' : ''}">
-            <button type="button" class="sb2-nav sb2-prev" ${fIdx === 0 ? 'disabled' : ''} aria-label="${t('上一格', 'Previous')}">‹</button>
-            <div class="sb2-canvas">
-              ${
-                genHere
-                  ? `<div class="sb2-loading"><div class="sb2-shimmer"></div><span class="sb-spinner"></span><strong>${t(`正在绘制第 ${numLabel} 格…`, `Drawing frame ${numLabel}…`)}</strong><small>${escapeHtml(activeImageEngineMeta().shortName)}</small></div>`
-                  : frame.dataUrl
-                    ? `<img src="${escapeHtml(frame.dataUrl)}" alt="${escapeHtml(frame.title)}" class="sb2-img" />`
-                    : `<div class="sb2-placeholder"><span>🎨</span><strong>${t('这一格还没有画面', 'No picture yet')}</strong><small>${uploadOnly || blocked ? t('点击下方「上传草图」', 'Click Upload sketch below') : t('点下方「绘制本格」，或上传你的手绘草图', 'Draw this frame or upload a sketch')}</small></div>`
-              }
-              <span class="sb2-badge">${numLabel} / ${String(frames.length).padStart(2, '0')}</span>
-            </div>
-            <button type="button" class="sb2-nav sb2-next" ${fIdx >= frames.length - 1 ? 'disabled' : ''} aria-label="${t('下一格', 'Next')}">›</button>
-          </div>
-          <div class="sb2-fields">
-            <input id="sb-ed-title" class="sb2-title" type="text" value="${escapeHtml(live.title)}" placeholder="${t('这一格的标题', 'Frame title')}" />
-            <textarea id="sb-ed-desc" class="sb2-desc" rows="3" placeholder="${t('以主人公视角描述这一格发生了什么…', 'What happens in this frame, from the protagonist’s view…')}">${escapeHtml(live.desc)}</textarea>
-            <details class="sb2-more" ${uploadOnly ? 'hidden' : ''}>
-              <summary>${t('画面提示词', 'Image prompt')}</summary>
-              <textarea id="sb-ed-prompt" rows="3" placeholder="${t('留空则由 AI 根据描述自动生成', 'Leave blank to auto-generate from the description')}">${escapeHtml(live.imagePrompt || '')}</textarea>
-            </details>
-            <div class="sb2-ed-actions"></div>
-            <div class="sb2-ed-foot">
-              <button type="button" class="ghost sb2-move" data-move="-1" ${fIdx === 0 || busy ? 'disabled' : ''} title="${t('把这一格往前移', 'Move earlier')}">${t('← 前移', '← Earlier')}</button>
-              <button type="button" class="ghost sb2-move" data-move="1" ${fIdx >= frames.length - 1 || busy ? 'disabled' : ''} title="${t('把这一格往后移', 'Move later')}">${t('后移 →', 'Later →')}</button>
-              <span class="sb2-spacer"></span>
-              ${frame.elapsedMs ? `<small class="sb2-meta">${escapeHtml(frame.model || activeImageEngineMeta().shortName)} · ${(frame.elapsedMs / 1000).toFixed(1)}s</small>` : ''}
-              ${frames.length > 1 ? `<button type="button" class="ghost sb2-del" ${busy ? 'disabled' : ''}>${t('删除本格', 'Delete')}</button>` : ''}
-            </div>
-          </div>`;
-
-        const goFocus = (d: number) => {
-          const n = Math.max(0, Math.min(frames.length - 1, sbFocusIdx + d));
-          if (n !== sbFocusIdx) {
-            sbFocusIdx = n;
-            render();
-          }
-        };
-        editor.querySelector('.sb2-prev')?.addEventListener('click', () => goFocus(-1));
-        editor.querySelector('.sb2-next')?.addEventListener('click', () => goFocus(1));
-        editor.querySelector<HTMLImageElement>('.sb2-img')?.addEventListener('click', () => openImageLightbox(frame.dataUrl!, `${frame.title} · ${frame.desc}`));
-
-        const titleEl = editor.querySelector('#sb-ed-title') as HTMLInputElement;
-        const descEl = editor.querySelector('#sb-ed-desc') as HTMLTextAreaElement;
-        const promptEl = editor.querySelector('#sb-ed-prompt') as HTMLTextAreaElement;
-        const stash = () => sbEdits.set(editKey(fIdx), { title: titleEl.value, desc: descEl.value, prompt: confirmedVoiceInput(promptEl) });
-        [titleEl, descEl, promptEl].forEach((el) => {
-          el.addEventListener('input', stash);
-          el.addEventListener('change', () => {
-            if (!workshop || busy) return;
-            stash();
-            const list = collectLiveFrames();
-            void api<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/4/action`, {
-              method: 'POST',
-              body: JSON.stringify({ action: 'update_storyboard_frames', versionId: st.activeStoryboardId, frames: list, engine: currentEnginePayload() }),
-            })
-              .then((res) => {
-                if (res?.workshop && workshop?.id === wsKey && workshop.steps[4]?.activeStoryboardId === st.activeStoryboardId && !busy && storyboardGeneratingIdx === null) {
-                  workshop = res.workshop;
-                }
-              })
-              .catch((err: Error) => showToast(err.message, 'error'));
-          });
-          el.addEventListener('keydown', (e) => e.stopPropagation());
-        });
-
-        const actions = editor.querySelector('.sb2-ed-actions') as HTMLElement;
-        const drawBtn = document.createElement('button');
-        drawBtn.type = 'button';
-        drawBtn.className = frame.dataUrl ? 'primary' : 'accent';
-        drawBtn.disabled = busy || blocked;
-        drawBtn.textContent = frame.dataUrl ? t('🔄 重绘本格', '🔄 Redraw') : t('🎨 绘制本格', '🎨 Draw frame');
-        drawBtn.onclick = () => {
-          stash();
-          const lf = collectLiveFrames()[fIdx];
-          void triggerStep5StoryboardFrame(fIdx, frames.length, lf.title, lf.desc, '', lf.imagePrompt || '');
-        };
-        const voiceBtn = createPerImageVoiceOptimizeButton({
-          disabled: busy || blocked,
-          input: promptEl,
-          lockDuringRecording: [drawBtn],
-          onSpoken: (spoken) => {
-            stash();
-            const lf = collectLiveFrames()[fIdx];
-            void triggerStep5StoryboardFrame(fIdx, frames.length, lf.title, lf.desc, spoken, promptEl.value.trim());
-          },
-        });
-        const inferBtn = document.createElement('button');
-        inferBtn.type = 'button';
-        inferBtn.className = 'ghost';
-        inferBtn.disabled = busy;
-        inferBtn.textContent = t('✨ AI 续写本格', '✨ AI rewrite');
-        inferBtn.title = t('结合前后格与项目上下文，推演这一格的剧情与画面', 'Infer this frame from neighbouring frames & project context');
-        inferBtn.onclick = async () => {
-          if (!workshop || busy) return;
-          stash();
-          const list = collectLiveFrames();
-          busy = true;
-          inferBtn.textContent = t('⏳ 推演中…', '⏳ Thinking…');
-          renderTopbar();
-          try {
-            const done = await apiWithJobPoll<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/4/action`, {
-              action: 'infer_storyboard_frame',
-              frameIndex: fIdx,
-              frames: list,
-              engine: currentEnginePayload(),
-            });
-            if (done.workshop) workshop = done.workshop;
-            sbEdits.delete(editKey(fIdx));
-            await syncMaterializedArtifacts(4, [6]);
-          } catch (err) {
-            showToast((err as Error).message || t('AI 推演失败，请重试', 'AI inference failed'), 'error');
-          } finally {
-            busy = false;
-            renderTopbar();
-            render();
-          }
-        };
-        const uploadInput = document.createElement('input');
-        uploadInput.type = 'file';
-        uploadInput.accept = 'image/*';
-        uploadInput.hidden = true;
-        uploadInput.onchange = async () => {
-          const file = uploadInput.files?.[0];
-          uploadInput.value = '';
-          if (!file) return;
-          try {
-            const dataUrl = await fileToResizedDataUrl(file, 1024);
-            const list = collectLiveFrames();
-            list[fIdx] = { ...list[fIdx], dataUrl };
-            await commitFrames(list);
-          } catch (err) {
-            showToast((err as Error).message, 'error');
-          }
-        };
-        const uploadBtn = document.createElement('button');
-        uploadBtn.type = 'button';
-        uploadBtn.className = 'ghost';
-        uploadBtn.disabled = busy;
-        uploadBtn.textContent = t('📷 上传草图', '📷 Upload sketch');
-        uploadBtn.onclick = () => uploadInput.click();
-        if (!uploadOnly) actions.append(drawBtn, voiceBtn, inferBtn);
-        attachRecordingControl(voiceBtn);
-        actions.append(uploadBtn, uploadInput);
-
-        editor.querySelectorAll<HTMLButtonElement>('.sb2-move').forEach((b) =>
-          b.addEventListener('click', () => {
-            const d = Number(b.dataset.move);
-            const list = collectLiveFrames();
-            const j = fIdx + d;
-            if (j < 0 || j >= list.length) return;
-            [list[fIdx], list[j]] = [list[j], list[fIdx]];
-            sbFocusIdx = j;
-            void commitFrames(reindex(list));
-          })
-        );
-        editor.querySelector('.sb2-del')?.addEventListener('click', async () => {
-          if (!(await showConfirmDialog(t('删除这一格？', 'Delete this frame?'), t(`第 ${numLabel} 格的文字和画面将被删除。`, `Frame ${numLabel} will be removed.`), t('删除', 'Delete')))) return;
-          const list = collectLiveFrames();
-          list.splice(fIdx, 1);
-          sbFocusIdx = Math.max(0, fIdx - 1);
-          void commitFrames(reindex(list));
-        });
-        studio.append(editor);
-
-        // keyboard ← → to move between frames (when not typing)
-        studio.tabIndex = -1;
-        studio.addEventListener('keydown', (e) => {
-          const tag = (e.target as HTMLElement)?.tagName;
-          if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-          if (e.key === 'ArrowLeft') goFocus(-1);
-          if (e.key === 'ArrowRight') goFocus(1);
-        });
-      }
-
-      // --- Advanced (progressive disclosure) ---
-      const adv = document.createElement('details');
-      adv.className = 'sb2-adv';
-      adv.innerHTML = `<summary>${t('更多选项', 'More options')}</summary>`;
-      const advBody = document.createElement('div');
-      advBody.className = 'sb2-adv-body';
-      if (st.storyboardAnchor) {
-        const anchor = document.createElement('p');
-        anchor.className = 'sb2-anchor';
-        anchor.innerHTML = `<strong>${t('角色与场景设定：', 'Character & setting: ')}</strong>${escapeHtml(st.storyboardAnchor)}`;
-        advBody.append(anchor);
-      }
-      const advRow = document.createElement('div');
-      advRow.className = 'sb2-adv-row';
-      if (!uploadOnly && hasFrames) {
-        const optBtn = document.createElement('button');
-        optBtn.type = 'button';
-        optBtn.className = 'ghost';
-        optBtn.disabled = busy;
-        optBtn.textContent = t('✨ 统一优化全部画面提示词', '✨ Optimize all prompts');
-        optBtn.onclick = () => void runStepAction(4, { action: 'translate_storyboard_prompts', frames: collectLiveFrames(), style: curStyle, lang: isEn() ? 'en' : 'zh' }, []);
-        const chain = document.createElement('label');
-        chain.className = 'sb2-check';
-        chain.innerHTML = `<input type="checkbox" ${storyboardUsePrevRef ? 'checked' : ''} /> ${t('延续上一格画面', 'Chain previous frame')}`;
-        chain.querySelector('input')?.addEventListener('change', (e) => {
-          storyboardUsePrevRef = (e.target as HTMLInputElement).checked;
-        });
-        advRow.append(optBtn, chain);
-      }
-      if (sbGallery.length > 1) {
-        const delVer = document.createElement('button');
-        delVer.type = 'button';
-        delVer.className = 'ghost';
-        delVer.disabled = busy;
-        delVer.textContent = t('删除当前版本', 'Delete this version');
-        delVer.onclick = () => {
-          const activeId = st.activeStoryboardId || sbGallery[sbGallery.length - 1]?.id;
-          if (activeId) void runStepAction(4, { action: 'delete_storyboard_version', versionId: activeId }, [6]);
-        };
-        advRow.append(delVer);
-      }
-      advBody.append(advRow);
-      advBody.append(
-        createOptionIterationPanel({
-          draftKey: `step4-sb-${wsKey}`,
-          submitTriggers: [toolbar.querySelector('#sb2-newver'), actionBar.querySelector('#sb2-gen-story')],
-          title: t('补充剧情想法（可语音）', 'Add story ideas (voice OK)'),
-          placeholder: t('例如：主人公在雨夜的公交站第一次发现这个装置…', 'e.g., the protagonist first finds it at a rainy bus stop…'),
-          buttonLabel: hasFrames ? t('🔄 按新想法重写故事线', '🔄 Rewrite storyline') : t('✨ 按想法生成故事线', '✨ Generate storyline'),
-          disabled: busy,
-          onSubmit: (feedback) => triggerRegenStoryboardAsync(feedback),
-        })
-      );
-      adv.append(advBody);
-      studio.append(adv);
-
+      const studio = storyboard.render();
       box.append(studio);
     } else if (curScenario === 'ppt') {
       // ② PPT Style Picker
@@ -9007,173 +8587,7 @@ async function refreshFormaStatus() {
   }
 }
 
-async function triggerStep5StoryboardFrame(
-  frameIndex: number,
-  totalFrames: number,
-  frameTitle: string,
-  frameDesc: string,
-  iterationNote = '',
-  imagePrompt = ''
-) {
-  if (!workshop || busy || drawingBlocked() || prototypeRequiresUpload()) return;
-  const st = workshop.steps[4];
-  const style = st.prototypeStyle || 'storyboard';
-  busy = true;
-  storyboardCancelRequested = false;
-  storyboardGeneratingIdx = frameIndex;
-  sbFocusIdx = frameIndex;
-  storyboardGenStatus = t(`🎨 正在生成第 ${frameIndex + 1}/${totalFrames} 格…`, `🎨 Generating frame ${frameIndex + 1}/${totalFrames}…`);
-  renderTopbar();
-  render();
-  try {
-    const res = await apiWithJobPoll<{ workshop: Workshop }>(
-      `/api/workshops/${workshop.id}/steps/4/generate-storyboard-frame`,
-      {
-        frameIndex,
-        totalFrames,
-        frameTitle,
-        frameDesc,
-        imagePrompt,
-        storyAnchor: st.storyboardAnchor || '',
-        usePrevRef: storyboardUsePrevRef,
-        style,
-        iterationNote,
-        imagePort,
-        steps: sdParams.steps,
-        sdParams: buildSdParamsPayload(),
-        engine: currentEnginePayload(),
-      },
-      () => storyboardCancelRequested
-    );
-    workshop = res.workshop;
-    await refreshImageEngine();
-    await syncMaterializedArtifacts(4, [6]);
-    showToast(t(`已生成第 ${frameIndex + 1} 格画面`, `Frame ${frameIndex + 1} drawn`), 'ok');
-  } catch (err) {
-    if (err instanceof GenerationCancelled) showToast(t('已停止生成', 'Generation stopped'), 'warn');
-    else showToast((err as Error).message, 'error', 5000);
-  } finally {
-    storyboardGenStatus = '';
-    storyboardGeneratingIdx = null;
-    storyboardCancelRequested = false;
-    busy = false;
-    renderTopbar();
-    render();
-  }
-}
 
-async function triggerStep5StoryboardGenerateAll(
-  frames: Array<{ index: number; title: string; desc: string; imagePrompt?: string; dataUrl?: string }>,
-  onlyMissing = false
-) {
-  if (!workshop || busy || drawingBlocked() || prototypeRequiresUpload()) return;
-  const wsId = workshop.id;
-  const st = workshop.steps[4];
-  const style = st.prototypeStyle || 'storyboard';
-  const targetIndices = frames
-    .map((f, idx) => ({ f, idx }))
-    .filter(({ f }) => !onlyMissing || !f.dataUrl)
-    .map(({ idx }) => idx);
-  if (!targetIndices.length) {
-    showToast(t('全部格都已出图，无需补齐！', 'All frames already have images!'), 'ok');
-    return;
-  }
-  busy = true;
-  storyboardCancelRequested = false;
-  storyboardGenProgress = { current: 0, total: targetIndices.length };
-  renderTopbar();
-  render();
-  let successCount = 0;
-  try {
-    // If prompts haven't been translated yet, auto-translate them first for coherent protagonist/setting
-    let liveFrames = frames;
-    if (!frames.some((f) => f.imagePrompt && f.imagePrompt.trim().length > 10)) {
-      storyboardGenStatus = t('✨ 正在先将故事步骤转化为统一连贯的生图提示词…', '✨ Translating story steps into coherent image prompts…');
-      render();
-      try {
-        const trRes = await api<{ workshop: Workshop }>(`/api/workshops/${wsId}/steps/4/action`, {
-          method: 'POST',
-          body: JSON.stringify({ action: 'translate_storyboard_prompts', frames, style, lang: isEn() ? 'en' : 'zh', engine: currentEnginePayload() }),
-        });
-        workshop = trRes.workshop;
-        if (workshop.steps[4]?.storyboardFrames?.length) {
-          liveFrames = workshop.steps[4].storyboardFrames;
-        }
-      } catch {}
-    }
-    const anchor = workshop.steps[4]?.storyboardAnchor || '';
-    for (let step = 0; step < targetIndices.length; step++) {
-      const i = targetIndices[step];
-      if (storyboardCancelRequested) {
-        showToast(t(`已停止生成（已完成 ${successCount}/${targetIndices.length} 格）`, `Stopped (${successCount}/${targetIndices.length} done)`), 'warn');
-        break;
-      }
-      const f = liveFrames[i];
-      if (!f) continue;
-      storyboardGenProgress = { current: step + 1, total: targetIndices.length };
-      storyboardGeneratingIdx = i;
-      sbFocusIdx = i;
-      storyboardGenStatus = t(
-        `🎞️ 正在生成第 ${i + 1} 格（${step + 1} / ${targetIndices.length}）…`,
-        `🎞️ Generating frame ${i + 1} (${step + 1} / ${targetIndices.length})…`
-      );
-      render();
-      const res: { workshop: Workshop } = await apiWithJobPoll<{ workshop: Workshop }>(
-        `/api/workshops/${wsId}/steps/4/generate-storyboard-frame`,
-        {
-          frameIndex: i,
-          totalFrames: liveFrames.length,
-          frameTitle: f.title,
-          frameDesc: f.desc,
-          imagePrompt: f.imagePrompt || '',
-          storyAnchor: anchor,
-          usePrevRef: storyboardUsePrevRef,
-          style,
-          iterationNote: '',
-          imagePort,
-          steps: sdParams.steps,
-          sdParams: buildSdParamsPayload(),
-          engine: currentEnginePayload(),
-        },
-        () => storyboardCancelRequested
-      );
-      workshop = res.workshop;
-      successCount++;
-      render();
-    }
-    await refreshImageEngine();
-    await syncMaterializedArtifacts(4, [6]);
-    if (!storyboardCancelRequested) {
-      showToast(
-        t(`已逐格生成全部 ${successCount} 张高清分镜图并同步至产物卡（5-1）！`, `Generated all ${successCount} storyboard frames for Card 5-1!`),
-        'ok'
-      );
-    }
-  } catch (err) {
-    if (err instanceof GenerationCancelled) {
-      showToast(t(`已停止（完成 ${successCount}/${targetIndices.length} 格）`, `Stopped (${successCount}/${targetIndices.length} done)`), 'warn');
-      try { await syncMaterializedArtifacts(4, [6]); } catch {}
-    } else showToast(
-      t(
-        `本次绘制失败（${successCount}/${targetIndices.length} 格已出图）。${(err as Error).message}`,
-        `Drawing failed (${successCount}/${targetIndices.length} frames drawn this run). ${(err as Error).message}`
-      ),
-      'error',
-      5000
-    );
-  } finally {
-    pptGenStatus = '';
-    pptGenProgress = { current: 0, total: 0 };
-    pptCancelRequested = false;
-    storyboardGenStatus = '';
-    storyboardGenProgress = { current: 0, total: 0 };
-    storyboardGeneratingIdx = null;
-    storyboardCancelRequested = false;
-    busy = false;
-    renderTopbar();
-    render();
-  }
-}
 
 async function triggerStep5PptSlide(
   slideIndex: number,
@@ -9376,14 +8790,14 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     workshop.steps[4]?.prototypeScenario === 'storyboard' &&
     !/^(原型用途|展示图说明)[:：]/.test(msg)
   ) {
-    const match = msg.match(/(?:第|frame\s*)([1-6])/i);
+    const match = msg.match(/(?:第|frame\s*)(1[0-2]|[1-9])(?!\d)/i);
     if (match) {
       const fIdx = Math.max(0, Number(match[1]) - 1);
       const frames = workshop.steps[4].storyboardFrames || [];
-      const target = frames[fIdx] || { index: fIdx, title: `0${fIdx + 1}`, desc: msg };
+      if (!frames[fIdx]) return showToast(t('请选择已有的分镜。', 'Choose an existing frame.'), 'warn');
       if (drawingBlocked()) return showToast(drawingStatusLabel(), 'warn');
       input.value = '';
-      await triggerStep5StoryboardFrame(fIdx, Math.max(4, frames.length), target.title, target.desc, msg);
+      await storyboard.redraw(fIdx, msg);
       return;
     }
   }

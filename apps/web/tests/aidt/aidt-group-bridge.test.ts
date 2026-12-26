@@ -72,6 +72,23 @@ const authorized = {
   authorizationBinding: { userId: "user-1" }, explicitUserCloudConsent: true,
 };
 
+it.each(["template", "cloud"])("forwards %s storyboard images with fresh revision and explicit consent only", async mode => {
+  const cloud = mode === "cloud" ? authorized : null;
+  const { fetch, post, fail } = setup(false, () => cloud);
+  let revision = 0;
+  fetch.mockImplementation(async () => new Response("{}", { headers: { "x-aidt-revision": String(++revision) } }));
+  post("/api/workshops");
+  const root = "/api/workshops/ws-a/steps/4/";
+  const data = { ...(cloud ? { cloud } : {}), storyboardId: "v1", explicitImageConsent: true };
+  post(root + "generate-storyboard-frame", "POST", undefined, undefined, JSON.stringify({ ...data, frameIndex: 0, asyncJob: true }));
+  const next = post(root + "generate-storyboard-frame", "POST", undefined, undefined,
+    JSON.stringify({ ...data, frameIndex: 1, asyncJob: true }));
+  await vi.waitFor(() => expect(next.close).toHaveBeenCalledOnce());
+  expect(fetch.mock.calls[2]?.[1].headers).toMatchObject({ "x-aidt-revision": "2", "x-aidt-execution": mode });
+  expect(JSON.parse(fetch.mock.calls[2]?.[1].body)).toEqual({ ...data, frameIndex: 1 });
+  expect(fail).not.toHaveBeenCalled();
+});
+
 it("pins local execution and rejects unapproved cloud requests", async () => {
   const { fetch, post } = setup(true);
   fetch.mockImplementation(async () => new Response("{}"));

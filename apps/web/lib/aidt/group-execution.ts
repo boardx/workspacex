@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { operations, type AidtGroupWorkshop } from "@repo/contracts/aidt-groups";
-import type { CloudWorkshop } from "./cloud-aidt-store";
+import { recomputeCloudStepGate, type CloudWorkshop } from "./cloud-aidt-store";
+import { CloudActionError } from "./cloud-personas";
+import { storyboardTarget } from "./cloud-prototype";
 import { managedTask, modelActions, revisionActions } from "./group-managed-task";
 
 type Operation = {
@@ -200,6 +202,44 @@ async function generatePortrait(op: Operation) {
   return NextResponse.json({ ok: true, workshop });
 }
 
+async function generateStoryboardImage(op: Operation) {
+  const { authorization, body, workshop, revision, signal, url } = op;
+  const step = workshop.steps[4]!;
+  if (op.execution === "cloud" && !managed.safeParse(body.cloud).success) return blocked("CLOUD_AUTH_REQUIRED");
+  const operation = operations.storyboardImage;
+  const input = operation.in.safeParse({
+    revision, storyboardId: body.storyboardId, frameIndex: body.frameIndex,
+    explicitImageConsent: body.explicitImageConsent, iterationNote: body.iterationNote,
+  });
+  if (!input.success || step.confirmed) return unavailable(422, "请检查故事板和本次图片生成授权。");
+  const { frame, count, update } = storyboardTarget(workshop, body);
+  // The Studio saves before drawing. Reject stale form data before billing.
+  // Only the version and position identify the saved text for the API.
+  if (body.totalFrames !== count || typeof body.frameTitle !== "string" || body.frameTitle.trim() !== frame.title.trim() ||
+      typeof body.frameDesc !== "string" || body.frameDesc.trim() !== frame.desc.trim() ||
+      typeof body.imagePrompt !== "string" || body.imagePrompt.trim() !== (frame.imagePrompt ?? "").trim() ||
+      (input.data.iterationNote ?? "") !== (frame.iterationNote ?? "").trim() ||
+      (body.style ?? "illustration") !== (step.prototypeStyle || "illustration")) {
+    return op.failure(409);
+  }
+  const response = await fetch(url + "/storyboard-image", {
+    ...fetchOptions, method: operation.method, signal, body: JSON.stringify(input.data),
+    headers: { authorization, "content-type": "application/json" },
+  });
+  if (!response.ok) {
+    if ([401, 403, 404, 409, 413].includes(response.status)) return op.failure(response.status);
+    if (response.status === 402) return unavailable(402, "可用额度不足，暂时无法生成分镜图。");
+    if (response.status === 400) return unavailable(422, "请检查本格的文字、画面提示词和补充想法。");
+    return unavailable(502, "生成分镜图失败，请重试或联系管理员检查图片服务。");
+  }
+  const result = operation.out.safeParse(await response.json());
+  if (!result.success) return unavailable(502, "图片服务未返回有效分镜图，请重试。");
+  update({ dataUrl: result.data.dataUrl });
+  recomputeCloudStepGate(4, step);
+  workshop.updatedAt = new Date().toISOString();
+  return NextResponse.json({ ok: true, workshop });
+}
+
 export async function executeGroupOperation(op: Operation): Promise<NextResponse> {
   const { execution, segments, body } = op;
   const path = segments.slice(2).join("/");
@@ -214,6 +254,7 @@ export async function executeGroupOperation(op: Operation): Promise<NextResponse
   try {
     if (execution !== "template" && base) return await engine(op, base);
     if (execution === "local") return unavailable(422, "未连接本地引擎，请在 WorkspaceX 客户端检查模型管理。");
+    if (path === "steps/4/generate-storyboard-frame") return await generateStoryboardImage(op);
     const action = segments[4] === "action" ? body.action : segments[4] ?? "report";
     if (typeof action !== "string") return op.failure(400);
     if (segments[4] === "action") {
@@ -226,7 +267,8 @@ export async function executeGroupOperation(op: Operation): Promise<NextResponse
     if (execution === "cloud") return await generate(op, action);
     if (body.useLocalModel === true) return unavailable(422, "请先选择可用的模型。");
     return await op.edit();
-  } catch {
+  } catch (error) {
+    if (error instanceof CloudActionError) return unavailable(error.status, error.message);
     return unavailable();
   }
 }

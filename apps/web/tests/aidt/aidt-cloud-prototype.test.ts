@@ -101,4 +101,28 @@ describe("Studio cloud prototype actions from the step 05 UI", () => {
     expect((await act(id, { action: "upload_prototype_image", dataUrl: image }, "3")).status).toBe(400);
     expect(await loaded(id)).toEqual(before);
   });
+
+  it("keeps draft ideas and prompts with each version and applies a template idea only once to its own panel", async () => {
+    const { id } = start();
+    await act(id, { action: "regenerate_storyboard_frames", count: 6 });
+    const draft = await loaded(id);
+    const versionId = draft.activeStoryboardId;
+    const frames = draft.storyboardFrames;
+    const iterationNote = "换成雨夜";
+    Object.assign(frames[2], { title: "路口", desc: "看信号灯", imagePrompt: "红绿灯", iterationNote, dataUrl: image });
+    frames[3].iterationNote = "远处有行人";
+    expect((await act(id, { action: "update_storyboard_frames", versionId, frames })).ok).toBe(true);
+    await act(id, { action: "regenerate_storyboard_frames", count: 9 });
+    expect((await loaded(id)).storyboardFrames).toHaveLength(9);
+    const update = { action: "infer_storyboard_frame", versionId, frameIndex: 2, iterationNote, frames };
+    expect((await act(id, update)).ok).toBe(false);
+    await act(id, { action: "select_storyboard_version", versionId });
+    expect((await loaded(id)).storyboardFrames).toEqual(frames);
+    expect((await act(id, update)).ok).toBe(true);
+    expect((await act(id, update)).ok).toBe(true);
+    const latest = await loaded(id);
+    Object.assign(frames[2], { desc: "看信号灯 换成雨夜", iterationNote: "" });
+    expect(latest.storyboardFrames).toEqual(frames);
+    expect(latest.storyboardGallery[0].frames).toEqual(frames);
+  });
 });
