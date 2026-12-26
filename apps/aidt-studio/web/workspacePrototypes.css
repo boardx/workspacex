@@ -1,0 +1,57 @@
+.ws-prototype {
+  margin: 12px 0;
+}
+.ws-prototype label {
+  display: block;
+  margin-top: 6px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.ws-prototype textarea {
+  display: block;
+  box-sizing: border-box;
+  margin: 7px 0;
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  resize: vertical;
+  min-height: 76px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  padding: 10px 12px;
+}
+.ws-prototype > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ws-prototype small,
+.ws-prototype-models small {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.ws-prototype [role=alert] {
+  margin-top: 10px;
+  color: var(--warn);
+}
+.ws-prototype-models .proto-ver-card {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 8px;
+}
+.ws-prototype-models .proto-ver-card > button:first-child {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  white-space: normal;
+  width: 100%;
+  padding: 4px 4px 8px;
+}
+.ws-prototype-models img {
+  width: 100%;
+  border-radius: 7px;
+}

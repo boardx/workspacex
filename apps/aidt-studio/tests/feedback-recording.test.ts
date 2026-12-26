@@ -17,7 +17,7 @@ test('feedback appends recognized segments once after a later STT error and wait
   document.body.innerHTML = '<header id="topbar"></header><aside id="engine-drawer"></aside><main id="app"></main>';
   location.hash = 'step-6';
   const steps = Array.from({ length: 6 }, () => ({ fields: {}, notes: [], ideas: { phase: 'start' } }));
-  Object.assign(steps[5], { feedbackGrid: { positive: '原记录' } });
+  Object.assign(steps[5], { fields: { 测试目标: '新生能否找到主页' } });
   const workshop = {
     id: 'test', title: '测试', engine: { lang: 'zh', model: 'test', port: 11434 },
     steps, artifacts: { saved: [], drafts: [] }, report: {},
@@ -31,6 +31,8 @@ test('feedback appends recognized segments once after a later STT error and wait
   await vi.waitFor(() => expect(cell()).toBeTruthy());
   const btn = cell().querySelector<HTMLButtonElement>('.proto-voice-opt-btn')!;
   const field = cell().querySelector('textarea')!;
+  field.value = '原记录';
+  field.dispatchEvent(new Event('input'));
   const processor = { connect: vi.fn(), disconnect: vi.fn(), onaudioprocess: null as null | ((ev: unknown) => void) };
   vi.stubGlobal('AudioContext', class {
     sampleRate = 16_000;

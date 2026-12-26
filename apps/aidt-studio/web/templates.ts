@@ -93,10 +93,10 @@ export const STEP_META: Array<{
   {
     title: '测试与迭代',
     subtitle: '带一个明确目标去测试，用现场反馈决定本轮优先改进项。',
-    prompt: '请先确认「测试目标」并导出问题清单与空白四格反馈表。完成现场测试后，提交「现场反馈」与「本轮改进」。',
+    prompt: '请先写下本轮测试目标，核对测试问题清单，再开始现场测试。',
     tableAction: '📌 桌面白板动作：在白板上画一个大「田」字（＋有效 / −不顺 / ？疑问 / ✦新点子），测试时边听边把反馈写便利贴贴进四格，最后口述给引导师汇总！',
-    spokenIntro: '欢迎来到第六步，测试与迭代。请先在白板上画一个大田字格作为四格反馈表，并告诉我你们这一轮最想验证的唯一测试目标是什么。确认后我们可以先导出测试问题清单！',
-    spokenIntroEn: 'Welcome to Step 6: Test and Iterate. Draw a four-quadrant feedback grid on the whiteboard and tell me the single testing goal you most want to validate in this round!',
+    spokenIntro: '欢迎来到第六步，测试与迭代。请先写下本轮最想验证的一个问题，核对测试问题清单，再邀请用户试用原型。',
+    spokenIntroEn: 'Welcome to Step 6: Test and Iterate. Write one question to test, review the checklist, and invite a participant to try the prototype.',
     cardIndexes: [7, 8, 9],
     required: ['测试目标', '现场反馈', '本轮改进'],
   },
@@ -142,7 +142,7 @@ function buildCardTemplates(): string[] {
 
     `<article id="card9" data-title="${t('四格反馈表', 'Feedback Capture Grid')}"><header>${brand}<div><h1>${t('四格反馈表', 'Feedback Capture Grid')}</h1><p>Feedback Capture Grid</p></div></header><div class="rule"></div><main class="feedback"><label class="field positive"><span>${tField('＋ 有效的地方')}</span><div contenteditable="true" role="textbox" data-field="＋ 有效的地方" aria-label="${tField('＋ 有效的地方')}" aria-multiline="true"></div></label><label class="field negative"><span>${tField('− 不顺的地方')}</span><div contenteditable="true" role="textbox" data-field="− 不顺的地方" aria-label="${tField('− 不顺的地方')}" aria-multiline="true"></div></label><label class="field question"><span>${tField('？ 疑问')}</span><div contenteditable="true" role="textbox" data-field="？ 疑问" aria-label="${tField('？ 疑问')}" aria-multiline="true"></div></label><label class="field new"><span>${tField('✦ 新点子')}</span><div contenteditable="true" role="textbox" data-field="✦ 新点子" aria-label="${tField('✦ 新点子')}" aria-multiline="true"></div></label></main>${cardFooterHtml('6-2')}</article>`,
 
-    `<article id="card10" data-title="${t('迭代记录卡', 'Iteration Record Card')}"><header>${brand}<div><h1>${t('迭代记录卡', 'Iteration Record Card')}</h1><p>Iteration Record</p></div></header><div class="rule"></div><main class="iteration"><label class="field evidence"><span>${tField('测试发现与证据')}</span><div contenteditable="true" role="textbox" data-field="测试发现与证据" aria-label="${tField('测试发现与证据')}" aria-multiline="true"></div></label><label class="field now" style="grid-column: 1 / -1"><span>${tField('当前要改进的列表')}</span><div contenteditable="true" role="textbox" data-field="当前要改进的列表" aria-label="${tField('当前要改进的列表')}" aria-multiline="true"></div></label></main>${cardFooterHtml('6-3')}</article>`,
+    `<article id="card10" data-title="${t('迭代记录卡', 'Iteration Record Card')}"><header>${brand}<div><h1>${t('迭代记录卡', 'Iteration Record Card')}</h1><p>Iteration Record</p></div></header><div class="rule"></div><main class="iteration"><label class="field evidence"><span>${tField('测试发现与证据')}</span><div contenteditable="true" role="textbox" data-field="测试发现与证据" aria-label="${tField('测试发现与证据')}" aria-multiline="true"></div></label><label class="field now"><span>${tField('当前要改进的列表')}</span><div contenteditable="true" role="textbox" data-field="当前要改进的列表" aria-label="${tField('当前要改进的列表')}" aria-multiline="true"></div></label></main>${cardFooterHtml('6-3')}</article>`,
   ];
 }
 
@@ -219,9 +219,10 @@ main.feedback{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
 .feedback .negative{border-top-color:#b83a3a}
 .feedback .question{border-top-color:#7450a6}
 .feedback .new{border-top-color:#b07a28}
-main.iteration{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1.6fr}
-.iteration .evidence{grid-column:1/-1}
+main.iteration{grid-template-columns:minmax(0,1fr);grid-template-rows:1fr 1.6fr}
 .iteration .now{background:#eef5ef;border-top:4px solid #2e6b52}
+.iteration .now>div{flex:none}
+.iteration .now>div:not([data-field]){margin-top:auto;white-space:normal;padding-top:10px;border-top:1px dashed #c8ddd4}
 .clean-grid{width:min(100%,680px);aspect-ratio:1;display:grid;grid-template:repeat(3,minmax(0,1fr))/repeat(3,minmax(0,1fr));gap:5px;container-type:inline-size}
 .clean-grid figure{position:relative;min-width:0;min-height:0;margin:0;overflow:hidden;border:1px solid #dce3e8;border-radius:6px;background:#1f2428}
 .clean-grid .panel-image{height:100%;background-image:var(--board);background-size:300% 300%}
@@ -386,7 +387,6 @@ const ALIASES: Record<string, string> = {
   本轮唯一测试目标: '测试目标',
   当前要改进的列表: '本轮改进',
   最想验证什么: '怎么测试',
-  '＋ 有效的地方': '现场反馈',
   测试发现与证据: '现场反馈',
 };
 
@@ -424,7 +424,7 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
       el.textContent = numberQuestions(el.textContent || '');
     }
     if (cardIndex === 9 && label === '当前要改进的列表' && !el.textContent?.trim()) {
-      el.textContent = st.fields['结论与下一步'] || '';
+      el.textContent = st.fields['优先改进项'] ?? st.fields['结论与下一步'] ?? '';
     }
   });
 
@@ -892,7 +892,8 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
           sec.dataset.protoType = '3d';
           const head = doc.createElement('div');
           head.className = 'proto-section-head';
-          head.innerHTML = `<div class="proto-section-title"><span class="proto-type-pill is-3d">🧊 ${t('3D 实体产品原型', '3D Product Prototype')}</span><h3>${t(`共 ${formaList.length} 版 3D 建模原型`, `${formaList.length} 3D Prototype Version(s)`)}</h3></div><span class="proto-section-sub">Forma + Sand3D · GLB / STL</span>`;
+          const webModel = formaList.some(v => 'parts' in v);
+          head.innerHTML = `<div class="proto-section-title"><span class="proto-type-pill is-3d">🧊 ${t('3D 实体产品原型', '3D Product Prototype')}</span><h3>${t(`共 ${formaList.length} 版 3D 建模原型`, `${formaList.length} 3D Prototype Version(s)`)}</h3></div><span class="proto-section-sub">${webModel ? t('点击旋转预览', 'Click to rotate') : 'Forma + Sand3D'} · GLB / STL</span>`;
           sec.append(head);
 
           const grid = doc.createElement('div');
@@ -901,10 +902,12 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
             const card = doc.createElement('figure');
             card.className = 'proto-multi-card';
             const cap = `3D V${ver.version}${ver.note ? ` · ${ver.note}` : ''}`;
+            const selected = ver.id === st.selectedForma3dId ? t(' · 已选用', ' · Selected') : '';
             card.innerHTML = `
               <img src="${escapeHtml(ver.previewDataUrl)}" alt="${escapeHtml(cap)}" data-zoom-caption="${escapeHtml(cap)}" />
-              <figcaption class="proto-multi-meta"><strong>🧊 3D V${Number(ver.version) || 1}</strong><span>${escapeHtml(ver.note || ver.templateId || 'Forma + Sand3D')}</span></figcaption>
+              <figcaption class="proto-multi-meta"><strong>🧊 3D V${Number(ver.version) || 1}${selected}</strong><span>${escapeHtml(ver.note || ver.templateId || (webModel ? '3D' : 'Forma + Sand3D'))}</span></figcaption>
             `;
+            if ('parts' in ver) card.querySelector('img')?.setAttribute('data-prototype-3d-id', ver.id);
             grid.append(card);
           });
           sec.append(grid);
@@ -928,25 +931,30 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
     if (formaList.length > 0) parts.push(t(`🧊 3D (${formaList.length})`, `🧊 3D (${formaList.length})`));
     const srcEl = getFieldEl('使用的原型版本');
     if (srcEl) {
-      if (parts.length > 0) {
+      const version = st.testChecklist?.['使用的原型版本'] || st.fields['使用的原型版本'];
+      if (version) {
+        srcEl.textContent = version;
+      } else if (parts.length > 0) {
         srcEl.innerHTML = `<div class="proto-ver-pill-list">${parts.map((p) => `<span class="proto-ver-pill">${escapeHtml(p)}</span>`).join('')}</div>`;
       } else {
-        srcEl.textContent = t('本轮已确认原型', 'Confirmed Prototype');
+        srcEl.textContent = st5?.confirmed ? t('本轮已确认原型', 'Confirmed Prototype') : '';
       }
     }
     const taskEl = getFieldEl('要请参与者做什么');
     if (taskEl)
       taskEl.textContent =
+        st.testChecklist?.['要请参与者做什么'] ||
+        st.fields['要请参与者做什么'] ||
         ws.steps[3]?.fields['使用过程'] ||
         t('请参与者按原型流程完成主要任务。', 'Ask the participant to walk through the primary task using the prototype.');
     const qEl = getFieldEl('要问的问题');
     if (qEl)
-      qEl.textContent = t(
+      qEl.textContent = st.testChecklist?.['要问的问题'] || st.fields['要问的问题'] || t(
         '1. 刚才哪一步最难判断？\n2. 你依据什么决定下一步操作？\n3. 还有哪些信息你希望提前看到？',
         '1. Which step was hardest to figure out?\n2. What guided your next action?\n3. What information did you wish to see earlier?'
       );
     const obsEl = getFieldEl('现场观察重点');
-    if (obsEl) obsEl.textContent = st.fields['测试目标'] || '';
+    if (obsEl) obsEl.textContent = st.testChecklist?.['现场观察重点'] || st.fields['现场观察重点'] || st.fields['测试目标'] || '';
     const qBox = getFieldEl('要问的问题')?.parentElement;
     if (qBox) {
       const tb = qBox.querySelector('[role=textbox]') as HTMLElement | null;
@@ -970,10 +978,7 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
   if (cardIndex === 9) {
     const improveBox = getFieldEl('当前要改进的列表')?.parentElement || doc.querySelectorAll('main .field')[1];
     if (improveBox) {
-      const tb = improveBox.querySelector('[role=textbox]') as HTMLElement | null;
-      if (tb) tb.style.flex = '0 0 auto';
       const planWrap = doc.createElement('div');
-      planWrap.style.cssText = 'margin-top:auto;padding-top:10px;border-top:1px dashed #c8ddd4;flex:none';
       planWrap.innerHTML = `
         <span style="display:block;font-size:11.5px;font-weight:700;color:#0a7a61;margin-bottom:6px">${t('下一轮迭代行动分工表', 'Next-Sprint Action Plan')}</span>
         <table style="width:100%;border-collapse:collapse;font-size:11.5px;color:#333;background:#fff">

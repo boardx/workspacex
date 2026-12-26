@@ -25,7 +25,7 @@ export function cleanGroupArtifact(html: string): string {
       "*": ["class", "style", "role", "aria-label", "aria-multiline", "contenteditable",
         "data-field", "data-title", "data-placeholder", "data-persona-portrait", "data-proto-type"],
       article: ["id"],
-      img: ["src", "alt", "data-zoom-caption"],
+      img: ["src", "alt", "data-zoom-caption", "data-prototype-3d-id"],
       button: ["type", "data-proto-filter"],
       td: ["colspan", "rowspan"],
     },

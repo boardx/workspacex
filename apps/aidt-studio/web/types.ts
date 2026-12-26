@@ -239,6 +239,9 @@ export interface StepState {
 export interface WorkshopReport {
   markdown: string | null;
   confirmed: boolean;
+  /** Older confirmed reports used one combined confirm-and-archive operation. */
+  archived?: boolean;
+  needsReview?: boolean;
   facts: Record<string, string>;
   source?: 'local-llm' | 'cloud-llm' | 'template-fast' | 'template-fallback' | string;
   fallbackReason?: string | null;

@@ -1258,6 +1258,7 @@ async fn api_step_message_inner(
                 set_async_job(&bg_job_id, json!({ "status": "error", "error": "未找到工作坊" }));
                 return;
             };
+            let check_report = report_provenance::capture_test_evidence(&latest_ws, idx);
             if let Some(lang) = bg_lang {
                 latest_ws["engine"]["lang"] = json!(lang);
             }
@@ -1290,6 +1291,7 @@ async fn api_step_message_inner(
 
             match workflow::process_step_message(&mut latest_ws, idx, &effective_msg, &bg_model, port).await {
                 Ok(mut extra) => {
+                    check_report(&mut latest_ws);
                     if let Some(msg) = cloud_llm::active_block_error() {
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": msg }));
                         return;
@@ -1321,6 +1323,7 @@ async fn api_step_message_inner(
         .into_response();
     }
 
+    let check_report = report_provenance::capture_test_evidence(&ws, idx);
     let mut effective_msg = raw_msg.clone();
     if !attached_urls.is_empty() && idx < 6 {
         let vision_prompt = match idx {
@@ -1373,6 +1376,7 @@ async fn api_step_message_inner(
 
     match workflow::process_step_message(&mut ws, idx, &effective_msg, &model, port).await {
         Ok(mut extra) => {
+            check_report(&mut ws);
             if let Some(msg) = cloud_llm::active_block_error() {
                 return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
             }
@@ -4351,6 +4355,7 @@ async fn api_step_action_inner(
     }
     let action = body.get("action").and_then(|v| v.as_str()).unwrap_or("");
     let (model, port) = extract_engine(&body, &ws);
+    let check_report = report_provenance::capture_test_evidence(&ws, idx);
     // The managed text gateway rejects vision requests and blocks the rest of the job.
     // Keep the photos and any cached OCR, and send only available text to that model.
     let try_photo_ocr = !matches!(model.trim(), "" | "workspacex-cloud");
@@ -7449,6 +7454,7 @@ async fn api_step_action_inner(
                 return json_err(StatusCode::BAD_REQUEST, "缺少字段名称");
             }
             let value = body.get("value").and_then(|v| v.as_str()).unwrap_or("").trim();
+            let changed = idx != 5 || ws["steps"][idx]["fields"][key].as_str().unwrap_or("").trim() != value;
             if let Some(fields) = ws
                 .pointer_mut(&format!("/steps/{idx}/fields"))
                 .and_then(|v| v.as_object_mut())
@@ -7488,7 +7494,7 @@ async fn api_step_action_inner(
                 .pointer(&format!("/steps/{idx}/confirmed"))
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
-            if was_confirmed {
+            if was_confirmed && changed {
                 ws["steps"][idx]["confirmed"] = json!(false);
                 workflow::invalidate_downstream(&mut ws, idx);
             }
@@ -7647,6 +7653,7 @@ async fn api_step_action_inner(
         _ => return json_err(StatusCode::BAD_REQUEST, format!("不支持的操作：{action}")),
     }
 
+    check_report(&mut ws);
     if let Some(msg) = cloud_llm::active_block_error() {
         return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
     }
@@ -7666,6 +7673,8 @@ async fn api_put_artifact(
         return json_err(StatusCode::NOT_FOUND, "未找到工作坊");
     };
     let html = body.get("html").and_then(|v| v.as_str()).unwrap_or("");
+    let decision_changed = report_provenance::apply_iteration_edit(&mut ws, card_idx, &body);
+    let test_card_changed = decision_changed || report_provenance::testing_card_changed(&ws, card_idx, &body);
     if card_idx < 10 {
         if !html.is_empty() {
             ws["artifacts"]["drafts"][card_idx] = json!(html);
@@ -7681,9 +7690,10 @@ async fn api_put_artifact(
     let owner_step = workflow::STEP_ARTIFACT_INDEXES
         .iter()
         .position(|list| list.contains(&card_idx));
-    if let Some(owner) = owner_step {
+    if let Some(owner) = owner_step.filter(|&owner| owner != 5 || test_card_changed) {
         ws["steps"][owner]["confirmed"] = json!(false);
         workflow::invalidate_downstream(&mut ws, owner);
+        if owner == 5 { report_provenance::reopen_after_test_edit(&mut ws); }
     }
     if let Err(resp) = persist_workshop(&state.store, &mut ws) {
         return resp;
@@ -7798,17 +7808,7 @@ async fn api_report_put(
     if !ws.get("report").is_some_and(|v| v.is_object()) {
         ws["report"] = json!({ "facts": {} });
     }
-    let confirming_only = body.get("confirmed").and_then(|v| v.as_bool()) == Some(true);
-    if let Some(md) = body.get("markdown").and_then(|v| v.as_str()) {
-        let md_changed = ws.pointer("/report/markdown").and_then(|v| v.as_str()) != Some(md);
-        ws["report"]["markdown"] = json!(md);
-        if md_changed || !confirming_only {
-            ws["report"]["userEdited"] = json!(true);
-        }
-    }
-    if let Some(conf) = body.get("confirmed").and_then(|v| v.as_bool()) {
-        ws["report"]["confirmed"] = json!(conf);
-    }
+    report_provenance::apply_report_edit(&mut ws["report"], &body);
     if let Err(resp) = persist_workshop(&state.store, &mut ws) {
         return resp;
     }

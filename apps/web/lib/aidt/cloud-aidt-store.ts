@@ -11,7 +11,7 @@ import { buildTailoredCandidates, captureTopic, saveGrid } from "./cloud-worksho
 import { archiveDiscussion } from "./cloud-activity";
 import { applyIdeaAction, type CloudIdeaCard } from "./cloud-ideas";
 import { CloudActionError, synthesizePersonas } from "./cloud-personas";
-import { applyPrototypeAction, type AidtPrototypeImage, type StoryboardDeck, type StoryboardFrame } from "./cloud-prototype";
+import { applyPrototypeAction, type AidtPrototypeImage, type PrototypeModel, type StoryboardDeck, type StoryboardFrame } from "./cloud-prototype";
 
 export interface CloudStepNote {
   value: string;
@@ -94,7 +94,8 @@ export interface CloudStepState {
   prototypeStyle?: string;
   prototypeGallery?: AidtPrototypeImage[];
   selectedPrototypeId?: string;
-  forma3dGallery?: Array<{ id: string; dataUrl: string; title?: string }>;
+  forma3dGallery?: PrototypeModel[];
+  selectedForma3dId?: string;
   storyApproved: boolean;
   feedbackGrid: {
     positive: string;
@@ -120,6 +121,8 @@ export interface CloudStepState {
 export interface CloudWorkshopReport {
   markdown: string | null;
   confirmed: boolean;
+  archived?: boolean;
+  needsReview?: boolean;
   facts: Record<string, string>;
   source: string;
   fallbackReason: string | null;
@@ -353,15 +356,43 @@ export function recomputeCloudStepGate(stepIndex: number, step: CloudStepState):
     return;
   }
 
-  // Step 06 (idx === 5): Phase 1 set test goal -> ready=true; Phase 2 capture feedback -> canConfirm=true
+  // Step 06 requires a goal, observed feedback and an explicit iteration decision.
   const hasGoal = Boolean(step.fields["测试目标"]?.trim());
-  const hasFeedback = Boolean(
-    (step.feedbackGrid && Object.values(step.feedbackGrid).some(v => v.trim())) ||
-      step.fields["测试发现"]?.trim() ||
-      step.fields["现场反馈"]?.trim(),
-  );
+  const hasFeedback = step.feedbackGrid && Object.values(step.feedbackGrid).some(v => v?.trim());
+  const improvements = step.fields["本轮改进"]?.trim() || step.fields["优先改进项"]?.trim();
   step.ready = hasGoal;
-  step.canConfirm = Boolean(hasGoal && hasFeedback);
+  step.canConfirm = Boolean(hasGoal && hasFeedback && improvements);
+}
+
+function reopenReportAfterTestEdit(ws: CloudWorkshop) {
+  if (!ws.report?.markdown?.trim()) return;
+  ws.report.confirmed = false;
+  ws.report.archived = false;
+  ws.report.needsReview = true;
+}
+
+// Compare the inputs of the test chapter, not the transient task flags or
+// rendered card HTML. Replaying an unchanged save must not unarchive a report.
+export function captureTestEvidence(ws: CloudWorkshop, stepIndex: number) {
+  if (stepIndex !== 5 || !ws.report?.markdown?.trim()) return () => {};
+  const step = ws.steps[5]!;
+  const snapshot = () => {
+    const fields = step.fields;
+    const grid = step.feedbackGrid;
+    const quadrants = [grid?.positive, grid?.negative, grid?.question, grid?.newIdea].map(v => v?.trim() || "");
+    return JSON.stringify([
+      fields["测试目标"]?.trim() || "",
+      fields["本轮改进"]?.trim() || fields["优先改进项"]?.trim() || "",
+      ...quadrants,
+      // Grid summaries are derived and formatted differently by the desktop engine.
+      quadrants.some(Boolean) ? "" : fields["现场反馈"]?.trim() || fields["测试发现"]?.trim() || "",
+      (step.boardPhotos || []).map(photo => photo.id),
+    ]);
+  };
+  const before = snapshot();
+  return () => {
+    if (before !== snapshot()) reopenReportAfterTestEdit(ws);
+  };
 }
 
 function buildTailoredInterviewGuide(
@@ -730,6 +761,7 @@ export class CloudAidtWorkshopStore {
     if (!step) return null;
     const effectiveLang = lang || ws.engine.lang || "zh";
     const trimmed = message.trim();
+    const checkReport = captureTestEvidence(ws, stepIndex);
 
     let prompt = "";
     if (stepIndex === 0 && trimmed && !step.confirmed) {
@@ -770,17 +802,22 @@ export class CloudAidtWorkshopStore {
         step.fields["原型用途"] = trimmed.slice(0, 40);
       }
       step.fields["展示图说明"] = trimmed;
-    } else if (stepIndex === 5 && trimmed) {
-      if (!step.fields["测试目标"]) {
-        step.fields["测试目标"] = trimmed;
+    } else if (stepIndex === 5 && trimmed && !step.confirmed) {
+      if (!step.fields["测试目标"]?.trim()) {
+        step.fields["测试目标"] = trimmed.replace(/^(?:测试目标|testing goal)\s*[:：]\s*/i, "");
+      } else if (/^(?:本轮改进|优先改进项|key improvements)\s*[:：]/i.test(trimmed)) {
+        const value = trimmed.slice(trimmed.search(/[:：]/) + 1).trim();
+        if (value) step.fields["本轮改进"] = step.fields["优先改进项"] = value;
       } else {
-        step.fields["测试发现"] = trimmed;
-        step.fields["现场反馈"] = trimmed;
+        const observation = trimmed.replace(/^(?:现场反馈|live feedback)\s*[:：]\s*/i, "");
+        step.fields["测试发现"] = observation;
+        step.fields["现场反馈"] = observation;
         // Free-form observations are unclassified. Never invent endorsements or questions.
         step.feedbackGrid ??= { positive: "", negative: "", question: "", newIdea: "" };
       }
     }
 
+    checkReport();
     const reply = prompt || (effectiveLang.startsWith("en") ? buildStepGuidanceReply(stepIndex, message, effectiveLang) : [
       step.chosen ? "已记录自拟命题，请核对右侧问题方向卡。" : `已收到「${trimmed}」。请比较三个方向，选择一个能在现场观察和验证的命题。`,
       step.ready ? "请在当前受访者的发现卡中核对原话和观察。" : "请核对访谈提纲，确认后上传录音或录入访谈记录。",
@@ -811,6 +848,7 @@ export class CloudAidtWorkshopStore {
     if (!step) return null;
 
     const action = typeof payload.action === "string" ? payload.action : "";
+    const checkReport = captureTestEvidence(ws, stepIndex);
     const interviewId = payload.interviewId ?? step.activeInterviewId ?? step.interviews[0]?.id;
     const interview = step.interviews.find(r => r.id === interviewId);
     if (payload.interviewId !== undefined && !interview &&
@@ -1018,11 +1056,21 @@ export class CloudAidtWorkshopStore {
       applyIdeaAction(ws, stepIndex, payload);
     } else if (action === "select_top3_idea") {
       applyIdeaAction(ws, stepIndex, { ...payload, cardId: payload.ideaId });
-    } else if (action.includes("prototype") || action.includes("storyboard") || (stepIndex === 4 && action === "update_field")) {
+    } else if (action.includes("prototype") || action.includes("storyboard") || action === "select_forma_version" || (stepIndex === 4 && action === "update_field")) {
       applyPrototypeAction(ws, stepIndex, action, payload);
+    } else if (stepIndex === 5 && action === "update_field") {
+      if (step.confirmed) throw new CloudActionError(409, "STEP_CONFIRMED", "本步成果已确认。");
+      if (payload.key !== "测试目标" || typeof payload.value !== "string" || !payload.value.trim()) {
+        throw new CloudActionError(422, "INVALID_TEST_GOAL", "请填写测试目标。");
+      }
+      step.fields["测试目标"] = payload.value.trim();
     } else if (action === "save_feedback_grid") {
       if (stepIndex !== 5) throw new CloudActionError(400, "INVALID_TEST_STEP", "请在测试步骤填写反馈。");
+      if (step.confirmed) throw new CloudActionError(409, "STEP_CONFIRMED", "本步成果已确认。");
+      const goal = typeof payload.testGoal === "string" ? payload.testGoal.trim() : step.fields["测试目标"]?.trim();
+      if (!goal) throw new CloudActionError(422, "INVALID_TEST_GOAL", "请先保存测试目标。");
       saveGrid(step, payload);
+      step.fields["测试目标"] = goal;
     } else if (action === "sync_artifacts" && Array.isArray(payload.artifacts)) {
       for (const item of payload.artifacts) {
         if (item && typeof item === "object" && "index" in item && "html" in item) {
@@ -1055,32 +1103,53 @@ export class CloudAidtWorkshopStore {
       step.fields = { ...step.fields, ...(payload.fields as Record<string, string>) };
     }
 
+    checkReport();
     recomputeCloudStepGate(stepIndex, step);
     ws.updatedAt = new Date().toISOString();
     return ws;
   }
 
-  saveArtifact(id: string, artifactIdx: number, html: string): { workshop: CloudWorkshop; ownerStep: number } | null {
+  saveArtifact(id: string, artifactIdx: number, html: string, improvements?: string): { workshop: CloudWorkshop; ownerStep: number } | null {
     const ws = this.workshops.get(id);
     if (!ws) return null;
     if (ARTIFACT_OWNER[artifactIdx] === undefined) return null;
-    ws.artifacts.saved[artifactIdx] = this.cleanArtifact(html);
+    const cleaned = this.cleanArtifact(html);
+    if (ARTIFACT_OWNER[artifactIdx] === 5) {
+      const previous = ws.artifacts.saved[artifactIdx] ?? ws.artifacts.drafts[artifactIdx];
+      const step = ws.steps[5]!;
+      const decision = artifactIdx === 9 && cleaned ? improvements?.trim() : undefined;
+      if (cleaned !== previous || (decision !== undefined && decision !== step.fields["本轮改进"])) {
+        if (decision !== undefined) step.fields["本轮改进"] = step.fields["优先改进项"] = decision;
+        step.confirmed = false;
+        recomputeCloudStepGate(5, step);
+        reopenReportAfterTestEdit(ws);
+      }
+      ws.artifacts.drafts[artifactIdx] = cleaned;
+    }
+    ws.artifacts.saved[artifactIdx] = cleaned;
     ws.updatedAt = new Date().toISOString();
     return { workshop: ws, ownerStep: ARTIFACT_OWNER[artifactIdx] ?? 0 };
   }
 
   updateReport(
     id: string,
-    payload: { markdown?: string; confirmed?: boolean; facts?: Record<string, string> },
+    payload: { markdown?: string; confirmed?: boolean; archived?: boolean; facts?: Record<string, string> },
   ): CloudWorkshop | null {
     const ws = this.workshops.get(id);
     if (!ws) return null;
-    if (typeof payload.markdown === "string") {
-      if (ws.report.markdown !== payload.markdown) ws.report.userEdited = true;
+    if (typeof payload.markdown === "string" && ws.report.markdown !== payload.markdown) {
+      ws.report.userEdited = true;
       ws.report.markdown = payload.markdown;
+      ws.report.confirmed = false;
+      ws.report.archived = false;
+      ws.report.needsReview = false;
     }
-    if (typeof payload.confirmed === "boolean") {
-      ws.report.confirmed = payload.confirmed;
+    if (typeof payload.confirmed === "boolean" || typeof payload.archived === "boolean") {
+      // Only pre-existing confirmed snapshots imply archive when the flag is absent.
+      const wasArchived = ws.report.confirmed && ws.report.archived !== false;
+      ws.report.confirmed = (payload.confirmed ?? ws.report.confirmed) && Boolean(ws.report.markdown?.trim());
+      ws.report.archived = ws.report.confirmed && (payload.archived ?? wasArchived);
+      if (ws.report.confirmed) ws.report.needsReview = false;
     }
     if (payload.facts && typeof payload.facts === "object") {
       ws.report.facts = { ...ws.report.facts, ...payload.facts };
@@ -1096,6 +1165,8 @@ export class CloudAidtWorkshopStore {
     ws.report.source = "template-fast";
     ws.report.model = "";
     ws.report.confirmed = false;
+    ws.report.archived = false;
+    ws.report.needsReview = false;
     ws.report.generatedAt = new Date().toISOString();
     ws.report.userEdited = false;
     ws.updatedAt = ws.report.generatedAt;

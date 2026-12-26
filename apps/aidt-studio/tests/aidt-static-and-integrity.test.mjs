@@ -127,7 +127,7 @@ test('R5 PDFExporter.swift static invariants & WSX embedded boot guard in crates
 
 test('Step 05 keeps managed voice transcripts out of local image and 3D jobs', () => {
   const main = readStudioText('web/main.ts');
-  assert.match(main, /function prototypeRequiresUpload\(\): boolean \{\s*return engineStatus\.mode === 'cloud-web' \|\| getActiveAidtCloudPayload\(\)\?\.modelId === 'workspacex-cloud';/);
+  assert.match(main, /function prototypeRequiresUpload\(\): boolean \{\s*return hasWorkspacePrototypes\(projectGroup\) \|\| engineStatus\.mode === 'cloud-web' \|\| getActiveAidtCloudPayload\(\)\?\.modelId === 'workspacex-cloud';/);
   assert.equal(main.match(/const uploadOnly = prototypeRequiresUpload\(\);/g)?.length, 2, 'both the task list and the prototype controls must use the same rule');
   const submit = main.slice(main.indexOf('async function submitStepMessage('), main.indexOf('// Optimistic UI: clear composer'));
   assert.match(submit, /const localPrototype = stepIndex === 4 && !prototypeRequiresUpload\(\);/);

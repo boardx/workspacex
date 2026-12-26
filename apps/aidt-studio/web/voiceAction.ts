@@ -64,6 +64,8 @@ export function createVoiceAction(opts: {
     draft = undefined;
     activeDrafts.delete(field);
     if (!feedback) field.readOnly = false;
+    // Persist final speech (including any confirmed before a later STT error) in the staged feedback draft.
+    if (feedback && current() && captured) field.dispatchEvent(new Event('input'));
     if (!current()) return;
     btn.disabled = false;
     setRecordingState(btn, false);

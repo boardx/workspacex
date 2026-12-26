@@ -5,6 +5,7 @@ import { recomputeCloudStepGate, type CloudWorkshop } from "./cloud-aidt-store";
 import { CloudActionError } from "./cloud-personas";
 import { storyboardTarget } from "./cloud-prototype";
 import { managedTask, modelActions, revisionActions } from "./group-managed-task";
+import { prototypeTask, isPrototypeGeneration } from "./prototype-generation";
 
 type Operation = {
   execution: string | null;
@@ -30,14 +31,19 @@ const edits = new Set([
   "select_top3_idea_card", "select_top3_idea", "save_feedback_grid", "sync_artifacts", "save_fields",
   "upload_board_photo", "delete_board_photo", "save_activity_transcript", "set_prototype_config",
   "upload_prototype_image", "select_prototype_version", "save_storyboard", "update_storyboard_frames",
+  "set_prototype_3d_preview", "select_forma_version",
   "select_storyboard_version", "delete_storyboard_version", "update_storyboard_panels", "approve_storyboard",
 ]);
 const enginePaths = /^steps\/(?:[0-5]\/(?:action|message|voice-duplex)|4\/(?:generate-image|generate-storyboard-frame|generate-ppt-slide|forma-options))$|^report\/generate$/;
 function isEdit(op: Operation) {
   return op.segments[4] === "action" && typeof op.body.action === "string" &&
-    (edits.has(op.body.action) || op.body.action === "update_field" && op.segments[3] === "4");
+    (edits.has(op.body.action) || op.body.action === "update_field" &&
+      (op.segments[3] === "4" || op.segments[3] === "5" && op.body.key === "测试目标"));
 }
 const managed = operations.generate.in.shape.cloud;
+export function usesPrototypePlans(execution: string | null, body: Record<string, unknown>) {
+  return execution === "template" || (execution === "cloud" && managed.safeParse(body.cloud).success);
+}
 const cloudId = z.string().trim().min(1).max(200);
 // Desktop can also select a provider configured by the trusted engine. No
 // user-provided endpoint, token, or local-only policy crosses this boundary.
@@ -146,11 +152,12 @@ async function generate(op: Operation, action: string) {
 
   // Apply the same field extraction, evidence checks and stage transitions
   // to this private copy. No write happens unless the model result is valid.
-  if (!report && !revisionActions.has(action)) {
+  const prototype = isPrototypeGeneration(segments, action);
+  if (!report && !prototype && !revisionActions.has(action)) {
     const draft = await op.edit();
     if (!draft.ok) return draft;
   }
-  const task = managedTask(workshop, Number(segments[3]), action, body);
+  const task = prototype ? prototypeTask(workshop, action, body) : managedTask(workshop, Number(segments[3]), action, body);
   if (!task) return unavailable(422, "请检查当前步骤和输入内容后重试。");
   const request = operations.generate.in.parse({
     revision, cloud: binding.data, instruction: task.instruction, prompt: task.prompt,
@@ -252,6 +259,16 @@ export async function executeGroupOperation(op: Operation): Promise<NextResponse
   const base = process.env.AIDT_ENGINE_URL?.trim();
   if (path === "report/generate" && body.useLocalModel === false) return op.edit();
   try {
+    // Managed plans and their rendered previews belong to the group snapshot.
+    // Keep a desktop's local or separately configured provider on its own engine.
+    const plans = path === "steps/4/action" && usesPrototypePlans(execution, body);
+    if (plans && isPrototypeGeneration(segments, body.action)) {
+      if (execution === "cloud") return await generate(op, body.action);
+      const task = prototypeTask(op.workshop, body.action, body);
+      if (!task) return unavailable(422, "请填写 1 至 1200 字的原型描述。");
+      return NextResponse.json({ ok: true, aiPowered: false, ...task.template(), workshop: op.workshop });
+    }
+    if (plans && isEdit(op)) return op.edit();
     if (execution !== "template" && base) return await engine(op, base);
     if (execution === "local") return unavailable(422, "未连接本地引擎，请在 WorkspaceX 客户端检查模型管理。");
     if (path === "steps/4/generate-storyboard-frame") return await generateStoryboardImage(op);

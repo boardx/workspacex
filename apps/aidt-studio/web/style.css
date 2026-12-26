@@ -6667,7 +6667,8 @@ select[data-narrator] {
 }
 
 /* Completed steps: unmistakable vivid emerald green with crisp white ✓ */
-.dt-mini-hex.is-done .dt-mini-hex-shape {
+.dt-mini-hex.is-done .dt-mini-hex-shape,
+.dt-mini-hex.is-done.is-current[class*="hex-"] .dt-mini-hex-shape {
   background: linear-gradient(135deg, #15803d 0%, #22c55e 100%) !important;
   color: #ffffff !important;
   opacity: 1 !important;
@@ -6724,6 +6725,14 @@ select[data-narrator] {
 .dt-mini-report.is-current {
   background: #18181b !important;
   color: #ffffff !important;
+}
+
+.dt-mini-report.is-done {
+  color: #fff !important;
+  background: #15803d !important;
+}
+.dt-mini-report.is-done.is-current {
+  box-shadow: 0 0 0 2px white, 0 0 0 3px #18181b;
 }
 
 /* ==========================================================================

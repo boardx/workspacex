@@ -230,17 +230,102 @@ describe("project group AIDT workshop bridge", () => {
     await step(4, "空位展示屏");
     await step(4, { action: "upload_prototype_image", dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lGQAAAAASUVORK5CYII=" });
     await step(4, confirm);
-    await step(5, "能否快速判断还有没有空位");
-    await step(5, "居民看懂了剩余座位数，还想知道最后更新时间");
-    await step(5, confirm);
+    await step(5, { action: "update_field", key: "测试目标", value: "能否快速判断还有没有空位" });
+    await step(5, { action: "save_feedback_grid", positive: "居民看懂了剩余座位数",
+      question: "最后更新时间", improvements: "补上最后更新时间" });
+    expect((await step(5, confirm)).steps[5]?.confirmed).toBe(true);
     const report = await request("POST", path + "/report/generate", headers());
     const markdown = (await report.json()).workshop.report.markdown;
     expect(markdown).toContain("6 / 6");
     expect(markdown).toContain("小组成员：甲、乙");
+    const reviewed = await request("PUT", path + "/report", headers(), { markdown, confirmed: true, archived: false });
+    expect((await reviewed.json()).workshop.report).toMatchObject({ confirmed: true, archived: false });
+    const persisted = await request("GET", path, scope);
+    const saved = (await persisted.json()).workshop;
+    expect(saved.steps[5]).toMatchObject({ confirmed: true, fields: { 本轮改进: "补上最后更新时间" } });
+    expect(saved.report).toMatchObject({ confirmed: true, archived: false });
+    const archived = await request("PUT", path + "/report", headers(), { markdown, confirmed: true, archived: true });
+    expect((await archived.json()).workshop.report).toMatchObject({ confirmed: true, archived: true });
     const reloaded = await request("GET", path + "/report/markdown", scope);
     expect(await reloaded.text()).toContain("社区调研");
     const other = await request("GET", "workshops", { ...scope, "x-aidt-group-id": sibling });
     expect((await other.json()).workshops).toMatchObject([{ id: sibling, teamName: "二组", confirmedCount: 0 }]);
+  });
+
+  it("creates a template screen plan without generation calls or empty image versions", async () => {
+    fetchApi.mockResolvedValueOnce(Response.json(initial));
+    const result = await request("POST", path + "/steps/4/action", version, {
+      action: "generate_prototype_image", iterationNote: "蓝色的手机预约页，选择日期、时间段",
+    });
+    expect(result.status).toBe(200);
+    expect(result.headers.get("x-aidt-revision")).toBe("0");
+    expect(await result.json()).toMatchObject({
+      aiPowered: false, uiPlan: { layout: "mobile", accent: "#2862bf", cta: "确认预约" },
+    });
+    expect(fetchApi).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves validated model parts and preview through the authorized group, even with a desktop engine", async () => {
+    vi.stubEnv("AIDT_ENGINE_URL", "http://engine:8160/");
+    const snapshot = { ...createStarterWorkshop(), id };
+    snapshot.artifacts.saved[0] = "<div>private interview</div>";
+    const parts = [{ shape: "sphere", position: [0, 1, 0], size: [2, 2, 2], color: "#2862bf" }];
+    fetchApi.mockResolvedValueOnce(Response.json({ ...initial, workshop: snapshot }))
+      .mockResolvedValueOnce(Response.json({ text: JSON.stringify({ parts }), model: "org-model" }))
+      .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+    const res = await request("POST", path + "/steps/4/action", cloudHeaders,
+      { action: "generate_prototype_3d", iterationNote: "蓝色球体", cloud });
+    expect(res.status).toBe(200);
+    const [url, call] = fetchApi.mock.calls[1]!;
+    expect(url).toBe("http://api:3200/projects/project-1/aidt-groups/" + id + "/generate");
+    const { prompt } = operations.generate.in.parse(JSON.parse(String(call?.body)));
+    expect(prompt).toContain("蓝色球体");
+    expect(prompt).not.toMatch(/private interview|member-token|甲、乙/);
+    const saved = operations.save.in.parse(JSON.parse(String(fetchApi.mock.calls[2]![1]?.body)));
+    const model = (await res.json()).workshop.steps[4].forma3dGallery.at(-1);
+    expect(model).toMatchObject({ parts, script: "", note: "蓝色球体" });
+    expect(saved.workshop.steps[4]).toMatchObject({ selectedForma3dId: model.id });
+    const next = { ...initial, workshop: saved.workshop, group: { ...group, revision: 1 } };
+    const preview = { action: "set_prototype_3d_preview", versionId: model.id, cloud };
+    const headers = { ...cloudHeaders, "x-aidt-revision": "1" };
+    fetchApi.mockResolvedValueOnce(Response.json(next));
+    const bad = await request("POST", path + "/steps/4/action", headers, { ...preview, dataUrl: "https://example.com/" });
+    expect(bad.status).toBe(400);
+    expect(fetchApi).toHaveBeenCalledTimes(4);
+    fetchApi.mockResolvedValueOnce(Response.json(next)).mockResolvedValueOnce(Response.json({ group: { ...group, revision: 2 } }));
+    const dataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDv+kgAAAABJRU5ErkJggg==";
+    const rendered = await request("POST", path + "/steps/4/action", headers, { ...preview, dataUrl });
+    expect((await rendered.json()).workshop.steps[4].forma3dGallery.at(-1).previewDataUrl).toBe(dataUrl);
+    expect(fetchApi.mock.calls[5]![1]?.method).toBe("PUT");
+  });
+
+  it("rejects empty prompts and malformed 3D plans without persisting any edits", async () => {
+    fetchApi.mockResolvedValueOnce(Response.json(initial)).mockResolvedValueOnce(Response.json(initial))
+      .mockResolvedValueOnce(Response.json({ model: "org-model", text: '{"parts":[],"script":"untrusted"}' }));
+    const action = "generate_prototype_3d";
+    const url = path + "/steps/4/action";
+    expect((await request("POST", url, version, { action, iterationNote: " " })).status).toBe(422);
+    const invalid = await request("POST", url, cloudHeaders, { action, iterationNote: "画一个茶杯", cloud });
+    expect(invalid.status).toBe(403);
+    expect(await invalid.text()).toContain("CLOUD_STRUCTURED_ANSWER_INVALID");
+    expect(fetchApi.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "GET", "POST"]);
+  });
+
+  it("saves inline iteration edits together with the decision used by confirmation and reports", async () => {
+    const workshop = { ...createStarterWorkshop(), id };
+    workshop.steps[5]!.fields["本轮改进"] = "旧决定";
+    workshop.steps[5]!.confirmed = true;
+    workshop.report = { ...workshop.report, markdown: "# 已审阅", confirmed: true };
+    fetchApi.mockImplementation(async (_, init) => Response.json(init?.method === "PUT"
+      ? { group: { ...group, revision: 1 } } : { ...initial, workshop }));
+    const improvements = "将报名按钮移到页首\n显示名额";
+    const html = `<article><div class="now"><div data-field="当前要改进的列表">${improvements}</div></div></article>`;
+    const res = await request("PUT", path + "/artifacts/9", version, { html, improvements });
+    expect(res.status).toBe(200);
+    const saved = (await res.json()).workshop as CloudWorkshop;
+    expect(saved.steps[5]).toMatchObject({ confirmed: false, fields: { 本轮改进: improvements, 优先改进项: improvements } });
+    expect(saved.artifacts.saved[9]).toContain(improvements);
+    expect(saved.report).toMatchObject({ confirmed: false, needsReview: true });
   });
 
   it("propagates access denial and never reports a failed write as saved", async () => {
