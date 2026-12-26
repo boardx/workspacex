@@ -35,8 +35,12 @@ beforeEach(() => { vi.clearAllMocks(); mocks.search = ""; mocks.chatMount = "fal
 describe("native AIDT project workspace", () => {
   it("shows six steps with project-safe URLs and no fictional progress", () => {
     render(<AidtDashboard href={(id) => aidtHref("p/1", id)} />);
-    expect(screen.getAllByRole("link")).toHaveLength(6);
-    expect(screen.getByTestId("aidt-step-2")).toHaveAttribute("href", "/aidt/p%2F1?step=2");
+    const steps = screen.getAllByTestId(/^aidt-step-\d+$/);
+    expect(steps).toHaveLength(6);
+    steps.forEach((step, index) => {
+      expect(step).toHaveRole("link");
+      expect(step).toHaveAttribute("href", `/aidt/p%2F1?step=${index + 1}`);
+    });
     expect(screen.queryByText(/100%|已完成/)).toBeNull();
   });
   it("opens the explicit problem directory without the legacy workspace link", async () => {

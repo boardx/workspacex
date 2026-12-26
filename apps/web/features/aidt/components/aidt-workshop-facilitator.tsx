@@ -39,7 +39,13 @@ export function WorkshopFacilitator({
   const [rate, setRate] = useState(0.92);
   const [playing, setPlaying] = useState(false);
   const [supported, setSupported] = useState<boolean | null>(null);
-  useEffect(() => { setSupported(typeof Audio !== "undefined"); }, []);
+  useEffect(() => {
+    const canPlay = typeof Audio !== "undefined";
+    setSupported(canPlay);
+    if (!canPlay) return;
+    try { setEnabled(sessionStorage.getItem("aidt-spoken-intro") === "on"); }
+    catch { setEnabled(false); }
+  }, []);
   const play = useCallback(() => {
     const audio = new Audio("/aidt/voice/step-" + String(stage).padStart(2, "0") + ".wav");
     let active = true;
@@ -68,7 +74,6 @@ export function WorkshopFacilitator({
       }
     };
   }, [enabled, skipAutoIntro, replay]);
-  useEffect(() => { try { setEnabled(sessionStorage.getItem("aidt-spoken-intro") !== "off"); } catch { setEnabled(true); } }, []);
   const [voiceInterrupt, setVoiceInterrupt] = useState(false);
   const stopSpeech = useCallback(() => {
     detach.current?.();

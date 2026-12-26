@@ -860,7 +860,7 @@ function stepSubtitleByIdx(idx: number): string {
 }
 
 let autoSpeakReplies = true;
-let autoIntroVoice = true;
+let autoIntroVoice = false;
 let drawerOpen = false;
 let imageTestPromptDraft = '';
 let busy = false;
