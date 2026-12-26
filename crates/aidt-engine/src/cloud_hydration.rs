@@ -308,12 +308,21 @@ impl Store {
         let mut ws = build_workshop_skeleton(&target_id, &now);
         if let Some(existing_obj) = self.load_workshop(&target_id).and_then(|v| v.as_object().cloned()) {
             apply_payload_onto_workshop(&mut ws, &existing_obj, false);
+            // The local parent is device-owned. Never link a group using a remote payload.
+            if let Some(id) = existing_obj.get("localProjectId").and_then(Value::as_str) {
+                ws["localProjectId"] = json!(id);
+            }
             if let Some(ts) = existing_obj.get("updatedAt").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
                 ws["updatedAt"] = json!(ts);
             }
         }
         apply_payload_onto_workshop(&mut ws, payload_obj, true);
         ws["id"] = json!(target_id);
+        if payload_obj.contains_key("members") {
+            crate::local_projects::validate_bound_members(self, &ws, ws["members"].as_str().unwrap_or_default())
+                .map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+        }
+        crate::local_projects::apply_project_title(self, &mut ws);
 
         if let Some(cloud_ts) = payload_obj.get("updatedAt").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
             ws["updatedAt"] = json!(cloud_ts);
