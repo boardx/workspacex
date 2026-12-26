@@ -6,6 +6,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AidtHome } from "@/features/aidt/components/aidt-home";
 import { AidtCourseEntry } from "@/features/aidt/components/aidt-course-entry";
 import type { AidtCourseGroup } from "@/features/aidt/lib/aidt-course-context";
+import { fetchAvatarObjectUrl } from "@/lib/live-identity";
+vi.mock("@/lib/live-identity", () => ({ fetchAvatarObjectUrl: vi.fn() }));
 const mock = vi.hoisted(() => ({ enabled: true, load: vi.fn(), session: { currentOrgId: "org", userId: "student", sessionToken: "token" } }));
 vi.mock("@/components/session/session-provider", () => ({ useOptionalSession: () => ({ session: mock.session, identity: { orgRole: "consultant" } }) }));
 vi.mock("@/features/aidt/lib/aidt-module-config", () => ({ isAidtModuleEnabled: () => mock.enabled }));
@@ -18,6 +20,54 @@ it("renders real member names and native group destinations without pretending t
   expect(screen.getByRole("link", { name: /小组g1/ })).toHaveAttribute("href", "/aidt/g1");
   expect(screen.getByTestId("aidt-group-members-g1")).toHaveTextContent("学生甲、指导者");
   expect(container).not.toHaveTextContent("unverified"); expect(container).not.toHaveTextContent("已加入课程");
+});
+it("shows a default cover for legacy projects and recovers when a saved JPEG cannot decode", () => {
+  const item = group();
+  const entry = () => <AidtCourseEntry courseTags={[]} groups={[item]} />;
+  const { rerender } = render(entry());
+  const card = screen.getByTestId("aidt-project-g1");
+  const defaultCover = card.firstElementChild;
+  expect(defaultCover?.tagName).toBe("svg");
+  expect(defaultCover).toHaveAttribute("aria-hidden", "true");
+  item.project.aidtCover = "data:image/jpeg;base64," + btoa("\xff\xd8\xff\xe0\x00\xff\xd9");
+  rerender(entry());
+  const cover = card.querySelector("img")!;
+  expect(cover).toHaveAttribute("src", item.project.aidtCover);
+  fireEvent.error(cover);
+  expect(card.querySelector("img")).toBeNull();
+  expect(card.firstElementChild?.isEqualNode(defaultCover)).toBe(true);
+});
+it("matches avatars by collaborator id without adding removed members or replacing names", async () => {
+  const item = group();
+  item.project.members = [
+    { userId: "former", displayName: "已移除", avatarArtifactId: "private" },
+    { userId: "teacher", displayName: "旧称呼", avatarArtifactId: "portrait" },
+  ];
+  vi.mocked(fetchAvatarObjectUrl).mockRejectedValue(new Error("Unavailable"));
+  render(<AidtCourseEntry courseTags={[]} groups={[item]} />);
+  const link = screen.getByTestId("aidt-group-invite-g1");
+  expect(link).toHaveAttribute("href", "/aidt/g1?members=1");
+  expect(link).toHaveTextContent("2 位成员");
+  expect(link).not.toHaveTextContent(/已移除|旧称呼/);
+  expect(fetchAvatarObjectUrl).toHaveBeenCalledTimes(1);
+  expect(fetchAvatarObjectUrl).toHaveBeenCalledWith("/identity/me/avatar/portrait");
+  expect(await screen.findByRole("img", { name: "指导者" })).toHaveTextContent("指导");
+  expect(screen.getByTestId("aidt-group-members-g1")).toHaveTextContent("学生甲、指导者");
+});
+it("keeps members beyond the avatar stack searchable", () => {
+  const members = Array.from({ length: 7 }, (_, i) => ({ userId: String(i), displayName: `组员${i}` }));
+  render(<AidtCourseEntry courseTags={[]} groups={[{ ...group(), members }, group("other")]} />);
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "组员6" } });
+  expect(screen.getByTestId("aidt-group-invite-g1")).toHaveTextContent("7 位成员");
+  expect(screen.getByText("+4")).toHaveAttribute("title", expect.stringContaining("组员6"));
+  expect(screen.queryByTestId("aidt-project-other")).toBeNull();
+});
+it("opens the project form with the shared primary button", async () => {
+  render(<AidtHome />);
+  const button = await screen.findByTestId("aidt-new");
+  expect(button).toHaveAttribute("data-wsx-button", "primary");
+  fireEvent.click(button);
+  expect(await screen.findByRole("dialog")).toBeVisible();
 });
 it("preserves native archived and organization-disabled readonly facts", () => {
   const archived = group("archived"), disabled = group("disabled"); archived.project.status = "archived"; disabled.project.readOnlyReason = "org-disabled";

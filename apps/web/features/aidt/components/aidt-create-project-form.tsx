@@ -50,6 +50,6 @@ export function AidtCreateProjectForm({ cancel, courseTags = [] }: { cancel: Rea
       placeholder={t("aidtHost.createForm.courseTagPlaceholder")} disabled={disabled} />
     <datalist id={listId}>{courseTags.map(tag => <option key={tag} value={tag} />)}</datalist>
   </label>
-    <AidtCoverPicker name={name} en={locale === "en"} value={cover} onChange={setCover} disabled={disabled} onBusy={setGenerating} />
+    <AidtCoverPicker variant="project" name={name} en={locale === "en"} value={cover} onChange={setCover} disabled={disabled} onBusy={setGenerating} />
   </>} cancel={cancel} createProjectAction={create} createdHref={aidtHref} nameLabel={t("aidtHost.createForm.groupName")} namePlaceholder={t("aidtHost.createForm.groupNamePlaceholder")} nameLocked={savedProject !== null} submitLabel={savedProject ? t("aidtHost.createForm.retryOpenGroup") : t("aidtHost.createForm.createGroup")} failurePrefix={savedProject ? t("aidtHost.createForm.receiptPrefix") : undefined} />;
 }
