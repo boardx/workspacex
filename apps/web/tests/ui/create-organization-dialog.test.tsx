@@ -1,6 +1,6 @@
 import * as React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { CreateOrganizationDialog } from "@/components/shell/create-organization-dialog";
 afterEach(cleanup);
 function setup(create = vi.fn().mockResolvedValue({ orgId: "org-new", orgName: "新组织" })) {
@@ -9,6 +9,16 @@ function setup(create = vi.fn().mockResolvedValue({ orgId: "org-new", orgName: "
   return { create, close, select };
 }
 describe("authenticated organization creation dialog", () => {
+  it("directs desktop visitors to sign in before submitting a request", async () => {
+    const create = vi.fn();
+    render(<CreateOrganizationDialog open requireSignIn onOpenChange={vi.fn()} create={create} onSelect={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("组织名称"), { target: { value: "AIDT" } });
+    fireEvent.click(screen.getByTestId("create-organization-submit"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("本机免登录模式");
+    expect(screen.getByRole("link", { name: "立即登录" })).toHaveAttribute("href", "/login");
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it("rejects whitespace, creates once under double submit and only switches on choice", async () => {
     let finish!: (value: { orgId: string; orgName: string }) => void;
     const create = vi.fn(() => new Promise<{ orgId: string; orgName: string }>(resolve => { finish = resolve; }));

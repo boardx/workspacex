@@ -1,5 +1,5 @@
 import * as React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { ChatRuntimeRouteBadge } from "../../components/chat/chat-runtime-route-badge";
 import {
@@ -41,6 +41,8 @@ import {
 } from "../../app/chat/copilotkit-v2/copilotkit-v2-providers";
 
 describe("ChatRuntimeRouteBadge & CopilotKitV2Providers repairs (M5)", () => {
+  afterEach(() => { delete document.documentElement.dataset.edition; });
+
   beforeEach(() => {
     window.localStorage.clear();
     capturedCopilotKitProps.length = 0;
@@ -116,7 +118,15 @@ describe("ChatRuntimeRouteBadge & CopilotKitV2Providers repairs (M5)", () => {
     });
   });
 
+  it("does not send a guest token for a stale visitor URL or marker in the cloud edition", () => {
+    document.documentElement.dataset.edition = "cloud";
+    window.history.replaceState({}, "", "/chat?guest=1");
+    window.localStorage.setItem(GUEST_MODE_STORAGE_KEY, "1");
+    expect(resolveCopilotKitAuthToken()).toBeNull();
+  });
+
   it("CopilotKitV2Providers defaults Authorization to Bearer guest-local-offline when unauthenticated in guest mode (?guest=1)", () => {
+    document.documentElement.dataset.edition = "local";
     expect(resolveCopilotKitAuthToken()).toBeNull();
 
     window.history.replaceState({}, "", "/chat?guest=1");

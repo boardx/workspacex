@@ -15,6 +15,7 @@ import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { MobileTabs } from "./mobile-tabs";
 import { isLocalOrg, MOCK_ORGS, type Identity, type ProjectRole } from "@/lib/identity";
 import { EditionBanner } from "./edition-banner";
+import { useIsLocalEdition } from "@/lib/edition";
 import {
   WorkspaceXButterflyLoader,
   type WorkspaceXButterflyLoaderVariant,
@@ -23,7 +24,6 @@ import { OnboardingJourneyGuide } from "./onboarding-journey-guide";
 import {
   GUEST_LOCAL_IDENTITY,
   isGuestAllowedPath,
-  isGuestModeActive,
   setGuestModeActive,
 } from "@/lib/onboarding/user-journey";
 import { GuestSessionProvider } from "@/components/session/session-provider";
@@ -126,33 +126,24 @@ function SessionAppShell({
   // （路径 + 查询串）编码进 `?next=`，`LoginSessionGate` 与 `LoginForm` 登录
   // 成功后据此跳回原页——见 `lib/return-to.ts` 头注。
   const [guestMode, setGuestMode] = React.useState(false);
-  const [explicitGuestQuery, setExplicitGuestQuery] = React.useState(false);
+  const localEdition = useIsLocalEdition();
 
   React.useEffect(() => {
-    // Management routes require a session even when entered from a guest-enabled workspace.
-    if (management) return;
-    const hasGuestParam = new URLSearchParams(window.location.search).get("guest") === "1";
-    if (hasGuestParam) setExplicitGuestQuery(true);
-    const allowed = hasGuestParam || isGuestModeActive() || isGuestAllowedPath(window.location.pathname);
-    if (allowed) {
-      setGuestModeActive(true);
-      setGuestMode(true);
-    }
-  }, [management]);
-
-  React.useEffect(() => {
-    if (session.status !== "anonymous") return;
-    if (!management && (isGuestModeActive() || isGuestAllowedPath(window.location.pathname))) {
-      setGuestModeActive(true);
-      setGuestMode(true);
-      return;
-    }
-    const current = `${window.location.pathname}${window.location.search}`;
-    const next = sanitizeReturnTo(current);
+    // Resolve the stored account first. Old visitor links and local flags cannot grant
+    // a guest workspace on a cloud deployment or override a signed-in account.
+    if (session.status === "loading") return;
+    const allowed = localEdition && session.status === "anonymous" && !management
+      && isGuestAllowedPath(window.location.pathname);
+    setGuestModeActive(allowed);
+    setGuestMode(allowed);
+    if (session.status !== "anonymous" || allowed) return;
+    const current = new URL(window.location.href);
+    if (current.searchParams.has("guest")) current.searchParams.delete("guest");
+    const next = sanitizeReturnTo(current.pathname + current.search);
     router.replace(next === DEFAULT_LANDING ? "/login" : `/login?next=${encodeURIComponent(next)}`);
-  }, [management, router, session.status]);
+  }, [localEdition, management, router, session.status]);
 
-  if ((session.status === "anonymous" || (session.status === "loading" && explicitGuestQuery)) && guestMode && !management) {
+  if (session.status === "anonymous" && localEdition && guestMode && !management) {
     const exitGuest = () => {
       setGuestModeActive(false);
       setGuestMode(false);

@@ -410,8 +410,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const createOrganization = React.useCallback(async (orgName: string, requestId: string) => {
     if (!session || status !== "authenticated") throw new Error("session_required");
+    if (getStoredSessionToken() !== session.sessionToken) throw new SessionReplacementSupersededError();
     const generation = generationRef.current;
-    const created = await createOrganizationRequest(orgName, requestId, session.sessionToken);
+    const created = await createOrganizationRequest(orgName, requestId, session.sessionToken).catch((failure: unknown) => {
+      if (failure instanceof ApiError && failure.status === 401 && failure.reasonCode !== "EMAIL_NOT_VERIFIED") {
+        handleFailure(failure, generation, session.sessionToken);
+      }
+      throw failure;
+    });
     await withSessionStorageLock(() => {
       if (generation !== generationRef.current || getStoredSessionToken() !== session.sessionToken) {
         throw new SessionReplacementSupersededError();
@@ -426,7 +432,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setSession(next);
     });
     return created;
-  }, [mergeOrgNames, session, status]);
+  }, [handleFailure, mergeOrgNames, session, status]);
 
   const retry = React.useCallback(async () => {
     if (!session) return;
