@@ -97,6 +97,7 @@ export interface BoardPhoto {
 }
 
 export interface ActivityLog {
+  photoIds?: string[];
   id: string;
   title: string;
   durationSeconds: number;
