@@ -12,6 +12,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { IconRail } from "@/components/shell/icon-rail";
+import { PersonalMenu } from "@/components/shell/personal-menu";
+import { EditionProvider } from "@/lib/edition";
 import { MOCK_ORGS, mockIdentity } from "@/lib/identity";
 
 /**
@@ -103,6 +105,17 @@ describe("IconRail：左上角组织菜单 + 个人菜单", () => {
     expect(screen.getByTestId("personal-menu-profile").getAttribute("href")).toBe("/profile");
     expect(screen.getByTestId("personal-menu-brain").getAttribute("href")).toBe("/brain");
     expect(screen.getByTestId("personal-menu-theme")).toBeTruthy();
+    expect(screen.queryByTestId("personal-menu-models")).toBeNull();
+  });
+
+  it("opens the desktop model catalog from the avatar without leaving the current task", async () => {
+    render(<EditionProvider edition="local"><PersonalMenu avatarInitial="X" /></EditionProvider>);
+    fireEvent.pointerDown(screen.getByTestId("rail-profile-menu"), { button: 0 });
+    fireEvent.click(screen.getByTestId("personal-menu-models"));
+    expect(await screen.findByTestId("multimodal-catalog-section")).toBeVisible();
+    expect(screen.queryByTestId("rail-personal-menu")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "关闭模型管理" }));
+    expect(screen.queryByTestId("local-model-manager-dialog")).toBeNull();
   });
 
   it("没有 `onLogout`（旧版 `identity` 直传原型页）时不渲染退出项——不留一个点了没反应的假按钮", () => {

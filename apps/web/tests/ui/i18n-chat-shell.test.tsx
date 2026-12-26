@@ -101,12 +101,10 @@ it("shows canonical English shell chrome and retains search value/node without r
   expect(listPersonalThreads).toHaveBeenCalledTimes(calls);
 });
 
-it("opens the local catalog directly from the desktop chat header", async () => {
+it("does not duplicate the personal menu's model manager in the desktop chat header", async () => {
   render(<EditionProvider edition="local"><CopilotKitV2Shell initialThreadId={null} /></EditionProvider>);
-  fireEvent.click(await screen.findByTestId("local-model-manager-btn"));
-  expect(screen.getByTestId("multimodal-catalog-section")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "关闭模型管理" }));
-  expect(screen.queryByTestId("local-model-manager-dialog")).toBeNull();
+  expect(await screen.findByTestId("copilotkit-v2-thread-topbar-title")).toBeVisible();
+  expect(screen.queryByTestId("local-model-manager-btn")).toBeNull();
 });
 
 it("re-renders an existing owned load error in the new language without retrying its request", async () => {

@@ -20,7 +20,7 @@ it("is always present in the local edition with only the 4 crisp status items an
   expect(within(banner).getByTestId("edition-banner-label").textContent).toBe("本地版");
   expect(banner.className).not.toMatch(/\bhidden\b/);
   expect(within(banner).getByTestId("egress-ledger")).toBeTruthy();
-  expect(within(banner).getByTestId("edition-switch-open").textContent).toContain("切到在线版");
+  expect(within(banner).getByTestId("edition-switch-open").textContent).toContain("云端/网页版");
 
   // Duplicate controls removed from the slim top status bar.
   expect(screen.queryByTestId("edition-banner-toggle")).toBeNull();
