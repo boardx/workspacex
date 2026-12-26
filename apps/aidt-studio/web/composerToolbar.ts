@@ -1,6 +1,6 @@
 import { AUDIO_FILE_ACCEPT, escHtml } from './activity';
 import { t } from './i18n';
-import { microphoneMenu } from './workspaceDictation';
+import { attachRecordingControl } from './recordingControl';
 
 export const MAX_COMPOSER_IMAGES = 24;
 
@@ -8,8 +8,6 @@ const paths = {
   upload: 'M21 11.5 12.2 20.3a6 6 0 0 1-8.5-8.5l9.1-9.1a4 4 0 0 1 5.7 5.7l-9.1 9.1a2 2 0 0 1-2.8-2.8L15 6.3',
   image: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 17l5-5 4 4 5-6 4 5M9 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z',
   audio: 'M3 10v4m4.5-9v14M12 2v20m4.5-15v10M21 9v6',
-  mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-3 0h6',
-  down: 'm6 9 6 6 6-6',
   cancel: 'm6 6 12 12M18 6 6 18',
   send: 'M12 20V4m-7 7 7-7 7 7',
 };
@@ -58,12 +56,7 @@ export function composerToolbar({ busy, audioBusy, status, imageCount, batchSize
       <button id="btn-ptt-cancel" type="button" title="${t('取消录音', 'Cancel recording')} (Esc)" aria-keyshortcuts="Escape" hidden>
         ${icon('cancel')} ${t('取消', 'Cancel')}
       </button>
-      <div class="ptt-control">
-        <button id="btn-ptt" class="ptt-btn" type="button" title="${recordingHint}" ${disabled}>
-          ${icon('mic')} <span class="ptt-btn-label">${t('录音', 'Record')}</span>
-        </button>
-        <span class="ptt-device">${icon('down')}</span>
-      </div>
+      <button id="btn-ptt" class="ptt-btn" type="button" title="${recordingHint}" ${disabled}></button>
       <button id="btn-send" class="send-btn" type="button" aria-label="${t('发送消息', 'Send message')}" ${disabled}>${icon('send')}</button>
     </div>
   </div>`;
@@ -71,7 +64,9 @@ export function composerToolbar({ busy, audioBusy, status, imageCount, batchSize
 
 export function bindComposerToolbar(appEl: HTMLElement) {
   // The native select sits over just the chevron, outside the record button's pointer capture.
-  appEl.querySelector('.ptt-device')?.append(microphoneMenu());
+  const mic = appEl.querySelector<HTMLButtonElement>('#btn-ptt')!;
+  attachRecordingControl(mic);
+  mic.parentElement!.classList.add('ptt-control');
   const upload = appEl.querySelector<HTMLElement>('.composer-upload')!;
   const trigger = upload.querySelector<HTMLButtonElement>('#btn-composer-upload')!;
   const options = upload.querySelector<HTMLElement>('#composer-upload-options')!;

@@ -14,6 +14,7 @@ import { AidtTestGroupIteration } from "./aidt-test-group-iteration";
 import { AidtTestMaterialsPanel } from "./aidt-test-worksheets";
 import { AidtFieldGuide } from "./aidt-field-guide";
 import { AidtWhiteboardTimer } from "./aidt-whiteboard-timer";
+import { AidtRecordingLauncher } from "./aidt-recording-control";
 import { StageDraft, aidtInterviewTitle } from "@repo/contracts/aidt-stages";
 import * as React from "react";
 import Link from "next/link";
@@ -835,7 +836,10 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <AidtAssistantPanel open fullPage flush={Boolean(activeEntityId)} onClose={() => undefined}>
             <ChatPhotoUploadSlot.Provider value={photoSlot}><AidtCardLayout key={threadResolutionScope} stage={guideStageId ?? step.id} title={step.id === 2 ? t("aidtHost.project.interviewArtifactsTitle") : t("aidtHost.project.stepArtifactsTitle")} expectedOutput={expectedOutput} artifact={confirmedOutput}>
-              <WorkshopFacilitator timer={activeEntityId && checkpointScope?.sessionToken && !reportMode && (interviewCard && activeInterview?.kind !== "observation" ? <button type="submit" form={"aidt-interview-record-" + activeEntityId} disabled={!canWrite || !activeInterview?.guideConfirmed} className="rounded-lg bg-destructive px-3 py-2 font-semibold text-destructive-foreground disabled:bg-disabled disabled:text-disabled-foreground">{t("aidtHost.project.record8MinInterview")}</button> : <AidtWhiteboardTimer key={threadResolutionScope} projectId={projectId} stageId={step.id} entityId={activeEntityId} sessionToken={checkpointScope.sessionToken} />)} photoSlot={canWrite ? setPhotoSlot : undefined} stage={reportMode ? 7 : step.id} />
+              <WorkshopFacilitator timer={activeEntityId && checkpointScope?.sessionToken && !reportMode && (interviewCard && activeInterview?.kind !== "observation"
+                ? <AidtRecordingLauncher prefix="aidt-interview-timer" side="down" form={"aidt-interview-record-" + activeEntityId}
+                  name={t("aidtHost.project.record8MinInterview")} label={t("aidtHost.project.record8MinInterview")} disabled={!canWrite || !activeInterview?.guideConfirmed} />
+                : <AidtWhiteboardTimer key={threadResolutionScope} projectId={projectId} stageId={step.id} entityId={activeEntityId} sessionToken={checkpointScope.sessionToken} />)} photoSlot={canWrite ? setPhotoSlot : undefined} stage={reportMode ? 7 : step.id} />
               <WorkshopMaterialsSlot />
               {showHandoff && <details className="mx-4 my-2 max-h-[30vh] shrink-0 overflow-auto rounded-control border border-border px-3 py-2" data-testid="aidt-previous-step-handoff">
                 <summary className="cursor-pointer text-13 font-medium">{t("aidtHost.project.prevConfirmedOutcome", { rev: handoffStage.revision })}</summary>

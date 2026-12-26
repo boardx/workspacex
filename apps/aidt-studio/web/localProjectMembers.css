@@ -1,0 +1,81 @@
+.lp-roster, dialog.lp-assign {
+  --roster-accent: #5145df;
+  font-size: 14px;
+  accent-color: var(--roster-accent);
+  overflow-wrap: anywhere;
+}
+.lp-roster {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+}
+.lp-roster > div { display: grid; min-width: 0; gap: 16px; }
+.lp-roster-card {
+  min-width: 0;
+  padding: clamp(16px, 2vw, 24px);
+  background: #fff;
+  border: 1px solid var(--lp-line);
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lp-roster-card :is(ul, h3, p) { margin: 0; padding: 0; }
+.lp-roster-card header, .lp-roster-card h3, .lp-roster-card .lp-person, .lp-roster-card button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lp-roster-card h3 { font-size: 16px; font-weight: 650; margin-right: auto; }
+.lp-roster-card h3 svg { color: var(--roster-accent); width: 18px; height: 18px; }
+.lp-roster-card svg { stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.lp-roster-card button svg { width: 14px; height: 14px; }
+.lp .lp-roster-card button { padding: 7px 10px; font-size: 13px; justify-content: center; }
+.lp .lp-roster-card button.ghost { border-color: transparent; }
+.lp .lp-roster-card button.danger { background: #b91c1c; color: white; border-color: transparent; }
+.lp .lp-roster-card .primary, dialog.lp-assign .primary { border-radius: 24px; background: var(--roster-accent); color: white; border: 0; }
+.lp .lp-roster-card .primary:hover, dialog.lp-assign .primary:hover { background: #4035bf; }
+.lp-roster-card .lp-person { justify-content: flex-start; padding: 12px 0; }
+.lp-roster-card .lp-person:last-child { border: 0; padding-bottom: 0; }
+.lp-roster-card :is(.lp-role,.lp-avatar) { background: #f4f4f5; border-radius: 999px; padding: 4px 8px; font-size: 12px; }
+.lp-roster-card .lp-avatar { width: 32px; height: 32px; display: grid; place-items: center; }
+.lp-roster-card .lp-person > div:first-of-type { min-width: 75px; flex: 1; font-weight: 500; }
+.lp-roster-card small { display: block; font-size: 12px; font-weight: 400; color: var(--lp-gray); }
+.lp-confirm { flex: 1 1 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.lp-confirm p { flex: 1 0 min(192px, 100%); }
+.lp-roster-card .pm-tags { border-color: var(--lp-line); max-height: 140px; overflow-y: auto; }
+.lp-roster-card .pm-tags:focus-within { border-color: var(--roster-accent); }
+.lp-roster-card .pm-tag { overflow-wrap: anywhere; max-width: 100%; }
+.lp-roster-card .pm-tags input { outline: 0; }
+.lp-roster-card p, dialog.lp-assign p { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.lp-roster-card [role=alert], dialog.lp-assign [role=alert] { color: #a52a2a; font-size: 13px; }
+.lp-roster-card [role=alert]:empty, dialog.lp-assign [role=alert]:empty { display: none; }
+.lp-roster-card input[type=search], dialog.lp-assign select {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px;
+}
+.lp-contacts, dialog.lp-assign fieldset { overflow-y: auto; max-height: min(32vh, 224px); margin: 0; padding: 0; border: 0; }
+.lp-contacts label, dialog.lp-assign fieldset label { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; cursor: pointer; }
+.lp-contacts label:hover, dialog.lp-assign fieldset label:hover { background: #f4f4f5; }
+.lp-contacts input, dialog.lp-assign input { flex: none; width: 16px; height: 16px; margin: 0; }
+dialog.lp-assign { border: 0; border-radius: 16px; padding: 24px; max-height: 85dvh; width: min(512px, 92vw); color: var(--ink); }
+dialog.lp-assign::backdrop { background: rgb(24 24 27 / 38%); backdrop-filter: blur(4px); }
+dialog.lp-assign h2 { margin: 0; font-size: 20px; }
+dialog.lp-assign form { display: grid; gap: 16px; }
+dialog.lp-assign legend { padding: 0; }
+dialog.lp-assign small { margin-left: auto; }
+dialog.lp-assign label:has(:disabled) { cursor: not-allowed; opacity: .63; }
+dialog.lp-assign footer { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 899px) {
+  .lp-roster { grid-template-columns: minmax(0, 1fr); }
+}

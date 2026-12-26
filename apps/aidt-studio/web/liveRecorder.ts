@@ -86,6 +86,7 @@ export function uint8ToBase64(bytes: Uint8Array): string {
 
 export interface LiveRecorderHandle {
   stop: () => Promise<void>;
+  cancel?: () => void;
   setPaused?: (paused: boolean) => void;
 }
 
@@ -112,6 +113,7 @@ export function startSenseVoiceLiveRecorder(callbacks: {
   const { discussion } = callbacks;
   let paused = false;
   let stopped = false;
+  let cancelled = false;
   let stream: MediaStream | null = null;
   let ctx: AudioContext | null = null;
   let processor: ScriptProcessorNode | null = null;
@@ -200,7 +202,7 @@ export function startSenseVoiceLiveRecorder(callbacks: {
             const txt = pendingResults.get(commitSeq) || '';
             pendingResults.delete(commitSeq);
             commitSeq += 1;
-            if (txt) callbacks.onText(txt);
+            if (!cancelled && txt) callbacks.onText(txt);
           }
         };
 
@@ -214,6 +216,7 @@ export function startSenseVoiceLiveRecorder(callbacks: {
           const seq = nextSeq++;
           const at = discussion?.timestamp() ?? '';
           const reportFailure = (message: string) => {
+            if (cancelled) return;
             if (discussion) discussion.onMissingSegment(at, message);
             else failRecording(message);
           };
@@ -221,6 +224,7 @@ export function startSenseVoiceLiveRecorder(callbacks: {
           const lang = isEn() ? 'en' : 'zh';
           callbacks.onStatus?.(t('转写中…', 'Transcribing…'), true);
           transcription.enqueue(async () => {
+            if (cancelled) return;
             try {
               const res = await fetch(resolveApiUrl('/api/voice/stt'), {
                 method: 'POST',
@@ -324,6 +328,13 @@ export function startSenseVoiceLiveRecorder(callbacks: {
   }
 
   return {
+    cancel() {
+      cancelled = true;
+      if (!stopped) {
+        stopped = true;
+        void releaseMic();
+      }
+    },
     setPaused(value) {
       paused = value;
       stream?.getTracks().forEach(track => { track.enabled = !value; });

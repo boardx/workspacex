@@ -1,139 +1,112 @@
 import { t } from './i18n';
+import { appendSpeech, InlineTranscript } from './inlineTranscript';
 import { startSenseVoiceLiveRecorder, type LiveRecorderHandle } from './liveRecorder';
+import { setRecordingState } from './recordingControl';
 import { showToast } from './ui';
+
+const activeDrafts = new WeakMap<HTMLTextAreaElement, InlineTranscript>();
+
+export function confirmedVoiceInput(field: HTMLTextAreaElement) {
+  return activeDrafts.get(field)?.committed ?? field.value;
+}
 
 export function createVoiceAction(opts: {
   beforeStart: () => void;
   isCurrent: () => boolean;
-  label?: string;
+  input?: HTMLTextAreaElement;
   purpose?: 'image' | 'feedback';
   lockDuringRecording?: HTMLButtonElement[];
+  lockActionsIn?: HTMLElement;
   disabled?: boolean;
   onSpoken: (text: string) => void;
 }): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'ghost proto-voice-opt-btn';
-  const idleLabel = opts.label || t('🎤 语音优化', '🎤 Voice Tweak');
-  btn.textContent = idleLabel;
+  btn.className = 'proto-voice-opt-btn';
   btn.disabled = Boolean(opts.disabled);
   const feedback = opts.purpose === 'feedback';
-  const idleTitle = feedback
-    ? t('点击录制用户反馈，再点一次将转写内容追加到本格', 'Click to record feedback, then click again to append the transcript to this field')
-    : t('点击开始语音说出这张图的修改意见，再点一次自动优化重绘', 'Click to speak tweaks for this image, click again to regenerate');
-  btn.title = idleTitle;
+  btn.title = feedback
+    ? t('语音输入用户反馈', 'Dictate user feedback')
+    : t('语音输入修改意见，停止后按意见重绘', 'Dictate changes. Stop to redraw.');
 
-  let recHandle: LiveRecorderHandle | null = null;
-  let captured = '';
-  let partial = '';
-  let status = '';
-  let listening = false;
-  let recording = false;
-  let recordingError = '';
-  let locked: HTMLButtonElement[] = [];
+  // The UI and 3D galleries do not have a prompt editor until the user starts dictation.
+  const field = opts.input ?? document.createElement('textarea');
+  if (!opts.input) {
+    field.className = 'voice-tweak-input';
+    field.rows = 2;
+    field.placeholder = t('说出修改意见…', 'Describe your changes…');
+    field.setAttribute('aria-label', t('修改意见', 'Changes'));
+  }
   const current = () => btn.isConnected && opts.isCurrent();
-  let recTimerId: number | null = null;
-  let recStartMs = 0;
+  let recorder: LiveRecorderHandle | undefined;
+  let draft: InlineTranscript | undefined;
+  let captured = '';
+  let error = '';
+  let locked: HTMLButtonElement[] = [];
+  const detached = new MutationObserver(() => { if (!current()) void finish(); });
+  field.addEventListener('input', () => draft?.edit(field.value));
 
-  const stopTimer = () => {
-    if (recTimerId !== null) {
-      window.clearInterval(recTimerId);
-      recTimerId = null;
-    }
-  };
-  const renderRecLabel = () => {
-    const sec = Math.floor((Date.now() - recStartMs) / 1000);
-    const mm = Math.floor(sec / 60);
-    const ss = String(sec % 60).padStart(2, '0');
-    if (!listening) {
-      btn.textContent = status;
-      return;
-    }
-    const preview = [captured, partial].filter(Boolean).join(' ');
-    const hint = feedback ? t('停止并追加', 'Stop & append') : t('停止并优化', 'Stop & apply');
-    btn.textContent = preview
-      ? `${hint} · ${preview.length > 10 ? '…' : ''}${preview.slice(-10)}`
-      : `${hint} · ${mm}:${ss}`;
-    btn.title = preview || hint;
-  };
-
-  const finishRecording = async () => {
-    if (!recording) return;
-    recording = false;
-    stopTimer();
+  async function finish() {
+    if (!recorder) return;
+    const session = recorder;
+    recorder = undefined;
+    detached.disconnect();
     btn.disabled = true;
-    btn.textContent = t('⏳ 转写中…', '⏳ Transcribing…');
+    setRecordingState(btn, true, t('转写中…', 'Transcribing…'));
     try {
-      await recHandle?.stop();
+      await session.stop();
     } catch {
-      recordingError ||= t('录音转写中断，请重试', 'Transcription interrupted. Please retry.');
+      error ||= t('录音转写中断，请重试', 'Transcription interrupted. Please retry.');
     }
-    recHandle = null;
     for (const control of locked) control.disabled = false;
     locked = [];
+    draft?.partial('', field);
+    draft = undefined;
+    activeDrafts.delete(field);
+    if (!feedback) field.readOnly = false;
     if (!current()) return;
-    const finalText = captured.trim();
-    captured = '';
-    btn.classList.remove('is-recording');
     btn.disabled = false;
-    btn.textContent = idleLabel;
-    btn.title = idleTitle;
-    if (recordingError) {
-      // Preserve feedback, but never redraw an image from incomplete instructions.
-      if (feedback && finalText) opts.onSpoken(finalText);
-      showToast(recordingError, 'error', 6000);
-    } else if (finalText) {
-      if (!feedback) {
-        showToast(t(`🎙 已识别语音修改：「${finalText}」—— 正在按此重绘…`, `🎙 Heard tweak: "${finalText}" — regenerating…`), 'ok', 9000);
-      }
-      opts.onSpoken(finalText);
+    setRecordingState(btn, false);
+    if (error) {
+      // Keep confirmed input, but never regenerate an image from incomplete instructions.
+      showToast(error, 'error', 6000);
+    } else if (captured) {
+      opts.onSpoken(opts.input ? captured : field.value.trim());
     } else {
-      showToast(t('未识别到语音内容，请靠近麦克风重试', 'No speech detected — please try again'), 'warn', 5000);
+      showToast(t('未识别到语音内容，请靠近麦克风重试', 'No speech detected — please try again'), 'warn');
     }
-  };
+  }
 
-  btn.addEventListener('click', async () => {
-    if (recording) return finishRecording();
-
+  btn.addEventListener('click', () => {
+    if (recorder) return void finish();
     opts.beforeStart();
-    captured = partial = '';
-    listening = false;
-    status = t('正在开启麦克风…', 'Starting microphone…');
-    recordingError = '';
-    recording = true;
-    recStartMs = Date.now();
-    locked = opts.lockDuringRecording?.filter(control => control !== btn && !control.disabled) ?? [];
+    if (!opts.input) btn.closest('.recording-control')?.before(field);
+    const details = field.closest('details');
+    if (details) details.open = true;
+    draft = new InlineTranscript(field.value);
+    activeDrafts.set(field, draft);
+    if (!feedback) field.readOnly = true;
+    captured = error = '';
+    const actions = opts.lockActionsIn
+      ? Array.from(opts.lockActionsIn.querySelectorAll('button'))
+      : opts.lockDuringRecording ?? [];
+    locked = actions.filter(control => control !== btn && !control.disabled);
     for (const control of locked) control.disabled = true;
-    btn.classList.add('is-recording');
-    renderRecLabel();
-    recTimerId = window.setInterval(() => {
-      if (current()) renderRecLabel();
-      else void finishRecording();
-    }, 500);
-    recHandle = startSenseVoiceLiveRecorder({
+    setRecordingState(btn, true);
+    detached.observe(document.body, { childList: true, subtree: true });
+    recorder = startSenseVoiceLiveRecorder({
       owner: btn,
-      onStatus: (message, active) => {
-        listening = active;
-        status = message;
-        if (recording) renderRecLabel();
+      onPartial: text => { if (current()) draft?.partial(text, field); },
+      onText: chunk => {
+        if (!current()) return;
+        captured = appendSpeech(captured, chunk);
+        draft?.commit(chunk, field);
       },
-      onPartial: text => {
-        partial = text;
-        if (recording) renderRecLabel();
+      onError: message => {
+        error = message || t('麦克风录音启动失败', 'Microphone failed to start');
+        void finish();
       },
-      onText: (chunk) => {
-        const clean = chunk.trim();
-        if (clean) {
-          captured = captured ? `${captured}，${clean}` : clean;
-          if (recording) renderRecLabel();
-        }
-      },
-      onError: (errMsg) => {
-        // A terminal error may arrive while the user's stop is still draining.
-        recordingError = errMsg || t('麦克风录音启动失败', 'Microphone failed to start');
-        void finishRecording();
-      },
-      onDrainError: message => { recordingError = message; },
+      onDrainError: message => { error = message; },
     });
   });
 

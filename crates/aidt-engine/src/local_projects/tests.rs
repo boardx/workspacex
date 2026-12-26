@@ -517,3 +517,171 @@ async fn corrupt_records_are_isolated_and_cannot_be_overwritten_or_deleted() {
         group
     );
 }
+
+#[tokio::test]
+async fn course_tag_round_trips_separately_from_legacy_tags_and_uses_web_limits() {
+    let mut app = Fixture::start().await;
+    for invalid in [
+        json!("错\n误"),
+        json!("课".repeat(38)),
+        json!("📚".repeat(19)),
+        json!(true),
+    ] {
+        app.request(
+            Method::POST,
+            "",
+            json!({"title":"课题", "courseTag":invalid}),
+            400,
+        )
+        .await;
+    }
+    let course = "课".repeat(37);
+    let id = app
+        .create(json!({"title":"校园","courseTag":format!(" {course} "), "tags":["旧标签"]}))
+        .await;
+    let tags: Vec<_> = (0..10)
+        .map(|n| format!("{}{}", "研".repeat(31), n))
+        .collect();
+    app.request(
+        Method::POST,
+        &format!("/{id}/groups"),
+        json!({"teamName":"原型","tags":tags}),
+        200,
+    )
+    .await;
+    app.restart().await;
+    let out = app.list().await;
+    assert_eq!(out["projects"][0]["courseTag"], course);
+    assert_eq!(out["workshops"][0]["tags"], json!(tags));
+    let cleared = app
+        .request(
+            Method::PATCH,
+            &format!("/{id}"),
+            json!({"courseTag":""}),
+            200,
+        )
+        .await;
+    assert!(cleared["project"].get("courseTag").is_none());
+    assert_eq!(cleared["project"]["tags"], json!(["旧标签"]));
+}
+
+#[tokio::test]
+async fn project_member_management_rejects_stale_lists_and_removes_group_assignment_on_confirmation(
+) {
+    let mut app = Fixture::start().await;
+    let roster = json!(["林晓", "李明", "Mary Jones"]);
+    let id = app.create(json!({"title":"校园","members":roster})).await;
+    let path = format!("/{id}");
+    let url = format!("{path}/groups");
+    let group = app
+        .request(
+            Method::POST,
+            &url,
+            json!({"teamName":"A","members":["林晓", "Mary Jones"]}),
+            200,
+        )
+        .await;
+    let gid = group["workshop"]["id"].as_str().unwrap();
+    let mut ws = app.state.store.load_workshop(gid).unwrap();
+    ws["steps"][1]["liveTranscript"] = json!("访谈记录");
+    app.state.store.save_workshop(&mut ws).unwrap();
+    app.request(
+        Method::POST,
+        &url,
+        json!({"teamName":"B","members":["林晓"]}),
+        409,
+    )
+    .await;
+    let second = app
+        .request(Method::POST, &url, json!({"teamName":"B"}), 200)
+        .await;
+    let bid = second["workshop"]["id"].as_str().unwrap();
+    app.request(
+        Method::PATCH,
+        &format!("{url}/{bid}"),
+        json!({"members":["Mary Jones"]}),
+        409,
+    )
+    .await;
+    let legacy = app
+        .client
+        .patch(app.url(&format!("/api/workshops/{bid}")))
+        .json(&json!({"members":"Mary Jones"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(legacy.status(), StatusCode::BAD_REQUEST);
+    app.request(
+        Method::PATCH,
+        &format!("{url}/{gid}"),
+        json!({"members":["李明"], "previousMembers":[]}),
+        409,
+    )
+    .await;
+    app.request(
+        Method::PATCH,
+        &path,
+        json!({"members":["李明"],"previousMembers":[]}),
+        409,
+    )
+    .await;
+    app.request(
+        Method::PATCH,
+        &path,
+        json!({"removeMember":"林晓","previousMembers":[]}),
+        409,
+    )
+    .await;
+    app.request(
+        Method::PATCH,
+        &path,
+        json!({"removeMember":"林晓","previousMembers":roster}),
+        200,
+    )
+    .await;
+    app.restart().await;
+    assert_eq!(
+        app.list().await["projects"][0]["members"],
+        json!(["李明", "Mary Jones"])
+    );
+    let saved = app.state.store.load_workshop(gid).unwrap();
+    assert_eq!(saved["members"], "Mary Jones");
+    assert_eq!(saved["steps"][1]["liveTranscript"], "访谈记录");
+}
+
+#[tokio::test]
+async fn optional_group_fields_survive_member_assignment_and_can_be_cleared() {
+    let mut app = Fixture::start().await;
+    let id = app.create(json!({"title":"校园","members":["陈晨"]})).await;
+    let groups = format!("/{id}/groups");
+    let details = json!({"description":"观察读者","task":"访谈","scenario":"自习室"});
+    let saved = app
+        .request(
+            Method::POST,
+            &groups,
+            json!({"teamName":"甲","localGroupDetails":details}),
+            200,
+        )
+        .await;
+    let gid = saved["workshop"]["id"].as_str().unwrap();
+    let group = format!("{groups}/{gid}");
+    app.request(
+        Method::PATCH,
+        &group,
+        json!({"localGroupDetails":{"task":"长".repeat(501)}}),
+        400,
+    )
+    .await;
+    app.request(Method::PATCH, &group, json!({"members":["陈晨"]}), 200)
+        .await;
+    app.restart().await;
+    assert_eq!(
+        app.list().await["workshops"][0]["localGroupDetails"],
+        details
+    );
+    let cleared = app
+        .request(Method::PATCH, &group, json!({"localGroupDetails":{}}), 200)
+        .await;
+    assert_eq!(cleared["workshops"][0]["localGroupDetails"], json!({}));
+    assert_eq!(cleared["workshop"]["steps"], saved["workshop"]["steps"]);
+}

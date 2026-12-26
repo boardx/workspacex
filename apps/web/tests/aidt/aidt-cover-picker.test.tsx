@@ -8,13 +8,13 @@ import { fileToImageSrc } from "@/lib/prototype-image-upload";
 vi.mock("@/lib/prototype-image-upload", () => ({ fileToImageSrc: vi.fn() }));
 const jpeg = "data:image/jpeg;base64," + btoa("\xff\xd8\xff\xe0\x00\xff\xd9");
 
-function setup(local = false, value = "") {
+function setup(local = false, value = "", tags?: readonly string[]) {
   const onBusy = vi.fn();
   const onChange = vi.fn();
   vi.mocked(fileToImageSrc).mockResolvedValue(jpeg);
   const element = render(
     <EditionProvider edition={local ? "local" : "cloud"}>
-      <AidtCoverPicker name="第 23 组" en={false} value={value} disabled={false} onChange={onChange} onBusy={onBusy} />
+      <AidtCoverPicker name="第 23 组" variant="group" tags={tags} en={false} value={value} disabled={false} onChange={onChange} onBusy={onBusy} />
     </EditionProvider>,
   );
   return { ...element, onChange, onBusy };
@@ -56,13 +56,13 @@ it("keeps a local generation on the device and reads only a generated image from
     ? new Response("png", { headers: { "Content-Type": "image/png" } })
     : Response.json({ ok: true, imageUrl, target: "local" }));
   vi.stubGlobal("fetch", fetch);
-  const { onChange } = setup(true);
+  const { onChange } = setup(true, "", ["访谈"]);
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "AI 生成封面" }));
   await waitFor(() => expect(onChange).toHaveBeenCalledWith(jpeg));
   expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/_core/models/image/generate", imageUrl]);
   expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
-    prompt: expect.stringContaining("第 23 组"), policyPreset: "local-only",
+    prompt: expect.stringContaining("第 23 组 · 访谈"), policyPreset: "local-only",
   });
 });
 
@@ -103,12 +103,13 @@ it("uses real image data from the configured web engine and rejects readiness-on
     .mockResolvedValueOnce(Response.json({ ok: true, message: "Ready" }))
     .mockImplementation(async () => Response.json({ ok: true, dataUrl: "data:image/png;base64,dGVzdA==" }));
   vi.stubGlobal("fetch", fetch);
-  const { onChange } = setup();
+  const { onChange } = setup(false, "", ["访谈"]);
   expect(screen.getByText("23")).toBeVisible();
   const generate = screen.getByRole("button", { name: "AI 生成封面" });
   fireEvent.click(generate);
   expect(await screen.findByRole("alert")).toHaveTextContent("未能生成封面");
   expect(fetch.mock.calls[0]?.[0]).toEqual("/_aidt/api/image/test");
+  expect(JSON.parse(fetch.mock.calls[0]?.[1].body)).toMatchObject({ projectName: "第 23 组", projectTags: ["访谈"] });
   expect(fileToImageSrc).not.toHaveBeenCalled();
   vi.mocked(fileToImageSrc).mockResolvedValueOnce(jpeg.replace("/9j/", "/9j/" + "A".repeat(120000)));
   fireEvent.click(generate);
@@ -122,7 +123,8 @@ it("uses real image data from the configured web engine and rejects readiness-on
 it("uses the authenticated image API on Web and sends only the group name", async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ dataUrl: jpeg }));
   vi.stubGlobal("fetch", fetch);
-  const { onChange } = setup();
+  const { onChange } = setup(false, "", ["访谈"]);
+  expect(screen.getByText("生成时仅发送名称给工作区图片服务。")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "AI 生成封面" }));
   await waitFor(() => expect(onChange).toHaveBeenCalledWith(jpeg));
   const [url, init] = fetch.mock.calls[0]!;

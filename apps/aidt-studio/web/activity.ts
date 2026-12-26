@@ -1,5 +1,6 @@
 import { hasWorkspaceHost, microphoneMenu, refreshMicrophones, startWorkspaceDictation } from './workspaceDictation';
-import { attachRecordingControl } from './recordingControl';
+import { appendSpeech, InlineTranscript } from './inlineTranscript';
+import { attachRecordingControl, setRecordingState } from './recordingControl';
 import { encodeMono16kWavBytes, startSenseVoiceLiveRecorder, uint8ToBase64, type LiveRecorderHandle } from './liveRecorder';
 export { startSenseVoiceLiveRecorder, type LiveRecorderHandle } from './liveRecorder';
 import type { ActivityLog, BoardPhoto, StepState } from './types';
@@ -276,9 +277,8 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   let noSignalSince = 0;
   let connectionStatus = '';
   let pendingFinal = false;
-  let committedBase = (opts.initialTranscript || '').trim();
-  let interimLine = '';
-  let lastSavedText = committedBase;
+  const draft = new InlineTranscript(opts.initialTranscript || '');
+  let lastSavedText = draft.committed.trim();
   let saveQueue = Promise.resolve();
   let importingAudio = false;
 
@@ -381,10 +381,10 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
         <section class="activity-card">
           <div class="activity-card-head" style="flex-wrap:wrap">
             <strong>${t('讨论记录', 'Discussion')}</strong>
-            <button type="button" class="primary" id="act-btn-record"></button>
+            <button type="button" id="act-btn-record"></button>
             <button type="button" class="ghost" id="act-btn-audio" style="font-size:12px;padding:4px 9px">${t('↑ 上传录音', '↑ Upload Audio')}</button>
             <input type="file" id="act-audio-input" accept="${AUDIO_FILE_ACCEPT}" hidden />
-            <span id="act-save-status" class="activity-save-status">${committedBase ? t('✓ 已载入上次实时存档', '✓ Restored saved transcript') : t('自动保存', 'Auto-save')}</span>
+            <span id="act-save-status" class="activity-save-status">${draft.committed ? t('✓ 已载入上次实时存档', '✓ Restored saved transcript') : t('自动保存', 'Auto-save')}</span>
           </div>
           <div id="act-stt-warning" class="activity-interim-live" role="alert" hidden></div>
           <textarea id="act-transcript" class="activity-transcript" aria-describedby="act-stt-warning" placeholder="${t('小组讨论时，语音会在这里转写并保存到工作坊。你可以补充或修正要点…', 'Speech will transcribe live right here and auto-save to the workshop; you can also type or edit notes…')}"></textarea>
@@ -444,9 +444,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     );
     sttWarning.textContent = missingSummary + t('请在结束前补录或手动补充要点。', ' Repeat the missing points or type them before finishing.');
   };
-  if (committedBase) {
-    transcriptEl.value = committedBase;
-  }
+  transcriptEl.value = draft.committed;
   const summaryBoxEl = overlay.querySelector('#act-summary-box') as HTMLElement;
   const photoCardEl = overlay.querySelector('#act-photo-card') as HTMLElement;
   const photoDropzoneEl = overlay.querySelector('#act-photo-dropzone') as HTMLElement;
@@ -540,25 +538,12 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
   };
 
-  // Only the unconfirmed tail changes on an interim frame. Keep the editable prefix intact.
-  let displayedTail = '';
-  const renderTranscriptBox = () => {
-    const full = [committedBase, interimLine].filter(Boolean).join('\n');
-    displayedTail = interimLine ? full : '';
-    if (transcriptEl.value === full) return;
-    const { selectionStart, selectionEnd } = transcriptEl;
-    const editing = document.activeElement === transcriptEl && selectionStart < committedBase.length;
-    transcriptEl.value = full;
-    if (editing) transcriptEl.setSelectionRange(selectionStart, selectionEnd);
-    else transcriptEl.scrollTop = transcriptEl.scrollHeight;
-  };
-
   const persistTranscriptNow = () => {
     // An upload can complete while the last microphone segment is being saved.
     // Serialize writes and coalesce pending edits instead of losing the newer text.
     saveQueue = saveQueue.then(async () => {
       if (!opts.onSaveTranscript || opts.isCurrent?.() === false) return;
-      const text = committedBase.trim();
+      const text = draft.committed.trim();
       if (text === lastSavedText) return;
       saveStatusEl.textContent = t('正在实时保存…', 'Saving…');
       try {
@@ -581,27 +566,13 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   };
 
   transcriptEl.addEventListener('input', () => {
-    const value = transcriptEl.value;
-    if (displayedTail && value.startsWith(displayedTail)) {
-      // Typing after a provisional sentence must not commit that sentence twice.
-      const prefix = displayedTail.slice(0, -interimLine.length);
-      committedBase = prefix + value.slice(displayedTail.length);
-    } else if (interimLine && value.endsWith(interimLine)) {
-      displayedTail = value;
-      committedBase = value.slice(0, -interimLine.length).replace(/\n$/, '');
-    } else {
-      committedBase = value;
-      displayedTail = interimLine = '';
-    }
+    draft.edit(transcriptEl.value);
     schedulePersistTranscript(1000);
   });
 
   const appendCommittedText = (text: string) => {
-    const clean = text.trim();
-    if (!clean) return;
-    committedBase = committedBase ? `${committedBase}\n${clean}` : clean;
-    interimLine = '';
-    renderTranscriptBox();
+    if (!text.trim()) return;
+    draft.commit(text, transcriptEl);
     void persistTranscriptNow();
   };
 
@@ -609,7 +580,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     if (paused) return t('计时与录音已暂停', 'Timer and recording paused');
     if (failure) return failure;
     if (!recording) return inSilentPhase
-      ? t('静默速写 · 麦克风已关闭，可手动开始录音', 'Sketch · Mic off. Click Record to start.')
+      ? t('静默速写 · 麦克风已关闭，可点击「语音输入」开始录音', 'Sketch · Mic off. Click Record to start.')
       : t('麦克风已关闭，可随时开始录音', 'Microphone off. Click Record to start.');
     if (opts.isVoiceSpeaking?.()) {
       noSignalSince = Date.now();
@@ -625,8 +596,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   const renderRecording = () => {
     recordBtn.disabled = paused || finished;
     if (!recordBtn.textContent || recordBtn.classList.contains('is-recording') !== recording) {
-      recordBtn.className = recording ? 'accent is-recording' : 'primary';
-      recordBtn.textContent = recording ? t('停止录音', 'Stop recording') : t('开始录音', 'Record');
+      setRecordingState(recordBtn, recording);
     }
     const active = recording && listening && !paused && !opts.isVoiceSpeaking?.();
     recStatusEl.classList.toggle('is-recording', active);
@@ -648,8 +618,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     }
     recording = listening = false;
     noSignalSince = 0;
-    interimLine = '';
-    renderTranscriptBox();
+    draft.partial('', transcriptEl);
     renderRecording();
     if (usingNativeSpeech) {
       usingNativeSpeech = false;
@@ -689,9 +658,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
         if (ev.type === 'level' && typeof ev.level === 'number' && vuFillEl) {
           vuFillEl.style.width = `${Math.min(100, Math.round(ev.level * 100))}%`;
         } else if (ev.type === 'interim' && typeof ev.text === 'string') {
-          interimLine = ev.text.trim();
-          renderTranscriptBox();
-          schedulePersistTranscript(1500);
+          draft.partial(ev.text, transcriptEl);
         } else if (ev.type === 'final' && typeof ev.text === 'string') {
           appendCommittedText(ev.text);
         } else if (ev.type === 'error') {
@@ -726,14 +693,8 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
           if (r.isFinal) finalStr += txt;
           else interim += txt;
         }
-        interimLine = interim.trim();
-        if (interimLine) {
-          renderTranscriptBox();
-          schedulePersistTranscript(1500);
-        }
-        if (finalStr.trim()) {
-          appendCommittedText(finalStr);
-        }
+        if (finalStr.trim()) appendCommittedText(finalStr);
+        draft.partial(interim, transcriptEl);
       };
       rec.onerror = () => {
         failure = t('语音识别已中断，请重新开始录音', 'Speech recognition interrupted. Click Record to retry.');
@@ -792,8 +753,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
         },
         onPartial: text => {
           if (!current()) return;
-          interimLine = text?.trim() || '';
-          renderTranscriptBox();
+          draft.partial(text, transcriptEl);
         },
         onText: text => {
           // The host can deliver a final sentence after stop, before its drain settles.
@@ -1395,17 +1355,13 @@ export function openMicDiagnosticsModal(onClose?: (released: Promise<void>) => v
       </div>
       <div style="padding:16px 20px;display:flex;flex-direction:column;gap:12px">
         <div style="display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:#faf8f4;border:1px solid var(--border);border-radius:10px">
-          <label style="font-size:12.5px;font-weight:700" for="mic-diag-select">① ${t('选择输入麦克风（自动记住，解决多麦克风选错问题）', 'Select Input Microphone (Saved Automatically)')}</label>
-          <select id="mic-diag-select" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff">
-            <option value="">${t('系统默认麦克风', 'System Default Microphone')}</option>
-          </select>
           <div id="mic-diag-engine" style="font-size:12px;color:var(--muted)">⏳ ${t('正在检查语音识别引擎状态…', 'Checking STT engine status…')}</div>
         </div>
 
         <div style="padding:12px;background:#18181b;color:#fff;border-radius:10px;display:flex;flex-direction:column;gap:10px">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
             <span id="mic-diag-prompt" style="font-size:13px">${t('点击右侧按钮后，请对着麦克风说：「测试一二三，今天头脑风暴」', 'Click Start and say: "Testing one two three"')}</span>
-            <button type="button" class="accent" id="mic-diag-start" style="font-size:13px;padding:7px 14px;white-space:nowrap">🎙 ${t('开始 3 秒录音诊断', 'Start 3s Mic Test')}</button>
+            <button type="button" id="mic-diag-start"></button>
           </div>
           <div style="display:flex;align-items:center;gap:10px">
             <span style="font-size:12px;opacity:.85;white-space:nowrap">${t('实时拾音电平：', 'Input Level:')}</span>
@@ -1432,9 +1388,14 @@ export function openMicDiagnosticsModal(onClose?: (released: Promise<void>) => v
   const closeBtn = overlay.querySelector('#mic-diag-close') as HTMLButtonElement;
   const selectEl = microphoneMenu();
   selectEl.id = 'mic-diag-select';
-  overlay.querySelector('#mic-diag-select')!.replaceWith(selectEl);
   const engineEl = overlay.querySelector('#mic-diag-engine') as HTMLElement;
   const startBtn = overlay.querySelector('#mic-diag-start') as HTMLButtonElement;
+  attachRecordingControl(startBtn, selectEl);
+  const resetTestButton = () => {
+    startBtn.disabled = false;
+    setRecordingState(startBtn, false, t('重新测试', 'Test again'));
+  };
+  setRecordingState(startBtn, false, t('测试麦克风 · 3 秒', 'Test mic · 3s'));
   const vuEl = overlay.querySelector('#mic-diag-vu') as HTMLElement;
   const peakEl = overlay.querySelector('#mic-diag-peak') as HTMLElement;
   const playbackWrap = overlay.querySelector('#mic-diag-playback') as HTMLElement;
@@ -1472,7 +1433,7 @@ export function openMicDiagnosticsModal(onClose?: (released: Promise<void>) => v
       '测试 3 秒拾音和实时转写。测试内容不会写入讨论记录。',
       'Test your microphone and live transcript for 3 seconds. Test speech stays out of discussion notes.'
     );
-    reportEl.textContent = t('选择麦克风后点击「开始 3 秒录音诊断」。', 'Select a microphone, then start the 3-second test.');
+    reportEl.textContent = t('选择麦克风后点击「测试麦克风 · 3 秒」。', 'Select a microphone, then start the 3-second test.');
     engineEl.textContent = t('使用与 Chat 相同的实时语音识别。', 'Using Chat live dictation.');
   } else void (async () => {
     try {
@@ -1495,7 +1456,7 @@ export function openMicDiagnosticsModal(onClose?: (released: Promise<void>) => v
   startBtn.onclick = async () => {
     cleanup();
     startBtn.disabled = true;
-    startBtn.textContent = t('🎙 录音中 (3s)…请说话', '🎙 Recording (3s)… Speak now');
+    setRecordingState(startBtn, true, t('录音中 · 3 秒', 'Recording · 3s'));
     playbackWrap.hidden = true;
     vuEl.style.width = '0%';
     peakEl.textContent = '0%';
@@ -1507,8 +1468,7 @@ export function openMicDiagnosticsModal(onClose?: (released: Promise<void>) => v
       const finish = (message: string) => {
         cleanup();
         reportEl.textContent = message;
-        startBtn.disabled = false;
-        startBtn.textContent = t('重新测试', 'Test again');
+        resetTestButton();
       };
       diagnostic = startWorkspaceDictation({
         owner: overlay,
@@ -1523,15 +1483,14 @@ export function openMicDiagnosticsModal(onClose?: (released: Promise<void>) => v
             if (diagnostic === current) finish(confirmed || t('未识别到语音', 'No speech detected'));
           }, 3000);
         },
-        onText: text => { confirmed += text; reportEl.textContent = confirmed; },
-        onPartial: text => { reportEl.textContent = confirmed + text; },
+        onText: text => { confirmed = appendSpeech(confirmed, text); reportEl.textContent = confirmed; },
+        onPartial: text => { reportEl.textContent = appendSpeech(confirmed, text); },
         onError: finish,
       });
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
-      startBtn.disabled = false;
-      startBtn.textContent = t('🎙 重新测试', '🎙 Retry Test');
+      resetTestButton();
       reportEl.innerHTML = `<div style="color:#b91c1c"><strong>✕ ${t('浏览器不支持麦克风接口 (getUserMedia 不可用)', 'Browser does not expose getUserMedia')}</strong><br/>${t('请确认通过 http://127.0.0.1:13456 打开，或改用最新版 Edge / Chrome。', 'Ensure you opened via http://127.0.0.1:13456 in Edge or Chrome.')}</div>`;
       return;
     }
@@ -1671,8 +1630,7 @@ export function openMicDiagnosticsModal(onClose?: (released: Promise<void>) => v
         }</div>
       `;
     } finally {
-      startBtn.disabled = false;
-      startBtn.textContent = t('🎙 重新进行 3 秒诊断', '🎙 Run 3s Test Again');
+      resetTestButton();
     }
   };
 }

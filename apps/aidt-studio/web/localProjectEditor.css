@@ -133,3 +133,53 @@ dialog#project-modal #pm-error:empty { display: none; }
   dialog#project-modal #pm-error { flex-basis: 100%; }
   dialog#project-modal :is(.pm-body, .pm-head, .pm-foot) { padding-inline: 16px; }
 }
+
+@media (min-width: 761px) {
+  dialog#project-modal:not(.pm-project) .pm-cover { grid-column: 1; grid-row: 1; }
+}
+
+dialog#project-modal .pm-roster label:has(:disabled) { cursor: not-allowed; opacity: .64; }
+dialog#project-modal .pm-roster small { margin-left: auto; color: var(--muted); }
+
+dialog#project-modal.pm-project {
+  width: 512px;
+  border-radius: 16px;
+  --pad: clamp(16px, 4vw, 32px);
+}
+dialog#project-modal.pm-project .pm-head { padding: var(--pad) var(--pad) 12px; }
+dialog#project-modal.pm-project h2 { font-size: 24px; font-weight: 600; letter-spacing: -.025em; }
+dialog#project-modal.pm-project .pm-head p { font-size: 14px; }
+dialog#project-modal.pm-project .pm-body { grid-template-columns: 1fr; gap: 20px; padding: 12px var(--pad); }
+dialog#project-modal.pm-project .pm-fields { gap: 20px; }
+dialog#project-modal.pm-project .pm-field > :is(span, label) { color: var(--muted); font-size: 12px; font-weight: normal; }
+dialog#project-modal.pm-project .pm-field > input { height: 48px; border-radius: 12px; font-size: 16px; font-weight: 400; }
+dialog#project-modal.pm-project #pm-name-count:empty { display: none; }
+dialog#project-modal.pm-project #pm-name-count { color: var(--muted); font-size: 11px; text-align: right; }
+dialog#project-modal.pm-project .pm-cover-frame { max-width: 384px; }
+dialog#project-modal.pm-project :is(.pm-foot,.pm-cover-actions) button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 16px;
+  height: 44px;
+  border-radius: 999px;
+}
+dialog#project-modal.pm-project .pm-foot {
+  padding: 8px var(--pad) var(--pad);
+  flex-wrap: wrap;
+  border-top: 0;
+}
+dialog#project-modal.pm-project .pm-foot button { padding: 0 20px; }
+dialog#project-modal .pm-extra { font-size: 13px; }
+dialog#project-modal .pm-extra summary { cursor: pointer; color: var(--muted); }
+dialog#project-modal .pm-extra > :is(div, label) { margin-top: 10px; }
+dialog#project-modal .pm-extra > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
+dialog#project-modal .pm-extra textarea {
+  resize: vertical;
+  padding: 9px 11px;
+  font-size: 14px;
+  line-height: 1.5;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+dialog#project-modal .pm-extra :is(input, textarea) { min-width: 0; width: 100%; font-weight: 400; }
