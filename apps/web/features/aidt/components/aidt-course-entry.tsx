@@ -72,7 +72,7 @@ export function AidtCourseEntry({ groups, courseTags }: { groups: readonly AidtC
         <Search aria-hidden size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
         <input aria-label={t("aidtHost.home.searchGroupPlaceholder")} placeholder={t("aidtHost.home.searchGroupPlaceholder")}
           type="search" value={query} onChange={event => setQuery(event.target.value)}
-          className="h-10 w-full rounded-control border border-border bg-card pl-9 pr-3 placeholder:text-muted-foreground" />
+          className="h-10 w-full rounded-control border border-border bg-card pl-9 pr-3 placeholder:text-muted-foreground max-[360px]:placeholder:text-12" />
       </div>
       <label className="min-w-0">
         <span className="sr-only">{t("aidtHost.courseEntry.filterByCourse")}</span>
