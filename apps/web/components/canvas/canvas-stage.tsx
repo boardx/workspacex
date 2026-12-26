@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { CanvasTool } from "./canvas-toolbar";
 import { ZOOM_MIN, ZOOM_MAX } from "./canvas-toolbar";
+import { bindFabricViewportGestures } from "@/components/whiteboard/fabric/fabric-viewport-gestures";
 
 /**
  * 全部对象的并集包围盒——`exportPNG` 与 `fitToContent` 共用的**唯一**一处
@@ -93,7 +94,7 @@ export const CanvasStage = React.forwardRef<CanvasStageHandle, {
   tool: CanvasTool;
   zoom: number;
   /**
-   * 滚轮/trackpad 缩放（下面 `mouse:wheel` 那段）直接改的是 fabric 自己的 zoom，
+   * 滚轮/trackpad 缩放与 WebKit 捏合直接改的是 fabric 自己的 zoom，
    * 不经过 `zoom` 这个受控 prop——不回填就会出现「双指缩放了，但工具条的 100%
    * label 和 +/− 按钮的下一档还停在旧值」这种画布状态和 UI 显示对不上的漂移。
    * 可选：不传（老调用点）时滚轮缩放仍生效，只是不回填百分比显示，行为不倒退。
@@ -596,37 +597,13 @@ export const CanvasStage = React.forwardRef<CanvasStageHandle, {
     };
     document.addEventListener("keydown", onUndoRedoKey);
 
-    // ── 滚轮 / trackpad 缩放 + 平移（人类 2026-08-19 明确要求两种输入设备都要支持）。
-    //
-    //    浏览器把 trackpad 手势翻成同一个 wheel 事件，靠 `ctrlKey` 区分是哪种手势
-    //    （这是浏览器自己的约定，不是我们发明的）：
-    //      · 双指捏合（pinch）⇒ wheel 事件 ctrlKey=true —— 缩放，以指针为中心
-    //        （同 projects/fabric-markdown demo 的 mouse:wheel 处理）。
-    //      · 双指平移（two-finger scroll）⇒ wheel 事件 ctrlKey=false，deltaX/deltaY
-    //        就是位移量 —— 平移画布（挪 viewportTransform 的位移分量，不动缩放）。
-    //    真实鼠标滚轮同样落在「ctrlKey=false」分支，deltaY 当垂直平移量——与
-    //    Figma/Miro 等常见画布编辑器同一套手感，不需要用户先记住"滚轮=缩放"
-    //    这条本文件早先（未验证）的假设。
-    //
-    //    缩放会改 fabric 自己的 zoom，回填给 onZoomChange 让工具条的 % 与 +/− 不漂移。 ──
-    canvas.on("mouse:wheel", (opt) => {
-      closeInlineEditor(true);
-      const e = opt.e as WheelEvent;
-      if (e.ctrlKey) {
-        const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, canvas.getZoom() * Math.pow(0.999, e.deltaY)));
-        canvas.zoomToPoint(new Point(e.offsetX, e.offsetY), next);
-        onZoomChangeRef.current?.(next);
-      } else {
-        const vpt = canvas.viewportTransform;
-        if (vpt) {
-          vpt[4] -= e.deltaX;
-          vpt[5] -= e.deltaY;
-          canvas.setViewportTransform(vpt);
-        }
-      }
-      canvas.requestRenderAll();
-      e.preventDefault();
-      e.stopPropagation();
+    const detachGestures = bindFabricViewportGestures(canvas, container, {
+      clampZoom: (value) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value)),
+      beforeChange: () => closeInlineEditor(true),
+      onChange: (next, source) => {
+        if (source === "wheel") onZoomChangeRef.current?.(next);
+        canvas.requestRenderAll();
+      },
     });
 
     canvas.on("mouse:dblclick", (opt) => {
@@ -881,6 +858,7 @@ export const CanvasStage = React.forwardRef<CanvasStageHandle, {
       document.removeEventListener("keyup", onPanKeyup);
       editorEl?.removeEventListener("keydown", onEditorKeydown);
       editorEl?.removeEventListener("blur", onEditorBlur);
+      detachGestures();
       mindmapEditor.dispose();
       mindmapEditorRef.current = null;
       canvas.dispose();
@@ -945,12 +923,12 @@ export const CanvasStage = React.forwardRef<CanvasStageHandle, {
   }, []);
 
   // 缩放：工具条 +/−/⤢ 改 zoom prop 时同步到 fabric。滚轮/trackpad 缩放走上面
-  // 挂载 effect 里的 `mouse:wheel` 处理（直接改 fabric 的 zoom 再回填 zoom prop），
+  // 挂载 effect 里的 bindFabricViewportGestures 处理（直接改 fabric 的 zoom 再回填 zoom prop），
   // 这里只是把「prop 变了」的那一半接上——两条路径最终都收敛到同一个 zoom 状态，
   // 不会因为走了哪条路径而出现两套不同步的缩放读数。
   React.useEffect(() => {
     const canvas = fabricRef.current;
-    if (!canvas) return;
+    if (!canvas || canvas.getZoom() === zoom) return;
     canvas.setZoom(zoom);
     canvas.requestRenderAll();
   }, [zoom]);

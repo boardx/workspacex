@@ -28,7 +28,15 @@ export function DisablePageZoom(): null {
     const preventSafariGesture = (event: Event) => {
       event.preventDefault();
     };
+    // WebView2's Tauri pinch switch also turns on Ctrl +/-/0 page zoom.
+    // Keep the pre-existing desktop behavior without suppressing browser shortcuts.
+    const preventDesktopPageZoom = (event: KeyboardEvent) => {
+      if ("__TAURI__" in window && event.ctrlKey && !event.altKey && ["+", "=", "-", "0"].includes(event.key)) {
+        event.preventDefault();
+      }
+    };
 
+    window.addEventListener("keydown", preventDesktopPageZoom);
     window.addEventListener("wheel", preventCtrlWheelZoom, { passive: false });
     // Safari 专有事件，标准 TS lib.dom 里没有类型声明，其他浏览器直接忽略这几个事件名。
     window.addEventListener("gesturestart", preventSafariGesture as EventListener);
@@ -36,6 +44,7 @@ export function DisablePageZoom(): null {
     window.addEventListener("gestureend", preventSafariGesture as EventListener);
 
     return () => {
+      window.removeEventListener("keydown", preventDesktopPageZoom);
       window.removeEventListener("wheel", preventCtrlWheelZoom);
       window.removeEventListener("gesturestart", preventSafariGesture as EventListener);
       window.removeEventListener("gesturechange", preventSafariGesture as EventListener);
