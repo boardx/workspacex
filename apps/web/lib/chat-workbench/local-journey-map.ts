@@ -37,14 +37,15 @@ export function localCanvasTarget(prompt: string): string {
   const [request = ""] = prompt.split(/[，,。；;]\s*(?:请)?(?:不要|不用|无需|别)/, 1);
   const [source = "", ...parts] = request.split(action);
   const formatOnly = /^(?:为|成|一[张个幅份]|结构化|可编辑|可交互|的|\s)*(?:白板画布|画布|白板|便签)(?:[，。！？,.!?]|$)/;
-  let target = "";
+  // In “用户旅程图，输出中文” the named object precedes the first action.
+  let target = request.startsWith("输出", source.length) ? source.trim() : "";
   for (const part of parts) {
     const [clause = ""] = part.split(/[，,；;]\s*(?:请)?(?:参考|基于|根据|结合)/, 1);
     const output = clause.trim();
     if (!output) continue;
     if (formatOnly.test(output)) {
       target ||= source.trim();
-    } else if (!target || journeySubject.test(output) || otherCanvasTemplate(output) || /图片|插画|海报|配图|报告/.test(output)) {
+    } else if (!target || journeySubject.test(output) || otherCanvasTemplate(output) || /(?:图片|插画|海报|配图|报告)(?!格式)/.test(output)) {
       target = output;
     }
   }
