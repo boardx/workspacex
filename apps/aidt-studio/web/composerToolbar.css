@@ -1,0 +1,249 @@
+/* The surrounding composer already has a focus ring. */
+.composer textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.composerbar {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid #f0eee9;
+}
+
+.composerbar > small {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.composer-send-group,
+.composerbar button,
+.ptt-control,
+.ptt-meter,
+.ptt-bars,
+.ptt-device {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.composer-send-group,
+.ptt-meter {
+  gap: 8px;
+}
+
+.composerbar button {
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.composerbar .send-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+  transition: transform 0.14s var(--ease), background 0.14s var(--ease);
+}
+
+.send-btn:hover:not(:disabled) {
+  transform: scale(1.06);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.send-btn svg {
+  width: 19px;
+  height: 19px;
+}
+
+.composer-upload {
+  position: relative;
+}
+
+#btn-composer-upload,
+#btn-ptt-cancel {
+  border-color: transparent;
+  color: var(--ink);
+  border-radius: 999px;
+}
+
+#btn-composer-upload[aria-expanded="true"],
+#btn-ptt-cancel {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+#btn-ptt-cancel:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+#composer-upload-options {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 10;
+  width: max-content;
+  min-width: 176px;
+  padding: 5px;
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+#composer-upload-options button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  height: 36px;
+  border: 0;
+  border-radius: 7px;
+}
+
+#btn-composer-image span {
+  color: var(--muted);
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ptt-control {
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--ink);
+}
+
+.composerbar .ptt-btn {
+  border: 0;
+  border-radius: inherit;
+  padding: 0 13px;
+  height: 32px;
+  font-weight: 600;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ptt-control:has(.ptt-device:not([hidden])) .ptt-btn {
+  padding-right: 9px;
+  border-radius: 999px 0 0 999px;
+}
+
+.ptt-device {
+  position: relative;
+  justify-content: center;
+  height: 32px;
+  width: 30px;
+  padding-right: 3px;
+  border-radius: 0 999px 999px 0;
+}
+
+.ptt-device::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 16px;
+  border-left: 1px solid var(--border);
+}
+
+.ptt-device .aidt-microphone {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ptt-device:hover {
+  background: var(--surface);
+}
+
+.ptt-device:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.ptt-control:has(.is-recording, .is-cancel, .is-transcribing) {
+  border-color: transparent;
+}
+
+.ptt-control:has(.ptt-device[hidden]) .ptt-btn {
+  min-width: 108px;
+}
+
+.composerbar:has(.is-transcribing) .ptt-meter {
+  color: var(--muted);
+}
+
+.ptt-btn:is(.is-recording, .is-cancel, .is-transcribing) svg {
+  display: none;
+}
+
+.ptt-btn.is-recording::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  border-radius: 2px;
+}
+
+.ptt-btn.is-cancel,
+.ptt-btn.is-transcribing {
+  color: white;
+  background: var(--ink);
+  opacity: 1;
+}
+
+.ptt-meter {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #b91c1c;
+  height: 34px;
+  padding-left: 6px;
+}
+
+.ptt-bars {
+  gap: 2px;
+}
+
+.ptt-bars i {
+  width: 3px;
+  height: 17px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleY(.18);
+}
+
+@container (max-width: 510px) {
+  .composerbar > small {
+    display: none;
+  }
+}
+
+@container (max-width: 360px) {
+  .composer-send-group { gap: 4px; }
+  .composerbar .ptt-btn, #btn-ptt-cancel { padding: 0 8px; }
+  .ptt-meter { padding-left: 0; }
+  .ptt-bars, #btn-ptt-cancel svg { display: none; }
+}
+
+@container (max-width: 286px) {
+  .ptt-control:has(.is-recording, .is-cancel, .is-transcribing) + .send-btn { display: none; }
+}

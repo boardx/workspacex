@@ -822,31 +822,6 @@ body.is-resizing-split iframe {
   background: transparent;
 }
 
-.composerbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 6px;
-  border-top: 1px solid #f0eee9;
-}
-
-.composerbar small {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.send-btn {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 50%;
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fff;
-  font-weight: 700;
-}
-
 /* --- Timer (Crazy 8s) --- */
 .timer-box {
   display: flex;
@@ -3723,16 +3698,6 @@ select[data-narrator] {
   line-height: 1.55;
 }
 
-.send-btn {
-  transition: transform 0.14s var(--ease), background 0.14s var(--ease);
-}
-
-.send-btn:hover:not(:disabled) {
-  transform: scale(1.06);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
 .stage-right,
 .artifact-pane {
   background: #faf9f6;
@@ -5832,20 +5797,6 @@ select[data-narrator] {
     max-height: 120px;
     font-size: 13.5px;
     line-height: 1.45;
-  }
-
-  .composerbar {
-    padding-top: 5px;
-  }
-
-  .composerbar button {
-    padding: 4px 9px;
-    font-size: 12px;
-  }
-
-  .send-btn {
-    width: 30px;
-    height: 30px;
   }
 }
 
@@ -8234,161 +8185,8 @@ button.is-recording { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .artifact-scale .artifact-frame { max-width: none; }
 .sb2-canvas { max-height: 46vh; width: 100%; }
 
-/* ==========================================================================
-   Push-to-Talk (Hold to Talk) Voice Message Control in Chat Composer
-   ========================================================================== */
-.composer {
-  position: relative;
-}
-
-.composer-send-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.ptt-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 112px;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid #d6d3cd;
-  background: #ffffff;
-  color: #1c1917;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: none;
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
-}
-
-.ptt-btn:hover:not(:disabled) {
-  background: #f5f3ef;
-  border-color: #a8a29e;
-  color: #0c0a09;
-}
-
-.ptt-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.ptt-btn-dot {
-  display: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: #ffffff;
-  animation: ptt-pulse 1s ease-in-out infinite;
-}
-
-.ptt-btn.is-recording {
-  background: #dc2626 !important;
-  border-color: #b91c1c !important;
-  color: #ffffff !important;
-  transform: scale(0.98);
-  box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.18);
-}
-
-.ptt-btn.is-recording .ptt-btn-dot {
-  display: inline-block;
-}
-
-.ptt-btn.is-cancel {
-  background: #57534e !important;
-  border-color: #44403c !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 0 4px rgba(87, 83, 78, 0.16);
-}
-
-.ptt-btn.is-transcribing {
-  background: #0f172a !important;
-  border-color: #0f172a !important;
-  color: #ffffff !important;
-}
-
-.ptt-hud {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(100% + 8px);
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 14px;
-  border-radius: 12px;
-  background: #18181b;
-  color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 500;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
-  pointer-events: none;
-}
-
-.ptt-hud[hidden] {
-  display: none !important;
-}
-
-.ptt-hud.is-cancel {
-  background: #7f1d1d;
-}
-
-.ptt-hud.is-transcribing {
-  background: #1e293b;
-}
-
-.ptt-hud-bars {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 18px;
-}
-
-.ptt-hud-bars span {
-  display: block;
-  width: 3px;
-  height: 16px;
-  border-radius: 999px;
-  background: #f87171;
-  transform: scaleY(0.25);
-  transition: transform 0.08s linear;
-}
-
-.ptt-hud.is-cancel .ptt-hud-bars span {
-  background: #fca5a5;
-}
-
-.ptt-hud.is-transcribing .ptt-hud-bars span {
-  background: #38bdf8;
-  animation: ptt-pulse 0.8s ease-in-out infinite;
-}
-
-.ptt-hud-time {
-  font-weight: 700;
-  font-size: 13px;
-  color: #fecaca;
-  min-width: 34px;
-}
-
-.ptt-hud-tip {
-  color: rgba(255, 255, 255, 0.88);
-  flex: 1;
-}
-
 .fac-icon-btn.is-muted {
   opacity: 0.55;
-}
-
-@keyframes ptt-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.8); }
 }
 
 /* Ensure confirmation dialogs always appear above fullscreen timer & video modals */

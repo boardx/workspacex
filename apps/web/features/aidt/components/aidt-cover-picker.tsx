@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useIsLocalEdition } from "@/lib/edition";
 import { fileToImageSrc } from "@/lib/prototype-image-upload";
 import { cn } from "@/lib/utils";
+import formStyles from "./aidt-group-form.module.css";
 
 type Cover = { name: string; value: string; variant?: "project" | "group" };
 
@@ -103,7 +104,8 @@ async function generate(name: string, local: boolean, signal: AbortSignal): Prom
   throw new Error("COVER_UNAVAILABLE");
 }
 
-export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, onBusy }: Cover & {
+export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, onBusy, compact }: Cover & {
+  compact?: boolean;
   onChange: (dataUrl: string) => void; disabled: boolean; en: boolean; onBusy: (busy: boolean) => void;
 }) {
   const local = useIsLocalEdition();
@@ -151,31 +153,34 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
     }
   }
 
-  return <div className="space-y-2" aria-busy={busy}>
+  return <div className={compact ? formStyles.cover : "space-y-2"} aria-busy={busy}>
     <AidtCoverPreview name={name} value={value} variant={variant} className="max-w-sm rounded-card" />
-    <div className="flex flex-wrap gap-2">
-      <Button type="button" size="sm" variant="primary" disabled={disabled || busy} onClick={() => void prepare()}>
-        <Sparkles aria-hidden className="mr-1 h-3.5 w-3.5" />{en ? "Generate with AI" : "AI 生成封面"}
-      </Button>
-      <Button type="button" size="sm" variant="outline" disabled={disabled || busy} onClick={() => input.current?.click()}>
-        <Upload aria-hidden className="mr-1 h-3.5 w-3.5" />{en ? "Upload image" : "上传图片"}
-      </Button>
-      <input ref={input} type="file" hidden aria-label={en ? "Cover image" : "封面图片"} accept="image/jpeg,image/png,image/webp"
-        disabled={disabled || busy} onChange={event => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (file) void prepare(file);
-        }} />
-      <Button type="button" size="sm" variant="ghost" disabled={disabled || busy || !value} onClick={() => { setError(""); onChange(""); }}>
-        <RotateCcw aria-hidden className="mr-1 h-3.5 w-3.5" />{en ? "Default cover" : "默认封面"}
-      </Button>
+    <div className={compact ? formStyles.tools : "space-y-2"}>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant={compact ? "outline" : "primary"} disabled={disabled || busy} onClick={() => void prepare()}>
+          <Sparkles aria-hidden className="mr-1 h-3.5 w-3.5" />{en ? "Generate with AI" : "AI 生成封面"}
+        </Button>
+        <Button type="button" size="sm" variant="outline" disabled={disabled || busy} onClick={() => input.current?.click()}>
+          <Upload aria-hidden className="mr-1 h-3.5 w-3.5" />{en ? "Upload image" : "上传图片"}
+        </Button>
+        <input ref={input} type="file" hidden aria-label={en ? "Cover image" : "封面图片"} accept="image/jpeg,image/png,image/webp"
+          disabled={disabled || busy} onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void prepare(file);
+          }} />
+        {(!compact || value) && <Button type="button" size="sm" variant="ghost" disabled={disabled || busy || !value} onClick={() => { setError(""); onChange(""); }}>
+          <RotateCcw aria-hidden className="mr-1 h-3.5 w-3.5" />{en ? "Default cover" : "默认封面"}
+        </Button>}
+      </div>
+      {busy ? <div role="status" className="flex items-center gap-2 text-12">
+        {en ? "Preparing cover…" : "正在准备封面…"}
+        <Button type="button" variant="ghost" size="xs" onClick={() => active.current?.abort()}>{en ? "Cancel" : "取消处理"}</Button>
+      </div> : <p className="text-12 text-muted-foreground">{local
+        ? en ? "AI uses the name on this device." : "AI 根据名称在本机生成封面。"
+        : en ? "Generating sends the name to the workspace image service."
+          : compact ? "生成时仅发送组名给工作区图片服务。" : "点击生成会将名称发给工作区的图片服务。"}</p>}
+      {error && <p role="alert" className="text-12 text-destructive">{error}</p>}
     </div>
-    {busy ? <div role="status" className="flex items-center gap-2 text-12">
-      {en ? "Preparing cover…" : "正在准备封面…"}
-      <Button type="button" variant="ghost" size="xs" onClick={() => active.current?.abort()}>{en ? "Cancel" : "取消处理"}</Button>
-    </div> : <p className="text-12 text-muted-foreground">{local
-      ? en ? "AI uses the name on this device." : "AI 根据名称在本机生成封面。"
-      : en ? "Generating sends the name to the workspace image service." : "点击生成会将名称发给工作区的图片服务。"}</p>}
-    {error && <p role="alert" className="text-12 text-destructive">{error}</p>}
   </div>;
 }

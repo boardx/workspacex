@@ -12,12 +12,11 @@ import { useI18n } from "@/lib/i18n/provider";
 import { findProject, getProjectOverview, type ProjectListItem, type ProjectOverview } from "@/lib/live-projects";
 import { aidtStep, isAidtProject } from "@/features/aidt/lib/project-aidt";
 import { AidtEntityHistory } from "./aidt-entity-history";
-import { readAidtCourseTags } from "@repo/contracts/project";
 import { AidtEntityId } from "@repo/contracts/aidt-stages";
 import { AidtProjectOrgAccess } from "./aidt-project-org-access";
 import { AidtProjectGroups } from "./aidt-project-groups";
 import { isAidtModuleEnabled } from "@/features/aidt/lib/aidt-module-config";
-import { readAidtProjectMembership } from "@/features/aidt/lib/aidt-project-membership";
+import { readAidtProjectMembership, resolveAidtMembership, type AidtProjectMembership } from "@/features/aidt/lib/aidt-project-membership";
 import { ProjectAidt } from "@/features/aidt/components/project-aidt";
 import { GuideSnapshotContext, type GuideSnapshots } from "../lib/aidt-guide-cache";
 import styles from "./aidt-workshop.module.css";
@@ -33,7 +32,20 @@ export function AidtProjectWorkspace({ projectId, hasGroupEngine }: { projectId:
   const hasIdentity = Boolean(orgId && userId && bearer);
   const key = JSON.stringify([orgId, userId, bearer, projectId]);
   const guideSnapshots = React.useMemo<GuideSnapshots>(() => new Map(), [key]);
-  const [load, setLoad] = React.useState<{ key: string; owner?: boolean; admin?: boolean; project: ProjectListItem | null; overview: ProjectOverview | null; error: "denied" | "failed" | null } | null>(null);
+  const [load, setLoad] = React.useState<{ key: string; membership?: AidtProjectMembership | null; project: ProjectListItem | null; overview: ProjectOverview | null; error: "denied" | "failed" | null } | null>(null);
+  const onProjectMembersChange = React.useCallback((members: AidtProjectMembership["members"]) => {
+    if (!userId) return;
+    setLoad(previous => {
+      if (previous?.key !== key || !previous.membership || previous.membership.members === members) return previous;
+      // Reuse the same membership rules on fresh collaborator lists, including removal and demotion.
+      try {
+        const membership = resolveAidtMembership(members, userId);
+        return membership ? { ...previous, membership } : { key, project: null, overview: null, error: "denied" };
+      } catch {
+        return { key, project: null, overview: null, error: "failed" };
+      }
+    });
+  }, [key, userId]);
   const [revision, setRevision] = React.useState(0);
   React.useEffect(() => {
     if (!enabled || !hasIdentity || !orgId || !userId || !bearer) return;
@@ -46,16 +58,13 @@ export function AidtProjectWorkspace({ projectId, hasGroupEngine }: { projectId:
       if ((project && project.id !== projectId) || overview.projectId !== projectId) throw new Error("AIDT_PROJECT_SCOPE_MISMATCH");
       // Overview permits some organization management observers. The real group roster
       // must also include this actor before any teaching content is mounted.
-      let owner = false;
-      let admin = false;
+      let membership: AidtProjectMembership | null = null;
       if (isAidtProject(project)) {
-        const role = await readAidtProjectMembership(projectId, userId, bearer, cancellation.signal).catch(() => { throw new Error("AIDT_MEMBERSHIP_LOOKUP_FAILED"); });
+        membership = await readAidtProjectMembership(projectId, userId, bearer, cancellation.signal).catch(() => { throw new Error("AIDT_MEMBERSHIP_LOOKUP_FAILED"); });
         if (!active) return;
-        owner = role === "owner";
-        admin = role === "admin";
-        if (!role) { setLoad({ key, project: null, overview: null, error: "denied" }); return; }
+        if (!membership) { setLoad({ key, project: null, overview: null, error: "denied" }); return; }
       }
-      if (active) setLoad({ key, project, overview, owner, admin, error: null });
+      if (active) setLoad({ key, project, overview, membership, error: null });
     }).catch((e: unknown) => {
       if (active) setLoad({ key, project: null, overview: null, error: e instanceof ApiError && e.status === 403 ? "denied" : "failed" });
     });
@@ -79,8 +88,10 @@ export function AidtProjectWorkspace({ projectId, hasGroupEngine }: { projectId:
   }
   if (!step && !["overview", "review"].includes(search.get("view") ?? "") &&
       current?.project && isAidtProject(current.project) && current.overview && orgId && userId && bearer) {
-    return <AidtProjectGroups hasGroupEngine={hasGroupEngine} key={JSON.stringify([key, search.get("group"), search.get("members")])} projectId={projectId} projectName={current.project.name}
-      courseTags={readAidtCourseTags(current.project.tags)} orgId={orgId} userId={userId} sessionToken={bearer} owner={!!current.owner} admin={!!current.admin}
+    return <AidtProjectGroups hasGroupEngine={hasGroupEngine} key={JSON.stringify([key, current.membership?.role, search.get("group"), search.get("members")])} projectId={projectId} projectName={current.project.name}
+      projectMembers={current.membership?.members ?? []} onProjectMembersChange={onProjectMembersChange}
+      orgId={orgId} userId={userId} sessionToken={bearer}
+      owner={current.membership?.role === "owner"} admin={current.membership?.role === "admin"}
       readOnly={current.overview.status !== "active" || current.project.readOnlyReason !== null} />;
   }
   return <div className="flex h-full min-h-0 flex-col bg-card" data-testid="aidt-project-workspace">

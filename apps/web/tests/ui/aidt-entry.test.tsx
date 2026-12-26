@@ -26,7 +26,9 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/aidt");
   vi.clearAllMocks(); aidtConfig.enabled = true; api.role = "lead"; api.list.mockResolvedValue([special, { ...special, id: "ordinary", tags: [] }]);
   api.find.mockResolvedValue(special); api.overview.mockResolvedValue({ projectId: "p1", name: "食堂设计", status: "active", kind: "general" });
-  api.membership.mockResolvedValue("owner"); api.groups.mockResolvedValue([{ project: special, members: [{ userId: "u1", displayName: "学生甲" }] }]);
+  const members = [{ userId: "u1", displayName: "学生甲", role: "owner" }];
+  api.membership.mockResolvedValue({ role: "owner", members });
+  api.groups.mockResolvedValue([{ project: special, members }]);
   api.create.mockResolvedValue({ id: "p1" }); api.tag.mockResolvedValue({ id: "p1", tags: [AIDT_PROJECT_TAG] });
 });
 it("has its own AIDT list and entry, showing only the special profile", async () => {

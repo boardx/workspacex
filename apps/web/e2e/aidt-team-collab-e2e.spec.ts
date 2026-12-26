@@ -39,8 +39,10 @@ test("project membership and independent AIDT workshops across two signed-in bro
   for (const group of ["访谈组", "观察组"]) {
     await page.getByRole("button", { name: "新建小组" }).click();
     await page.getByRole("dialog").getByLabel("小组名称").fill(group);
-    await page.getByRole("dialog").getByRole("button", { name: "保存" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "创建小组" }).click();
     await expect(card(page, group)).toBeVisible();
+    await expect(card(page, group)).toContainText("暂无成员");
+    await expect(card(page, group)).not.toContainText(/#Design Thinking|#进行中/);
   }
 
   const open = async (p: Page, group: string) => {
@@ -59,6 +61,11 @@ test("project membership and independent AIDT workshops across two signed-in bro
     await member.getByTestId("project-join-accept-button").click();
     await expect(member.getByTestId("aidt-project-groups")).toBeVisible();
     await card(member, "访谈组").getByRole("button", { name: "加入小组" }).click();
+    await expect(card(member, "访谈组")).toContainText("1 人");
+    await member.reload();
+    await expect(card(member, "访谈组")).toContainText("1 人");
+    await expect(card(member, "访谈组")).toContainText("Collaboration member");
+    await expect(card(member, "访谈组")).not.toContainText(/#Design Thinking|#进行中/);
     const frame = await open(member, "访谈组");
     const input = "设计任务 " + name + "。居民在社区食堂排队时看不清菜单，经常需要反复询问。";
     await frame.locator("#chat-input").fill(input);

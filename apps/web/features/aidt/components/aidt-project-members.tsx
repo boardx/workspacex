@@ -26,6 +26,7 @@ type Props = {
   owner: boolean;
   sessionToken: string;
   onChanged: () => void;
+  onProjectMembersChange?: (members: readonly NonWorkshopMemberEntry[]) => void;
 };
 
 function useList<T>(read: (id: string) => Promise<T>, id: string) {
@@ -167,11 +168,14 @@ export function AidtProjectMembers(props: Props) {
   return <ProjectRoster key={JSON.stringify([props.orgId, props.projectId, props.canManage, props.owner])} {...props} />;
 }
 
-function ProjectRoster({ projectId, orgId, canManage, owner, sessionToken, onChanged }: Props) {
+function ProjectRoster({ projectId, orgId, canManage, owner, sessionToken, onChanged, onProjectMembersChange }: Props) {
   const [assigning, setAssigning] = React.useState(false);
   const { locale } = useI18n();
   const en = locale === "en";
   const roster = useList(listNonWorkshopMembers, projectId);
+  React.useEffect(() => {
+    if (roster.value) onProjectMembersChange?.(roster.value.members);
+  }, [roster.value, onProjectMembersChange]);
   const [removing, setRemoving] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<unknown>(null);
