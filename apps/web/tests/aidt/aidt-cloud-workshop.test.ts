@@ -130,3 +130,24 @@ it("fills the remaining field from a follow-up instead of losing the original pr
   expect(steps[0]!.fields).toMatchObject({目标用户:"学生",具体场景:"午休",遇到的问题:"排队太久"});
   expect(steps[0]!.candidates).toHaveLength(3);
 });
+
+it.each([
+  ["社区居民周末去图书馆，走到门口才知道自习室已经满座了。", "社区居民", "周末去图书馆", "走到门口才知道自习室已经满座了"],
+  ["学生在午休排队时，等了半小时，还是没吃上饭", "学生", "午休排队", "等了半小时，还是没吃上饭"],
+  ["学生在市中心买票时找不到窗口", "学生", "市中心买票", "找不到窗口"],
+])("keeps actions and pain points separate for %s", (message, user, scene, problem) => {
+  const { id, steps } = store.create({}).workshop;
+  store.addStepMessage(id, 0, message);
+  expect(steps[0]!.fields).toMatchObject({ 目标用户: user, 具体场景: scene, 遇到的问题: problem });
+  store.applyStepAction(id, 0, { action: "choose_topic", index: 0 });
+  expect(steps[0]!.canConfirm).toBe(true);
+});
+
+it("keeps the audience in a spoken follow-up and lets a revision replace it", () => {
+  const { id, steps } = store.create({}).workshop;
+  store.addStepMessage(id, 0, "果农");
+  store.addStepMessage(id, 0, "凌晨在收购站排队时，常错过叫号");
+  expect(steps[0]!.fields).toMatchObject({ 目标用户: "果农", 具体场景: "凌晨在收购站排队", 遇到的问题: "常错过叫号" });
+  store.applyStepAction(id, 0, { action: "regenerate_candidates", feedback: "首次创业的学生在路演时，不知道如何说明商业模式和增长飞轮" });
+  expect(steps[0]!.fields).toMatchObject({ 目标用户: "首次创业的学生", 具体场景: "路演" });
+});

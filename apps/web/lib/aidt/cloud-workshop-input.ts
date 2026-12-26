@@ -4,16 +4,25 @@ import { CloudActionError } from "./cloud-personas";
 const topicFields = ["目标用户", "具体场景", "遇到的问题"] as const;
 
 /** Parse only explicit relationships. Otherwise ask for the missing sticky note. */
-function spokenBrief(message: string) {
+function spokenBrief(message: string, knownUser?: string) {
   const text = message.trim().replace(/[。！？?]+$/u, "");
   const goal = /^在(.{1,50}?)(?:的?场景(?:中|下)?|中|时)[，,\s]*(?:我们)?(?:如何|怎样|怎么)(?:能|才能)?(?:帮助|让|帮)([^，,。；;\s]{1,32}?)(?:[，,\s]+|(?=设计|制定|解决|找到|改善|实现|学习|建立|提升|降低|完成))(.+)$/u.exec(text);
   if (goal) return { 目标用户: goal[2]!, 具体场景: goal[1]!, 遇到的问题: goal[3]! };
-  const parts = text.split(/[，,；;\n]+/u).map(s => s.trim()).filter(Boolean);
-  if (parts.length >= 3 && parts[0]!.length <= 16 && !/[。？！]/u.test(parts[0]!)) {
-    return { 目标用户: parts[0]!, 具体场景: parts[1]!, 遇到的问题: parts.slice(2).join("，") };
+  const event = /^(.{1,60}?)(?:时(?:候)?|期间|过程中)[，,\s]*(.+)$/u.exec(text);
+  if (event && knownUser && !event[1]!.startsWith(knownUser)) {
+    return { 目标用户: knownUser, 具体场景: event[1]!, 遇到的问题: event[2]! };
   }
-  const pain = /^([^，,。\s]{1,16}?)在(.{1,50}?)(?:时|中|期间)[，,\s]*(.+)$/u.exec(text);
+  const pain = /^([^，,。\s]{1,16}?)在([^，,。]{1,50}?)(?:时(?:候)?|期间|中(?=[，,\s]))[，,\s]*(.+)$/u.exec(text);
   if (pain) return { 目标用户: pain[1]!, 具体场景: pain[2]!, 遇到的问题: pain[3]! };
+  const parts = text.split(/[，,；;\n]+/u).map(s => s.trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    const context = /^(.{1,20}?)(周末|工作日|早高峰|晚高峰|午休|凌晨|早上|晚上|放学后|上课前|在)(.+)$/u.exec(parts[0]!);
+    if (context) return { 目标用户: knownUser || context[1]!, 具体场景: parts[0]!.slice(knownUser && !parts[0]!.startsWith(knownUser) ? 0 : context[1]!.length), 遇到的问题: parts.slice(1).join("，") };
+    if (knownUser) return { 目标用户: knownUser, 具体场景: parts[0]!, 遇到的问题: parts.slice(1).join("，") };
+    if (parts.length >= 3 && parts[0]!.length <= 16 && !/[。？！]/u.test(parts[0]!)) {
+      return { 目标用户: parts[0]!, 具体场景: parts[1]!, 遇到的问题: parts.slice(2).join("，") };
+    }
+  }
   return null;
 }
 
@@ -34,7 +43,7 @@ export function captureTopic(step: CloudStepState, message: string, en: boolean)
     step.chosen = custom;
     return { prompt: "", brief: "" };
   }
-  const described = labelledBrief(message) ?? spokenBrief(message);
+  const described = labelledBrief(message) ?? (!fields["具体场景"] ? spokenBrief(message, fields["目标用户"]) : null);
   if (described) Object.assign(fields, described);
   else {
     const missing = topicFields.find(key => !fields[key]);
@@ -45,7 +54,7 @@ export function captureTopic(step: CloudStepState, message: string, en: boolean)
   const brief = topicFields.map(key => fields[key]).filter(Boolean).join(" · ");
   const next = topicFields.find(key => !fields[key]);
   // English free-form topic titles are also accepted by the standalone workshop API.
-  if (next && !(fields["遇到的问题"] && /^[\x20-\x7e]+$/.test(message))) {
+  if (next && !(fields["遇到的问题"] === message && /^[\x20-\x7e]+$/.test(message))) {
     return { prompt: en ? `Please describe the ${["target user", "scenario", "problem"][topicFields.indexOf(next)]}.`
       : `已记录「${brief}」。请补充「${next}」。`, brief: "" };
   }
@@ -57,7 +66,7 @@ export function buildTailoredCandidates(fields: Record<string, string>, feedback
   // A saved workshop may contain the original unsplit question in the problem field.
   const existing = spokenBrief(fields["遇到的问题"] || "");
   if (existing && !fields["目标用户"] && !fields["具体场景"]) Object.assign(fields, existing);
-  const edit = labelledBrief(feedback) ?? (/^在/.test(feedback) ? spokenBrief(feedback) : null);
+  const edit = labelledBrief(feedback) ?? (!/结构|错误|重写|不对|不正确/.test(feedback) ? spokenBrief(feedback) : null);
   if (edit) Object.assign(fields, edit);
   const focus = /(?:聚焦|侧重|重点关注|只关注|限定在|改为研究)\s*([^，。；！?？]{2,36})/u.exec(feedback)?.[1];
   const user = fields["目标用户"] || "受访者";
