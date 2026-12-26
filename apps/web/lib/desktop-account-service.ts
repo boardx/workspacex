@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { CLOUD_REGION_ORIGINS } from "@repo/contracts/deployment";
 import { getStoredSessionToken } from "./api-client";
 import { useIsLocalEdition } from "./edition";
 
@@ -12,6 +13,18 @@ interface AccountService {
   region: Service;
   origin: string;
   regions: Record<Service, string>;
+}
+
+type ScanCommand = (cmd: "wechat_login_code") => Promise<string | null>;
+
+function wechatScanner(service: AccountService | null) {
+  // Session replacement requires a cross-window lock. Leave email available
+  // on older webviews without starting a scan they cannot finish.
+  if (service?.region !== "cn" || service.origin !== CLOUD_REGION_ORIGINS.cn ||
+      typeof navigator.locks?.request !== "function") return null;
+  const bridge = (window as Window & { __TAURI__?: { core?: { invoke?: ScanCommand } } }).__TAURI__;
+  const invoke = bridge?.core?.invoke;
+  return typeof invoke === "function" ? () => invoke("wechat_login_code") : null;
 }
 
 async function readAccountService(): Promise<AccountService | null> {
@@ -82,17 +95,22 @@ export function useDesktopAccountService() {
     }
   }
 
+  async function stillSignedOutHere() {
+    if (!service) return false;
+    const current = await readAccountService().catch(() => null);
+    if (getStoredSessionToken() || current?.region !== service.region || current.origin !== service.origin) {
+      setFailed(true);
+      return false;
+    }
+    return true;
+  }
+
   async function signIn(run: () => Promise<void>) {
     if (!service) return run();
     return withServiceLock(async () => {
-      const current = await readAccountService().catch(() => null);
-      if (getStoredSessionToken() || current?.origin !== service.origin) {
-        setFailed(true);
-        return;
-      }
-      await run();
+      if (await stillSignedOutHere()) await run();
     });
   }
 
-  return { service, pending, failed, select, signIn, choices: SERVICES };
+  return { service, pending, failed, select, signIn, choices: SERVICES, scanWechat: wechatScanner(service), stillSignedOutHere };
 }
