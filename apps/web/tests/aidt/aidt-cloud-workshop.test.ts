@@ -103,3 +103,77 @@ describe("browser workshop payloads", () => {
     expect((await post(["export","pdf"],{})).ok).toBe(false);
   });
 });
+
+it("separates an oral design brief and rewrites the research angles after criticism", () => {
+  const { id, steps } = store.create({}).workshop;
+  store.addStepMessage(id, 0, "在创新创业的场景如何帮助创业者，设计商业模式和公司的增长飞轮战略");
+  const step = steps[0]!;
+  expect(step.fields).toMatchObject({ 目标用户: "创业者", 具体场景: "创新创业", 遇到的问题: "设计商业模式和公司的增长飞轮战略" });
+  const previous = step.candidates!;
+  expect(new Set(previous).size).toBe(3);
+  store.applyStepAction(id, 0, { action: "regenerate_candidates", feedback: "你的问题结构是错误的" });
+  expect(step.candidates).toHaveLength(3);
+  for (const question of step.candidates!) {
+    expect(previous).not.toContain(question);
+    expect(question).toMatch(/创新创业.*创业者.*(商业模式|增长飞轮)/);
+    expect(question).not.toMatch(/结构|补充条件|避免|目标用户/);
+  }
+  store.applyStepAction(id, 0, { action: "regenerate_candidates", feedback: "目标用户：首次创业的学生" });
+  expect(step.candidates!.every(q => q.includes("首次创业的学生"))).toBe(true);
+});
+
+it("fills the remaining field from a follow-up instead of losing the original problem", () => {
+  const { id, steps } = store.create({}).workshop;
+  const result = store.addStepMessage(id, 0, "具体场景：午休，遇到的问题：排队太久")!;
+  expect(result.reply).toContain("目标用户");
+  store.addStepMessage(id, 0, "学生");
+  expect(steps[0]!.fields).toMatchObject({目标用户:"学生",具体场景:"午休",遇到的问题:"排队太久"});
+  expect(steps[0]!.candidates).toHaveLength(3);
+});
+
+it.each([
+  ["社区居民周末去图书馆，走到门口才知道自习室已经满座了。", "社区居民", "周末去图书馆", "走到门口才知道自习室已经满座了"],
+  ["学生在午休排队时，等了半小时，还是没吃上饭", "学生", "午休排队", "等了半小时，还是没吃上饭"],
+  ["学生在市中心买票时找不到窗口", "学生", "市中心买票", "找不到窗口"],
+])("keeps actions and pain points separate for %s", (message, user, scene, problem) => {
+  const { id, steps } = store.create({}).workshop;
+  store.addStepMessage(id, 0, message);
+  expect(steps[0]!.fields).toMatchObject({ 目标用户: user, 具体场景: scene, 遇到的问题: problem });
+  store.applyStepAction(id, 0, { action: "choose_topic", index: 0 });
+  expect(steps[0]!.canConfirm).toBe(true);
+});
+
+it("keeps the audience in a spoken follow-up and lets a revision replace it", () => {
+  const { id, steps } = store.create({}).workshop;
+  store.addStepMessage(id, 0, "果农");
+  store.addStepMessage(id, 0, "凌晨在收购站排队时，常错过叫号");
+  expect(steps[0]!.fields).toMatchObject({ 目标用户: "果农", 具体场景: "凌晨在收购站排队", 遇到的问题: "常错过叫号" });
+  store.applyStepAction(id, 0, { action: "regenerate_candidates", feedback: "首次创业的学生在路演时，不知道如何说明商业模式和增长飞轮" });
+  expect(steps[0]!.fields).toMatchObject({ 目标用户: "首次创业的学生", 具体场景: "路演" });
+});
+
+it.each(["午休时间在食堂排队", "午餐时段在食堂排队", "花半小时在食堂排队"])(
+  "keeps the whole scene %s until the participant supplies a problem", scene => {
+    const { id, steps } = store.create({}).workshop;
+    store.addStepMessage(id, 0, "学生");
+    const followUp = store.addStepMessage(id, 0, scene)!;
+    expect(steps[0]!.fields).toEqual({ 目标用户: "学生", 具体场景: scene });
+    expect(followUp.reply).toContain("遇到的问题");
+    expect(steps[0]!.candidates).toBeNull();
+    store.addStepMessage(id, 0, "不知道还要等多久");
+    expect(steps[0]!.fields).toEqual({ 目标用户: "学生", 具体场景: scene, 遇到的问题: "不知道还要等多久" });
+    expect(steps[0]!.candidates).toHaveLength(3);
+  },
+);
+
+it.each([
+  ["学生在午休时间排队时找不到窗口", false],
+  ["午休时间排队时候，找不到窗口", true],
+  ["学生在午休时间排队期间，找不到窗口", false],
+] as const)("uses the actual temporal clause after a time expression in %s", (message, separateUser) => {
+  const { id, steps } = store.create({}).workshop;
+  if (separateUser) store.addStepMessage(id, 0, "学生");
+  store.addStepMessage(id, 0, message);
+  expect(steps[0]!.fields).toEqual({ 目标用户: "学生", 具体场景: "午休时间排队", 遇到的问题: "找不到窗口" });
+  expect(steps[0]!.candidates).toHaveLength(3);
+});
