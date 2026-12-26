@@ -4621,15 +4621,7 @@ async fn api_step_action_inner(
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| ws["steps"][2].get("activePersonaId").and_then(|v| v.as_str()).unwrap_or("").to_string());
-            ws["steps"][2]["personaPhoto"] = json!("");
-            if let Some(arr) = ws["steps"][2].get_mut("personaCandidates").and_then(|v| v.as_array_mut()) {
-                for item in arr.iter_mut() {
-                    if item.get("id").and_then(|x| x.as_str()) == Some(pid.as_str()) {
-                        item["photoDataUrl"] = json!("");
-                        break;
-                    }
-                }
-            }
+            workflow::definition::set_portrait(&mut ws["steps"][2], &pid, "");
         }
         ("suggest_quote_hint", 1) => {
             let transcript = body
@@ -5203,6 +5195,7 @@ async fn api_step_action_inner(
             ws["steps"][2]["personaConfirmed"] = json!(false);
         }
         ("select_persona_candidate", 2) => {
+            workflow::definition::preserve_legacy_portrait(&mut ws["steps"][2]);
             let pid = body.get("personaId").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
             let found = ws["steps"][2]
                 .get("personaCandidates")
@@ -5257,15 +5250,7 @@ async fn api_step_action_inner(
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| ws["steps"][2].get("activePersonaId").and_then(|v| v.as_str()).unwrap_or("").to_string());
-            ws["steps"][2]["personaPhoto"] = json!(data_url);
-            if let Some(arr) = ws["steps"][2].get_mut("personaCandidates").and_then(|v| v.as_array_mut()) {
-                for item in arr.iter_mut() {
-                    if item.get("id").and_then(|x| x.as_str()) == Some(pid.as_str()) {
-                        item["photoDataUrl"] = json!(data_url);
-                        break;
-                    }
-                }
-            }
+            workflow::definition::set_portrait(&mut ws["steps"][2], &pid, &data_url);
         }
         ("generate_persona_photo", 2) => {
             let pid = body
@@ -5346,15 +5331,7 @@ async fn api_step_action_inner(
             {
                 Ok(val) => {
                     if let Some(data_url) = val.get("dataUrl").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
-                        ws["steps"][2]["personaPhoto"] = json!(data_url);
-                        if let Some(arr) = ws["steps"][2].get_mut("personaCandidates").and_then(|v| v.as_array_mut()) {
-                            for item in arr.iter_mut() {
-                                if item.get("id").and_then(|x| x.as_str()) == Some(pid.as_str()) {
-                                    item["photoDataUrl"] = json!(data_url);
-                                    break;
-                                }
-                            }
-                        }
+                        workflow::definition::set_portrait(&mut ws["steps"][2], &pid, data_url);
                     } else {
                         return json_err(StatusCode::BAD_GATEWAY, "FLUX.2 Klein 4B 未返回有效肖像数据");
                     }

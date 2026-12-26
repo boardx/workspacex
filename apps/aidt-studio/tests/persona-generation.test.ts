@@ -231,6 +231,25 @@ test('workspace portraits require explicit confirmation once for each action and
   expect(ui.current().artifacts.saved[3]?.match(/data:image\/png/g)).toHaveLength(3);
 });
 
+test('local batch accepts a migrated legacy portrait while only generating the missing one', async () => {
+  const original = workshop(['a', 'b']);
+  const step = original.steps[2];
+  step.activePersonaId = 'a';
+  step.personaPhoto = 'data:image/png;base64,YQ==';
+  const ui = mount(original);
+  const generated = structuredClone(original);
+  const people = generated.steps[2].personaCandidates!;
+  people[0].photoDataUrl = step.personaPhoto;
+  people[1].photoDataUrl = 'data:image/png;base64,Yg==';
+  ui.portrait.mockResolvedValueOnce(generated);
+  ui.click('一键生成');
+  await ui.idle();
+  expect(ui.portrait.mock.calls).toEqual([['workshop-a', { action: 'generate_persona_photo', personaId: 'b' }]]);
+  expect(ui.sync).toHaveBeenCalledTimes(1);
+  expect(ui.current().steps[2].personaCandidates).toEqual(people);
+  expect(ui.root.querySelector('[role=alert]')).toBeNull();
+});
+
 test('local batch skips legacy portraits, never consents to cloud and syncs successful images only once', async () => {
   const original = workshop(['a', 'b', 'c']);
   const step = original.steps[2];
