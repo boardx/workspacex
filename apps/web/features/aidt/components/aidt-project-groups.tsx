@@ -146,7 +146,7 @@ export function AidtProjectGroups({ projectId, projectName, courseTags = [], org
           <DialogDescription>{canManage
             ? (en ? "Select members now or assign them later in Project members." : "可直接勾选已加入项目的成员，也可稍后在「项目成员」中分配。")
             : (en ? "You will join this group automatically." : "创建后你会自动加入该小组。")}</DialogDescription>
-          <AidtGroupForm en={en} projectId={projectId} groups={groups} canAssign={canManage} saving={saving}
+          <AidtGroupForm en={en} owner={owner} userId={userId} projectId={projectId} groups={groups} canAssign={canManage} saving={saving}
             onCancel={() => { setCreating(false); setError(""); }} onSave={body => void save("create", "", body)}>
             {error && <div role="alert" className={styles.notice}>{error}
               <button type="button" className={styles.secondary} onClick={() => { setCreating(false); reload(); }}>{en ? "Refresh list" : "刷新列表"}</button>

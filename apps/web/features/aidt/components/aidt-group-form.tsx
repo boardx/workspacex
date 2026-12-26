@@ -12,6 +12,8 @@ type Props = {
   en: boolean;
   projectId: string;
   canAssign: boolean;
+  owner: boolean;
+  userId: string;
   groups: readonly AidtGroupSummary[];
   saving: boolean;
   onSave: (body: unknown) => void;
@@ -19,7 +21,7 @@ type Props = {
   children: React.ReactNode;
 };
 
-function GroupRoster({ projectId, groups, en }: Pick<Props, "projectId" | "groups" | "en">) {
+function GroupRoster({ projectId, groups, en, owner, userId }: Pick<Props, "projectId" | "groups" | "en" | "owner" | "userId">) {
   const [members, setMembers] = React.useState<NonWorkshopMemberEntry[] | null>();
   const [version, retry] = React.useReducer((v: number) => v + 1, 0);
   React.useEffect(() => {
@@ -31,7 +33,9 @@ function GroupRoster({ projectId, groups, en }: Pick<Props, "projectId" | "group
     return () => { current = false; };
   }, [projectId, version]);
   const assigned = new Set(groups.flatMap(group => group.memberIds));
-  const available = members?.filter(member => !assigned.has(member.userId));
+  const available = members?.filter(member => !assigned.has(member.userId) && (
+    owner || member.userId === userId || (member.role === "collaborator" && !("aidtAdmin" in member && member.aidtAdmin === true))
+  ));
   return <fieldset className="rounded-xl border border-border px-3 py-2">
     <legend>{en ? "Unassigned project members" : "未分组的项目成员"}</legend>
     {members === null ? <button type="button" className={styles.secondary} onClick={retry}>
@@ -45,7 +49,7 @@ function GroupRoster({ projectId, groups, en }: Pick<Props, "projectId" | "group
   </fieldset>;
 }
 
-export function AidtGroupForm({ en, projectId, groups, canAssign, saving, onSave, onCancel, children }: Props) {
+export function AidtGroupForm({ en, projectId, groups, canAssign, owner, userId, saving, onSave, onCancel, children }: Props) {
   const [name, setName] = React.useState("");
   const [cover, setCover] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -75,7 +79,7 @@ export function AidtGroupForm({ en, projectId, groups, canAssign, saving, onSave
     <label>{en ? "Task" : "小组任务"}<Input name="task" maxLength={500} /></label>
     <label>{en ? "Scenario" : "负责场景"}<Input name="scenario" maxLength={500} /></label>
     <label>{en ? "Tags" : "标签"}<Input name="tags" placeholder={en ? "Separate with commas or spaces" : "用逗号或空格分隔"} /></label>
-    {canAssign && <GroupRoster projectId={projectId} groups={groups} en={en} />}
+    {canAssign && <GroupRoster owner={owner} userId={userId} projectId={projectId} groups={groups} en={en} />}
     {invalid && <p role="alert">{en ? "Check the name and select up to 10 tags of 32 characters each." : "请检查名称和标签，标签最多 10 个，每个不超过 32 字。"}</p>}
     {children}
     <div className={styles.actions}>

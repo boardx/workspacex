@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AidtGroupSummary } from "@repo/contracts/aidt-groups";
+import { AidtGroupForm } from "@/features/aidt/components/aidt-group-form";
 import { AidtProjectGroups } from "@/features/aidt/components/aidt-project-groups";
 
 const mocks = vi.hoisted(() => ({
@@ -105,6 +106,25 @@ describe("AIDT 项目小组", () => {
       expect(ui.queryByRole("link")).toBeNull();
       expect(ui.queryByRole("button")).toBeNull();
     }
+  });
+
+  it("管理员建组仅能勾选本人和未分组的普通成员", async () => {
+    mocks.members.mockResolvedValue({ members: [
+      { userId: "owner", displayName: "林老师", role: "owner" },
+      { userId: "admin", displayName: "自己", role: "collaborator", aidtAdmin: true },
+      { userId: "peer", displayName: "另一位管理员", role: "collaborator", aidtAdmin: true },
+      { userId: "bob", displayName: "王同学", role: "collaborator" },
+    ] });
+    const save = vi.fn();
+    render(<AidtGroupForm en={false} projectId="p1" owner={false} userId="admin" canAssign
+      groups={[]} saving={false} onCancel={vi.fn()} onSave={save}>{null}</AidtGroupForm>);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "自己" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "王同学" }));
+    expect(screen.queryByRole("checkbox", { name: "林老师" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "另一位管理员" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("小组名称"), { target: { value: "二组" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(save).toHaveBeenCalledWith({ name: "二组", memberIds: ["admin", "bob"] });
   });
 
   it("负责人创建小组时可选未分组的项目成员，卡片显示已保存的任务与标签", async () => {
