@@ -48,6 +48,19 @@ export class AidtGroupsController {
     return respond(C.save.out, this.service.save({ ...actor, projectId }, id, body));
   }
 
+  @Post(C.cover.path)
+  cover(@CurrentPrincipal() actor: Principal, @Body() body: unknown) {
+    assertPrincipal(actor);
+    return respond(C.cover.out, this.service.cover(actor, body));
+  }
+
+  @Post(C.portrait.path)
+  portrait(@CurrentPrincipal() actor: Principal, @Param("projectId") projectId: string,
+           @Param("groupId") id: string, @Body() body: unknown) {
+    assertPrincipal(actor);
+    return respond(C.portrait.out, this.service.portrait({ ...actor, projectId }, id, body));
+  }
+
   @Post(C.generate.path)
   generate(@CurrentPrincipal() actor: Principal, @Param("projectId") projectId: string,
            @Param("groupId") id: string, @Body() body: unknown) {

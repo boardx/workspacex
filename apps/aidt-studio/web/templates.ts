@@ -1,4 +1,5 @@
 import type { Workshop } from './types';
+import { personaPhoto } from './personaCards';
 import { isEn, t, tArtifactTitle, tField } from './i18n';
 import { resolveMediaUrl } from './runtimeConfig';
 
@@ -653,7 +654,7 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
           art.style.breakBefore = 'page';
           baseArticle.parentElement?.append(art);
         }
-        const photo = cand.photoDataUrl || (cand.id === st.activePersonaId ? st.personaPhoto || '' : '');
+        const photo = personaPhoto(st, cand);
         const det =
           cand.details && Object.keys(cand.details).length > 0
             ? cand.details

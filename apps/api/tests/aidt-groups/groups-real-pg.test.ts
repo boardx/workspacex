@@ -356,3 +356,37 @@ describe("managed AIDT group generation", () => {
     expect(removal.record).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("AIDT workshop image ownership", () => {
+  it("uses the saved role only and refuses stale, unauthorized or unconfirmed requests before dispatch", async () => {
+    const { group } = await api.create(alice, projectId, { name: "小学" });
+    const raw = snapshot(group.id);
+    Object.assign(raw.workshop.steps[2]!, { confirmed: false, personaCandidates: [
+      { id: "p1", name: "Private", role: "教师", summary: "private interview" },
+    ] });
+    await api.save(alice, projectId, group.id, raw);
+    const dataUrl = "data:image/jpeg;base64," + Buffer.from([255, 216, 255, 224, 0, 255, 217]).toString("base64");
+    const generate = vi.fn(async () => dataUrl);
+    const images = new AidtGroupsController(new AidtGroupsService(new PgAidtGroupRepository(db), () => true,
+      undefined, { generate, identity: new PgIdentityRepository(db) }));
+    const input = { personaId: "p1", revision: 1, explicitImageConsent: true };
+    for (const invalid of [{ revision: 0 }, { personaId: "unknown" }, { explicitImageConsent: false },
+      { prompt: "override" }, { model: "override" }]) {
+      await expect(images.portrait(alice, projectId, group.id, { ...input, ...invalid })).rejects.toThrow();
+    }
+    await expect(images.portrait(bob, projectId, group.id, input)).rejects.toMatchObject({ status: 403 });
+    await expect(images.cover(alice, { name: "小学", userId: "other" })).rejects.toMatchObject({ status: 400 });
+    expect(generate).not.toHaveBeenCalled();
+    await expect(images.cover(alice, { name: "小学" })).resolves.toEqual({ dataUrl });
+    await expect(images.portrait(alice, projectId, group.id, input)).resolves.toEqual({ dataUrl });
+    expect(generate).toHaveBeenCalledWith(expect.stringContaining("小学"), "cover");
+    expect(generate).toHaveBeenCalledWith(expect.stringContaining("教师"), "portrait");
+    expect(JSON.stringify(generate.mock.calls)).not.toMatch(/private|组员/i);
+    expect((await api.read(alice, projectId, group.id)).group.revision).toBe(1);
+    generate.mockImplementationOnce(async () => {
+      await api.save(alice, projectId, group.id, { ...raw, revision: 1 });
+      return dataUrl;
+    });
+    await expect(images.portrait(alice, projectId, group.id, input)).rejects.toMatchObject({ status: 409 });
+  });
+});

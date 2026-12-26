@@ -76,16 +76,64 @@ pub(crate) async fn save_personas(
             return;
         }
     }
+    step["personaPhoto"] = json!("");
     step["personaCandidates"] = Value::Array(generated);
     step["personaConfirmed"] = json!(false);
     select_first(step);
 }
 
+// Match Studio's personaPhoto fallback. Old engines also mirrored the last
+// generated photo here, even when it belonged to a different candidate.
+pub(crate) fn preserve_legacy_portrait(step: &mut Value) {
+    let Some(legacy) = step["personaPhoto"].as_str().filter(|s| !s.is_empty()) else {
+        return;
+    };
+    let Some(people) = step["personaCandidates"].as_array() else {
+        return;
+    };
+    if people.iter().any(|p| p["photoDataUrl"] == legacy) {
+        return;
+    }
+    if let Some(i) = people.iter().position(|p| {
+        p["id"].is_string()
+            && p["id"] == step["activePersonaId"]
+            && p["photoDataUrl"].as_str().unwrap_or_default().is_empty()
+    }) {
+        step["personaCandidates"][i]["photoDataUrl"] = json!(legacy);
+    }
+}
+
+pub(crate) fn set_portrait(step: &mut Value, id: &str, photo: &str) {
+    let Some(people) = step["personaCandidates"]
+        .as_array()
+        .filter(|a| !a.is_empty())
+    else {
+        // Single-person workshops predate the candidate list.
+        step["personaPhoto"] = json!(photo);
+        return;
+    };
+    let Some(target) = people.iter().position(|p| p["id"] == id) else {
+        return;
+    };
+    let active = people
+        .iter()
+        .position(|p| p["id"].is_string() && p["id"] == step["activePersonaId"]);
+    preserve_legacy_portrait(step);
+    step["personaCandidates"][target]["photoDataUrl"] = json!(photo);
+    if let Some(i) = active {
+        step["personaPhoto"] = json!(step["personaCandidates"][i]["photoDataUrl"]
+            .as_str()
+            .unwrap_or_default());
+    }
+}
+
 pub(crate) fn select_first(step: &mut Value) {
+    preserve_legacy_portrait(step);
     let Some(first) = step.pointer("/personaCandidates/0").cloned() else {
         return;
     };
     step["activePersonaId"] = first["id"].clone();
+    step["personaPhoto"] = json!(first["photoDataUrl"].as_str().unwrap_or_default());
     step["personaChosen"] = first["name"].clone();
     step["fields"]["画像名称"] = json!(first["personName"]
         .as_str()
@@ -216,6 +264,31 @@ mod tests {
              "activePersonaId":"p2","personaChosen":"小林","notes":[],
              "personaCandidates":[{"id":"p1"},{"id":"p2","scene":"早上借书","version":1}]}
         ]})
+    }
+
+    #[test]
+    fn updating_another_portrait_preserves_a_legacy_active_photo() {
+        let mut ws = workshop();
+        let step = &mut ws["steps"][2];
+        step["personaPhoto"] = json!("old");
+        set_portrait(step, "p1", "new");
+        assert_eq!(step["personaCandidates"][0]["photoDataUrl"], "new");
+        assert_eq!(step["personaCandidates"][1]["photoDataUrl"], "old");
+        assert_eq!(step["personaPhoto"], "old");
+        set_portrait(step, "p2", "");
+        assert_eq!(step["personaPhoto"], "");
+        assert_eq!(step["personaCandidates"][0]["photoDataUrl"], "new");
+    }
+
+    #[test]
+    fn a_stale_mirror_is_not_assigned_to_the_active_person() {
+        let mut ws = workshop();
+        let step = &mut ws["steps"][2];
+        step["personaPhoto"] = json!("other");
+        step["personaCandidates"][0]["photoDataUrl"] = json!("other");
+        set_portrait(step, "p1", "replacement");
+        assert_eq!(step["personaPhoto"], "");
+        assert!(step["personaCandidates"][1]["photoDataUrl"].is_null());
     }
 
     #[test]

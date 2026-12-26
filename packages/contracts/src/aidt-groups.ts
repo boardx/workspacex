@@ -94,7 +94,13 @@ const managedRequest = z.object({
   prompt: z.string().trim().min(1).max(16000),
 }).strict();
 
+const generatedImage = z.object({ dataUrl: AidtCover }).strict();
 export const operations = {
+  cover: { method: "POST", path: "/projects/aidt-cover",
+    in: z.object({ name: z.string().trim().min(1).max(200) }).strict(), out: generatedImage, err: AidtGroupError },
+  portrait: { method: "POST", path: `${resource}/portrait`,
+    in: z.object({ revision, personaId: id, explicitImageConsent: z.literal(true) }).strict(),
+    out: generatedImage, err: AidtGroupError },
   list: { method: "GET", path: collection, in: empty,
     out: z.object({ groups: z.array(AidtGroupSummary) }).strict(), err: AidtGroupError },
   create: { method: "POST", path: collection,
