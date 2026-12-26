@@ -79,7 +79,10 @@ type PendingAidtConflict = ClaimLocalBundleResponseValue["conflicts"][number] & 
 };
 
 export interface AidtStudioFrameProps {
-  readonly localDirectory?: { readonly projectId?: string; readonly fromList?: boolean };
+  readonly localDirectory?: {
+    readonly projectId?: string;
+    readonly onListChange?: (visible: boolean) => void;
+  };
   readonly groupScope?: AidtGroupScope;
   readonly start?: string;
   readonly initialView?: string | null;
@@ -780,7 +783,28 @@ export function AidtStudioFrame({
   ) + (selectedView === "academy" ? "" : localDirectory?.projectId ? "#project-" + encodeURIComponent(localDirectory.projectId)
     : groupId && start ? start === "review" ? "#review" : "#step-" + start : "");
   const activeTabId = selectedView === "academy" ? "academy" : "workshop";
-  const backHref = projectId ? aidtHref(projectId) : localDirectory?.fromList ? "/home" : isAuthenticated ? "/aidt" : "/chat?guest=1";
+  // Recovery replaces the frame. Offer it only on the local projects list, never
+  // inside an active group where it could interrupt a recording or unsaved draft.
+  const onListChange = localDirectory?.onListChange;
+  React.useEffect(() => {
+    const frame = iframeRef.current;
+    if (!frame || !onListChange) return;
+    let detach: (() => void) | undefined;
+    const observe = () => {
+      detach?.();
+      const view = frame.contentDocument?.defaultView;
+      if (!view) return onListChange(false);
+      const update = () => onListChange(selectedView === "workshop" &&
+        (!view.location.hash || view.location.hash === "#lobby"));
+      update();
+      view.addEventListener("hashchange", update);
+      detach = () => view.removeEventListener("hashchange", update);
+    };
+    frame.addEventListener("load", observe);
+    observe();
+    return () => { frame.removeEventListener("load", observe); detach?.(); };
+  }, [onListChange, selectedView]);
+  const backHref = projectId ? aidtHref(projectId) : onListChange ? "/home" : isAuthenticated ? "/aidt" : "/chat?guest=1";
   React.useLayoutEffect(() => {
     if (!projectId || !groupId || !sessionToken) return;
     setGroupFailure(null);

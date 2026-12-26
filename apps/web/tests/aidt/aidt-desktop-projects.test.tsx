@@ -211,7 +211,19 @@ it("keeps other old projects available after recovering one from the list", asyn
   expect(open).toHaveLength(2);
   fireEvent.click(open[0]!);
   await waitFor(() => expect(screen.getByTestId("aidt-studio-iframe").getAttribute("src")).toContain(projectId));
+  const iframe = screen.getByTestId("aidt-studio-iframe") as HTMLIFrameElement;
+  const studio = iframe.contentWindow!;
+  function navigateTo(hash: string) {
+    act(() => {
+      studio.location.hash = hash;
+      studio.dispatchEvent(new Event("hashchange"));
+    });
+  }
+  navigateTo("#step-1");
+  expect(screen.queryByRole("button", { name: "在本机工作坊打开" })).toBeNull();
+  navigateTo("#lobby");
   expect(await screen.findByText("第二个旧项目")).toBeVisible();
+  expect(screen.getByTestId("aidt-studio-iframe")).toBe(iframe);
   expect(screen.queryByText(project.name)).toBeNull();
   expect(screen.getByTestId("aidt-studio-back")).toHaveAttribute("href", "/home");
   expect(writes()).toHaveLength(1);

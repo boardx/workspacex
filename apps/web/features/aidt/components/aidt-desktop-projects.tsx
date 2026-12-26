@@ -134,6 +134,7 @@ function LocalDirectory({ recoveryOrg, projectId }: { recoveryOrg: string | null
   const [revision, retry] = React.useReducer(n => n + 1, 0);
   const [existing, setExisting] = React.useState<Set<string> | null>();
   const [opened, setOpened] = React.useState<string>();
+  const [atList, setAtList] = React.useState(true);
   const onOpen = React.useCallback((id: string) => {
     setOpened(id);
     if (!projectId) setExisting(ids => new Set(ids).add(id));
@@ -161,8 +162,8 @@ function LocalDirectory({ recoveryOrg, projectId }: { recoveryOrg: string | null
   if (!existing) return <p role="status" className="p-4">{t("aidtHost.workspace.loadingProject")}</p>;
   // Recovery is optional. A stalled legacy read or its retry must never replace the live workshop.
   return <>
-    {recoveryOrg && (!projectId || !opened) && <PreviousProjects orgId={recoveryOrg} projectId={projectId} existing={existing} onOpen={onOpen} />}
-    {(!projectId || opened) && <AidtStudioFrame key={opened} localDirectory={{ projectId: opened, fromList: !projectId }} />}
+    {recoveryOrg && (projectId ? !opened : atList) && <PreviousProjects orgId={recoveryOrg} projectId={projectId} existing={existing} onOpen={onOpen} />}
+    {(!projectId || opened) && <AidtStudioFrame key={opened} localDirectory={{ projectId: opened, onListChange: projectId ? undefined : setAtList }} />}
   </>;
 }
 
