@@ -4,6 +4,8 @@ import { projectGroup, groupRequest } from './projectGroupBridge';
 import { createDrawingSetup } from './prototypeRuntime';
 import { printWorkshop } from './browserPrint';
 import './style.css';
+import './composerToolbar.css';
+import { bindComposerToolbar, composerToolbar, MAX_COMPOSER_IMAGES } from './composerToolbar';
 import { resolveApiUrl, resolveMediaUrl, isEmbeddedRuntime } from './runtimeConfig';
 import { marked } from 'marked';
 import type { EngineStatus, ImageEngineStatus, SdParams, StepState, Workshop, WorkshopSummary } from './types';
@@ -1490,7 +1492,7 @@ let releaseComposer: (() => void) | undefined;
 
 function formatVoiceState(): string {
   if (pttState === 'recording') {
-    return t('正在录音 · 松开发送，移开取消', 'Recording · Release to send, slide away to cancel');
+    return t('正在录音 · 按 Esc 取消', 'Recording · Press Esc to cancel');
   }
   if (pttState === 'transcribing') {
     return t('语音识别中…', 'Transcribing…');
@@ -1502,8 +1504,8 @@ function formatVoiceState(): string {
     return t('引导师正在语音播报…', 'Facilitator is speaking…');
   }
   return t(
-    '按住下方「按住说话」按钮，发语音给引导师回答',
-    'Hold "Hold to Talk" below to send a voice message to the facilitator'
+    '点击「录音」开始，再点发送。也可以长按，松开发送',
+    'Click Record, then click again to send. Or hold to talk and release to send.'
   );
 }
 
@@ -4998,12 +5000,6 @@ function renderStage() {
           </div>
         </div>
         <div class="composer" id="chat-composer">
-          <div class="ptt-hud" id="ptt-hud" hidden>
-            <div class="ptt-hud-bars" id="ptt-hud-bars" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
-            <span class="ptt-hud-time tabular-nums" id="ptt-hud-time">0:00</span>
-            <span class="ptt-hud-tip" id="ptt-hud-tip">${t('正在连续录音 · 再次点击发送', 'Recording · Click again to send')}</span>
-            <button id="ptt-hud-cancel" type="button" class="ghost" style="margin-left:auto;padding:2px 8px;font-size:11.5px">${t('取消', 'Cancel')}</button>
-          </div>
           <div class="composer-drop-overlay" aria-hidden="true">
             <span>📎 ${t('松开鼠标即可添加图片附件（支持多张，超过模型单批上限将自动分批识别）', 'Drop images here to attach (auto-batched when exceeding model per-call limit)')}</span>
           </div>
@@ -5030,32 +5026,11 @@ function renderStage() {
             </div>`;
           })()}
           <textarea id="chat-input" data-step="${idx}" aria-label="${t('发送消息给 AIDT', 'Send message to AIDT')}" placeholder="${t('输入小组讨论内容或粘贴图片…（Enter 发送，Shift+Enter 换行）', 'Type discussion or paste images… (Enter to send)')}" ${busy ? 'disabled' : ''}></textarea>
-          <div class="composerbar" style="flex-wrap:wrap">
-            <div style="display:flex;align-items:center;gap:6px">
-              ${(() => {
-                const maxImgs = getMaxComposerImages();
-                const curCount = getComposerImages(idx).length;
-                if (maxImgs <= 0) {
-                  return `<span style="font-size:11px;color:var(--muted);padding:4px 8px;border:1px dashed var(--border);border-radius:8px" title="${t('当前模型仅支持纯文本，切换至 Qwen3.5 4B / 9B 等多模态模型即可上传图片附件', 'Current model is text-only. Switch to Qwen3.5 4B/9B for image attachments.')}">📷 ${t('当前模型不支持识图', 'Text-only model')}</span>`;
-                }
-                const full = curCount >= 24;
-                return `<label class="ghost" style="cursor:${busy || full ? 'not-allowed' : 'pointer'};opacity:${full ? '0.6' : '1'};display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:6px 10px;border-radius:8px;border:1px solid var(--border);margin:0" title="${t(`最多可上传 24 张图片，当前已添加 ${curCount} 张；当前模型每批处理 ${maxImgs} 张，超出将自动分批识别`, `Up to 24 images (${curCount} attached); auto-batched in chunks of ${maxImgs} for active model`)}">
-                  📷 ${curCount > 0 ? t(`已添图片 (${curCount}/24)`, `Images (${curCount}/24)`) : t('添加图片 (0/24)', 'Add Images (0/24)')}
-                  <input id="composer-image-input" type="file" accept="image/*,.heic,.heif" multiple hidden ${busy || full ? 'disabled' : ''} />
-                </label>`;
-              })()}
-            </div>
-            <small>${busy ? generation.calling : `AIDT · ${escapeHtml(stepTitle)}`}</small>
-            <div class="composer-send-group">
-              <input id="composer-audio-input" type="file" accept="${AUDIO_FILE_ACCEPT}" hidden />
-              <button id="btn-composer-audio" class="ghost" type="button" style="font-size:12px;padding:6px 10px" title="${t('上传录音并转写，核对后发送', 'Transcribe a recording and review before sending')}">${composerAudioBusy ? t('正在转写…', 'Transcribing…') : t('↑ 上传录音', '↑ Upload Audio')}</button>
-              <button id="btn-ptt" class="ptt-btn" type="button" aria-label="${t('语音输入发给引导师', 'Voice input to facilitator')}" title="${t('单击开始连续录音（再点发送），也支持长按松开发送', 'Click to start/stop recording, or hold and release to send')}" ${busy || composerAudioBusy ? 'disabled' : ''}>
-                <span class="ptt-btn-dot" aria-hidden="true"></span>
-                <span class="ptt-btn-label">🎙 ${t('语音说话', 'Voice')}</span>
-              </button>
-              <button id="btn-send" class="send-btn" type="button" aria-label="${t('发送消息', 'Send message')}" ${busy ? 'disabled' : ''}>↑</button>
-            </div>
-          </div>
+          ${composerToolbar({
+            busy, audioBusy: composerAudioBusy,
+            status: busy ? generation.calling : `AIDT · ${stepTitle}`,
+            imageCount: getComposerImages(idx).length, batchSize: getMaxComposerImages(),
+          })}
         </div>
   `;
 
@@ -5455,17 +5430,11 @@ function renderStage() {
   });
 
   const input = appEl.querySelector('#chat-input') as HTMLTextAreaElement;
-  releaseComposer = bindComposerDictation(appEl, input, {
-    busy: () => busy,
-    stopSpeaking: () => voiceController.stopSpeaking(),
-    formatVoiceState, api,
-    submit: async () => { await submitStepMessage(idx, input, { fromVoice: true }); },
-  });
   const sendBtn = appEl.querySelector('#btn-send') as HTMLButtonElement;
   const composerImgInput = appEl.querySelector('#composer-image-input') as HTMLInputElement | null;
 
   const stageComposerImageFiles = async (files: File[]) => {
-    if (busy) return;
+    if (busy || pttState !== 'idle') return;
     const maxImgs = getMaxComposerImages();
     if (maxImgs <= 0) {
       showToast(
@@ -5478,12 +5447,11 @@ function renderStage() {
       );
       return;
     }
-    const MAX_COMPOSER_TOTAL = 24;
     const existing = getComposerImages(idx);
-    const remaining = MAX_COMPOSER_TOTAL - existing.length;
+    const remaining = MAX_COMPOSER_IMAGES - existing.length;
     if (remaining <= 0) {
       showToast(
-        t(`单条消息最多可添加 ${MAX_COMPOSER_TOTAL} 张图片附件。`, `Up to ${MAX_COMPOSER_TOTAL} images per message.`),
+        t(`单条消息最多可添加 ${MAX_COMPOSER_IMAGES} 张图片附件。`, `Up to ${MAX_COMPOSER_IMAGES} images per message.`),
         'warn'
       );
       return;
@@ -5498,7 +5466,7 @@ function renderStage() {
     const validFiles = allImgs.slice(0, remaining);
     if (allImgs.length > remaining) {
       showToast(
-        t(`已保留前 ${remaining} 张图片（单次最多 ${MAX_COMPOSER_TOTAL} 张）。`, `Kept first ${remaining} image(s) (max ${MAX_COMPOSER_TOTAL}).`),
+        t(`已保留前 ${remaining} 张图片（单次最多 ${MAX_COMPOSER_IMAGES} 张）。`, `Kept first ${remaining} image(s) (max ${MAX_COMPOSER_IMAGES}).`),
         'warn'
       );
     }
@@ -5507,7 +5475,7 @@ function renderStage() {
         const dataUrl = await compressImageFileToDataUrl(file);
         if (!dataUrl) continue;
         const cur = getComposerImages(idx);
-        if (cur.length >= MAX_COMPOSER_TOTAL) break;
+        if (cur.length >= MAX_COMPOSER_IMAGES) break;
         pendingComposerImages.set(idx, [
           ...cur,
           { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: file.name || t(`图片${cur.length + 1}.jpg`, `image-${cur.length + 1}.jpg`), dataUrl },
@@ -5610,16 +5578,21 @@ function renderStage() {
     );
   }
 
-  const audioBtn = appEl.querySelector<HTMLButtonElement>('#btn-composer-audio')!;
+  const releaseToolbar = bindComposerToolbar(appEl);
+  const releaseDictation = bindComposerDictation(appEl, input, {
+    busy: () => busy,
+    stopSpeaking: () => voiceController.stopSpeaking(),
+    formatVoiceState, api,
+    submit: async () => { await submitStepMessage(idx, input, { fromVoice: true }); },
+  });
+  releaseComposer = () => {
+    releaseDictation();
+    releaseToolbar();
+  };
   const audioFile = appEl.querySelector<HTMLInputElement>('#composer-audio-input')!;
   const ownerId = workshop.id;
   const isCurrent = () => workshop?.id === ownerId && page === idx;
-  if (composerAudioBusy) sendBtn.disabled = true;
-  audioBtn.disabled = input.disabled || composerAudioBusy;
-  audioBtn.onclick = () => {
-    if (pttState === 'idle') audioFile.click();
-    else showToast(t('请先结束当前录音', 'Finish the current recording first'), 'warn');
-  };
+  appEl.querySelector<HTMLButtonElement>('#btn-composer-audio')!.disabled = input.disabled || composerAudioBusy;
   audioFile.onchange = async () => {
     const file = audioFile.files?.[0];
     audioFile.value = '';
@@ -5642,7 +5615,9 @@ function renderStage() {
     }
   };
 
-  const send = () => submitStepMessage(idx, input);
+  const send = () => {
+    if (pttState === 'idle' && !sendBtn.disabled) void submitStepMessage(idx, input);
+  };
   sendBtn.addEventListener('click', send);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
