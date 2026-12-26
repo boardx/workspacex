@@ -2,22 +2,32 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { setLang } from '../web/i18n';
 import { createPersonaGeneration } from '../web/personaGeneration';
+import { personaPhoto } from '../web/personaCards';
+import { materializeCard } from '../web/templates';
+import { cleanGroupArtifact } from '../../web/lib/aidt/group-artifact';
+import { resolveCloudBlockedToastMessage } from '../web/cloudBridge';
 import type { Workshop } from '../web/types';
 
 function workshop(ids: string[] = [], id = 'workshop-a'): Workshop {
   const personaCandidates = ids.map((key) => ({ id: key, name: '用户 ' + key }));
   return {
     id,
-    steps: [{}, {}, { personaCandidates }],
+    steps: [{}, {}, { personaCandidates, fields: {} }],
     artifacts: { drafts: [], saved: [] },
   } as unknown as Workshop;
 }
 
-function mount(initial = workshop()) {
+function mount(initial = workshop(), workspaceImages = false) {
   let active = initial;
   let busy = false;
   const root = document.createElement('div');
   const generate = vi.fn(async (_id: string, _count: number, _append: boolean) => workshop());
+  const portrait = vi.fn(async (_id: string, request: { personaId: string }) => {
+    const next = structuredClone(active);
+    next.steps[2].personaCandidates!.find((person) => person.id === request.personaId)!.photoDataUrl =
+      'data:image/png;base64,' + btoa(request.personaId);
+    return next;
+  });
   const sync = vi.fn(async (ws: Workshop) => {
     ws.artifacts.saved[3] = '<article>人物卡</article>';
     return structuredClone(ws);
@@ -26,13 +36,16 @@ function mount(initial = workshop()) {
     const row = document.createElement('div');
     root.replaceChildren(row);
     controls.render(root, row);
+    for (const person of active.steps[2].personaCandidates ?? []) {
+      root.append(controls.portraitButton(active, person));
+    }
   }
   const controls = createPersonaGeneration({
     current: () => active,
     disabled: () => busy,
     setBusy: (value) => { busy = value; render(); },
     replace: (ws) => { active = ws; },
-    generate, sync,
+    generate, sync, portrait, workspaceImages,
   });
   render();
   function click(label: string) {
@@ -41,13 +54,16 @@ function mount(initial = workshop()) {
     button!.click();
   }
   return {
-    root, generate, sync, render, click, current: () => active,
+    root, generate, sync, portrait, render, click, current: () => active,
     switchTo: (ws: Workshop) => { active = ws; render(); },
     idle: () => vi.waitFor(() => expect(busy).toBe(false), { interval: 5 }),
   };
 }
 
-beforeEach(() => setLang('zh'));
+beforeEach(() => {
+  document.body.replaceChildren();
+  setLang('zh');
+});
 
 test.each([3, 4, 5])('generates and syncs %i personas once, preserving a pending indicator across renders', async (count) => {
   const ui = mount();
@@ -159,4 +175,147 @@ test.each(['generate', 'sync'])('switching workshop during %s discards late resp
   expect(ui.current()).toBe(next);
   expect(ui.root.querySelector('[role]')).toBeNull();
   expect(ui.sync).toHaveBeenCalledTimes(phase === 'sync' ? 1 : 0);
+});
+
+async function syncGroup(workshop: Workshop) {
+  const html = materializeCard(workshop, 2, 3);
+  workshop.artifacts.saved[3] = html;
+  const next = structuredClone(workshop);
+  next.artifacts.saved[3] = cleanGroupArtifact(html);
+  return next;
+}
+
+async function confirmBilling(confirm = true) {
+  const dialog = document.querySelector('[role=dialog]')!;
+  expect(dialog.textContent).toContain('按张计费');
+  dialog.querySelector<HTMLButtonElement>(confirm ? '[data-ok]' : '[data-cancel]')!.click();
+  await Promise.resolve();
+}
+
+test('the actual Web group sanitizer preserves persona content while changing the HTML', async () => {
+  const ui = mount();
+  const generated = workshop(['a', 'b', 'c']);
+  ui.generate.mockResolvedValueOnce(generated);
+  ui.sync.mockImplementation(syncGroup);
+  ui.click('生成 3');
+  await ui.idle();
+  expect(ui.root.querySelector('[role=alert]')).toBeNull();
+  expect(ui.current().artifacts.saved[3]).not.toEqual(generated.artifacts.saved[3]);
+  expect(ui.current().artifacts.saved[3]).toContain('用户 c');
+});
+
+test('workspace portraits require explicit confirmation once for each action and sync real images', async () => {
+  const ui = mount(workshop(['a', 'b', 'c']), true);
+  ui.sync.mockImplementation(syncGroup);
+  ui.click('AI生图');
+  await confirmBilling(false);
+  expect(ui.portrait).not.toHaveBeenCalled();
+  expect(ui.sync).not.toHaveBeenCalled();
+  ui.click('AI生图');
+  expect(document.querySelector('[role=dialog]')?.textContent).toContain('1 张');
+  await confirmBilling();
+  await ui.idle();
+  expect(ui.portrait).toHaveBeenCalledWith('workshop-a', {
+    action: 'generate_persona_photo', personaId: 'a', explicitImageConsent: true,
+  });
+  expect(ui.current().artifacts.saved[3]).toContain('data:image/png;base64,YQ==');
+  ui.click('一键生成');
+  expect(document.querySelector('[role=dialog]')?.textContent).toContain('2 张');
+  await confirmBilling();
+  await ui.idle();
+  expect(ui.portrait.mock.calls.map(([, request]) => request)).toEqual(
+    ['a', 'b', 'c'].map((personaId) => ({ action: 'generate_persona_photo', personaId, explicitImageConsent: true })));
+  expect(ui.sync).toHaveBeenCalledTimes(2);
+  expect(ui.root.textContent).not.toContain('一键生成');
+  expect(ui.root.querySelector('[role=alert]')).toBeNull();
+  expect(ui.current().artifacts.saved[3]?.match(/data:image\/png/g)).toHaveLength(3);
+});
+
+test('local batch skips legacy portraits, never consents to cloud and syncs successful images only once', async () => {
+  const original = workshop(['a', 'b', 'c']);
+  const step = original.steps[2];
+  step.personaPhoto = 'data:image/png;base64,Yw==';
+  step.activePersonaId = 'a';
+  step.personaCandidates![2].photoDataUrl = step.personaPhoto;
+  expect(personaPhoto(step, step.personaCandidates![0])).toBe('');
+  const ui = mount(original);
+  ui.portrait.mockRejectedValueOnce(new Error('本地生成失败'));
+  ui.click('一键生成');
+  ui.click('AI生图');
+  await ui.idle();
+  expect(document.querySelector('[role=dialog]')).toBeNull();
+  expect(ui.portrait.mock.calls.map(([, request]) => request)).toEqual([
+    { action: 'generate_persona_photo', personaId: 'a' }, { action: 'generate_persona_photo', personaId: 'b' },
+  ]);
+  expect(ui.sync).toHaveBeenCalledTimes(1);
+  expect(ui.root.querySelector('[role=alert]')?.textContent).toContain('本地生成失败');
+  ui.click('重试生成');
+  await ui.idle();
+  expect(ui.portrait).toHaveBeenCalledTimes(3);
+  expect(ui.portrait.mock.calls[2][1].personaId).toBe('a');
+  expect(ui.current().steps[2].personaCandidates?.map((p) => p.photoDataUrl)).toEqual(
+    ['YQ==', 'Yg==', 'Yw=='].map((v) => 'data:image/png;base64,' + v));
+  expect(ui.root.querySelector('[role=alert]')).toBeNull();
+});
+
+test('an unchanged portrait response cannot silently succeed or sync over an existing card', async () => {
+  const original = workshop(['a', 'b']);
+  const ui = mount(original);
+  ui.portrait.mockResolvedValueOnce(structuredClone(original));
+  ui.click('AI生图');
+  await ui.idle();
+  expect(ui.root.querySelector('[role=alert]')?.textContent).toContain('未收到对应的肖像');
+  expect(ui.current()).toBe(original);
+  expect(ui.sync).not.toHaveBeenCalled();
+});
+
+test('a wrong portrait in the saved HTML offers sync-only retry without billing again', async () => {
+  const ui = mount(workshop(['a', 'b']), true);
+  ui.sync.mockImplementation(syncGroup).mockImplementationOnce(async (source) => {
+    const result = await syncGroup(source);
+    result.artifacts.saved[3] = result.artifacts.saved[3]!.replace('base64,YQ==', 'base64,WA==');
+    return result;
+  });
+  ui.click('AI生图');
+  await confirmBilling();
+  await ui.idle();
+  expect(ui.root.querySelector('[role=alert]')?.textContent).toContain('重试同步');
+  ui.click('重试同步');
+  await ui.idle();
+  expect(document.querySelector('[role=dialog]')).toBeNull();
+  expect(ui.portrait).toHaveBeenCalledTimes(1);
+  expect(ui.sync).toHaveBeenCalledTimes(2);
+  expect(ui.root.querySelector('[role=alert]')).toBeNull();
+});
+
+test.each([
+  [402, '可用额度不足，暂时无法生成肖像。'],
+  [403, '请重新确认当前云端模型授权后再试。'],
+] as const)('a workspace failure (%i) pauses the batch and requires fresh consent to retry', async (status, reason) => {
+  const ui = mount(workshop(['a', 'b']), true);
+  const message = resolveCloudBlockedToastMessage(status, { error: 'cloud_execution_blocked', message: 'CLOUD_AUTH_REQUIRED' });
+  ui.portrait.mockRejectedValueOnce(Object.assign(new Error(message ?? '可用额度不足，暂时无法生成肖像。'), { status }));
+  ui.click('一键生成');
+  await confirmBilling();
+  await ui.idle();
+  expect(ui.root.querySelector('[role=alert]')?.textContent).toContain(reason);
+  expect(ui.portrait).toHaveBeenCalledTimes(1);
+  expect(ui.sync).not.toHaveBeenCalled();
+  ui.click('重试生成');
+  await confirmBilling();
+  await ui.idle();
+  expect(ui.root.querySelector('[role=alert]')).toBeNull();
+  expect(ui.portrait).toHaveBeenCalledTimes(3);
+  expect(ui.sync).toHaveBeenCalledTimes(1);
+});
+
+test('switching groups during an in-flight batch suppresses stale responses and later requests', async () => {
+  const ui = mount(workshop(['a', 'b']));
+  ui.click('一键生成');
+  const next = workshop(['a', 'b'], 'workshop-b');
+  ui.switchTo(next);
+  await ui.idle();
+  expect(ui.portrait).toHaveBeenCalledTimes(1);
+  expect(ui.sync).not.toHaveBeenCalled();
+  expect(ui.current()).toBe(next);
 });

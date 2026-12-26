@@ -773,7 +773,7 @@ export function AidtStudioFrame({
   // Never include sessionToken or auth credentials in the iframe URL or DOM attributes.
   const iframeSrc = resolveAidtStudioUrl(
     selectedView,
-    groupId ? `/_aidt/index.html?groupId=${encodeURIComponent(groupId)}` : process.env.NEXT_PUBLIC_AIDT_STUDIO_URL,
+    groupId ? `/_aidt/index.html?groupId=${encodeURIComponent(groupId)}${webGroup ? "&imageService=workspace" : ""}` : process.env.NEXT_PUBLIC_AIDT_STUDIO_URL,
     initialLangRef.current,
   ) + (groupId && start && selectedView !== "academy" ? start === "review" ? "#review" : "#step-" + start : "");
   const activeTabId = selectedView === "academy" ? "academy" : "workshop";

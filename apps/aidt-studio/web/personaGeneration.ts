@@ -1,5 +1,19 @@
 import { t } from './i18n';
-import type { Workshop } from './types';
+import type { PersonaCandidate, Workshop } from './types';
+import { personaPhoto, validatePersonaSync, validatePortrait } from './personaCards';
+import { showConfirmDialog, showToast } from './ui';
+
+type PortraitRequest = { action: 'generate_persona_photo'; personaId: string; explicitImageConsent?: true };
+type Task =
+  | { kind: 'personas'; count: number; append: boolean }
+  | { kind: 'portraits'; targets: PersonaCandidate[]; failures?: { items: PersonaCandidate[]; error: string } };
+interface Operation {
+  source: Workshop;
+  task: Task;
+  syncing: boolean;
+  activeId?: string;
+  error?: string;
+}
 
 interface PersonaActions {
   current(): Workshop | null;
@@ -7,6 +21,8 @@ interface PersonaActions {
   setBusy(value: boolean): void;
   replace(workshop: Workshop): void;
   generate(id: string, count: number, append: boolean): Promise<Workshop>;
+  workspaceImages: boolean;
+  portrait(id: string, request: PortraitRequest): Promise<Workshop>;
   sync(workshop: Workshop): Promise<Workshop>;
 }
 
@@ -28,44 +44,119 @@ function validateResult(before: Workshop, result: Workshop, count: number, appen
   }
 }
 
-function validateSync(source: Workshop, result: Workshop) {
-  const personas = source.steps[2].personaCandidates ?? [];
-  const next = result?.steps?.[2]?.personaCandidates;
-  const saved = result?.artifacts?.saved?.[3];
-  if (result?.id !== source.id || !Array.isArray(next) || next.length !== personas.length ||
-      personas.some((p, i) => p.id !== next[i]?.id) ||
-      typeof saved !== 'string' || !saved.trim() || saved !== source.artifacts.saved[3]) {
-    throw new Error(t('未收到最新的用户画像卡。', 'The latest persona card was not returned.'));
-  }
+function errorMessage(error: unknown) {
+  return error instanceof Error && error.message ? error.message : t('请求失败，请重试。', 'Request failed. Please retry.');
 }
 
 // Keep the state outside the DOM: the studio replaces the entire step on every render.
 export function createPersonaGeneration(actions: PersonaActions) {
-  let state: { source: Workshop; count: number; append: boolean; syncing: boolean; error?: string } | undefined;
+  let state: Operation | undefined;
+  let confirming = false;
 
-  async function run(source: Workshop, count: number, append: boolean, syncing = false) {
-    if ((state && !state.error) || actions.disabled() || actions.current() !== source) return;
-    state = { source, count, append, syncing };
-    actions.setBusy(true);
-    try {
-      if (!syncing) {
-        const generated = await actions.generate(source.id, count, append);
-        if (actions.current() !== source) return;
-        validateResult(source, generated, count, append);
-        state.source = generated;
-        state.syncing = true;
+  async function generatePortraits(operation: Operation, task: Extract<Task, { kind: 'portraits' }>) {
+    const failed: PersonaCandidate[] = [];
+    let error = '';
+    // Each write advances the group's revision. Send the next request only
+    // after validating and adopting the previous workshop.
+    for (const [index, person] of task.targets.entries()) {
+      if (actions.current() !== operation.source) return;
+      operation.activeId = person.id;
+      actions.setBusy(true);
+      try {
+        const generated = await actions.portrait(operation.source.id, {
+          action: 'generate_persona_photo', personaId: person.id,
+          ...(actions.workspaceImages ? { explicitImageConsent: true } : {}),
+        });
+        if (actions.current() !== operation.source) return;
+        validatePortrait(operation.source, generated, person.id);
+        operation.source = generated;
         actions.replace(generated);
+      } catch (err) {
+        failed.push(person);
+        error ||= errorMessage(err);
+        // An authorization, balance or revision failure applies to the entire
+        // request. Do not submit additional billable work until the user retries.
+        if (err instanceof Error && 'status' in err && [401, 402, 403, 409].includes(Number(err.status))) {
+          failed.push(...task.targets.slice(index + 1));
+          break;
+        }
       }
-      const synced = await actions.sync(state.source);
-      if (actions.current() !== state.source) return;
-      validateSync(state.source, synced);
+    }
+    operation.activeId = undefined;
+    task.failures = failed.length ? { items: failed, error } : undefined;
+  }
+
+  async function run(source: Workshop, task: Task, syncing = false) {
+    if (confirming || (state && !state.error) || actions.disabled() || actions.current() !== source) return;
+    if (task.kind === 'portraits' && !syncing && actions.workspaceImages) {
+      confirming = true;
+      const count = task.targets.length;
+      try {
+        const consent = await showConfirmDialog(
+          t('使用工作区图片服务', 'Use workspace image service'),
+          t(`将生成 ${count} 张肖像，按张计费。仅向工作区图片服务发送所选用户的角色和画像编号。`,
+            `Generate ${count} portrait(s), billed per image. Only each selected persona’s role and number will be sent to the workspace image service.`),
+          t('确认生成', 'Generate')
+        );
+        if (!consent || actions.disabled() || actions.current() !== source) return;
+      } finally {
+        confirming = false;
+      }
+    }
+    const operation: Operation = { source, task, syncing };
+    state = operation;
+    try {
+      if (!syncing && task.kind === 'personas') {
+        actions.setBusy(true);
+        const generated = await actions.generate(source.id, task.count, task.append);
+        if (actions.current() !== source) return;
+        validateResult(source, generated, task.count, task.append);
+        operation.source = generated;
+        actions.replace(generated);
+      } else if (!syncing && task.kind === 'portraits') {
+        await generatePortraits(operation, task);
+        if (actions.current() !== operation.source) return;
+        if (task.failures?.items.length === task.targets.length) throw new Error(task.failures.error);
+      }
+      operation.syncing = true;
+      actions.setBusy(true);
+      const synced = await actions.sync(operation.source);
+      if (actions.current() !== operation.source) return;
+      validatePersonaSync(operation.source, synced);
+      operation.source = synced;
       actions.replace(synced);
+      if (task.kind === 'portraits') {
+        const count = task.targets.length;
+        if (task.failures) {
+          const failed = task.failures.items.length;
+          operation.syncing = false;
+          operation.task = { kind: 'portraits', targets: task.failures.items };
+          operation.error = t(`已同步 ${count - failed} 张，${failed} 张未完成。`, `${count - failed} synced, ${failed} incomplete. `) + task.failures.error;
+        } else {
+          showToast(t(`已生成并同步 ${count} 张肖像`, `Generated and synced ${count} portrait(s)`));
+        }
+      }
     } catch (err) {
-      state.error = err instanceof Error && err.message ? err.message : t('请求失败，请重试。', 'Request failed. Please retry.');
+      operation.error = errorMessage(err);
     } finally {
-      if (!state.error || actions.current() !== state.source) state = undefined;
+      if (!operation.error || actions.current() !== operation.source) state = undefined;
       actions.setBusy(false);
     }
+  }
+
+  function isGeneratingPortrait(id: string) {
+    return state?.source === actions.current() && state?.activeId === id;
+  }
+
+  function portraitButton(source: Workshop, person: PersonaCandidate) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'ghost';
+    el.style.cssText = 'font-size:11px;padding:3px 7px';
+    el.disabled = actions.disabled();
+    el.textContent = isGeneratingPortrait(person.id) ? t('⏳ 生成中…', '⏳…') : t('🎨 AI生图', '🎨 AI Photo');
+    el.onclick = () => run(source, { kind: 'portraits', targets: [person] });
+    return el;
   }
 
   function render(box: HTMLElement, row: HTMLElement) {
@@ -81,37 +172,49 @@ export function createPersonaGeneration(actions: PersonaActions) {
       el.onclick = onClick;
       return el;
     }
-    if (source.steps[2].personaCandidates?.length) {
+    const candidates = source.steps[2].personaCandidates ?? [];
+    if (candidates.length) {
+      const targets = candidates.filter((person) => !personaPhoto(source.steps[2], person));
+      if (targets.length) {
+        const label = state?.activeId
+          ? t('🎨 正在生成画像肖像…', '🎨 Generating Portraits…')
+          : t(`🎨 一键生成全部画像肖像（${targets.length} 张）`, `🎨 Generate All Portraits (${targets.length})`);
+        row.append(button(label, () => run(source, { kind: 'portraits', targets }), true));
+      }
       row.append(
-        button(t('+ 追加 1 个用户画像', '+ Add 1 Persona'), () => run(source, 1, true)),
-        button(t('🔄 重新综合 3 个画像', '🔄 Regenerate 3 Personas'), () => run(source, 3, false))
+        button(t('+ 追加 1 个用户画像', '+ Add 1 Persona'), () => run(source, { kind: 'personas', count: 1, append: true })),
+        button(t('🔄 重新综合 3 个画像', '🔄 Regenerate 3 Personas'), () => run(source, { kind: 'personas', count: 3, append: false }))
       );
     } else {
       for (const n of [3, 4, 5]) {
         const label = n === 3 ? t('✨ 综合生成 3 个用户画像', '✨ Generate 3 Personas') : t(`生成 ${n} 个画像`, `Generate ${n}`);
-        row.append(button(label, () => run(source, n, false), n === 3));
+        row.append(button(label, () => run(source, { kind: 'personas', count: n, append: false }), n === 3));
       }
     }
     box.append(row);
     if (state?.source !== source) return;
-    const { count, append, syncing, error } = state;
+    const { task, syncing, error } = state;
     const notice = document.createElement('div');
     notice.setAttribute('role', error ? 'alert' : 'status');
     notice.style.cssText = 'margin:0 0 12px;overflow-wrap:anywhere;color:var(--muted)';
     if (error) {
-      notice.style.color = 'var(--accent)';
-      const label = syncing ? t('画像已生成，卡片同步失败', 'Personas generated, card sync failed') : t('画像生成失败', 'Persona generation failed');
+      notice.style.color = 'var(--warn)';
+      const label = task.kind === 'portraits'
+        ? (syncing ? t('肖像已生成，卡片同步失败', 'Portraits generated, card sync failed') : t('肖像生成失败', 'Portrait generation failed'))
+        : (syncing ? t('画像已生成，卡片同步失败', 'Personas generated, card sync failed') : t('画像生成失败', 'Persona generation failed'));
       notice.textContent = label + t('。', '. ') + error;
-      const retry = button(syncing ? t('重试同步', 'Retry sync') : t('重试生成', 'Retry generation'), () => run(source, count, append, syncing));
+      const retry = button(syncing ? t('重试同步', 'Retry sync') : t('重试生成', 'Retry generation'), () => run(source, task, syncing));
       retry.style.marginInlineStart = '8px';
       notice.append(retry);
     } else {
       notice.textContent = syncing
         ? t('正在同步用户画像卡…', 'Syncing the persona card…')
-        : t(`正在综合生成 ${count} 个用户画像…`, `Generating ${count} persona(s)…`);
+        : task.kind === 'portraits'
+          ? t('正在生成肖像…', 'Generating portraits…')
+          : t(`正在综合生成 ${task.count} 个用户画像…`, `Generating ${task.count} persona(s)…`);
     }
     box.append(notice);
   }
 
-  return { render };
+  return { render, isGeneratingPortrait, portraitButton };
 }

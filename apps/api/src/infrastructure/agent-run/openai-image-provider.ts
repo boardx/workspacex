@@ -34,7 +34,7 @@ import {CreditConsumptionError} from "../../application/billing/credit-consumpti
  * 这里的读循环同样用 `abortable(...)` 把每次 `read()` 包起来，不把活性外包给善意。
  */
 import {Logger} from "@nestjs/common";
-import {readReportedImageQuantity,type ImageAiAdmission} from "./image-ai-admission";
+import {startImageAdmission,readReportedImageQuantity,type ImageAdmission} from "./image-ai-admission";
 import {randomUUID} from "node:crypto";
 import type {ImageRequestAccounting} from "../../application/agent-run/image-request-accounting";
 import type {ImageContext} from "../../application/agent-run/standard-image-tools";
@@ -87,7 +87,7 @@ interface ImagesResponse {
 export class OpenAiImageProvider implements ImageGenerator {
   private accountingFault=false;
   private readonly logger=new Logger(OpenAiImageProvider.name);
-  constructor(private readonly config: OpenAiImageProviderConfig,private readonly accounting?:ImageRequestAccounting,private readonly productQuotaEnabled=false,private readonly nativeAdmission?:ImageAiAdmission) {}
+  constructor(private readonly config: OpenAiImageProviderConfig,private readonly accounting?:ImageRequestAccounting,private readonly productQuotaEnabled=false,private readonly nativeAdmission?:ImageAdmission) {}
 
   get modelRef(): string { return this.config.modelId; }
 
@@ -124,11 +124,10 @@ export class OpenAiImageProvider implements ImageGenerator {
     if (modelId.startsWith("dall-e")) payload.response_format = "b64_json";
     if(this.accountingFault)throw new Error("IMAGE_ACCOUNTING_REPAIR_REQUIRED");
     if(this.productQuotaEnabled&&!this.nativeAdmission)throw new Error("IMAGE_NATIVE_ADMISSION_REQUIRED");
-    if(this.nativeAdmission&&!context)throw new Error("IMAGE_ACCOUNTING_CONTEXT_REQUIRED");
     if(this.accounting&&!context)throw new Error("IMAGE_ACCOUNTING_CONTEXT_REQUIRED");
     signal.throwIfAborted();
     const requestId=randomUUID();
-    const nativeReceipt=this.nativeAdmission?await this.nativeAdmission.start(context!,{requestId,modelProvider:OPENAI_IMAGE_PROVIDER_NAME,modelId,serializedBody:JSON.stringify(payload),quantity:1n,maximumTokens:this.config.maximumBillableTokens??null,tokenBoundRequired:modelId.startsWith("gpt-image")}):undefined;
+    const nativeReceipt=this.nativeAdmission?await startImageAdmission(this.nativeAdmission,context,{requestId,modelProvider:OPENAI_IMAGE_PROVIDER_NAME,modelId,serializedBody:JSON.stringify(payload),quantity:1n,maximumTokens:this.config.maximumBillableTokens??null,tokenBoundRequired:modelId.startsWith("gpt-image")},this.productQuotaEnabled):undefined;
     const receipt=!nativeReceipt&&this.accounting?await this.accounting.start(context!,{requestId,modelId,startedAt:new Date().toISOString(),maximumTokens:this.config.maximumBillableTokens??null,tokenBoundRequired:modelId.startsWith("gpt-image")}):undefined;
     let nativeQuantity:bigint|null=null;
     let usage:ReportedUsage={},outcome:'succeeded'|'failed'='failed';

@@ -119,6 +119,7 @@ export function synthesizePersonas(ws: CloudWorkshop, payload: Record<string, un
   if (!previous.length) {
     const first = generated[0]!;
     step.activePersonaId = first.id;
+    step.personaPhoto = null;
     step.personaChosen = first.name;
     step.personaDetails = first.details;
     Object.assign(step.fields, {

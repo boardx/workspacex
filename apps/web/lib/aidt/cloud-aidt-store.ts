@@ -61,7 +61,9 @@ export interface CloudStepState {
   activeInterviewId?: string | null;
   interviews: CloudInterviewRecord[];
   activePersonaId?: string;
+  personaPhoto?: string | null;
   personaCandidates?: Array<{
+    photoDataUrl?: string | null;
     id: string;
     name: string;
     role: string;
@@ -978,6 +980,18 @@ export class CloudAidtWorkshopStore {
       if (step.confirmed) throw new CloudActionError(409, "STEP_CONFIRMED", "本步成果已确认，请先返回修改。");
       if (stepIndex !== 2) throw new CloudActionError(400, "INVALID_PERSONA_STEP", "请在第 03 步生成画像。");
       synthesizePersonas(ws, payload);
+    } else if (action === "upload_persona_photo" || action === "delete_persona_photo") {
+      const person = step.personaCandidates?.find(p => p.id === payload.personaId);
+      if (stepIndex !== 2 || !person || !payload.personaId || step.confirmed) {
+        throw new CloudActionError(422, "INVALID_PERSONA", "请检查要修改的画像和步骤。");
+      }
+      const image = action === "delete_persona_photo" ? null : payload.dataUrl;
+      if (action === "upload_persona_photo" && (typeof image !== "string" || image.length > 2_000_000 ||
+          !/^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/]+={0,2}$/.test(image))) {
+        throw new CloudActionError(422, "INVALID_PERSONA_PHOTO", "请上传较小的 JPG、PNG 或 WebP 图片。");
+      }
+      person.photoDataUrl = typeof image === "string" ? image : null;
+      if (step.activePersonaId === person.id) step.personaPhoto = person.photoDataUrl;
     } else if (action === "confirm_personas" || action === "confirm_personas_stage") {
       if (!step.personaCandidates?.length) {
         throw new CloudActionError(422, "PERSONAS_REQUIRED", "请先生成用户画像，再确认。");

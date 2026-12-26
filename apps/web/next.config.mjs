@@ -42,6 +42,8 @@ if (existsSync(join(__dirname, "node_modules/next/package.json"))) {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Mirror the configured Studio rewrite without exposing the engine URL to the client.
+  env: { NEXT_PUBLIC_AIDT_EXTERNAL_ENGINE: process.env.AIDT_ENGINE_URL?.trim() ? "1" : "0" },
   // Serve original images without the optional sharp/libvips optimizer.
   images: { unoptimized: true },
   // Both release images and desktop builds use a traced standalone runtime; dev/e2e keep their current output.

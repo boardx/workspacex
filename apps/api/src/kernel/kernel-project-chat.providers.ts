@@ -77,6 +77,8 @@ import { PgProjectNameLookup } from "../infrastructure/project/pg-project-name-l
 import { PgProjectMembershipRepository } from "../infrastructure/project/pg-project-membership-repository";
 import { PgInviteTokenMemberResolver } from "../infrastructure/project/pg-invite-token-member-resolver";
 import { AIDT_GROUPS_SERVICE, AidtGroupsService } from "../application/aidt-groups/service";
+import { creditUsageMeter } from "../infrastructure/billing/credit-usage-meter";
+import { aidtImages } from "../infrastructure/aidt-groups/aidt-images";
 import { PgAidtGroupRepository } from "../infrastructure/aidt-groups/pg-aidt-group-repository";
 import { AIDT_COURSES_SERVICE, AidtCoursesService } from "../application/aidt-courses/service";
 import { PgAidtCourseRepository } from "../infrastructure/aidt-courses/pg-aidt-course-repository";
@@ -299,13 +301,13 @@ export const kernelProjectChatProviders: Provider[] = [
     },
   {
       provide: AIDT_GROUPS_SERVICE,
-      useFactory: (db: DatabasePort, model: ModelCallPort, orgModels: OrgAgentModelReader) =>
+      useFactory: (db: DatabasePort, model: ModelCallPort, orgModels: OrgAgentModelReader, identity: IdentityRepository) =>
         new AidtGroupsService(new PgAidtGroupRepository(db), isAidtModuleEnabled, {
           port: model, provider: readModelProviderConfig().provider, orgModels,
           configuredId: process.env.KERNEL_MODEL_ID?.trim() || process.env.KERNEL_DEFAULT_AGENT_MODEL_ID?.trim() || "",
           productQuotaEnabled: process.env.KERNEL_AI_PRODUCT_QUOTA_ENABLED === "1",
-        }),
-      inject: [DATABASE_PORT, MODEL_CALL_PORT, ORG_AGENT_MODEL_READER],
+        }, aidtImages(identity, creditUsageMeter(db))),
+      inject: [DATABASE_PORT, MODEL_CALL_PORT, ORG_AGENT_MODEL_READER, IDENTITY_REPOSITORY],
     },
   {
       provide: AIDT_COURSES_SERVICE,
