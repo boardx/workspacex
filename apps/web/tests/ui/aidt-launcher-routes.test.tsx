@@ -26,6 +26,7 @@ beforeEach(() => {
   api.groups.mockResolvedValue([]);
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   if (previousEdition === undefined) delete document.documentElement.dataset.edition;
   else document.documentElement.dataset.edition = previousEdition;
   localStorage.clear();
@@ -50,11 +51,17 @@ function restoreOrganization() {
 }
 
 it.each(["/aidt", "/aidt/studio"])("restores the organization at %s even with a cached guest flag", async path => {
+  const gateway = vi.fn(async (url: string) => {
+    if (url !== "/_core/mode") throw new Error(`Unexpected desktop request ${url}`);
+    return Response.json({ ok: true, mode: "cloud-online", cloud_region_selectable: true });
+  });
+  vi.stubGlobal("fetch", gateway);
   restoreOrganization();
   history.replaceState(null, "", path);
   renderDesktop(path === "/aidt" ? await AidtPage() : await AidtStudioPage({}));
   expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
   fireEvent.click(await screen.findByTestId("aidt-new"));
+  expect(gateway).toHaveBeenCalledWith("/_core/mode", expect.anything());
   expect(screen.getByTestId("project-new-name")).toBeVisible();
   expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
   expect(api.groups).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org", userId: "member" }), expect.any(Function));
