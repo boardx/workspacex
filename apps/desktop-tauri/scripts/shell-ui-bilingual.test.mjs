@@ -345,6 +345,8 @@ function collectCjkViolations(rootNode) {
 
 async function bootRealDomShell({
   initialLang = null,
+  systemLanguage = "zh-CN",
+  initialRegion = null,
   tauriInvoke = null,
   fetchHandler = null,
 } = {}) {
@@ -391,6 +393,7 @@ async function bootRealDomShell({
 
   const store = new Map();
   if (initialLang) store.set("wsx_shell_lang", initialLang);
+  if (initialRegion) store.set("wsx_cloud_region", initialRegion);
 
   const windowObj = {
     location: { origin: "http://127.0.0.1:41234", href: "http://127.0.0.1:41234/", search: "?stay_launcher=1" },
@@ -410,7 +413,7 @@ async function bootRealDomShell({
   const context = vm.createContext({
     window: windowObj,
     document: documentObj,
-    navigator: { language: "zh-CN" },
+    navigator: { language: systemLanguage },
     localStorage: {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
       setItem: (k, v) => store.set(k, String(v)),
@@ -448,6 +451,18 @@ async function bootRealDomShell({
 
   return { documentObj, bodyNode, store };
 }
+
+test("First launch matches the gateway's CN default independent of UI language and preserves explicit regions", async () => {
+  const first = await bootRealDomShell({ systemLanguage: "en-US", initialLang: "zh-CN" });
+  const region = first.documentObj.getElementById("region-btn");
+  assert.equal(region.textContent, "中国区 CN");
+  first.documentObj.getElementById("lang-btn").click();
+  assert.equal(region.textContent, "Region: CN");
+  region.click();
+  assert.equal(first.store.get("wsx_cloud_region"), "us");
+  const next = await bootRealDomShell({ initialRegion: first.store.get("wsx_cloud_region") });
+  assert.equal(next.documentObj.getElementById("region-btn").textContent, "国际区 US");
+});
 
 function makeJson(body, { ok = true, status = 200 } = {}) {
   return {
