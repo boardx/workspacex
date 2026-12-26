@@ -21,10 +21,12 @@ export const journeyMapQuestion = "你想生成可编辑的用户旅程图画布
 const action = /(?:生成|绘制|制作|创建|做成?|转[成为]|改[成为]|输出|画(?!像|布)|\b(?:create|generate|draw|into)\b)(?!的)/i;
 export function localCanvasTarget(prompt: string): string {
   if (!/旅程|路程图|路线图|journey[-\s]*map/i.test(prompt)) return prompt;
-  const verb = action.exec(prompt);
-  // Later verbs can just describe the format (“做成可编辑的画布”).
-  if (!verb) return prompt;
-  return prompt.slice(verb.index + verb[0].length).trim() || prompt;
+  // "做成可编辑的画布" only specifies the format. Prefer the last actual
+  // subject, including the named template in a desktop recommendation.
+  const formatOnly = /^(?:一[张个幅份]|结构化|可编辑|可交互|的|\s)*(?:白板画布|画布|白板|便签)(?:[，。！？,.!?]|$)/;
+  const target = prompt.split(action).reverse().map(part => part.trim())
+    .find(part => part && !formatOnly.test(part)) || prompt;
+  return target.match(/(?:按|按照|使用)「([^」]+)」模板/)?.[1] ?? target;
 }
 
 /** Resolve speech/typing variants only with design evidence. Leave actual routes to the image skill. */

@@ -47,7 +47,15 @@ async function runTurn(prompt: string, history = "", signedIn = false) {
   return { requests, events };
 }
 
+// Exercise the actual recommendation text from workspacex-core's local_api.rs.
+const recommendedJourney = "请结合当前对话内容，按「用户旅程图」模板生成结构化白板画布。";
+
 it.each([
+  [recommendedJourney, "", false],
+  [recommendedJourney, "", true],
+  ["把用户旅程图做成可编辑的画布", "", false],
+  ["把用户旅程图做成可编辑的画布", "", true],
+  ["先生成用户画像，再把它转成用户旅程地图，输出可编辑的白板画布", "", false],
   ["生成用户路程图画布", "", false],
   ["生成用户路程图画布", "", true],
   ["基于上文生成路程图", "用户画像为中学教师", false],
@@ -80,6 +88,9 @@ it("asks before choosing a canvas or an image for an ambiguous request", async (
 
 it.each([
   ["基于用户旅程图生成用户画像", "persona"],
+  ["参考用户旅程图，按「用户画像」模板生成结构化白板画布。", "persona"],
+  ["先生成用户旅程图，再把它改成用户画像画布", "persona"],
+  ["根据用户旅程图生成用户画像，再做成可编辑的画布", "persona"],
   ["把用户路程图画布改成同理心地图", "empathy-map"],
   ["以用户旅程地图为基础绘制商业模式画布", "bmc"],
 ])("uses the requested template when a journey map is the source: %s", async (prompt, template) => {
@@ -98,6 +109,7 @@ it.each([
   "生成北京到上海的自驾路线图",
   "生成用户旅程的地理路线图",
   "参考用户旅程图生成北京到上海的自驾路线图",
+  "先做用户旅程图，再画北京到上海的自驾路线图",
   "根据用户画像画一张北京到上海的地理路线图",
 ])("keeps geographic requests in the image skill: %s", async prompt => {
   const { requests, events } = await runTurn(prompt, "刚刚做好了用户画像");
