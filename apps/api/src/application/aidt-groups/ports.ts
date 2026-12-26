@@ -10,6 +10,7 @@ export type GroupDetail = { workshop: AidtGroupWorkshop | null; projectName: str
 export interface GroupTransaction {
   identity: IdentityRepository;
   project: { writable: boolean; aidtAdmin?: boolean } | null;
+  canDelegateAssignments(changedIds: string[], allowSelf: boolean): Promise<boolean>;
   summaries(groupId?: string): Promise<Guarded<GroupRow[]>>;
   detail(groupId: string): Promise<Guarded<GroupDetail>>;
   assignment(userId: string): Promise<string | null>;

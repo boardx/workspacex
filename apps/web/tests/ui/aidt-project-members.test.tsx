@@ -109,6 +109,31 @@ describe("AIDT 项目成员", () => {
     });
   });
 
+  it("管理员分配普通成员时保留创始人和管理员，禁止操作未分配的管理员", async () => {
+    mockApis();
+    const roster = [owner, member, { ...candidate, aidtAdmin: true }, { ...other, aidtAdmin: true }];
+    api.mockResolvedValueOnce({ members: roster });
+    render(<AidtProjectMembers {...props} owner={false} />);
+    await screen.findByText("暂无可添加的组织成员。");
+    const current = { ...firstGroup, memberIds: ["u1", "u3"] };
+    api.mockResolvedValueOnce({ groups: [current] });
+    fireEvent.click(screen.getByRole("button", { name: "分配组员" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "分配组员" }));
+    for (const name of ["黄老师", "小陈", "小周"]) {
+      const box = await dialog.findByRole("checkbox", { name });
+      expect(box).toBeDisabled();
+      if (name !== "小周") expect(box).toBeChecked();
+    }
+    fireEvent.click(dialog.getByRole("checkbox", { name: "小王" }));
+    api.mockResolvedValueOnce({ group: { ...current, memberIds: ["u1", "u2", "u3"], revision: 8 } });
+    fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api).toHaveBeenLastCalledWith("/projects/p1/aidt-groups/ws-a/members", {
+      method: "POST", sessionToken: props.sessionToken,
+      body: { memberIds: ["u1", "u2", "u3"], previousMemberIds: ["u1", "u3"], revision: 7 },
+    });
+  });
+
   it("分配冲突时提交原名单与版本，保留勾选并提示刷新", async () => {
     const dialog = await openAssignment();
     const current = dialog.getByRole("checkbox", { name: "小王" });

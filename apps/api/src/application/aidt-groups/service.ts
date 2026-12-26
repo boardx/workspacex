@@ -29,10 +29,21 @@ function sameMembers(current: string[], received: string[]) {
   return current.length === received.length && current.every(id => previous.has(id));
 }
 
-async function checkMembers(tx: GroupTransaction, id: string, members: string[]) {
+async function checkMembers(
+  tx: GroupTransaction, id: string, members: string[],
+  change: "create" | "join" | { previousIds: string[] } = "create",
+) {
   if (members.length > AIDT_GROUP_MEMBER_LIMIT) fail("AIDT_GROUP_MEMBER_CONFLICT");
   const verdict = await tx.validateMembers(id, members);
   if (verdict === "invalid") fail("AIDT_GROUP_INVALID");
+  // Joining only adds the caller. Delegation must preserve every protected assignment,
+  // including roles promoted since the editor was opened.
+  if (tx.project?.aidtAdmin && change !== "join") {
+    const previous = new Set(change === "create" ? [] : change.previousIds);
+    const next = new Set(members);
+    const changed = [...members.filter(userId => !previous.has(userId)), ...[...previous].filter(userId => !next.has(userId))];
+    if (changed.length && !(await tx.canDelegateAssignments(changed, change === "create"))) fail("AIDT_GROUP_FORBIDDEN");
+  }
   if (verdict === "conflict") fail("AIDT_GROUP_MEMBER_CONFLICT");
 }
 
@@ -186,7 +197,7 @@ export class AidtGroupsService {
         fail("AIDT_GROUP_REVISION_CONFLICT");
       }
       const ids = input.data.memberIds;
-      await checkMembers(tx, id, ids);
+      await checkMembers(tx, id, ids, { previousIds: current.memberIds });
       if (sameMembers(current.memberIds, ids)) {
         return { group: current };
       }
@@ -201,7 +212,7 @@ export class AidtGroupsService {
       const current = await group(id);
       if (current.memberIds.includes(actor.userId)) return { group: current };
       const ids = [...current.memberIds, actor.userId];
-      await checkMembers(tx, id, ids);
+      await checkMembers(tx, id, ids, "join");
       await tx.setMembers(id, ids, false);
       return { group: await group(id) };
     });

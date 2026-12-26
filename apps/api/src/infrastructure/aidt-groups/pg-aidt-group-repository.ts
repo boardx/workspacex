@@ -65,6 +65,19 @@ export class PgAidtGroupRepository implements AidtGroupRepository {
           return guard(ref, rows.rows[0]);
         },
 
+        async canDelegateAssignments(changedIds, allowSelf) {
+          // This transaction already holds the project lock. Recheck removals as well as
+          // additions, since validateMembers sees only the proposed roster.
+          const targets = allowSelf ? changedIds.filter(id => id !== userId) : changedIds;
+          if (!targets.length) return true;
+          const ordinary = await s.query(`
+            SELECT m.user_id FROM general_project_members m
+            WHERE m.org_id=$1 AND m.project_id=$2 AND m.user_id=ANY($3::text[])
+              AND m.role='collaborator' AND NOT m.aidt_admin
+            FOR SHARE OF m`, [...scope, targets]);
+          return ordinary.rows.length === targets.length;
+        },
+
         async assignment(id) {
           const result = await s.query<{group_id: string}>(`
             SELECT group_id FROM aidt_project_group_members

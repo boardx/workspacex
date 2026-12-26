@@ -208,7 +208,7 @@ function ProjectRoster({ projectId, orgId, canManage, owner, sessionToken, onCha
           </Button>
         </div>
       </header>
-      {canManage && assigning && <GroupAssignment projectId={projectId} sessionToken={sessionToken} members={members}
+      {canManage && assigning && <GroupAssignment owner={owner} projectId={projectId} sessionToken={sessionToken} members={members}
         close={() => setAssigning(false)} refresh={roster.reload} />}
       {(busy || roster.loading) && <p role="status" className="text-13 text-muted-foreground">{en ? "Updating members…" : "正在更新成员…"}</p>}
       {roster.error != null && <LoadFailure error={roster.error} retry={roster.reload} />}
@@ -249,7 +249,7 @@ function ProjectRoster({ projectId, orgId, canManage, owner, sessionToken, onCha
 }
 
 // Available to founders and delegated AIDT administrators. Reuse the project roster and read fresh group revisions on demand.
-function GroupAssignment({ projectId, sessionToken, members, close, refresh }: Pick<Props, "projectId" | "sessionToken"> & {
+function GroupAssignment({ projectId, owner, sessionToken, members, close, refresh }: Pick<Props, "projectId" | "owner" | "sessionToken"> & {
   members: readonly NonWorkshopMemberEntry[];
   close: () => void;
   refresh: () => void;
@@ -267,6 +267,7 @@ function GroupAssignment({ projectId, sessionToken, members, close, refresh }: P
   const group = groups.value?.find(g => g.id === selected) ?? groups.value?.[0];
   const assigned = new Map(groups.value?.flatMap(g => g.memberIds.map(id => [id, g] as const)));
   const rosterIds = new Set(members.map(m => m.userId));
+  const locked = new Set(members.filter(m => !owner && (m.role === "owner" || m.aidtAdmin)).map(m => m.userId));
   // A concurrent project invitation can put someone in the group before the local roster refreshes.
   const stale = group?.memberIds.some(id => !rosterIds.has(id));
   const changed = en ? "The group or its roster changed. Refresh the list." : "小组或成员分配已变更，请刷新列表后重试。";
@@ -274,7 +275,10 @@ function GroupAssignment({ projectId, sessionToken, members, close, refresh }: P
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!group || saving || stale) return;
-    const memberIds = new FormData(event.currentTarget).getAll("member");
+    // Disabled checkboxes are omitted by FormData. Preserve locked assignments explicitly.
+    const selectedIds = new Set(new FormData(event.currentTarget).getAll("member"));
+    const memberIds = members.filter(({ userId }) => locked.has(userId)
+      ? group.memberIds.includes(userId) : selectedIds.has(userId)).map(member => member.userId);
     const op = operations.members;
     const path = op.path.replace(":projectId", encodeURIComponent(projectId)).replace(":groupId", encodeURIComponent(group.id));
     setSaving(true);
@@ -312,7 +316,7 @@ function GroupAssignment({ projectId, sessionToken, members, close, refresh }: P
               const other = assigned.get(member.userId);
               const unavailable = other && other !== group;
               return <label key={member.userId}>
-                <input type="checkbox" name="member" value={member.userId} disabled={!!unavailable} defaultChecked={other === group} />
+                <input type="checkbox" name="member" value={member.userId} disabled={!!unavailable || locked.has(member.userId)} defaultChecked={other === group} />
                 {member.displayName || member.userId}
                 {unavailable && <small>{other.name}</small>}
               </label>;
