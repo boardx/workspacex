@@ -60,7 +60,7 @@ import { COPILOTKIT_V2_SELECTED_AGENT_HEADER } from "@/lib/copilotkit-v2-agent-h
 import { buildAguiAgentQuery } from "@/lib/copilotkit-v2-agent-query";
 import { buildAguiUrl } from "@/lib/copilotkit-v2-agui-url";
 import { buildGuestMcpTurn } from "@/lib/guest-mcp-turn";
-import { journeyMapQuestion, journeyMapTemplate, localJourneyIntent } from "@/lib/chat-workbench/local-journey-map";
+import { journeyMapQuestion, journeyMapTemplate, localCanvasTarget, localJourneyIntent } from "@/lib/chat-workbench/local-journey-map";
 import {
   extractAttachmentTextFromBytes,
   formatAttachmentGroundingBlock,
@@ -755,7 +755,8 @@ function createGuestLocalAguiFetch(
     const detectedCanvasTemplate: { key: string; name: string; schemaHint: string } | null = (() => {
       if (toolToInvoke || explicitSkill) return null;
       if (journeyIntent === "canvas") return journeyMapTemplate;
-      if (/用户画像|人物画像|\bpersona\b/i.test(trimmedUserPrompt)) {
+      const target = localCanvasTarget(trimmedUserPrompt);
+      if (/用户画像|人物画像|\bpersona\b/i.test(target)) {
         return {
           key: "persona",
           name: "用户画像卡 (Persona)",
@@ -806,7 +807,7 @@ function createGuestLocalAguiFetch(
           ].join("\n"),
         };
       }
-      if (/同理心地图|empathy\s*map/i.test(trimmedUserPrompt)) {
+      if (/同理心地图|empathy\s*map/i.test(target)) {
         return {
           key: "empathy-map",
           name: "同理心地图 (Empathy Map)",
@@ -830,7 +831,7 @@ function createGuestLocalAguiFetch(
           ].join("\n"),
         };
       }
-      if (/商业模式画布|商业画布|business\s*model\s*canvas|\bbmc\b/i.test(trimmedUserPrompt)) {
+      if (/商业模式画布|商业画布|business\s*model\s*canvas|\bbmc\b/i.test(target)) {
         return {
           key: "bmc",
           name: "商业模式画布 (BMC)",
@@ -838,7 +839,7 @@ function createGuestLocalAguiFetch(
             "请直接输出且仅输出一个 ```canvas 代码块，首行写 `模板: bmc`，随后用 `## 客户细分`、`## 价值主张`、`## 渠道通路`、`## 客户关系`、`## 收入来源`、`## 核心资源`、`## 关键业务`、`## 重要合作`、`## 成本结构` 与 `- 便签要点` 填写。",
         };
       }
-      if (/\bswot\b|优势劣势分析/i.test(trimmedUserPrompt)) {
+      if (/\bswot\b|优势劣势分析/i.test(target)) {
         return {
           key: "swot",
           name: "SWOT 分析画布",

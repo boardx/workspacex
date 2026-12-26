@@ -52,6 +52,10 @@ it.each([
   ["生成用户路程图画布", "", true],
   ["基于上文生成路程图", "用户画像为中学教师", false],
   ["基于用户画像生成用户旅程图", "", false],
+  ["生成用户旅程地图，做成可编辑的画布", "", false],
+  ["根据公交出行用户画像绘制用户旅程地图", "", true],
+  ["把用户画像转成用户路程图画布", "", false],
+  ["完善上面的旅程图，补充每个阶段的触点", "模板: journey-map", false],
 ] as const)("routes %s to the editable template (context %s, signed in %s)", async (prompt, history, signedIn) => {
   const { requests, events } = await runTurn(prompt, history, signedIn);
   expect(requests).toHaveLength(1);
@@ -74,8 +78,29 @@ it("asks before choosing a canvas or an image for an ambiguous request", async (
   expect(events).not.toContain("TOOL_CALL_START");
 });
 
-it("keeps explicit geographic routes in the image skill even following a persona", async () => {
-  const { requests, events } = await runTurn("生成北京到上海的自驾路线图", "刚刚做好了用户画像");
+it.each([
+  ["基于用户旅程图生成用户画像", "persona"],
+  ["把用户路程图画布改成同理心地图", "empathy-map"],
+  ["以用户旅程地图为基础绘制商业模式画布", "bmc"],
+])("uses the requested template when a journey map is the source: %s", async (prompt, template) => {
+  const { requests } = await runTurn(prompt);
+  const hint = requests[0]?.messages.find(m => m.role === "system")?.content;
+  expect(hint).toContain("模板: " + template);
+  expect(hint).not.toContain("模板: journey-map");
+});
+
+it("does not inject a journey-map instruction into a signed-in request for a persona", async () => {
+  const { requests } = await runTurn("根据用户旅程图生成用户画像", "", true);
+  expect(requests[0]?.messages.some(m => m.content.includes("模板: journey-map"))).toBe(false);
+});
+
+it.each([
+  "生成北京到上海的自驾路线图",
+  "生成用户旅程的地理路线图",
+  "参考用户旅程图生成北京到上海的自驾路线图",
+  "根据用户画像画一张北京到上海的地理路线图",
+])("keeps geographic requests in the image skill: %s", async prompt => {
+  const { requests, events } = await runTurn(prompt, "刚刚做好了用户画像");
   expect(requests).toHaveLength(1);
   expect(requests[0]?.url).toMatch(/\/image\/generate$/);
   expect(events).not.toContain("wx_canvas_update");
