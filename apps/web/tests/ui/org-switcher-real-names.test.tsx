@@ -42,7 +42,8 @@ import "fake-indexeddb/auto";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
+import { ApiError, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
+import { GUEST_MODE_STORAGE_KEY, isGuestModeActive } from "@/lib/onboarding/user-journey";
 import {
   ORG_NAME_PENDING_LABEL,
   ORG_NAME_UNAVAILABLE_LABEL,
@@ -149,6 +150,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.history.replaceState({}, "", "/");
   vi.unstubAllGlobals();
 });
 
@@ -208,6 +210,8 @@ describe("#596 组织切换器显示真实组织名", () => {
     expect(screen.queryByTestId("session-dependency-failed")).toBeNull();
   });
   it("创建后刷新真实列表、保留当前组织，用户可选择切换并持久化新组织", async () => {
+    window.history.replaceState({}, "", "/home?guest=1");
+    window.localStorage.setItem(GUEST_MODE_STORAGE_KEY, "1");
     resolveIdentity.mockImplementation(async (id: string) => identityFor(id, id === CURRENT_ORG.id ? CURRENT_ORG.name : OTHER_ORG.name, "organization"));
     createOrganizationRequest.mockResolvedValue({ orgId: "org-new", orgName: "新组织" });
     switchCurrentOrganization.mockResolvedValue(identityFor("org-new", "新组织", "organization"));
@@ -218,6 +222,8 @@ describe("#596 组织切换器显示真实组织名", () => {
     fireEvent.change(screen.getByLabelText("组织名称"), { target: { value: "新组织" } });
     fireEvent.click(screen.getByTestId("create-organization-submit"));
     await screen.findByText("组织已创建");
+    expect(isGuestModeActive()).toBe(false);
+    expect(createOrganizationRequest).toHaveBeenCalledWith("新组织", expect.any(String), "bearer-596");
     expect(switchCurrentOrganization).not.toHaveBeenCalled();
     const stored = JSON.parse(window.localStorage.getItem(SESSION_STORAGE_KEY)!);
     expect(stored.currentOrgId).toBe(CURRENT_ORG.id); expect(stored.orgs).toContain("org-new");
@@ -226,6 +232,27 @@ describe("#596 组织切换器显示真实组织名", () => {
     fireEvent.click(screen.getByTestId("org-switcher-option-org-new"));
     await waitFor(() => expect(switchCurrentOrganization).toHaveBeenCalledWith("org-new", "bearer-596"));
     await waitFor(() => expect(JSON.parse(window.localStorage.getItem(SESSION_STORAGE_KEY)!).currentOrgId).toBe("org-new"));
+  });
+
+  it.each(["EMAIL_NOT_VERIFIED", "SESSION_REVOKED"])("创建组织的 401 按真实失败原因处理 %s", async reason => {
+    window.history.replaceState({}, "", "/home");
+    resolveIdentity.mockResolvedValue(identityFor(CURRENT_ORG.id, CURRENT_ORG.name, "organization"));
+    createOrganizationRequest.mockRejectedValue(new ApiError(401, reason, {}));
+    renderShell();
+    await screen.findByTestId("org-switcher");
+    switcherOptions();
+    fireEvent.click(screen.getByTestId("create-organization-entry"));
+    fireEvent.change(screen.getByLabelText("组织名称"), { target: { value: "AIDT" } });
+    fireEvent.click(screen.getByTestId("create-organization-submit"));
+    if (reason === "EMAIL_NOT_VERIFIED") {
+      expect(await screen.findByRole("alert")).toHaveTextContent("邮箱尚未验证");
+      expect(window.localStorage.getItem(SESSION_TOKEN_STORAGE_KEY)).toBe("bearer-596");
+      expect(replace).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
+      expect(window.localStorage.getItem(SESSION_TOKEN_STORAGE_KEY)).toBeNull();
+    }
+    expect(screen.queryByText(/本机免登录模式/)).toBeNull();
   });
 
 });

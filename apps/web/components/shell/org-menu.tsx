@@ -282,7 +282,7 @@ export function OrgMenu({
       </MenuContent>
     </Menu>
     {session?.status === "authenticated" && <CreateOrganizationDialog open={creating} onOpenChange={setCreating}
-      create={session.createOrganization} onSelect={onSelect} />}
+      requireSignIn={!hasRealSessionToken} create={session.createOrganization} onSelect={onSelect} />}
     </>
   );
 }

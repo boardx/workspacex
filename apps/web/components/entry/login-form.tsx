@@ -427,15 +427,17 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         <p className="text-12 text-muted-foreground" data-testid="login-invited-hint">
           {t("auth.invited")}
         </p>
-        <div className="pt-1">
-          <a
-            href="/home?guest=1"
-            data-testid="login-guest-offline-btn"
-            className="inline-flex items-center gap-1.5 rounded-control border border-border bg-panel px-3 py-1.5 text-12 font-medium text-foreground transition-colors duration-base hover:bg-muted"
-          >
-            {t("shell.entry.guestCoreCta")}
-          </a>
-        </div>
+        {edition === "local" && (
+          <div className="pt-1">
+            <a
+              href="/home?guest=1"
+              data-testid="login-guest-offline-btn"
+              className="inline-flex items-center gap-1.5 rounded-control border border-border bg-panel px-3 py-1.5 text-12 font-medium text-foreground transition-colors duration-base hover:bg-muted"
+            >
+              {t("shell.entry.guestCoreCta")}
+            </a>
+          </div>
+        )}
       </div>
 
       <div

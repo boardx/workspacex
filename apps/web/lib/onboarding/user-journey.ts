@@ -3,6 +3,7 @@
  * guest -> registered -> pro.
  */
 import type { Identity } from "@/lib/identity";
+import { getStoredSessionToken } from "@/lib/api-client";
 
 export type UserLifecycleStage = "guest" | "registered" | "pro";
 
@@ -181,16 +182,15 @@ function hasStorage(): boolean {
   }
 }
 
-export function isGuestModeActive(): boolean {
-  if (typeof window !== "undefined") {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("guest") === "1") {
-      if (hasStorage()) window.localStorage.setItem(GUEST_MODE_STORAGE_KEY, "1");
-      return true;
-    }
+/** Outside React, use the same request-time edition as EditionProvider (app/layout.tsx). */
+export function isGuestModeActive(queryOnly = false): boolean {
+  if (typeof document === "undefined" || document.documentElement.dataset.edition !== "local") return false;
+  if (!hasStorage() || getStoredSessionToken()) return false;
+  if (new URLSearchParams(window.location.search).get("guest") === "1") {
+    setGuestModeActive(true);
+    return true;
   }
-  if (!hasStorage()) return false;
-  return window.localStorage.getItem(GUEST_MODE_STORAGE_KEY) === "1";
+  return !queryOnly && window.localStorage.getItem(GUEST_MODE_STORAGE_KEY) === "1";
 }
 
 export function setGuestModeActive(active: boolean): void {

@@ -26,7 +26,7 @@ export const GUEST_BRAIN_STORAGE_KEY = "wsx.guestWorkspace.brain.v1";
  * Returns true when the current browser session is running in guest / offline mode.
  */
 export function isGuestWorkspaceSession(sessionToken?: string | null): boolean {
-  return sessionToken === GUEST_LOCAL_OFFLINE_TOKEN || isGuestModeActive();
+  return sessionToken ? sessionToken === GUEST_LOCAL_OFFLINE_TOKEN : isGuestModeActive();
 }
 
 /**

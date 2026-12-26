@@ -5,6 +5,7 @@ import type { SkillDetail, SkillListItem } from "@/lib/live-skill";
 import type { ThreadSkillMount } from "@/lib/live-skill-mount";
 import type { AgentDirectoryCard, AgentRoleCategory } from "@/lib/agent-directory";
 import { isGuestLocalSession } from "@/lib/guest-chat-store";
+import { isGuestModeActive as isLocalGuestActive } from "@/lib/onboarding/user-journey";
 
 export const GUEST_SKILL_DRAFTS_STORAGE_KEY = "wsx.guestSkillDrafts.v1";
 export const GUEST_SKILL_TRIAL_RUNS_STORAGE_KEY = "wsx.guestSkillTrialRuns.v1";
@@ -480,16 +481,11 @@ function getStorage(storage?: Storage): Storage | null {
 }
 
 export function isGuestQueryParamActive(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return new URLSearchParams(window.location.search).get("guest") === "1";
-  } catch {
-    return false;
-  }
+  return isLocalGuestActive(true);
 }
 
 export function isGuestModeActive(sessionToken?: string | null): boolean {
-  return isGuestLocalSession(sessionToken) || isGuestQueryParamActive();
+  return sessionToken ? isGuestLocalSession(sessionToken) : isGuestQueryParamActive();
 }
 
 function readJson<T>(key: string, fallback: T, storage?: Storage): T {

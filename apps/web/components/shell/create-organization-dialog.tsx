@@ -2,8 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { auth } from "@repo/contracts";
-import { ApiError, getStoredSessionToken } from "@/lib/api-client";
-import { isGuestLocalSession } from "@/lib/guest-chat-store";
+import { ApiError } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,11 +13,13 @@ export function CreateOrganizationDialog({
   onOpenChange,
   create,
   onSelect,
+  requireSignIn = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   create: (name: string, requestId: string) => Promise<{ orgId: string; orgName: string }>;
   onSelect: (orgId: string) => void;
+  requireSignIn?: boolean;
 }) {
   const { t, locale } = useI18n();
   const [name, setName] = React.useState("");
@@ -53,8 +54,7 @@ export function CreateOrganizationDialog({
       setErrorKind("invalidName");
       return;
     }
-    const token = getStoredSessionToken();
-    if (!token || isGuestLocalSession(token)) {
+    if (requireSignIn) {
       setErrorKind("authRequired");
       return;
     }
@@ -65,10 +65,13 @@ export function CreateOrganizationDialog({
     try {
       setCreated(await create(request.current.name, request.current.id));
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.reasonCode === "SESSION_REVOKED")) {
-        setErrorKind("authRequired");
-      } else if (err instanceof ApiError && err.reasonCode === "EMAIL_NOT_VERIFIED") {
+      // The organization endpoint also returns HTTP 401 for an unverified email.
+      if (err instanceof ApiError && err.reasonCode === "EMAIL_NOT_VERIFIED") {
+        request.current = null;
         setErrorKind("emailNotVerified");
+      } else if (err instanceof ApiError && (err.status === 401 || err.reasonCode === "SESSION_REVOKED")) {
+        request.current = null;
+        setErrorKind("authRequired");
       } else {
         setErrorKind("failed");
       }
@@ -82,9 +85,11 @@ export function CreateOrganizationDialog({
     errorKind === "invalidName"
       ? t("shell.createOrg.errorInvalidName")
       : errorKind === "authRequired"
-        ? locale === "en"
-          ? "Creating an organization requires a WorkspaceX cloud account. Please sign in or register first."
-          : "新建组织需要登录 WorkspaceX 云端账号，当前处于本机免登录模式。请先登录或免费注册后再创建。"
+        ? !requireSignIn
+          ? t("projects.sessionExpired")
+          : locale === "en"
+            ? "Creating an organization requires a WorkspaceX cloud account. Please sign in or register first."
+            : "新建组织需要登录 WorkspaceX 云端账号，当前处于本机免登录模式。请先登录或免费注册后再创建。"
         : errorKind === "emailNotVerified"
           ? locale === "en"
             ? "Please verify your email address before creating an organization."

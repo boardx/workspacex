@@ -44,7 +44,7 @@ describe("Service status access", () => {
     window.history.replaceState({}, "", "/status?guest=1");
     setGuestModeActive(true);
     render(<SessionProvider><ServiceStatusPage /></SessionProvider>);
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/login?next=%2Fstatus%3Fguest%3D1"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/login?next=%2Fstatus"));
     expect(getServiceStatus).not.toHaveBeenCalled();
   });
 });

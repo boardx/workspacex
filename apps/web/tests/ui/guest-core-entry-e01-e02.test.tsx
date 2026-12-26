@@ -64,6 +64,7 @@ import { I18nProvider } from "@/lib/i18n/provider";
 import { FeedbackProvider } from "@/components/feedback/feedback-provider";
 import { SessionProvider } from "@/components/session/session-provider";
 import { LoginForm } from "@/components/entry/login-form";
+import { EditionProvider } from "@/lib/edition";
 import { OnboardingJourneyGuide } from "@/components/shell/onboarding-journey-guide";
 import { IconRail } from "@/components/shell/icon-rail";
 import { CollaborationQuickEntries } from "@/components/home/home-sections";
@@ -107,15 +108,22 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup();
+  delete document.documentElement.dataset.edition;
   vi.restoreAllMocks();
 });
 
 describe("E01-E02 Entry Shell & Guest Core Capabilities", () => {
-  it("LoginForm routes guest CTA directly to /home?guest=1 and highlights core capabilities in zh-CN and en", () => {
+  it("does not advertise an offline guest workspace on web sign-in", () => {
+    render(<SessionProvider><LoginForm state="default" /></SessionProvider>);
+    expect(screen.queryByTestId("login-guest-offline-btn")).toBeNull();
+    expect(screen.getByTestId("login-create-org")).toBeInTheDocument();
+  });
+
+  it("desktop LoginForm routes guest CTA directly to /home?guest=1 and highlights core capabilities in zh-CN and en", () => {
     const zhView = render(
       <I18nProvider initialLocale="zh-CN">
         <SessionProvider>
-          <LoginForm state="default" />
+          <EditionProvider edition="local"><LoginForm state="default" /></EditionProvider>
         </SessionProvider>
       </I18nProvider>,
     );
@@ -132,7 +140,7 @@ describe("E01-E02 Entry Shell & Guest Core Capabilities", () => {
     const enView = render(
       <I18nProvider initialLocale="en">
         <SessionProvider>
-          <LoginForm state="default" />
+          <EditionProvider edition="local"><LoginForm state="default" /></EditionProvider>
         </SessionProvider>
       </I18nProvider>,
     );
@@ -292,6 +300,7 @@ describe("E01-E02 Entry Shell & Guest Core Capabilities", () => {
   });
 
   it("useHomeWork fires zero cloud API requests in guest mode and returns local guest threads", async () => {
+    document.documentElement.dataset.edition = "local";
     createGuestThread("Guest Local Strategy Session");
 
     const { result, unmount } = renderHook(() => {
