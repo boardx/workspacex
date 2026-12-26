@@ -32,7 +32,7 @@ test('a hosted group can revise one story or generate exactly one, six and nine 
   document.body.innerHTML = '<header id="topbar"></header><aside id="engine-drawer"></aside><main id="app"></main>';
   const steps = Array.from({ length: 6 }, () => ({ confirmed: true, fields: {}, notes: [], ideas: { phase: 'start' } }));
   const original = Array.from({ length: 6 }, (_, index) => ({ index, title: '分镜' + index, desc: '排队取号' }));
-  const deck = {id: 'story', version: 1, frames: structuredClone(original) as StoryboardFrame[]};
+  const deck = {id: 'story', title: '故事板 V1（6 格）', version: 1, frames: structuredClone(original) as StoryboardFrame[]};
   const fifth = Object.assign(steps[4], {
     canConfirm: true, prototypeScenario: 'storyboard', activeStoryboardId: deck.id, storyboardFrames: deck.frames, storyboardGallery: [deck],
   });
@@ -158,4 +158,6 @@ test('a hosted group can revise one story or generate exactly one, six and nine 
   type('#sb-ed-desc', '确认前最后一次修改');
   button('#btn-confirm-step').click();
   await wait(() => expect(confirmed).toContain('确认前最后一次修改'));
+  expect(confirmed).toContain('共 9 格分镜');
+  expect(confirmed).not.toContain('故事板 V1（6 格）');
 }, 40_000);
