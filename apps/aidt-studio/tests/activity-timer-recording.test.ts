@@ -110,7 +110,7 @@ test('a microphone test waits for the final discussion words, then drains separa
   streams[2]!.postMessage({ type: 'update', addition: '继续讨论', partialText: '', level: 0 });
   streams[2]!.postMessage({ type: 'finished' });
   await vi.waitFor(() => expect(onSummarize).toHaveBeenCalledOnce());
-  expect(onSummarize.mock.calls[0]?.[0]).toBe('暂停前的末句\n继续讨论');
+  expect(onSummarize.mock.calls[0]?.[0]).toBe('暂停前的末句 继续讨论');
   expect(JSON.stringify(onSaveTranscript.mock.calls)).not.toContain('测试');
 });
 
@@ -144,7 +144,7 @@ test('Crazy 8s records on demand without skipping the sketch countdown or duplic
   await vi.waitFor(() => expect(stops).toHaveBeenCalledTimes(2));
   streams[1]!.postMessage({ type: 'update', addition: '分享', partialText: '', level: 0 });
   streams[1]!.postMessage({ type: 'finished' });
-  await vi.waitFor(() => expect(transcript().value).toBe('草图\n分享'));
+  await vi.waitFor(() => expect(transcript().value).toBe('草图 分享'));
   expect(onSummarize).not.toHaveBeenCalled();
 });
 
@@ -165,7 +165,9 @@ test('guidance mutes input visibly, then only confirmed words are saved before s
   const port = streams[0]!;
   transcript().focus();
   port.postMessage({ type: 'update', addition: '目标用户', partialText: '暂存', level: 0.2 });
-  await vi.waitFor(() => expect(transcript().value).toContain('暂存'));
+  await vi.waitFor(() => expect(transcript().value).toBe('目标用户 暂存'));
+  port.postMessage({ type: 'update', partialText: '暂存\n草稿', level: 0.2 });
+  await vi.waitFor(() => expect(transcript().value).toBe('目标用户 暂存 草稿'));
   expect(onSaveTranscript.mock.calls).toEqual([['目标用户']]);
   button('finish').click();
   await vi.waitFor(() => expect(stops).toHaveBeenCalledWith('stop'));
@@ -173,8 +175,8 @@ test('guidance mutes input visibly, then only confirmed words are saved before s
   port.postMessage({ type: 'update', addition: '最终结果', partialText: '', level: 0 });
   port.postMessage({ type: 'finished' });
   await vi.waitFor(() => expect(onSummarize).toHaveBeenCalledOnce());
-  expect(onSaveTranscript.mock.calls).toEqual([['目标用户'], ['目标用户\n最终结果']]);
-  expect(onSummarize.mock.calls[0]![0]).toBe('目标用户\n最终结果');
+  expect(onSaveTranscript.mock.calls).toEqual([['目标用户'], ['目标用户 最终结果']]);
+  expect(onSummarize.mock.calls[0]![0]).toBe('目标用户 最终结果');
   expect(onSaveTranscript.mock.invocationCallOrder[1]).toBeLessThan(onSummarize.mock.invocationCallOrder[0]!);
 });
 
@@ -198,7 +200,7 @@ test('typing after provisional speech preserves the note but never saves provisi
   port.postMessage({ type: 'update', addition: '口述结论', partialText: '', level: 0 });
   port.postMessage({ type: 'finished' });
   await vi.waitFor(() => expect(summarize).toHaveBeenCalledOnce());
-  expect(summarize.mock.calls[0]![0]).toBe('既有记录\n补充\n口述结论');
+  expect(summarize.mock.calls[0]![0]).toBe('既有记录补充 口述结论');
   expect(JSON.stringify(saved.mock.calls)).not.toContain('未确认');
 });
 
@@ -219,7 +221,7 @@ test('a discussion can retry a failed stream in place without saving its partial
   await vi.waitFor(() => expect(stops).toHaveBeenCalledWith('stop'));
   streams[1]!.postMessage({ type: 'update', addition: '重试成功', partialText: '', level: 0 });
   streams[1]!.postMessage({ type: 'finished' });
-  await vi.waitFor(() => expect(transcript().value).toBe('已有笔记\n重试成功'));
+  await vi.waitFor(() => expect(transcript().value).toBe('已有笔记 重试成功'));
 });
 
 test('only recovers an unarchived discussion, excluding every past round and interview mirror', () => {
@@ -261,7 +263,7 @@ test.each([0, 480])('upload entry restores saved notes without a mic, narration 
   Object.defineProperty(input, 'files', { value: [new File(['audio'], 'round.wav')] });
   input.dispatchEvent(new Event('change'));
   await vi.waitFor(() => expect(button('finish').disabled).toBe(false));
-  expect(notes.value).toBe('此前讨论\n补充方案');
+  expect(notes.value).toBe('此前讨论 补充方案');
   expect(onSaveTranscript).toHaveBeenCalledWith(notes.value);
   expect(onSummarize).not.toHaveBeenCalled();
   button('finish').click();

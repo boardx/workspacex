@@ -16,7 +16,7 @@ export interface GroupTransaction {
   assignment(userId: string): Promise<string | null>;
   validateMembers(groupId: string, ids: string[]): Promise<"ok" | "invalid" | "conflict">;
   create(groupId: string, name: string, details: AidtGroupDetails): Promise<void>;
-  setMembers(groupId: string, ids: string[], initial: boolean): Promise<void>;
+  setMembers(groupId: string, ids: string[], change: "create" | "members" | { name: string; details: AidtGroupDetails }): Promise<void>;
   save(groupId: string, revision: number, workshop: AidtGroupWorkshop): Promise<boolean>;
 }
 

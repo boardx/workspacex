@@ -1,8 +1,11 @@
 "use client";
 
 import * as React from "react";
+import { Timer } from "lucide-react";
 import { MicDevicePicker } from "@/components/chat/chat-composer-pickers";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { AidtRecordingControl } from "./aidt-recording-control";
 import { pcmCheckWav } from "@/components/rec/use-local-microphone-check";
 import { startCapture, TARGET_SAMPLE_RATE, type CaptureHandle } from "@/lib/live-recording";
 import { openAsrDraftStream, type AsrDraftStreamHandle } from "@/lib/live-asr-draft";
@@ -49,6 +52,7 @@ type Preview = {
 };
 
 function elapsed(samples: number) { return Math.round(samples * 1000 / TARGET_SAMPLE_RATE); }
+function speechFragment(text: string) { return text.trim().replace(/\s*[\r\n]+\s*/g, " "); }
 function timestamp(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000);
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
@@ -84,6 +88,12 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
   const [liveTranscript, setLiveTranscript] = React.useState("");
   const [partialTranscript, setPartialTranscript] = React.useState("");
   const [asrInterrupted, setAsrInterrupted] = React.useState(false);
+  const transcriptBox = React.useRef<HTMLTextAreaElement>(null);
+  const displayedTranscript = [liveTranscript, partialTranscript].filter(Boolean).join(" ");
+  React.useEffect(() => {
+    const box = transcriptBox.current;
+    if (box && box.selectionStart === box.selectionEnd) box.scrollTop = box.scrollHeight;
+  }, [displayedTranscript]);
   const canListDevices = typeof navigator !== "undefined" && typeof navigator.mediaDevices?.enumerateDevices === "function";
   const mic = useAudioInputDevices({ enabled: canListDevices });
 
@@ -120,6 +130,7 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
     if (attempt.asr) await attempt.asr.then(handle => handle?.stop()).catch(() => { attempt.asrFailed = true; });
     if (active.current !== attempt) return;
     active.current = null;
+    setPartialTranscript("");
     setPhase("idle");
     if (!attempt.samples) {
       setMessage("没有获得可保存的录音，请检查麦克风并重试。");
@@ -130,9 +141,10 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
     clear();
     const previewUrl = URL.createObjectURL(file);
     url.current = previewUrl;
-    const transcript = attempt.transcripts.map(part => `[${timestamp(part.timeMs)}] ${part.text}`).join("\n");
+    // Keep time locators in the saved evidence. The live field only shows natural speech.
+    const transcript = attempt.transcripts.map(part => `[${timestamp(part.timeMs)}] ${part.text}`).join(" ");
     const draftTranscript = transcript.length > MAX_TRANSCRIPT_CHARS
-      ? transcript.slice(0, MAX_TRANSCRIPT_CHARS - 12) + "\n（摘录已截断）" : transcript;
+      ? transcript.slice(0, MAX_TRANSCRIPT_CHARS - 12) + "（摘录已截断）" : transcript;
     const transcriptionStatus = attempt.asr ? attempt.asrFailed || !attempt.transcripts.length ? "incomplete" : "complete" : undefined;
     setPreview({ file, url: previewUrl, startedAt: attempt.startedAt, finishedAt, durationMs: elapsed(attempt.samples), draftTranscript, transcriptionStatus });
     setMessage(transcriptionStatus === "incomplete" ? "转写服务未返回完整结果。请保存音频原件，之后可人工校对摘录。" : "录音已结束。可先回听，再保存原件。");
@@ -173,21 +185,23 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
       if (asrAllowed && transcribe) {
         attempt.asr = openAsrDraftStream({
           onPartial: text => {
-            if (active.current === attempt) setPartialTranscript(text.slice(0, MAX_TRANSCRIPT_CHARS));
+            if (active.current === attempt && !attempt.asrFailed) setPartialTranscript(speechFragment(text));
           },
           onFinal: text => {
             if (active.current !== attempt) return;
             setPartialTranscript("");
+            const confirmed = speechFragment(text);
+            if (!confirmed) return;
+            setLiveTranscript(previous => previous ? previous + " " + confirmed : confirmed);
             const size = attempt.transcripts.reduce((total, entry) => total + entry.text.length, 0);
             if (size <= MAX_TRANSCRIPT_CHARS) {
-              const part = { timeMs: elapsed(attempt.samples), text: text.slice(0, MAX_TRANSCRIPT_CHARS + 1) };
+              const part = { timeMs: elapsed(attempt.samples), text: confirmed.slice(0, MAX_TRANSCRIPT_CHARS + 1) };
               attempt.transcripts.push(part);
-              setLiveTranscript(previous => `${previous}[${timestamp(part.timeMs)}] ${part.text}\n`.slice(0, MAX_TRANSCRIPT_CHARS));
             }
           },
           onError: () => {
             attempt.asrFailed = true;
-            if (active.current === attempt) setAsrInterrupted(true);
+            if (active.current === attempt) { setPartialTranscript(""); setAsrInterrupted(true); }
           },
           onFinished: () => undefined,
         }, {
@@ -200,7 +214,7 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
           }),
         }).catch(() => {
           attempt.asrFailed = true;
-          if (active.current === attempt) setAsrInterrupted(true);
+          if (active.current === attempt) { setPartialTranscript(""); setAsrInterrupted(true); }
           return null;
         });
       }
@@ -251,6 +265,7 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
 
   React.useImperativeHandle(actionsRef, () => ({ start, stop, save }));
 
+  const transcribe = actionsRef ? asrAllowed : asrSelected;
   return <section className={actionsRef ? "flex min-w-0 flex-wrap items-center gap-2" : "min-w-0 space-y-3 rounded-lg border border-border bg-card p-3"} aria-label={observation ? "当前观察录音" : "当前受访者录音"}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       {!actionsRef && <h5 className="text-14 font-semibold">访谈录音 · {participantCode}</h5>}
@@ -258,34 +273,32 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
     </div>
     {asrAllowed && !actionsRef && <label className="flex items-center gap-2 text-12"><input type="checkbox" checked={asrSelected} disabled={disabled || phase !== "idle" || !!preview} onChange={event => setAsrSelected(event.currentTarget.checked)} />本次录音同时请求实时转写</label>}
     {(!conversationOnly || !preview) && <div className="flex flex-wrap items-center gap-2">
-      {!conversationOnly && !observation && !preview && phase === "idle" && <Button type="button" size="sm" disabled={disabled}
-        onClick={() => void start(actionsRef ? asrAllowed : asrSelected, true)}>8 分钟录音访谈</Button>}
-      {!conversationOnly && !preview && <Button type="button" size="sm"
-        disabled={disabled && phase === "idle"}
-        aria-disabled={phase === "starting" || phase === "stopping"}
-        onClick={() => { if (phase === "recording") void stop(); else if (phase === "idle") void start(actionsRef ? asrAllowed : asrSelected); }}>
-        {phase === "recording" || phase === "stopping" ? "停止录音" : "开始录音"}
-      </Button>}
-      {!preview && <MicDevicePicker devices={mic.devices} selectedDeviceId={mic.selectedDeviceId} onSelect={mic.select}
+      {!conversationOnly && !observation && !preview && phase === "idle" && <Button type="button" size="sm" variant="outline" className="h-8 rounded-pill" disabled={disabled}
+        onClick={() => void start(transcribe, true)}><Timer aria-hidden className="size-4" />8 分钟录音访谈</Button>}
+      {!conversationOnly && !preview && <AidtRecordingControl mic={mic} prefix="aidt-interview"
+        name={phase === "recording" || phase === "stopping" ? "停止录音" : "开始录音"}
+        label={phase === "starting" ? "连接中" : phase === "stopping" ? "停止中" : phase === "idle" && !transcribe ? "仅录音" : undefined}
+        recording={phase === "recording"} pending={phase === "starting" || phase === "stopping"}
+        disabled={phase === "starting" || phase === "stopping" || (disabled && phase === "idle")}
+        onClick={() => { if (phase === "recording") void stop(); else if (phase === "idle") void start(transcribe); }} />}
+      {!preview && conversationOnly && <MicDevicePicker devices={mic.devices} selectedDeviceId={mic.selectedDeviceId} onSelect={mic.select}
         disabled={disabled || phase !== "idle"} iconOnly testIdPrefix="aidt-interview" />}
       {preview && <Button variant="primary" type="button" size="sm" disabled={disabled || phase !== "idle"} onClick={() => void save()}>{preview.receipt ? "重试录音回读" : "保存本次录音原件"}</Button>}
       {preview && <Button type="button" size="sm" variant="ghost" disabled={phase !== "idle"} onClick={() => { clear(); setPreview(null); setMessage(""); }}>舍弃本页录音</Button>}
     </div>}
     {phase === "starting" && <p role="status" className="text-12">正在请求麦克风…</p>}
     {phase === "recording" && <p role="status" className="text-12">正在录音 · {participantCode}</p>}
-    {asrSelected && (phase === "recording" || phase === "stopping") && <div className="space-y-2 rounded-md bg-muted p-3">
-      <h6 className="text-12 font-semibold">{asrInterrupted ? "实时转写中断" : phase === "stopping" ? "正在收取最终转写" : "实时转写"}</h6>
-      {asrInterrupted && <p className="text-12 text-muted-foreground">录音仍可保存。请用原件校对摘录。</p>}
-      {!asrInterrupted && !liveTranscript && !partialTranscript && <p className="text-12 text-muted-foreground">等待转写文字…</p>}
-      {!!liveTranscript && <p className="whitespace-pre-wrap break-words text-12">{liveTranscript}</p>}
-      {!asrInterrupted && !!partialTranscript && <p className="whitespace-pre-wrap break-words text-12 text-muted-foreground">{partialTranscript}</p>}
+    {asrSelected && (phase === "recording" || phase === "stopping" || preview) && <div className="w-full space-y-1">
+      <Textarea ref={transcriptBox} rows={4} readOnly aria-label="录音转写" value={displayedTranscript}
+        placeholder={preview || asrInterrupted ? "暂无转写文字" : "等待转写文字…"} />
+      {asrInterrupted && !preview && <p role="status" className="text-12 text-muted-foreground">实时转写中断。录音仍可保存，请用原件校对摘录。</p>}
+      {preview?.draftTranscript.endsWith("（摘录已截断）") && <p className="text-12 text-muted-foreground">仅保存前段摘录。可在保存前复制完整转写。</p>}
     </div>}
     {phase === "stopping" && <p role="status" className="text-12">正在结束录音…</p>}
     {phase === "saving" && <p role="status" className="text-12">正在保存并核对录音原件…</p>}
     {preview && <>
       <audio controls src={preview.url} aria-label="本页录音预览" className="w-full" />
       <p className="text-12 text-muted-foreground">{timestamp(preview.durationMs)} · 本页待保存</p>
-      {!!preview.draftTranscript && <p className="whitespace-pre-wrap text-12">自动转写摘录（时间为浏览器收到文本时的录音位置，需人工校对）{"\n"}{preview.draftTranscript}</p>}
     </>}
     {message && <p role="status" className="text-12">{message}</p>}
   </section>;

@@ -1,3 +1,4 @@
+import { appendSpeech } from './inlineTranscript';
 import { AUDIO_FILE_ACCEPT, transcribeAudioFile } from './activity';
 import { t } from './i18n';
 import { showToast } from './ui';
@@ -47,7 +48,7 @@ export function createRecordingInputs(isCurrent: () => boolean, actions: HTMLBut
       try {
         const text = await transcribeAudioFile(file);
         if (!current()) return;
-        target.value = target.value.trim() ? `${target.value}\n${text}` : text;
+        target.value = appendSpeech(target.value, text);
         target.dispatchEvent(new Event('input', { bubbles: true }));
         showToast(t(`已转写至「${label}」，请核对`, `Transcribed to "${label}". Please review.`), 'ok');
       } catch (err) {

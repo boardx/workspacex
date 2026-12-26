@@ -78,10 +78,8 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
       const ta = inputs[key] = field(key, label, placeholder);
       if (!st.confirmed) {
         const mic = voice({
-          label: t('🎙 语音记', '🎙 Voice'), purpose: 'feedback', lockDuringRecording: actions, disabled: busy,
-          onSpoken: spoken => {
-            ta.value = ta.value.trim() ? ta.value.trim() + '\n' + spoken : spoken;
-            ta.dispatchEvent(new Event('input'));
+          input: ta, purpose: 'feedback', lockDuringRecording: actions, disabled: busy,
+          onSpoken: () => {
             showToast(t(`已转录至「${label}」`, `Added voice note to "${label}"`), 'ok');
           },
         });

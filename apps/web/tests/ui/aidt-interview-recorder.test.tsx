@@ -30,6 +30,8 @@ it("retries the chosen microphone without starting capture on selection or openi
   mocks.start.mockRejectedValueOnce(new Error("permission denied"));
   render(<AidtInterviewRecorder projectId="p" participantCode="U01" sessionToken="s" asrAllowed={false} disabled={false} onAttached={vi.fn()} />);
   const picker = screen.getByTestId("aidt-interview-mic-device-select");
+  expect(picker.closest(".rounded-pill")).toContainElement(screen.getByRole("button", { name: "开始录音" }));
+  expect(picker.querySelectorAll("svg")).toHaveLength(1);
   fireEvent.click(picker);
   fireEvent.click(await screen.findByRole("option", { name: "USB mic" }));
   expect(mocks.start).not.toHaveBeenCalled();
@@ -114,21 +116,52 @@ it("shows in-progress transcription and saves only finalized text for review", a
   });
   const onAttached = vi.fn();
   render(<AidtInterviewRecorder projectId="group-a" participantCode="U01" sessionToken="session" asrAllowed disabled={false} onAttached={onAttached} />);
+  expect(screen.getByRole("button", { name: "开始录音" })).toHaveTextContent("仅录音");
   fireEvent.click(screen.getByRole("checkbox", { name: "本次录音同时请求实时转写" }));
+  expect(screen.getByRole("button", { name: "开始录音" })).toHaveTextContent("语音输入");
   fireEvent.click(screen.getByRole("button", { name: "开始录音" }));
-  await screen.findByText("等待转写文字…");
+  const field = await screen.findByRole("textbox", { name: "录音转写" });
+  expect(field).toHaveValue("");
   act(() => {
     feed(new Int16Array(16_000).fill(141));
+    streamHandlers?.onPartial("早上");
+    streamHandlers?.onFinal("早上好。");
+    streamHandlers?.onPartial("还在");
     streamHandlers?.onPartial("还在识别");
   });
-  expect(screen.getByText("还在识别")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "停止录音" }));
-  await screen.findByText(/学生先看排队人数/);
+  expect(field).toHaveValue("早上好。 还在识别");
   expect(screen.queryByText("还在识别")).toBeNull();
+  expect(mocks.upload).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "停止录音" }));
+  await waitFor(() => expect(field).toHaveValue("早上好。 学生先看排队人数"));
+  expect(screen.getByRole("textbox", { name: "录音转写" })).toBe(field);
   fireEvent.click(screen.getByRole("button", { name: "保存本次录音原件" }));
   await waitFor(() => expect(onAttached).toHaveBeenCalledWith(expect.objectContaining({
     source,
-    draftTranscript: "[00:01] 学生先看排队人数",
+    draftTranscript: "[00:01] 早上好。 [00:01] 学生先看排队人数",
+  })));
+});
+
+it("removes the provisional tail immediately on disconnect and keeps confirmed speech only", async () => {
+  const onAttached = vi.fn();
+  mocks.asr.mockResolvedValue({ stop: async () => {} });
+  render(<AidtInterviewRecorder projectId="group-a" participantCode="U01" sessionToken="session" asrAllowed disabled={false} onAttached={onAttached} />);
+  fireEvent.click(screen.getByRole("checkbox", { name: "本次录音同时请求实时转写" }));
+  fireEvent.click(screen.getByRole("button", { name: "开始录音" }));
+  const field = await screen.findByRole("textbox", { name: "录音转写" });
+  const callbacks = mocks.asr.mock.calls[0]![0];
+  act(() => {
+    feed(new Int16Array(16_000));
+    callbacks.onFinal("大厅\n人多。");
+    callbacks.onPartial("未确认");
+  });
+  expect(field).toHaveValue("大厅 人多。 未确认");
+  act(() => callbacks.onError());
+  expect(field).toHaveValue("大厅 人多。");
+  fireEvent.click(screen.getByRole("button", { name: "停止录音" }));
+  fireEvent.click(await screen.findByRole("button", { name: "保存本次录音原件" }));
+  await waitFor(() => expect(onAttached).toHaveBeenCalledWith(expect.objectContaining({
+    draftTranscript: "[00:01] 大厅 人多。", transcriptionStatus: "incomplete",
   })));
 });
 

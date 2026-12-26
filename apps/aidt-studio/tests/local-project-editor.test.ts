@@ -26,37 +26,25 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('creates a project without a group and manages names and tags independently', () => {
-  const { onSave } = open();
-  expect(document.querySelector('#pm-team')).toBeNull();
+test('project creation offers the web name, optional course and cover, adding people only after creation', () => {
+  const { onSave } = open({ courseTags: ['实地调研', '"><img src=x>'] });
+  expect(document.querySelector('#pm-team, #pm-members, #pm-tag-input, datalist img')).toBeNull();
+  expect(document.querySelectorAll('datalist option')).toHaveLength(2);
   expect(document.activeElement).toBe(input('title'));
+  expect(input('title').maxLength).toBe(60);
+  expect(input('course').maxLength).toBe(37);
+  expect(input('submit').disabled).toBe(true);
   input('title').value = ' 校园 ';
-  input('members').value = 'Ada Lovelace、张三，李四;Ada Lovelace';
-  press('members');
-  const names = document.querySelectorAll<HTMLButtonElement>('#pm-members, .pm-tag button');
-  expect(names).toHaveLength(4);
-  names[1].click();
-  input('members').value = 'O\'Brien';
-  input('tag-input').value = '#实地调研';
-  press('tag-input');
-  document.querySelector<HTMLButtonElement>('[data-sug]')!.click();
-  input('tag-input').value = '教育';
+  input('title').dispatchEvent(new Event('input'));
+  input('course').value = ' 实地调研 ';
   input('submit').click();
-  expect(onSave).toHaveBeenCalledWith({
-    name: '校园', members: ['Ada Lovelace', '李四', "O'Brien"], tags: ['实地调研', '教育'],
-  });
+  expect(onSave).toHaveBeenCalledWith({ name: '校园', members: [], tags: [], courseTag: '实地调研' });
 });
 
-test('pasting a spreadsheet roster keeps full names and tag overflow blocks saving until corrected', () => {
-  const { onSave } = open();
-  input('title').value = '调研';
-  const paste = Object.assign(new Event('paste', { cancelable: true }), {
-    clipboardData: { getData: () => '李四\tAda Lovelace\r\n李四\tJean Grey' },
-  });
-  input('members').dispatchEvent(paste);
-  expect(paste.defaultPrevented).toBe(true);
+test('keeps legacy tags separate from the course tag, blocking overflow until corrected', () => {
+  const { onSave } = open({ existing: { name: '校园', members: ['李四'], tags: ['农业'], courseTag: '课程' } });
   const tag = input('tag-input');
-  for (const invalid of ['1,2,3,4,5,6,7,8,9', '长'.repeat(17)]) {
+  for (const invalid of ['1,2,3,4,5,6,7,8,9,10', '长'.repeat(33)]) {
     tag.value = invalid;
     press('tag-input');
     input('submit').click();
@@ -65,8 +53,24 @@ test('pasting a spreadsheet roster keeps full names and tag overflow blocks savi
   }
   tag.value = '校园';
   tag.dispatchEvent(new Event('input'));
+  document.querySelector<HTMLButtonElement>('[data-sug]')!.click();
   input('submit').click();
-  expect(onSave).toHaveBeenCalledWith({ name: '调研', members: ['李四', 'Ada Lovelace', 'Jean Grey'], tags: ['校园'] });
+  expect(onSave).toHaveBeenCalledWith({ name: '校园', members: ['李四'], tags: ['农业', '校园', '实地调研'], courseTag: '课程' });
+});
+
+test('assigned people cannot be added elsewhere but old assignments remain editable', () => {
+  const { onSave } = open({
+    kind: 'group', roster: ['王五', '林晓'], existing: { name: '调研', members: ['王五'], tags: [] },
+    assignedElsewhere: new Map([['王五', '旧组'], ['林晓', '<img src=x>']]),
+  });
+  const boxes = document.querySelectorAll<HTMLInputElement>('input[name="member"]');
+  expect(input('title').maxLength).toBe(120);
+  expect(boxes[0].checked).toBe(true);
+  expect(boxes[0].disabled).toBe(false);
+  expect(boxes[1].disabled).toBe(true);
+  expect(document.querySelector('.pm-roster img')).toBeNull();
+  input('submit').click();
+  expect(onSave).toHaveBeenCalledWith({ name: '调研', members: ['王五'], tags: [] });
 });
 
 test('only offers the project roster, preserves full names, and scopes group cover generation', async () => {
@@ -93,7 +97,7 @@ test('only offers the project roster, preserves full names, and scopes group cov
 test('an empty roster gives actionable guidance and supports creating a group before assignment', () => {
   setLang('en');
   const { onSave } = open({ kind: 'group', roster: [] });
-  expect(document.querySelector('.pm-roster')?.textContent).toContain('Edit project');
+  expect(document.querySelector('.pm-roster')?.textContent).toContain('Project members');
   input('title').value = 'First group';
   input('submit').click();
   expect(onSave).toHaveBeenCalledWith({ name: 'First group', members: [], tags: [] });
@@ -114,7 +118,7 @@ test('an unavailable model, a black image or a status-only response keeps the pr
     expect(cover()).toBe(original);
   }
   input('submit').click();
-  expect(onSave).toHaveBeenCalledWith({ name: '玉米', members: ['李四'], tags: [] });
+  expect(onSave).toHaveBeenCalledWith({ name: '玉米', members: ['李四'], tags: [], courseTag: '' });
 });
 
 test('reset is explicit, save failures keep inputs, and retry is possible', async () => {
@@ -129,7 +133,7 @@ test('reset is explicit, save failures keep inputs, and retry is possible', asyn
   await vi.waitFor(() => expect(message()).toContain('请先从小组移除成员'));
   expect(onSave).toHaveBeenCalledTimes(1);
   input('submit').click();
-  expect(onSave).toHaveBeenLastCalledWith({ name: '农场', members: ['李四'], tags: [], coverImage: '' });
+  expect(onSave).toHaveBeenLastCalledWith({ name: '农场', members: ['李四'], tags: [], courseTag: '', coverImage: '' });
   await vi.waitFor(() => expect(document.querySelector('#project-modal')).toBeNull());
 });
 
@@ -147,4 +151,26 @@ test('closing during cover generation cancels polling and ignores the stale resu
   finish({ ok: true, dataUrl: image });
   await Promise.resolve();
   expect(cover()).not.toBe(image);
+});
+
+test('filters longer rosters without losing checked names and updates optional group detail fields', () => {
+  const roster = Array.from({ length: 12 }, (_, i) => '学员' + i);
+  const { onSave } = open({
+    kind: 'group', roster,
+    existing: { name: '调研', members: ['学员1'], tags: [], localGroupDetails: { description: '</textarea><img>', scenario: '图书馆' } },
+  });
+  expect(document.querySelector('.pm-extra img')).toBeNull();
+  const search = input('search');
+  search.value = '学员9';
+  search.dispatchEvent(new Event('input'));
+  const visible = document.querySelectorAll<HTMLInputElement>('.pm-roster label:not([hidden]) input');
+  expect(visible).toHaveLength(1);
+  visible[0].click();
+  expect(document.querySelector('#pm-count')!.textContent).toBe('2 / 12');
+  document.querySelector<HTMLTextAreaElement>('[name=description]')!.value = '';
+  document.querySelector<HTMLInputElement>('[name=task]')!.value = ' 采访 ';
+  input('submit').click();
+  expect(onSave).toHaveBeenCalledWith({
+    name: '调研', members: ['学员1', '学员9'], tags: [], localGroupDetails: { task: '采访', scenario: '图书馆' },
+  });
 });

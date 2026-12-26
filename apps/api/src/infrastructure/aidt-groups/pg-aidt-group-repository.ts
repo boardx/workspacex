@@ -104,13 +104,16 @@ export class PgAidtGroupRepository implements AidtGroupRepository {
                          VALUES($1,$2,$3,$4,$5::jsonb)`, [...scope, groupId, name, JSON.stringify(details)]);
         },
 
-        async setMembers(groupId, ids, initial) {
+        async setMembers(groupId, ids, change) {
           const params = [...scope, groupId, ids];
-          if (!initial) {
+          if (change !== "create") {
             await s.query(`DELETE FROM aidt_project_group_members WHERE org_id=$1 AND project_id=$2
                            AND group_id=$3 AND NOT(user_id=ANY($4::text[]))`, params);
-            await s.query(`UPDATE aidt_project_groups SET revision=revision+1,updated_at=clock_timestamp()
-                           WHERE org_id=$1 AND project_id=$2 AND id=$3`, [...scope, groupId]);
+            await s.query(`UPDATE aidt_project_groups SET revision=revision+1,updated_at=clock_timestamp(),
+                           name=COALESCE($4,name), details=COALESCE($5::jsonb,details)
+                           WHERE org_id=$1 AND project_id=$2 AND id=$3`, [...scope, groupId,
+              change === "members" ? null : change.name,
+              change === "members" ? null : JSON.stringify(change.details)]);
           }
           await s.query(`INSERT INTO aidt_project_group_members(org_id,project_id,group_id,user_id)
                          SELECT $1,$2,$3,unnest($4::text[]) ON CONFLICT DO NOTHING`, params);

@@ -44,7 +44,7 @@ test('without a mic, wait for the uploaded discussion, append once and only then
   }));
   resolve(Response.json({ text: '分享新的点子' }));
   await vi.waitFor(() => expect(button('finish').disabled).toBe(false));
-  expect(transcript()).toBe('已有记录\n分享新的点子');
+  expect(transcript()).toBe('已有记录 分享新的点子');
   expect(onSaveTranscript).toHaveBeenCalledWith(transcript());
   button('finish').click();
   await vi.waitFor(() => expect(onSummarize).toHaveBeenCalledOnce());
@@ -145,7 +145,7 @@ test('recording inputs lock the card during STT and append only to the selected 
   resolve(Response.json({ text: '她反复查看收购单' }));
   await vi.waitFor(() => expect(save.disabled).toBe(false));
   expect(quote.value).toBe('');
-  expect(observation.value).toBe('现场记录\n她反复查看收购单');
+  expect(observation.value).toBe('现场记录 她反复查看收购单');
   expect(onInput).toHaveBeenCalledOnce();
   expect(onSave).not.toHaveBeenCalled();
 });

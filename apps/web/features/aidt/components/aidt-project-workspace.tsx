@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { project } from "@repo/contracts";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -101,6 +102,7 @@ function AidtHostedWorkspace({ projectId, hasGroupEngine, scope: key, session }:
   if (!step && !["overview", "review"].includes(search.get("view") ?? "") &&
       current?.project && isAidtProject(current.project) && current.overview && orgId && userId && bearer) {
     return <AidtProjectGroups hasGroupEngine={hasGroupEngine} key={JSON.stringify([key, current.membership?.role, search.get("group"), search.get("members")])} projectId={projectId} projectName={current.project.name}
+      projectTags={project.readAidtCourseTags(current.project.tags)}
       projectMembers={current.membership?.members ?? []} onProjectMembersChange={onProjectMembersChange}
       orgId={orgId} userId={userId} sessionToken={bearer}
       owner={current.membership?.role === "owner"} admin={current.membership?.role === "admin"}

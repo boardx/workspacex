@@ -80,19 +80,24 @@ export function AidtCoverPreview({ name, value, variant, mine, seed, className }
   </svg>;
 }
 
-async function generate(name: string, local: boolean, signal: AbortSignal): Promise<Blob | string> {
-  if (!local && process.env.NEXT_PUBLIC_AIDT_EXTERNAL_ENGINE !== "1") {
+function usesWorkspaceImages(local: boolean) {
+  return !local && process.env.NEXT_PUBLIC_AIDT_EXTERNAL_ENGINE !== "1";
+}
+
+async function generate(name: string, local: boolean, signal: AbortSignal, tags?: readonly string[]): Promise<Blob | string> {
+  if (usesWorkspaceImages(local)) {
     const op = operations.cover;
     const result = await apiRequest<unknown>(op.path, { method: op.method, signal, body: { name } });
     return op.out.parse(result).dataUrl;
   }
-  // A cover only needs the name. Never forward member lists, files or tokens to a model.
-  const prompt = `Editorial illustration for “${name}”, landscape cover, centered subject, vivid colors, no text or logos.`;
+  // Only use the name and explicit tags. Never forward members, files or tokens.
+  const topic = tags?.length ? `${name} · ${tags.join(", ")}` : name;
+  const prompt = `Editorial illustration for “${topic}”, landscape cover, centered subject, vivid colors, no text or logos.`;
   const result = await fetch(local ? "/_core/models/image/generate" : "/_aidt/api/image/test", {
     method: "POST", signal, redirect: "error", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(local
       ? { prompt, policyPreset: "local-only" }
-      : { projectName: name, prompt, steps: 4, width: 640, height: 384 }),
+      : { projectName: name, ...(tags?.length && { projectTags: tags }), prompt, steps: 4, width: 640, height: 384 }),
   });
   if (!result.ok) throw new Error("COVER_UNAVAILABLE");
   const image = await result.json();
@@ -110,11 +115,13 @@ async function generate(name: string, local: boolean, signal: AbortSignal): Prom
   throw new Error("COVER_UNAVAILABLE");
 }
 
-export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, onBusy, compact }: Cover & {
-  compact?: boolean;
+export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, onBusy, tags, mine }: Cover & {
+  tags?: readonly string[];
+  mine?: boolean;
   onChange: (dataUrl: string) => void; disabled: boolean; en: boolean; onBusy: (busy: boolean) => void;
 }) {
   const local = useIsLocalEdition();
+  const group = variant === "group";
   const input = React.useRef<HTMLInputElement>(null);
   const active = React.useRef<AbortController | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -139,7 +146,7 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
       setError(en ? "Cover preparation timed out. Try again or use the default cover." : "封面处理超时，请重试或使用默认封面。");
     }, 300_000);
     try {
-      const image = file ?? await generate(title, local, controller.signal);
+      const image = file ?? await generate(title, local, controller.signal, tags);
       if (typeof image !== "string" && (!/^image\/(?:png|jpeg|webp)$/i.test(image.type) || !image.size || image.size > 20 * 1024 * 1024)) {
         throw new Error("INVALID_COVER");
       }
@@ -167,15 +174,15 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
     }
   }
 
-  return <div className={compact ? formStyles.cover : "space-y-2"} aria-busy={busy}>
-    <AidtCoverPreview name={name} value={value} variant={variant} className="max-w-sm rounded-card" />
-    <div className={compact ? formStyles.tools : "space-y-2"}>
+  return <div className={group ? formStyles.cover : "space-y-2"} aria-busy={busy}>
+    <AidtCoverPreview name={name} value={value} variant={variant} mine={mine} className={group ? formStyles.preview : "max-w-sm rounded-card"} />
+    <div className={group ? formStyles.tools : "space-y-2"}>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant={compact ? "outline" : "primary"} disabled={disabled || busy} onClick={() => void prepare()}>
-          <Sparkles aria-hidden className="mr-1 h-3.5 w-3.5" />{en ? "Generate with AI" : "AI 生成封面"}
+        <Button type="button" size="sm" variant="primary" disabled={disabled || busy} onClick={() => void prepare()}>
+          {!group && <Sparkles aria-hidden className="mr-1 h-3.5 w-3.5" />}{en ? "Generate with AI" : "AI 生成封面"}
         </Button>
-        <Button type="button" size="sm" variant="outline" disabled={disabled || busy} onClick={() => input.current?.click()}>
-          <Upload aria-hidden className="mr-1 h-3.5 w-3.5" />{en ? "Upload image" : "上传图片"}
+        <Button type="button" size="sm" variant={group ? "ghost" : "outline"} disabled={disabled || busy} onClick={() => input.current?.click()}>
+          {!group && <Upload aria-hidden className="mr-1 h-3.5 w-3.5" />}{en ? "Upload image" : "上传图片"}
         </Button>
         <input ref={input} type="file" hidden aria-label={en ? "Cover image" : "封面图片"} accept="image/jpeg,image/png,image/webp"
           disabled={disabled || busy} onChange={event => {
@@ -183,17 +190,20 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
             event.target.value = "";
             if (file) void prepare(file);
           }} />
-        {(!compact || value) && <Button type="button" size="sm" variant="ghost" disabled={disabled || busy || !value} onClick={() => { setError(""); onChange(""); }}>
-          <RotateCcw aria-hidden className="mr-1 h-3.5 w-3.5" />{en ? "Default cover" : "默认封面"}
-        </Button>}
+        <Button type="button" size="sm" variant="ghost" disabled={disabled || busy || !value} onClick={() => { setError(""); onChange(""); }}>
+          {!group && <RotateCcw aria-hidden className="mr-1 h-3.5 w-3.5" />}{en ? "Default cover" : "默认封面"}
+        </Button>
       </div>
       {busy ? <div role="status" className="flex items-center gap-2 text-12">
         {en ? "Preparing cover…" : "正在准备封面…"}
         <Button type="button" variant="ghost" size="xs" onClick={() => active.current?.abort()}>{en ? "Cancel" : "取消处理"}</Button>
-      </div> : <p className="text-12 text-muted-foreground">{local
-        ? en ? "AI uses the name on this device." : "AI 根据名称在本机生成封面。"
-        : en ? "Generating sends the name to the workspace image service."
-          : compact ? "生成时仅发送组名给工作区图片服务。" : "点击生成会将名称发给工作区的图片服务。"}</p>}
+      </div> : <p className="text-12 text-muted-foreground">{usesWorkspaceImages(local)
+        ? en ? "Only the name is sent to the workspace image service." : "生成时仅发送名称给工作区图片服务。"
+        : group
+        ? local ? en ? "AI uses the name and tags on this device." : "AI 根据名称和标签在本机生成封面。"
+          : en ? "The configured engine uses the group name and tags." : "独立引擎根据小组名称和标签生成封面。"
+        : local ? en ? "AI uses the name on this device." : "AI 根据名称在本机生成封面。"
+          : en ? "The configured engine uses the name." : "独立引擎根据名称生成封面。"}</p>}
       {error && <p role="alert" className="text-12 text-destructive">{error}</p>}
     </div>
   </div>;

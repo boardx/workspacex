@@ -1,51 +1,70 @@
+/* Chat's inline voice capsule. The menu remains a native picker in the Studio webview. */
 .recording-control {
   display: inline-flex;
   align-items: stretch;
+  flex: 0 0 auto;
   vertical-align: middle;
+  box-sizing: border-box;
+  height: 32px;
   max-width: 100%;
+  border-radius: 999px;
+  background: var(--surface-elevated, #fff);
+  border: 1px solid var(--border);
   color: var(--ink);
 }
+.recording-control[hidden], .recording-device[hidden] { display: none; }
 
-.recording-control:has(.recording-device:not([hidden])) > button {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-  padding-right: 8px;
+.recording-control > button:first-child {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 0 10px;
+  border-radius: inherit;
+  border: 0;
+  box-shadow: none;
+  color: inherit;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
-
+.recording-control:has(.recording-device:not([hidden])) > button:first-child {
+  border-radius: 999px 0 0 999px;
+}
+.recording-control svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .recording-device {
   position: relative;
   display: inline-grid;
   place-items: center;
-  flex: 0 0 28px;
-  min-height: 28px;
-  border: 1px solid var(--border);
-  border-left: 0;
-  border-radius: 0 10px 10px 0;
-  background: var(--surface-elevated);
+  width: 24px;
+  padding-right: 2px;
+  border-radius: 0 999px 999px 0;
 }
-
-.recording-control > button.ghost + .recording-device {
-  border-color: transparent;
-  border-left: 1px solid var(--border);
-  background: transparent;
-}
-
-.recording-control > button.primary + .recording-device {
-  color: white;
-  background: var(--ink);
-  border-color: var(--ink);
-  border-left: 1px solid rgb(255 255 255 / 30%);
-}
-
+.recording-device svg { width: 14px; height: 14px; }
 .recording-device::before {
   content: '';
-  width: 6px;
-  height: 6px;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: translateY(-2px) rotate(45deg);
+  position: absolute;
+  left: 0;
+  inset-block: 6px;
+  border-left: 1px solid var(--border);
 }
-
 .recording-device .aidt-microphone {
   position: absolute;
   inset: 0;
@@ -56,17 +75,42 @@
   opacity: 0;
   cursor: pointer;
 }
-
+.recording-control > button:first-child:hover:not(:disabled),
 .recording-control .recording-device:hover:not(:has(:disabled)) {
-  box-shadow: inset 0 0 0 30px rgb(128 128 128 / 15%);
+  background: rgb(128 128 128 / 12%);
 }
-
 .recording-device:focus-within {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-
-.recording-device:has(:disabled) {
-  opacity: .48;
-  cursor: not-allowed;
+.recording-device:has(:disabled) { opacity: .48; }
+.recording-control:has(.is-recording) {
+  color: #fff;
+  background: #dc2626;
+  border-color: #dc2626;
+}
+.recording-control:has(.is-cancel, .is-transcribing) {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.recording-control > button:is(.is-recording, .is-cancel, .is-transcribing) svg { display: none; }
+.recording-control > button.is-recording::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.recording-control > button.is-transcribing { opacity: 1; }
+.voice-tweak-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 8px;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
 }
