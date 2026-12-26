@@ -3,7 +3,7 @@ import { startSenseVoiceLiveRecorder } from '../web/activity';
 
 afterEach(() => vi.unstubAllGlobals());
 
-async function startMic(fetch: () => Promise<Response>) {
+async function startMic(fetch: () => Promise<Response>, onDrainError?: (message: string) => void) {
   const track = { stop: vi.fn() };
   const processor = { connect: vi.fn(), disconnect: vi.fn(), onaudioprocess: null as null | ((ev: unknown) => void) };
   class AudioContext {
@@ -19,7 +19,7 @@ async function startMic(fetch: () => Promise<Response>) {
   vi.stubGlobal('fetch', fetch);
   const onText = vi.fn();
   const onError = vi.fn();
-  const recorder = startSenseVoiceLiveRecorder({ onText, onError });
+  const recorder = startSenseVoiceLiveRecorder({ onText, onError, onDrainError });
   await vi.waitFor(() => expect(processor.onaudioprocess).toBeTypeOf('function'));
   const speak = () => {
     for (const level of [0.1, 0.1, 0, 0]) {
@@ -50,6 +50,23 @@ test('a silent fragment does not cancel the next spoken fragment', async () => {
   await mic.recorder.stop();
   expect(mic.onError).not.toHaveBeenCalled();
   expect(mic.onText).toHaveBeenCalledWith('我在二号门等车');
+  expect(mic.track.stop).toHaveBeenCalledTimes(1);
+});
+
+test('a failed final segment notifies the original stop without stopping a later recorder', async () => {
+  const pending: ((response: Response) => void)[] = [];
+  const onDrainError = vi.fn();
+  const mic = await startMic(() => new Promise<Response>(resolve => pending.push(resolve)), onDrainError);
+  mic.speak();
+  mic.speak();
+  const stopping = mic.recorder.stop();
+  await vi.waitFor(() => expect(pending).toHaveLength(2));
+  pending[0]!(Response.json({ text: '增加一个' }));
+  pending[1]!(Response.json({ error: '最后一段无法识别' }, { status: 503 }));
+  await stopping;
+  expect(onDrainError).toHaveBeenCalledWith('最后一段无法识别');
+  expect(mic.onError).not.toHaveBeenCalled();
+  expect(mic.onText).toHaveBeenCalledWith('增加一个');
   expect(mic.track.stop).toHaveBeenCalledTimes(1);
 });
 

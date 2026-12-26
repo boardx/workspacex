@@ -1,3 +1,4 @@
+import { hasWorkspaceHost, microphoneMenu, startWorkspaceDictation } from './workspaceDictation';
 import type { ActivityLog, BoardPhoto, StepState } from './types';
 import { ACTIVITY_SPEC_EN, getSpeechLocale, isEn, t } from './i18n';
 import { showConfirmDialog, showToast } from './ui';
@@ -276,6 +277,10 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   let usingNativeSpeech = false;
   let prevNativeHandler: any = null;
   let micRequest = 0;
+  let dictation: ReturnType<typeof startWorkspaceDictation> | null = null;
+  let draining: Promise<void> = Promise.resolve();
+  const preview = document.createElement('div');
+  preview.setAttribute('role', 'status');
   let svStream: MediaStream | null = null;
   let svCtx: AudioContext | null = null;
   let svProcessor: ScriptProcessorNode | null = null;
@@ -385,7 +390,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
         <section class="activity-card">
           <div class="activity-card-head" style="flex-wrap:wrap">
             <strong>${t('🎙 小组讨论实时录音转录', '🎙 Live Discussion Transcript')}</strong>
-            <button type="button" class="ghost" id="act-btn-audio" style="font-size:12px;padding:4px 9px">${t('🎵 上传录音', '🎵 Upload Audio')}</button>
+            <button type="button" class="ghost" id="act-btn-audio" style="font-size:12px;padding:4px 9px">${t('↑ 上传录音', '↑ Upload Audio')}</button>
             <input type="file" id="act-audio-input" accept="${AUDIO_FILE_ACCEPT}" hidden />
             <span id="act-save-status" class="activity-save-status">${committedBase ? t('✓ 已载入上次实时存档', '✓ Restored saved transcript') : t('实时保存就绪', 'Auto-save ready')}</span>
           </div>
@@ -431,6 +436,10 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   const vuFillEl = overlay.querySelector('#act-vu-fill') as HTMLElement | null;
   const saveStatusEl = overlay.querySelector('#act-save-status') as HTMLElement;
   const transcriptEl = overlay.querySelector('#act-transcript') as HTMLTextAreaElement;
+  if (hasWorkspaceHost()) {
+    transcriptEl.before(preview);
+    overlay.querySelector('#act-btn-audio')?.before(microphoneMenu());
+  }
   const sttWarning = overlay.querySelector('#act-stt-warning') as HTMLElement;
   let missingSegments = 0;
   let missingSummary = '';
@@ -457,6 +466,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   const photoGridEl = overlay.querySelector('#act-photo-grid') as HTMLElement;
   const photoInputEl = overlay.querySelector('#act-photo-input') as HTMLInputElement;
   const pauseBtn = overlay.querySelector('#act-btn-pause') as HTMLButtonElement;
+  const testMicBtn = overlay.querySelector<HTMLButtonElement>('#act-btn-mic-diag')!;
   const startShareNowBtn = overlay.querySelector('#act-btn-start-share-now') as HTMLButtonElement | null;
   const addMinBtn = overlay.querySelector('#act-btn-add-min') as HTMLButtonElement;
   const finishBtn = overlay.querySelector('#act-btn-finish') as HTMLButtonElement;
@@ -664,6 +674,10 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   const stopRecording = () => {
     // getUserMedia can settle after pause, close, or even a subsequent resume.
     micRequest++;
+    if (dictation) {
+      draining = dictation.stop();
+      dictation = null;
+    }
     recording = false;
     interimLine = '';
     recStatusEl.classList.remove('is-recording');
@@ -782,6 +796,41 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   const startRecording = () => {
     if (recording || paused || finished || inSilentPhase) return;
     opts.onBeforeStartRecording?.();
+
+    if (hasWorkspaceHost()) {
+      const request = ++micRequest;
+      recording = true;
+      recLabelEl.textContent = t('正在连接语音识别…', 'Connecting…');
+      void draining.then(() => {
+        if (request !== micRequest || !overlay.isConnected || opts.isCurrent?.() === false) return;
+        dictation = startWorkspaceDictation({
+          owner: overlay,
+          muted: opts.isVoiceSpeaking,
+          onStatus: status => {
+            if (request !== micRequest) return;
+            recStatusEl.classList.toggle('is-recording', status === t('录音中', 'Recording'));
+            recLabelEl.textContent = status;
+          },
+          onLevel: level => {
+            if (request === micRequest && vuFillEl) vuFillEl.style.width = Math.min(100, level * 100) + '%';
+          },
+          onPartial: text => { preview.textContent = text; },
+          onText: text => {
+            if (opts.isCurrent?.() !== false) appendCommittedText(text);
+          },
+          onError: message => {
+            if (!overlay.isConnected) return;
+            preview.textContent = '';
+            warnMissingSegment(formatClock(elapsedSeconds), message);
+            if (request === micRequest) {
+              stopRecording();
+              recLabelEl.textContent = message;
+            }
+          },
+        });
+      });
+      return;
+    }
 
     // Primary engine: Built-in SenseVoice-Small INT8 + Software AGC + Continuous Zero-Drop VAD (macOS & Windows!)
     if (navigator.mediaDevices?.getUserMedia) {
@@ -1087,6 +1136,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   const finishAndSummarize = async (autoEnded: boolean) => {
     if (summarizing || importingAudio || opts.isCurrent?.() === false) return;
     finished = true;
+    testMicBtn.disabled = true;
     audioBtn.disabled = true;
     summarizing = true;
     if (timerId !== null) {
@@ -1099,6 +1149,12 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     // Release the microphone immediately. The queue owns the buffered audio.
     const flush = svFlushNow;
     stopRecording();
+    if (hasWorkspaceHost()) {
+      recLabelEl.textContent = t('正在完成最后一段语音转写…', 'Finishing final speech segment…');
+      await draining;
+      preview.textContent = '';
+      if (!overlay.isConnected || opts.isCurrent?.() === false) return;
+    }
     if (flush) {
       recLabelEl.textContent = t('正在完成最后一段语音转写…', 'Finishing final speech segment…');
       try {
@@ -1231,7 +1287,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     paused = !paused;
     pauseBtn.textContent = paused ? t('▶ 继续计时', '▶ Resume') : t('⏸ 暂停', '⏸ Pause');
     if (startShareNowBtn) startShareNowBtn.disabled = paused;
-    if (paused && (!recording || recognition)) {
+    if (paused && (hasWorkspaceHost() || !recording || recognition)) {
       if (interimLine) appendCommittedText(interimLine);
       stopRecording();
     }
@@ -1261,9 +1317,10 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     // Pause the clock and drain any live audio first. Never start a mic for a file.
     if (!paused) pauseBtn.click();
     importingAudio = true;
-    audioBtn.disabled = finishBtn.disabled = pauseBtn.disabled = true;
+    testMicBtn.disabled = audioBtn.disabled = finishBtn.disabled = pauseBtn.disabled = true;
     audioBtn.textContent = t('正在转写…', 'Transcribing…');
     try {
+      await draining;
       await svFlushNow?.();
       if (!current()) return;
       const text = await transcribeAudioFile(file);
@@ -1276,8 +1333,8 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
       if (current()) showToast((err as Error).message, 'error');
     } finally {
       importingAudio = false;
-      audioBtn.disabled = finishBtn.disabled = pauseBtn.disabled = finished;
-      audioBtn.textContent = t('🎵 上传录音', '🎵 Upload Audio');
+      testMicBtn.disabled = audioBtn.disabled = finishBtn.disabled = pauseBtn.disabled = finished;
+      audioBtn.textContent = t('↑ 上传录音', '↑ Upload Audio');
     }
   };
 
@@ -1464,8 +1521,29 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   overlay.querySelector('#act-btn-replay-guide')?.addEventListener('click', () => {
     if (opts.startVoicePrompt) opts.onSpeakReminder?.(opts.startVoicePrompt);
   });
-  overlay.querySelector('#act-btn-mic-diag')?.addEventListener('click', () => {
-    openMicDiagnosticsModal();
+  testMicBtn.addEventListener('click', async () => {
+    if (finished || importingAudio || opts.isCurrent?.() === false) return;
+    if (!paused) pauseBtn.click();
+    opts.onStopVoice?.();
+    testMicBtn.disabled = audioBtn.disabled = finishBtn.disabled = pauseBtn.disabled = true;
+    recLabelEl.textContent = t('已暂停，正在完成讨论转写…', 'Paused. Finishing the discussion transcript…');
+    // Standalone keeps its track disabled on pause. Release it so the test
+    // and the next recording can open the selected device independently.
+    const flush = svFlushNow;
+    if (recording) stopRecording();
+    await draining;
+    await flush?.();
+    if (finished || !overlay.isConnected || opts.isCurrent?.() === false) return;
+    overlay.inert = true;
+    openMicDiagnosticsModal(released => {
+      // Closing midway through a test can leave Chat waiting on the last frame.
+      // Reuse the same queue as pause/resume, keeping test words out of notes.
+      draining = released;
+      overlay.inert = false;
+      testMicBtn.disabled = audioBtn.disabled = finishBtn.disabled = pauseBtn.disabled = finished;
+      recLabelEl.textContent = t('计时与录音已暂停，点击「继续计时」恢复讨论', 'Timer and recording paused. Click Resume to continue.');
+      pauseBtn.focus();
+    });
   });
 
   const showSketchClock = () => {
@@ -1612,8 +1690,8 @@ export async function transcribeAudioFile(file: File): Promise<string> {
   return text;
 }
 
-export function openMicDiagnosticsModal(): void {
-  document.getElementById('mic-diag-overlay')?.remove();
+export function openMicDiagnosticsModal(onClose?: (released: Promise<void>) => void): void {
+  document.querySelector<HTMLButtonElement>('#mic-diag-overlay #mic-diag-close')?.click();
 
   const overlay = document.createElement('div');
   overlay.id = 'mic-diag-overlay';
@@ -1675,21 +1753,27 @@ export function openMicDiagnosticsModal(): void {
   const audioEl = overlay.querySelector('#mic-diag-audio') as HTMLAudioElement;
   const reportEl = overlay.querySelector('#mic-diag-report') as HTMLElement;
 
+  let diagnostic: ReturnType<typeof startWorkspaceDictation> | undefined;
   let activeStream: MediaStream | null = null;
   let activeCtx: AudioContext | null = null;
   let activeTimer: number | null = null;
   let lastBlobUrl = '';
 
   const cleanup = () => {
+    diagnostic?.cancel();
+    diagnostic = undefined;
     if (activeTimer) { clearTimeout(activeTimer); activeTimer = null; }
     if (activeStream) { activeStream.getTracks().forEach((tr) => tr.stop()); activeStream = null; }
     if (activeCtx) { void activeCtx.close().catch(() => {}); activeCtx = null; }
   };
 
   closeBtn.onclick = () => {
+    const released = onClose && diagnostic?.stop();
+    if (released) diagnostic = undefined;
     cleanup();
     if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
     overlay.remove();
+    onClose?.(released ?? Promise.resolve());
   };
   overlay.addEventListener('click', (ev) => {
     if (ev.target === overlay) closeBtn.click();
@@ -1715,8 +1799,17 @@ export function openMicDiagnosticsModal(): void {
     else localStorage.removeItem('aidt_preferred_mic_id');
   });
 
-  // Check STT engine status immediately
-  void (async () => {
+  if (hasWorkspaceHost()) {
+    const menu = microphoneMenu();
+    menu.id = selectEl.id;
+    selectEl.replaceWith(menu);
+    overlay.querySelector('.activity-guide-tip')!.textContent = t(
+      '测试 3 秒拾音和实时转写。测试内容不会写入讨论记录。',
+      'Test your microphone and live transcript for 3 seconds. Test speech stays out of discussion notes.'
+    );
+    reportEl.textContent = t('选择麦克风后点击「开始 3 秒录音诊断」。', 'Select a microphone, then start the 3-second test.');
+    engineEl.textContent = t('使用与 Chat 相同的实时语音识别。', 'Using Chat live dictation.');
+  } else void (async () => {
     await refreshDevices();
     try {
       const r = await fetch(resolveApiUrl('/api/voice/status'));
@@ -1744,6 +1837,34 @@ export function openMicDiagnosticsModal(): void {
     peakEl.textContent = '0%';
     reportEl.innerHTML = `<div>⏳ ${t('正在采集 3 秒音频，请对着麦克风清晰说一句中文…', 'Capturing 3s of audio — please speak clearly…')}</div>`;
 
+    if (hasWorkspaceHost()) {
+      let peak = 0;
+      let confirmed = '';
+      const finish = (message: string) => {
+        cleanup();
+        reportEl.textContent = message;
+        startBtn.disabled = false;
+        startBtn.textContent = t('重新测试', 'Test again');
+      };
+      diagnostic = startWorkspaceDictation({
+        owner: overlay,
+        onStatus: message => { engineEl.textContent = message; },
+        onLevel: level => {
+          peak = Math.max(level, peak);
+          peakEl.textContent = Math.round(peak * 100) + '%';
+          vuEl.style.width = Math.round(level * 100) + '%';
+          if (activeTimer === null) activeTimer = window.setTimeout(async () => {
+            const current = diagnostic;
+            await current?.stop();
+            if (diagnostic === current) finish(confirmed || t('未识别到语音', 'No speech detected'));
+          }, 3000);
+        },
+        onText: text => { confirmed += text; reportEl.textContent = confirmed; },
+        onPartial: text => { reportEl.textContent = confirmed + text; },
+        onError: finish,
+      });
+      return;
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
       startBtn.disabled = false;
       startBtn.textContent = t('🎙 重新测试', '🎙 Retry Test');
@@ -1765,6 +1886,11 @@ export function openMicDiagnosticsModal(): void {
       };
       if (selectEl.value) audioConstraints.deviceId = { exact: selectEl.value };
       const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
+      if (!overlay.isConnected) {
+        stream.getTracks().forEach(track => track.stop());
+        void preCtx?.close().catch(() => {});
+        return;
+      }
       activeStream = stream;
       await refreshDevices();
 
@@ -1896,10 +2022,14 @@ export interface LiveRecorderHandle {
  * Creates & resumes AudioContext synchronously inside click handler so Safari/WKWebView never hangs.
  */
 export function startSenseVoiceLiveRecorder(callbacks: {
+  owner?: HTMLElement;
+  onPartial?: (text: string) => void;
   onText: (chunk: string) => void;
   onStatus?: (msg: string) => void;
   onError?: (msg: string) => void;
+  onDrainError?: (msg: string) => void;
 }): LiveRecorderHandle {
+  if (hasWorkspaceHost()) return startWorkspaceDictation(callbacks);
   let stopped = false;
   let stream: MediaStream | null = null;
   let ctx: AudioContext | null = null;
@@ -1924,7 +2054,8 @@ export function startSenseVoiceLiveRecorder(callbacks: {
     failed = true;
     if (stopped) {
       // The last chunk can finish after switching participants. Do not stop the new recorder.
-      showToast(message, 'error');
+      if (callbacks.onDrainError) callbacks.onDrainError(message);
+      else showToast(message, 'error');
       return;
     }
     stopped = true;

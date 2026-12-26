@@ -63,6 +63,7 @@ export async function openAsrDraftStream(
     handshakeTimeoutMs?: number;
     /** 选中的输入设备（contract.md §7.1）；透传给 `startCapture`。空/未传 = 系统默认。 */
     deviceId?: string;
+    muted?: () => boolean;
     signal?: AbortSignal;
   } = {},
 ): Promise<AsrDraftStreamHandle> {
@@ -160,8 +161,9 @@ export async function openAsrDraftStream(
   // Cancellation owns startup only. Established streams must flush via handle.stop().
   deps.signal?.removeEventListener("abort", abort);
   socket.send(JSON.stringify({ type: "asr.start" }));
-  capture.onFrame((frame) => {
+  capture.onFrame((samples) => {
     if (terminal) return;
+    const frame = deps.muted?.() ? new Int16Array(samples.length) : samples;
     handlers.onLevel?.(pcm16Level(frame));
     if (socket.readyState !== WebSocket.OPEN) return;
     socket.send(frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength));

@@ -16,6 +16,7 @@ import {
 } from "@repo/contracts/runtime-execution";
 import { Button } from "@/components/ui/button";
 import { ModelRoutingPolicyPanel } from "@/components/shell/model-routing-policy-panel";
+import { AidtDictationBridge } from "./aidt-dictation-bridge";
 import { AidtDesktopSync } from "./aidt-desktop-sync";
 import { listenForManagedAidtRequests } from "../lib/aidt-managed-model";
 import { useOptionalSession } from "@/components/session/session-provider";
@@ -990,6 +991,7 @@ export function AidtStudioFrame({
           : (isEn ? "Cannot sync this group. Check project access and connection." : "无法同步本组工作坊，请检查项目权限及网络连接。")}
         <Button size="sm" variant="outline" onClick={() => window.location.reload()}>{isEn ? "Reload" : "重新加载"}</Button>
       </div>}
+      <AidtDictationBridge key={iframeSrc} frame={iframeRef} sessionToken={rawSessionToken ?? ""} locale={locale} />
       <iframe
         ref={iframeRef}
         onLoad={() => {

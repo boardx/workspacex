@@ -101,6 +101,10 @@ export interface UseAsrDraftOptions {
   readonly transport?: "local" | "realtime" | "desktop";
   /** Resume live dictation after transient failures, retaining confirmed text. */
   readonly autoReconnect?: boolean;
+  /** Draft editors keep the last preview. Automatic actions must use confirmed turns only. */
+  readonly preservePartialOnError?: boolean;
+  /** Silence facilitator playback without ending the active recording. */
+  readonly muted?: () => boolean;
 }
 
 export interface UseAsrDraftResult {
@@ -227,7 +231,7 @@ function stripTrailingTurnBoundaryPunctuation(text: string): string {
   return text.replace(/[、。，,.]+$/, "");
 }
 
-export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, deviceId, transport, autoReconnect = false }: UseAsrDraftOptions): UseAsrDraftResult {
+export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, deviceId, transport, muted, preservePartialOnError = true, autoReconnect = false }: UseAsrDraftOptions): UseAsrDraftResult {
   const [status, setStatus] = React.useState<AsrDraftStatus>("idle");
   const [resolvedTransport, setResolvedTransport] = React.useState<"local" | "realtime">();
   const [error, setError] = React.useState<string | null>(null);
@@ -521,7 +525,8 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
           node.onaudioprocess = (event) => {
             if (!valid()) return;
             receivedFrames = true;
-            dictation.push(event.inputBuffer.getChannelData(0));
+            const samples = event.inputBuffer.getChannelData(0);
+            dictation.push(muted?.() ? new Float32Array(samples.length) : samples);
           };
           source.connect(node);
           node.connect(mute);
@@ -819,7 +824,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
           // A new socket cannot finalize the previous socket's last visible words.
           // Keep that snapshot once, before accepting deltas from the replacement socket.
           if (!discardRef.current && partialRef.current !== "") {
-            if (reason !== "AUDIO_FORMAT_REJECTED") {
+            if (preservePartialOnError && reason !== "AUDIO_FORMAT_REJECTED") {
               committedRef.current = appendTranscript(committedRef.current, partialRef.current);
             }
             partialRef.current = "";
@@ -854,7 +859,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
         // 不是渲染层自己画的假动画（见 `pcm16Level()` 头注）。
         onLevel: (value) => { if (current()) setLevel(value); },
       },
-      { sessionToken, deviceId: captureDeviceId, signal: startupAbort.signal },
+      { sessionToken, muted, deviceId: captureDeviceId, signal: startupAbort.signal },
     ).then((handle) => {
       if (!current()) { void handle.stop().catch(() => undefined); return; }
       startingRef.current = false;
@@ -890,7 +895,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
       setStatus("error");
       setError("无法启动语音识别，请重试。");
     });
-  }, [getBaseText, sessionToken, locale, transport, autoReconnect, endSession]);
+  }, [getBaseText, sessionToken, locale, transport, muted, preservePartialOnError, autoReconnect, endSession]);
   const start = React.useCallback(() => { void startAttempt(); }, [startAttempt]);
   attemptRef.current = start;
   const retry = React.useCallback(() => {

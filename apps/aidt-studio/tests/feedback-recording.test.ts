@@ -40,7 +40,10 @@ test('feedback appends recognized segments once after a later STT error and wait
     async close() {}
   });
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } });
+  const actions = [...document.querySelectorAll<HTMLButtonElement>('.dschool-loop-bar button')];
+  expect(actions).toHaveLength(2);
   btn.click();
+  expect(actions.every(action => action.disabled)).toBe(true);
   await vi.waitFor(() => expect(processor.onaudioprocess).toBeTypeOf('function'));
   for (let i = 0; i < 3; i++) {
     for (const level of [0.1, 0.1, 0, 0]) {
@@ -53,9 +56,11 @@ test('feedback appends recognized segments once after a later STT error and wait
   pending[1]!(Response.json({ error: '暂时不可用' }, { status: 503 }));
   await vi.waitFor(() => expect(processor.disconnect).toHaveBeenCalledOnce());
   expect(btn.disabled).toBe(true);
+  expect(actions.every(action => action.disabled)).toBe(true);
   expect(field.value).toBe('原记录');
   pending[2]!(Response.json({ text: '好用' }));
   await vi.waitFor(() => expect(btn.disabled).toBe(false));
+  expect(actions.every(action => !action.disabled)).toBe(true);
   expect(field.value).toBe('原记录\n好找，好用');
   expect(document.body.textContent).toContain('暂时不可用');
 }, 20_000);
