@@ -229,7 +229,7 @@ fn rewrite_prompt(ws: &Value, index: usize) -> (&'static str, String) {
         };
         (
             "You are a Design Thinking storyboard writer. Return a single scene as strict JSON in English.",
-            format!("Storyboard ({count} frames):\n{outline}\nProtagonist: {persona}\nHMW: {hmw}\nConcept: {idea}\nVisual anchor: {anchor}\nCurrent visual prompt: {visual}\n\nRewrite only frame {no}. {task} Preserve continuity with the surrounding frames. Return title ('{no} · 2–5 words'), desc (40–75 words describing the interaction), and imagePrompt (20–40 words describing one minimalist pencil shot without text).")
+            format!("Storyboard ({count} frames):\n{outline}\nProtagonist: {persona}\nHMW: {hmw}\nConcept: {idea}\nVisual anchor: {anchor}\nCurrent visual prompt: {visual}\n\nRewrite only frame {no}. {task} Preserve continuity with the surrounding frames. Return desc (the full revised scene with concrete actions and feedback), title (2–5 words without numbering), and imagePrompt (one minimalist pencil shot without text).")
         )
     } else {
         let task = if note.is_empty() {
@@ -239,7 +239,7 @@ fn rewrite_prompt(ws: &Value, index: usize) -> (&'static str, String) {
         };
         (
             "你是设计思维故事板编剧。严格按 JSON Schema 用中文输出单格结果。",
-            format!("共 {count} 格故事板大纲：\n{outline}\n主人公：{persona}\nHMW 挑战：{hmw}\n设计点子：{idea}\n视觉锚点：{anchor}\n本格原画面提示：{visual}\n\n只改写第 {no} 格，与前后格自然衔接。{task}\n输出 title（「{no} · 4-7 字简短标题」）、desc（70-110 字，有实质情节与交互细节）、imagePrompt（30-55 字极简铅笔线条单镜头画面描述，呈现动作与核心道具，画面中无文字、气泡）。")
+            format!("共 {count} 格故事板大纲：\n{outline}\n主人公：{persona}\nHMW 挑战：{hmw}\n设计点子：{idea}\n视觉锚点：{anchor}\n本格原画面提示：{visual}\n\n只改写第 {no} 格，与前后格自然衔接。{task}\n把简短想法扩写为具体动作和场景。输出 desc（本格修改后的完整情节，含交互细节）、title（4-7 字简短标题，不含编号）、imagePrompt（极简铅笔线条单镜头，呈现动作与核心道具，画面中无文字、气泡）。")
         )
     }
 }
@@ -248,15 +248,21 @@ fn rewrite_fields(ws: &Value, index: usize, result: &Value) -> EditResult<Value>
     let title = text(result, "title").trim();
     let desc = text(result, "desc").trim();
     let stripped = title.trim_start_matches(|c: char| c.is_ascii_digit() || "·. -".contains(c));
-    if stripped.is_empty() || desc.is_empty() {
+    if desc.is_empty() {
         return Err((
             StatusCode::BAD_GATEWAY,
             "未收到完整的分镜文案，已保留原稿。".into(),
         ));
     }
-    let mut fields = json!({"title": format!("{:02} · {stripped}", index + 1), "desc": desc});
-    if text(&frames(ws)[index], "imagePrompt").trim().is_empty() {
-        fields["imagePrompt"] = json!(text(result, "imagePrompt").trim());
+    let mut fields = json!({"desc": desc});
+    // A short idea may produce just the scene. Leave the existing title and
+    // prompt untouched when the model omits them or returns only a number.
+    if !stripped.is_empty() {
+        fields["title"] = json!(format!("{:02} · {stripped}", index + 1));
+    }
+    let prompt = text(result, "imagePrompt").trim();
+    if !prompt.is_empty() && text(&frames(ws)[index], "imagePrompt").trim().is_empty() {
+        fields["imagePrompt"] = json!(prompt);
     }
     Ok(fields)
 }
@@ -273,14 +279,14 @@ pub async fn infer_frame(
     let (system, prompt) = rewrite_prompt(&draft, edit.index);
     let schema = json!({
         "type": "object",
-        "required": ["title", "desc", "imagePrompt"],
+        "required": ["desc"],
         "properties": {
+            "desc": { "type": "string", "minLength": 1 },
             "title": { "type": "string" },
-            "desc": { "type": "string" },
             "imagePrompt": { "type": "string" }
         }
     });
-    let result = ollama::generate_json(model, port, system, &prompt, schema, 0.68, 800)
+    let result = ollama::generate_json(model, port, system, &prompt, schema, 0.3, 800)
         .await
         .map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
     let fields = rewrite_fields(&draft, edit.index, &result)?;
@@ -418,6 +424,19 @@ mod tests {
             assert_eq!(frame["dataUrl"], "sketch");
             assert_eq!(frames(&latest)[1]["desc"], "刚刚编辑过");
         }
+    }
+
+    #[test]
+    fn description_only_update_keeps_the_frame_title_and_prompt() {
+        let draft = board(9);
+        for response in [
+            json!({"desc":"书架上有只猫。"}),
+            json!({"title":"06 · ", "desc":"书架上有只猫。", "imagePrompt":""}),
+        ] {
+            let fields = rewrite_fields(&draft, 5, &response).unwrap();
+            assert_eq!(fields, json!({"desc":"书架上有只猫。"}));
+        }
+        assert!(rewrite_fields(&draft, 5, &json!({"title":"橘猫", "desc":"  "})).is_err());
     }
 
     #[test]
