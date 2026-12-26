@@ -142,7 +142,7 @@ function buildCardTemplates(): string[] {
 
     `<article id="card9" data-title="${t('四格反馈表', 'Feedback Capture Grid')}"><header>${brand}<div><h1>${t('四格反馈表', 'Feedback Capture Grid')}</h1><p>Feedback Capture Grid</p></div></header><div class="rule"></div><main class="feedback"><label class="field positive"><span>${tField('＋ 有效的地方')}</span><div contenteditable="true" role="textbox" data-field="＋ 有效的地方" aria-label="${tField('＋ 有效的地方')}" aria-multiline="true"></div></label><label class="field negative"><span>${tField('− 不顺的地方')}</span><div contenteditable="true" role="textbox" data-field="− 不顺的地方" aria-label="${tField('− 不顺的地方')}" aria-multiline="true"></div></label><label class="field question"><span>${tField('？ 疑问')}</span><div contenteditable="true" role="textbox" data-field="？ 疑问" aria-label="${tField('？ 疑问')}" aria-multiline="true"></div></label><label class="field new"><span>${tField('✦ 新点子')}</span><div contenteditable="true" role="textbox" data-field="✦ 新点子" aria-label="${tField('✦ 新点子')}" aria-multiline="true"></div></label></main>${cardFooterHtml('6-2')}</article>`,
 
-    `<article id="card10" data-title="${t('迭代记录卡', 'Iteration Record Card')}"><header>${brand}<div><h1>${t('迭代记录卡', 'Iteration Record Card')}</h1><p>Iteration Record</p></div></header><div class="rule"></div><main class="iteration"><label class="field evidence"><span>${tField('测试发现与证据')}</span><div contenteditable="true" role="textbox" data-field="测试发现与证据" aria-label="${tField('测试发现与证据')}" aria-multiline="true"></div></label><label class="field now" style="grid-column: 1 / -1"><span>${tField('当前要改进的列表')}</span><div contenteditable="true" role="textbox" data-field="当前要改进的列表" aria-label="${tField('当前要改进的列表')}" aria-multiline="true"></div></label></main>${cardFooterHtml('6-3')}</article>`,
+    `<article id="card10" data-title="${t('迭代记录卡', 'Iteration Record Card')}"><header>${brand}<div><h1>${t('迭代记录卡', 'Iteration Record Card')}</h1><p>Iteration Record</p></div></header><div class="rule"></div><main class="iteration"><label class="field evidence"><span>${tField('测试发现与证据')}</span><div contenteditable="true" role="textbox" data-field="测试发现与证据" aria-label="${tField('测试发现与证据')}" aria-multiline="true"></div></label><label class="field now"><span>${tField('当前要改进的列表')}</span><div contenteditable="true" role="textbox" data-field="当前要改进的列表" aria-label="${tField('当前要改进的列表')}" aria-multiline="true"></div></label></main>${cardFooterHtml('6-3')}</article>`,
   ];
 }
 
@@ -219,9 +219,10 @@ main.feedback{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
 .feedback .negative{border-top-color:#b83a3a}
 .feedback .question{border-top-color:#7450a6}
 .feedback .new{border-top-color:#b07a28}
-main.iteration{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1.6fr}
-.iteration .evidence{grid-column:1/-1}
+main.iteration{grid-template-columns:minmax(0,1fr);grid-template-rows:1fr 1.6fr}
 .iteration .now{background:#eef5ef;border-top:4px solid #2e6b52}
+.iteration .now>div{flex:none}
+.iteration .now>div:not([data-field]){margin-top:auto;white-space:normal;padding-top:10px;border-top:1px dashed #c8ddd4}
 .clean-grid{width:min(100%,680px);aspect-ratio:1;display:grid;grid-template:repeat(3,minmax(0,1fr))/repeat(3,minmax(0,1fr));gap:5px;container-type:inline-size}
 .clean-grid figure{position:relative;min-width:0;min-height:0;margin:0;overflow:hidden;border:1px solid #dce3e8;border-radius:6px;background:#1f2428}
 .clean-grid .panel-image{height:100%;background-image:var(--board);background-size:300% 300%}
@@ -971,10 +972,7 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
   if (cardIndex === 9) {
     const improveBox = getFieldEl('当前要改进的列表')?.parentElement || doc.querySelectorAll('main .field')[1];
     if (improveBox) {
-      const tb = improveBox.querySelector('[role=textbox]') as HTMLElement | null;
-      if (tb) tb.style.flex = '0 0 auto';
       const planWrap = doc.createElement('div');
-      planWrap.style.cssText = 'margin-top:auto;padding-top:10px;border-top:1px dashed #c8ddd4;flex:none';
       planWrap.innerHTML = `
         <span style="display:block;font-size:11.5px;font-weight:700;color:#0a7a61;margin-bottom:6px">${t('下一轮迭代行动分工表', 'Next-Sprint Action Plan')}</span>
         <table style="width:100%;border-collapse:collapse;font-size:11.5px;color:#333;background:#fff">
