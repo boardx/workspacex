@@ -73,6 +73,8 @@ import { PgEvidenceSources } from "../infrastructure/project/pg-evidence-sources
 import { PgProjectArchiveRepository } from "../infrastructure/project/pg-project-archive-repository";
 import { PgBlueprintReferenceRepository } from "../infrastructure/project/pg-blueprint-reference-repository";
 import { PgProjectTagsRepository } from "../infrastructure/project/pg-project-tags-repository";
+import { AIDT_PROJECT_EDITOR } from "../application/project/update-aidt-project";
+import { PgAidtProjectEditor } from "../infrastructure/project/pg-aidt-project-editor";
 import { PgProjectNameLookup } from "../infrastructure/project/pg-project-name-lookup";
 import { PgProjectMembershipRepository } from "../infrastructure/project/pg-project-membership-repository";
 import { PgInviteTokenMemberResolver } from "../infrastructure/project/pg-invite-token-member-resolver";
@@ -381,6 +383,11 @@ export const kernelProjectChatProviders: Provider[] = [
     {
       provide: PROJECT_TAGS_REPOSITORY,
       useFactory: (db: DatabasePort) => new PgProjectTagsRepository(db),
+      inject: [DATABASE_PORT],
+    },
+    {
+      provide: AIDT_PROJECT_EDITOR,
+      useFactory: (db: DatabasePort) => new PgAidtProjectEditor(db),
       inject: [DATABASE_PORT],
     },
   // B2-S5（#4429）：独立 provider，见 `pg-project-ai-settings-repository.ts` 文件头。

@@ -191,6 +191,8 @@ export const ProjectReason = z.enum([
    * 2026-08-16（F185，delta）：`updateProjectTags` 指向一个不存在（或不在当前组织下）的容器 id。
    */
   "PROJECT_NOT_FOUND",
+  /** Course labels and the project's retained tags together exceed PROJECT_TAGS_MAX. */
+  "PROJECT_TAG_LIMIT_EXCEEDED",
   /**
    * 项目中枢 B2-S1（2026-09-27，ad-hoc）：`linkProjectResource` 指向一个不存在、或不属于调用者的资源
    * （问卷 / 深度研究 / 个人转写）。「不存在」与「不是你的」同一个出口，不泄露别人资源的存在性。
@@ -374,10 +376,18 @@ export const AidtCourseTag = z.string().trim().min(1).max(AIDT_COURSE_TAG_MAX).r
 export function encodeAidtCourseTag(label: string): string {
   return AIDT_COURSE_TAG_PREFIX + AidtCourseTag.parse(label);
 }
-export function readAidtCourseTags(tags: readonly string[]): string[] {
-  return tags.filter(tag => tag.startsWith(AIDT_COURSE_TAG_PREFIX))
-    .map(tag => tag.slice(AIDT_COURSE_TAG_PREFIX.length)).filter(label => AidtCourseTag.safeParse(label).success);
+export function isAidtCourseTag(tag: string): boolean {
+  return tag.startsWith(AIDT_COURSE_TAG_PREFIX) && AidtCourseTag.safeParse(tag.slice(AIDT_COURSE_TAG_PREFIX.length)).success;
 }
+export function readAidtCourseTags(tags: readonly string[]): string[] {
+  return tags.filter(isAidtCourseTag).map(tag => tag.slice(AIDT_COURSE_TAG_PREFIX.length));
+}
+
+const AidtProjectMetadata = z.object({
+  name: z.string().trim().min(1),
+  aidtCover: AidtCover.nullable(),
+  courseTags: z.array(AidtCourseTag).max(PROJECT_TAGS_MAX - 1),
+}).strict();
 
 /**
  * 议程环节实例（Q-2① 裁 A：**建独立表** `agenda_segments`，挂 `workshops`）。
@@ -569,6 +579,16 @@ export const operations = {
     in: z.object({ orgId: z.string(), includeAidtCover: z.literal("1").optional() }).strict(),
     out: z.array(ProjectListItem),
     err: ["AUTH_SERVICE_UNAVAILABLE"] as const,
+  },
+
+  /** Owner-only patch. Omitted fields stay intact. A null cover or empty course list explicitly clears that field. */
+  updateAidtProject: {
+    method: "PATCH",
+    path: "/projects/:projectId/aidt",
+    in: AidtProjectMetadata.partial().extend({ projectId: z.string().min(1) })
+      .refine(input => input.name !== undefined || input.aidtCover !== undefined || input.courseTags !== undefined),
+    out: AidtProjectMetadata.extend({ id: z.string().min(1) }),
+    err: ["PROJECT_NOT_FOUND", "PROJECT_ROLE_INSUFFICIENT", "PROJECT_TAG_LIMIT_EXCEEDED", "AUTH_SERVICE_UNAVAILABLE"] as const,
   },
 
   renameProject: {

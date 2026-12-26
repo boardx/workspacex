@@ -18,10 +18,11 @@ function bounded(limit: number, reasonCode: string) {
   };
 }
 
-export function registerAidtStageBodyParser(app: Pick<Express, "put" | "post">): void {
+export function registerAidtStageBodyParser(app: Pick<Express, "put" | "post" | "patch">): void {
   // The cover is ASCII. Only group creation can also carry a complete member roster.
   const coverAndMetadata = AIDT_COVER_MAX_CHARS + 16 * 1024;
   app.post(project.operations.createProject.path, bounded(coverAndMetadata, "AIDT_COVER_TOO_LARGE"));
+  app.patch(project.operations.updateAidtProject.path, bounded(coverAndMetadata, "AIDT_COVER_TOO_LARGE"));
   app.post(groups.create.path, bounded(coverAndMetadata + AIDT_GROUP_ROSTER_MAX_BYTES, "AIDT_GROUP_TOO_LARGE"));
   app.put([operations.save.path, AIDT_OUTPUT_EDIT_PATH], bounded(STAGE_REQUEST_BODY_LIMIT_BYTES, "AIDT_STAGE_TOO_LARGE"));
   app.put(groups.save.path, bounded(AIDT_GROUP_BODY_LIMIT_BYTES, "AIDT_GROUP_TOO_LARGE"));
