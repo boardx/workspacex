@@ -6,6 +6,14 @@ import { randomUUID } from "node:crypto";
 export async function catalogSetActor(s: TenantSession, actor: string) {
   await s.query("SELECT set_config('app.current_user_id',$1,true)", [actor]);
 }
+
+// Legacy tenant imports can also have a NULL org_id. Only registered platform
+// definitions (including drafts and presets) belong in the platform editor.
+export const catalogAgentScopeSql = `a.org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform')
+  AND ($1 <> 'org-platform' OR EXISTS (
+    SELECT 1 FROM ai_catalog_managed m WHERE m.kind='agent' AND m.entity_id=a.id
+  ))`;
+
 export async function catalogRequireAuthor(
   s: TenantSession,
   org: string,
@@ -13,9 +21,11 @@ export async function catalogRequireAuthor(
   id: string,
   actor: string,
 ) {
-  const table = kind === "agent" ? "agents" : "skills";
+  const source = kind === "agent"
+    ? `agents a WHERE ${catalogAgentScopeSql}`
+    : "skills WHERE org_id IS NOT DISTINCT FROM NULLIF($1,'org-platform')";
   const rows = await s.query(
-    `SELECT id FROM ${table} WHERE org_id IS NOT DISTINCT FROM NULLIF($1,'org-platform') AND id=$2
+    `SELECT id FROM ${source} AND id=$2
       AND (creator_id=$3 OR (creator_id IS NULL AND $1='org-platform')) FOR UPDATE`,
     [org, id, actor],
   );

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { insertAgentVersionFromDraft } from "../../src/infrastructure/agent/agent-version-insert";
 import { DATABASE_PORT } from "../../src/application/ports/database.port";
 import { PgPublishedAgentReader } from "../../src/infrastructure/chat/pg-chat-message-command-repository";
@@ -314,6 +314,42 @@ it("draft edits preserve executable instructions, bounded pagination and real ac
     { actor_id: OPS, action: "update" },
   ]);
 });
+it("excludes historical tenant copies before paging the platform catalog, even for their creator", async () => {
+  const path = "/platform/ai-catalog";
+  const name = "项目与运营经理";
+  const copies = [`agent-legacy-${randomUUID()}`, `agent-legacy-${randomUUID()}`];
+  // Historical imports retained their tenant grants but lost org_id in the shared catalog migration.
+  await asOwner(async c => {
+    await c.query(
+      `INSERT INTO agents (id,org_id,stable_name,name,status,creator_id,created_at,updated_at,catalog_source)
+       SELECT id,NULL,'legacy-operations',$2,'enabled',$3,now(),now(),'official' FROM unnest($1::text[]) id`,
+      [copies, name, OPS],
+    );
+    await c.query(
+      `INSERT INTO ai_catalog_legacy_access(org_id,kind,entity_id)
+       SELECT org,'agent',id FROM unnest($1::text[],$2::text[]) AS legacy(org,id)`,
+      [[ORG, OTHER], copies],
+    );
+  });
+  try {
+    const created = await call(OPS, path, { kind: "agent", input: { ...input, name } });
+    expect(created.status).toBe(201);
+    const platform = await created.json();
+    for (const view of ["", "&view=drafts"]) {
+      const response = await call(OPS, `${path}?kind=agent&limit=100${view}`);
+      expect(response.status).toBe(200);
+      const matches = (await response.json()).entries.filter((row: { name: string }) => row.name === name);
+      expect(matches).toEqual([platform]);
+    }
+    const legacy = `${path}/agent/${copies[0]}`;
+    expect((await call(OPS, legacy)).status).toBe(404);
+    expect((await call(OPS, legacy + "/disable", {})).status).toBe(404);
+    expect((await call(OPS, legacy + "/publish", {})).status).toBe(404);
+    expect((await call(OPS, `${path}?kind=agent&orgId=${ORG}`)).status).toBe(400);
+  } finally {
+    await asOwner(c => c.query("DELETE FROM agents WHERE id=ANY($1::text[])", [copies]));
+  }
+});
 it("platform pagination includes unpublished drafts which member catalogs cannot see", async () => {
   const privateResponse = await call(
     OPS,
@@ -337,15 +373,13 @@ it("platform pagination includes unpublished drafts which member catalogs cannot
     );
     expect(r.status).toBe(200);
     const page = await r.json();
-    for (const entry of page.entries) seen.add(entry.id);
+    expect(page.entries).toHaveLength(1);
+    expect(seen.has(page.entries[0].id)).toBe(false);
+    seen.add(page.entries[0].id);
     cursor = page.nextCursor;
     expect(++pages).toBeLessThan(50);
   } while (cursor);
   expect(seen.has(privateEntry.id)).toBe(true);
-  const sourceIds = await asApp(PUBLIC, (s) =>
-    s.query<{ id: string }>("SELECT id FROM agents WHERE org_id IS NULL"),
-  );
-  for (const row of sourceIds.rows) expect(seen.has(row.id)).toBe(true);
   const offers = await call(
     MEMBER,
     `/organizations/${ORG}/public-ai-catalog?kind=agent`,

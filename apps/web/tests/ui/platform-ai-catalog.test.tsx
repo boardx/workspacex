@@ -498,16 +498,59 @@ it("checks the audience before publishing and never submits a cancelled change",
   mocks.state.mockResolvedValueOnce(undefined);
   render(<PlatformAiCatalog kind="agent" />);
   fireEvent.click(await screen.findByTestId(`platform-agent-row-agent:${row.id}`));
+  const detail = within(screen.getByTestId("platform-agent-detail"));
+  expect(detail.queryByRole("combobox")).toBeNull();
+  expect(detail.queryByText("管理范围")).toBeNull();
+  expect(mocks.orgs).not.toHaveBeenCalled();
   const open = () => fireEvent.click(screen.getByRole("button", { name: "发布" }));
   open();
   const dialog = () => within(screen.getByTestId("ai-catalog-publish-confirmation"));
+  expect(dialog().getByLabelText("发布范围")).toHaveValue("all");
   expect(dialog().getByText(/所有组织都能/)).toBeVisible();
+  expect(mocks.orgs).not.toHaveBeenCalled();
   fireEvent.click(dialog().getByRole("button", { name: "取消" }));
   expect(mocks.state).not.toHaveBeenCalled();
   open();
   fireEvent.click(dialog().getByRole("button", { name: "确认提交" }));
   await waitFor(() => expect(screen.queryByTestId("ai-catalog-publish-confirmation")).toBeNull());
   expect(mocks.state).toHaveBeenCalledWith(expect.objectContaining({ id: row.id }), "publish", { audience: "all" });
+});
+
+it("only chooses recipients in the Agent publication dialog and never carries them to another Agent", async () => {
+  const first = { ...row, versionId: "immutable-v1" };
+  const second = { ...row, id: "second", name: "Second agent" };
+  mocks.list.mockResolvedValue({ entries: [first, second], nextCursor: null });
+  const org = { orgId: "org-a", name: "North" };
+  mocks.orgs.mockResolvedValue({ organizations: [org], nextCursor: null });
+  mocks.state.mockResolvedValueOnce(undefined);
+  render(<PlatformAiCatalog kind="agent" />);
+  fireEvent.click(await screen.findByText(first.name));
+  const open = () => {
+    fireEvent.click(screen.getByRole("button", { name: "发布" }));
+    return within(screen.getByTestId("ai-catalog-publish-confirmation"));
+  };
+  const dialog = open();
+  fireEvent.change(dialog.getByLabelText("发布范围"), { target: { value: "organizations" } });
+  const confirm = dialog.getByRole("button", { name: "确认提交" });
+  expect(confirm).toBeDisabled();
+  const recipient = await dialog.findByRole("checkbox");
+  fireEvent.click(recipient);
+  expect(confirm).toBeEnabled();
+  expect(dialog.getByText(/immutable-v1/)).toBeVisible();
+  fireEvent.click(dialog.getByRole("button", { name: "清空选择" }));
+  expect(confirm).toBeDisabled();
+  fireEvent.click(recipient);
+  fireEvent.click(dialog.getByRole("button", { name: "取消" }));
+  expect(mocks.state).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByTestId("platform-agent-list")).getByText(second.name));
+  const next = open();
+  expect(next.getByLabelText("发布范围")).toHaveValue("all");
+  fireEvent.change(next.getByLabelText("发布范围"), { target: { value: "organizations" } });
+  expect(next.getByRole("button", { name: "确认提交" })).toBeDisabled();
+  fireEvent.click(await next.findByRole("checkbox"));
+  fireEvent.click(next.getByRole("button", { name: "确认提交" }));
+  await waitFor(() => expect(screen.queryByTestId("ai-catalog-publish-confirmation")).toBeNull());
+  expect(mocks.state).toHaveBeenCalledWith(second, "publish", { audience: "organizations", targetOrgIds: ["org-a"] });
 });
 
 describe("目录查找与浏览", () => {
@@ -575,7 +618,9 @@ describe("目录查找与浏览", () => {
     expect(rows[0]).toHaveFocus();
     fireEvent.keyDown(search(), { key: "Enter" });
     await waitFor(() => expect(screen.getByTestId("platform-agent-detail")).toHaveFocus());
-    fireEvent.keyDown(detail().getByRole("combobox"), { key: "Escape" });
+    fireEvent.click(detail().getByRole("button", { name: "发布" }));
+    fireEvent.keyDown(screen.getByLabelText("发布范围"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("ai-catalog-publish-confirmation")).toBeNull());
     expect(detail().getByText("Brief 10")).toBeInTheDocument();
     const next = detail().getByRole("button", { name: "下一个条目" });
     next.focus();
@@ -751,18 +796,19 @@ describe("编辑与发布保护", () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
-  it("preserves selected recipients across searches and shows exact recipients and version before publication", async () => {
-    const entry = { ...row, versionId: "immutable-v1" };
+  it("preserves selected Skill recipients across searches and shows exact recipients and version before publication", async () => {
+    const entry = { ...row, kind: "skill", versionId: "immutable-v1" };
     mocks.list.mockResolvedValue({ entries: [entry], nextCursor: null });
     const org = { orgId: "org-a", name: "North" };
     mocks.orgs.mockResolvedValueOnce({ organizations: [org, org, { orgId: PLATFORM_CATALOG_ORG_ID, name: "Hidden" }], nextCursor: null });
     mocks.orgs.mockResolvedValueOnce({ organizations: [], nextCursor: null });
-    render(<PlatformAiCatalog kind="agent" />);
+    render(<PlatformAiCatalog kind="skill" />);
     fireEvent.click(await screen.findByText(row.name));
+    fireEvent.keyDown(screen.getByLabelText("管理范围"), { key: "Escape" });
     fireEvent.change(screen.getByLabelText("管理范围"), { target: { value: "organizations" } });
     const checkbox = await screen.findByRole("checkbox");
     fireEvent.click(checkbox);
-    fireEvent.click(within(screen.getByTestId("platform-agent-list")).getByText(row.name));
+    fireEvent.click(within(screen.getByTestId("platform-skill-list")).getByText(row.name));
     expect(checkbox).toBeChecked();
     fireEvent.change(screen.getByLabelText("搜索组织"), { target: { value: "South" } });
     expect(await screen.findByText("没有匹配的组织。", {}, { timeout: 10000 })).toBeInTheDocument();

@@ -305,7 +305,18 @@ for (const kind of ["agent", "skill"] as const) {
         await page.goto("/platform-admin/" + kind);
         await createDraft(page, kind, name, "First version " + name);
         await findEntry(page, prefix, name, true);
-        await page.getByLabel("管理范围").selectOption("organizations");
+        const publish = page.getByRole("button", { name: "发布", exact: true });
+        const confirmation = page.getByTestId("ai-catalog-publish-confirmation");
+        const audience = confirmation.getByRole("combobox", { name: "发布范围" });
+        const submit = confirmation.getByRole("button", { name: "确认提交" });
+        if (kind === "agent") {
+          await expect(page.getByLabel("管理范围")).toHaveCount(0);
+          await publish.click();
+          await audience.selectOption("organizations");
+          await expect(submit).toBeDisabled();
+        } else {
+          await page.getByLabel("管理范围").selectOption("organizations");
+        }
         const org = page
           .getByRole("checkbox")
           .and(page.locator('input[value="' + selected.currentOrgId + '"]'));
@@ -322,8 +333,8 @@ for (const kind of ["agent", "skill"] as const) {
           await loaded.then((r) => r.finished());
         }
         await org.check();
-        await page.getByRole("button", { name: "发布", exact: true }).click();
-        await page.getByTestId("ai-catalog-publish-confirmation").getByRole("button", { name: "确认提交" }).click();
+        if (kind === "skill") await publish.click();
+        await submit.click();
         await expect(
           page.getByText("操作已完成", { exact: true }),
         ).toBeVisible();
@@ -346,9 +357,10 @@ for (const kind of ["agent", "skill"] as const) {
         await editor.getByRole("button", { name: "保存草稿" }).click();
         await expect(editor).toBeHidden();
         await findEntry(page, prefix, name, true);
-        await page.getByLabel("管理范围").selectOption("all");
-        await page.getByRole("button", { name: "发布", exact: true }).click();
-        await page.getByTestId("ai-catalog-publish-confirmation").getByRole("button", { name: "确认提交" }).click();
+        if (kind === "skill") await page.getByLabel("管理范围").selectOption("all");
+        await publish.click();
+        if (kind === "agent") await expect(audience).toHaveValue("all");
+        await submit.click();
         await expect(
           page.getByText("操作已完成", { exact: true }),
         ).toBeVisible();

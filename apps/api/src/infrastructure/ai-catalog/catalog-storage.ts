@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ACTIVE_AGENT_VERSION } from "../agent/published-agent-sql";
-import { reviewAuditSql } from "./author-storage";
+import { catalogAgentScopeSql, reviewAuditSql } from "./author-storage";
 import { WorkSkillStableId } from "@repo/contracts/work-skill-meta";
 import type { z } from "zod";
 import {
@@ -64,7 +64,7 @@ const localAgent = `
       WHERE p.kind='agent' AND p.entity_id=a.id AND p.version_id=a.published_version_id) AS published) release
     CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM ai_catalog_agent_drafts d
       WHERE d.org_id=$1 AND d.agent_id=a.id) AS has_draft) draft
-   WHERE a.org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform')
+   WHERE ${catalogAgentScopeSql}
      AND (NULLIF(current_setting('app.current_user_id',true),'') IS NULL
        OR a.creator_id=current_setting('app.current_user_id',true)
        OR (release.published AND NOT draft.has_draft))
