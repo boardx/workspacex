@@ -59,11 +59,15 @@ test('embedded voice edits wait for the final segment, preserve typed correction
   const tweak = button('.sb2 .proto-voice-opt-btn');
   tweak.click();
   port.postMessage({ type: 'update', addition: '放大', partialText: '文字', level: 0.2 });
-  await vi.waitFor(() => expect(tweak.title).toContain('放大'));
+  const prompt = document.querySelector<HTMLTextAreaElement>('#sb-ed-prompt')!;
+  await vi.waitFor(() => expect(prompt.value).toBe('放大 文字'));
+  expect(prompt.closest('details')).toBeNull();
+  expect(tweak.textContent).not.toContain('文字');
   tweak.click();
   await vi.waitFor(() => expect(stops).toHaveBeenCalledWith('stop'));
   port.postMessage({ type: 'error', error: '转写中断' });
   await vi.waitFor(() => expect(document.body.textContent).toContain('转写中断'));
+  expect(prompt.value).toBe('放大');
   expect(redraw).not.toHaveBeenCalled();
   port.close();
 
@@ -72,8 +76,8 @@ test('embedded voice edits wait for the final segment, preserve typed correction
   const draft = document.querySelector<HTMLTextAreaElement>('.sb2 .iter-textarea')!;
   mic.click();
   port.postMessage({ type: 'update', addition: '周一', partialText: '上午', level: 0.2 });
-  await vi.waitFor(() => expect(document.querySelector('.iter-panel [role=status]')?.textContent).toBe('上午'));
-  expect(draft.value).toBe('周一');
+  await vi.waitFor(() => expect(draft.value).toBe('周一 上午'));
+  expect(document.querySelector('.iter-panel [role=status]')).toBeNull();
   submit.click();
   await vi.waitFor(() => expect(stops).toHaveBeenCalledTimes(2));
   port.postMessage({ type: 'error', error: '暂时离线' });

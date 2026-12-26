@@ -70,6 +70,22 @@ async function start() {
   return view;
 }
 
+it("keeps the device menu in the timer capsule without starting the clock or recording", async () => {
+  render(<AidtWhiteboardTimer {...props} />);
+  const timer = await screen.findByRole("button", { name: /开始 8 分钟计时/ });
+  await waitFor(() => expect(timer).toBeEnabled());
+  const picker = screen.getByTestId("aidt-whiteboard-mic-device-select");
+  expect(picker.closest(".rounded-pill")).toContainElement(timer);
+  fireEvent.click(picker);
+  fireEvent.click(await screen.findByRole("option", { name: "USB Mic" }));
+  expect(request.mock.calls.some(([, options]) => options.method === "POST")).toBe(false);
+  expect(getUserMedia).not.toHaveBeenCalled();
+  fireEvent.click(timer);
+  fireEvent.click(await screen.findByRole("button", { name: "停止录音" }));
+  await screen.findByText("本次录音已下载。");
+  expect(getUserMedia).toHaveBeenCalledWith({ audio: expect.objectContaining({ deviceId: { exact: "usb" } }) });
+});
+
 it("retries on a chosen mic and downloads the clip without closing or restarting the shared timer", async () => {
   getUserMedia.mockRejectedValueOnce(new DOMException("Denied", "NotAllowedError"));
   await start();

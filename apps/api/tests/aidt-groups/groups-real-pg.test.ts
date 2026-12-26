@@ -132,6 +132,53 @@ describe("project-bound AIDT groups", () => {
   });
 
 
+  it("edits the profile and roster in one revision, keeping workshop data and permissions separate", async () => {
+    const { group } = await api.create(alice, projectId, { name: "原组", tags: ["旧标签"] });
+    const data = snapshot(group.id);
+    const saved = await api.save(alice, projectId, group.id, data);
+    const change = {
+      name: "访谈组", tags: ["设计"], cover: "data:image/jpeg;base64,/9j/2Q==", task: "访谈",
+      revision: saved.group.revision, previousMemberIds: group.memberIds, memberIds: [bob.userId],
+    };
+    await expect(api.edit(alice, projectId, group.id, change)).rejects.toMatchObject({ status: 403 });
+    await expect(api.edit(owner, projectId, group.id, { ...change, memberIds: [outsider.userId] })).rejects.toMatchObject({ status: 400 });
+    await expect(api.edit(owner, projectId, group.id, { ...change, previousMemberIds: [] })).rejects.toMatchObject({ status: 409 });
+    await expect(api.edit(owner, projectId, group.id, { ...change, workshop: null })).rejects.toMatchObject({ status: 400 });
+    expect((await api.read(owner, projectId, group.id)).group).toEqual(saved.group);
+    const result = await api.edit(owner, projectId, group.id, change);
+    expect(result.group).toMatchObject({
+      name: change.name, tags: change.tags, task: change.task, cover: change.cover, memberIds: [bob.userId],
+      completedSteps: 3, revision: change.revision + 1,
+    });
+    await expect(api.read(alice, projectId, group.id)).rejects.toMatchObject({ status: 403 });
+    expect((await api.read(bob, projectId, group.id)).workshop).toEqual(data.workshop);
+    await expect(api.edit(owner, projectId, group.id, change)).rejects.toMatchObject({ status: 409 });
+    const cleared = await api.edit(owner, projectId, group.id, {
+      name: change.name, tags: [], revision: result.group.revision, memberIds: [bob.userId], previousMemberIds: [bob.userId],
+    });
+    expect(cleared.group.cover).toBeUndefined();
+    expect(cleared.group.tags).toEqual([]);
+    expect(cleared.group.task).toBeUndefined();
+    expect(cleared.group.revision).toBe(result.group.revision + 1);
+  });
+
+  it("preserves protected assignments and rejects conflicting edits without a partial rename", async () => {
+    await asApp(orgId, c => c.query(
+      "UPDATE general_project_members SET aidt_admin=true WHERE org_id=$1 AND project_id=$2 AND user_id=$3",
+      [orgId, projectId, alice.userId],
+    ));
+    const { group } = await api.create(owner, projectId, { name: "原组", memberIds: [owner.userId] });
+    await api.create(bob, projectId, { name: "二组" });
+    const edit = (memberIds: string[]) => api.edit(alice, projectId, group.id, {
+      name: "新组", previousMemberIds: group.memberIds, memberIds, revision: group.revision,
+    });
+    await expect(edit([])).rejects.toMatchObject({ status: 403 });
+    await expect(edit([owner.userId, bob.userId])).rejects.toMatchObject({ status: 409 });
+    expect((await api.read(owner, projectId, group.id)).group.name).toBe("原组");
+    expect((await edit([owner.userId])).group).toMatchObject({ name: "新组", canOpen: false });
+    await expect(api.read(alice, projectId, group.id)).rejects.toMatchObject({ status: 403 });
+  });
+
   it("restricts self-enrollment, validates every member atomically and removes stale assignments", async () => {
     await expect(api.create(alice, projectId, { name: "一组", memberIds: [bob.userId] })).rejects.toMatchObject({ status: 403 });
     const { group } = await api.create(alice, projectId, { name: "一组" });

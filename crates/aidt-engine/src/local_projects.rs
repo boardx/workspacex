@@ -70,6 +70,9 @@ struct Project {
     id: String,
     title: String,
     members: Vec<String>,
+    // Existing free-form tags are not course names. Preserve them on edits.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    course_tag: String,
     tags: Vec<String>,
     cover_url: String,
     updated_at: String,
@@ -81,6 +84,7 @@ impl Project {
             id,
             title: String::new(),
             members: Vec::new(),
+            course_tag: String::new(),
             tags: Vec::new(),
             cover_url: String::new(),
             updated_at: String::new(),
@@ -90,6 +94,32 @@ impl Project {
     fn check_roster(&self, roster: &[String]) -> std::result::Result<(), String> {
         if let Some(unknown) = roster.iter().find(|name| !self.members.contains(name)) {
             return Err(format!("请先把「{unknown}」添加到项目成员"));
+        }
+        Ok(())
+    }
+
+    // Existing workshops may share a participant. Keep those assignments until
+    // explicitly removed, but prevent new overlaps as in the web group editor.
+    fn check_assignment(
+        &self,
+        groups: &[Value],
+        id: &str,
+        roster: &[String],
+    ) -> std::result::Result<(), String> {
+        let current = groups.iter().find(|g| g["id"] == id);
+        for name in roster {
+            let assigned = |g: &Value| {
+                g["memberNames"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|n| n == name))
+            };
+            if !current.is_some_and(assigned)
+                && groups
+                    .iter()
+                    .any(|g| g["localProjectId"] == self.id && assigned(g))
+            {
+                return Err(format!("「{name}」已加入其他小组，请刷新名单后重试"));
+            }
         }
         Ok(())
     }
@@ -188,7 +218,14 @@ pub(crate) fn validate_bound_members(
     raw: &str,
 ) -> std::result::Result<(), String> {
     if let Some(project) = bound_project(store, ws)? {
-        project.check_roster(&names(ws, raw))?;
+        let roster = names(ws, raw);
+        project.check_roster(&roster)?;
+        let catalog = Catalog::read(store).map_err(|_| "无法读取项目小组".to_string())?;
+        project.check_assignment(
+            &catalog.groups,
+            ws["id"].as_str().unwrap_or_default(),
+            &roster,
+        )?;
     }
     Ok(())
 }
@@ -197,12 +234,23 @@ pub(crate) fn normalize_tags(tags: &[Value]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for t in tags {
         if let Some(s) = t.as_str() {
-            let clean: String = s.trim().trim_start_matches('#').chars().take(16).collect();
+            // Same UTF-16 limits as AidtGroupDetails in @repo/contracts/aidt-groups.
+            let mut units = 0;
+            let clean: String = s
+                .trim()
+                .trim_start_matches('#')
+                .trim()
+                .chars()
+                .take_while(|ch| {
+                    units += ch.len_utf16();
+                    units <= 32
+                })
+                .collect();
             if !clean.is_empty() && !out.iter().any(|x| x == &clean) {
                 out.push(clean);
             }
         }
-        if out.len() >= 8 {
+        if out.len() >= 10 {
             break;
         }
     }
@@ -354,6 +402,7 @@ impl Catalog {
                 id: id.clone(),
                 title: ws["title"].as_str().unwrap_or_default().to_string(),
                 members: roster.clone(),
+                course_tag: String::new(),
                 tags: ws["tags"]
                     .as_array()
                     .map(|tags| normalize_tags(tags))
@@ -458,7 +507,82 @@ async fn edit(
     Path(id): Path<String>,
     Json(body): Json<Value>,
 ) -> ApiResult {
+    if let Some(member) = body.get("removeMember") {
+        let name = member.as_str().ok_or_else(|| invalid("请指定项目成员"))?;
+        return with_catalog(&state, |store, catalog| {
+            remove_member(store, catalog, &id, name, &body)
+        });
+    }
     save_project(&state, Some(id), body)
+}
+
+fn check_previous(body: &Value, roster: &[String]) -> Result<()> {
+    if body
+        .get("previousMembers")
+        .is_some_and(|prior| prior != &json!(roster))
+    {
+        return Err(json_err(
+            StatusCode::CONFLICT,
+            "成员名单已变更，请刷新后重试",
+        ));
+    }
+    Ok(())
+}
+
+// Only explicit, separately confirmed removals unassign a member. A regular
+// project PATCH still rejects dropping assigned members from a stale roster.
+fn remove_member(store: &Store, catalog: Catalog, id: &str, name: &str, body: &Value) -> ApiResult {
+    let mut project = catalog.project(id)?;
+    check_previous(body, &project.members)?;
+    if !project.members.iter().any(|m| m == name) {
+        return Err(json_err(
+            StatusCode::CONFLICT,
+            "该成员已移出项目，请刷新名单",
+        ));
+    }
+    if catalog.unreadable_groups > 0 {
+        return Err(json_err(
+            StatusCode::CONFLICT,
+            "暂时无法确认小组归属，请先恢复无法读取的工作坊",
+        ));
+    }
+    project.materialize(store)?;
+    project.members.retain(|m| m != name);
+    project.updated_at = Utc::now().to_rfc3339();
+    let mut originals = Vec::new();
+    let update = (|| {
+        for group in catalog.groups.iter().filter(|g| g["localProjectId"] == id) {
+            let roster = group["memberNames"]
+                .as_array()
+                .ok_or_else(|| storage("无法读取小组名单"))?;
+            if !roster.iter().any(|m| m == name) {
+                continue;
+            }
+            let mut ws = store
+                .load_workshop(group["id"].as_str().unwrap_or_default())
+                .ok_or_else(|| storage("无法打开小组工作坊"))?;
+            let original = ws.clone();
+            ws["members"] = json!(roster
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|m| *m != name)
+                .collect::<Vec<_>>()
+                .join(", "));
+            ws["localProjectId"] = json!(id);
+            persist_workshop(store, &mut ws)?;
+            originals.push(original);
+        }
+        project.write(store)
+    })();
+    if let Err(error) = update {
+        for original in &mut originals {
+            store
+                .save_workshop_preserving_timestamp(original, true)
+                .map_err(storage)?;
+        }
+        return Err(error);
+    }
+    project_response(Catalog::read(store)?, project)
 }
 
 // Only SQLite project IDs are accepted for explicit desktop recovery.
@@ -506,7 +630,19 @@ fn save_project(state: &AppState, id: Option<String>, body: Value) -> ApiResult 
             (None, None) => Project::new(format!("project-{}", Uuid::new_v4().simple())),
         };
         p.title = field(&body, "title", &p.title, "请填写项目名称")?;
+        if let Some(value) = body.get("courseTag") {
+            let course = value
+                .as_str()
+                .ok_or_else(|| invalid("课程标签格式无效"))?
+                .trim();
+            // AidtCourseTag uses 40 UTF-16 units including the reserved “课程：” prefix.
+            if course.encode_utf16().count() > 37 || course.chars().any(char::is_control) {
+                return Err(invalid("课程标签最多 37 个字符，不能包含控制字符"));
+            }
+            p.course_tag = course.to_owned();
+        }
         if let Some(roster) = members(&body)? {
+            check_previous(&body, &p.members)?;
             for group in catalog
                 .groups
                 .iter()
@@ -599,9 +735,39 @@ fn save_group(state: &AppState, pid: String, wid: Option<String>, body: Value) -
             ws["teamName"].as_str().unwrap_or_default(),
             "请填写小组名称",
         )?;
-        let roster = members(&body)?
-            .unwrap_or_else(|| names(&ws, ws["members"].as_str().unwrap_or_default()));
+        let previous = names(&ws, ws["members"].as_str().unwrap_or_default());
+        check_previous(&body, &previous)?;
+        let roster = members(&body)?.unwrap_or(previous);
         project.check_roster(&roster).map_err(invalid)?;
+        project
+            .check_assignment(
+                &catalog.groups,
+                ws["id"].as_str().unwrap_or_default(),
+                &roster,
+            )
+            .map_err(|message| json_err(StatusCode::CONFLICT, message))?;
+        if let Some(details) = body.get("localGroupDetails") {
+            if !details.is_object() {
+                return Err(invalid("小组资料格式无效"));
+            }
+            // Keep directory metadata separate from the six workshop steps.
+            let mut clean = json!({});
+            for key in ["description", "task", "scenario"] {
+                if let Some(input) = details.get(key) {
+                    let value = input
+                        .as_str()
+                        .ok_or_else(|| invalid("小组资料格式无效"))?
+                        .trim();
+                    if value.encode_utf16().count() > 500 {
+                        return Err(invalid("每项小组资料最多 500 个字符"));
+                    }
+                    if !value.is_empty() {
+                        clean[key] = json!(value);
+                    }
+                }
+            }
+            ws["localGroupDetails"] = clean;
+        }
         project.materialize(store)?;
         ws["localProjectId"] = json!(pid);
         ws["title"] = json!(project.title);

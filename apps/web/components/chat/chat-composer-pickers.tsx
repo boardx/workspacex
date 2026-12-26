@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
-import { Check, Mic } from "lucide-react";
+import { Check, ChevronDown, Mic } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useChatPopoverSlot } from "@/components/chat/chat-popover-coordinator";
@@ -154,7 +154,7 @@ export function AgentPicker({
  *  - 选中项打勾（`Check`）。热插拔刷新与记忆在 `useAudioInputDevices` 里，这里只渲染。
  */
 export function MicDevicePicker({
-  devices, selectedDeviceId, disabled, onSelect, testIdPrefix = "chat", side = "up", iconOnly = false,
+  devices, selectedDeviceId, disabled, onSelect, testIdPrefix = "chat", side = "up", iconOnly = false, chevronOnly = false,
 }: {
   devices: readonly { readonly deviceId: string; readonly label: string }[];
   selectedDeviceId: string | null;
@@ -163,6 +163,8 @@ export function MicDevicePicker({
   testIdPrefix?: string;
   side?: "up" | "down";
   iconOnly?: boolean;
+  /** Use the segment to the right of a recording button, with no second microphone icon. */
+  chevronOnly?: boolean;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
@@ -223,7 +225,7 @@ export function MicDevicePicker({
         type="button"
         size="xs"
         variant="ghost"
-        className={composerPickerTriggerClassName("max-w-40")}
+        className={chevronOnly ? "h-full w-7 rounded-l-none rounded-r-pill p-0 text-current" : composerPickerTriggerClassName("max-w-40")}
         data-testid={testIdPrefix === "chat" ? "chat-mic-device-select" : `${testIdPrefix}-mic-device-select`}
         data-selected-device={selectedDeviceId ?? ""}
         disabled={disabled}
@@ -233,9 +235,11 @@ export function MicDevicePicker({
         title={t("audioInput.title", { name: triggerText })}
         onClick={() => setOpen((value) => !value)}
       >
-        <Mic aria-hidden className="h-3 w-3 text-muted-foreground" />
-        {!iconOnly && <span className="truncate text-11">{triggerText}</span>}
-        <span aria-hidden className="text-9 text-muted-foreground">▾</span>
+        {chevronOnly ? <ChevronDown aria-hidden className="size-3.5" /> : <>
+          <Mic aria-hidden className="h-3 w-3 text-muted-foreground" />
+          {!iconOnly && <span className="truncate text-11">{triggerText}</span>}
+          <span aria-hidden className="text-9 text-muted-foreground">▾</span>
+        </>}
       </Button>
       {open ? (
         <div ref={listRef}
@@ -243,7 +247,7 @@ export function MicDevicePicker({
           role="listbox"
           aria-label={t("audioInput.choose")}
           data-testid={testIdPrefix === "chat" ? "chat-mic-device-listbox" : `${testIdPrefix}-mic-device-listbox`}
-          className={`absolute left-0 z-10 max-h-48 w-56 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md ${side === "down" ? "top-8" : "bottom-8"}`}
+          className={`absolute ${chevronOnly ? "right-0" : "left-0"} z-10 max-h-48 w-56 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md ${side === "down" ? "top-8" : "bottom-8"}`}
         >
           {/* 「系统默认」恒为第一项：不选具体设备就跟随系统，这是 deviceId=null 的语义。 */}
           <button

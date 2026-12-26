@@ -24,10 +24,8 @@
 
 .composer-send-group,
 .composerbar button,
-.ptt-control,
 .ptt-meter,
-.ptt-bars,
-.ptt-device {
+.ptt-bars {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
@@ -121,93 +119,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ptt-control {
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  color: var(--ink);
-}
-
-.composerbar .ptt-btn {
-  border: 0;
-  border-radius: inherit;
-  padding: 0 13px;
-  height: 32px;
-  font-weight: 600;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.ptt-control:has(.ptt-device:not([hidden])) .ptt-btn {
-  padding-right: 9px;
-  border-radius: 999px 0 0 999px;
-}
-
-.ptt-device {
-  position: relative;
-  justify-content: center;
-  height: 32px;
-  width: 30px;
-  padding-right: 3px;
-  border-radius: 0 999px 999px 0;
-}
-
-.ptt-device::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  height: 16px;
-  border-left: 1px solid var(--border);
-}
-
-.ptt-device .aidt-microphone {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  min-width: 0;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.ptt-device:hover {
-  background: var(--surface);
-}
-
-.ptt-device:focus-within {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
-
-.ptt-control:has(.is-recording, .is-cancel, .is-transcribing) {
-  border-color: transparent;
-}
-
-.ptt-control:has(.ptt-device[hidden]) .ptt-btn {
-  min-width: 108px;
-}
-
 .composerbar:has(.is-transcribing) .ptt-meter {
   color: var(--muted);
-}
-
-.ptt-btn:is(.is-recording, .is-cancel, .is-transcribing) svg {
-  display: none;
-}
-
-.ptt-btn.is-recording::before {
-  content: "";
-  width: 10px;
-  height: 10px;
-  background: currentColor;
-  border-radius: 2px;
-}
-
-.ptt-btn.is-cancel,
-.ptt-btn.is-transcribing {
-  color: white;
-  background: var(--ink);
-  opacity: 1;
 }
 
 .ptt-meter {

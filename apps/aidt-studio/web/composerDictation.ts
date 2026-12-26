@@ -1,7 +1,7 @@
-import { hasWorkspaceHost, startWorkspaceDictation } from './workspaceDictation';
-import { startPushToTalkRecording, type PushToTalkSession } from './voice';
+import { appendSpeech } from './inlineTranscript';
+import { startSenseVoiceLiveRecorder, type LiveRecorderHandle } from './liveRecorder';
 import { showToast } from './ui';
-import { isEn, t } from './i18n';
+import { t } from './i18n';
 
 export let pttState: 'idle' | 'recording' | 'transcribing' = 'idle';
 
@@ -11,37 +11,32 @@ interface Recording {
   started: number;
   pointerId?: number;
   mode: 'holding' | 'locked' | 'cancel' | 'transcribing';
-  stream?: ReturnType<typeof startWorkspaceDictation>;
-  local?: PushToTalkSession;
+  stream?: LiveRecorderHandle;
   timer?: number;
 }
 
 function transcript({ draft, confirmed }: Recording, partial = '') {
-  const speech = [confirmed, partial].filter(Boolean).join(' ').trim();
-  if (!speech) return draft;
-  return draft + (draft && !/\s$/.test(draft) ? ' ' : '') + speech;
+  return appendSpeech(appendSpeech(draft, confirmed), partial);
 }
 
 /** One composer owns the microphone and its provisional text until the next render. */
 export function bindComposerDictation(
   appEl: HTMLElement,
   input: HTMLTextAreaElement,
-  { busy, stopSpeaking, formatVoiceState, api, submit }: {
+  { busy, stopSpeaking, formatVoiceState, submit }: {
     busy: () => boolean;
     stopSpeaking: () => void;
     formatVoiceState: () => string;
-    api: <T>(url: string, options: RequestInit) => Promise<T>;
     submit: () => Promise<void>;
   },
 ) {
   const button = appEl.querySelector<HTMLButtonElement>('#btn-ptt')!;
-  const label = button.querySelector<HTMLElement>('.ptt-btn-label')!;
+  const label = button.querySelector<HTMLElement>('.recording-label')!;
   const idleLabel = label.textContent ?? '';
   const idleTitle = button.title;
   const cancelButton = appEl.querySelector<HTMLButtonElement>('#btn-ptt-cancel')!;
   const send = appEl.querySelector<HTMLButtonElement>('#btn-send')!;
   const upload = appEl.querySelector<HTMLElement>('.composer-upload')!;
-  const device = appEl.querySelector<HTMLElement>('.ptt-device');
   const meter = appEl.querySelector<HTMLElement>('.ptt-meter')!;
   const time = meter.querySelector<HTMLElement>('#ptt-time')!;
   const bars = meter.querySelectorAll<HTMLElement>('.ptt-bars i');
@@ -58,7 +53,6 @@ export function bindComposerDictation(
     removeImage.forEach(btn => { btn.disabled = !!active; });
     cancelButton.hidden = meter.hidden = !active;
     upload.hidden = !!active;
-    if (device) device.hidden = !!active;
     button.disabled = input.disabled || mode === 'transcribing';
     button.classList.toggle('is-recording', mode === 'holding' || mode === 'locked');
     button.classList.toggle('is-cancel', mode === 'cancel');
@@ -85,8 +79,7 @@ export function bindComposerDictation(
     // Cancelling the port also resolves stop(). Invalidate this run before either can resume.
     active = undefined;
     clearInterval(recording.timer);
-    recording.stream?.cancel();
-    recording.local?.cancel();
+    recording.stream?.cancel?.();
     preview(value);
     updateUi();
   }
@@ -103,7 +96,7 @@ export function bindComposerDictation(
 
   async function finish(recording: Recording) {
     if (recording.mode === 'transcribing') return;
-    if (recording.mode === 'cancel' || (!recording.stream && !recording.local)) return cancel();
+    if (recording.mode === 'cancel' || !recording.stream) return cancel();
     if (Date.now() - recording.started < 250) {
       cancel();
       showToast(t('说话时间太短，请再试一次', 'Recording too short, please try again'), 'warn');
@@ -114,17 +107,7 @@ export function bindComposerDictation(
     recording.mode = 'transcribing';
     updateUi();
     try {
-      if (recording.stream) {
-        await recording.stream.stop();
-      } else if (recording.local) {
-        const { wavBase64 } = await recording.local.stopAndEncode();
-        if (active !== recording) return;
-        const data = await api<{ text?: string }>('/api/voice/transcribe', {
-          method: 'POST',
-          body: JSON.stringify({ audioBase64: wavBase64, lang: isEn() ? 'en' : 'zh' }),
-        });
-        recording.confirmed = data?.text?.trim() || '';
-      }
+      await recording.stream.stop();
     } catch (err) {
       fail(recording, (err as Error).message || t('语音识别失败，请重试', 'Voice transcription failed'));
       return;
@@ -168,24 +151,22 @@ export function bindComposerDictation(
     };
     onLevel(0);
     try {
-      if (hasWorkspaceHost()) {
-        recording.stream = startWorkspaceDictation({
-          owner: button, onLevel,
-          onStatus: message => {
-            if (active === recording && voiceState && recording.mode !== 'transcribing') voiceState.textContent = message;
-          },
-          onText: text => { recording.confirmed = [recording.confirmed, text].filter(Boolean).join(' '); },
-          // Every update delivers addition first, then the current (possibly empty) partial.
-          onPartial: text => {
-            if (active === recording) preview(transcript(recording, text));
-          },
-          onError: message => fail(recording, message),
-        });
-      } else {
-        const session = await startPushToTalkRecording(onLevel);
-        if (active === recording) recording.local = session;
-        else session.cancel();
-      }
+      recording.stream = startSenseVoiceLiveRecorder({
+        owner: button, onLevel,
+        onStatus: message => {
+          if (active === recording && voiceState && recording.mode !== 'transcribing') voiceState.textContent = message;
+        },
+        onText: text => {
+          if (active !== recording) return;
+          recording.confirmed = appendSpeech(recording.confirmed, text);
+          preview(transcript(recording));
+        },
+        onPartial: text => {
+          if (active === recording) preview(transcript(recording, text));
+        },
+        onError: message => fail(recording, message),
+        onDrainError: message => fail(recording, message),
+      });
     } catch (err) {
       fail(recording, (err as Error).message || t('无法访问麦克风，请检查系统权限', 'Microphone permission denied'));
     }

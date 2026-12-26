@@ -45,6 +45,10 @@ export type AidtGroupError = z.infer<typeof AidtGroupError>;
 const collection = "/projects/:projectId/aidt-groups";
 const resource = `${collection}/:groupId` as const;
 const result = z.object({ group: AidtGroupSummary }).strict();
+const rosterChange = z.object({ memberIds, previousMemberIds: memberIds, revision }).strict();
+const groupEdit = AidtGroupDetails.extend({ name, ...rosterChange.shape }).strict();
+export type AidtRosterChange = z.infer<typeof rosterChange>;
+export type AidtGroupEdit = z.infer<typeof groupEdit>;
 // Validate the structures Studio iterates on load and retain additional per-stage fields.
 const strings = z.record(z.string());
 const cards = z.array(z.string().nullable());
@@ -113,6 +117,10 @@ export const operations = {
     out: z.object({ groups: z.array(AidtGroupSummary) }).strict(), err: AidtGroupError },
   create: { method: "POST", path: collection,
     in: AidtGroupDetails.extend({ name, memberIds: memberIds.optional() }).strict(), out: result, err: AidtGroupError },
+  // Full replacement of the editable group profile and roster. The workshop itself
+  // is never sent by a project administrator or written by this operation.
+  edit: { method: "PUT", path: `${resource}/details`,
+    in: groupEdit, out: result, err: AidtGroupError },
   read: { method: "GET", path: resource, in: empty,
     out: result.extend({ workshop: workshop.nullable(), projectName: z.string(), memberNames: z.array(z.string()) }),
     err: AidtGroupError },
@@ -121,6 +129,6 @@ export const operations = {
   generate: { method: "POST", path: `${resource}/generate`, in: managedRequest,
     out: z.object({ text: z.string().trim().min(1).max(64000), model: id }).strict(), err: AidtGroupError },
   members: { method: "POST", path: `${resource}/members`,
-    in: z.object({ memberIds, previousMemberIds: memberIds, revision }).strict(), out: result, err: AidtGroupError },
+    in: rosterChange, out: result, err: AidtGroupError },
   join: { method: "POST", path: `${resource}/join`, in: empty, out: result, err: AidtGroupError },
 } as const;

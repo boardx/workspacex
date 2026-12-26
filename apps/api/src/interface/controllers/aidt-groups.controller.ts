@@ -41,6 +41,13 @@ export class AidtGroupsController {
     return respond(C.read.out, this.service.read({ ...actor, projectId }, id));
   }
 
+  @Put(C.edit.path)
+  edit(@CurrentPrincipal() actor: Principal, @Param("projectId") projectId: string,
+       @Param("groupId") id: string, @Body() body: unknown) {
+    assertPrincipal(actor);
+    return respond(C.edit.out, this.service.edit({ ...actor, projectId }, id, body));
+  }
+
   @Put(C.save.path)
   save(@CurrentPrincipal() actor: Principal, @Param("projectId") projectId: string,
        @Param("groupId") id: string, @Body() body: unknown) {

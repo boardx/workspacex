@@ -131,3 +131,5 @@
 }
 .lp-warning { border: 1px solid var(--lp-line); padding: 12px; border-radius: 10px; background: #fafafa; }
 .lp-warning button { margin-left: 8px; padding: 4px 10px; }
+.lp-empty button + button { margin-left: 8px; }
+.lp-card > p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }

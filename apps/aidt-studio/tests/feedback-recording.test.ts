@@ -57,10 +57,10 @@ test('feedback appends recognized segments once after a later STT error and wait
   await vi.waitFor(() => expect(processor.disconnect).toHaveBeenCalledOnce());
   expect(btn.disabled).toBe(true);
   expect(actions.every(action => action.disabled)).toBe(true);
-  expect(field.value).toBe('原记录');
+  expect(field.value).toBe('原记录 好找');
   pending[2]!(Response.json({ text: '好用' }));
   await vi.waitFor(() => expect(btn.disabled).toBe(false));
   expect(actions.every(action => !action.disabled)).toBe(true);
-  expect(field.value).toBe('原记录\n好找，好用');
+  expect(field.value).toBe('原记录 好找 好用');
   expect(document.body.textContent).toContain('暂时不可用');
 }, 20_000);

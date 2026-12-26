@@ -13,6 +13,7 @@ import { isAidtInterviewOutlineEdit } from "@repo/contracts/aidt-workshop/guide"
 import { Paperclip } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AidtInterviewRecorder, type AidtRecordedInterview, type AidtInterviewRecorderActions } from "./aidt-interview-recorder";
+import { AidtRecordingLauncher } from "./aidt-recording-control";
 import { AidtResearchMaterialPreview } from "./aidt-research-material";
 import {
   aidtInterviewFindingDiagram, writeAidtInterviewFinding, aidtInterviewMaterialKey, readAidtInterviewAudio, setAidtInterviewPhoto, writeAidtInterview, writeAidtInterviewAudio,
@@ -334,7 +335,8 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
   const report = (cause: unknown) => { if (latest.current.scope === scope) setError(cause instanceof Error ? cause.message : "材料保存失败，请重试。"); };
   const composerTools = options && state && !options.readOnly && state.interview.guideConfirmed ? <div className="flex min-w-0 flex-wrap items-center gap-1">
     {conversationOnly && !observation && !state.transcript && !(consent?.audio && consent.capture && consent.asr) &&
-      <Button type="button" variant="primary" disabled={busy} onClick={() => void handleMessage("开始录音并转写").catch(report)}>🎙 开始访谈录音（持续转录）</Button>}
+      <AidtRecordingLauncher prefix="aidt-interview-start" name="开始访谈录音（持续转录）" disabled={busy}
+        onClick={() => void handleMessage("开始录音并转写").catch(report)} />}
     {conversationOnly && !observation && !consent?.capture && <span className="text-13 tabular-nums">00:00</span>}
     {!workshopInterview && <Button type="button" size="xs" variant="ghost" aria-expanded={showConsent} onClick={() => setShowConsent(value => !value)}>授权范围</Button>}
     {!conversationOnly && <>

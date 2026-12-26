@@ -16,6 +16,7 @@ type Props = {
   href: string;
   saving: boolean;
   onJoin?: () => void;
+  onEdit?: () => void;
 };
 
 const updated = new Intl.DateTimeFormat("sv-SE", {
@@ -24,7 +25,7 @@ const updated = new Intl.DateTimeFormat("sv-SE", {
 
 function Cover({ group, mine, en }: Pick<Props, "group" | "mine" | "en">) {
   return <div className={styles.cover}>
-    <AidtCoverPreview value={group.cover || ""} name={group.name} seed={group.id} mine={mine} className="h-full w-full" />
+    <AidtCoverPreview value={group.cover || ""} name={group.name} mine={mine} className="h-full w-full" />
     {mine && <span className={styles.badge}>{en ? "My group" : "我的小组"}</span>}
   </div>;
 }
@@ -64,7 +65,7 @@ function GroupMembers({ group, membersById, en }: Pick<Props, "group" | "members
   </div>;
 }
 
-export function AidtGroupCard({ group, projectName, membersById, mine, en, href, saving, onJoin }: Props) {
+export function AidtGroupCard({ group, projectName, membersById, mine, en, href, saving, onJoin, onEdit }: Props) {
   const reportStatus = group.reported ? (en ? "Report done" : "已成稿")
     : group.completedSteps === 6 ? (en ? "Report pending" : "待确认报告") : null;
   const heading = <>
@@ -90,10 +91,13 @@ export function AidtGroupCard({ group, projectName, membersById, mine, en, href,
       </div>
       <div className={styles.actions}>
         {group.canOpen ? <Link className={styles.open} href={href} aria-label={en ? "Open workshop" : "进入工作坊"}>
-          {en ? "Open" : "进入"}
+          {en ? "Open workshop" : "进入工作坊"}
         </Link> : onJoin ? <button className={styles.open} disabled={saving} onClick={onJoin}>
           {en ? "Join group" : "加入小组"}
         </button> : <span>{en ? "Group members only" : "仅本组成员可进入"}</span>}
+        {onEdit && <button type="button" disabled={saving} onClick={onEdit} aria-label={(en ? "Edit group " : "编辑小组 ") + group.name}>
+          {en ? "Edit" : "编辑"}
+        </button>}
       </div>
     </div>
   </li>;
