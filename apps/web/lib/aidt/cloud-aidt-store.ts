@@ -1109,15 +1109,19 @@ export class CloudAidtWorkshopStore {
     return ws;
   }
 
-  saveArtifact(id: string, artifactIdx: number, html: string): { workshop: CloudWorkshop; ownerStep: number } | null {
+  saveArtifact(id: string, artifactIdx: number, html: string, improvements?: string): { workshop: CloudWorkshop; ownerStep: number } | null {
     const ws = this.workshops.get(id);
     if (!ws) return null;
     if (ARTIFACT_OWNER[artifactIdx] === undefined) return null;
     const cleaned = this.cleanArtifact(html);
     if (ARTIFACT_OWNER[artifactIdx] === 5) {
       const previous = ws.artifacts.saved[artifactIdx] ?? ws.artifacts.drafts[artifactIdx];
-      if (cleaned !== previous) {
-        ws.steps[5]!.confirmed = false;
+      const step = ws.steps[5]!;
+      const decision = artifactIdx === 9 && cleaned ? improvements?.trim() : undefined;
+      if (cleaned !== previous || (decision !== undefined && decision !== step.fields["本轮改进"])) {
+        if (decision !== undefined) step.fields["本轮改进"] = step.fields["优先改进项"] = decision;
+        step.confirmed = false;
+        recomputeCloudStepGate(5, step);
         reopenReportAfterTestEdit(ws);
       }
       ws.artifacts.drafts[artifactIdx] = cleaned;

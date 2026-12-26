@@ -3174,6 +3174,10 @@ function mountArtifactIframes() {
 
     item.querySelector(`[data-edit="${idx}"]`)?.addEventListener('click', async () => {
       if (editingCard && selectedCard === idx) return;
+      if (idx === 9 && workshop && testView(workshop, fieldDrafts).dirty()) {
+        statusEl.textContent = t('请先保存左侧修改，再编辑迭代卡。', 'Save the form before editing the iteration card.');
+        return;
+      }
       if (
         dirtyCard &&
         !(await showConfirmDialog(
@@ -3196,24 +3200,41 @@ function mountArtifactIframes() {
     });
 
     item.querySelector(`[data-save="${idx}"]`)?.addEventListener('click', async () => {
-      if (!editingCard || selectedCard !== idx) return;
+      if (!editingCard || selectedCard !== idx || !workshop || busy) return;
+      const owner = workshop.id;
       const doc = frame.contentDocument;
       const articles = Array.from(doc?.querySelectorAll('article') || []);
       if (!articles.length) return;
+      const field = idx === 9 ? doc?.querySelector<HTMLElement>('.now [data-field]') : null;
+      const improvements = field ? (field.innerText ?? field.textContent ?? '').trim() : undefined;
       const savedHtml = articles
         .map((a) => {
           const clone = a.cloneNode(true) as HTMLElement;
+          // Normalize contenteditable line breaks to the exact plain text saved with the card.
+          const target = clone.querySelector('.now [data-field]');
+          if (target && improvements !== undefined) target.textContent = improvements;
           clone.querySelectorAll('[contenteditable]').forEach((el) => el.setAttribute('contenteditable', 'true'));
           return clone.outerHTML;
         })
         .join('\n');
-      const res = await api<{ workshop: Workshop; ownerStep: number }>(
-        `/api/workshops/${workshop!.id}/artifacts/${idx}`,
-        {
-          method: 'PUT',
-          body: JSON.stringify({ html: savedHtml }),
+      if (saveBtn?.disabled) return;
+      if (saveBtn) saveBtn.disabled = true;
+      let res: { workshop: Workshop; ownerStep: number };
+      try {
+        res = await api(`/api/workshops/${owner}/artifacts/${idx}`, {
+          method: 'PUT', body: JSON.stringify({ html: savedHtml, improvements }),
+        });
+        if (workshop?.id !== owner || !item.isConnected) return;
+        if (improvements !== undefined && (testProgress(res.workshop.steps[5]).improvements !== improvements ||
+            !iterationMatches(res.workshop.steps[5], res.workshop.artifacts.saved[9]))) {
+          throw new Error(t('未能核实迭代卡修改，请重试。', 'Could not verify the iteration card. Please retry.'));
         }
-      );
+      } catch (error) {
+        statusEl.textContent = (error as Error).message;
+        return;
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
+      }
       workshop = res.workshop;
       editingCard = false;
       dirtyCard = false;

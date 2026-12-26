@@ -424,7 +424,7 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
       el.textContent = numberQuestions(el.textContent || '');
     }
     if (cardIndex === 9 && label === '当前要改进的列表' && !el.textContent?.trim()) {
-      el.textContent = st.fields['优先改进项'] || st.fields['结论与下一步'] || '';
+      el.textContent = st.fields['优先改进项'] ?? st.fields['结论与下一步'] ?? '';
     }
   });
 

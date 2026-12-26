@@ -311,6 +311,23 @@ describe("project group AIDT workshop bridge", () => {
     expect(fetchApi.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "GET", "POST"]);
   });
 
+  it("saves inline iteration edits together with the decision used by confirmation and reports", async () => {
+    const workshop = { ...createStarterWorkshop(), id };
+    workshop.steps[5]!.fields["本轮改进"] = "旧决定";
+    workshop.steps[5]!.confirmed = true;
+    workshop.report = { ...workshop.report, markdown: "# 已审阅", confirmed: true };
+    fetchApi.mockImplementation(async (_, init) => Response.json(init?.method === "PUT"
+      ? { group: { ...group, revision: 1 } } : { ...initial, workshop }));
+    const improvements = "将报名按钮移到页首\n显示名额";
+    const html = `<article><div class="now"><div data-field="当前要改进的列表">${improvements}</div></div></article>`;
+    const res = await request("PUT", path + "/artifacts/9", version, { html, improvements });
+    expect(res.status).toBe(200);
+    const saved = (await res.json()).workshop as CloudWorkshop;
+    expect(saved.steps[5]).toMatchObject({ confirmed: false, fields: { 本轮改进: improvements, 优先改进项: improvements } });
+    expect(saved.artifacts.saved[9]).toContain(improvements);
+    expect(saved.report).toMatchObject({ confirmed: false, needsReview: true });
+  });
+
   it("propagates access denial and never reports a failed write as saved", async () => {
     fetchApi.mockResolvedValueOnce(new Response("private detail", { status: 403 }));
     const denied = await request("GET", "workshops", scope);

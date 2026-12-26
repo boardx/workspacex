@@ -7673,7 +7673,8 @@ async fn api_put_artifact(
         return json_err(StatusCode::NOT_FOUND, "未找到工作坊");
     };
     let html = body.get("html").and_then(|v| v.as_str()).unwrap_or("");
-    let test_card_changed = report_provenance::testing_card_changed(&ws, card_idx, &body);
+    let decision_changed = report_provenance::apply_iteration_edit(&mut ws, card_idx, &body);
+    let test_card_changed = decision_changed || report_provenance::testing_card_changed(&ws, card_idx, &body);
     if card_idx < 10 {
         if !html.is_empty() {
             ws["artifacts"]["drafts"][card_idx] = json!(html);

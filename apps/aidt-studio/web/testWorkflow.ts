@@ -72,7 +72,8 @@ export type TestSave =
 export function iterationMatches(st: StepState, html?: string | null) {
   if (!html?.trim()) return false;
   const card = new DOMParser().parseFromString(html, 'text/html');
-  const expected = testProgress(st).improvements || st.fields['结论与下一步']?.trim() || '';
+  const expected = st.fields['本轮改进']?.trim() ||
+    (st.fields['优先改进项'] ?? st.fields['结论与下一步'] ?? '').trim();
   return card.querySelector('.now [data-field]')?.textContent?.trim() === expected;
 }
 

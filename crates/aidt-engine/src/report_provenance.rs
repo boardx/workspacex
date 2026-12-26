@@ -100,6 +100,18 @@ pub fn reopen_after_test_edit(ws: &mut Value) {
     }
 }
 
+pub fn apply_iteration_edit(ws: &mut Value, card_idx: usize, body: &Value) -> bool {
+    if card_idx != 9 || body["html"].as_str().unwrap_or("").is_empty() {
+        return false;
+    }
+    let Some(decision) = body["improvements"].as_str().map(str::trim) else { return false; };
+    let fields = &mut ws["steps"][5]["fields"];
+    let changed = fields["本轮改进"].as_str() != Some(decision);
+    fields["本轮改进"] = json!(decision);
+    fields["优先改进项"] = json!(decision);
+    changed
+}
+
 pub fn testing_card_changed(ws: &Value, card_idx: usize, body: &Value) -> bool {
     if !crate::workflow::STEP_ARTIFACT_INDEXES[5].contains(&card_idx) {
         return false;
@@ -313,8 +325,10 @@ mod tests {
             store, models: crate::models::ModelManager::new(), port: 3456, started_at: std::time::Instant::now(),
         });
         for (html, changed) in [("<article>原卡</article>", false), ("<article>新卡</article>", true)] {
+            let mut body = json!({"html": html});
+            if changed { body["improvements"] = json!("新增语音确认"); }
             let result = crate::api_put_artifact(
-                State(state.clone()), AxumPath((id.clone(), 9)), Json(json!({"html": html})),
+                State(state.clone()), AxumPath((id.clone(), 9)), Json(body),
             ).await;
             assert_eq!(result.status(), StatusCode::OK);
             ws = state.store.get_workshop(&id).unwrap();
@@ -322,6 +336,8 @@ mod tests {
             assert_eq!(ws["report"]["confirmed"], !changed);
             assert_eq!(ws["report"]["archived"], !changed);
         }
+        assert_eq!(ws["steps"][5]["fields"]["本轮改进"], "新增语音确认");
+        assert_eq!(ws["steps"][5]["fields"]["优先改进项"], "新增语音确认");
         apply_report_edit(&mut ws["report"], &json!({"confirmed": true, "archived": true}));
         save_workshop_checked(&state.store, &ws).unwrap();
         let result = crate::api_step_action_inner(state.clone(), id.clone(), 5, json!({

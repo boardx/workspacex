@@ -587,7 +587,8 @@ export const PUT = route("PUT", async (request, segments, store, groupBody) => {
         return NextResponse.json({ ok: false, error: "产物编号无效。" }, { status: 400 });
       }
       const html = typeof body.html === "string" ? body.html : "";
-      const saved = store.saveArtifact(workshopId, idx, html);
+      const saved = store.saveArtifact(workshopId, idx, html,
+        typeof body.improvements === "string" ? body.improvements : undefined);
       if (saved) {
         return NextResponse.json(saved);
       }
