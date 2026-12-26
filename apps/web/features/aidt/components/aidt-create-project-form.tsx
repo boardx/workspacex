@@ -13,7 +13,11 @@ import { useI18n } from "@/lib/i18n/provider";
 import { createProject, findProject } from "@/lib/live-projects";
 
 /** Module-local profile orchestration; the shared form only owns native form controls. */
-export function AidtCreateProjectForm({ cancel, courseTags = [] }: { cancel: React.ReactNode; courseTags?: readonly string[] }) {
+export function AidtCreateProjectForm({ cancel, courseTags = [], onPendingChange }: {
+  cancel: React.ReactNode;
+  courseTags?: readonly string[];
+  onPendingChange?: (pending: boolean) => void;
+}) {
   const { t, locale } = useI18n();
   const [cover, setCover] = React.useState("");
   const [generating, setGenerating] = React.useState(false);
@@ -31,6 +35,7 @@ export function AidtCreateProjectForm({ cancel, courseTags = [] }: { cancel: Rea
   const create = React.useCallback(async (input: Parameters<typeof createProject>[0]) => {
     const current = () => mounted.current && lifecycle.current.scope === scope && lifecycle.current.generation === generation && isAidtModuleEnabled();
     if (!current() || !session?.userId || !session.currentOrgId || !session.sessionToken || input.orgId !== session.currentOrgId) return null;
+    onPendingChange?.(true);
     try {
       const out = savedProject ?? await createProject({ ...input, profile: "aidt", ...(cover ? { aidtCover: cover } : {}), ...(courseTag.trim() ? { courseTag: courseTag.trim() } : {}) });
       if (!current()) return null;
@@ -42,8 +47,10 @@ export function AidtCreateProjectForm({ cancel, courseTags = [] }: { cancel: Rea
     } catch (error) {
       if (!current()) return null;
       throw error;
+    } finally {
+      if (current()) onPendingChange?.(false);
     }
-  }, [scope, generation, savedProject, session, courseTag, cover]);
+  }, [scope, generation, savedProject, session, courseTag, cover, onPendingChange]);
   if (!isAidtModuleEnabled()) return <section role="status" data-testid="aidt-create-disabled"><p>{t("aidtHost.home.moduleDisabled")}</p>{cancel}</section>;
   if (!session?.userId || !session.currentOrgId || !session.sessionToken) return <section role="status" data-testid="aidt-create-identity-required"><p>{t("aidtHost.home.loginRequired")}</p>{cancel}</section>;
   return <CreateProjectForm key={scope} className={styles["project-form"]} footerClassName={styles.footer}

@@ -38,7 +38,8 @@ beforeEach(() => {
     if (path === "/projects/campus/aidt") return write(options);
     throw new Error("unexpected " + path);
   });
-  write.mockImplementation(async ({ body: { name, aidtCover, courseTags } }) => {
+  write.mockImplementation(async ({ body }) => {
+    const { name = item.name, aidtCover = item.aidtCover ?? null, courseTags = project.readAidtCourseTags(item.tags) } = body;
     item = { ...item, name, aidtCover: aidtCover ?? undefined, tags: [AIDT_PROJECT_TAG, "private", ...courseTags.map(project.encodeAidtCourseTag)] };
     return { id: item.id, name, aidtCover, courseTags };
   });
@@ -98,11 +99,51 @@ it("keeps edits after failure and removes the saved cover and all course tags on
   fireEvent.click(save);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(write).toHaveBeenLastCalledWith(expect.objectContaining({
-    body: { projectId: item.id, name: item.name, courseTags: [], aidtCover: null },
+    body: { projectId: item.id, courseTags: [], aidtCover: null },
   }));
   const updated = await screen.findByTestId("aidt-project-campus");
   expect(updated.querySelector("img")).toBeNull();
   expect(updated).not.toHaveTextContent(/观察|设计/);
+});
+
+it("only submits the changed name and keeps another tab's new cover and course tags", async () => {
+  render(<AidtHome />);
+  const form = await open();
+  const save = form.getByRole("button", { name: "保存" });
+  expect(save).toBeDisabled();
+  item = { ...item, aidtCover: jpeg, tags: [AIDT_PROJECT_TAG, project.encodeAidtCourseTag("新课程")] };
+  fireEvent.change(form.getByLabelText("项目名称"), { target: { value: "新名称" } });
+  fireEvent.click(save);
+  await screen.findByRole("heading", { name: "新名称" });
+  expect(write).toHaveBeenCalledWith(expect.objectContaining({ body: { projectId: item.id, name: "新名称" } }));
+  const updated = screen.getByTestId("aidt-project-campus");
+  expect(updated).toHaveTextContent("新课程");
+  expect(updated.querySelector("img")).toHaveAttribute("src", jpeg);
+});
+
+it("releases a stalled save without losing the draft or accepting a late response", async () => {
+  let finish!: () => void;
+  write.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ id: item.id, name: "迟到", aidtCover: null, courseTags: [] });
+  }));
+  render(<AidtHome />);
+  const form = await open();
+  const name = form.getByLabelText("项目名称");
+  fireEvent.change(name, { target: { value: "保留草稿" } });
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(form.getByRole("button", { name: "保存" }));
+    expect(form.getByRole("button", { name: "取消" })).toBeDisabled();
+    act(() => { vi.advanceTimersByTime(30_000); });
+    expect(write.mock.calls[0]![0].signal.aborted).toBe(true);
+    await act(async () => finish());
+    expect(form.getByRole("alert")).toHaveTextContent("保存超时");
+    expect(name).toHaveValue("保留草稿");
+    expect(form.getByRole("button", { name: "保存" })).toBeEnabled();
+    expect(form.getByRole("button", { name: "取消" })).toBeEnabled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("reserves tag slots for the project profile and other non-course tags", async () => {

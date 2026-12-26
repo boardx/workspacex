@@ -84,6 +84,31 @@ it("round-trips a full thumbnail, name and only course labels while preserving t
   expect(links.rows).toEqual([{ course_id: course }]);
 });
 
+it("preserves another tab's cover and course edits when saving a name-only patch", async () => {
+  const secondTab = await readBack();
+  expect(secondTab).toMatchObject({ name: initial.name, aidtCover: initial.aidtCover });
+  const course = "课程甲";
+  const firstSave = await patch({ aidtCover: null, courseTags: [course] });
+  expect(firstSave.status).toBe(200);
+  const latest = { id: projectId, name: initial.name, aidtCover: null, courseTags: [course] };
+  expect(edit.out.parse(await firstSave.json())).toEqual(latest);
+
+  const name = secondTab!.name + "（已改名）";
+  const secondSave = await patch({ name });
+  expect(secondSave.status).toBe(200);
+  expect(edit.out.parse(await secondSave.json())).toEqual({ ...latest, name });
+  const saved = await readBack();
+  expect(saved?.aidtCover).toBeUndefined();
+  expect(saved?.name).toBe(name);
+  expect(saved?.tags.sort()).toEqual([profile, project.encodeAidtCourseTag(course)].sort());
+
+  const replaced = await patch({ aidtCover: initial.aidtCover });
+  expect(edit.out.parse(await replaced.json())).toEqual({ ...latest, name, aidtCover: initial.aidtCover });
+  const cleared = await patch({ courseTags: [] });
+  expect(edit.out.parse(await cleared.json())).toEqual({ id: projectId, name, aidtCover: initial.aidtCover, courseTags: [] });
+  expect(await readBack()).toMatchObject({ name, aidtCover: initial.aidtCover, tags: [profile] });
+});
+
 it("denies delegated roster admins, org observers, cross-org calls, ordinary projects and archived edits", async () => {
   await asApp(org, s => s.query(`INSERT INTO general_project_members(org_id,project_id,user_id,role,aidt_admin)
     VALUES ($1,$2,$3,'collaborator',true)`, [org, projectId, collaborator]));
@@ -97,6 +122,8 @@ it("denies delegated roster admins, org observers, cross-org calls, ordinary pro
 });
 
 it("rejects malformed and over-capacity edits without partially renaming or clearing the cover", async () => {
+  expect((await patch({})).status).toBe(400);
+  expect((await patch({ name: change.name, projectId: undefined })).status).toBe(400);
   for (const invalid of [{ name: " " }, { aidtCover: "https://example.org/x" }, { courseTags: [" "] },
     { tags: ["override"] }, { projectId: "different" }]) {
     expect((await patch({ ...change, ...invalid })).status).toBe(400);

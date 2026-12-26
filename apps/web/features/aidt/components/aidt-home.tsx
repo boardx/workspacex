@@ -121,13 +121,37 @@ export function AidtHome() {
         {canCreate && <Button variant="primary" onClick={() => { select(null); setCreationScope(key); }}>{t("aidtHost.home.newGroupSpace")}</Button>}
       </DialogContent>
     </Dialog>
-    <Dialog open={canCreate && creationScope === key} onOpenChange={(open) => setCreationScope(open ? key : null)}>
-      <AidtFormDialogContent title={t("aidtHost.home.newGroupTitle")} description={t("aidtHost.home.newGroupDesc")}>
-        <AidtCreateProjectForm key={key} courseTags={courseTags} cancel={
-          <Button variant="outline" type="button" onClick={() => setCreationScope(null)}>{t("wb.library.cancel")}</Button>
-        } />
-      </AidtFormDialogContent>
-    </Dialog>
+    {canCreate && creationScope === key && <NewProjectDialog courseTags={courseTags} onClose={refresh => {
+      setCreationScope(null);
+      if (refresh) setRevision(n => n + 1);
+    }} />}
     </div>
   </section>;
+}
+
+function NewProjectDialog({ courseTags, onClose }: { courseTags: readonly string[]; onClose: (refresh: boolean) => void }) {
+  const { locale, t } = useI18n();
+  const [state, setState] = React.useState<"idle" | "pending" | "slow" | "settled">("idle");
+  const pending = state === "pending" || state === "slow";
+  React.useEffect(() => {
+    if (state !== "pending") return;
+    // A slow POST may already be committed. Offer a list refresh without allowing another POST.
+    const timer = window.setTimeout(() => setState("slow"), 30_000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  function dismiss() {
+    if (!pending) onClose(state === "settled");
+  }
+  return <Dialog open onOpenChange={open => { if (!open) dismiss(); }}>
+    <AidtFormDialogContent title={t("aidtHost.home.newGroupTitle")} description={t("aidtHost.home.newGroupDesc")} hideClose={pending}>
+      {state === "slow" && <p role="status" className="px-6 pt-3 text-13">
+        {locale === "en" ? "This is taking longer than usual. Check your projects before creating another one."
+          : "处理时间较长，请先查看项目列表，避免重复创建。"}
+      </p>}
+      <AidtCreateProjectForm courseTags={courseTags} onPendingChange={busy => setState(busy ? "pending" : "settled")}
+        cancel={state === "slow"
+          ? <Button variant="outline" type="button" onClick={() => onClose(true)}>{t("projectWorkbench.backList")}</Button>
+          : <Button variant="outline" type="button" disabled={pending} onClick={dismiss}>{t("wb.library.cancel")}</Button>} />
+    </AidtFormDialogContent>
+  </Dialog>;
 }

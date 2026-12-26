@@ -581,11 +581,12 @@ export const operations = {
     err: ["AUTH_SERVICE_UNAVAILABLE"] as const,
   },
 
-  /** Owner-only atomic replacement of editable AIDT fields. Course links and non-course tags stay intact. */
+  /** Owner-only patch. Omitted fields stay intact. A null cover or empty course list explicitly clears that field. */
   updateAidtProject: {
     method: "PATCH",
     path: "/projects/:projectId/aidt",
-    in: AidtProjectMetadata.extend({ projectId: z.string().min(1) }),
+    in: AidtProjectMetadata.partial().extend({ projectId: z.string().min(1) })
+      .refine(input => input.name !== undefined || input.aidtCover !== undefined || input.courseTags !== undefined),
     out: AidtProjectMetadata.extend({ id: z.string().min(1) }),
     err: ["PROJECT_NOT_FOUND", "PROJECT_ROLE_INSUFFICIENT", "PROJECT_TAG_LIMIT_EXCEEDED", "AUTH_SERVICE_UNAVAILABLE"] as const,
   },

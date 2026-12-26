@@ -26,9 +26,12 @@ type Props = AidtProjectEditor & {
 
 export function AidtProjectEditDialog({ actor, item, courseTags, trigger, onClose, onSaved }: Props) {
   const { t, locale } = useI18n();
-  const [name, setName] = React.useState(item.name);
-  const [cover, setCover] = React.useState(item.aidtCover ?? "");
-  const [tags, setTags] = React.useState<readonly string[]>(() => project.readAidtCourseTags(item.tags));
+  const [initial] = React.useState(() => ({
+    name: item.name, cover: item.aidtCover ?? "", tags: project.readAidtCourseTags(item.tags),
+  }));
+  const [name, setName] = React.useState(initial.name);
+  const [cover, setCover] = React.useState(initial.cover);
+  const [tags, setTags] = React.useState<readonly string[]>(initial.tags);
   const [draft, setDraft] = React.useState("");
   const [preparing, setPreparing] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -40,18 +43,35 @@ export function AidtProjectEditDialog({ actor, item, courseTags, trigger, onClos
     maxTags: project.PROJECT_TAGS_MAX - item.tags.filter(tag => !project.isAidtCourseTag(tag)).length,
     maxTagLength: project.AIDT_COURSE_TAG_MAX,
   };
+  // Compare against the snapshot at open. A rename must not overwrite a cover
+  // or labels changed in another tab while this form was open.
+  const nextTags = commitDraft(tags, draft, limits);
+  const tagsChanged = nextTags.length !== initial.tags.length || nextTags.some(tag => !initial.tags.includes(tag));
+  const nameChanged = name.trim() !== initial.name;
+  const coverChanged = cover !== initial.cover;
+  const canSave = name.trim() && (nameChanged || coverChanged || tagsChanged) && !preparing && !saving;
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (request.current || preparing || !name.trim()) return;
+    if (request.current || !canSave) return;
     const controller = new AbortController();
     request.current = controller;
     setSaving(true);
     setError("");
+    const timeout = window.setTimeout(() => {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      request.current = null;
+      setSaving(false);
+      setError(locale === "en" ? "Saving timed out. Your edits are still here. Check the project before retrying."
+        : "保存超时，修改内容已保留。请先确认项目是否已更新。");
+    }, 30_000);
     try {
       await updateAidtProject({ ...actor, signal: controller.signal }, {
-        projectId: item.id, name: name.trim(), aidtCover: cover || null,
-        courseTags: [...commitDraft(tags, draft, limits)],
+        projectId: item.id,
+        ...(nameChanged ? { name: name.trim() } : {}),
+        ...(coverChanged ? { aidtCover: cover || null } : {}),
+        ...(tagsChanged ? { courseTags: [...nextTags] } : {}),
       });
       if (controller.signal.aborted) return;
       onClose();
@@ -61,6 +81,8 @@ export function AidtProjectEditDialog({ actor, item, courseTags, trigger, onClos
       setError(failure instanceof ApiError ? httpFailureText(failure.status, locale) : t("projects.unexpectedError"));
       request.current = null;
       setSaving(false);
+    } finally {
+      window.clearTimeout(timeout);
     }
   }
 
@@ -84,7 +106,7 @@ export function AidtProjectEditDialog({ actor, item, courseTags, trigger, onClos
         {error && <p role="alert" className="px-6 pb-3 text-13 text-destructive">{error}</p>}
         <footer className={styles.footer}>
           <Button type="button" variant="outline" disabled={saving} onClick={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" variant="primary" disabled={saving || preparing || !name.trim()}>
+          <Button type="submit" variant="primary" disabled={!canSave}>
             {t(saving ? "common.saving" : "common.save")}
           </Button>
         </footer>
