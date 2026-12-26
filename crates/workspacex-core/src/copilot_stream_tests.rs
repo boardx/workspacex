@@ -35,7 +35,10 @@ fn fallback_thread_title_strips_attachment_grounding_and_newlines() {
 async fn copilotkit_streams_multiple_deltas_from_ollama_and_persists_sqlite_history() {
     let ollama_app = Router::new().route(
         "/api/chat",
-        post(|| async move {
+        post(|axum::Json(body): axum::Json<Value>| async move {
+            assert_eq!(body["think"], false);
+            assert_eq!(body["options"]["num_ctx"], super::local_chat_context());
+            assert!(body["options"]["num_predict"].as_u64().unwrap_or(0) >= 4096);
             let chunks: Vec<Result<Bytes, std::io::Error>> = vec![
                 Ok(Bytes::from(
                     "{\"message\":{\"role\":\"assistant\",\"content\":\"Hello \"},\"done\":false}\n",
@@ -44,7 +47,7 @@ async fn copilotkit_streams_multiple_deltas_from_ollama_and_persists_sqlite_hist
                     "{\"message\":{\"role\":\"assistant\",\"content\":\"streaming \"},\"done\":false}\n",
                 )),
                 Ok(Bytes::from(
-                    "{\"message\":{\"role\":\"assistant\",\"content\":\"world!\"},\"done\":true}\n",
+                    "{\"message\":{\"role\":\"assistant\",\"content\":\"world!\"},\"done_reason\":\"stop\",\"done\":true}",
                 )),
             ];
             let s = stream::iter(chunks);
@@ -560,6 +563,8 @@ async fn local_chat_failure_ends_the_run_without_saving_a_fake_reply() {
         .route("/api/chat", post(|axum::Json(body): axum::Json<Value>| async move {
             match body["messages"][0]["content"].as_str() {
                 Some("interrupted") => (StatusCode::OK, "{\"message\":{\"content\":\"partial\"}}\n{\"error\":\"failed\"}"),
+                Some("eof") => (StatusCode::OK, "{\"message\":{\"content\":\"partial\"},\"done\":false}\n"),
+                Some("length") => (StatusCode::OK, "{\"message\":{\"content\":\"partial\"},\"done\":true,\"done_reason\":\"length\"}"),
                 _ => (StatusCode::NOT_FOUND, ""),
             }
         }));
@@ -580,7 +585,7 @@ async fn local_chat_failure_ends_the_run_without_saving_a_fake_reply() {
         .send().await.unwrap().json().await.unwrap();
     assert_eq!(status["has_recommended"], false);
 
-    for id in ["missing-model", "interrupted", "unreachable"] {
+    for id in ["missing-model", "interrupted", "eof", "length", "unreachable"] {
         if id == "unreachable" {
             server.abort();
             tokio::task::yield_now().await;
@@ -596,10 +601,20 @@ async fn local_chat_failure_ends_the_run_without_saving_a_fake_reply() {
         let events = parse_sse_events(&raw);
         let last = events.last().unwrap();
         assert_eq!(last["type"], "RUN_ERROR", "{raw}");
-        let expected = if id == "missing-model" { "LOCAL_CHAT_MODEL_UNAVAILABLE" } else { "LOCAL_RUNTIME_UNAVAILABLE" };
+        let expected = match id {
+            "missing-model" => "LOCAL_CHAT_MODEL_UNAVAILABLE",
+            "eof" => "LOCAL_STREAM_INTERRUPTED",
+            "length" => "LOCAL_CHAT_OUTPUT_LIMIT",
+            _ => "LOCAL_RUNTIME_UNAVAILABLE",
+        };
         assert_eq!(last["code"], expected);
         assert!(!raw.contains("127.0.0.1") && !raw.contains("RUN_FINISHED"));
-        assert_eq!(raw.contains("TEXT_MESSAGE_CONTENT"), id == "interrupted", "{raw}");
+        if matches!(id, "interrupted" | "eof" | "length") {
+            assert!(events.iter().any(|e| e["delta"] == "partial"), "{raw}");
+            assert_eq!(events[events.len()-2]["type"], "TEXT_MESSAGE_END");
+        } else {
+            assert!(!raw.contains("TEXT_MESSAGE_CONTENT"), "{raw}");
+        }
         let history: Value = client.get(format!("{}/api/chat/threads/{id}/messages", gw.url))
             .send().await.unwrap().json().await.unwrap();
         assert!(!history["messages"].as_array().is_some_and(|items|

@@ -1131,93 +1131,49 @@ function createGuestLocalAguiFetch(
               const reader = upstreamBody.getReader();
               activeReader = reader;
               let buffer = "";
-              let sawRunFinished = false;
-              let sawRunError = false;
+              let terminal = false;
+              let openMessageId: string | undefined;
+              const emit = (ev: Record<string, unknown>) => {
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
+              };
+              const forward = (line: string) => {
+                if (terminal || !line.startsWith("data:")) return;
+                const data = line.slice(5).trim();
+                if (!data || data === "[DONE]") return;
+                const ev = JSON.parse(data) as Record<string, unknown>;
+                if (
+                  ev.type === EventType.RUN_STARTED ||
+                  (ev.type === EventType.CUSTOM && ev.name === "chat_thread_id")
+                ) return;
+                if (ev.type === EventType.TEXT_MESSAGE_START && typeof ev.messageId === "string") {
+                  openMessageId = ev.messageId;
+                } else if (ev.type === EventType.TEXT_MESSAGE_END) {
+                  openMessageId = undefined;
+                }
+                terminal = ev.type === EventType.RUN_FINISHED || ev.type === EventType.RUN_ERROR;
+                emit(ev);
+              };
               try {
-                while (true) {
+                while (!terminal) {
                   const { value, done } = await reader.read();
+                  buffer += decoder.decode(value, { stream: !done });
+                  const lines = buffer.split("\n");
+                  buffer = done ? "" : (lines.pop() ?? "");
+                  for (const line of lines) forward(line.trim());
                   if (done) break;
-                  buffer += decoder.decode(value, { stream: true });
-                  let nlIdx = buffer.indexOf("\n");
-                  while (nlIdx !== -1) {
-                    const rawLine = buffer.slice(0, nlIdx).trim();
-                    buffer = buffer.slice(nlIdx + 1);
-                    nlIdx = buffer.indexOf("\n");
-                    if (!rawLine.startsWith("data:")) continue;
-                    const dataStr = rawLine.slice(5).trim();
-                    if (!dataStr || dataStr === "[DONE]") continue;
-                    try {
-                      const ev = JSON.parse(dataStr) as Record<string, unknown>;
-                      const evType = ev.type;
-                      if (
-                        evType === EventType.RUN_STARTED ||
-                        evType === "RUN_STARTED" ||
-                        ((evType === EventType.CUSTOM || evType === "CUSTOM") &&
-                          ev.name === "chat_thread_id")
-                      ) {
-                        continue;
-                      }
-                      if (evType === EventType.RUN_FINISHED || evType === "RUN_FINISHED") {
-                        sawRunFinished = true;
-                      }
-                      if (evType === EventType.RUN_ERROR || evType === "RUN_ERROR") {
-                        sawRunError = true;
-                      }
-                      controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
-                    } catch {
-                      // Skip malformed SSE frames without aborting the stream.
-                    }
-                  }
                 }
-                const tail = buffer.trim();
-                if (tail.startsWith("data:")) {
-                  const dataStr = tail.slice(5).trim();
-                  if (dataStr && dataStr !== "[DONE]") {
-                    try {
-                      const ev = JSON.parse(dataStr) as Record<string, unknown>;
-                      if (ev.type === EventType.RUN_FINISHED || ev.type === "RUN_FINISHED") {
-                        sawRunFinished = true;
-                      }
-                      if (ev.type === EventType.RUN_ERROR || ev.type === "RUN_ERROR") {
-                        sawRunError = true;
-                      }
-                      if (
-                        ev.type !== EventType.RUN_STARTED &&
-                        ev.type !== "RUN_STARTED" &&
-                        !(
-                          (ev.type === EventType.CUSTOM || ev.type === "CUSTOM") &&
-                          ev.name === "chat_thread_id"
-                        )
-                      ) {
-                        controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
-                      }
-                    } catch {
-                      /* ignore trailing partial frame */
-                    }
-                  }
-                }
-                if (!sawRunFinished && !sawRunError) {
-                  controller.enqueue(
-                    encoder.encode(
-                      `data: ${JSON.stringify({ type: EventType.RUN_FINISHED, threadId, runId })}\n\n`,
-                    ),
-                  );
-                }
-              } catch (streamErr) {
-                if (!mergedSignal.aborted) {
-                  const msg =
-                    streamErr instanceof Error ? streamErr.message : "LOCAL_STREAM_INTERRUPTED";
-                  try {
-                    controller.enqueue(
-                      encoder.encode(
-                        `data: ${JSON.stringify({ type: EventType.RUN_ERROR, code: "LOCAL_STREAM_INTERRUPTED", message: msg })}\n\n`,
-                      ),
-                    );
-                  } catch {
-                    /* client already closed stream */
-                  }
-                }
+              } catch {
+                // Report malformed frames and read failures like any other premature EOF.
               } finally {
+                if (!terminal && !mergedSignal.aborted) {
+                  if (openMessageId) emit({ type: EventType.TEXT_MESSAGE_END, messageId: openMessageId });
+                  emit({
+                    type: EventType.RUN_ERROR,
+                    code: "LOCAL_STREAM_INTERRUPTED",
+                    message: "本地模型响应中断，你可以发送“继续”或重试。",
+                  });
+                }
+                void reader.cancel().catch(() => undefined);
                 requestSignal?.removeEventListener("abort", abortUpstream);
                 init.signal?.removeEventListener("abort", abortUpstream);
                 try {
