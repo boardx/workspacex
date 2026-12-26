@@ -23,9 +23,9 @@ export function AidtDesktopSync({ auth }: { auth: AidtSyncAuthorization }) {
   const local = snapshot?.local.find((ws) => ws.id === selected);
   const cloud = snapshot?.cloud.find((ws) => ws.workshopId === selected);
   const remoteOnly = snapshot?.cloud.filter((ws) => !snapshot.local.some((l) => l.id === ws.workshopId));
-  const projects = [
+  const workshops = [
     ...(snapshot?.local ?? []),
-    ...(remoteOnly ?? []).map((ws) => ({ id: ws.workshopId, title: ws.title })),
+    ...(remoteOnly ?? []).map((ws) => ({ id: ws.workshopId, title: ws.title, teamName: ws.teamName })),
   ];
 
   async function run(id: string, action: "read" | "upload" | "restore" = "read") {
@@ -50,11 +50,11 @@ export function AidtDesktopSync({ auth }: { auth: AidtSyncAuthorization }) {
       if (request.signal.aborted) return;
       const errors: Record<string, string> = {
         auth: en ? "Sign in again to sync." : "授权已失效，请重新登录。",
-        size: en ? "This project exceeds the cloud upload limit." : "项目超过云端上传限制，未完成同步。",
+        size: en ? "This group exceeds the cloud upload limit." : "小组超过云端上传限制，未完成同步。",
         conflict: en ? "A newer revision exists. Refresh before retrying." : "版本已变化，请刷新后重新核对。",
         mismatch: en ? "The copies differ. Refresh to verify." : "回读内容与本地不一致，请刷新核对。",
         scope: en ? "Unable to verify cloud account and organization." : "未能确认当前账号和组织的云端数据。",
-        invalid: en ? "Could not verify project data." : "无法验证项目内容，请刷新重试。",
+        invalid: en ? "Could not verify group data." : "无法验证小组内容，请刷新重试。",
       };
       const detail = errors[e instanceof Error ? e.message : ""] ??
         (en ? "Unable to verify sync. Check the network and retry." : "无法确认同步状态，请检查网络后刷新重试。");
@@ -84,17 +84,18 @@ export function AidtDesktopSync({ auth }: { auth: AidtSyncAuthorization }) {
         </Button>
       </DialogTrigger>
       <DialogContent>
-        <DialogTitle>{en ? "AIDT project sync" : "AIDT 项目云同步"}</DialogTitle>
+        <DialogTitle>{en ? "AIDT group sync" : "AIDT 小组云同步"}</DialogTitle>
         <DialogDescription>
-          {en ? "Choose a project to compare with your account in this organization. Only the selected project will be uploaded."
-            : "选择项目，核对当前组织下你账号的云端版本。仅在点击上传时同步所选项目。"}
+          {en ? "Choose a group to compare with your cloud account in this organization. Uploads include the selected group’s members and work. The project roster, cover and tags stay on this device."
+            : "选择小组，核对当前组织下你账号的云端版本。点击上传时只同步所选小组的成员和工作坊内容，项目级名单、封面和标签保留在本机。"}
         </DialogDescription>
         <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
-          {projects.map((ws) => (
+          {workshops.map((ws) => (
             <button key={ws.id} type="button" aria-pressed={selected === ws.id}
               className="rounded-control border border-border px-3 py-2 text-left text-13 transition-colors hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted"
               disabled={busy} onClick={() => void run(ws.id)}>
               <strong className="block truncate">{ws.title}</strong>
+              {ws.teamName && <span className="block truncate">{ws.teamName}</span>}
               <span className="text-11 text-muted-foreground">{ws.id}</span>
             </button>
           ))}
@@ -105,7 +106,7 @@ export function AidtDesktopSync({ auth }: { auth: AidtSyncAuthorization }) {
             <div>{en ? "Cloud" : "云端"} · {cloud ? `r${cloud.revision} · ${progress(cloudProgress(cloud))}` : "—"}</div>
             {local && cloud && (
               <p role="status" className="font-medium">
-                {matches ? (en ? "Project data matches the cloud copy." : "项目信息、步骤、成果和报告与云端一致。")
+                {matches ? (en ? "Group data matches the cloud copy." : "小组信息、步骤、成果和报告与云端一致。")
                   : (en ? "Copies differ. Uploading creates a new cloud revision." : "两端内容不同，上传将以本机内容更新云端版本。")}
               </p>
             )}
@@ -120,7 +121,7 @@ export function AidtDesktopSync({ auth }: { auth: AidtSyncAuthorization }) {
           {!busy && !error && !matches && !cloud?.isConflictCopy && (local || cloud) && (
             <Button size="sm" variant="primary" onClick={() => void run(selected, local ? "upload" : "restore")}>
               {local ? cloud ? (en ? "Upload as new revision" : "提交本地为新修订")
-                : (en ? "Upload selected project" : "仅上传所选项目")
+                : (en ? "Upload selected group" : "仅上传所选小组")
                 : (en ? "Restore to this Mac" : "恢复到本机")}
             </Button>
           )}

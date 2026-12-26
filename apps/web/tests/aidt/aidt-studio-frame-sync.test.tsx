@@ -199,7 +199,7 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
         orgId: headers.get("x-org-id") ?? undefined,
       });
 
-      if (url === "/_aidt/api/workshops" && method === "GET") {
+      if (url === (edition === "local" ? "/_aidt/api/workshops?createDefault=false" : "/_aidt/api/workshops") && method === "GET") {
         return jsonResponse({
           workshops: [{ id: "syn-ws-frame-1", title: "Synthetic Frame Workshop" }],
         });
@@ -259,7 +259,7 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
       expect(syncButton).toBeVisible();
       fireEvent.click(syncButton);
       fireEvent.click(await screen.findByText("Synthetic Frame Workshop"));
-      const upload = await screen.findByRole("button", { name: "仅上传所选项目" });
+      const upload = await screen.findByRole("button", { name: "仅上传所选小组" });
       expect(claims).toHaveLength(0);
       fireEvent.click(upload);
       expect(await screen.findByText(/与云端一致/)).toBeVisible();
