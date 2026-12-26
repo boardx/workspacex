@@ -4,13 +4,15 @@ import { navigationLabel } from "@/lib/i18n/navigation";
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, BarChart3, BrainCircuit, FlaskConical, FolderKanban, LogOut, MessageSquare, User } from "lucide-react";
+import { Activity, BarChart3, BrainCircuit, FlaskConical, FolderKanban, LogOut, MessageSquare, SlidersHorizontal, User } from "lucide-react";
 import { useOptionalSession } from "@/components/session/session-provider";
+import { useIsLocalEdition } from "@/lib/edition";
 import { isGuestLocalSession } from "@/lib/guest-chat-store";
 import { ThemeToggle } from "./theme-toggle";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { cn } from "@/lib/utils";
 import { PERSONAL_BILLING_ENTRY, PERSONAL_FEEDBACK_DRAFTS_ENTRY } from "@/lib/navigation";
+import { LocalModelManagerDialog } from "./local-model-manager-button";
 
 /**
  * 左下角头像 → 个人菜单（下拉，2026-08-09 信息架构调整）。
@@ -35,6 +37,8 @@ export function PersonalMenu({
 }: { avatarInitial: string; onLogout?: () => void; testIdSuffix?: string }) {
   const { t, locale } = useI18n();
   const session = useOptionalSession();
+  const local = useIsLocalEdition();
+  const [modelsOpen, setModelsOpen] = React.useState(false);
   const signedIn = session?.status === "authenticated" && session.session && !isGuestLocalSession(session.session.sessionToken);
   const drafts = PERSONAL_FEEDBACK_DRAFTS_ENTRY;
   const draftsActive = usePathname() === drafts.href;
@@ -69,6 +73,12 @@ export function PersonalMenu({
             <BrainCircuit aria-hidden className="h-3.5 w-3.5" />
             {t("ui.personalBrain")}</Link>
         </MenuItem>
+        {local && (
+          <MenuItem data-testid="personal-menu-models" onSelect={() => setModelsOpen(true)} className="gap-2">
+            <SlidersHorizontal aria-hidden className="h-3.5 w-3.5" />
+            {t("shell.modelManager.menu")}
+          </MenuItem>
+        )}
         <MenuItem asChild data-testid="personal-menu-usage-item">
           <Link href="/usage" className="gap-2"><BarChart3 aria-hidden className="h-3.5 w-3.5"/>{t("ui.myAiUsage")}</Link>
         </MenuItem>
@@ -131,6 +141,7 @@ export function PersonalMenu({
           </>
         )}
       </MenuContent>
+      {local && modelsOpen && <LocalModelManagerDialog onClose={() => setModelsOpen(false)} />}
     </Menu>
   );
 }

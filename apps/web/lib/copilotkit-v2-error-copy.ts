@@ -110,7 +110,7 @@ export const EXTENDED_RUNTIME_ERROR_TEXT = {
   LOCAL_CHAT_MODEL_UNAVAILABLE:
     "本地引擎无法加载所选模型。请在「模型管理」确认对话模型已安装。若已显示就绪，请重启本地 Ollama 服务后重试。",
   LOCAL_RUNTIME_UNAVAILABLE:
-    "本地 AI 运行时暂未就绪，请在右上角「模型管理」检查本地模型状态，或切换至云端套餐",
+    "本地 AI 运行时暂未就绪，请从左下角个人菜单打开「模型管理」，检查本地模型状态或切换至云端套餐",
   LOCAL_RUNTIME_ERROR:
     "本地 AI 模型执行时未返回结果，请检查本地模型状态或稍后重试",
   SILENT_FALLBACK_FORBIDDEN:
@@ -140,7 +140,7 @@ export const EXTENDED_RUNTIME_ERROR_TEXT_EN: Record<
   LOCAL_CHAT_MODEL_UNAVAILABLE:
     "The local engine could not load the selected model. Check the chat model in Model management. If it is already listed as ready, restart the local Ollama service and try again.",
   LOCAL_RUNTIME_UNAVAILABLE:
-    "Local AI runtime is not ready. Check Model Settings in the top bar or switch to a cloud plan",
+    "Local AI runtime is not ready. Open Models in the account menu to check local models or switch to a cloud plan",
   LOCAL_RUNTIME_ERROR:
     "The local AI model did not return a usable response. Check your local model status and retry",
   SILENT_FALLBACK_FORBIDDEN:
@@ -285,7 +285,7 @@ export function classifyTransportFailureMessage(
   if (COPILOT_ROUTE_NOT_FOUND_PATTERN.test(rawMessage)) {
     return locale === "en"
       ? "Chat runtime endpoint could not be reached. Refresh the page or check your model plan"
-      : "对话服务路由连接异常，请刷新页面或检查右上角模型套餐设置后重试";
+      : "对话服务路由连接异常，请刷新页面或检查模型套餐设置后重试";
   }
   if (TRANSPORT_TIMEOUT_MESSAGE_PATTERN.test(rawMessage)) {
     return locale === "en"

@@ -308,6 +308,14 @@ export interface MultimodalCatalogModel {
   readonly runtimeId?: string;
 }
 
+export const LOCAL_ONLY_MODEL_IDS: ReadonlySet<string> = new Set([
+  "qwen3.5:4b",
+  "qwen3-asr-0.6b-int8",
+  "qwen3-embedding:0.6b",
+  "pp-ocrv5-mobile",
+  "flux2-klein-4b",
+]);
+
 export const MULTIMODAL_MODEL_CATALOG: readonly MultimodalCatalogModel[] = [
   {
     id: "qwen3.5:4b",
@@ -461,6 +469,7 @@ export interface CoreHardwareRecommendation {
 
 export interface CoreModelsStatusCatalogEntry {
   readonly id: string;
+  readonly percent?: number;
   readonly installed?: boolean;
   readonly ready?: boolean;
   readonly runtimeReady?: boolean;

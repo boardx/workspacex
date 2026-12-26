@@ -29,6 +29,7 @@ import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey, MessageParams } from "@/lib/i18n/messages";
 import {
+  LOCAL_ONLY_MODEL_IDS,
   MODEL_COST_TIER_BADGES,
   MODEL_POLICY_PRESETS,
   MULTIMODAL_MODEL_CATALOG,
@@ -69,14 +70,6 @@ const SLOT_IDS: readonly ModelCapabilitySlotId[] = [
   "vision.ocr",
   "image.generate",
 ];
-
-const LOCAL_ONLY_MODEL_IDS = new Set([
-  "qwen3.5:4b",
-  "qwen3-asr-0.6b-int8",
-  "qwen3-embedding:0.6b",
-  "pp-ocrv5-mobile",
-  "flux2-klein-4b",
-]);
 
 const SLOT_MODEL_SUGGESTIONS: Readonly<Record<ModelCapabilitySlotId, readonly string[]>> = {
   "chat.fast": ["qwen3.5:4b", "qwen3.8-flash", "deepseek-v4.1-flash", "gpt-6-luna", "claude-haiku-5-5", "gemini-3.8-flash"],
@@ -183,6 +176,7 @@ function modelTestIdSuffix(modelId: string): string {
 
 export interface ModelRoutingPolicyPanelProps {
   readonly baseUrl?: string;
+  readonly priorityIds?: readonly string[];
   readonly initialTab?: "policy" | "models";
   readonly onPolicySaved?: (policy: ModelRoutingPolicy) => void;
 }
@@ -190,6 +184,7 @@ export interface ModelRoutingPolicyPanelProps {
 export function ModelRoutingPolicyPanel({
   baseUrl,
   initialTab = "policy",
+  priorityIds,
   onPolicySaved,
 }: ModelRoutingPolicyPanelProps): React.ReactElement {
   const { t, locale } = useI18n();
@@ -683,11 +678,14 @@ export function ModelRoutingPolicyPanel({
   );
 
   const visibleCatalog = React.useMemo(
-    () =>
-      catalogCategory === "all"
-        ? MULTIMODAL_MODEL_CATALOG
-        : MULTIMODAL_MODEL_CATALOG.filter((m) => m.category === catalogCategory),
-    [catalogCategory],
+    () => {
+      if (catalogCategory !== "all") return MULTIMODAL_MODEL_CATALOG.filter((m) => m.category === catalogCategory);
+      if (!priorityIds?.length) return MULTIMODAL_MODEL_CATALOG;
+      // Keep the initial order stable while downloads complete under the user's pointer.
+      return [...MULTIMODAL_MODEL_CATALOG].sort((a, b) =>
+        Number(priorityIds.includes(b.id)) - Number(priorityIds.includes(a.id)));
+    },
+    [catalogCategory, priorityIds],
   );
 
   const budgetLimit = policy.budget.limitTokens;

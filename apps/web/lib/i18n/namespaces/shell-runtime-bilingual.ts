@@ -118,7 +118,7 @@ export const shellRuntimeBilingualZhCN = {
   "shell.editionSwitch.note.data-stays": "在客户端登录 WorkspaceX 账号后，对话、AIDT 与项目数据可同步上云；纯离线未登录数据仅保存在本机。",
   "shell.editionSwitch.note.separate-account": "登录同一 WorkspaceX 云端账号后，桌面客户端与网页版共享同一身份与云端模型额度。",
   "shell.editionSwitch.note.network-required": "仅在显式选择模式 B / C 云端模型或开启同步时才会联网；套餐 A 纯本地模式下数据 100% 不出本机。",
-  "shell.editionSwitch.note.local-stays-running": "本地模型与离线服务始终保留，随时可在右上角「模型管理」在本地（A）与云端（B/C）之间自由切换。",
+  "shell.editionSwitch.note.local-stays-running": "本地模型与离线服务始终保留。打开左下角个人菜单中的「模型管理」，可切换本地（A）与云端（B/C）模式。",
   "shell.editionSwitch.gainedHeading": "在客户端登录云账号或打开网页版可获得",
   "shell.editionSwitch.errorWithDetail": "在线工作区暂时无法连接（{detail}），当前仍保留在本机工作区，你可以继续离线工作或稍后重试。",
   "shell.editionSwitch.errorPlain": "在线工作区暂时无法连接，当前仍保留在本机工作区，你可以继续离线工作或稍后重试。",
@@ -244,6 +244,11 @@ export const shellRuntimeBilingualZhCN = {
 
   // Local Model Manager Button & Model Routing Policy Panel
   "shell.modelManager.trigger": "模型管理 · {code}",
+  "shell.modelManager.menu": "模型管理",
+  "shell.modelManager.pending": "本地模型尚未就绪",
+  "shell.modelManager.review": "安装与下载进度",
+  "shell.modelManager.runtime": "缺少绘图运行时",
+  "shell.modelManager.dismiss": "本次启动不再提醒",
   "shell.modelManager.dialogAria": "本地与云端模型配置管理",
   "shell.modelManager.heading": "WorkspaceX 模型管理与路由策略",
   "shell.modelManager.subtitle": "覆盖文本 LLM、向量 Embedding、语音 STT/TTS、FLUX.2 生图断点续传下载，以及 A/B/C/D 策略路由、BYOK 与隐私锁护栏。",
@@ -836,6 +841,11 @@ export const shellRuntimeBilingualEn = {
 
   // Local Model Manager Button & Model Routing Policy Panel
   "shell.modelManager.trigger": "Models · {code}",
+  "shell.modelManager.menu": "Models",
+  "shell.modelManager.pending": "Local models not ready",
+  "shell.modelManager.review": "Install or check progress",
+  "shell.modelManager.runtime": "Drawing runtime required",
+  "shell.modelManager.dismiss": "Dismiss for this session",
   "shell.modelManager.dialogAria": "Local and cloud model configuration",
   "shell.modelManager.heading": "WorkspaceX Model Manager & Routing Policy",
   "shell.modelManager.subtitle": "Manage resumable downloads for LLM, Embedding, STT/TTS, OCR, Vision & FLUX.2 models, plus A/B/C/D routing presets, BYOK, and privacy guardrails.",

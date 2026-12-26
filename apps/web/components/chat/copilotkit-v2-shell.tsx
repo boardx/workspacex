@@ -55,8 +55,6 @@ import {
   renameGuestThread,
   setGuestThreadPinned,
 } from "@/lib/guest-chat-store";
-import { LocalModelManagerButton } from "@/components/shell/local-model-manager-button";
-import { useEdition } from "@/lib/edition";
 import {
   createDefaultPolicyForPreset,
   readCachedModelRoutingPolicy,
@@ -276,7 +274,6 @@ export function CopilotKitV2Shell({
   const { session } = useSession();
   const bearer = session?.sessionToken ?? null;
   const isGuestLocal = isGuestLocalSession(bearer);
-  const edition = useEdition();
   const threadHref = React.useCallback(
     (id: string | null) => {
       const base = threadPath ? threadPath(id) : workbenchThreadPath(id, projectId);
@@ -1600,7 +1597,6 @@ export function CopilotKitV2Shell({
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-          {edition === "local" && <LocalModelManagerButton />}
           <span
             className="flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-10 text-muted-foreground"
             data-testid="copilotkit-v2-thread-topbar-visibility"

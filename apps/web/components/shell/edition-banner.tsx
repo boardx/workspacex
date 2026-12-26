@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { EditionSwitch } from "./edition-switch";
 import { EgressLedgerIndicator } from "./egress-ledger-indicator";
 import { VersionUpdatePill } from "./version-update-pill";
+import { LocalModelSetupNotice } from "./local-model-setup-notice";
 
 export function EditionBanner({ className }: { className?: string }): React.ReactElement | null {
   const edition = useEdition();
@@ -19,7 +20,7 @@ export function EditionBanner({ className }: { className?: string }): React.Reac
   const editionLabel =
     locale === "en" ? t("shell.edition.label.local") : DEPLOYMENT_EDITION_LABEL[edition];
 
-  return (
+  return (<>
     <div
       data-testid="edition-banner"
       data-edition={edition}
@@ -38,5 +39,6 @@ export function EditionBanner({ className }: { className?: string }): React.Reac
         <EditionSwitch compact />
       </div>
     </div>
-  );
+    <LocalModelSetupNotice />
+  </>);
 }
