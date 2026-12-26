@@ -42,6 +42,7 @@
  *   本文件的 `ProjectReason` 每一个成员都在下方某个操作的 `err` 里出现。
  */
 import { z } from "zod";
+import { AidtCover } from "./aidt-cover";
 import { PermissionReason } from "./identity";
 import { ArtifactError, ArtifactSource, BackflowEntry } from "./artifact";
 import { TemplateError } from "./templates";
@@ -300,6 +301,8 @@ export const ProjectListItem = z
      * 藏起来读作「产品做不到这件事」，而真相是「这个组织不允许」。
      */
     members: z.array(ProjectMemberPreview).optional(),
+    /** Returned only for authorized AIDT projects with includeAidtCover=1. */
+    aidtCover: AidtCover.optional(),
     readOnlyReason: z.enum(["archived", "org-disabled"]).nullable(),
     /**
      * 2026-08-16（F185，delta）：项目自由文本标签，默认 `[]`。由 `updateProjectTags`
@@ -518,6 +521,7 @@ export const operations = {
         /** Creation-only fixed AIDT initialization; only general + null blueprint is supported. */
         profile: ProjectCreationProfile.optional(),
         courseTag: AidtCourseTag.optional(),
+        aidtCover: AidtCover.optional(),
       })
       .strict(),
     out: z
@@ -528,6 +532,7 @@ export const operations = {
         status: ProjectStatus,
         /** ⚠ 见 `KNOWN_CONTRACT_GAPS.P3`：`ProvenanceEventType` 里没有「项目已创建」这个类型 */
         provenanceEventId: z.string(),
+        aidtCover: AidtCover.optional(),
       })
       .strict(),
     /**
@@ -561,7 +566,7 @@ export const operations = {
   listProjects: {
     method: "GET",
     path: "/projects",
-    in: z.object({ orgId: z.string() }).strict(),
+    in: z.object({ orgId: z.string(), includeAidtCover: z.literal("1").optional() }).strict(),
     out: z.array(ProjectListItem),
     err: ["AUTH_SERVICE_UNAVAILABLE"] as const,
   },

@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, Layers, Plus, UsersRound } from "lucide-react";
 import { operations, type AidtGroupSummary } from "@repo/contracts/aidt-groups";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { AidtGroupForm } from "./aidt-group-form";
 import { QuickLanguageToggle } from "@/components/shell/language-switcher";
 import { apiRequest, ApiError } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n/provider";
@@ -118,7 +118,7 @@ export function AidtProjectGroups({ projectId, projectName, courseTags = [], org
               <p>{readOnly ? (en ? "Read only" : "当前项目只读") :
                 en ? "Each group completes six design steps and confirms its report in step seven. Materials and progress are saved separately." : "各组独立完成六个设计步骤，在第七步确认报告。资料和进度按组保存。"}</p>
             </div>
-            {!readOnly && (owner || !myGroup) && <button className={styles.primary} disabled={saving} onClick={() => { setError(""); setCreating(true); }}>
+            {!readOnly && (canManage || !myGroup) && <button className={styles.primary} disabled={saving} onClick={() => { setError(""); setCreating(true); }}>
               <Plus size={17} />{en ? "New group" : "新建小组"}
             </button>}
           </div>
@@ -144,25 +144,15 @@ export function AidtProjectGroups({ projectId, projectName, courseTags = [], org
       <Dialog open={creating} onOpenChange={open => { if (!open && !saving) { setCreating(false); setError(""); } }}>
         <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-2xl">
           <DialogTitle>{en ? "New group" : "新建小组"}</DialogTitle>
-          <DialogDescription>{owner
-            ? (en ? "Manage assignments in Project members." : "创建后可在「项目成员」中分配组员。")
+          <DialogDescription>{canManage
+            ? (en ? "Select members now or assign them later in Project members." : "可直接勾选已加入项目的成员，也可稍后在「项目成员」中分配。")
             : (en ? "You will join this group automatically." : "创建后你会自动加入该小组。")}</DialogDescription>
-          <form className={styles.form} onSubmit={e => {
-            e.preventDefault();
-            const name = String(new FormData(e.currentTarget).get("name")).trim();
-            void save("create", "", { name, ...(owner ? { memberIds: [] } : {}) });
-          }}>
-            <label>{en ? "Group name" : "小组名称"}
-              <Input name="name" required pattern=".*\S.*" maxLength={120} autoFocus placeholder={en ? "e.g. Design team" : "例如，创新实验小组"} />
-            </label>
+          <AidtGroupForm en={en} owner={owner} userId={userId} projectId={projectId} groups={groups} canAssign={canManage} saving={saving}
+            onCancel={() => { setCreating(false); setError(""); }} onSave={body => void save("create", "", body)}>
             {error && <div role="alert" className={styles.notice}>{error}
               <button type="button" className={styles.secondary} onClick={() => { setCreating(false); reload(); }}>{en ? "Refresh list" : "刷新列表"}</button>
             </div>}
-            <div className={styles.actions}>
-              <button className={styles.secondary} disabled={saving} type="button" onClick={() => { setCreating(false); setError(""); }}>{en ? "Cancel" : "取消"}</button>
-              <button className={styles.primary} disabled={saving} type="submit">{en ? "Save" : "保存"}</button>
-            </div>
-          </form>
+          </AidtGroupForm>
         </DialogContent>
       </Dialog>
     </main>

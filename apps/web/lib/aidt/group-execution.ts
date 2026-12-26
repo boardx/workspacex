@@ -115,7 +115,22 @@ async function engine(op: Operation, base: string) {
     return unavailable();
   }
   Object.assign(workshop, op.restore(snapshot));
+  if (segments[2] === "report") appendRoster(workshop);
   return NextResponse.json({ ...result, workshop });
+}
+
+// Add the authoritative roster after inference. Do not send member names to a
+// managed text provider or trust a model to reproduce them.
+function appendRoster(workshop: CloudWorkshop) {
+  const { markdown } = workshop.report;
+  if (!markdown || !workshop.members) return;
+  const members = workshop.members.replace(/[\r\n]+/g, " ").replace(/[\\`*_{}\[\]<>|]/g, "\\$&");
+  const label = workshop.engine.lang === "en" ? "Members: " : "小组成员：";
+  const entry = "- " + label + members;
+  const existing = /^[-*] (?:Members: |小组成员：).*$/mi;
+  workshop.report.markdown = existing.test(markdown)
+    ? markdown.replace(existing, () => entry)
+    : markdown.trimEnd() + "\n\n" + entry;
 }
 
 async function generate(op: Operation, action: string) {
@@ -149,6 +164,7 @@ async function generate(op: Operation, action: string) {
   const { text, model } = operations.generate.out.parse(await response.json());
   try {
     const result = task.apply(text, model);
+    if (report) appendRoster(workshop);
     if (action !== "suggest_quote_hint") workshop.updatedAt = new Date().toISOString();
     return NextResponse.json({ ok: true, aiPowered: true, model, ...result, workshop });
   } catch {

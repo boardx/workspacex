@@ -1,3 +1,4 @@
+import { project } from "@repo/contracts";
 import type { DatabasePort } from "../../application/ports/database.port";
 import type {
   ListProjectsForActorQuery,
@@ -15,10 +16,11 @@ interface ProjectListSqlRow {
   updated_at: Date | null;
   tags: string[];
   members?: ProjectListRow["members"];
+  aidt_cover?: string | null;
 }
 
 function toListRow(r: ProjectListSqlRow): ProjectListRow {
-  return { id: r.id, name: r.name, kind: r.kind, status: r.status, orgStatus: r.org_status, updatedAt: r.updated_at, tags: r.tags, members: r.members };
+  return { id: r.id, name: r.name, kind: r.kind, status: r.status, orgStatus: r.org_status, updatedAt: r.updated_at, tags: r.tags, members: r.members, aidtCover: r.aidt_cover ?? undefined };
 }
 
 /** 每个容器的标签，作为相关子查询挂在两段 SELECT 上——不改动既有的 DISTINCT/JOIN 形状。 */
@@ -32,8 +34,17 @@ export class PgProjectListRepository implements ProjectListRepository {
     query: ListProjectsForActorQuery,
   ): Promise<readonly ProjectListRow[]> {
     return this.db.withTenant(query.orgId, async (s) => {
+      // Ordinary project lists (including Home) do not fetch the embedded image at all.
+      const cover = query.includeAidtCover ? `,
+           CASE WHEN p.kind = 'general' AND EXISTS (
+             SELECT 1 FROM project_tags marker
+              WHERE marker.project_id = p.id AND marker.org_id = p.org_id AND marker.tag = $3
+           ) THEN (
+             SELECT gp.aidt_cover FROM general_projects gp
+              WHERE gp.id = p.id AND gp.org_id = p.org_id
+           ) END AS aidt_cover` : "";
       const memberResult = await s.query<ProjectListSqlRow>(
-        `SELECT p.id, p.name, p.kind, p.status, recent.updated_at, o.status AS org_status, ${TAGS_SUBSELECT},
+        `SELECT p.id, p.name, p.kind, p.status, recent.updated_at, o.status AS org_status, ${TAGS_SUBSELECT}${cover},
            (SELECT COALESCE(jsonb_agg(jsonb_build_object(
              'userId', member.user_id, 'displayName', COALESCE(NULLIF(c.display_name, ''), member.user_id),
              'avatarArtifactId', c.avatar_artifact_id) ORDER BY c.display_name, member.user_id), '[]'::jsonb)
@@ -56,7 +67,7 @@ export class PgProjectListRepository implements ProjectListRepository {
             ))
           )
           ORDER BY p.id`,
-        [query.actorId, query.orgId],
+        [query.actorId, query.orgId, ...(query.includeAidtCover ? [project.PROJECT_CREATION_PROFILE_TAGS.aidt] : [])],
       );
 
       return memberResult.rows.map(toListRow);

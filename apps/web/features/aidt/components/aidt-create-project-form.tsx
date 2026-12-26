@@ -1,5 +1,6 @@
 "use client";
 import { project as projectContract } from "@repo/contracts";
+import { AidtCoverPicker } from "./aidt-cover-picker";
 import { Input } from "@/components/ui/input";
 import * as React from "react";
 import { CreateProjectForm } from "@/components/project/create-project-form";
@@ -11,7 +12,9 @@ import { createProject, findProject } from "@/lib/live-projects";
 
 /** Module-local profile orchestration; the shared form only owns native form controls. */
 export function AidtCreateProjectForm({ cancel, courseTags = [] }: { cancel: React.ReactNode; courseTags?: readonly string[] }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [cover, setCover] = React.useState("");
+  const [generating, setGenerating] = React.useState(false);
   const [courseTag, setCourseTag] = React.useState("");
   const listId = React.useId();
   const { session, identity } = useSession();
@@ -27,7 +30,7 @@ export function AidtCreateProjectForm({ cancel, courseTags = [] }: { cancel: Rea
     const current = () => mounted.current && lifecycle.current.scope === scope && lifecycle.current.generation === generation && isAidtModuleEnabled();
     if (!current() || !session?.userId || !session.currentOrgId || !session.sessionToken || input.orgId !== session.currentOrgId) return null;
     try {
-      const out = savedProject ?? await createProject({ ...input, profile: "aidt", ...(courseTag.trim() ? { courseTag: courseTag.trim() } : {}) });
+      const out = savedProject ?? await createProject({ ...input, profile: "aidt", ...(cover ? { aidtCover: cover } : {}), ...(courseTag.trim() ? { courseTag: courseTag.trim() } : {}) });
       if (!current()) return null;
       setCreated({ scope, generation, id: out.id });
       const project = await findProject(input.orgId, out.id);
@@ -38,13 +41,15 @@ export function AidtCreateProjectForm({ cancel, courseTags = [] }: { cancel: Rea
       if (!current()) return null;
       throw error;
     }
-  }, [scope, generation, savedProject, session, courseTag]);
+  }, [scope, generation, savedProject, session, courseTag, cover]);
   if (!isAidtModuleEnabled()) return <section role="status" data-testid="aidt-create-disabled"><p>{t("aidtHost.home.moduleDisabled")}</p>{cancel}</section>;
   if (!session?.userId || !session.currentOrgId || !session.sessionToken) return <section role="status" data-testid="aidt-create-identity-required"><p>{t("aidtHost.home.loginRequired")}</p>{cancel}</section>;
-  return <CreateProjectForm key={scope} className="flex flex-col gap-5 [&_input]:h-12 [&_input]:rounded-xl [&_input]:text-16 [&_button]:h-11 [&_button]:rounded-full [&_button]:px-5" additionalFields={(disabled) => <label className="flex flex-col gap-1.5">
+  return <CreateProjectForm key={scope} className="flex flex-col gap-5 [&_input]:h-12 [&_input]:rounded-xl [&_input]:text-16 [&_button]:h-11 [&_button]:rounded-full [&_button]:px-5" additionalBusy={generating} additionalFields={(disabled, name) => <><label className="flex flex-col gap-1.5">
     <span className="text-12 text-muted-foreground">{t("aidtHost.createForm.courseTagOptional")}</span>
     <Input list={listId} value={courseTag} onChange={event => setCourseTag(event.target.value)} maxLength={projectContract.AIDT_COURSE_TAG_MAX}
       placeholder={t("aidtHost.createForm.courseTagPlaceholder")} disabled={disabled} />
     <datalist id={listId}>{courseTags.map(tag => <option key={tag} value={tag} />)}</datalist>
-  </label>} cancel={cancel} createProjectAction={create} createdHref={aidtHref} nameLabel={t("aidtHost.createForm.groupName")} namePlaceholder={t("aidtHost.createForm.groupNamePlaceholder")} nameLocked={savedProject !== null} submitLabel={savedProject ? t("aidtHost.createForm.retryOpenGroup") : t("aidtHost.createForm.createGroup")} failurePrefix={savedProject ? t("aidtHost.createForm.receiptPrefix") : undefined} />;
+  </label>
+    <AidtCoverPicker name={name} en={locale === "en"} value={cover} onChange={setCover} disabled={disabled} onBusy={setGenerating} />
+  </>} cancel={cancel} createProjectAction={create} createdHref={aidtHref} nameLabel={t("aidtHost.createForm.groupName")} namePlaceholder={t("aidtHost.createForm.groupNamePlaceholder")} nameLocked={savedProject !== null} submitLabel={savedProject ? t("aidtHost.createForm.retryOpenGroup") : t("aidtHost.createForm.createGroup")} failurePrefix={savedProject ? t("aidtHost.createForm.receiptPrefix") : undefined} />;
 }

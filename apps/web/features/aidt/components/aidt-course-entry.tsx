@@ -1,4 +1,5 @@
 "use client";
+import { AidtCoverPreview } from "./aidt-cover-picker";
 import { matchesAidtGroup } from "../lib/aidt-group-search";
 import * as React from "react";
 import { project as projectContract } from "@repo/contracts";
@@ -37,6 +38,7 @@ export function AidtCourseEntry({ groups, courseTags }: { groups: readonly AidtC
     {visible.map(({ project, members }) => <li key={project.id} className="min-w-0">
       <div className="flex h-full min-h-44 flex-col gap-4 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm transition-all hover:border-primary">
         <a href={aidtHref(project.id)} data-testid={`aidt-project-${project.id}`} className="flex flex-1 flex-col gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {project.aidtCover && <AidtCoverPreview name={project.name} value={project.aidtCover} className="aspect-video w-full overflow-hidden rounded-lg" />}
           <h3 className="break-words text-20 font-semibold tracking-tight">{project.name}</h3>
           {projectContract.readAidtCourseTags(project.tags).map(label => <span key={label} className="max-w-full self-start break-words rounded-full bg-muted px-2 py-1 text-12">{label}</span>)}
           <p className="break-words text-12 text-muted-foreground" data-testid={`aidt-group-members-${project.id}`}>{t("aidtHost.courseEntry.membersPrefix", { names: members.map(member => member.displayName).join(memberSeparator) })}</p>

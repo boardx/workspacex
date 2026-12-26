@@ -21,10 +21,12 @@ export type CreateProjectOut = z.infer<typeof project.operations.createProject.o
  */
 export { login, type LoginOut } from "./auth";
 
-export async function listProjects(orgId: string): Promise<ListProjectsOut> {
+type ProjectListOptions = Readonly<{ includeAidtCover?: boolean }>;
+
+export async function listProjects(orgId: string, options?: ProjectListOptions): Promise<ListProjectsOut> {
   return apiRequest<ListProjectsOut>(project.operations.listProjects.path, {
     method: "GET",
-    query: { orgId },
+    query: { orgId, ...(options?.includeAidtCover ? { includeAidtCover: "1" } : {}) },
   });
 }
 
@@ -42,8 +44,8 @@ export async function listProjects(orgId: string): Promise<ListProjectsOut> {
  *   （`project.controller.ts` 的 `overview()`），此前这里的注释误以为它没挂，
  *   已在 issue #362 更正。
  */
-export async function findProject(orgId: string, projectId: string): Promise<ProjectListItem | null> {
-  const out = await listProjects(orgId);
+export async function findProject(orgId: string, projectId: string, options?: ProjectListOptions): Promise<ProjectListItem | null> {
+  const out = await listProjects(orgId, options);
   return out.find((p) => p.id === projectId) ?? null;
 }
 

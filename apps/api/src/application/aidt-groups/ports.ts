@@ -1,4 +1,4 @@
-import type { AidtGroupSummary, AidtGroupWorkshop } from "@repo/contracts/aidt-groups";
+import type { AidtGroupDetails, AidtGroupSummary, AidtGroupWorkshop } from "@repo/contracts/aidt-groups";
 import type { Principal } from "../../domain/principal";
 import type { IdentityRepository } from "../identity/ports";
 import type { Guarded } from "../security/permission-filter";
@@ -15,7 +15,7 @@ export interface GroupTransaction {
   detail(groupId: string): Promise<Guarded<GroupDetail>>;
   assignment(userId: string): Promise<string | null>;
   validateMembers(groupId: string, ids: string[]): Promise<"ok" | "invalid" | "conflict">;
-  create(groupId: string, name: string): Promise<void>;
+  create(groupId: string, name: string, details: AidtGroupDetails): Promise<void>;
   setMembers(groupId: string, ids: string[], initial: boolean): Promise<void>;
   save(groupId: string, revision: number, workshop: AidtGroupWorkshop): Promise<boolean>;
 }

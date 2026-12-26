@@ -6,6 +6,7 @@ import { updateProjectTags } from "../../src/application/project/update-project-
 import type { DatabasePort, TenantSession } from "../../src/application/ports/database.port";
 import type { OrgId } from "../../src/domain/org-id";
 import { toOrgId } from "../../src/domain/org-id";
+import { PgProjectListRepository } from "../../src/infrastructure/project/pg-project-list-repository";
 import { PgProjectRepository } from "../../src/infrastructure/project/pg-project-repository";
 import { PgProjectTagsRepository } from "../../src/infrastructure/project/pg-project-tags-repository";
 import { PgIdentityRepository } from "../../src/infrastructure/identity/pg-identity-repository";
@@ -57,6 +58,23 @@ describe("AIDT controlled creation in the original tenant transaction", () => {
     expect(rows.rows).toEqual([{ role: "owner", tag: TAG }]);
     await expect(updateProjectTags({ repo: new PgProjectTagsRepository(db), identity }, { orgId: toOrgId(ORG), actorId: ACTOR, projectId: created.id, tags: ["arbitrary"] })).rejects.toMatchObject({ reasonCode: "ORG_ROLE_INSUFFICIENT" });
     expect(await counts()).toEqual({ projects: 1, subtypes: 1, owners: 1, requests: 1, tags: 1 });
+  });
+
+  it("round-trips a project thumbnail only for opted-in members and keeps identical retries atomic", async () => {
+    const aidtCover = "data:image/jpeg;base64,/9j/2Q==";
+    const input = { ...base, aidtCover };
+    const created = await createProject({ repo, identity }, input);
+    const retry = await createProject({ repo, identity }, input);
+    expect(retry).toMatchObject({ id: created.id, created: false, aidtCover });
+    expect(await counts()).toEqual({ projects: 1, subtypes: 1, owners: 1, requests: 1, tags: 1 });
+    const list = new PgProjectListRepository(db);
+    const query = { orgId: base.orgId, actorId: ACTOR };
+    expect((await list.listForActor(query))[0]?.aidtCover).toBeUndefined();
+    expect(await list.listForActor({ ...query, includeAidtCover: true })).toMatchObject([{ id: created.id, aidtCover }]);
+    await addOrgMember(ORG, "other-consultant-8661", "consultant", null);
+    expect(await list.listForActor({ ...query, actorId: "other-consultant-8661", includeAidtCover: true })).toEqual([]);
+    await asApp(ORG, session => session.query("DELETE FROM project_tags WHERE project_id=$1 AND org_id=$2", [created.id, ORG]));
+    expect((await list.listForActor({ ...query, includeAidtCover: true }))[0]?.aidtCover).toBeUndefined();
   });
 
   it("rolls back every creation row when the fixed tag write fails, including the replay claim", async () => {

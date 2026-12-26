@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AidtGroupSummary } from "@repo/contracts/aidt-groups";
+import { AidtGroupForm } from "@/features/aidt/components/aidt-group-form";
 import { AidtProjectGroups } from "@/features/aidt/components/aidt-project-groups";
 
 const mocks = vi.hoisted(() => ({
@@ -107,22 +108,48 @@ describe("AIDT 项目小组", () => {
     }
   });
 
-  it("负责人从小组页只能按名称新建小组，人员操作留在项目成员页", async () => {
-    mocks.request.mockResolvedValueOnce({ groups: [{ ...group, canOpen: true }] })
-      .mockResolvedValueOnce({ group: { ...other, memberIds: [], canOpen: true } });
+  it("管理员建组仅能勾选本人和未分组的普通成员", async () => {
+    mocks.members.mockResolvedValue({ members: [
+      { userId: "owner", displayName: "林老师", role: "owner" },
+      { userId: "admin", displayName: "自己", role: "collaborator", aidtAdmin: true },
+      { userId: "peer", displayName: "另一位管理员", role: "collaborator", aidtAdmin: true },
+      { userId: "bob", displayName: "王同学", role: "collaborator" },
+    ] });
+    const save = vi.fn();
+    render(<AidtGroupForm en={false} projectId="p1" owner={false} userId="admin" canAssign
+      groups={[]} saving={false} onCancel={vi.fn()} onSave={save}>{null}</AidtGroupForm>);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "自己" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "王同学" }));
+    expect(screen.queryByRole("checkbox", { name: "林老师" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "另一位管理员" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("小组名称"), { target: { value: "二组" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(save).toHaveBeenCalledWith({ name: "二组", memberIds: ["admin", "bob"] });
+  });
+
+  it("负责人创建小组时可选未分组的项目成员，卡片显示已保存的任务与标签", async () => {
+    const details = { description: "现场观察", task: "记录两次访谈", scenario: "早高峰", tags: ["出行", "通勤"] };
+    mocks.request.mockResolvedValueOnce({ groups: [{ ...group, canOpen: true, memberIds: ["alice"] }] })
+      .mockResolvedValueOnce({ group: { ...other, ...details, memberIds: ["bob", "student"], canOpen: true } });
     render(<AidtProjectGroups {...project} userId="owner" owner />);
     const create = await screen.findByRole("button", { name: "新建小组" });
     expect(screen.queryByRole("button", { name: "分配组员" })).toBeNull();
     expect(screen.getByRole("link", { name: "项目成员" })).toHaveAttribute("href", "/aidt/p1?members=1");
     fireEvent.click(create);
     const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(await dialog.findByRole("checkbox", { name: "王同学" }));
+    fireEvent.click(dialog.getByRole("checkbox", { name: "周同学" }));
+    expect(dialog.queryByRole("checkbox", { name: "陈同学" })).toBeNull();
+    for (const [label, value] of [["小组描述", details.description], ["小组任务", details.task], ["负责场景", details.scenario], ["标签", "出行，通勤 出行"]] as const) {
+      fireEvent.change(dialog.getByLabelText(label), { target: { value } });
+    }
     fireEvent.change(dialog.getByLabelText("小组名称"), { target: { value: "二组" } });
     fireEvent.click(dialog.getByRole("button", { name: "保存" }));
     expect(await screen.findByRole("heading", { name: "二组" })).toBeVisible();
-    expect(mocks.members).not.toHaveBeenCalled();
+    expect(screen.getByText(/记录两次访谈/)).toBeVisible();
+    expect(screen.getByText("#通勤")).toBeVisible();
     expect(mocks.request).toHaveBeenLastCalledWith("/projects/p1/aidt-groups", {
-      method: "POST", sessionToken: project.sessionToken, body: { name: "二组", memberIds: [] },
+      method: "POST", sessionToken: project.sessionToken, body: { name: "二组", ...details, memberIds: ["bob", "student"] },
     });
   });
 

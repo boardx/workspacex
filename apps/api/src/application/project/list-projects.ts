@@ -1,3 +1,4 @@
+import { project } from "@repo/contracts";
 import { deriveReadOnlyReason } from "../../domain/project/readonly-reason";
 import type { ProjectKind } from "../../domain/project/create-project-rules";
 import type { OrgId } from "../../domain/org-id";
@@ -13,11 +14,13 @@ export interface ListProjectsDeps {
 }
 
 export interface ListProjectsInput {
+  readonly includeAidtCover?: boolean;
   readonly orgId: OrgId;
   readonly actorId: string;
 }
 
 export interface ProjectListItemOutput {
+  readonly aidtCover?: string;
   readonly members?: ProjectListRow["members"];
   readonly id: string;
   readonly name: string;
@@ -29,7 +32,7 @@ export interface ProjectListItemOutput {
 
 export type ListProjectsOutput = readonly ProjectListItemOutput[];
 
-function toItem(row: ProjectListRow): ProjectListItemOutput {
+function toItem(row: ProjectListRow, includeAidtCover: boolean): ProjectListItemOutput {
   return {
     id: row.id,
     name: row.name,
@@ -37,6 +40,8 @@ function toItem(row: ProjectListRow): ProjectListItemOutput {
     status: row.status,
     readOnlyReason: deriveReadOnlyReason({ projectStatus: row.status, orgStatus: row.orgStatus }),
     tags: row.tags,
+    ...(includeAidtCover && row.kind === "general" && row.tags.includes(project.PROJECT_CREATION_PROFILE_TAGS.aidt) && row.aidtCover
+      ? { aidtCover: row.aidtCover } : {}),
     ...(row.members ? { members: row.members } : {}),
   };
 }
@@ -63,5 +68,5 @@ export async function listProjects(
     if (aTime !== bTime) return aTime > bTime ? -1 : 1;
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
-  return rows.map(toItem);
+  return rows.map(row => toItem(row, input.includeAidtCover === true));
 }

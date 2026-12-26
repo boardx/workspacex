@@ -1,0 +1,149 @@
+"use client";
+
+import * as React from "react";
+import { AidtCover } from "@repo/contracts/aidt-groups";
+import { RotateCcw, Sparkles, Upload } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useIsLocalEdition } from "@/lib/edition";
+import { fileToImageSrc } from "@/lib/prototype-image-upload";
+import { cn } from "@/lib/utils";
+
+type Cover = { name: string; value: string };
+
+// Keep the Studio lobby palette and the existing group number treatment.
+const colors = [
+  ["#4f46e5", "#6366f1"], ["#2563eb", "#60a5fa"], ["#16a34a", "#22c55e"],
+  ["#ea580c", "#f59e0b"], ["#e11d48", "#f97316"], ["#991b1b", "#dc2626"],
+] as const;
+
+function palette(seed: string) {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) hash = Math.imul(hash ^ seed.charCodeAt(i), 16777619);
+  return colors[(hash >>> 0) % colors.length]!;
+}
+
+export function AidtCoverPreview({ name, value, mine, seed, className }: Cover & {
+  mine?: boolean; seed?: string; className?: string;
+}) {
+  const title = name.trim();
+  const [from, to] = mine ? colors[5] : palette(seed ?? title);
+  const ordinal = title.match(/^第\s*([一二三四五六七八九十百零〇两0-9]{1,3})\s*组/u)?.[1]
+    ?? title.match(/^Group\s+(\d{1,3})\b/i)?.[1];
+  const style = cn("block aspect-video w-full object-cover", className);
+  if (value && AidtCover.safeParse(value).success) {
+    // eslint-disable-next-line @next/next/no-img-element -- bounded, embedded JPEG thumbnail
+    return <img className={style} alt="" src={value} />;
+  }
+  return <svg viewBox="0 0 640 360" fill="white" aria-hidden="true" className={style}
+    style={{ background: `linear-gradient(to bottom right, ${from}, ${to})` }}>
+    <polygon points="498,-30 602,30 602,150 498,210 394,150 394,30" opacity=".12" />
+    <polygon points="560,180 629,220 629,300 560,340 491,300 491,220" opacity=".1" />
+    <polygon points="99,210 177,255 177,345 99,390 21,345 21,255" opacity=".08" />
+    <polygon points="330,-6 370,17 370,63 330,86 290,63 290,17" opacity=".1" />
+    <text x="54" y="226" fontSize={ordinal?.length === 3 ? 118 : 150} fontWeight="800" opacity=".92">
+      {ordinal ?? Array.from(title)[0] ?? "+"}
+    </text>
+  </svg>;
+}
+
+async function generate(name: string, local: boolean, signal: AbortSignal): Promise<Blob> {
+  // A cover only needs the name. Never forward member lists, files or tokens to a model.
+  const prompt = `Editorial illustration for “${name}”, landscape cover, centered subject, vivid colors, no text or logos.`;
+  const result = await fetch(local ? "/_core/models/image/generate" : "/_aidt/api/image/test", {
+    method: "POST", signal, redirect: "error", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(local
+      ? { prompt, policyPreset: "local-only" }
+      : { projectName: name, prompt, steps: 4, width: 640, height: 384 }),
+  });
+  if (!result.ok) throw new Error("COVER_UNAVAILABLE");
+  const image = await result.json();
+  if (image?.ok !== true || image.isBlack) throw new Error("COVER_UNAVAILABLE");
+  if (local && image.target === "local" && typeof image.imageUrl === "string" &&
+      /^\/_core\/generated-images\/[a-zA-Z0-9_-]+\.png$/.test(image.imageUrl)) {
+    const response = await fetch(image.imageUrl, { signal, redirect: "error" });
+    if (response.ok) return response.blob();
+  }
+  // An unconfigured web deployment can return a readiness response without producing an image.
+  if (!local && typeof image.dataUrl === "string" && image.dataUrl.length <= 28_000_000) {
+    const match = /^data:(image\/(?:png|jpeg|webp));base64,([a-zA-Z0-9+/]+={0,2})$/.exec(image.dataUrl);
+    if (match) return new Blob([Uint8Array.from(atob(match[2]!), c => c.charCodeAt(0))], { type: match[1] });
+  }
+  throw new Error("COVER_UNAVAILABLE");
+}
+
+export function AidtCoverPicker({ name, value, onChange, disabled, en, onBusy }: Cover & {
+  onChange: (dataUrl: string) => void; disabled: boolean; en: boolean; onBusy: (busy: boolean) => void;
+}) {
+  const local = useIsLocalEdition();
+  const input = React.useRef<HTMLInputElement>(null);
+  const active = React.useRef<AbortController | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState("");
+  React.useEffect(() => () => active.current?.abort(), []);
+
+  async function prepare(file?: File) {
+    if (disabled || active.current) return;
+    const title = name.trim();
+    if (!file && !title) {
+      setError(en ? "Enter a name first." : "请先填写名称。");
+      return;
+    }
+    const controller = new AbortController();
+    active.current = controller;
+    setError("");
+    setBusy(true);
+    onBusy(true);
+    const timer = window.setTimeout(() => {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      setError(en ? "Cover preparation timed out. Try again or use the default cover." : "封面处理超时，请重试或使用默认封面。");
+    }, 300_000);
+    try {
+      const image = file ?? await generate(title, local, controller.signal);
+      if (!/^image\/(?:png|jpeg|webp)$/i.test(image.type) || !image.size || image.size > 20 * 1024 * 1024) {
+        throw new Error("INVALID_COVER");
+      }
+      const thumbnail = AidtCover.parse(await fileToImageSrc(image));
+      if (!controller.signal.aborted) onChange(thumbnail);
+    } catch {
+      if (!controller.signal.aborted) setError(file
+        ? en ? "Choose a valid JPG, PNG or WebP up to 20 MB." : "请选择不超过 20 MB 的有效 JPG、PNG 或 WebP 图片。"
+        : local
+          ? en ? "Check your local image model and drawing runtime in Models." : "请在模型管理中检查本地图片模型及绘图运行时。"
+          : en ? "No image was generated. Upload an image or use the default cover." : "未能生成封面，请上传图片或使用默认封面。");
+    } finally {
+      window.clearTimeout(timer);
+      active.current = null;
+      setBusy(false);
+      onBusy(false);
+    }
+  }
+
+  return <div className="space-y-2" aria-busy={busy}>
+    <AidtCoverPreview name={name} value={value} className="max-w-sm rounded-card" />
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" size="sm" variant="primary" disabled={disabled || busy} onClick={() => void prepare()}>
+        <Sparkles aria-hidden className="mr-1 h-3.5 w-3.5" />{en ? "Generate with AI" : "AI 生成封面"}
+      </Button>
+      <Button type="button" size="sm" variant="outline" disabled={disabled || busy} onClick={() => input.current?.click()}>
+        <Upload aria-hidden className="mr-1 h-3.5 w-3.5" />{en ? "Upload image" : "上传图片"}
+      </Button>
+      <input ref={input} type="file" hidden aria-label={en ? "Cover image" : "封面图片"} accept="image/jpeg,image/png,image/webp"
+        disabled={disabled || busy} onChange={event => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void prepare(file);
+        }} />
+      <Button type="button" size="sm" variant="ghost" disabled={disabled || busy || !value} onClick={() => { setError(""); onChange(""); }}>
+        <RotateCcw aria-hidden className="mr-1 h-3.5 w-3.5" />{en ? "Default cover" : "默认封面"}
+      </Button>
+    </div>
+    {busy ? <div role="status" className="flex items-center gap-2 text-12">
+      {en ? "Preparing cover…" : "正在准备封面…"}
+      <Button type="button" variant="ghost" size="xs" onClick={() => active.current?.abort()}>{en ? "Cancel" : "取消处理"}</Button>
+    </div> : <p className="text-12 text-muted-foreground">{local
+      ? en ? "AI uses the name on this device." : "AI 根据名称在本机生成封面。"
+      : en ? "Generating sends the name to the workspace image service." : "点击生成会将名称发给工作区的图片服务。"}</p>}
+    {error && <p role="alert" className="text-12 text-destructive">{error}</p>}
+  </div>;
+}

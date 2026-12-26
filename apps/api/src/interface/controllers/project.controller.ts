@@ -268,14 +268,15 @@ export class ProjectController {
           blueprintVersionId: body.blueprintVersionId,
           ...(body.profile === undefined ? {} : { profile: body.profile }),
           ...(body.courseTag === undefined ? {} : { courseTag: body.courseTag }),
+          ...(body.aidtCover === undefined ? {} : { aidtCover: body.aidtCover }),
         },
       );
-      // ⚠ `created`/`initialized` 都不进响应体：契约的 `out` 是 `.strict()` 四字段，
+      // ⚠ `created`/`initialized` 都不进响应体：契约的 `out` 是 `.strict()`，
       //   BP-08 本轮未走新的契约 delta 加字段（`application/project/ports.ts` 的
       //   `CreatedProject.initialized` 头注）。`created` 只是让幂等在测试里可断言；
       //   把它们暴露出去，前端会拿"这次是不是新建/初始化了什么"去分支，
       //   而这两件事在契约层面目前都没有对应位置。
-      return { id: out.id, kind: out.kind, status: out.status };
+      return { id: out.id, kind: out.kind, status: out.status, ...(out.aidtCover ? { aidtCover: out.aidtCover } : {}) };
     } catch (e) {
       if (e instanceof ProjectError) {
         // ⚠ `INVALID_KIND` 在 HTTP 上**到不了这里**：`ZodBodyPipe` 会先用契约的
@@ -317,18 +318,20 @@ export class ProjectController {
   async list(
     @Query("orgId") orgId: string | undefined,
     @CurrentPrincipal() principal: Principal,
+    @Query("includeAidtCover") includeAidtCover?: string,
   ) {
     assertPrincipal(principal);
     // GET 没有 body，契约的 `in` 照样要过一遍——同 `backflow` 那条路由的理由：
     // 跳过它，`GET /projects` 就是唯一一个没有任何东西校验入参的操作。
-    const input = new ZodBodyPipe(LIST_PROJECTS_SCHEMA).transform({ orgId }) as {
-      orgId: string;
-    };
+    const input = new ZodBodyPipe(LIST_PROJECTS_SCHEMA).transform({ orgId, includeAidtCover }) as z.infer<typeof LIST_PROJECTS_SCHEMA>;
 
     try {
       const out = await listProjects(
         { repo: this.listRepo, identity: this.identity },
-        { orgId: toOrgId(input.orgId), actorId: principal.userId },
+        {
+          orgId: toOrgId(input.orgId), actorId: principal.userId,
+          ...(input.includeAidtCover === "1" ? { includeAidtCover: true } : {}),
+        },
       );
       return out;
     } catch (e) {

@@ -121,6 +121,17 @@ describe("project-bound AIDT groups", () => {
     )).rows)).toEqual([]);
   });
 
+  it("persists the submitted group details and only assigns existing project members", async () => {
+    const details = { name: "访谈小组", scenario: "教学", task: "记录反馈", description: "观察课堂", tags: ["反馈"], cover: "data:image/jpeg;base64,/9j/2Q==" };
+    const { group } = await api.create(owner, projectId, { ...details, memberIds: [alice.userId, bob.userId] });
+    expect(group).toMatchObject(details);
+    const read = await api.read(alice, projectId, group.id);
+    expect(read.group).toMatchObject({ ...details, memberIds: [alice.userId, bob.userId] });
+    expect(read.memberNames).toHaveLength(2);
+    await expect(api.create(owner, projectId, { name: "越权", memberIds: [outsider.userId] })).rejects.toMatchObject({ status: 400 });
+  });
+
+
   it("restricts self-enrollment, validates every member atomically and removes stale assignments", async () => {
     await expect(api.create(alice, projectId, { name: "一组", memberIds: [bob.userId] })).rejects.toMatchObject({ status: 403 });
     const { group } = await api.create(alice, projectId, { name: "一组" });
