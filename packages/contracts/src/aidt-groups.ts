@@ -1,5 +1,7 @@
 /** A project owns multiple independent AIDT workshops. Group membership never grants Project access. */
 import { z } from "zod";
+import { AidtCover } from "./aidt-cover";
+export { AidtCover };
 
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(120);
@@ -10,7 +12,15 @@ const empty = z.object({}).strict();
 export const AidtGroupParams = z.object({ projectId: id, groupId: id }).strict();
 export const AIDT_GROUP_BODY_LIMIT_BYTES = 16 * 1024 * 1024;
 
-export const AidtGroupSummary = z.object({
+export const AidtGroupDetails = z.object({
+  description: z.string().trim().max(500).optional(),
+  task: z.string().trim().max(500).optional(),
+  scenario: z.string().trim().max(500).optional(),
+  tags: z.array(z.string().trim().min(1).max(32)).max(10).optional(),
+  cover: AidtCover.optional(),
+}).strict();
+export type AidtGroupDetails = z.infer<typeof AidtGroupDetails>;
+export const AidtGroupSummary = AidtGroupDetails.extend({
   id, name, memberIds, revision,
   canOpen: z.boolean(),
   updatedAt: z.string().datetime(),
@@ -85,7 +95,7 @@ export const operations = {
   list: { method: "GET", path: collection, in: empty,
     out: z.object({ groups: z.array(AidtGroupSummary) }).strict(), err: AidtGroupError },
   create: { method: "POST", path: collection,
-    in: z.object({ name, memberIds: memberIds.optional() }).strict(), out: result, err: AidtGroupError },
+    in: AidtGroupDetails.extend({ name, memberIds: memberIds.optional() }).strict(), out: result, err: AidtGroupError },
   read: { method: "GET", path: resource, in: empty,
     out: result.extend({ workshop: workshop.nullable(), projectName: z.string(), memberNames: z.array(z.string()) }),
     err: AidtGroupError },

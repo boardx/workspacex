@@ -75,6 +75,7 @@
  *   feature does not take sides.
  */
 import { project } from "@repo/contracts";
+import { AidtCover } from "@repo/contracts/aidt-cover";
 import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
 import {
@@ -108,6 +109,7 @@ export interface CreateProjectInput {
   readonly kind: string;
   readonly blueprintVersionId: string | null;
   readonly courseTag?: string;
+  readonly aidtCover?: string;
   readonly profile?: z.infer<typeof project.ProjectCreationProfile>;
 }
 
@@ -125,7 +127,12 @@ export async function createProject(
 
   const courseTag = input.courseTag === undefined ? undefined : project.AidtCourseTag.safeParse(input.courseTag);
   if (courseTag && (input.profile !== "aidt" || !courseTag.success)) throw new ProjectError("INVALID_CREATION_PROFILE");
-  const tagInput = courseTag?.success ? { courseTag: courseTag.data } : {};
+  const cover = input.aidtCover === undefined ? undefined : AidtCover.safeParse(input.aidtCover);
+  if (cover && (input.profile !== "aidt" || !cover.success)) throw new ProjectError("INVALID_CREATION_PROFILE");
+  const metadata = {
+    ...(courseTag?.success ? { courseTag: courseTag.data } : {}),
+    ...(cover?.success ? { aidtCover: cover.data } : {}),
+  };
 
   let orgRole: Awaited<ReturnType<IdentityRepository["findOrgMembership"]>>;
   try {
@@ -184,7 +191,7 @@ export async function createProject(
       kind: input.kind,
       blueprintVersionId: input.blueprintVersionId,
       ...(input.profile === undefined ? {} : { profile: input.profile }),
-      ...tagInput,
+      ...metadata,
       fingerprint: creationFingerprint({
         orgId: input.orgId,
         actorId: input.actorId,
@@ -192,7 +199,7 @@ export async function createProject(
         name: input.name,
         blueprintVersionId: input.blueprintVersionId,
         ...(input.profile === undefined ? {} : { profile: input.profile }),
-        ...tagInput,
+        ...metadata,
       }),
       blueprintBinding,
     });
@@ -201,5 +208,6 @@ export async function createProject(
     throw e;
   }
 
+  if (metadata.aidtCover) return { ...created, aidtCover: metadata.aidtCover };
   return initialized === undefined ? created : { ...created, initialized };
 }

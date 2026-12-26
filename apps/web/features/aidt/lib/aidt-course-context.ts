@@ -17,7 +17,7 @@ export async function loadAidtCourseGroups(input: AidtCourseActor, onBatch?: (gr
     if (!input.orgId || !input.userId || !input.sessionToken) throw new Error("AIDT_GROUP_IDENTITY_REQUIRED");
   };
   current();
-  const raw = await apiRequest<unknown>(project.operations.listProjects.path, { method: "GET", query: { orgId: input.orgId }, sessionToken: input.sessionToken, signal: input.signal });
+  const raw = await apiRequest<unknown>(project.operations.listProjects.path, { method: "GET", query: { orgId: input.orgId, includeAidtCover: "1" }, sessionToken: input.sessionToken, signal: input.signal });
   current();
   const projects = project.operations.listProjects.out.parse(raw), seen = new Set<string>();
   for (const item of projects) {

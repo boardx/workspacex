@@ -104,3 +104,57 @@ describe("controlled AIDT project creation", () => {
     expect(creationFingerprint({ ...base, orgId: "another-org", profile: "aidt" })).not.toBe(aidt);
   });
 });
+
+describe("AIDT project thumbnails", () => {
+  const aidtCover = "data:image/jpeg;base64,/9j/2Q==";
+  const other = "data:image/jpeg;base64,/9j/4AAQSkZJRgD/2Q==";
+  const input = { ...base, profile: "aidt" as const, aidtCover };
+
+  it("rejects non-JPEG, malformed, oversized and non-AIDT thumbnails before any lookup", async () => {
+    const { deps, membership, create } = setup();
+    await expect(createProject(deps, { ...base, aidtCover })).rejects.toThrow("INVALID_CREATION_PROFILE");
+    const { actorId: _actor, ...body } = input;
+    for (const invalid of ["https://cdn.invalid/thumbnail", "data:image/png;base64,/9j/2Q==",
+      "data:image/jpeg;base64,/9j/AA==", "data:image/jpeg;base64,/9j/a===", "data:image/jpeg;base64,/9j/" + "A".repeat(120_000) + "2Q=="]) {
+      expect(CREATE_PROJECT_SCHEMA.safeParse({ ...body, aidtCover: invalid }).success).toBe(false);
+      await expect(createProject(deps, { ...input, aidtCover: invalid })).rejects.toThrow("INVALID_CREATION_PROFILE");
+    }
+    expect(membership).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("includes the thumbnail in replay identity and the controller response", async () => {
+    const { deps, create } = setup();
+    const controller = Object.assign(Object.create(ProjectController.prototype), { repo: deps.repo, identity: deps.identity }) as ProjectController;
+    const { actorId, ...body } = input;
+    for (const cover of [aidtCover, aidtCover, other]) {
+      await expect(controller.create(CREATE_PROJECT_SCHEMA.parse({ ...body, aidtCover: cover }), { userId: actorId, orgId: base.orgId }))
+        .resolves.toMatchObject({ id: "prj-owned-test", aidtCover: cover });
+    }
+    const [first, retry, different] = create.mock.calls.map(([cmd]) => cmd);
+    expect(first?.aidtCover).toBe(aidtCover);
+    expect(first?.fingerprint).toBe(retry?.fingerprint);
+    expect(first?.fingerprint).not.toBe(different?.fingerprint);
+    expect(first?.fingerprint).not.toBe(creationFingerprint({ ...base, profile: "aidt" }));
+  });
+
+  it("only projects explicitly requested AIDT project covers and denies nonmembers", async () => {
+    const { deps, membership } = setup();
+    const tags = [project.PROJECT_CREATION_PROFILE_TAGS.aidt];
+    const row = { id: "p", name: "project", kind: "general", status: "active", orgStatus: "active", updatedAt: null, tags, aidtCover };
+    const listForActor = vi.fn(async () => [row, { ...row, id: "ordinary", tags: [] }, { ...row, id: "ws", kind: "workshop" }]);
+    const controller = Object.assign(Object.create(ProjectController.prototype), { listRepo: { listForActor }, identity: deps.identity }) as ProjectController;
+    const principal = { userId: base.actorId, orgId: base.orgId };
+    const ordinary = await controller.list(base.orgId, principal);
+    for (const item of ordinary) expect(item).not.toHaveProperty("aidtCover");
+    const included = await controller.list(base.orgId, principal, "1");
+    expect(listForActor).toHaveBeenLastCalledWith({ orgId: base.orgId, actorId: base.actorId, includeAidtCover: true });
+    const items = project.operations.listProjects.out.parse(included);
+    expect(items.find(item => item.id === "p")?.aidtCover).toBe(aidtCover);
+    for (const item of items.filter(item => item.id !== "p")) expect(item).not.toHaveProperty("aidtCover");
+    await expect(controller.list(base.orgId, principal, "yes")).rejects.toThrow();
+    membership.mockResolvedValueOnce(null);
+    await expect(controller.list(base.orgId, principal, "1")).resolves.toEqual([]);
+    expect(listForActor).toHaveBeenCalledTimes(2);
+  });
+});

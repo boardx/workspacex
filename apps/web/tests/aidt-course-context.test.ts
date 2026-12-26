@@ -18,7 +18,7 @@ it("uses real roster membership, never organization management visibility or fre
   expect(mock.request.mock.calls.some(([path]) => path === "/home/project-previews")).toBe(false);
   expect(mock.request.mock.calls.some(([path]) => path.includes("ordinary/collaborators"))).toBe(false);
   for (const [,options] of mock.request.mock.calls) expect(options).toMatchObject({ method: "GET", sessionToken: "captured-bearer" });
-  expect(mock.request).toHaveBeenCalledWith("/projects", expect.objectContaining({ query: { orgId: "org" } }));
+  expect(mock.request).toHaveBeenCalledWith("/projects", expect.objectContaining({ query: { orgId: "org", includeAidtCover: "1" } }));
 });
 it("projects server member names without inventing roles, course IDs or progress", async () => {
   const [result] = await loadAidtCourseGroups(scope);
@@ -54,3 +54,10 @@ it("performs no read without identity/module access and discards late cancelled 
 });
 
 it("offers linking only when the current native roster actually identifies the actor as owner", async () => { roster = { members: [{ ...member(), role: "owner" }] }; expect((await loadAidtCourseGroups(scope))[0]?.canLink).toBe(true); });
+
+it("preserves an authorized thumbnail in the AIDT project data source", async () => {
+  const aidtCover = "data:image/jpeg;base64,/9j/2Q==";
+  projects = [{ ...group(), aidtCover }];
+  const [result] = await loadAidtCourseGroups(scope);
+  expect(result?.project.aidtCover).toBe(aidtCover);
+});

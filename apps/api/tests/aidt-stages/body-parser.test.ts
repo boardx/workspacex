@@ -11,7 +11,7 @@ async function withParser(run: (base: string) => Promise<void>) {
   registerAidtStageBodyParser(app);
   app.use(json());
   app.put(["/projects/:projectId/aidt/stages/:stageId", AIDT_OUTPUT_EDIT_PATH], (_request, response) => response.json({ accepted: true }));
-  app.post("/ordinary", (_request, response) => response.json({ accepted: true }));
+  app.post(["/ordinary", "/projects", "/projects/:projectId/aidt-groups"], (_request, response) => response.json({ accepted: true }));
   app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
     response.status(error instanceof HttpException ? error.getStatus() : 413).json({ rejected: true });
   });
@@ -38,5 +38,23 @@ it("rejects an oversized UTF-8 stage body even when its character count is below
     expect(body.length).toBeLessThan(256 * 1024);
     const result = await fetch(`${base}/projects/group/aidt/stages/1`, { method: "PUT", headers: { "Content-Type": "application/json" }, body });
     expect(result.status).toBe(413); expect(await result.json()).toEqual({ rejected: true });
+  });
+});
+
+it("bounds project and group creation independently of ordinary endpoints", async () => {
+  await withParser(async (base) => {
+    const post = async (path: string, length: number) => {
+      const response = await fetch(base + path, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aidtCover: "a".repeat(length) }),
+      });
+      await response.arrayBuffer();
+      return response.status;
+    };
+    for (const path of ["/projects", "/projects/p/aidt-groups"]) {
+      expect(await post(path, 120_000)).toBe(200);
+      expect(await post(path, 150_000)).toBe(413);
+    }
+    expect(await post("/ordinary", 120_000)).toBe(413);
   });
 });

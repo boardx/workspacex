@@ -96,12 +96,13 @@ export class AidtGroupsService {
     const input = operations.create.in.safeParse(raw);
     if (!input.success) fail("AIDT_GROUP_INVALID");
     return this.access(actor, true, async ({ tx, owner, group }) => {
-      const { memberIds, name } = input.data;
-      if (!owner && memberIds?.some(id => id !== actor.userId)) fail("AIDT_GROUP_FORBIDDEN");
-      const ids = owner ? memberIds ?? (await tx.assignment(actor.userId) ? [] : [actor.userId]) : [actor.userId];
+      const { memberIds, name, ...details } = input.data;
+      const canAssign = owner || (tx.project && "aidtAdmin" in tx.project && tx.project.aidtAdmin === true);
+      if (!canAssign && memberIds?.some(id => id !== actor.userId)) fail("AIDT_GROUP_FORBIDDEN");
+      const ids = canAssign ? memberIds ?? (await tx.assignment(actor.userId) ? [] : [actor.userId]) : [actor.userId];
       const id = `ws-${randomUUID()}`;
       await checkMembers(tx, id, ids);
-      await tx.create(id, name);
+      await tx.create(id, name, details);
       await tx.setMembers(id, ids, true);
       return { group: await group(id) };
     });

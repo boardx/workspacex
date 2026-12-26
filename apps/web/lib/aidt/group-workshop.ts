@@ -65,6 +65,7 @@ function restore(data: z.infer<typeof operations.read.out>): CloudWorkshop {
     : { ...createStarterWorkshop(), id: group.id, createdAt: group.updatedAt, updatedAt: group.updatedAt, tags: [] };
   ws.title = projectName;
   ws.teamName = group.name;
+  if (group.tags) ws.tags = group.tags;
   ws.members = memberNames.join("、");
   for (const cards of [ws.artifacts.drafts, ws.artifacts.saved]) {
     cards.forEach((html, i) => { if (html) cards[i] = cleanGroupArtifact(html); });

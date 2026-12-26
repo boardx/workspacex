@@ -57,6 +57,7 @@ export interface CreationRequestIdentity {
   readonly name: string;
   readonly blueprintVersionId: string | null;
   readonly courseTag?: string;
+  readonly aidtCover?: string;
   readonly profile?: ProjectCreationProfile;
 }
 
@@ -79,5 +80,6 @@ export function creationFingerprint(req: CreationRequestIdentity): string {
   // Preserve the exact legacy byte sequence when profile is absent.
   if (req.profile !== undefined) parts.push(req.profile);
   if (req.courseTag !== undefined) parts.push(req.courseTag);
+  if (req.aidtCover !== undefined) parts.push("aidtCover", req.aidtCover);
   return createHash("sha256").update(parts.join(SEP), "utf8").digest("hex");
 }

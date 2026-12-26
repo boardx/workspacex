@@ -233,7 +233,9 @@ describe("project group AIDT workshop bridge", () => {
     await step(5, "居民看懂了剩余座位数，还想知道最后更新时间");
     await step(5, confirm);
     const report = await request("POST", path + "/report/generate", headers());
-    expect((await report.json()).workshop.report.markdown).toContain("6 / 6");
+    const markdown = (await report.json()).workshop.report.markdown;
+    expect(markdown).toContain("6 / 6");
+    expect(markdown).toContain("小组成员：甲、乙");
     const reloaded = await request("GET", path + "/report/markdown", scope);
     expect(await reloaded.text()).toContain("社区调研");
     const other = await request("GET", "workshops", { ...scope, "x-aidt-group-id": sibling });
@@ -383,8 +385,9 @@ describe("project group AIDT workshop bridge", () => {
       .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
     const res = await request("POST", path + "/report/generate", cloudHeaders, { cloud, useLocalModel: true });
     expect((await res.json()).workshop.report).toMatchObject({
-      model: "org-model", source: "cloud-llm", markdown, fallbackReason: null,
+      model: "org-model", source: "cloud-llm", markdown: markdown + "\n\n- 小组成员：甲、乙", fallbackReason: null,
     });
+    expect(fetchApi.mock.calls[1]![1]?.body).not.toContain("甲、乙");
     expect(fetchApi.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "POST", "PUT"]);
   });
 

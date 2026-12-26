@@ -110,10 +110,15 @@ export class PgProjectRepository implements ProjectRepository, SampleProjectMark
 
       // 表名来自 domain 的映射，不是拼出来的字符串；它不含用户输入，也不可能含
       // ——`cmd.kind` 已被 `isProjectKind` 收窄成闭集之一，映射的键就是那个闭集。
-      await s.query(`INSERT INTO ${SUBTYPE_TABLE[cmd.kind]} (id, org_id) VALUES ($1, $2)`, [
-        id,
-        cmd.orgId,
-      ]);
+      if (cmd.kind === "general" && cmd.profile === "aidt" && cmd.aidtCover !== undefined) {
+        await s.query("INSERT INTO general_projects (id, org_id, aidt_cover) VALUES ($1, $2, $3)", [
+          id, cmd.orgId, cmd.aidtCover,
+        ]);
+      } else {
+        await s.query(`INSERT INTO ${SUBTYPE_TABLE[cmd.kind]} (id, org_id) VALUES ($1, $2)`, [
+          id, cmd.orgId,
+        ]);
+      }
 
       // 2026-08-16 人类裁决（推翻 Q-4②）：创建者自动获得该容器最高权限的角色。
       //

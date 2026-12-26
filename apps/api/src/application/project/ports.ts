@@ -34,6 +34,7 @@ export interface CreateProjectCommand {
   readonly name: string;
   readonly kind: ProjectKind;
   readonly courseTag?: string;
+  readonly aidtCover?: string;
   readonly profile?: ProjectCreationProfile;
   /** null = blank creation (Q-1 C). ⚠ Six-category initialization is **skipped** rather than writing empty values, so no defaults are synthesized here. */
   readonly blueprintVersionId: string | null;
@@ -52,6 +53,7 @@ export interface CreateProjectCommand {
 }
 
 export interface CreatedProject {
+  readonly aidtCover?: string;
   readonly id: string;
   readonly kind: ProjectKind;
   readonly status: "active" | "archived";
@@ -59,7 +61,7 @@ export interface CreatedProject {
    * false = this call was a **replay**, returning the previously created container.
    *
    * ⚠ It has no corresponding field in the response body (the contract `createProject.out` is
-   *   `.strict()` with four fields and omits it). Its sole purpose is to make idempotency
+   *   `.strict()` and omits it). Its sole purpose is to make idempotency
    *   **assertable in tests**: if tests only assert "both calls return the same id", a buggy
    *   implementation that "inserts a new row each time with an id derived from name" would still
    *   pass while actually creating two rows.
@@ -164,6 +166,7 @@ export const PROJECT_REPOSITORY = Symbol("ProjectRepository");
  * stands on its own.
  */
 export interface ProjectListRow {
+  readonly aidtCover?: string;
   readonly members?: readonly { userId: string; displayName: string; avatarArtifactId: string | null }[];
   readonly id: string;
   readonly name: string;
@@ -178,6 +181,7 @@ export interface ProjectListRow {
 }
 
 export interface ListProjectsForActorQuery {
+  readonly includeAidtCover?: boolean;
   readonly orgId: OrgId;
   readonly actorId: string;
 }
