@@ -4,7 +4,9 @@ import * as React from "react";
 import { project } from "@repo/contracts";
 import { PROJECT_NAME_MAX_LENGTH } from "@/components/project/create-project-form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { AidtFormDialogContent, AidtProjectFields } from "./aidt-form-dialog";
+import styles from "./aidt-group-form.module.css";
 import { Input } from "@/components/ui/input";
 import { commitDraft, TagField } from "@/components/ui/tag-input";
 import { ApiError } from "@/lib/api-client";
@@ -63,33 +65,30 @@ export function AidtProjectEditDialog({ actor, item, courseTags, trigger, onClos
   }
 
   return <Dialog open onOpenChange={open => { if (!open && !request.current) onClose(); }}>
-    <DialogContent hideClose={saving} className="max-h-[90dvh] gap-0 overflow-hidden rounded-2xl p-0"
+    <AidtFormDialogContent title={t("projects.edit")} description={item.name} hideClose={saving}
       onCloseAutoFocus={event => { event.preventDefault(); trigger.focus(); }}>
-      <header className="space-y-1 border-b px-6 py-5 pr-12">
-        <DialogTitle className="text-20">{t("projects.edit")}</DialogTitle>
-        <DialogDescription className="truncate">{item.name}</DialogDescription>
-      </header>
-      <form onSubmit={save} className="flex min-h-0 flex-col">
-        <div className="space-y-4 overflow-y-auto p-6">
-          <label className="flex flex-col gap-1.5 text-13 font-medium">
-            {t("aidtHost.createForm.groupName")}
+      <form onSubmit={save} className={styles["project-form"]}>
+        <AidtProjectFields cover={
+          <AidtCoverPicker variant="project" name={name} en={locale === "en"} value={cover} onChange={setCover}
+            disabled={saving} onBusy={setPreparing} />
+        }>
+          <label className="flex flex-col gap-1.5">
+            <span>{t("aidtHost.createForm.groupName")}</span>
             <Input required autoFocus maxLength={PROJECT_NAME_MAX_LENGTH} value={name} disabled={saving}
               className="h-10 text-16" onChange={event => setName(event.target.value)} />
           </label>
           <TagField label={t("aidtHost.createForm.courseTagOptional")} testIdPrefix="aidt-project-course"
             value={tags} onChange={setTags} draft={draft} onDraftChange={setDraft} disabled={saving}
             knownTags={draft.trim() ? new Map(courseTags.map(tag => [tag, 0])) : undefined} {...limits} />
-          <AidtCoverPicker variant="project" name={name} en={locale === "en"} value={cover} onChange={setCover}
-            disabled={saving} onBusy={setPreparing} />
-        </div>
+        </AidtProjectFields>
         {error && <p role="alert" className="px-6 pb-3 text-13 text-destructive">{error}</p>}
-        <footer className="flex justify-end gap-2 border-t px-6 py-4">
+        <footer className={styles.footer}>
           <Button type="button" variant="outline" disabled={saving} onClick={onClose}>{t("common.cancel")}</Button>
           <Button type="submit" variant="primary" disabled={saving || preparing || !name.trim()}>
             {t(saving ? "common.saving" : "common.save")}
           </Button>
         </footer>
       </form>
-    </DialogContent>
+    </AidtFormDialogContent>
   </Dialog>;
 }

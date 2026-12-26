@@ -20,7 +20,7 @@
   background: var(--group-tint);
   color: var(--group-accent);
 }
-.form { display: flex; flex-direction: column; min-height: 0; font-size: 14px; }
+.form, .project-form { display: flex; flex-direction: column; min-height: 0; font-size: 14px; }
 .content {
   display: grid;
   min-height: 0;
@@ -114,12 +114,41 @@
   padding: 16px var(--group-inset);
 }
 .footer button { min-width: 76px; height: 38px; border-radius: 9px; font-size: 14px; }
-.footer .submit { min-width: 110px; }
-.footer .submit:enabled { background: var(--group-accent); color: white; }
-.footer .submit:enabled:hover { background: #4338ca; }
+.footer button[type="submit"] { min-width: 110px; }
+.footer button[type="submit"]:enabled { background: var(--group-accent); color: white; }
+.footer button[type="submit"]:enabled:hover { background: #4338ca; }
 .form .feedback { padding: 0 var(--group-inset) 12px; }
 .error { padding: 0 var(--group-inset) 10px; color: hsl(var(--destructive)); font-size: 13px; }
+.project-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.project-info, .artwork { min-width: 0; padding: 20px var(--group-inset) 24px; }
+.project-info { display: flex; flex-direction: column; gap: 18px; }
+.project-info > label > span, .project-info > div > div:first-child > span:first-child {
+  font-size: 14px;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+.project-info > label:first-child > span::after { content: " *"; color: var(--group-accent); }
+.project-info > label > input { height: 38px; border-radius: 9px; font-size: 14px; }
+.project-info > label > input:focus {
+  border-color: var(--group-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px #5145df1a;
+}
+.artwork { border-left: 1px solid var(--group-line); background: hsl(var(--muted) / .38); }
+.artwork h3 { margin-bottom: 8px; }
+.artwork button { min-height: 32px; border-radius: 8px; }
+.project-form > [role="alert"] { padding: 0 var(--group-inset) 12px; }
 @media (max-width: 760px) {
+  .project-content { grid-template-columns: minmax(0, 1fr); }
+  .artwork { border-left: none; border-top: 1px solid var(--group-line); }
+  .project-info, .artwork { padding-block: 16px; }
+  .project-info input, .project-info > label > input { font-size: 16px; }
   .dialog { --group-inset: 18px; }
   .heading { padding-block: 14px; }
   .content[data-assign="true"] {
@@ -130,7 +159,7 @@
   .directory { position: static; padding-bottom: 0; gap: 8px; }
   .people { max-height: 186px; }
   .footer { padding-block: 12px; }
-  .footer .submit { flex: 1; }
+  .footer button[type="submit"] { flex: 1; }
 }
 @media (max-width: 480px) {
   .cover { gap: 10px; flex-wrap: wrap; }

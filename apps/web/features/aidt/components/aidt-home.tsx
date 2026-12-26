@@ -2,6 +2,7 @@
 import { matchesAidtGroup } from "../lib/aidt-group-search";
 import * as React from "react";
 import { project } from "@repo/contracts";
+import { AidtFormDialogContent } from "./aidt-form-dialog";
 import { AidtSheetBrand } from "./aidt-sheet-brand";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, BookOpen, Plus } from "lucide-react";
@@ -121,15 +122,11 @@ export function AidtHome() {
       </DialogContent>
     </Dialog>
     <Dialog open={canCreate && creationScope === key} onOpenChange={(open) => setCreationScope(open ? key : null)}>
-      <DialogContent className="gap-6 overflow-y-auto rounded-2xl p-6 sm:p-8">
-        <div className="space-y-2">
-          <DialogTitle className="text-24 tracking-tight">{t("aidtHost.home.newGroupTitle")}</DialogTitle>
-          <DialogDescription>{t("aidtHost.home.newGroupDesc")}</DialogDescription>
-        </div>
+      <AidtFormDialogContent title={t("aidtHost.home.newGroupTitle")} description={t("aidtHost.home.newGroupDesc")}>
         <AidtCreateProjectForm key={key} courseTags={courseTags} cancel={
-          <Button variant="ghost" type="button" onClick={() => setCreationScope(null)}>{t("wb.library.cancel")}</Button>
+          <Button variant="outline" type="button" onClick={() => setCreationScope(null)}>{t("wb.library.cancel")}</Button>
         } />
-      </DialogContent>
+      </AidtFormDialogContent>
     </Dialog>
     </div>
   </section>;

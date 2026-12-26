@@ -225,3 +225,20 @@ it("submits the optional normalized course tag with the AIDT creation request", 
   await waitFor(() => expect(api.push).toHaveBeenCalledWith("/aidt/p1"));
   expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ name: "第三组", courseTag: "设计思维" }));
 });
+
+it("uses the same wide project form for creation and editing and keeps actions outside the cover pane", async () => {
+  api.groups.mockResolvedValue([{ project: special, canLink: true, members: [] }]);
+  render(<AidtHome />);
+  await screen.findByTestId("aidt-project-p1");
+  for (const label of ["新建项目", "编辑项目"]) {
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    const dialog = await screen.findByRole("dialog", { name: label });
+    expect(dialog).toHaveClass("max-w-[832px]");
+    const panel = within(dialog);
+    expect(panel.getByLabelText("项目名称")).toBeVisible();
+    const cover = panel.getByRole("heading", { name: "项目封面" }).parentElement!;
+    expect(within(cover).getByRole("button", { name: "上传图片" })).toBeVisible();
+    expect(dialog.querySelector("form > footer button[type=submit]")).toBeVisible();
+    fireEvent.click(panel.getByRole("button", { name: "取消" }));
+  }
+});

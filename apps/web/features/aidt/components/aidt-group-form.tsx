@@ -160,7 +160,7 @@ export function AidtGroupForm(props: Props) {
     {children}
     <footer className={styles.footer}>
       <Button variant="outline" disabled={saving} type="button" onClick={onCancel}>{en ? "Cancel" : "取消"}</Button>
-      <Button variant="primary" className={styles.submit} disabled={saving || busy || !name.trim()} type="submit">
+      <Button variant="primary" disabled={saving || busy || !name.trim()} type="submit">
         {saving ? (en ? "Creating…" : "正在创建…") : (en ? "Create group" : "创建小组")}
       </Button>
     </footer>
