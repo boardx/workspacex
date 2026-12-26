@@ -1,0 +1,253 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { project } from "@repo/contracts";
+import { Button } from "@/components/ui/button";
+import { useOptionalSession } from "@/components/session/session-provider";
+import { useIsLocalEdition } from "@/lib/edition";
+import { GUEST_LOCAL_OFFLINE_TOKEN, GUEST_LOCAL_ORG_ID } from "@/lib/guest-workspace-store";
+import { useI18n } from "@/lib/i18n/provider";
+import type { ProjectListItem } from "@/lib/live-projects";
+import { subscribeModelPolicyChange } from "@/lib/model-routing-policy";
+import { isAidtModuleEnabled } from "../lib/aidt-module-config";
+import { AIDT_PROJECT_TAG, isAidtProject } from "../lib/project-aidt";
+import { AidtStudioFrame } from "./aidt-studio-frame";
+
+type Props = { projectId?: string; children: React.ReactNode };
+const directory = "/_aidt/api/local-projects";
+const sqliteId = /^proj-[0-9a-f]{32}$/;
+
+// Relative URLs only. A cloud bearer would change gateway routing and could
+// turn a local recovery read into a request for the user's online projects.
+const localRequest = { credentials: "omit", redirect: "error", cache: "no-store" } as const;
+
+async function gatewayUsesLocalProjects(signal: AbortSignal) {
+  const response = await fetch("/_core/mode", { ...localRequest, signal });
+  if (response.status === 404) return false; // Standalone local web without a desktop gateway.
+  if (!response.ok) throw new Error("MODE_UNAVAILABLE");
+  const mode = await response.json();
+  if (mode?.ok !== true || !["local-only", "cloud-online", "cloud-offline", "guest-offline"].includes(mode.mode)) {
+    throw new Error("MODE_UNAVAILABLE");
+  }
+  if (mode.mode !== "local-only") return false;
+  // A selectable account region already guarantees there is no upstream API.
+  // In isolated/custom installations verify that the gateway owns /api itself.
+  if (mode.cloud_region_selectable === true) return true;
+  const status = await fetch("/_core/status", { ...localRequest, signal });
+  if (!status.ok) throw new Error("GATEWAY_UNAVAILABLE");
+  const core = await status.json();
+  if (core?.ok !== true || typeof core.api_upstream !== "string") throw new Error("GATEWAY_UNAVAILABLE");
+  return !core.api_upstream.trim();
+}
+
+// Reset scoped UI on credential rotations without exposing a bearer in React keys.
+export function useAidtSessionGeneration(token?: string) {
+  const active = React.useRef({ token, generation: 0 });
+  if (active.current.token !== token) active.current = { token, generation: active.current.generation + 1 };
+  return active.current.generation;
+}
+
+export function AidtDesktopProjects({ projectId, children }: Props) {
+  const desktop = useIsLocalEdition();
+  const context = useOptionalSession();
+  const session = context?.session;
+  const generation = useAidtSessionGeneration(session?.sessionToken);
+  if (!desktop || !isAidtModuleEnabled() || !session?.userId || !session.currentOrgId ||
+      !session.sessionToken || session.sessionToken === GUEST_LOCAL_OFFLINE_TOKEN) return <>{children}</>;
+  const orgId = session.currentOrgId;
+  // The old SQLite API treats guest-local-org (and an empty filter) as ALL organizations.
+  const canRecover = context?.status === "authenticated" && orgId.trim() === orgId &&
+    orgId !== GUEST_LOCAL_ORG_ID && session.orgIds?.includes(orgId);
+  return <DesktopSource key={JSON.stringify([session.userId, orgId, generation, canRecover, projectId])}
+    recoveryOrg={canRecover ? orgId : null} projectId={projectId}>{children}</DesktopSource>;
+}
+
+function DesktopSource({ recoveryOrg, projectId, children }: Props & { recoveryOrg: string | null }) {
+  const { locale, t } = useI18n();
+  const [source, setSource] = React.useState<"checking" | "local" | "local-changed" | "host" | "host-changed" | "failed">("checking");
+  const [revision, retry] = React.useReducer(n => n + 1, 0);
+  React.useEffect(() => {
+    if (!["127.0.0.1", "localhost", "[::1]"].includes(window.location.hostname)) {
+      setSource("host");
+      return;
+    }
+    let active: AbortController | undefined;
+    const check = () => {
+      active?.abort();
+      active = new AbortController();
+      const { signal } = active;
+      void gatewayUsesLocalProjects(signal).then(local => {
+        // A model change must not tear down an active recorder or an unsaved draft.
+        if (!signal.aborted) setSource(current => {
+          // The hosted lobby has no recorder. Change its creation flow immediately.
+          if (local) return projectId && current.startsWith("host") ? "host-changed" : "local";
+          return current.startsWith("local") ? "local-changed" : "host";
+        });
+      }).catch(() => {
+        if (!signal.aborted) setSource(current =>
+          current.startsWith("local") || (projectId && current.startsWith("host")) ? current : "failed");
+      });
+    };
+    check();
+    const stop = subscribeModelPolicyChange(check);
+    return () => { stop(); active?.abort(); };
+  }, [projectId, revision]);
+  if (source === "checking") return <p role="status" className="p-4">{t("aidtHost.workspace.loadingProject")}</p>;
+  if (source === "failed") return <div className="space-y-3 p-4" role="alert">
+    <p>{locale === "en" ? "Cannot check the desktop workspace mode." : "无法确认客户端工作区模式。"}</p>
+    <Button variant="outline" onClick={retry}>{t("aidtHost.home.retry")}</Button>
+  </div>;
+  // Keep the same parent and child position when toggling either notice. A
+  // cloud group URL cannot be opened locally, so leave it via the project list.
+  return <div className={source === "host" ? "contents" : "flex h-full min-h-0 flex-col"}>
+    {source === "host-changed" && <div role="status" className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-2 text-13">
+      {locale === "en" ? "Local mode is on. Before leaving, finish recording and copy unsaved edits or return to cloud mode to save."
+        : "已切换到本机模式。离开前，请先结束录音并复制未保存的内容，或切回云端模式保存。"}
+      <Button size="sm" asChild><Link href="/aidt" prefetch={false}>{locale === "en" ? "Switch workspace" : "切换工作区"}</Link></Button>
+    </div>}
+    {source === "local-changed" && <div role="status" className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-2 text-13">
+      {locale === "en" ? "Mode changed. Save your work and finish recording before leaving." : "模式已切换。离开本机工作坊前，请先保存内容并结束录音。"}
+      <Button size="sm" onClick={() => setSource("host")}>{locale === "en" ? "Switch workspace" : "切换工作区"}</Button>
+    </div>}
+    {source === "host" || source === "host-changed" ? children : <LocalDirectory recoveryOrg={recoveryOrg} projectId={projectId} />}
+  </div>;
+}
+
+async function readPreviousProjects(orgId: string, signal: AbortSignal) {
+  const result = await fetch("/api/projects?orgId=" + encodeURIComponent(orgId), { ...localRequest, signal });
+  if (!result.ok) throw new Error("LOCAL_PROJECTS_UNAVAILABLE");
+  const rows: unknown = await result.json();
+  if (!Array.isArray(rows)) throw new Error("LOCAL_PROJECTS_UNAVAILABLE");
+  const projects: ProjectListItem[] = [];
+  let incomplete = false;
+  for (const raw of rows) {
+    const parsed = project.ProjectListItem.safeParse(raw);
+    if (!parsed.success) { incomplete = true; continue; }
+    const row = parsed.data;
+    // These are organization-scoped device records, not proof of cloud membership.
+    if (sqliteId.test(row.id) && isAidtProject(row) && row.status === "active" &&
+      row.readOnlyReason === null && row.members?.length === 1 && row.members[0]?.userId === "local-guest-user") {
+      projects.push(row);
+    }
+  }
+  return { projects, incomplete };
+}
+
+function LocalDirectory({ recoveryOrg, projectId }: { recoveryOrg: string | null; projectId?: string }) {
+  const { t, locale } = useI18n();
+  const en = locale === "en";
+  const query = useSearchParams();
+  const unsupported = projectId !== undefined && (!recoveryOrg || !sqliteId.test(projectId) ||
+    ["group", "members", "step", "entity", "entityRevision"].some(key => query.has(key)));
+  const [revision, retry] = React.useReducer(n => n + 1, 0);
+  const [existing, setExisting] = React.useState<Set<string> | null>();
+  const [opened, setOpened] = React.useState<string>();
+  const [atList, setAtList] = React.useState(true);
+  const onOpen = React.useCallback((id: string) => {
+    setOpened(id);
+    if (!projectId) setExisting(ids => new Set(ids).add(id));
+  }, [projectId]);
+
+  React.useEffect(() => {
+    if (unsupported) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setExisting(undefined);
+    void fetch(directory, { ...localRequest, signal }).then(async result => {
+      if (!result.ok) throw new Error("ENGINE_UNAVAILABLE");
+      const catalog = await result.json();
+      if (!Array.isArray(catalog?.projects)) throw new Error("ENGINE_UNAVAILABLE");
+      if (!signal.aborted) setExisting(new Set(catalog.projects.map((item: { id: string }) => item.id)));
+    }).catch(() => { if (!signal.aborted) setExisting(null); });
+    return () => controller.abort();
+  }, [unsupported, revision]);
+
+  if (unsupported) return <UnavailableLink />;
+  if (existing === null) return <div role="alert" className="space-y-3 p-4">
+    <p>{en ? "Cannot load local projects. Restart or update the desktop app." : "本机项目服务不可用，请重启或更新客户端。"}</p>
+    <Button variant="outline" onClick={retry}>{t("aidtHost.home.retry")}</Button>
+  </div>;
+  if (!existing) return <p role="status" className="p-4">{t("aidtHost.workspace.loadingProject")}</p>;
+  // Recovery is optional. A stalled legacy read or its retry must never replace the live workshop.
+  return <>
+    {recoveryOrg && (projectId ? !opened : atList) && <PreviousProjects orgId={recoveryOrg} projectId={projectId} existing={existing} onOpen={onOpen} />}
+    {(!projectId || opened) && <AidtStudioFrame key={opened} localDirectory={{ projectId: opened, onListChange: projectId ? undefined : setAtList }} />}
+  </>;
+}
+
+function UnavailableLink() {
+  const { t, locale } = useI18n();
+  return <div role="alert" className="space-y-3 p-4">
+    <p>{locale === "en" ? "This link is unavailable locally. For a cloud project, switch to cloud mode." : "本机无法打开此链接。如需访问云端项目，请切换到云端模式。"}</p>
+    <Link href="/aidt" className="underline">{t("aidtHost.home.navLobby")}</Link>
+  </div>;
+}
+
+function PreviousProjects({ orgId, projectId, existing, onOpen }: {
+  orgId: string; projectId?: string; existing: Set<string>; onOpen: (id: string) => void;
+}) {
+  const { t, locale } = useI18n();
+  const en = locale === "en";
+  const [revision, retry] = React.useReducer(n => n + 1, 0);
+  const [pending, setPending] = React.useState<ProjectListItem[]>();
+  const [incomplete, setIncomplete] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+  const write = React.useRef<AbortController>();
+
+  React.useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setIncomplete(false);
+    setPending(undefined);
+    void readPreviousProjects(orgId, signal).then(({ projects, incomplete }) => {
+      if (signal.aborted) return;
+      const matching = projectId ? projects.filter(row => row.id === projectId) : projects;
+      if (projectId && matching.length === 1 && existing.has(projectId)) { onOpen(projectId); return; }
+      setPending(matching.filter(row => !existing.has(row.id)));
+      setIncomplete(incomplete);
+    }).catch(() => { if (!signal.aborted) setIncomplete(true); });
+    return () => { controller.abort(); write.current?.abort(); };
+  }, [orgId, projectId, existing, onOpen, revision]);
+
+  async function open(row: ProjectListItem) {
+    if (write.current) return;
+    const controller = new AbortController();
+    write.current = controller;
+    const { signal } = controller;
+    setSaving(true);
+    setFailed(false);
+    try {
+      if (!await gatewayUsesLocalProjects(signal)) throw new Error("MODE_CHANGED");
+      if (signal.aborted) return;
+      const result = await fetch(directory, {
+        ...localRequest, signal, method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ importId: row.id, title: row.name, tags: row.tags.filter(tag => tag !== AIDT_PROJECT_TAG), members: [] }),
+      });
+      if (!result.ok || (await result.json())?.project?.id !== row.id) throw new Error("IMPORT_FAILED");
+      if (!signal.aborted) onOpen(row.id);
+    } catch { if (!signal.aborted) setFailed(true); }
+    finally {
+      write.current = undefined;
+      if (!signal.aborted) setSaving(false);
+    }
+  }
+
+  if (!incomplete && !pending) return projectId ? <p role="status" className="p-4">{t("aidtHost.workspace.loadingProject")}</p> : null;
+  if (!incomplete && !pending?.length) return projectId ? <UnavailableLink /> : null;
+  return <section className="max-h-48 shrink-0 space-y-2 overflow-y-auto border-b border-border bg-muted/30 px-5 py-3 text-13">
+    {incomplete && <div role="alert" className="flex items-center gap-3">
+      <p>{en ? "Some previous projects could not be read." : "部分旧版本机项目读取失败。"}</p>
+      <Button disabled={saving} size="sm" variant="outline" onClick={retry}>{t("aidtHost.home.retry")}</Button>
+    </div>}
+    {pending && pending.length > 0 && <p className="text-muted-foreground">{en ? "Opening copies the project title and tags to the local workspace. All cloud accounts using the same OS user on this device can see these projects, even after switching accounts." : "打开后，旧项目名称和标签会复制到本机工作坊。本机工作坊由这台电脑的同一系统用户共享，切换云账号后仍可见。"}</p>}
+    {pending?.map(row => <div key={row.id} className="flex items-center gap-3">
+      <strong className="truncate">{row.name}</strong>
+      <Button size="sm" disabled={saving} onClick={() => void open(row)}>{en ? "Open in local workshop" : "在本机工作坊打开"}</Button>
+    </div>)}
+    {failed && <p role="alert">{en ? "Unable to open. Retry to continue." : "打开失败，请重试。"}</p>}
+    {projectId && <Link href="/aidt" className="underline">{t("aidtHost.home.navLobby")}</Link>}
+  </section>;
+}

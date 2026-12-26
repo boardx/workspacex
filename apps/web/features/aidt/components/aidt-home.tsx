@@ -18,8 +18,13 @@ import { loadAidtCourseGroups, type AidtCourseGroup } from "../lib/aidt-course-c
 import { AidtCourseEntry } from "./aidt-course-entry";
 import { AidtCreateProjectForm } from "@/features/aidt/components/aidt-create-project-form";
 import { AidtStudioFrame } from "./aidt-studio-frame";
+import { AidtDesktopProjects, useAidtSessionGeneration } from "./aidt-desktop-projects";
 import { GUEST_LOCAL_OFFLINE_TOKEN } from "@/lib/guest-workspace-store";
 export function AidtHome() {
+  return <AidtDesktopProjects><AidtHostedHome /></AidtDesktopProjects>;
+}
+
+function AidtHostedHome() {
   const { locale, t } = useI18n();
   const context = useOptionalSession();
   const orgId = context?.session?.currentOrgId;
@@ -30,7 +35,8 @@ export function AidtHome() {
   const isGuestLocal = bearer === GUEST_LOCAL_OFFLINE_TOKEN || !Boolean(orgId && userId && bearer);
   const hasIdentity = Boolean(orgId && userId && bearer) && !isGuestLocal;
   const orgRole = context?.identity?.orgRole ?? null;
-  const identity = JSON.stringify([orgId, userId, bearer, orgRole]);
+  const sessionGeneration = useAidtSessionGeneration(bearer);
+  const identity = JSON.stringify([orgId, userId, sessionGeneration, orgRole]);
   const lifecycle = React.useRef({ identity, generation: 0 });
   if (lifecycle.current.identity !== identity) lifecycle.current = { identity, generation: lifecycle.current.generation + 1 };
   const key = JSON.stringify([identity, lifecycle.current.generation]);

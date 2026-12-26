@@ -1,5 +1,6 @@
 "use client";
 import { LoginDocumentNavigation } from "./login-session-gate";
+import { exchangeWechatCode, WechatLoginButton } from "./wechat-login";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
 import * as React from "react";
@@ -19,7 +20,7 @@ import {
   requestPasswordReset,
 } from "@/lib/auth";
 import { recordLoginAccountHint } from "@/lib/login-identity-hint";
-import { apiRequest } from "@/lib/api-client";
+import { apiRequest, getStoredSessionToken } from "@/lib/api-client";
 import { auth as AuthContract } from "@repo/contracts";
 import { takeAidtVerification } from "@/lib/aidt-invitation-return";
 import { useSession } from "@/components/session/session-provider";
@@ -81,7 +82,8 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
     };
   }, [edition]);
   const [showPwd, setShowPwd] = React.useState(false);
-  const [submitting, setSubmitting] = React.useState(false);
+  const [signingIn, setSigningIn] = React.useState<"email" | "wechat" | null>(null);
+  const submitting = signingIn !== null;
   const [email, setEmail] = React.useState(state === "invalid" ? LOGIN_BRAND.sampleEmail : "");
   const [password, setPassword] = React.useState(state === "invalid" ? "••••••••" : "");
   const [loginError, setLoginError] = React.useState<MessageKey | null>(null);
@@ -184,25 +186,38 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
     );
   }
 
-  const handleLoginSubmit = async () => {
+  const handleLoginSubmit = async (method: "email" | "wechat" = "email") => {
     if (!hydrated || submitting || loginBlocked) return;
+    const wechat = method === "wechat";
+    if (wechat && (!account.scanWechat || resending)) return;
     // WKWebView can autofill without dispatching an input event. Snapshot the
     // visible fields before an async service check re-renders the controls.
-    const address = (emailField.current?.value ?? email).trim();
-    const secret = passwordField.current?.value ?? password;
+    const address = wechat ? "" : (emailField.current?.value ?? email).trim();
+    const secret = wechat ? "" : passwordField.current?.value ?? password;
     let installingSession = false;
-    setSubmitting(true);
+    setSigningIn(method);
     setSessionFailure(null);
     setLoginError(null);
     setVerificationNeeded(false);
     setResendStatus(null);
     try {
+      // Keep the service lock free while the user scans. signIn rechecks the
+      // region and the current session before redeeming the one-use code.
+      const code = wechat ? await account.scanWechat?.() : null;
+      if (wechat && (!code || !emailField.current)) return;
       await account.signIn(async () => {
-        const out = await login(address, secret);
+        const out = code ? await exchangeWechatCode(code) : await login(address, secret);
+        // Other gateway origins don't share this page's Web Locks.
+        if (wechat && (!(await account.stillSignedOutHere()) || !emailField.current)) return;
         installingSession = true;
         if (formNavigating) formNavigating.current = true;
-        await session.startSession(out);
-        recordLoginAccountHint({ userId: out.userId, method: "email", email: address });
+        if (wechat) {
+          await session.startSession(out, { expectedToken: null });
+          if (getStoredSessionToken() !== out.sessionToken) throw new Error("Session changed");
+        } else {
+          await session.startSession(out);
+        }
+        recordLoginAccountHint({ userId: out.userId, method, email: wechat ? null : address });
         // Redirect to sanitized `?next=` deep link or default landing route after login.
         // Use a document navigation after the session's atomic localStorage commit.
         // It prevents a stale RSC prefetch from racing the new bearer/current-org pair.
@@ -216,6 +231,8 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
       if (edition === "local" && installingSession) {
         setSessionFailure(e instanceof Error && e.message === "session_has_no_organization" ? "no-org" : "identity");
         setLoginError("ui.signInIsUnavailablePleaseTryAgainLater");
+      } else if (wechat) {
+        setLoginError("account.wechatFailed");
       } else if (isLoginRejected(e)) {
         setLoginError("ui.incorrectEmailOrPassword");
       } else if (isEmailNotVerified(e)) {
@@ -228,7 +245,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
       }
     } finally {
       // A region change in another window can cancel sign-in before the callback.
-      setSubmitting(false);
+      setSigningIn(null);
     }
   };
 
@@ -301,7 +318,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
             type="button"
             onClick={() => setForgot(true)}
             data-testid="login-forgot-link"
-            disabled={loginBlocked}
+            disabled={loginBlocked || submitting}
             className="text-12 text-brand-ink underline-offset-4 transition-colors duration-base hover:underline"
           >
             {t("ui.forgotPassword")}</button>
@@ -345,8 +362,16 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         data-testid="login-submit"
         disabled={!hydrated || submitting || loginBlocked}
       >
-        {submitting ? t("ui.signingIn") : t("ui.signIn")}
+        {signingIn === "email" ? t("ui.signingIn") : t("ui.signIn")}
       </Button>
+      {account.scanWechat && !loginBlocked && (
+        <WechatLoginButton
+          testId="login-desktop-wechat"
+          label={t(signingIn === "wechat" ? "account.wechatScanning" : "account.wechatLogin")}
+          disabled={submitting || resending}
+          onClick={() => void handleLoginSubmit("wechat")}
+        />
+      )}
       {loginError !== null ? (
         <p role="alert" data-testid="login-error" className="text-12 text-destructive">
           {sessionFailure === "no-org"
@@ -381,7 +406,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
       )}
 
       {/* Third-party providers (D-02: visual placeholder, disabled in phase 1). */}
-      {!loginBlocked && children}
+      {!loginBlocked && !account.service && children}
       <div className="flex items-center gap-3 py-1">
         <Separator className="flex-1" />
         <span className="text-11 text-muted-foreground">{t("ui.otherSignInOptionsComingSoon")}</span>
