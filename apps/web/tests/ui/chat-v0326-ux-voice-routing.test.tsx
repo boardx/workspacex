@@ -164,7 +164,9 @@ function createMinimalComposerProps(
     projectId: null,
     projectedMessages: [],
     queuedFailed: false,
-    queuedReply: null,
+    queuedReplies: [],
+    cancelQueuedReply: noop,
+    moveQueuedReply: noop,
     recomputeMention: noop,
     requestHostText: vi.fn(),
     resendInterjection: noop,
@@ -194,7 +196,6 @@ function createMinimalComposerProps(
     setMountedSkillsCount: noop,
     setPendingRunId: noop,
     setPlanStepRecoveryOffered: noop,
-    setQueuedReply: noop,
     setSkillOpenRequest: noop,
     setSkillTrigger: noop,
     skillMention: null,
@@ -247,6 +248,29 @@ function createMinimalComposerProps(
 }
 
 describe("v0.3.26 Chat Apple UX, Local-First Voice & Plan B/C/D Routing", () => {
+  it("keeps each queued submission above the composer and leaves a newer draft untouched", () => {
+    const cancelQueuedReply = vi.fn(), moveQueuedReply = vi.fn(), setInputDraft = vi.fn();
+    const props = createMinimalComposerProps({
+      runIsRunning: true, inputDraft: "新草稿", cancelQueuedReply, moveQueuedReply, setInputDraft,
+      queuedReplies: [
+        { id: "a", text: "生成用户旅程图画布" },
+        { id: "b", text: "上下文窗口是多少？" },
+        { id: "c", text: "补充\n第三条" },
+      ],
+    });
+    render(<I18nProvider initialLocale="zh-CN"><CopilotKitV2PanelView {...props} /></I18nProvider>);
+    const queue = screen.getByRole("region", { name: "待发送消息" });
+    expect(queue.querySelectorAll("li")).toHaveLength(3);
+    expect(queue.compareDocumentPosition(screen.getByTestId("copilotkit-v2-input")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: "上移第 1 条消息" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "下移第 3 条消息" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "上移第 3 条消息" }));
+    expect(moveQueuedReply).toHaveBeenCalledWith("c", -1);
+    fireEvent.click(screen.getByRole("button", { name: "取消第 2 条消息" }));
+    expect(cancelQueuedReply).toHaveBeenCalledWith("b");
+    expect(setInputDraft).not.toHaveBeenCalled();
+  });
+
   it("(a) starts local-first voice input in guest mode without login error and streams Web Speech transcript", () => {
     const setError = vi.fn();
     const voiceStart = vi.fn();

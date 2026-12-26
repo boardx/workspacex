@@ -50,7 +50,7 @@ describe("server queue transport", () => {
     expect(result.current.server.localOnly).toBe(true);
     expect(result.current.server.error).toBeNull();
     expect(result.current.server.items).toEqual([]);
-    expect(result.current.reply.queuedReply).toBe("next");
+    expect(result.current.reply.queuedReplies.map((item) => item.text)).toEqual(["next"]);
     expect(result.current.reply.queuedFailed).toBe(false);
     expect(send).not.toHaveBeenCalled();
     rerender({ ready: true });
@@ -58,7 +58,7 @@ describe("server queue transport", () => {
     expect(request).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledWith("next", request.mock.calls[1]![1].body.clientRequestId);
-    expect(result.current.reply.queuedReply).toBeNull();
+    expect(result.current.reply.queuedReplies).toEqual([]);
   });
   it("only acknowledges after persistence and recovers accepted items after remount", async () => {
     request.mockResolvedValue({ items: [] });

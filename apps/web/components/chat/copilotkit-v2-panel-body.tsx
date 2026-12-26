@@ -1690,7 +1690,7 @@ function useCopilotKitV2PanelController({
   const resendInterjection = React.useCallback((text: string) => {
     void (async () => { if (!(await send(text))) setInputDraft(text); })();
   }, [send, setInputDraft]);
-  const { queuedReply, setQueuedReply, queuedFailed, retryQueuedReply, runningReplyAck, interjectPending, sendWhileRunning: ordinarySendWhileRunning } = useRunningReply({
+  const { queuedReplies, cancelQueuedReply, moveQueuedReply, queuedFailed, retryQueuedReply, runningReplyAck, interjectPending, sendWhileRunning: ordinarySendWhileRunning } = useRunningReply({
     agent, canWrite: canWrite && !archived && !hostRunPresent, threadId: resolvedChatThreadId ?? initialChatThreadId ?? threadId, run: interjectionRun, inputDraft, inputDraftRevision: composerDraft.revision, sessionToken, enqueue: serverQueue.enqueue,
     localQueue: isGuestLocal || serverQueue.localOnly ? {
       ready: !sendIsBlocked && !historyLoading && isRegisteredAgentReady && sendDisabledReason !== RECORDING_SEND_REASON,
@@ -1729,7 +1729,7 @@ function useCopilotKitV2PanelController({
   const [emptySendHint, setEmptySendHint] = React.useState(false);
   /** 底部状态行只在有话要说时出现（2026-09-08 人类指令去掉常驻的快捷键/麦克风提示）。 */
   const composerFooterVisible =
-    queuedReply !== null || runningReplyAck !== null
+    runningReplyAck !== null
     || (sendDisabledReason !== null && sendDisabledReason !== RECORDING_SEND_REASON
       && (sendDisabledReason !== EMPTY_INPUT_REASON || emptySendHint) && !attach.hasUploading);
   const emptySendHintTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1849,7 +1849,9 @@ function useCopilotKitV2PanelController({
     projectId,
     projectedMessages,
     queuedFailed,
-    queuedReply,
+    queuedReplies,
+    cancelQueuedReply,
+    moveQueuedReply,
     recomputeMention,
     resendInterjection,
     resolvedChatThreadId,
@@ -1891,7 +1893,6 @@ function useCopilotKitV2PanelController({
     },
     setPendingRunId,
     setPlanStepRecoveryOffered,
-    setQueuedReply,
     setSkillOpenRequest,
     setSkillTrigger,
     skillMention,
