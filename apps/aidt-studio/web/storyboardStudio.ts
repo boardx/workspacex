@@ -226,17 +226,22 @@ function render() {
       focus = Math.max(0, Math.min(length - 1, index));
       host.refresh(host.busy());
     };
-    const commit = (list: Frame[], next: number) => run(id, async () => {
+    // Draining speech can append a final segment, and pending autosaves can
+    // replace the workshop. Only transform the latest frames after both finish.
+    const commit = (update: (frames: Frame[]) => Frame[] | undefined, next: number) => run(id, async () => {
+      const list = update(framesOf(host.current()!));
+      if (!list) return;
       await save(id, list);
       focus = next;
       await host.sync();
     });
-    const action = (name: string, body: Body = {}, newVersion = false) => run(id, async () => {
+    const action = (name: string, body: Body | ((frames: Frame[]) => Body) = {}, newVersion = false) => run(id, async () => {
       await save(id);
       const source = host.current()!;
       const next = await host.request(source.id, 'action', {
         action: name, storyboardId: source.steps[4].activeStoryboardId,
-        ...(name === 'infer_storyboard_frame' ? {versionId: source.steps[4].activeStoryboardId} : {}), ...body,
+        ...(name === 'infer_storyboard_frame' ? {versionId: source.steps[4].activeStoryboardId} : {}),
+        ...(typeof body === 'function' ? body(framesOf(source)) : body),
       });
       adopt(source, next, !newVersion);
       await host.sync();
@@ -246,6 +251,7 @@ function render() {
     const changeCount = async (n: number) => {
       if (n === size || busy) return;
       if (!length) {
+        if (!await host.drain() || !studio.isConnected || !matches(id) || host.busy()) return;
         count = n;
         host.refresh(false);
         return;
@@ -254,8 +260,7 @@ function render() {
         t(`将删除最后 ${length - n} 格的文字、提示词和画面。`, `The last ${length - n} frames and their contents will be removed.`),
         t('缩减', 'Reduce'), true)) return;
       if (!studio.isConnected || !matches(id)) return;
-      const live = framesOf(host.current()!);
-      await commit(Array.from({length: n}, (_, i) => live[i] ?? scene(i)), Math.min(n - 1, focus));
+      await commit(list => Array.from({length: n}, (_, i) => list[i] ?? scene(i)), Math.min(n - 1, focus));
     };
     const drawn = frames.filter(f => f.dataUrl).length;
     const missing = length - drawn;
@@ -340,12 +345,12 @@ function render() {
     const strip = document.createElement('div');
     strip.className = 'sb2-strip';
     let drag: number | undefined;
-    const live = () => framesOf(host.current()!);
     function move(from: number, to: number) {
       if (busy || from === to || to < 0 || to >= length) return;
-      const list = live();
-      list.splice(to, 0, list.splice(from, 1)[0]);
-      void commit(reindex(list), to);
+      void commit(list => {
+        list.splice(to, 0, list.splice(from, 1)[0]);
+        return reindex(list);
+      }, to);
     }
     frames.forEach((f, i) => {
       const thumb = document.createElement('button');
@@ -370,7 +375,7 @@ function render() {
       add.disabled = busy;
       add.title = t('在末尾添加一格', 'Add frame');
       add.textContent = '＋';
-      add.onclick = () => void commit([...live(), scene(length)], length);
+      add.onclick = () => void commit(list => [...list, scene(list.length)], length);
       strip.append(add);
     }
     studio.append(strip);
@@ -441,14 +446,18 @@ function render() {
       buttonLabel: t('更新本格故事', 'Update this story'),
       onSubmit: note => {
         if (!matches(id) || !studio.isConnected) return;
-        const list = live();
+        const submitted = idea;
+        const feedback = () => idea === submitted ? note : idea.trim();
         if (limited()) {
-          if (!note) return;
-          list[index].desc = [list[index].desc, note].filter(Boolean).join(' ');
-          list[index].iterationNote = '';
-          void commit(list, index);
+          void commit(list => {
+            const text = feedback();
+            if (!text) return;
+            list[index].desc = [list[index].desc, text].filter(Boolean).join(' ');
+            list[index].iterationNote = '';
+            return list;
+          }, index);
         } else {
-          void action('infer_storyboard_frame', { frameIndex: index, frames: list, iterationNote: note });
+          void action('infer_storyboard_frame', frames => ({ frameIndex: index, frames, iterationNote: feedback() }));
         }
       },
     });
@@ -477,9 +486,10 @@ function render() {
       try {
         const dataUrl = await host.resize(upload, 1024);
         if (!matches(id) || !studio.isConnected) return;
-        const list = live();
-        list[index] = { ...list[index], dataUrl, model: undefined, elapsedMs: undefined };
-        await commit(list, index);
+        await commit(list => {
+          list[index] = { ...list[index], dataUrl, model: undefined, elapsedMs: undefined };
+          return list;
+        }, index);
       } catch (err) { showToast((err as Error).message, 'error'); }
     };
     editor.querySelectorAll<HTMLButtonElement>('.sb2-move').forEach(b => {
@@ -487,7 +497,7 @@ function render() {
     });
     button('.sb2-del')?.addEventListener('click', async () => {
       if (!await showConfirmDialog(t('删除这一格？', 'Delete this frame?'), t(`第 ${num} 格的文字和画面将被删除。`, `Frame ${num} will be removed.`), t('删除','Delete'), true)) return;
-      if (matches(id) && studio.isConnected) await commit(reindex(live().filter((_, i) => i !== index)), Math.max(0, index - 1));
+      if (matches(id) && studio.isConnected) await commit(list => reindex(list.filter((_, i) => i !== index)), Math.max(0, index - 1));
     });
     studio.addEventListener('keydown', e => {
       if ((e.target as Element)?.matches('input,textarea,select')) return;
@@ -505,7 +515,7 @@ function render() {
             ${gallery.length > 1 ? `<button type="button" class="ghost sb2-delete-version" ${disabled}>${t('删除当前版本','Delete current version')}</button>` : ''}
           </div>
         </div></details>`);
-      button('.sb2-opt')?.addEventListener('click', () => void action('translate_storyboard_prompts', {frames: live(), style, lang: isEn() ? 'en' : 'zh'}));
+      button('.sb2-opt')?.addEventListener('click', () => void action('translate_storyboard_prompts', frames => ({frames, style, lang: isEn() ? 'en' : 'zh'})));
       studio.querySelector<HTMLInputElement>('.sb2-check input')?.addEventListener('change', e => { chain = (e.target as HTMLInputElement).checked; });
       button('.sb2-delete-version')?.addEventListener('click', () => void action('delete_storyboard_version', {versionId: st.activeStoryboardId ?? gallery.at(-1)?.id}, true));
     }
