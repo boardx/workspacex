@@ -34,12 +34,13 @@ test('a hosted group can revise one story or generate exactly one, six and nine 
   const original = Array.from({ length: 6 }, (_, index) => ({ index, title: '分镜' + index, desc: '排队取号' }));
   const deck = {id: 'story', version: 1, frames: structuredClone(original) as StoryboardFrame[]};
   const fifth = Object.assign(steps[4], {
-    prototypeScenario: 'storyboard', activeStoryboardId: deck.id, storyboardFrames: deck.frames, storyboardGallery: [deck],
+    canConfirm: true, prototypeScenario: 'storyboard', activeStoryboardId: deck.id, storyboardFrames: deck.frames, storyboardGallery: [deck],
   });
   const workshop = { id: 'group', title: '测试', engine: {lang: 'zh', model: '', port: 11434},
     steps, artifacts: {saved: [], drafts: []}, report: {} };
   const calls: Record<string,unknown>[] = [];
   let failure = -1;
+  let confirmed = '';
   const body = () => JSON.stringify({ok: true, mode: 'cloud-web', models: [], workshops: [], active: workshop, workshop});
   vi.stubGlobal('fetch', async () => new Response(body()));
   vi.stubGlobal('parent', {
@@ -47,6 +48,7 @@ test('a hosted group can revise one story or generate exactly one, six and nine 
       if (msg.type !== 'wsx:aidt-group') return;
       const port = ports[0]!;
       const payload = JSON.parse(msg.body || '{}');
+      if (payload.action === 'confirm_step') confirmed = payload.artifacts[0].html;
       if (payload.action === 'update_storyboard_frames') {
         fifth.storyboardFrames = deck.frames = payload.frames;
         fifth.confirmed = false;
@@ -153,4 +155,7 @@ test('a hosted group can revise one story or generate exactly one, six and nine 
   button('[data-cancel]').click();
   expect(deck.frames).toHaveLength(9);
   expect(deck.frames[5].imagePrompt).toBe('侧面');
+  type('#sb-ed-desc', '确认前最后一次修改');
+  button('#btn-confirm-step').click();
+  await wait(() => expect(confirmed).toContain('确认前最后一次修改'));
 }, 40_000);

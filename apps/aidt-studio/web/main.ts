@@ -5477,6 +5477,7 @@ function renderStage() {
     busy = true;
     renderTopbar();
     try {
+      if (idx === 4 && !await storyboard.flush()) return;
       const cardList = meta.cardIndexes.map((cardIndex) => ({
         index: cardIndex,
         html: workshop!.artifacts.saved[cardIndex] || materializeCard(workshop!, idx, cardIndex),
@@ -5486,6 +5487,8 @@ function renderStage() {
         body: JSON.stringify({ action: 'confirm_step', artifacts: cardList }),
       });
       workshop = res.workshop;
+    } catch (error) {
+      showToast((error as Error).message, 'error');
     } finally {
       busy = false;
       renderTopbar();

@@ -86,6 +86,8 @@ export function createStoryboardStudio(host: Host) {
     });
     if (next?.steps?.[4]?.storyboardFrames?.length !== list.length) throw new Error(t('分镜未完整保存', 'Some frames were not saved.'));
     adopt(source, next);
+    // Native snapshots can still carry the HTML from before the edit.
+    next.artifacts.saved[6] = next.artifacts.drafts[6] = null;
     for (const [index, edit] of snapshot) if (dirty?.get(index) === edit) dirty.delete(index);
     if (!dirty?.size) edits.delete(id);
   }
@@ -509,5 +511,14 @@ function render() {
     }
     return studio;
   }
-  return { render, redraw(index: number, note: string) { return draw(key(host.current()!), index, note); } };
+  async function flush() {
+    const source = host.current();
+    if (!source || !await host.drain()) return false;
+    window.clearTimeout(timer);
+    await pending;
+    if (!matches(key(source))) return false;
+    await save(key(source));
+    return true;
+  }
+  return { render, flush, redraw(index: number, note: string) { return draw(key(host.current()!), index, note); } };
 }

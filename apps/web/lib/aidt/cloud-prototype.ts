@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { AIDT_STORYBOARD_LIMITS as limits } from "@repo/contracts/aidt-groups";
 import type { CloudStepState, CloudWorkshop } from "./cloud-aidt-store";
 import { CloudActionError } from "./cloud-personas";
 
 export type StoryboardFrame = {
-  index?: number; title: string; desc: string; imagePrompt?: string; dataUrl?: string | null;
+  index?: number; title: string; desc: string; imagePrompt?: string; iterationNote?: string; dataUrl?: string | null;
 };
 export type StoryboardDeck = {
   id: string; version: number; title: string; frames: StoryboardFrame[];
@@ -27,16 +28,20 @@ function image(value: unknown) {
 }
 
 function readFrames(input: unknown): StoryboardFrame[] {
-  if (!Array.isArray(input) || !input.length || input.length > 12) {
+  if (!Array.isArray(input) || !input.length || input.length > limits.frames) {
     throw new CloudActionError(400, "INVALID_FRAME_COUNT", "请保留 1 至 12 个分镜。");
   }
   return input.map((item, index) => {
     if (!item || typeof item !== "object" || typeof item.title !== "string" || typeof item.desc !== "string") {
       throw new CloudActionError(400, "INVALID_FRAME", "请检查分镜的标题和描述。");
     }
+    if (item.iterationNote != null && (typeof item.iterationNote !== "string" || text(item.iterationNote).length > limits.iterationNote)) {
+      throw new CloudActionError(400, "INVALID_FRAME_NOTE", "请缩短本格的补充想法后重试。");
+    }
     return {
       index, title: text(item.title), desc: text(item.desc),
       imagePrompt: text(item.imagePrompt),
+      ...(item.iterationNote != null ? { iterationNote: text(item.iterationNote) } : {}),
       ...(item.dataUrl ? { dataUrl: image(item.dataUrl) } : {}),
     };
   });
@@ -45,7 +50,7 @@ function readFrames(input: unknown): StoryboardFrame[] {
 // This is an editable outline using the group's own material. No generated
 // pictures or inferred evidence should count towards the visual requirement.
 function storyboardDraft(ws: CloudWorkshop, count: unknown, feedback: unknown, en: boolean): StoryboardFrame[] {
-  if (typeof count !== "number" || !Number.isInteger(count) || count < 3 || count > 12) {
+  if (typeof count !== "number" || !Number.isInteger(count) || count < 3 || count > limits.frames) {
     throw new CloudActionError(400, "INVALID_FRAME_COUNT", "请选择 3 至 12 个分镜。");
   }
   const idea = ws.steps[3]?.fields;
@@ -71,6 +76,48 @@ function storyboardDraft(ws: CloudWorkshop, count: unknown, feedback: unknown, e
 function chooseDeck(step: CloudStepState, deck: StoryboardDeck | undefined) {
   step.activeStoryboardId = deck?.id;
   step.storyboardFrames = deck?.frames || [];
+}
+
+// A JSON round trip breaks the object identity between the active frames and
+// their gallery entry. Check both before starting a paid request and change
+// only the selected frame in each copy, preserving any desktop extensions.
+export function storyboardTarget(ws: CloudWorkshop, body: Record<string, unknown>) {
+  const step = ws.steps[4]!;
+  const index = body.frameIndex;
+  const id = body.storyboardId ?? body.versionId;
+  const frames = step.storyboardFrames;
+  const decks = step.storyboardGallery?.filter(deck => deck.id === id);
+  const saved = decks?.[0]?.frames;
+  if (step.prototypeScenario !== "storyboard" || !id || id !== step.activeStoryboardId ||
+      (body.versionId != null && body.versionId !== id) || decks?.length !== 1 ||
+      !Array.isArray(frames) || !Array.isArray(saved) || saved.length !== frames.length ||
+      frames.length > limits.frames || typeof index !== "number" || !Number.isInteger(index) ||
+      !frames[index] || !saved[index]) {
+    throw new CloudActionError(422, "INVALID_STORYBOARD_FRAME", "请检查当前故事板和分镜。");
+  }
+  const frame = frames[index]!;
+  const stored = saved[index]!;
+  if ((frame.index != null && frame.index !== index) || (stored.index != null && stored.index !== index) ||
+      (frame.dataUrl || "") !== (stored.dataUrl || "") ||
+      (["title", "desc", "imagePrompt", "iterationNote"] as const).some(key => text(frame[key]) !== text(stored[key]))) {
+    throw new CloudActionError(409, "STALE_STORYBOARD_VERSION", "故事板已变更，请重新打开后核对分镜。");
+  }
+  function update(patch: Partial<Pick<StoryboardFrame, "title" | "desc" | "imagePrompt" | "iterationNote" | "dataUrl">>) {
+    Object.assign(frame, patch);
+    Object.assign(stored, patch);
+    step.storyApproved = false;
+    completePrototypeEdit(ws, step, "update_storyboard_frames", ws.engine.lang === "en");
+  }
+  return { frame, index, count: frames.length, update };
+}
+
+export function storyboardIteration(ws: CloudWorkshop, body: Record<string, unknown>) {
+  const target = storyboardTarget(ws, body);
+  const note = text(body.iterationNote);
+  if (!note || note.length > limits.iterationNote || /data:[^,\s]+;base64,/i.test(note)) {
+    throw new CloudActionError(422, "INVALID_FRAME_NOTE", "请填写本格的补充想法。");
+  }
+  return { ...target, note };
 }
 
 function chooseSketch(step: CloudStepState, version: AidtPrototypeImage) {
@@ -117,6 +164,12 @@ export function applyPrototypeAction(ws: CloudWorkshop, index: number, action: s
       chooseSketch(step, item);
       break;
     }
+    case "infer_storyboard_frame": {
+      const { frame, note, update } = storyboardIteration(ws, body);
+      const desc = text(frame.desc);
+      update({ desc: desc.endsWith(note) ? desc : [desc, note].filter(Boolean).join(" "), iterationNote: "" });
+      return;
+    }
     case "save_storyboard":
     case "regenerate_storyboard_frames":
     case "update_storyboard_frames": {
@@ -159,10 +212,15 @@ export function applyPrototypeAction(ws: CloudWorkshop, index: number, action: s
       throw new CloudActionError(422, "UNSUPPORTED_PROTOTYPE_ACTION", "网页版暂不支持此操作，请上传草图或手动编辑分镜。");
   }
 
+  completePrototypeEdit(ws, step, action, en);
+}
+
+function completePrototypeEdit(ws: CloudWorkshop, step: CloudStepState, action: string, en: boolean) {
   if (action !== "update_field" && (step.customPrototypeImage || step.storyboardFrames?.some((f) => f.dataUrl))) {
     const idea = ws.steps[3]?.fields;
     step.fields["原型用途"] ||= idea?.["最想验证什么"] || idea?.["怎么测试"] || ws.steps[2]?.hmwChoice || ws.title;
-    step.fields["展示图说明"] ||= idea?.["一句话点子"] || (en ? "Uploaded sketch" : "手工上传草图");
+    step.fields["展示图说明"] ||= idea?.["一句话点子"] || (step.prototypeScenario === "storyboard"
+      ? (en ? "Storyboard" : "故事板") : (en ? "Uploaded sketch" : "手工上传草图"));
   }
   // Inline storyboard field edits are saved without a separate sync_artifacts
   // call. Drop the stale cached board so confirmation uses the new frames.
