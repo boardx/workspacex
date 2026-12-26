@@ -13,6 +13,7 @@ use workspacex_core::{
 };
 
 mod sidecar_watchdog;
+mod wechat_login;
 
 const GATEWAY_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -1777,6 +1778,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_desktop_info,
             open_in_browser,
+            wechat_login::wechat_login_code,
             check_for_update,
             get_update_status,
             download_update,
