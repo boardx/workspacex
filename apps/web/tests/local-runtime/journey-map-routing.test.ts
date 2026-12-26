@@ -53,10 +53,21 @@ const recommendedJourney = "请结合当前对话内容，按「用户旅程图�
 it.each([
   [recommendedJourney, "", false],
   [recommendedJourney, "", true],
+  [recommendedJourney + "输出中文", "", false],
+  ["把用户旅程图做成可编辑的画布，输出中文", "", true],
+  ["生成用户旅程图，输出中文", "", false],
+  ["生成用户旅程图，输出中文", "", true],
+  ["根据用户画像生成用户旅程图，请输出简体中文，分五个阶段", "", false],
+  ["生成用户旅程图，输出为表格，每列一个触点", "", false],
+  ["根据用户画像输出用户旅程图，输出中英双语", "", false],
   ["把用户旅程图做成可编辑的画布", "", false],
   ["把用户旅程图做成可编辑的画布", "", true],
   ["先生成用户画像，再把它转成用户旅程地图，输出可编辑的白板画布", "", false],
   ["生成用户路程图画布", "", false],
+  ["生成用户路程图，做成可编辑的画布", "", false],
+  ["生成用户旅程图，输出五个阶段和每个触点", "", false],
+  ["画用户旅程图，不要输出用户画像", "", false],
+  ["绘制从注册到付费的用户旅程图", "", true],
   ["生成用户路程图画布", "", true],
   ["基于上文生成路程图", "用户画像为中学教师", false],
   ["基于用户画像生成用户旅程图", "", false],
@@ -78,8 +89,8 @@ it.each([
   expect(events).not.toContain("image-generate");
 });
 
-it("asks before choosing a canvas or an image for an ambiguous request", async () => {
-  const { events, requests } = await runTurn("生成路程图");
+it.each(["生成路程图", "生成路程图，输出中文"])("asks before choosing a canvas or an image for %s", async prompt => {
+  const { events, requests } = await runTurn(prompt);
   expect(requests).toEqual([]);
   expect(events).toContain("用户旅程图画布");
   expect(events).toContain("地理路线图");
@@ -88,6 +99,9 @@ it("asks before choosing a canvas or an image for an ambiguous request", async (
 
 it.each([
   ["基于用户旅程图生成用户画像", "persona"],
+  ["生成用户画像，参考用户旅程图", "persona"],
+  ["基于用户旅程图输出用户画像，输出中文", "persona"],
+  ["先生成用户旅程图，再输出同理心地图", "empathy-map"],
   ["参考用户旅程图，按「用户画像」模板生成结构化白板画布。", "persona"],
   ["先生成用户旅程图，再把它改成用户画像画布", "persona"],
   ["根据用户旅程图生成用户画像，再做成可编辑的画布", "persona"],
@@ -107,9 +121,14 @@ it("does not inject a journey-map instruction into a signed-in request for a per
 
 it.each([
   "生成北京到上海的自驾路线图",
+  "根据用户画像绘制北京到上海的路线图",
+  "生成上海至杭州路线图",
+  "画一张地理路线图，参考用户画像",
+  "根据用户旅程图生成一张海报",
   "生成用户旅程的地理路线图",
   "参考用户旅程图生成北京到上海的自驾路线图",
   "先做用户旅程图，再画北京到上海的自驾路线图",
+  "先做用户旅程图，再输出北京到上海的自驾路线图，输出中文",
   "根据用户画像画一张北京到上海的地理路线图",
 ])("keeps geographic requests in the image skill: %s", async prompt => {
   const { requests, events } = await runTurn(prompt, "刚刚做好了用户画像");
