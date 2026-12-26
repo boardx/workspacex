@@ -12,6 +12,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { findProject, getProjectOverview, type ProjectListItem, type ProjectOverview } from "@/lib/live-projects";
 import { aidtStep, isAidtProject } from "@/features/aidt/lib/project-aidt";
 import { AidtEntityHistory } from "./aidt-entity-history";
+import { readAidtCourseTags } from "@repo/contracts/project";
 import { AidtEntityId } from "@repo/contracts/aidt-stages";
 import { AidtProjectOrgAccess } from "./aidt-project-org-access";
 import { AidtProjectGroups } from "./aidt-project-groups";
@@ -77,7 +78,7 @@ export function AidtProjectWorkspace({ projectId, hasGroupEngine }: { projectId:
   if (!step && !["overview", "review"].includes(search.get("view") ?? "") &&
       current?.project && isAidtProject(current.project) && current.overview && orgId && userId && bearer) {
     return <AidtProjectGroups hasGroupEngine={hasGroupEngine} key={JSON.stringify([key, search.get("group"), search.get("members")])} projectId={projectId} projectName={current.project.name}
-      orgId={orgId} userId={userId} sessionToken={bearer} owner={!!current.owner}
+      courseTags={readAidtCourseTags(current.project.tags)} orgId={orgId} userId={userId} sessionToken={bearer} owner={!!current.owner}
       readOnly={current.overview.status !== "active" || current.project.readOnlyReason !== null} />;
   }
   return <div className="flex h-full min-h-0 flex-col bg-card" data-testid="aidt-project-workspace">

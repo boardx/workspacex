@@ -10,8 +10,8 @@ import { Input } from "@/components/ui/input";
 import { QuickLanguageToggle } from "@/components/shell/language-switcher";
 import { apiRequest, ApiError } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n/provider";
-import { listNonWorkshopMembers, type NonWorkshopMemberEntry } from "@/lib/live-project-collaborators";
 import { aidtHref } from "../lib/project-aidt";
+import { AidtGroupCard } from "./aidt-group-card";
 import { AidtProjectMembers } from "./aidt-project-members";
 import { AidtStudioFrame } from "./aidt-studio-frame";
 import { AidtSheetBrand } from "./aidt-sheet-brand";
@@ -20,6 +20,7 @@ import styles from "./aidt-projects.module.css";
 type Props = {
   projectId: string;
   projectName: string;
+  courseTags?: readonly string[];
   orgId: string;
   userId: string;
   sessionToken: string;
@@ -28,12 +29,7 @@ type Props = {
   hasGroupEngine?: boolean;
 };
 
-type Directory = {
-  groups: AidtGroupSummary[];
-  members: NonWorkshopMemberEntry[];
-};
-
-export function AidtProjectGroups({ projectId, projectName, orgId, userId, sessionToken, owner, readOnly, hasGroupEngine }: Props) {
+export function AidtProjectGroups({ projectId, projectName, courseTags = [], orgId, userId, sessionToken, owner, readOnly, hasGroupEngine }: Props) {
   const { locale } = useI18n();
   const en = locale === "en";
   const search = useSearchParams();
@@ -43,10 +39,10 @@ export function AidtProjectGroups({ projectId, projectName, orgId, userId, sessi
   const membersTab = search.get("members") === "1";
   const url = aidtHref(projectId);
   const listPath = operations.list.path.replace(":projectId", encodeURIComponent(projectId));
-  const [directory, setDirectory] = React.useState<Directory>();
+  const [directory, setDirectory] = React.useState<AidtGroupSummary[]>();
   const [failed, setFailed] = React.useState(false);
   const [revision, reload] = React.useReducer((value: number) => value + 1, 0);
-  const [dialog, edit] = React.useState<AidtGroupSummary | "new" | null>(null);
+  const [creating, setCreating] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState("");
   const canManage = owner && !readOnly;
@@ -57,22 +53,17 @@ export function AidtProjectGroups({ projectId, projectName, orgId, userId, sessi
     setDirectory(undefined);
     setError("");
     if (membersTab) return;
-    void Promise.all([
-      apiRequest<unknown>(listPath, { sessionToken, signal: abort.signal }),
-      listNonWorkshopMembers(projectId),
-    ]).then(([data, { members }]) => {
-      if (!abort.signal.aborted) setDirectory({ ...operations.list.out.parse(data), members });
+    void apiRequest<unknown>(listPath, { sessionToken, signal: abort.signal }).then(data => {
+      if (!abort.signal.aborted) setDirectory(operations.list.out.parse(data).groups);
     }).catch(() => { if (!abort.signal.aborted) setFailed(true); });
     return () => abort.abort();
   }, [projectId, listPath, sessionToken, revision, membersTab, groupId]);
 
-  const groups = directory?.groups ?? [];
+  const groups = directory ?? [];
   const myGroup = groups.find(g => g.memberIds.includes(userId));
   const selected = groups.find(g => g.id === groupId);
-  const assigned = new Map(groups.flatMap(group => group.memberIds.map(id => [id, group] as const)));
-  const names = new Map(directory?.members.map(m => [m.userId, m.displayName || m.userId]));
 
-  async function save(kind: "join" | "members" | "create", id: string, body: unknown) {
+  async function save(kind: "join" | "create", id: string, body: unknown) {
     if (saving || readOnly) return;
     setSaving(true);
     setError("");
@@ -80,11 +71,8 @@ export function AidtProjectGroups({ projectId, projectName, orgId, userId, sessi
       const op = operations[kind];
       const path = op.path.replace(":projectId", encodeURIComponent(projectId)).replace(":groupId", encodeURIComponent(id));
       const { group } = op.out.parse(await apiRequest<unknown>(path, { method: op.method, body, sessionToken }));
-      setDirectory(prev => prev && ({
-        members: prev.members,
-        groups: kind === "create" ? [group, ...prev.groups] : prev.groups.map(g => g.id === group.id ? group : g),
-      }));
-      edit(null);
+      setDirectory(prev => prev && (kind === "create" ? [group, ...prev] : prev.map(g => g.id === group.id ? group : g)));
+      setCreating(false);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 409
         ? en ? "The group or its roster changed. Refresh the list." : "小组或成员分配已变更，请刷新列表后重试。"
@@ -115,7 +103,7 @@ export function AidtProjectGroups({ projectId, projectName, orgId, userId, sessi
         <Link href={url} aria-current={!membersTab ? "page" : undefined}><Layers size={17} />{en ? "Groups" : "项目小组"}</Link>
         <Link href={url + "?members=1"} aria-current={membersTab ? "page" : undefined}><UsersRound size={17} />{en ? "Project members" : "项目成员"}</Link>
       </nav>
-      {membersTab ? <AidtProjectMembers projectId={projectId} orgId={orgId} canManage={canManage} onChanged={reload} />
+      {membersTab ? <AidtProjectMembers projectId={projectId} orgId={orgId} canManage={canManage} sessionToken={sessionToken} onChanged={reload} />
         : failed ? <div role="alert" className={styles.notice}>
           {en ? "Could not load groups." : "暂时无法加载小组。"}
           <button className={styles.secondary} onClick={reload}>{en ? "Retry" : "重试"}</button>
@@ -127,9 +115,9 @@ export function AidtProjectGroups({ projectId, projectName, orgId, userId, sessi
             <div>
               <h2>{en ? `${groups.length} groups` : `共 ${groups.length} 个小组`}</h2>
               <p>{readOnly ? (en ? "Read only" : "当前项目只读") :
-                en ? "Each group has its own seven steps, materials and report." : "每个小组独立完成七步工作坊，分别保存资料、进度和报告。"}</p>
+                en ? "Each group completes six design steps and confirms its report in step seven. Materials and progress are saved separately." : "各组独立完成六个设计步骤，在第七步确认报告。资料和进度按组保存。"}</p>
             </div>
-            {!readOnly && (owner || !myGroup) && <button className={styles.primary} disabled={saving} onClick={() => { setError(""); edit("new"); }}>
+            {!readOnly && (owner || !myGroup) && <button className={styles.primary} disabled={saving} onClick={() => { setError(""); setCreating(true); }}>
               <Plus size={17} />{en ? "New group" : "新建小组"}
             </button>}
           </div>
@@ -139,69 +127,42 @@ export function AidtProjectGroups({ projectId, projectName, orgId, userId, sessi
             {!readOnly && <p>{en ? "Create a group to start a workshop." : "新建小组后就可以进入 AIDT 工作坊。"}</p>}
             {canManage && <Link href={url + "?members=1"} className={styles.secondary}><UsersRound size={16} />{en ? "Invite project members" : "邀请项目成员"}</Link>}
           </div>}
-          {error && !dialog && <div role="alert" className={styles.notice}>{error}<button onClick={reload}>{en ? "Refresh" : "刷新"}</button></div>}
+          {error && !creating && <div role="alert" className={styles.notice}>{error}<button onClick={reload}>{en ? "Refresh" : "刷新"}</button></div>}
           <ul className={styles.grid}>
-            {groups.map(group => <li className={styles.card} key={group.id}>
-              <div className={styles.title}>
-                <h3>{group.name}</h3>
-                {group === myGroup && <span>{en ? "My group" : "我的小组"}</span>}
-              </div>
-              <p><UsersRound aria-hidden size={15} /> {group.memberIds.map(id => names.get(id)).filter(Boolean).join(en ? ", " : "、") || (en ? "No members yet" : "尚未分配组员")}</p>
-              <div className={styles.progress}>
-                <progress value={group.completedSteps + Number(group.reported)} max="7" aria-label={en ? "Progress" : "工作坊进度"} />
-                <span>{group.completedSteps + Number(group.reported)} / 7</span>
-              </div>
-              <div className={styles.actions}>
-                {group.canOpen ? <Link className={styles.open} href={url + "?group=" + encodeURIComponent(group.id) + (target ? "&start=" + target : "")}>
-                  {en ? "Open workshop" : "进入工作坊"}<ArrowRight size={16} />
-                </Link> : !myGroup && !readOnly ? <button className={styles.open} disabled={saving} onClick={() => void save("join", group.id, {})}>
-                  {en ? "Join group" : "加入小组"}
-                </button> : <span>{en ? "Group members only" : "仅本组成员可进入"}</span>}
-                {canManage && <button className={styles.secondary} disabled={saving} onClick={() => { setError(""); edit(group); }}>{en ? "Assign" : "分配组员"}</button>}
-              </div>
-            </li>)}
+            {groups.map(group => <AidtGroupCard key={group.id}
+              group={group} projectName={projectName} courseTags={courseTags} en={en}
+              mine={group === myGroup} saving={saving}
+              href={url + "?group=" + encodeURIComponent(group.id) + (target ? "&start=" + target : "")}
+              onJoin={!myGroup && !readOnly ? () => void save("join", group.id, {}) : undefined}
+            />)}
           </ul>
           <Link className={styles.archive} href={url + "?view=overview"}>
             {en ? "Previous project workspace" : "旧版项目资料"} <ArrowRight size={15} />
           </Link>
         </>}
-      <Dialog open={!!dialog} onOpenChange={open => { if (!open && !saving) { edit(null); setError(""); } }}>
-        {dialog && <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-2xl">
-          <DialogTitle>{dialog === "new" ? (en ? "New group" : "新建小组") : dialog.name}</DialogTitle>
+      <Dialog open={creating} onOpenChange={open => { if (!open && !saving) { setCreating(false); setError(""); } }}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-2xl">
+          <DialogTitle>{en ? "New group" : "新建小组"}</DialogTitle>
           <DialogDescription>{owner
-            ? (en ? "Each project member can belong to one group. You can assign members later." : "每位项目成员可加入一个小组，也可以稍后再分配组员。")
+            ? (en ? "Manage assignments in Project members." : "创建后可在「项目成员」中分配组员。")
             : (en ? "You will join this group automatically." : "创建后你会自动加入该小组。")}</DialogDescription>
           <form className={styles.form} onSubmit={e => {
             e.preventDefault();
-            const form = new FormData(e.currentTarget);
-            const memberIds = form.getAll("member");
-            if (dialog === "new") void save("create", "", { name: String(form.get("name")).trim(), ...(owner ? { memberIds } : {}) });
-            else void save("members", dialog.id, { memberIds, previousMemberIds: dialog.memberIds, revision: dialog.revision });
+            const name = String(new FormData(e.currentTarget).get("name")).trim();
+            void save("create", "", { name, ...(owner ? { memberIds: [] } : {}) });
           }}>
-            {dialog === "new" && <label>{en ? "Group name" : "小组名称"}
+            <label>{en ? "Group name" : "小组名称"}
               <Input name="name" required pattern=".*\S.*" maxLength={120} autoFocus placeholder={en ? "e.g. Design team" : "例如，创新实验小组"} />
-            </label>}
-            {owner && <fieldset>
-              <legend>{en ? "Project members" : "项目成员"}</legend>
-              {directory?.members.map(member => {
-                const other = assigned.get(member.userId);
-                const unavailable = other && other !== dialog;
-                return <label key={member.userId}>
-                  <input type="checkbox" name="member" value={member.userId} disabled={!!unavailable} defaultChecked={other === dialog} />
-                  {member.displayName || member.userId}
-                  {unavailable && <small>{other.name}</small>}
-                </label>;
-              })}
-            </fieldset>}
+            </label>
             {error && <div role="alert" className={styles.notice}>{error}
-              <button type="button" className={styles.secondary} onClick={() => { edit(null); reload(); }}>{en ? "Refresh list" : "刷新列表"}</button>
+              <button type="button" className={styles.secondary} onClick={() => { setCreating(false); reload(); }}>{en ? "Refresh list" : "刷新列表"}</button>
             </div>}
             <div className={styles.actions}>
-              <button className={styles.secondary} disabled={saving} type="button" onClick={() => { edit(null); setError(""); }}>{en ? "Cancel" : "取消"}</button>
+              <button className={styles.secondary} disabled={saving} type="button" onClick={() => { setCreating(false); setError(""); }}>{en ? "Cancel" : "取消"}</button>
               <button className={styles.primary} disabled={saving} type="submit">{en ? "Save" : "保存"}</button>
             </div>
           </form>
-        </DialogContent>}
+        </DialogContent>
       </Dialog>
     </main>
   </section>;
