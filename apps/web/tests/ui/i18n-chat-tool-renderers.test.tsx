@@ -40,3 +40,40 @@ it("preserves authoritative failure and raw server result in the actual SDK rend
   expect(screen.getByTestId("copilotkit-v2-tool-generic-result")).toBe(raw); expect(raw.textContent).toBe(result);
   expect(within(card).getByLabelText("失败")).toBeTruthy(); expect(card.getAttribute("data-tool-status")).toBe("failed");
 });
+
+const canvasCall = { ...base, toolName: "wx_canvas_update", toolCallId: "canvas-call" };
+const template = { templateKey: "persona", templateName: "用户画像卡 (Persona)" };
+it("summarizes template selection without claiming the canvas has been written or printing protocol JSON", () => {
+  show([
+    { ...canvasCall, seq: 1, kind: "tool_start", args: { ...template, mode: "local-canvas-template" } },
+    { ...canvasCall, seq: 2, kind: "tool_end", result: JSON.stringify({ ok: true, ...template }), ok: true },
+  ]);
+  const card = screen.getByTestId("copilotkit-v2-tool-canvas-update");
+  expect(card).toHaveTextContent("Template selected");
+  expect(card).toHaveTextContent(template.templateName);
+  expect(card).not.toHaveTextContent(/templateKey|templateName|local-canvas-template|[{}]/);
+  fireEvent.click(screen.getByRole("button", { name: "switch language" }));
+  expect(card).toHaveTextContent("已选择画布模板");
+  expect(card).not.toHaveTextContent("画布已更新");
+});
+
+it("keeps the journal's failed status and text without displaying canvas source or internals", () => {
+  show([
+    { ...canvasCall, seq: 1, kind: "tool_start", args: { changes: { markdown: "original source" } } },
+    { ...canvasCall, seq: 2, kind: "tool_end", result: "Please reload the canvas.", ok: false },
+  ]);
+  const card = screen.getByTestId("copilotkit-v2-tool-canvas-update");
+  expect(card).toHaveAttribute("data-tool-status", "failed");
+  expect(card).toHaveTextContent("Please reload the canvas.");
+  expect(card).not.toHaveTextContent("original source");
+});
+
+it("shows only the saved revision for a cloud canvas update", () => {
+  show([
+    { ...canvasCall, seq: 1, kind: "tool_start", args: { expectedRevision: 2, idempotencyKey: "internal" } },
+    { ...canvasCall, seq: 2, kind: "tool_end", result: { newRevision: 3, contentHash: "internal" }, ok: true },
+  ]);
+  const card = screen.getByTestId("copilotkit-v2-tool-canvas-update");
+  expect(card).toHaveTextContent("Revision 3");
+  expect(card).not.toHaveTextContent(/newRevision|internal|expectedRevision|contentHash/);
+});
