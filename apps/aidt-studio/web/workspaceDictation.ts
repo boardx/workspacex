@@ -10,6 +10,7 @@ export function startWorkspaceDictation(callbacks: {
   onLevel?: (level: number) => void;
   onStatus?: (message: string) => void;
   onError?: (message: string) => void;
+  onDrainError?: (message: string) => void;
   owner?: HTMLElement;
   muted?: () => boolean;
 }) {
@@ -36,7 +37,8 @@ export function startWorkspaceDictation(callbacks: {
     observer?.disconnect();
     window.removeEventListener('pagehide', cancel);
     done();
-    if (error) callbacks.onError?.(error);
+    if (error && stopping && callbacks.onDrainError) callbacks.onDrainError(error);
+    else if (error) callbacks.onError?.(error);
   };
   const cancel = () => terminate(undefined, true);
   const observer = callbacks.owner ? new MutationObserver(() => {

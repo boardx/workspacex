@@ -37,8 +37,70 @@ function openTimer(silentPrefixSeconds = 0) {
 }
 
 afterEach(() => {
+  document.querySelector<HTMLButtonElement>('#mic-diag-close')?.click();
   button('done')?.click();
   vi.unstubAllGlobals();
+});
+
+test('a microphone test waits for the final discussion words, then drains separately before resume', async () => {
+  setLang('zh');
+  const streams: MessagePort[] = [];
+  const stops = vi.fn();
+  let selected = '';
+  vi.stubGlobal('parent', {
+    postMessage(message: { type: string; action: string; deviceId: string }, _origin: string, ports: MessagePort[]) {
+      if (message.type !== 'wsx:aidt-dictation') return;
+      if (message.action === 'select') { selected = message.deviceId; return; }
+      const port = ports[0]!;
+      if (message.action === 'devices') {
+        port.postMessage({ devices: [{ deviceId: 'external', label: 'USB' }], selected });
+        port.close();
+      } else if (message.action === 'start') {
+        streams.push(port);
+        port.onmessage = event => stops(event.data);
+        port.postMessage({ type: 'update', level: 0.1, partialText: '' });
+      }
+    },
+  });
+  const onSaveTranscript = vi.fn(async () => {});
+  const onSummarize = vi.fn(async (text: string) => text);
+  const onStopVoice = vi.fn();
+  openActivityTimerModal({
+    stepIndex: 0, existingPhotos: [], onUploadPhoto: async () => [],
+    onStopVoice, onSaveTranscript, onSummarize,
+  });
+  await vi.waitFor(() => expect(streams).toHaveLength(1));
+  button('mic-diag').click();
+  await vi.waitFor(() => expect(stops).toHaveBeenCalledWith('stop'));
+  expect(onStopVoice).toHaveBeenCalledOnce();
+  expect(document.getElementById('mic-diag-overlay')).toBeNull();
+  expect(button('pause').disabled).toBe(true);
+  streams[0]!.postMessage({ type: 'update', addition: '暂停前的末句', partialText: '', level: 0 });
+  streams[0]!.postMessage({ type: 'finished' });
+  const selector = () => document.querySelector<HTMLSelectElement>('#mic-diag-select')!;
+  await vi.waitFor(() => expect(selector()?.options.length).toBe(2));
+  selector().value = 'external';
+  selector().dispatchEvent(new Event('change'));
+  expect(selected).toBe('external');
+  document.getElementById('mic-diag-start')!.click();
+  expect(streams).toHaveLength(2);
+  streams[1]!.postMessage({ type: 'update', addition: '测试一二三', partialText: '', level: 0.3 });
+  await vi.waitFor(() => expect(document.getElementById('mic-diag-report')!.textContent).toBe('测试一二三'));
+  document.getElementById('mic-diag-close')!.click();
+  expect(button('pause').textContent).toContain('继续计时');
+  button('pause').click();
+  await vi.waitFor(() => expect(stops).toHaveBeenCalledTimes(2));
+  expect(streams).toHaveLength(2);
+  streams[1]!.postMessage({ type: 'update', addition: '测试尾句', partialText: '', level: 0 });
+  streams[1]!.postMessage({ type: 'finished' });
+  await vi.waitFor(() => expect(streams).toHaveLength(3));
+  button('finish').click();
+  streams[2]!.postMessage({ type: 'update', addition: '继续讨论', partialText: '', level: 0 });
+  streams[2]!.postMessage({ type: 'finished' });
+  await vi.waitFor(() => expect(onSummarize).toHaveBeenCalledOnce());
+  expect(onSummarize.mock.calls[0]?.[0]).toBe('暂停前的末句\n继续讨论');
+  expect(JSON.stringify(onSaveTranscript.mock.calls)).not.toContain('测试');
+  streams.forEach(port => port.close());
 });
 
 test('only recovers an unarchived discussion, excluding every past round and interview mirror', () => {
