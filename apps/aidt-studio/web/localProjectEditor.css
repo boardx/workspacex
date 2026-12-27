@@ -170,16 +170,14 @@ dialog#project-modal.pm-project .pm-foot {
   border-top: 0;
 }
 dialog#project-modal.pm-project .pm-foot button { padding: 0 20px; }
-dialog#project-modal .pm-extra { font-size: 13px; }
-dialog#project-modal .pm-extra summary { cursor: pointer; color: var(--muted); }
-dialog#project-modal .pm-extra > :is(div, label) { margin-top: 10px; }
-dialog#project-modal .pm-extra > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
-dialog#project-modal .pm-extra textarea {
+dialog#project-modal .pm-field textarea {
+  min-width: 0;
+  width: 100%;
   resize: vertical;
   padding: 9px 11px;
   font-size: 14px;
+  font-weight: 400;
   line-height: 1.5;
   border: 1px solid var(--border);
   border-radius: 10px;
 }
-dialog#project-modal .pm-extra :is(input, textarea) { min-width: 0; width: 100%; font-weight: 400; }
