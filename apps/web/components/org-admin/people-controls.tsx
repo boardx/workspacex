@@ -44,6 +44,26 @@ export function matchesPeople(query: string) {
   };
 }
 
+// On explicit page turns only, put the first row back in view for mouse and keyboard users.
+// Filter changes and async refreshes should leave focus on the control being used.
+export function usePageTarget(page: number, setPage: (page: number) => void) {
+  const target = React.useRef<HTMLUListElement>(null);
+  const navigating = React.useRef(false);
+  React.useEffect(() => {
+    if (!navigating.current) return;
+    navigating.current = false;
+    target.current?.focus({ preventScroll: true });
+    target.current?.scrollIntoView?.({ block: "start" });
+  }, [page]);
+  return {
+    target,
+    goTo: (next: number) => {
+      navigating.current = next !== page;
+      setPage(next);
+    },
+  };
+}
+
 export function usePeoplePage<T>(rows: readonly T[], filters: string[]) {
   const { t } = useI18n();
   const [page, setPage] = React.useState(1);
@@ -54,6 +74,7 @@ export function usePeoplePage<T>(rows: readonly T[], filters: string[]) {
   React.useEffect(() => setPage(previous => Math.min(previous, pages)), [pages]);
   const currentPage = Math.min(page, pages);
   const start = (currentPage - 1) * size;
+  const { target, goTo } = usePageTarget(currentPage, setPage);
   const pagination = rows.length > 10 && (
     <nav aria-label={t("orgPeople.pagination")} className="flex flex-wrap items-center justify-end gap-2 py-2 text-13">
       <span role="status" className="mr-auto text-12 tabular-nums text-muted-foreground">
@@ -63,19 +84,19 @@ export function usePeoplePage<T>(rows: readonly T[], filters: string[]) {
         {[10, 25, 50].map(value => <option key={value} value={value}>{t("orgPeople.perPage", { value })}</option>)}
       </select>
       {pages > 1 && <div className="flex flex-wrap items-center gap-2">
-        {pages > 2 && <Button type="button" variant="outline" size="sm" aria-label={t("orgPeople.first")} disabled={currentPage === 1} onClick={() => setPage(1)}>
+        {pages > 2 && <Button type="button" variant="outline" size="sm" aria-label={t("orgPeople.first")} disabled={currentPage === 1} onClick={() => goTo(1)}>
           <ChevronsLeft aria-hidden className="h-4 w-4" />
         </Button>}
-        <Button type="button" variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>{t("orgPeople.previous")}</Button>
+        <Button type="button" variant="outline" size="sm" disabled={currentPage === 1} onClick={() => goTo(currentPage - 1)}>{t("orgPeople.previous")}</Button>
         <span className="tabular-nums">{currentPage} / {pages}</span>
-        <Button type="button" variant="outline" size="sm" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>{t("orgPeople.next")}</Button>
-        {pages > 2 && <Button type="button" variant="outline" size="sm" aria-label={t("orgPeople.last")} disabled={currentPage === pages} onClick={() => setPage(pages)}>
+        <Button type="button" variant="outline" size="sm" disabled={currentPage === pages} onClick={() => goTo(currentPage + 1)}>{t("orgPeople.next")}</Button>
+        {pages > 2 && <Button type="button" variant="outline" size="sm" aria-label={t("orgPeople.last")} disabled={currentPage === pages} onClick={() => goTo(pages)}>
           <ChevronsRight aria-hidden className="h-4 w-4" />
         </Button>}
       </div>}
     </nav>
   );
-  return { visibleRows: rows.slice(start, start + size), pagination };
+  return { target, visibleRows: rows.slice(start, start + size), pagination };
 }
 
 // Invalidate superseded reads and pending follow-up actions on unmount.
