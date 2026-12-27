@@ -19,6 +19,7 @@ import { describe, expect, it } from "vitest";
 import { projectInvitation as C } from "@repo/contracts";
 import {
   createProjectInvitations,
+  inviteAidtOrgMembers,
   issueProjectInviteLink,
   listProjectInvitations,
   resendProjectInvitation,
@@ -41,6 +42,8 @@ import type {
   IssueLinkCmd,
   IssueLinkResult,
   PrepareEmailInvitationsCmd,
+  PrepareAidtOrgInvitationsCmd,
+  PrepareAidtOrgInvitationsResult,
   PrepareEmailInvitationsResult,
   PrepareResendCmd,
   PrepareResendResult,
@@ -95,6 +98,9 @@ class FakeMembers {
 }
 
 class FakeInvitations implements ProjectInvitationRepository {
+  async prepareAidtOrgInvitations(_cmd: PrepareAidtOrgInvitationsCmd): Promise<PrepareAidtOrgInvitationsResult> {
+    throw new Error("Unexpected roster invitation");
+  }
   prepared: PrepareEmailInvitationsCmd[] = [];
   links: IssueLinkCmd[] = [];
   failures: { invitationId: string; error: string }[] = [];
@@ -241,15 +247,41 @@ describe("负责人一侧的门（与 addNonWorkshopMember 同一道）", () => 
 
 /* ───────────────────────── 创建 ───────────────────────── */
 
+describe("inviteAidtOrgMembers", () => {
+  it("does not treat an ordinary project or an archived classroom as an AIDT roster", async () => {
+    const { deps } = setup();
+    const input = { ...owner, userIds: ["u-target"] };
+    await rejectsWith(inviteAidtOrgMembers(deps, input), "PROJECT_ROLE_INSUFFICIENT");
+    await rejectsWith(inviteAidtOrgMembers(deps, { ...input, projectId: ARCHIVED }), "PROJECT_ARCHIVED");
+  });
+
+  it("directly adds all account types without email delivery or token preparation", async () => {
+    const { members, invitations, mail, deps } = setup();
+    members.containers.set(PROJECT, { kind: "general", status: "active", aidt: true });
+    invitations.prepareAidtOrgInvitations = async ({ userIds }) => {
+      expect(userIds).toEqual(["wx", "mail"]);
+      return { ok: true, items: userIds.map(userId => ({ userId, outcome: "joined" as const })) };
+    };
+    const result = await inviteAidtOrgMembers({ ...deps, newToken: () => { throw new Error("Unexpected token"); } },
+      { ...owner, userIds: ["wx", "wx", "mail"] });
+    expect(result.invitations).toEqual([{ userId: "wx", outcome: "joined" }, { userId: "mail", outcome: "joined" }]);
+    expect(invitations.prepared).toEqual([]);
+    expect(mail.sent).toEqual([]);
+  });
+});
+
 describe("createProjectInvitations", () => {
-  it("allows an AIDT administrator to invite by email before the invitee becomes a member", async () => {
-    const { deps, members, mail } = setup();
+  it("blocks the old email and resend routes for AIDT, including administrators", async () => {
+    const { deps, members, mail, invitations } = setup();
     members.containers.set(PROJECT, { kind: "general", status: "active", aidt: true });
     const standing = members.findStanding.bind(members);
     members.findStanding = async (...args) => ({ ...await standing(...args), aidtAdmin: args[3] === "u-collab" });
-    const out = await createProjectInvitations(deps, { ...owner, actorId: "u-collab", emails: ["new@x.test"] });
-    expect(out.invitations[0]?.outcome).toBe("sent");
-    expect(mail.sent[0]?.text).toContain("&entry=aidt");
+    await rejectsWith(createProjectInvitations(deps, { ...owner, actorId: "u-collab", emails: ["new@x.test"] }),
+      "AIDT_MEMBER_SELECTION_REQUIRED");
+    await rejectsWith(resendProjectInvitation(deps, { ...owner, invitationId: "old" }), "INVITATION_NOT_RESENDABLE");
+    expect(invitations.prepared).toEqual([]);
+    expect(invitations.resendCmds).toEqual([]);
+    expect(mail.sent).toEqual([]);
     expect(members.collaborators).toEqual(new Set(["u-collab"]));
     members.containers.set(PROJECT, { kind: "general", status: "active" });
     await rejectsWith(createProjectInvitations(deps, { ...owner, actorId: "u-collab", emails: ["new@x.test"] }),

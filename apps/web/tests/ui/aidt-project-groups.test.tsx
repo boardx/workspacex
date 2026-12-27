@@ -16,7 +16,9 @@ vi.mock("@/lib/api-client", async importOriginal => ({
   ...await importOriginal<typeof import("@/lib/api-client")>(),
   apiRequest: mocks.request,
 }));
-vi.mock("@/lib/live-project-collaborators", () => ({ listNonWorkshopMembers: mocks.members }));
+vi.mock("@/lib/live-project-collaborators", async original => ({
+  ...await original<typeof import("@/lib/live-project-collaborators")>(), listNonWorkshopMembers: mocks.members,
+}));
 vi.mock("@/lib/i18n/provider", () => ({ useI18n: () => ({ locale: "zh-CN", t: () => "关闭" }) }));
 vi.mock("@/components/shell/language-switcher", () => ({ QuickLanguageToggle: () => null }));
 vi.mock("@/features/aidt/components/aidt-sheet-brand", () => ({ AidtSheetBrand: () => null }));
@@ -127,11 +129,19 @@ describe("AIDT 项目小组", () => {
       groups={[]} saving={false} onCancel={vi.fn()} onSave={save}>{null}</AidtGroupForm>);
     fireEvent.click(await screen.findByRole("checkbox", { name: "自己" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "王同学" }));
+    expect(screen.getByText(/自动加入小组/)).toHaveTextContent("只收到站内信，无需确认");
     expect(screen.getByRole("checkbox", { name: "林老师" })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: "另一位管理员" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("小组名称"), { target: { value: "二组" } });
     fireEvent.click(screen.getByRole("button", { name: "创建小组" }));
     expect(save).toHaveBeenCalledWith({ name: "二组", memberIds: ["admin", "bob"] });
+  });
+
+  it("explains automatic group membership and in-app notifications when members are selected", async () => {
+    render(<AidtGroupForm en projectId="p1" owner userId="owner" canAssign
+      groups={[]} saving={false} onCancel={vi.fn()} onSave={vi.fn()}>{null}</AidtGroupForm>);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "王同学" }));
+    expect(screen.getByText(/join automatically/)).toHaveTextContent("only an in-app notification");
   });
 
   it("负责人建组时直接填写描述、标签并选择组员，保存后在卡片回显", async () => {

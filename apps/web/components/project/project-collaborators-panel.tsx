@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
 import { ProjectInviteCard } from "./project-invite-card";
+import { ProjectInviteMembers } from "./project-invite-members";
 import { SectionTitle } from "./parts";
 import { ApiError } from "@/lib/api-client";
 import { httpFailureText } from "@/lib/http-failure-text";
@@ -18,7 +19,7 @@ import { listOrgMembers } from "@/lib/live-org-admin";
 import {
   listNonWorkshopMembers, addNonWorkshopMember, removeNonWorkshopMember,
   NON_WORKSHOP_MEMBER_ROLES,
-  type NonWorkshopMemberEntry, type NonWorkshopMemberRole,
+  type ListNonWorkshopMembersOut, type NonWorkshopMemberRole,
 } from "@/lib/live-project-collaborators";
 
 /** 候选人超过这个数才出搜索框——名单短时多一个输入框只是噪音。 */
@@ -35,21 +36,26 @@ const SEARCH_THRESHOLD = 8;
  *   服务端 `decideNonWorkshopMemberAccess` 才是判定，403 如实显示。
  * 每次写成功后**重新拉一次列表**，不在本地 append / patch（本仓一贯纪律）。
  */
-export function ProjectCollaboratorsPanel({
-  projectId,
-  readOnly = false,
-  variant = "default",
-}: {
+type PanelProps = {
   projectId: string;
   readOnly?: boolean;
   variant?: "default" | "aidt";
-}) {
+};
+
+export function ProjectCollaboratorsPanel(props: PanelProps) {
+  return <Collaborators key={props.projectId} {...props} />;
+}
+
+function Collaborators({ projectId, readOnly = false, variant = "default" }: PanelProps) {
   const { locale, t } = useI18n();
   const session = useOptionalSession();
   const orgId = session?.session?.currentOrgId ?? null;
   const me = session?.session?.userId ?? null;
 
-  const [members, setMembers] = React.useState<NonWorkshopMemberEntry[] | undefined>(undefined);
+  const [roster, setRoster] = React.useState<ListNonWorkshopMembersOut>();
+  const members = roster?.members;
+  // The general project settings route can also be opened directly for an AIDT project.
+  const aidt = variant === "aidt" || roster?.aidt === true;
   const [loadErrorCause, setLoadErrorCause] = React.useState<unknown>(null);
   const [orgRoster, setOrgRoster] = React.useState<Array<{ userId: string; displayName: string }>>([]);
   const [pickUser, setPickUser] = React.useState<string>("");
@@ -61,10 +67,10 @@ export function ProjectCollaboratorsPanel({
     setLoadErrorCause(null);
     try {
       const out = await listNonWorkshopMembers(projectId);
-      setMembers(out.members);
+      setRoster(out);
     } catch (e) {
       setLoadErrorCause(() => e);
-      setMembers(undefined);
+      setRoster(undefined);
     }
   }, [projectId]);
 
@@ -73,23 +79,24 @@ export function ProjectCollaboratorsPanel({
   const owners = (members ?? []).filter((m) => m.role === "owner");
   const lastOwnerId = owners.length === 1 ? owners[0]?.userId : undefined;
   const hasOwner = owners.length > 0;
-  const iAmOwner = me !== null && (members ?? []).some((m) => m.userId === me && m.role === "owner");
-  const canManage = !readOnly && members !== undefined && (iAmOwner || !hasOwner);
+  const self = members?.find(m => m.userId === me);
+  const canManage = !readOnly && members !== undefined && (self?.role === "owner" || (!aidt && !hasOwner));
+  const canInvite = canManage || (!readOnly && aidt && !!self?.aidtAdmin);
 
   React.useEffect(() => {
-    if (!canManage || !orgId) return;
+    if (!canManage || !orgId || aidt) return;
     let cancelled = false;
     listOrgMembers(orgId)
       .then((out) => { if (!cancelled) setOrgRoster(out.members.map((m) => ({ userId: m.userId, displayName: m.displayName }))); })
       .catch(() => { if (!cancelled) setOrgRoster([]); });
     return () => { cancelled = true; };
-  }, [canManage, orgId]);
+  }, [canManage, orgId, aidt]);
 
-  async function run(action: () => Promise<unknown>) {
+  async function run(action?: () => Promise<unknown>) {
     if (readOnly) return;
     setBusy(true); setActionErrorCause(null);
     try {
-      await action();
+      if (action) await action();
       await refresh();
     } catch (e) {
       setActionErrorCause(() => e);
@@ -103,7 +110,7 @@ export function ProjectCollaboratorsPanel({
   const memberIds = new Set((members ?? []).map((m) => m.userId));
   const candidates = orgRoster.filter((m) => !memberIds.has(m.userId));
   const roleLabel = (r: NonWorkshopMemberRole) =>
-    variant === "aidt" ? t(`aidtHost.members.role.${r}`) : t(`projBilingual.collab.role.${r}`);
+    aidt ? t(`aidtHost.members.role.${r}`) : t(`projBilingual.collab.role.${r}`);
   const roleOptions = NON_WORKSHOP_MEMBER_ROLES.map((r) => ({ value: r, label: roleLabel(r) }));
 
   const [search, setSearch] = React.useState("");
@@ -155,17 +162,17 @@ export function ProjectCollaboratorsPanel({
 
   return (
     <section data-testid="project-collaborators-panel">
-      {variant === "aidt" && members !== undefined && (
+      {aidt && members !== undefined && (
         <div
           role="status"
-          data-testid={canManage ? "aidt-member-admin-banner" : "aidt-member-readonly-notice"}
+          data-testid={canInvite ? "aidt-member-admin-banner" : "aidt-member-readonly-notice"}
           className={`mb-3 rounded-xl border px-3.5 py-2.5 text-12 leading-relaxed ${
-            canManage
+            canInvite
               ? "border-primary/25 bg-primary/5 text-foreground"
               : "border-border bg-muted/60 text-muted-foreground"
           }`}
         >
-          {canManage ? t("aidtHost.members.adminBanner") : t("aidtHost.members.memberReadonlyBanner")}
+          {canManage ? t("aidtHost.members.adminBanner") : canInvite ? t("aidtHost.members.delegateBanner") : t("aidtHost.members.memberReadonlyBanner")}
         </div>
       )}
       <SectionTitle meta={t("projBilingual.collab.meta")}>{t("projBilingual.collab.title")}</SectionTitle>
@@ -219,14 +226,16 @@ export function ProjectCollaboratorsPanel({
           <p className="border-t border-border px-3.5 py-2 text-12 text-destructive" data-testid="project-collaborators-action-error">{actionError}</p>
         )}
       </Card>
-      {canManage && (
+      {canInvite && (
         <div className="mt-5 space-y-3">
-          {variant === "aidt" && (
+          {aidt && canManage && (
             <p className="rounded-lg border border-border-subtle bg-muted/40 px-3 py-2 text-11 leading-relaxed text-muted-foreground" data-testid="aidt-invite-role-guide">
               {t("aidtHost.members.inviteRoleGuide")}
             </p>
           )}
-          <ProjectInviteCard projectId={projectId} nameTab={nameTab} />
+          {aidt ? <ProjectInviteMembers key={orgId} projectId={projectId} orgId={orgId} members={memberIds}
+            busy={busy} onMembersChanged={() => void run()} />
+            : <ProjectInviteCard projectId={projectId} nameTab={nameTab} />}
         </div>
       )}
     </section>

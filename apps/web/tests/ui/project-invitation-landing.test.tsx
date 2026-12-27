@@ -5,10 +5,9 @@
  */
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { webcrypto } from "node:crypto";
 import { takeAidtVerification } from "@/lib/aidt-invitation-return";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ApiError } from "@/lib/api-client";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { ApiError, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 
 const previewInvitation = vi.fn();
 const acceptInvitation = vi.fn();
@@ -55,7 +54,6 @@ describe("#4788 项目邀请落地页", () => {
     logout.mockResolvedValue(undefined);
     sessionState = ANON;
     window.sessionStorage.clear();
-    window.localStorage.clear();
     window.localStorage.clear();
   });
 
@@ -236,23 +234,108 @@ describe("#4788 项目邀请落地页", () => {
   });
 
   describe("AIDT 项目邀请", () => {
-    afterEach(() => vi.unstubAllGlobals());
+    afterEach(() => vi.restoreAllMocks());
+
+    const link = { kind: "link", invitedEmail: null, autoJoin: true };
+    const project = { projectId: "p9", orgId: "org-1", joinedOrg: false, alreadyMember: false };
+
+    it.each(["accept", "already_member"])("已登录直接打开有效邀请，无需 entry 参数或二次确认 (%s)", async nextStep => {
+      sessionState = { status: "authenticated", session: SESSION };
+      previewInvitation.mockResolvedValue(preview({ ...link, nextStep }));
+      acceptInvitation.mockResolvedValue({ ...project, alreadyMember: nextStep === "already_member" });
+      render(<React.StrictMode><ProjectJoinPage searchParams={{ invite: "T" }} /></React.StrictMode>);
+      await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/aidt/p9"));
+      expect(previewInvitation).toHaveBeenCalledTimes(1);
+      expect(acceptInvitation).toHaveBeenCalledTimes(1);
+      expect(acceptInvitation).toHaveBeenCalledWith("T");
+      expect(replaceMock).toHaveBeenCalledTimes(1);
+      expect(switchOrganization).not.toHaveBeenCalled();
+    });
+
+    it.each([false, undefined])("普通项目即使拼上 entry=aidt 也需要确认并进入普通项目 (autoJoin=%s)", async autoJoin => {
+      sessionState = { status: "authenticated", session: SESSION };
+      previewInvitation.mockResolvedValue(preview({ ...link, autoJoin, nextStep: "accept" }));
+      acceptInvitation.mockResolvedValue(project);
+      render(<ProjectJoinPage searchParams={{ invite: "T", entry: "aidt" }} />);
+      const confirm = await screen.findByTestId("project-join-accept-button");
+      expect(acceptInvitation).not.toHaveBeenCalled();
+      fireEvent.click(confirm);
+      await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/projects/p9"));
+    });
+
+    it("预渲染阶段不提交，用户打开后只提交一次", async () => {
+      sessionState = { status: "authenticated", session: SESSION };
+      const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      previewInvitation.mockResolvedValue(preview({ ...link, nextStep: "accept" }));
+      acceptInvitation.mockResolvedValue(project);
+      render(<ProjectJoinPage searchParams={{ invite: "T" }} />);
+      await screen.findByTestId("project-join-automatic");
+      expect(screen.queryByTestId("project-join-accept-button")).toBeNull();
+      expect(acceptInvitation).not.toHaveBeenCalled();
+      visibility.mockReturnValue("visible");
+      fireEvent(document, new Event("visibilitychange"));
+      fireEvent(document, new Event("visibilitychange"));
+      await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/aidt/p9"));
+      expect(acceptInvitation).toHaveBeenCalledTimes(1);
+    });
+
+    it("邀请响应晚于页面离开时不再切换组织或跳转", async () => {
+      sessionState = { status: "authenticated", session: SESSION };
+      previewInvitation.mockResolvedValue(preview({ ...link, nextStep: "accept" }));
+      let finish!: (value: typeof project) => void;
+      acceptInvitation.mockReturnValueOnce(new Promise<typeof project>(resolve => { finish = resolve; }));
+      const page = render(<ProjectJoinPage searchParams={{ invite: "T" }} />);
+      await waitFor(() => expect(acceptInvitation).toHaveBeenCalledTimes(1));
+      page.unmount();
+      await act(async () => { finish({ ...project, orgId: "org-3" }); });
+      expect(switchOrganization).not.toHaveBeenCalled();
+      expect(replaceMock).not.toHaveBeenCalled();
+    });
+
+    it("预览身份过期或邮箱不匹配时不提交", async () => {
+      sessionState = { status: "authenticated", session: SESSION };
+      previewInvitation.mockResolvedValueOnce(preview({ ...link, nextStep: "accept" }));
+      window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "other-session");
+      const first = render(<ProjectJoinPage searchParams={{ invite: "T" }} />);
+      await screen.findByTestId("project-join-error");
+      first.unmount();
+      window.localStorage.clear();
+      previewInvitation.mockResolvedValueOnce(preview({ autoJoin: true, nextStep: "email_mismatch" }));
+      render(<ProjectJoinPage searchParams={{ invite: "U" }} />);
+      await screen.findByTestId("project-join-mismatch");
+      expect(acceptInvitation).not.toHaveBeenCalled();
+      expect(replaceMock).not.toHaveBeenCalled();
+    });
+
+    it("权限拒绝后不循环提交或跳转，用户重试遇到失效链接时停止", async () => {
+      sessionState = { status: "authenticated", session: SESSION };
+      previewInvitation.mockResolvedValue(preview({ ...link, nextStep: "accept" }));
+      acceptInvitation.mockRejectedValueOnce(new ApiError(403, "PROJECT_ROLE_INSUFFICIENT", {}))
+        .mockRejectedValueOnce(new ApiError(400, "INVITATION_INVALID", {}));
+      render(<ProjectJoinPage searchParams={{ invite: "T" }} />);
+      await screen.findByTestId("project-join-error");
+      expect(acceptInvitation).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByTestId("project-join-retry"));
+      await screen.findByTestId("project-join-invalid");
+      expect(acceptInvitation).toHaveBeenCalledTimes(2);
+      expect(replaceMock).not.toHaveBeenCalled();
+    });
 
     it.each(["accept", "already_member"])("登录后自动加入或打开项目，等待切换到服务端返回的组织 (%s)", async nextStep => {
-      vi.stubGlobal("crypto", webcrypto);
-      previewInvitation.mockResolvedValueOnce(preview({ nextStep: "login_or_register", kind: "link", invitedEmail: null }));
+      previewInvitation.mockResolvedValueOnce(preview({ ...link, nextStep: "login_or_register" }));
       const query = { invite: "token-secret", entry: "aidt" };
       const anon = render(<ProjectJoinPage searchParams={query} />);
       const login = await screen.findByTestId("project-join-login");
       const target = "/login?next=" + encodeURIComponent("/projects/join?invite=token-secret&entry=aidt");
       expect(login).toHaveAttribute("href", target);
+      expect(acceptInvitation).not.toHaveBeenCalled();
       fireEvent.click(login);
       await waitFor(() => expect(replaceMock).toHaveBeenCalledWith(target));
       expect(JSON.stringify(sessionStorage)).not.toContain("token-secret");
       anon.unmount();
       replaceMock.mockClear();
       sessionState = { status: "authenticated", session: SESSION };
-      previewInvitation.mockResolvedValue(preview({ nextStep, kind: "link", invitedEmail: null }));
+      previewInvitation.mockResolvedValue(preview({ ...link, nextStep }));
       acceptInvitation.mockResolvedValue({ projectId: "p9", orgId: "org-3", joinedOrg: nextStep === "accept", alreadyMember: nextStep === "already_member" });
       render(<React.StrictMode><ProjectJoinPage searchParams={query} /></React.StrictMode>);
       await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/aidt/p9"));
@@ -261,25 +344,26 @@ describe("#4788 项目邀请落地页", () => {
       expect(switchOrganization.mock.invocationCallOrder[0]).toBeLessThan(replaceMock.mock.invocationCallOrder[0]!);
     });
 
-    it("登录状态直接打开链接保留确认，切换失败时不跳转", async () => {
+    it("组织切换失败不跳转，重试只切换组织，不重复接受邀请", async () => {
       sessionState = { status: "authenticated", session: SESSION };
-      previewInvitation.mockResolvedValue(preview({ nextStep: "accept", kind: "link", invitedEmail: null }));
+      previewInvitation.mockResolvedValue(preview({ ...link, nextStep: "accept" }));
       acceptInvitation.mockResolvedValue({ projectId: "p9", orgId: "org-3", joinedOrg: true, alreadyMember: false });
       switchOrganization.mockRejectedValueOnce(new Error("offline"));
-      render(<ProjectJoinPage searchParams={{ invite: "T", entry: "aidt" }} />);
-      const btn = await screen.findByTestId("project-join-accept-button");
-      expect(acceptInvitation).not.toHaveBeenCalled();
-      fireEvent.click(btn);
+      const page = render(<ProjectJoinPage searchParams={{ invite: "T", entry: "aidt" }} />);
       await screen.findByTestId("project-join-error");
       expect(replaceMock).not.toHaveBeenCalled();
-      fireEvent.click(btn);
+      sessionState = { status: "dependency-failed", session: null };
+      page.rerender(<ProjectJoinPage searchParams={{ invite: "T", entry: "aidt" }} />);
+      fireEvent.click(screen.getByTestId("project-join-retry"));
       await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/aidt/p9"));
+      expect(acceptInvitation).toHaveBeenCalledTimes(1);
+      expect(switchOrganization).toHaveBeenCalledTimes(2);
     });
 
     it("新用户验证邮箱后只给对应账户和组织一次返回当前项目的机会", async () => {
-      previewInvitation.mockResolvedValue(preview({ nextStep: "login_or_register", kind: "link", invitedEmail: null }));
+      previewInvitation.mockResolvedValue(preview({ ...link, nextStep: "login_or_register" }));
       activateInvitation.mockResolvedValue({ userId: "u2", orgId: "org-1", projectId: "p9", verificationRequired: true, sessionId: null, session: null });
-      render(<ProjectJoinPage searchParams={{ invite: "token-secret", entry: "aidt" }} />);
+      render(<ProjectJoinPage searchParams={{ invite: "token-secret" }} />);
       fireEvent.click(await screen.findByTestId("project-join-register-open"));
       fireEvent.change(screen.getByTestId("project-join-email"), { target: { value: "me@x.com" } });
       fireEvent.change(screen.getByTestId("project-join-name"), { target: { value: "我" } });

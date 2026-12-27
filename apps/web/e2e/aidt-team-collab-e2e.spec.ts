@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 
-async function login(page: Page, owner: boolean) {
+async function login(page: Page, role: "Admin" | "Member" | "Lead") {
   await page.goto("/login");
-  await page.getByTestId("login-email").fill(owner ? FULLSTACK_E2E.collaborationAdminEmail : FULLSTACK_E2E.collaborationMemberEmail);
-  await page.getByTestId("login-password").fill(owner ? FULLSTACK_E2E.collaborationAdminPassword : FULLSTACK_E2E.collaborationMemberPassword);
+  await page.getByTestId("login-email").fill(FULLSTACK_E2E[`collaboration${role}Email`]);
+  await page.getByTestId("login-password").fill(FULLSTACK_E2E[`collaboration${role}Password`]);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/home$/);
   await page.goto("/aidt");
@@ -13,23 +13,30 @@ async function login(page: Page, owner: boolean) {
 }
 
 // Run with the isolated fullstack fixture and the built embedded Studio.
-test("project membership and independent AIDT workshops across two signed-in browsers", async ({ page, browser, baseURL }) => {
+test("direct project and group membership, automatic link joining and independent AIDT workshops", async ({ page, browser, baseURL }) => {
   test.setTimeout(180_000);
   const name = "AIDT QA " + randomUUID().slice(0, 8);
-  await login(page, true);
+  await login(page, "Admin");
   await page.getByTestId("aidt-new").click();
   await page.getByTestId("project-new-name").fill(name);
   await page.getByTestId("project-new-create").click();
   await expect(page.getByTestId("aidt-project-groups")).toBeVisible();
+  const projectId = decodeURIComponent(new URL(page.url()).pathname.split("/").filter(Boolean).at(-1)!);
   await page.getByRole("link", { name: "项目成员", exact: true }).click();
   const org = page.getByTestId("aidt-invite-from-org");
   await org.getByRole("searchbox").fill(FULLSTACK_E2E.collaborationMemberEmail);
   const memberOption = org.getByRole("checkbox", { name: FULLSTACK_E2E.collaborationMemberEmail });
   await memberOption.check();
+  const invited = page.waitForResponse(response => response.request().method() === "POST" &&
+    new URL(response.url()).pathname.endsWith("/invitations/organization"));
   await org.getByRole("button", { name: /发送邀请/ }).click();
-  // A pending email is not a membership, even if the isolated fixture has no mail transport.
-  await expect(page.getByTestId("project-invite-pending-list")).toContainText(FULLSTACK_E2E.collaborationMemberEmail);
-  await expect(page.getByTestId("aidt-project-members").getByRole("heading", { name: "项目成员 (1)" })).toBeVisible();
+  const receipt = await invited;
+  expect(receipt.ok()).toBeTruthy();
+  expect(receipt.request().postDataJSON()).toEqual({ projectId, userIds: [FULLSTACK_E2E.collaborationMemberUserId] });
+  expect(await receipt.json()).toEqual({ invitations: [{ userId: FULLSTACK_E2E.collaborationMemberUserId, outcome: "joined" }] });
+  await expect(org.getByRole("status")).toContainText("已加入项目，已发送站内信");
+  await expect(page.getByTestId("aidt-project-members").getByRole("heading", { name: "项目成员 (2)" })).toBeVisible();
+  await expect(page.getByTestId("project-invite-pending-list")).toHaveCount(0);
   await expect(page.getByTestId("aidt-invite-by-link")).toBeVisible();
   await page.getByTestId("project-invite-url-generate").click();
   const inviteUrl = await page.getByTestId("project-invite-url-value").inputValue();
@@ -39,9 +46,13 @@ test("project membership and independent AIDT workshops across two signed-in bro
   for (const group of ["访谈组", "观察组"]) {
     await page.getByRole("button", { name: "新建小组" }).click();
     await page.getByRole("dialog").getByLabel("小组名称").fill(group);
+    if (group === "访谈组") {
+      await page.getByRole("dialog").getByRole("checkbox", { name: "Collaboration member", exact: true }).check();
+      await expect(page.getByRole("dialog")).toContainText("自动加入小组，只收到站内信");
+    }
     await page.getByRole("dialog").getByRole("button", { name: "创建小组" }).click();
     await expect(card(page, group)).toBeVisible();
-    await expect(card(page, group)).toContainText("暂无成员");
+    await expect(card(page, group)).toContainText(group === "访谈组" ? "Collaboration member" : "暂无成员");
     await expect(card(page, group)).not.toContainText(/#Design Thinking|#进行中/);
   }
 
@@ -53,14 +64,30 @@ test("project membership and independent AIDT workshops across two signed-in bro
     await expect(frame.locator("#chat-input")).toBeVisible();
     return frame;
   };
+  const lead = await browser.newPage({ baseURL });
+  try {
+    await login(lead, "Lead");
+    const preview = lead.waitForResponse(r => new URL(r.url()).pathname.endsWith("/project-invitations/preview") && r.request().method() === "POST");
+    const acceptance = lead.waitForResponse(r => new URL(r.url()).pathname.endsWith("/project-invitations/accept") && r.request().method() === "POST");
+    await lead.goto(invitation.pathname + invitation.search);
+    expect(await (await preview).json()).toMatchObject({ autoJoin: true, valid: true, kind: "link" });
+    expect(await (await acceptance).json()).toMatchObject({ projectId, alreadyMember: false });
+    await expect(lead.getByTestId("aidt-project-groups")).toBeVisible();
+    await expect(lead.getByTestId("project-join-accept-button")).toHaveCount(0);
+    await card(lead, "观察组").getByRole("button", { name: "加入小组" }).click();
+    await expect(card(lead, "观察组")).toContainText("Collaboration lead");
+  } finally {
+    await lead.close();
+  }
   const member = await browser.newPage({ baseURL });
   try {
-    await login(member, false);
-    await expect(member.getByRole("link").filter({ hasText: name })).toHaveCount(0);
-    await member.goto(invitation.pathname + invitation.search);
-    await member.getByTestId("project-join-accept-button").click();
+    await login(member, "Member");
+    const project = member.getByTestId("aidt-project-" + projectId);
+    await expect(project).toContainText(name);
+    await project.click();
     await expect(member.getByTestId("aidt-project-groups")).toBeVisible();
-    await card(member, "访谈组").getByRole("button", { name: "加入小组" }).click();
+    await expect(card(member, "访谈组")).toContainText("我的小组");
+    await expect(card(member, "访谈组").getByRole("button", { name: "加入小组" })).toHaveCount(0);
     await expect(card(member, "访谈组")).toContainText("1 人");
     await member.reload();
     await expect(card(member, "访谈组")).toContainText("1 人");

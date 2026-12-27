@@ -18,6 +18,7 @@ export type InvitationSendError = z.infer<typeof projectInvitation.ProjectInvita
 export type CreateEmailInvitationsOut = z.infer<typeof ops.createProjectInvitations.out>;
 export type EmailInvitationResult = CreateEmailInvitationsOut["invitations"][number];
 export type EmailInvitationOutcome = z.infer<typeof projectInvitation.CreateEmailInvitationOutcome>;
+export type AidtOrgInvitationResult = z.infer<typeof ops.inviteAidtOrgMembers.out>["invitations"][number];
 export type IssueInviteLinkOut = z.infer<typeof ops.issueProjectInviteLink.out>;
 export type ListInvitationsOut = z.infer<typeof ops.listProjectInvitations.out>;
 export type ResendInvitationOut = z.infer<typeof ops.resendProjectInvitation.out>;
@@ -102,6 +103,12 @@ export function createEmailInvitations(projectId: string, emails: string[]): Pro
   return apiRequest<CreateEmailInvitationsOut>(path(ops.createProjectInvitations.path, projectId), {
     method: "POST", body: { projectId, emails },
   });
+}
+
+export async function inviteAidtOrgMembers(projectId: string, userIds: string[]) {
+  const op = ops.inviteAidtOrgMembers;
+  const body = op.in.parse({ projectId, userIds });
+  return op.out.parse(await apiRequest<unknown>(path(op.path, projectId), { method: op.method, body }));
 }
 
 export function issueInviteLink(projectId: string): Promise<IssueInviteLinkOut> {

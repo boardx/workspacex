@@ -1,5 +1,5 @@
 /**
- * General project invitations (#4787) · Five owner-side use cases: batch email invite /
+ * General project invitations (#4787) · Owner-side use cases: AIDT roster invite / batch email invite /
  * issue & reset invite link / list / resend / revoke.
  *
  * ## Who may act: project owner -- same gate as `addNonWorkshopMember`
@@ -74,7 +74,6 @@ async function deliver(
   context: InvitationMailContext,
   token: string,
   expiresAt: Date,
-  aidt = false,
 ): Promise<InvitationSendError | null> {
   try {
     const content = buildInvitationMail({
@@ -83,7 +82,6 @@ async function deliver(
       appPublicUrl: deps.appPublicUrl(),
       token,
       expiresAt,
-      aidt,
     });
     await deps.mail.send({ to, subject: content.subject, text: content.text });
     return null;
@@ -98,6 +96,23 @@ async function gateForWrite(deps: ManageProjectInvitationsDeps, actor: NonWorksh
   return gate;
 }
 
+/** Select existing organization members by ID. No email address or acceptance token is needed. */
+export async function inviteAidtOrgMembers(
+  deps: ManageProjectInvitationsDeps,
+  input: NonWorkshopMemberActor & { readonly userIds: readonly string[] },
+): Promise<z.infer<typeof C.operations.inviteAidtOrgMembers.out>> {
+  const gate = await gateForWrite(deps, input);
+  if (!gate.container.aidt) throw new ProjectError("PROJECT_ROLE_INSUFFICIENT");
+  const result = await deps.invitations.prepareAidtOrgInvitations({
+    orgId: input.orgId, projectId: input.projectId, invitedBy: input.actorId,
+    userIds: [...new Set(input.userIds)], now: clock(deps),
+  });
+  if (!result.ok) {
+    throw new ProjectError(result.reason === "archived" ? "PROJECT_ARCHIVED" : "PROJECT_ROLE_INSUFFICIENT");
+  }
+  return { invitations: result.items.map(({ userId, outcome }) => ({ userId, outcome })) };
+}
+
 /* ───────────────────────── Batch email invite ───────────────────────── */
 
 export async function createProjectInvitations(
@@ -105,6 +120,7 @@ export async function createProjectInvitations(
   input: NonWorkshopMemberActor & { readonly emails: readonly string[] },
 ): Promise<CreateOut> {
   const gate = await gateForWrite(deps, input);
+  if (gate.container.aidt) throw new ProjectInvitationError("AIDT_MEMBER_SELECTION_REQUIRED");
   const now = clock(deps);
   const newToken = deps.newToken ?? newInvitationToken;
   const newId = deps.newId ?? newInvitationId;
@@ -144,7 +160,7 @@ export async function createProjectInvitations(
           return;
         }
         if (plan === undefined) return; // Repository only returns emails we submitted; unreachable.
-        const error = await deliver(deps, item.email, prepared.context, plan.token, plan.expiresAt, gate.container.aidt);
+        const error = await deliver(deps, item.email, prepared.context, plan.token, plan.expiresAt);
         if (error !== null) {
           // A writeback failure must not mask the fact that the email failed to send: let it throw (500 beats silently dropping the signal).
           await deps.invitations.recordSendFailure({ orgId: input.orgId, invitationId: item.invitationId, error });
@@ -226,7 +242,7 @@ export async function listProjectInvitations(
       lastSentAt: row.lastSentAt === null ? null : row.lastSentAt.toISOString(),
       sendAttempts: row.sendAttempts,
       lastSendError: row.lastSendError,
-      canResend: canResendIgnoringCooldown(
+      canResend: !gate.container.aidt && canResendIgnoringCooldown(
         { kind: row.kind, status: row.status, expiresAt: row.expiresAt, sendAttempts: row.sendAttempts, lastSentAt: row.lastSentAt },
         now,
       ),
@@ -241,6 +257,7 @@ export async function resendProjectInvitation(
   input: NonWorkshopMemberActor & { readonly invitationId: string },
 ): Promise<ResendOut> {
   const gate = await gateForWrite(deps, input);
+  if (gate.container.aidt) throw new ProjectInvitationError("INVITATION_NOT_RESENDABLE");
   const now = clock(deps);
   const token = (deps.newToken ?? newInvitationToken)();
 
@@ -267,7 +284,7 @@ export async function resendProjectInvitation(
     }
   }
 
-  const error = await deliver(deps, prepared.email, prepared.context, token, prepared.expiresAt, gate.container.aidt);
+  const error = await deliver(deps, prepared.email, prepared.context, token, prepared.expiresAt);
   if (error !== null) {
     await deps.invitations.recordSendFailure({ orgId: input.orgId, invitationId: input.invitationId, error });
   }

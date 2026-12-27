@@ -1,14 +1,10 @@
+// @global-scope-fixture table:credentials: cleanGlobal in beforeEach and afterAll removes @pinv.test accounts and the email-less WECHAT_ONLY user by exact id.
 /**
  * 通用项目邀请（#4787）—— `PgProjectInvitationRepository` 对真实 PostgreSQL 的断言
  * （装配同 `non-workshop-members-pg.test.ts`）。用例层的编排见 `project-invitations.test.ts`。
  *
- * ⚠ 本文件**未在本地执行**（切片规则：不起服务、不跑 PG；写好标明，CI 跑）。其中的 SQL 已另用
- *   进程内 PostgreSQL（pglite）+ 同一份迁移文件 + 仓储类本身核对过一遍（建表 / 重放幂等 / RLS / 部分唯一索引 /
- *   令牌轮换 / 激活 / 接受 / 限频 / 上限），但 pglite 不带 `kernel_apply_org_freeze_policies`、roles 与其余迁移，
- *   所以这里的断言仍以 CI 为准。
- *
  * 清理：`credentials` / `mail_outbox` / `email_verification_challenges` 没有 org_id 列，删 org 带不走；
- *   本文件用后缀 `@pinv.test` 的 DELETE 自己收敛（`cleanGlobal`）。
+ *   `cleanGlobal` 按邮箱后缀 `@pinv.test` 清理，无邮箱的微信账号按 WECHAT_ONLY 精确删除。
  *
  * 钉住：
  *   · 令牌只存哈希（库里没有明文）；重发 = 轮换令牌，旧令牌当场与「从未存在」不可分辨；
@@ -21,7 +17,10 @@
  *   · 限频：每条最多 5 次、60 秒冷却；每日上限；跨租户读 / 撤销读成零行。
  */
 import { createHash } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { tmpdir } from "node:os";
+import { orgAdmin, project } from "@repo/contracts";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DatabasePort } from "../../src/application/ports/database.port";
 import { TransactionalMailError } from "../../src/application/notifications/transactional-mail-ports";
 import {
   activateProjectInvitation,
@@ -30,6 +29,7 @@ import {
 } from "../../src/application/project/accept-project-invitation";
 import {
   createProjectInvitations,
+  inviteAidtOrgMembers,
   issueProjectInviteLink,
   listProjectInvitations,
   resendProjectInvitation,
@@ -39,12 +39,16 @@ import {
 import { toOrgId } from "../../src/domain/org-id";
 import { LIMITS, RESEND_COOLDOWN_MS, hashInvitationToken } from "../../src/domain/project/project-invitation";
 import { PgDatabase } from "../../src/infrastructure/db/pg-database";
+import { sessionBoundDatabase } from "../../src/infrastructure/db/session-bound-database";
+import { PgOrgProfileRepository } from "../../src/infrastructure/auth/pg-org-profile-repository";
+import { FsObjectStore } from "../../src/infrastructure/storage/fs-object-store";
 import { appConfig } from "../../src/infrastructure/db/pg-config";
 import { CountingDecisionIdFactory } from "../../src/infrastructure/identity/in-memory-session-store";
 import { PgIdentityRepository } from "../../src/infrastructure/identity/pg-identity-repository";
 import { PgNonWorkshopMemberRepository } from "../../src/infrastructure/project/pg-non-workshop-member-repository";
 import { PgProjectInvitationRepository } from "../../src/infrastructure/project/pg-project-invitation-repository";
 import { PgProjectListRepository } from "../../src/infrastructure/project/pg-project-list-repository";
+import { listNonWorkshopMembers } from "../../src/application/project/list-non-workshop-member";
 import { listProjects } from "../../src/application/project/list-projects";
 import { FakeProvenanceWriter } from "../support/role-view-fakes";
 import { addCredential, addOrgMember, addProjectMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
@@ -60,6 +64,9 @@ const OTHER_PROJECT = `${OTHER}-p1`;
 const OWNER = "u-pinv-owner";
 const EXISTING = "u-pinv-existing"; // 只在另一个组织里的老用户
 const STRANGER = "u-pinv-stranger"; // 有账号、哪个组织都不在
+const WECHAT_ONLY = "u-pinv-wechat-only";
+const WECHAT_BOUND = "u-pinv-wechat-bound";
+const EMAIL_ONLY = "u-pinv-email";
 const STRONG = "a-very-Strong-pass-2026!";
 
 let db: PgDatabase;
@@ -83,7 +90,7 @@ async function cleanGlobal(): Promise<void> {
   await asOwner(async (c) => {
     await c.query("DELETE FROM mail_outbox WHERE recipient LIKE '%@pinv.test'");
     await c.query("DELETE FROM email_verification_challenges WHERE user_id IN (SELECT user_id FROM credentials WHERE email LIKE '%@pinv.test')");
-    await c.query("DELETE FROM credentials WHERE email LIKE '%@pinv.test'");
+    await c.query("DELETE FROM credentials WHERE email LIKE '%@pinv.test' OR user_id = $1", [WECHAT_ONLY]);
   });
 }
 
@@ -157,6 +164,212 @@ const activateDeps = () => ({
   },
   provenance,
   now,
+});
+
+describe("inviteAidtOrgMembers（真实 PG）", () => {
+  beforeEach(async () => {
+    await asApp(ORG, c => c.query("INSERT INTO project_tags(project_id, org_id, tag) VALUES ($1,$2,$3)",
+      [PROJECT, ORG, project.PROJECT_CREATION_PROFILE_TAGS.aidt]));
+    await addCredential(WECHAT_BOUND, "bound@pinv.test", "已绑邮箱");
+    await addCredential(EMAIL_ONLY, "mail@pinv.test", "邮箱成员");
+    await asOwner(async c => {
+      await c.query("INSERT INTO credentials(user_id, wechat_unionid, display_name) VALUES ($1,'wx-pinv-only','微信成员')", [WECHAT_ONLY]);
+      await c.query("UPDATE credentials SET wechat_unionid = 'wx-pinv-' || user_id WHERE user_id = ANY($1::text[])",
+        [[WECHAT_BOUND, EXISTING, OWNER]]);
+    });
+    for (const userId of [WECHAT_ONLY, WECHAT_BOUND, EMAIL_ONLY]) await addOrgMember(ORG, userId, "consultant", null);
+  });
+
+  const invite = (...userIds: string[]) => inviteAidtOrgMembers(deps, { ...owner(), userIds });
+  const roster = () => rows("SELECT user_id, role, aidt_admin FROM general_project_members WHERE project_id=$1 AND org_id=$2 ORDER BY user_id", [PROJECT, ORG]);
+  const notices = () => rows<{ org_id: string; user_id: string; kind: string; title: string; body: string; actionable: boolean }>(
+    "SELECT org_id, user_id, kind, title, body, actionable FROM user_notifications WHERE user_id = ANY($1::text[]) ORDER BY user_id",
+    [[WECHAT_ONLY, WECHAT_BOUND, EMAIL_ONLY, OWNER, EXISTING, STRANGER]]);
+  const membershipEvents = () => rows(
+    "SELECT actor_id, target_id FROM provenance_events WHERE org_id=$1 AND type='role-changed' AND target_kind='membership' ORDER BY target_id", [ORG]);
+  const ownerRow = { user_id: OWNER, role: "owner", aidt_admin: false };
+  const collaborator = (user_id: string) => ({ user_id, role: "collaborator", aidt_admin: false });
+
+  it("混合邀请的所有账号立即成为普通成员并各收到一条站内信，不创建邮件邀请", async () => {
+    const members = await new PgOrgProfileRepository(db, new FsObjectStore(tmpdir())).listMembers(ORG_ID);
+    expect(orgAdmin.operations.listOrgMembers.out.parse({ members }).members).toContainEqual(
+      expect.objectContaining({ userId: WECHAT_ONLY, email: "", status: "active" }),
+    );
+    const send = vi.spyOn(deps.mail, "send");
+    const result = await invite(WECHAT_ONLY, EMAIL_ONLY, WECHAT_BOUND, OWNER, EXISTING, STRANGER, "u-pinv-missing");
+    expect(result.invitations).toHaveLength(7);
+    expect(result.invitations).toEqual(expect.arrayContaining([
+      { userId: WECHAT_ONLY, outcome: "joined" }, { userId: WECHAT_BOUND, outcome: "joined" },
+      { userId: EMAIL_ONLY, outcome: "joined" }, { userId: OWNER, outcome: "already_member" },
+      { userId: EXISTING, outcome: "unavailable" }, { userId: STRANGER, outcome: "unavailable" },
+      { userId: "u-pinv-missing", outcome: "unavailable" },
+    ]));
+    expect(send).not.toHaveBeenCalled();
+    expect(await rows("SELECT id FROM project_invitations WHERE project_id=$1", [PROJECT])).toEqual([]);
+    const joined = [EMAIL_ONLY, WECHAT_BOUND, WECHAT_ONLY];
+    expect(await roster()).toEqual([collaborator(EMAIL_ONLY), ownerRow, collaborator(WECHAT_BOUND), collaborator(WECHAT_ONLY)]);
+    const visible = project.operations.listNonWorkshopMembers.out.parse(await listNonWorkshopMembers(deps, owner()));
+    expect(visible.aidt).toBe(true);
+    expect(visible.members.map(m => m.userId).sort()).toEqual([OWNER, ...joined].sort());
+    const inbox = await notices();
+    expect(inbox.map(n => n.user_id)).toEqual(joined);
+    for (const n of inbox) {
+      expect(n).toMatchObject({ org_id: ORG, kind: "system", actionable: false });
+      expect(n.title + n.body).toContain("北极星项目");
+      expect(n.title + n.body).not.toContain("wx-pinv");
+    }
+    const retry = await invite(WECHAT_ONLY, WECHAT_BOUND, EMAIL_ONLY);
+    expect(retry.invitations).toEqual(expect.arrayContaining([
+      { userId: WECHAT_ONLY, outcome: "already_member" }, { userId: WECHAT_BOUND, outcome: "already_member" },
+      { userId: EMAIL_ONLY, outcome: "already_member" },
+    ]));
+    expect(await notices()).toEqual(inbox);
+    expect(await membershipEvents()).toEqual(joined.map(id => ({ actor_id: OWNER, target_id: PROJECT + ":" + id })));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("有效链接为登录用户启用自动加入，访问两次只收到一条站内信，失效后不再自动加入", async () => {
+    const link = await issueProjectInviteLink(deps, owner());
+    const token = new URL(link.inviteUrl).searchParams.get("invite")!;
+    const preview = (viewerUserId: string | null) => previewProjectInvitation({ invitations: repo, now }, { token, viewerUserId });
+    expect(await preview(null)).toMatchObject({ valid: true, autoJoin: true, nextStep: "login_or_register" });
+    expect(await preview(EXISTING)).toMatchObject({ valid: true, autoJoin: true, nextStep: "accept" });
+    expect(await notices()).toEqual([]);
+    const join = () => acceptProjectInvitation({ invitations: repo, now }, { token, userId: EXISTING });
+    expect(await join()).toMatchObject({ joinedOrg: true, alreadyMember: false });
+    expect(await join()).toMatchObject({ joinedOrg: false, alreadyMember: true });
+    expect(await notices()).toEqual([expect.objectContaining({ user_id: EXISTING, kind: "system", actionable: false })]);
+    await revokeProjectInvitation(deps, { ...owner(), invitationId: link.invitationId });
+    expect((await preview(EMAIL_ONLY)).autoJoin).toBeUndefined();
+    expect(mailSent).toEqual([]);
+  });
+
+  it("通过链接注册时直接加入并收到站内信，邮箱只保留账号验证", async () => {
+    const link = await issueProjectInviteLink(deps, owner());
+    const token = new URL(link.inviteUrl).searchParams.get("invite")!;
+    const email = "aidt-registration@pinv.test";
+    const out = await activateProjectInvitation(activateDeps(), { token, name: "新成员", password: STRONG, email });
+    expect(out.verificationRequired).toBe(true);
+    expect(await roster()).toContainEqual(collaborator(out.userId));
+    expect(await rows("SELECT kind, actionable FROM user_notifications WHERE org_id=$1 AND user_id=$2", [ORG, out.userId]))
+      .toEqual([{ kind: "system", actionable: false }]);
+    expect(await rows("SELECT template FROM mail_outbox WHERE recipient=$1", [email])).toEqual([{ template: "email-verification" }]);
+    expect(mailSent).toEqual([]);
+  });
+
+  it("已有组织成员入项时与小组读取的组织共享锁兼容", async () => {
+    // Hold the organization lock used by a group read in a separate transaction.
+    // No new organization seat is needed, so this should not wait for that reader.
+    await asApp(ORG, async c => {
+      await c.query("SELECT id FROM organizations WHERE id=$1 FOR SHARE", [ORG]);
+      await db.withTenant(ORG_ID, async s => {
+        await s.query("SET LOCAL lock_timeout = '1s'");
+        const invitations = new PgProjectInvitationRepository(sessionBoundDatabase(s, ORG_ID));
+        const result = await inviteAidtOrgMembers({ ...deps, invitations }, { ...owner(), userIds: [WECHAT_ONLY] });
+        expect(result.invitations).toEqual([{ userId: WECHAT_ONLY, outcome: "joined" }]);
+      });
+    });
+    expect(await roster()).toContainEqual(collaborator(WECHAT_ONLY));
+    expect(await notices()).toHaveLength(1);
+  });
+
+  it("所有账号并发加入只通知一次，旧邮件失效且不可重发", async () => {
+    // Seed a pre-upgrade pending invitation without sending anything.
+    const token = "legacy-token";
+    await repo.prepareEmailInvitations({
+      orgId: ORG_ID, projectId: PROJECT, invitedBy: OWNER, now: now(), dailyCap: LIMITS.dailyCapPerProject,
+      items: [{ email: "bound@pinv.test", invitationId: "legacy", tokenHash: hashInvitationToken(token),
+        expiresAt: new Date(nowMs + 3600000) }],
+    });
+    const invitationId = "legacy";
+    expect((await listProjectInvitations(deps, owner())).invitations[0]?.canResend).toBe(false);
+    expect(await previewProjectInvitation({ invitations: repo, now }, { token, viewerUserId: WECHAT_ONLY }))
+      .toMatchObject({ nextStep: "email_mismatch" });
+    await expect(acceptProjectInvitation({ invitations: repo, now }, { token, userId: WECHAT_ONLY }))
+      .rejects.toMatchObject({ reasonCode: "INVITATION_EMAIL_MISMATCH" });
+    expect(await roster()).toEqual([ownerRow]);
+    expect(await notices()).toEqual([]);
+    const send = vi.spyOn(deps.mail, "send");
+    const results = await Promise.all([invite(WECHAT_BOUND), invite(WECHAT_BOUND)]);
+    expect(results.map(r => r.invitations[0]?.outcome).sort()).toEqual(["already_member", "joined"]);
+    expect(await roster()).toEqual([ownerRow, collaborator(WECHAT_BOUND)]);
+    expect(await notices()).toHaveLength(1);
+    expect((await lookup(token)).valid).toBe(false);
+    expect(await rows("SELECT id FROM project_invitations WHERE project_id=$1 AND status='pending'", [PROJECT])).toEqual([]);
+    nowMs += RESEND_COOLDOWN_MS + 1;
+    await expect(resendProjectInvitation(deps, { ...owner(), invitationId })).rejects.toMatchObject({ reasonCode: "INVITATION_NOT_RESENDABLE" });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("只有活跃 AIDT 项目负责人及其授权管理员可以邀请，组织管理员或普通协作者不能代行", async () => {
+    await addOrgMember(ORG, STRANGER, "admin", null);
+    await asApp(ORG, c => c.query("INSERT INTO general_project_members(user_id, org_id, project_id, role) VALUES ($1,$2,$3,'collaborator')",
+      [EMAIL_ONLY, ORG, PROJECT]));
+    const asAdmin = () => inviteAidtOrgMembers(deps, { ...owner(), actorId: EMAIL_ONLY, userIds: [WECHAT_ONLY] });
+    await asApp(ORG, c => c.query("INSERT INTO general_project_members(user_id, org_id, project_id, role) VALUES ($1,$2,$3,'owner')",
+      [OWNER, ORG, PROJECT_2]));
+    await expect(inviteAidtOrgMembers(deps, { ...owner(PROJECT_2), userIds: [WECHAT_ONLY] }))
+      .rejects.toMatchObject({ reasonCode: "PROJECT_ROLE_INSUFFICIENT" });
+    await expect(inviteAidtOrgMembers(deps, { ...owner(), actorId: STRANGER, userIds: [WECHAT_ONLY] }))
+      .rejects.toMatchObject({ reasonCode: "NO_PROJECT_ROLE" });
+    await expect(asAdmin()).rejects.toMatchObject({ reasonCode: "PROJECT_ROLE_INSUFFICIENT" });
+    expect(await notices()).toEqual([]);
+    await asApp(ORG, c => c.query("UPDATE general_project_members SET aidt_admin=true WHERE user_id=$1 AND project_id=$2", [EMAIL_ONLY, PROJECT]));
+    expect((await asAdmin()).invitations).toEqual([{ userId: WECHAT_ONLY, outcome: "joined" }]);
+    await asApp(ORG, c => c.query("UPDATE projects SET status='archived' WHERE id=$1", [PROJECT]));
+    await expect(invite(WECHAT_BOUND)).rejects.toMatchObject({ reasonCode: "PROJECT_ARCHIVED" });
+    expect((await notices()).map(n => n.user_id)).toEqual([WECHAT_ONLY]);
+    expect(mailSent).toEqual([]);
+  });
+
+  it("初步鉴权后管理员授权被撤回，写事务必须重新校验身份", async () => {
+    await asApp(ORG, c => c.query(
+      "INSERT INTO general_project_members(user_id, org_id, project_id, role, aidt_admin) VALUES ($1,$2,$3,'collaborator',true)",
+      [WECHAT_BOUND, ORG, PROJECT]));
+    const prepare = repo.prepareAidtOrgInvitations.bind(repo);
+    const hook = vi.spyOn(repo, "prepareAidtOrgInvitations").mockImplementationOnce(async cmd => {
+      await asApp(ORG, c => c.query("UPDATE general_project_members SET aidt_admin=false WHERE project_id=$1 AND user_id=$2",
+        [PROJECT, WECHAT_BOUND]));
+      return prepare(cmd);
+    });
+    try {
+      await expect(inviteAidtOrgMembers(deps, { ...owner(), actorId: WECHAT_BOUND, userIds: [WECHAT_ONLY, EMAIL_ONLY] }))
+        .rejects.toMatchObject({ reasonCode: "PROJECT_ROLE_INSUFFICIENT" });
+      expect(hook).toHaveBeenCalledOnce();
+    } finally {
+      hook.mockRestore();
+    }
+    expect(await roster()).toEqual([ownerRow, collaborator(WECHAT_BOUND)]);
+    expect(await notices()).toEqual([]);
+    expect(mailSent).toEqual([]);
+  });
+
+  it("站内信写入失败时项目成员和审计记录同事务回滚，不会误发邮件", async () => {
+    // Fail the actual tenant transaction without changing shared schema or other connections.
+    let attempted = false;
+    const failing: DatabasePort = {
+      withTenant: (orgId, work) => db.withTenant(orgId, s => work({
+        async query(sql, params) {
+          if (/INSERT\s+INTO\s+user_notifications/i.test(sql)) {
+            attempted = true;
+            await s.query("SELECT 1 / 0");
+          }
+          return s.query(sql, params);
+        },
+      })),
+      withoutTenant: work => db.withoutTenant(work),
+      close: async () => {},
+    };
+    const send = vi.spyOn(deps.mail, "send");
+    await expect(inviteAidtOrgMembers({ ...deps, invitations: new PgProjectInvitationRepository(failing) },
+      { ...owner(), userIds: [EMAIL_ONLY, WECHAT_ONLY] })).rejects.toThrow();
+    expect(attempted).toBe(true);
+    expect(await roster()).toEqual([ownerRow]);
+    expect(await notices()).toEqual([]);
+    expect(await membershipEvents()).toEqual([]);
+    expect(await rows("SELECT id FROM project_invitations WHERE project_id=$1", [PROJECT])).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
+  });
 });
 
 describe("PgProjectInvitationRepository（真实 PG）", () => {

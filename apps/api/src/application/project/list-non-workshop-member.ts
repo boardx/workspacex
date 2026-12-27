@@ -84,6 +84,7 @@ export async function authorizeNonWorkshopMember(
 }
 
 export interface ListNonWorkshopMembersOutput {
+  readonly aidt?: boolean;
   readonly members: readonly NonWorkshopMemberRow[];
 }
 
@@ -96,5 +97,5 @@ export async function listNonWorkshopMembers(
   const d = discloseDecided(guarded, gate.decision);
   // Already threw by `reason` above, so this branch is theoretically unreachable; deny rather than allow if reached.
   if (!isDisclosed(d)) throw new ProjectError("NO_PROJECT_ROLE");
-  return { members: d.payload };
+  return { members: d.payload, ...(gate.container.aidt ? { aidt: true } : {}) };
 }

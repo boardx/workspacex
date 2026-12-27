@@ -85,6 +85,7 @@ export async function previewProjectInvitation(
   }
   return {
     valid: true,
+    ...(found.autoJoin ? { autoJoin: true } : {}),
     kind: found.kind,
     projectName: found.projectName,
     inviterName: found.inviterName,

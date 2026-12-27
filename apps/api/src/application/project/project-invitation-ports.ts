@@ -62,6 +62,23 @@ export type PrepareEmailInvitationsResult =
   | { readonly ok: true; readonly context: InvitationMailContext; readonly items: readonly PreparedEmailItem[] }
   | { readonly ok: false; readonly reason: "daily-cap" };
 
+export interface PrepareAidtOrgInvitationsCmd {
+  readonly orgId: OrgId;
+  readonly projectId: string;
+  readonly invitedBy: string;
+  readonly userIds: readonly string[];
+  readonly now: Date;
+}
+
+export type PreparedOrgItem = {
+  readonly userId: string;
+  readonly outcome: "joined" | "already_member" | "unavailable";
+};
+
+export type PrepareAidtOrgInvitationsResult =
+  | { readonly ok: true; readonly items: readonly PreparedOrgItem[] }
+  | { readonly ok: false; readonly reason: "forbidden" | "archived" };
+
 export interface IssueLinkCmd {
   readonly orgId: OrgId;
   readonly projectId: string;
@@ -121,6 +138,7 @@ export type RevokeInvitationResult = "revoked" | "not-found" | "already-accepted
 /* ─────────────────────────── Invitee side ─────────────────────────── */
 
 export interface InvitationLookup {
+  readonly autoJoin?: boolean;
   /** `false` = token does not exist (externally indistinguishable from "exists but invalid"; see `valid`). */
   readonly found: boolean;
   /** Found, pending, and not expired. */
@@ -178,6 +196,7 @@ export type ActivateInvitationResult =
   | { readonly ok: false; readonly reason: "invalid" | "login-required" | "email-required" | "archived" | "quota" };
 
 export interface ProjectInvitationRepository {
+  prepareAidtOrgInvitations(cmd: PrepareAidtOrgInvitationsCmd): Promise<PrepareAidtOrgInvitationsResult>;
   prepareEmailInvitations(cmd: PrepareEmailInvitationsCmd): Promise<PrepareEmailInvitationsResult>;
   issueLink(cmd: IssueLinkCmd): Promise<IssueLinkResult>;
   list(orgId: OrgId, projectId: string): Promise<Guarded<readonly InvitationListRow[]>>;

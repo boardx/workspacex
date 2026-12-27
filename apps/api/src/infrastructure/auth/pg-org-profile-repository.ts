@@ -52,7 +52,7 @@ export class PgOrgProfileRepository implements OrgProfileRepository {
         team_id: string | null;
         joined_at: Date;
       }>(
-        `SELECT m.user_id, c.display_name, c.email, m.org_role, m.team_id, m.joined_at
+        `SELECT m.user_id, c.display_name, COALESCE(c.email, '') AS email, m.org_role, m.team_id, m.joined_at
            FROM org_memberships m
            JOIN credentials c ON c.user_id = m.user_id
           WHERE m.org_id = $1
