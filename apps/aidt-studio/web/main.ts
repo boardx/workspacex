@@ -73,13 +73,14 @@ import {
   previewCardIndexes,
   previewInterviewGuide,
 } from './templates';
-import { guideChangeWarning, guideDraftKey, interviewGuideStarter, reviewInterviewGuide, transcriptDraftKey } from './interviewGuidePanel';
-import { participantControls, transcriptSaveStatus } from './interviewGuideParticipants';
+import { guideChangeWarning, guideDraftKey, interviewGuideStarter, reviewInterviewGuide } from './interviewGuidePanel';
+import { participantControls } from './interviewGuideParticipants';
+import { bindInterviewTranscript, pendingTranscripts } from './interviewTranscript';
 import { interviewGuideRequest } from './interviewGuideRequest';
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
 import { createStoryboardStudio } from './storyboardStudio';
 import { createPersonaGeneration } from './personaGeneration';
-import { completedInterviews, confirmQuoteReplacement, discoveryDraftNotice, hasDiscoveryDraft, interviewRecords, isDiscoveryComplete } from './discoveryCards';
+import { completedInterviews, discoveryDraftNotice, hasDiscoveryDraft, interviewRecords, isDiscoveryComplete } from './discoveryCards';
 import { personaPhoto } from './personaCards';
 import { createRecordingInputs } from './recordingInput';
 import { appendTestForm } from './testStudio';
@@ -1077,8 +1078,6 @@ const personaGeneration = createPersonaGeneration({
   sync: (source) => postMaterializedArtifacts(source, 2, [3]),
 });
 let shouldScrollConvToBottom = false;
-// This frame is remounted on account changes. Only pending/failed transcripts survive lobby navigation.
-const transcriptWrites = new Map<string, { text: string; timer?: number; writing?: Promise<boolean>; failed?: boolean }>();
 let step2Stopping: Promise<void> = Promise.resolve();
 
 function getSavedRightPanePct(): number {
@@ -5603,7 +5602,7 @@ function canReopenGuide() {
   if (!workshop) return false;
   const uploading = appEl.querySelector('#s2-quote-input[aria-busy="true"], #s2-obs-input[aria-busy="true"]');
   const warning = guideChangeWarning(workshop,
-    interviewRecording || interviewDraining || step2AudioUploadBusy || step2DocUploadBusy || !!uploading, transcriptWrites, fieldDrafts);
+    interviewRecording || interviewDraining || step2AudioUploadBusy || step2DocUploadBusy || !!uploading, pendingTranscripts, fieldDrafts);
   if (warning) showToast(warning, 'warn');
   return !warning;
 }
@@ -5698,20 +5697,13 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const activeId = st.activeInterviewId || list[0]?.id || 'int-1';
       const activeRec = list.find((r) => r.id === activeId) || list[0];
       const ownerId = workshop.id;
-      const tKey = transcriptDraftKey(ownerId, activeId);
-      const currentTranscript = () => fieldDrafts[tKey] ?? transcriptWrites.get(tKey)?.text ?? activeRec.transcript ?? '';
       const inCurrentInterview = () => workshop?.id === ownerId &&
         (workshop.steps[1].activeInterviewId || list[0]?.id) === activeId;
       const switchInterview = async (action: 'select_interview' | 'add_interview', interviewId?: string) => {
         if (interviewRecording) stopInterviewRecording(false);
         await step2Stopping;
         if (!inCurrentInterview() || busy) return;
-        const pending = transcriptWrites.get(tKey);
-        if (pending?.failed) return retrySave.focus();
-        if (pending) {
-          const saved = await (pending.timer === undefined ? pending.writing : persistInterviewDraft(pending.text, true));
-          if (!saved || transcriptWrites.has(tKey)) return;
-        }
+        if (!await flushBeforeSwitch()) return;
         if (inCurrentInterview()) await runStepAction(1, { action, interviewId }, []);
       };
       const completedCount = list.filter(isDiscoveryComplete).length;
@@ -5755,7 +5747,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
       const nameInput = participantControls(mgrBox, list, activeRec, {
         busy,
-        canDelete: !interviewRecording && !interviewDraining && !step2AudioUploadBusy && !step2DocUploadBusy,
+        canDelete: () => page === 1 && inCurrentInterview() && !busy && !interviewRecording &&
+          !interviewDraining && !step2AudioUploadBusy && !step2DocUploadBusy,
         select: id => switchInterview('select_interview', id),
         rename: interviewee => runStepAction(1, { action: 'update_interview_meta', interviewId: activeId, interviewee }, activeCards),
         remove: () => runStepAction(1, { action: 'delete_interview', interviewId: activeId }, activeCards),
@@ -5811,147 +5804,20 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       timerSpan.style.cssText = 'font-variant-numeric:tabular-nums;font-size:12.5px;font-weight:700;color:var(--accent)';
       timerSpan.textContent = interviewRecording ? formatDuration(interviewRecSeconds) : '';
 
-      const saveBadge = document.createElement('span');
-      saveBadge.id = 'interview-save-badge';
-      saveBadge.setAttribute('role', 'status');
-      saveBadge.style.cssText = 'font-size:12px;color:var(--ok);margin-left:auto';
-      saveBadge.textContent = interviewRecording ? t('录音中', 'Recording') : activeRec.transcript ? t('✓ 已有访谈记录', '✓ Transcript ready') : t('等待录入', 'Ready');
-
-      recControls.append(recBtn, uploadAudioBtn, uploadTextBtn, timerSpan, saveBadge, audioFileInput, textFileInput);
-      const retrySave = document.createElement('button');
-      retrySave.type = 'button';
-      retrySave.id = 'btn-s2-retry-save';
-      retrySave.hidden = true;
-      retrySave.className = 'ghost';
-      retrySave.disabled = busy || interviewRecording || interviewDraining;
-      retrySave.textContent = t('重试保存', 'Retry save');
-      retrySave.onclick = () => void persistInterviewDraft(currentTranscript(), true);
-      recControls.append(retrySave);
-      // A blur, upload or step action can replace these nodes during a pending write.
-      const showSave = (status: 'pending' | 'failed' | 'saved') => {
-        if (inCurrentInterview() && !interviewRecording) transcriptSaveStatus(appEl, status);
-      };
-      if (transcriptWrites.has(tKey) && !interviewRecording) {
-        transcriptSaveStatus(recControls, transcriptWrites.get(tKey)?.failed ? 'failed' : 'pending');
-      }
+      recControls.append(recBtn, uploadAudioBtn, uploadTextBtn, timerSpan, audioFileInput, textFileInput);
       attachRecordingControl(recBtn);
       if (interviewDraining) setRecordingState(recBtn, true, t('转写中…', 'Transcribing…'));
       dataBox.append(recControls);
 
-      const transcriptTa = document.createElement('textarea');
-      transcriptTa.id = 'interview-transcript';
-      transcriptTa.setAttribute('aria-label', t('访谈记录', 'Interview transcript'));
-      transcriptTa.dataset.owner = activeId;
-      transcriptTa.rows = 4;
-      transcriptTa.placeholder = t(
-        '点击上方「现场实时录音」或「上传录音/文本文件」，也可以直接在此粘贴或补充访谈对话记录…',
-        'Click "Record Live", upload an audio/text file, or paste/type your interview notes here…'
-      );
-      transcriptTa.style.cssText = 'width:100%;min-height:96px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;resize:vertical;background:#fff;font-size:13px;line-height:1.55';
-      transcriptTa.value = interviewSpeech?.key === tKey ? interviewSpeech.draft.visible : currentTranscript();
-      transcriptTa.disabled = busy;
-
-      const persistInterviewDraft = (text: string, now = false) => {
-        const clean = text.trim();
-        const state = transcriptWrites.get(tKey) ?? { text };
-        state.text = text;
-        state.failed = false;
-        showSave('pending');
-        transcriptWrites.set(tKey, state);
-        if (state.timer !== undefined) window.clearTimeout(state.timer);
-        const send = async () => {
-          try {
-            const res = await api<{ workshop: Workshop }>(`/api/workshops/${ownerId}/steps/1/action`, {
-              method: 'POST',
-              body: JSON.stringify({ action: 'save_interview_transcript', interviewId: activeId, transcript: clean }),
-            });
-            const stored = res.workshop?.steps[1]?.interviews?.find(rec => rec.id === activeId);
-            if (res.workshop?.id !== ownerId || stored?.transcript?.trim() !== clean) throw new Error('interview_save_failed');
-            if (workshop?.id !== ownerId) return true;
-            const record = workshop.steps[1].interviews?.find(item => item.id === activeId);
-            if (record) record.transcript = clean;
-            if (!inCurrentInterview() || fieldDrafts[tKey]?.trim() !== clean) return true;
-            if (page === 1 && clean && !interviewRecording && document.getElementById('btn-s2-unlock-discovery') &&
-              !['interview-transcript', 'btn-s2-excerpt'].includes(document.activeElement?.id || '')) render();
-            return true;
-          } catch {
-            return false;
-          }
-        };
-        const commit = () => {
-          state.timer = undefined;
-          // Serialize writes so a slow earlier response cannot win over a later edit.
-          const writing = (state.writing ?? Promise.resolve(true)).then(send);
-          state.writing = writing;
-          void writing.then((saved) => {
-            if (state.writing !== writing || state.timer !== undefined) return;
-            state.failed = !saved;
-            if (saved) transcriptWrites.delete(tKey);
-            showSave(saved ? 'saved' : 'failed');
-          });
-          return writing;
-        };
-        if (now) return commit();
-        state.timer = window.setTimeout(commit, 1000);
-      };
-
-      const currentField = () => {
-        const field = inCurrentInterview() ? document.querySelector<HTMLTextAreaElement>('#interview-transcript') : null;
-        return field?.dataset.owner === activeId ? field : null;
-      };
-      const appendTranscript = (text: string, documentUpload = false) => {
-        const ta = currentField();
-        const prev = fieldDrafts[tKey] ?? ta?.value ?? currentTranscript();
-        const merged = documentUpload ? [prev, text].filter(Boolean).join('\n') : appendSpeech(prev, text);
-        fieldDrafts[tKey] = merged;
-        if (ta) {
-          ta.value = merged;
-          ta.scrollTop = ta.scrollHeight;
-        }
-        return merged;
-      };
-
-      transcriptTa.addEventListener('input', () => {
-        const value = interviewSpeech?.key === tKey ? interviewSpeech.draft.edit(transcriptTa.value) : transcriptTa.value;
-        fieldDrafts[tKey] = value;
-        persistInterviewDraft(value);
+      const {
+        tKey, quoteKey, obsKey, currentTranscript, currentField, appendTranscript,
+        persistInterviewDraft, flushBeforeSwitch, saveBadge, transcriptTa,
+      } = bindInterviewTranscript({
+        appEl, recControls, dataBox, activeRec, activeId, ownerId, fieldDrafts, inCurrentInterview, render, api,
+        live: () => ({
+          workshop, page, busy, interviewRecording, interviewDraining, interviewSpeech, step2AudioUploadBusy, step2MagicBusy,
+        }),
       });
-      transcriptTa.addEventListener('blur', event => {
-        if (event.relatedTarget === excerpt) return;
-        if (transcriptTa.value.trim() && document.getElementById('btn-s2-unlock-discovery')) {
-          window.setTimeout(() => {
-            if (transcriptTa.isConnected && !busy && !interviewRecording && !step2AudioUploadBusy) render();
-          }, 150);
-        }
-      });
-      const quoteKey = `s2-quote-${activeId}`;
-      const obsKey = `s2-obs-${activeId}`;
-      const excerpt = document.createElement('button');
-      excerpt.id = 'btn-s2-excerpt';
-      excerpt.type = 'button';
-      excerpt.className = 'ghost';
-      excerpt.textContent = t('将选中文字填入用户引言', 'Use selected text as the quote');
-      excerpt.disabled = busy || interviewRecording || interviewDraining || step2MagicBusy;
-      excerpt.onclick = async () => {
-        const selection = transcriptTa.value.slice(transcriptTa.selectionStart, transcriptTa.selectionEnd).trim();
-        if (!selection) {
-          showToast(t('请先在访谈记录中选中一段原话。', 'Select a passage in the transcript first.'), 'warn');
-          return transcriptTa.focus();
-        }
-        const quote = appEl.querySelector<HTMLTextAreaElement>('#s2-quote-input');
-        if (quote?.getAttribute('aria-busy') === 'true') return;
-        const previous = fieldDrafts[quoteKey] ?? activeRec.selectedQuote;
-        if (previous?.trim() && previous !== selection && !(await confirmQuoteReplacement(quote))) return;
-        if (quote) {
-          quote.value = selection;
-          quote.dispatchEvent(new Event('input'));
-        } else {
-          fieldDrafts[quoteKey] = selection;
-          render();
-        }
-        document.getElementById('s2-quote-input')?.focus();
-      };
-      dataBox.append(transcriptTa, excerpt);
 
       // Upload audio file -> /api/voice/stt (supports MP3/M4A/WAV/AAC/OGG/WebM/FLAC/AMR/MP4, auto-chunked for long recordings!)
       audioFileInput.onchange = async () => {
@@ -6033,7 +5899,9 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
         interviewRecording = true;
         uploadAudioBtn.disabled = uploadTextBtn.disabled = true;
-        container.querySelectorAll<HTMLButtonElement>('#btn-s2-magic-quote, #btn-s2-save-discovery, [data-regenerate-guide]')
+        container.querySelectorAll<HTMLButtonElement>(
+          '#btn-s2-magic-quote, #btn-s2-save-discovery, [data-regenerate-guide], #btn-s2-delete-participant, #btn-s2-excerpt, #btn-s2-retry-save'
+        )
           .forEach(button => { button.disabled = true; });
         interviewRecSeconds = 0;
         setRecordingState(recBtn, true);

@@ -3,19 +3,9 @@ import { t } from './i18n';
 import type { InterviewRecord } from './types';
 import { showConfirmDialog } from './ui';
 
-export function transcriptSaveStatus(container: HTMLElement, status: 'pending' | 'failed' | 'saved') {
-  const badge = container.querySelector<HTMLElement>('#interview-save-badge');
-  const retry = container.querySelector<HTMLElement>('#btn-s2-retry-save');
-  if (retry) retry.hidden = status !== 'failed';
-  if (!badge) return;
-  badge.style.color = status === 'failed' ? '#b91c1c' : status === 'saved' ? 'var(--ok)' : 'var(--muted)';
-  badge.textContent = status === 'failed' ? t('未保存，原文已保留在输入框', 'Not saved. Your text is still in the editor.')
-    : status === 'pending' ? t('正在保存…', 'Saving…') : t('✓ 已保存', '✓ Saved');
-}
-
 export function participantControls(container: HTMLElement, list: InterviewRecord[], active: InterviewRecord, actions: {
   busy: boolean;
-  canDelete: boolean;
+  canDelete: () => boolean;
   select: (id: string) => void;
   rename: (value: string) => void;
   remove: () => void;
@@ -76,12 +66,14 @@ export function participantControls(container: HTMLElement, list: InterviewRecor
   row.append(label, name, save);
   if (list.length > 1) {
     const remove = document.createElement('button');
+    remove.id = 'btn-s2-delete-participant';
     remove.type = 'button';
     remove.className = 'ghost';
-    remove.disabled = actions.busy || !actions.canDelete;
+    remove.disabled = actions.busy || !actions.canDelete();
     remove.style.cssText = 'font-size:12px;padding:5px 9px;color:#b91c1c';
     remove.textContent = t('删除本受访者', 'Delete participant');
     remove.onclick = async () => {
+      if (!remove.isConnected || remove.disabled || !actions.canDelete()) return;
       const person = labels[list.indexOf(active)];
       const confirmed = await showConfirmDialog(
         t('删除本受访者', 'Delete participant'),
@@ -89,7 +81,7 @@ export function participantControls(container: HTMLElement, list: InterviewRecor
           `Delete “${person}” and their transcript, photo and discovery card? This cannot be undone.`),
         t('删除', 'Delete'), true
       );
-      if (confirmed && remove.isConnected && !remove.disabled) actions.remove();
+      if (confirmed && remove.isConnected && !remove.disabled && actions.canDelete()) actions.remove();
     };
     row.append(remove);
   }

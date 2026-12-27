@@ -67,7 +67,7 @@ test('namesake tabs identify the current person, ignore IME confirmation and pro
   list[0].interviewee = list[1].interviewee = '晓程';
   const rename = vi.fn();
   const input = participantControls(document.body, list, list[1], {
-    busy: false, canDelete: true, select: vi.fn(), remove: vi.fn(), rename,
+    busy: false, canDelete: () => true, select: vi.fn(), remove: vi.fn(), rename,
   });
   expect(document.querySelector('[aria-pressed=true]')!.textContent).toContain('晓程 · #2');
   expect(document.querySelector('[aria-pressed=false]')!.textContent).toContain('晓程 · #1');
@@ -78,6 +78,33 @@ test('namesake tabs identify the current person, ignore IME confirmation and pro
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
   expect(rename).toHaveBeenCalledWith('小程');
   expect(guideChangeWarning(ws, false, new Map(), { [`s2-quote-${list[0].id}`]: '这句还没保存' })).toContain('第 1 位');
+});
+
+test('deletion rechecks recorder state both before opening and after accepting the dialog', async () => {
+  const { store, ws } = fixture();
+  store.applyStepAction(ws.id, 1, { action: 'confirm_guide' });
+  store.applyStepAction(ws.id, 1, { action: 'add_interview' });
+  const list = ws.steps[1].interviews!;
+  let phase = 'idle';
+  const remove = vi.fn();
+  participantControls(document.body, list, list[1], {
+    busy: false, canDelete: () => phase === 'idle', select: vi.fn(), remove, rename: vi.fn(),
+  });
+  const button = document.querySelector<HTMLButtonElement>('#btn-s2-delete-participant')!;
+  phase = 'recording';
+  button.click();
+  expect(document.querySelector('.modal-dialog')).toBeNull();
+  phase = 'idle';
+  button.click();
+  phase = 'draining';
+  document.querySelector<HTMLButtonElement>('.modal-dialog [data-ok]')!.click();
+  await Promise.resolve();
+  expect(remove).not.toHaveBeenCalled();
+  phase = 'idle';
+  button.click();
+  document.querySelector<HTMLButtonElement>('.modal-dialog [data-ok]')!.click();
+  await Promise.resolve();
+  expect(remove).toHaveBeenCalledTimes(1);
 });
 
 test('a failed transcript can be retried, quoted and saved, and edits must be resolved before confirming', async () => {
