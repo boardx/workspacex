@@ -81,7 +81,8 @@ describe("AIDT 项目小组", () => {
     expect(screen.getByText("仅本组成员可进入")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "加入小组" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新建小组" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: /编辑小组/ })).toBeNull();
+    expect(within(first).getByRole("button", { name: "编辑小组 一组" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "编辑小组 二组" })).toBeNull();
     expect(screen.queryByText("我创建的")).toBeNull();
     expect(mocks.request).toHaveBeenCalledTimes(2);
   });
@@ -274,7 +275,7 @@ describe("AIDT 项目小组", () => {
     expect(within(card).queryByRole("link")).toBeNull();
     expect(screen.getByText("我的小组").closest("li")).toHaveTextContent("一组");
     expect(screen.getByRole("link", { name: "进入工作坊" })).toHaveAttribute("href", "/aidt/p1?group=ws-a");
-    expect(screen.queryByRole("button", { name: "编辑小组 一组" })).toBeNull();
+    expect(screen.getByRole("button", { name: "编辑小组 一组" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "加入小组" })).toBeNull();
     mocks.query = "members=1";
     rerender(<AidtProjectGroups {...project} userId="student" owner={false} />);
@@ -389,16 +390,65 @@ describe("AIDT 项目小组", () => {
     expect(screen.getByRole("button", { name: "移除设计 研究" })).toBeVisible();
   });
 
-  it("历史组成员不能自行认领，项目创始人补指定后可刷新获得编辑入口", async () => {
+  it.each([null, "bob"])("普通组员能编辑本组资料，原样保留名单且不能管理其他组，创建人 %s", async creatorId => {
+    const mine = { ...group, creatorId, canOpen: true, memberIds: creatorId ? ["bob", "alice"] : ["alice"] };
+    const updated = { ...mine, name: "阅读组", description: "课堂观察", tags: ["调研"], revision: 8 };
+    mocks.request.mockResolvedValueOnce({ groups: [mine, { ...other, creatorId: "student", memberIds: ["student"] }] })
+      .mockResolvedValueOnce({ group: updated });
+    render(<AidtProjectGroups {...project} userId="alice" owner={false} />);
+    const card = (await screen.findByText("我的小组")).closest("li")!;
+    expect(within(card).getByRole("link", { name: "进入工作坊" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "编辑小组 二组" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "编辑小组 一组" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(project.projectName)).toBeVisible();
+    for (const name of ["AI 生成封面", "上传图片", "默认封面"]) {
+      expect(dialog.getByRole("button", { name })).toBeVisible();
+    }
+    const roster = within(dialog.getByRole("group", { name: "小组成员" }));
+    expect(roster.getByText(`${mine.memberIds.length} / ${mine.memberIds.length}`)).toBeVisible();
+    expect(roster.getByText("我")).toBeVisible();
+    expect(roster.getAllByRole("checkbox")).toHaveLength(mine.memberIds.length);
+    for (const box of roster.getAllByRole("checkbox")) {
+      expect(box).toBeChecked();
+      expect(box).toBeDisabled();
+    }
+    const search = roster.getByRole("searchbox", { name: "搜索成员姓名" });
+    fireEvent.change(search, { target: { value: "周同学" } });
+    expect(roster.getByText("没有匹配的成员")).toBeVisible();
+    fireEvent.change(search, { target: { value: "陈" } });
+    expect(roster.getAllByRole("checkbox")).toHaveLength(1);
+    expect(roster.getByRole("checkbox", { name: "陈同学" })).toBeChecked();
+    expect(dialog.queryByLabelText("小组创建人")).toBeNull();
+    expect(mocks.members).not.toHaveBeenCalled();
+    fireEvent.change(dialog.getByLabelText("小组名称"), { target: { value: updated.name } });
+    fireEvent.change(dialog.getByLabelText("小组描述"), { target: { value: updated.description } });
+    fireEvent.change(dialog.getByLabelText("标签"), { target: { value: "调研" } });
+    fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+    expect(await screen.findByRole("button", { name: "编辑小组 阅读组" })).toBeEnabled();
+    expect(mocks.request).toHaveBeenLastCalledWith("/projects/p1/aidt-groups/ws-a/details", {
+      method: "PUT", query: creatorQuery, sessionToken: project.sessionToken,
+      body: { name: updated.name, description: updated.description, tags: updated.tags,
+        revision: mine.revision, memberIds: mine.memberIds, previousMemberIds: mine.memberIds },
+    });
+    expect(card).toHaveTextContent("课堂观察");
+    expect(card).toHaveTextContent("#调研");
+  });
+
+  it("历史组成员不能自行认领，项目创始人补指定后可刷新获得成员管理权限", async () => {
     const legacy = { ...group, creatorId: null, canOpen: true };
     mocks.request.mockResolvedValueOnce({ groups: [legacy] })
       .mockResolvedValueOnce({ groups: [{ ...legacy, creatorId: "alice", revision: 8 }] });
     render(<AidtProjectGroups {...project} userId="alice" owner={false} />);
     expect(await screen.findByText(/「一组」尚未记录创建人/)).toBeVisible();
     expect(screen.getByRole("button", { name: "新建小组" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: /编辑小组/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "编辑小组 一组" }));
+    expect(screen.queryByLabelText("小组创建人")).toBeNull();
+    expect(mocks.members).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
     fireEvent.click(screen.getByRole("button", { name: "刷新小组" }));
-    expect(await screen.findByRole("button", { name: "编辑小组 一组" })).toBeEnabled();
+    fireEvent.click(await screen.findByRole("button", { name: "编辑小组 一组" }));
+    expect(await screen.findByRole("checkbox", { name: "陈同学" })).toBeChecked();
     expect(screen.queryByText(/尚未记录创建人/)).toBeNull();
   });
 
@@ -469,7 +519,7 @@ describe("AIDT 项目小组", () => {
     expect(screen.getByRole("heading", { name: "一组" })).toBeVisible();
   });
 
-  it("按完成状态、标签和成员名称组合筛选，普通成员看不到编辑操作", async () => {
+  it("按完成状态、标签和成员名称组合筛选，非本组普通成员看不到编辑操作", async () => {
     mocks.request.mockResolvedValueOnce({ groups: [{ ...group, tags: ["观察"] }, { ...other, completedSteps: 6, reported: true }] });
     render(<AidtProjectGroups {...project} userId="student" owner={false} />);
     fireEvent.click(await screen.findByRole("button", { name: "已完成" }));

@@ -314,7 +314,9 @@ export class AidtGroupsService {
   private replaceRoster(actor: GroupActor, id: string, input: AidtRosterChange | AidtGroupEdit) {
     return this.access(actor, true, async ({ group, tx, owner }) => {
       const current = await group(id);
-      if (!owner && !tx.project?.aidtAdmin && current.creatorId !== actor.userId) fail("AIDT_GROUP_FORBIDDEN");
+      const canAssign = owner || tx.project?.aidtAdmin || current.creatorId === actor.userId;
+      // Membership permits profile edits only. Check the locked roster, not the submitted one.
+      if (!canAssign && (!("name" in input) || !current.memberIds.includes(actor.userId))) fail("AIDT_GROUP_FORBIDDEN");
       // inProject holds the same project write lock for creation, joining and roster
       // edits. Compare after taking that lock, including idempotent replacements.
       // Removing a project or org member cascades the assignment without changing
@@ -323,6 +325,7 @@ export class AidtGroupsService {
       if (current.revision !== revision || !sameMembers(current.memberIds, previousMemberIds)) {
         fail("AIDT_GROUP_REVISION_CONFLICT");
       }
+      if (!canAssign && !sameMembers(current.memberIds, ids)) fail("AIDT_GROUP_FORBIDDEN");
       await checkMembers(tx, id, ids, owner ? undefined : { actorId: actor.userId, previousIds: current.memberIds, allowSelf: false });
       if ("name" in profile) {
         const { name, assignCreatorId, ...details } = profile;
