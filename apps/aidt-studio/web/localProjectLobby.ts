@@ -1,6 +1,6 @@
 import { escHtml as esc } from './activity';
 import { t } from './i18n';
-import { assignedElsewhere, renderLocalProjectMembers } from './localProjectMembers';
+import { assignedElsewhere, renderLocalProjectMembers, type MemberDraft } from './localProjectMembers';
 import { openLocalProjectEditor, type EditorValues } from './localProjectEditor';
 import { resolveApiUrl } from './runtimeConfig';
 import type { Workshop, WorkshopSummary } from './types';
@@ -145,6 +145,7 @@ export function createLocalProjectLobby(host: Host) {
   let catalog: Catalog = { projects: [], workshops: [] };
   let selected = '';
   let membersTab = false;
+  const memberDrafts = new Map<string, MemberDraft>();
   let filter = filters();
   let failure = '';
   let request = 0;
@@ -166,6 +167,9 @@ export function createLocalProjectLobby(host: Host) {
       throw new Error(t('无法读取本地项目列表', 'Could not read local projects'));
     }
     catalog = data;
+    for (const id of memberDrafts.keys()) {
+      if (!catalog.projects.some(project => project.id === id)) memberDrafts.delete(id);
+    }
     if (selected && !current()) select('');
     failure = '';
   }
@@ -200,6 +204,25 @@ export function createLocalProjectLobby(host: Host) {
   }
 
   const memberGroups = () => groupsOf(selected).map(g => ({ id: g.id, name: groupName(g), members: g.memberNames }));
+
+  async function removeCheckedMember(project: Project, name: string) {
+    // previousMembers protects the project roster but not group-only changes.
+    const memberships = (data: Catalog) => data.workshops
+      .filter(g => g.localProjectId === project.id && g.memberNames.includes(name))
+      .map(g => JSON.stringify([g.id, groupName(g), [...g.memberNames].sort()]))
+      .sort().join('\n');
+    const expected = memberships(catalog);
+    const seq = request;
+    const latest = await api<Catalog>(base);
+    if (seq !== request || project.id !== selected || !membersTab || !app.classList.contains('lp')) return;
+    const updated = latest.projects.find(p => p.id === project.id);
+    if (latest.skippedCount || !updated || JSON.stringify(updated.members) !== JSON.stringify(project.members) ||
+        expected !== memberships(latest)) {
+      throw new Error(t('无法核对最新分组或名单有变动，请刷新后重新确认移除。',
+        'Membership changed or could not be verified. Refresh and confirm removal again.'));
+    }
+    await changeMembers(projectPath(project.id), { removeMember: name, previousMembers: project.members });
+  }
 
   async function changeMembers(path: string, body: object) {
     const seq = ++request;
@@ -316,12 +339,17 @@ export function createLocalProjectLobby(host: Host) {
       <section id="lobby-teams-list"></section>`;
     const content = app.querySelector<HTMLElement>('#lobby-teams-list')!;
     if (project && membersTab) {
+      const draft = memberDrafts.get(project.id) ?? { names: [], contacts: [], text: '' };
+      memberDrafts.set(project.id, draft);
       renderLocalProjectMembers(content, {
+        draft,
         members: project.members,
         groups: memberGroups(),
         contacts: catalog.projects.flatMap(p => p.members),
         refresh: async () => { await refresh(); if (app.classList.contains('lp')) host.render(); },
-        update: body => changeMembers(projectPath(project.id), { ...body, previousMembers: project.members }),
+        update: body => 'removeMember' in body
+          ? removeCheckedMember(project, body.removeMember)
+          : changeMembers(projectPath(project.id), { ...body, previousMembers: project.members }),
         assign: (group, members) => changeMembers(groupPath(project.id, group.id), { members, previousMembers: group.members }),
       });
       return;

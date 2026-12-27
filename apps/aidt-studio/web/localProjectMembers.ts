@@ -9,7 +9,15 @@ interface Group {
   members: string[];
 }
 
+export interface MemberDraft {
+  names: string[];
+  contacts: string[];
+  text: string;
+  pending?: Promise<void>;
+}
+
 interface Roster {
+  draft: MemberDraft;
   members: string[];
   groups: Group[];
   contacts: string[];
@@ -33,14 +41,22 @@ function assignmentDialog({ groups, members, assign }: Roster) {
       ${groups.length ? `<label>${t('选择小组', 'Select group')}
         <select>${groups.map(g => `<option>${esc(g.name)}</option>`).join('')}</select>
       </label>
-      <fieldset><legend>${t('项目成员', 'Project members')}</legend><div></div></fieldset>` :
+      <fieldset><legend>${t('项目成员', 'Project members')}</legend><div></div></fieldset>
+      <p role="status"></p>` :
         `<p>${t('请先在「项目小组」中新建小组。', 'Create a group in Groups first.')}</p>`}
       <div role="alert"></div>
       <footer>
         <button type="button">${t('取消', 'Cancel')}</button>
         ${groups.length ? `<button type="submit" class="primary">${t('保存', 'Save')}</button>` : ''}
       </footer>
-    </form>`;
+    </form>
+    <section hidden>
+      <p role="alert">${t('分组修改还没有保存，要放弃吗？', 'Discard unsaved group changes?')}</p>
+      <footer>
+        <button type="button" data-keep>${t('继续编辑', 'Keep editing')}</button>
+        <button type="button" data-discard>${t('放弃修改', 'Discard changes')}</button>
+      </footer>
+    </section>`;
   const form = dialog.querySelector('form')!;
   const cancel = form.querySelector<HTMLButtonElement>('[type=button]')!;
   const select = form.querySelector('select');
@@ -50,37 +66,83 @@ function assignmentDialog({ groups, members, assign }: Roster) {
     dialog.close?.();
     dialog.remove();
   }
-  cancel.onclick = close;
-  dialog.oncancel = e => { e.preventDefault(); close(); };
+  const prompt = dialog.querySelector('section')!;
+  const keep = prompt.querySelector<HTMLButtonElement>('[data-keep]')!;
+  const discard = prompt.querySelector<HTMLButtonElement>('[data-discard]')!;
+  let dirty = false;
+  function leave(next: () => void) {
+    if (saving) return;
+    if (!dirty) return next();
+    form.hidden = true;
+    prompt.hidden = false;
+    keep.focus();
+    const restore = () => {
+      prompt.hidden = true;
+      form.hidden = false;
+      select?.focus();
+    };
+    keep.onclick = restore;
+    discard.onclick = () => { restore(); next(); };
+  }
+  cancel.onclick = () => leave(close);
+  dialog.oncancel = e => {
+    e.preventDefault();
+    if (prompt.hidden) leave(close);
+    else keep.click();
+  };
   dialog.onkeydown = e => e.stopPropagation();
   if (select) {
     const fields = form.querySelector('fieldset')!;
     const save = form.querySelector<HTMLButtonElement>('[type=submit]')!;
     const error = form.querySelector<HTMLElement>('[role=alert]')!;
-    const showGroup = () => {
-      const current = groups[select.selectedIndex];
+    const status = form.querySelector<HTMLElement>('[role=status]')!;
+    let index = select.selectedIndex;
+    function review() {
+      const current = groups[index];
+      const selected = new Set(selectedMembers(fields, members));
+      const added = [...selected].filter(name => !current.members.includes(name));
+      const removed = current.members.filter(name => !selected.has(name));
+      dirty = !fields.disabled && !!(added.length || removed.length);
+      save.disabled = !dirty;
+      const separator = t('、', ', ');
+      status.textContent = fields.disabled ? '' : [
+        t(`已选 ${selected.size} 人`, `${selected.size} selected`),
+        added.length && t(`加入：${added.join(separator)}`, `Adding: ${added.join(separator)}`),
+        removed.length && t(`移出：${removed.join(separator)}`, `Removing: ${removed.join(separator)}`),
+      ].filter(Boolean).join(' · ');
+    }
+    const showGroup = (target: number) => {
+      index = select.selectedIndex = target;
+      const current = groups[index];
       const stale = current.members.some(name => !members.includes(name));
       error.textContent = stale ? t('小组名单已更改，请刷新后重试。', 'Refresh the changed group roster and retry.') : '';
-      fields.disabled = save.disabled = stale || !members.length;
+      fields.disabled = stale || !members.length;
       fields.querySelector('div')!.innerHTML = members.length
         ? rosterChoices(members, current.members, assignedElsewhere(groups, current.id))
         : `<p>${t('请先添加项目成员。', 'Add project members first.')}</p>`;
+      review();
     };
-    select.onchange = showGroup;
-    showGroup();
+    fields.onchange = review;
+    select.onchange = () => {
+      const target = select.selectedIndex;
+      select.selectedIndex = index;
+      if (index !== target) leave(() => showGroup(target));
+    };
+    showGroup(index);
     form.onsubmit = async event => {
       event.preventDefault();
-      if (saving || save.disabled) return;
+      if (saving || save.disabled || form.hidden) return;
       const selected = selectedMembers(fields, members);
       error.textContent = '';
       saving = select.disabled = fields.disabled = save.disabled = cancel.disabled = true;
       try {
-        await assign(groups[select.selectedIndex], selected);
+        await assign(groups[index], selected);
         saving = false;
         close();
       } catch (err) {
         error.textContent = (err as Error).message;
-        saving = select.disabled = fields.disabled = save.disabled = cancel.disabled = false;
+        saving = select.disabled = fields.disabled = cancel.disabled = false;
+        review();
       }
     };
   } else form.onsubmit = e => e.preventDefault();
@@ -92,8 +154,12 @@ function assignmentDialog({ groups, members, assign }: Roster) {
 // Offline rosters have names, not authenticated accounts. Never send an
 // invitation or grant organization privileges from an offline directory.
 export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) {
-  const { members, groups } = roster;
-  const candidates = [...new Set(roster.contacts)].filter(name => !members.includes(name));
+  const { members, groups, draft } = roster;
+  const existing = new Set(members);
+  const teams = members.map(name => groups.filter(group => group.members.includes(name)));
+  const unassigned = teams.filter(list => !list.length).length;
+  const candidates = [...new Set(roster.contacts)].filter(name => !existing.has(name));
+  const lookup = t('搜索成员姓名或小组', 'Search members or groups');
   const search = t('搜索姓名或邮箱', 'Search by name or email');
   content.innerHTML = `<fieldset class="lp-roster">
     <section class="lp-roster-card">
@@ -104,12 +170,17 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 0 1 15-5l3 3m0-5v5h-5m5 6a9 9 0 0 1-15 5l-3-3m0 5v-5h5"/></svg>
           ${t('刷新', 'Refresh')}</button>
       </header>
+      <div class="lp-member-tools" ${members.length ? '' : 'hidden'}>
+        <input type="text" role="searchbox" id="member-query" aria-label="${lookup}" placeholder="${lookup}">
+        <button type="button" data-unassigned aria-pressed="false">${t('未分组', 'Unassigned')} (${unassigned})</button>
+        <p role="status"></p>
+      </div>
       <div role="alert"></div>
       <ul>${members.map((name, i) => {
-        const teams = groups.filter(g => g.members.includes(name)).map(g => g.name).join(t('、', ', '));
+        const groupNames = teams[i].map(g => g.name).join(t('、', ', '));
         return `<li class="lp-person">
           <span class="lp-avatar" aria-hidden="true">${esc(Array.from(name)[0])}</span>
-          <div>${esc(name)}<small>${esc(teams || t('未分组', 'Unassigned'))}</small></div>
+          <div>${esc(name)}<small>${esc(groupNames || t('未分组', 'Unassigned'))}</small></div>
           <span class="lp-role">${t('成员', 'Member')}</span>
           <button type="button" class="ghost" data-remove-person="${i}" aria-label="${esc(t(`移除 ${name}`, `Remove ${name}`))}">${t('移除', 'Remove')}</button>
         </li>`;
@@ -124,11 +195,12 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
         <div class="pm-tags">
           <input id="pm-members" aria-label="${t('成员姓名', 'Member names')}" placeholder="${t('输入姓名后回车，或用逗号分隔', 'Press Enter or separate names with commas')}">
         </div>
+        <p id="member-pending" role="status"></p>
         ${candidates.length ? `<label>${t('从本机项目中选择', 'Select from local projects')}
           <input type="search" aria-label="${search}" placeholder="${search}">
         </label>
         <div class="lp-contacts">
-          ${rosterChoices(candidates, [])}
+          ${rosterChoices(candidates, draft.contacts)}
           <p hidden>${t('没有匹配的成员', 'No matches')}</p>
         </div>` : ''}
         <div role="alert"></div>
@@ -142,25 +214,78 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
     </div>
   </fieldset>`;
   const panel = content.querySelector('fieldset')!;
+  const query = panel.querySelector<HTMLInputElement>('#member-query')!;
+  const toggle = panel.querySelector<HTMLButtonElement>('[data-unassigned]')!;
+  const summary = panel.querySelector<HTMLElement>('.lp-member-tools [role=status]')!;
+  function filterMembers() {
+    panel.querySelector('.lp-confirm')?.remove();
+    const term = query.value.trim().toLowerCase();
+    const onlyFree = toggle.getAttribute('aria-pressed') === 'true';
+    let shown = 0;
+    panel.querySelectorAll<HTMLElement>('.lp-person').forEach((row, i) => {
+      const matches = members[i].toLowerCase().includes(term) || teams[i].some(g => g.name.toLowerCase().includes(term));
+      row.hidden = !matches || (onlyFree && !!teams[i].length);
+      if (!row.hidden) shown++;
+    });
+    summary.textContent = !term && !onlyFree ? '' : shown
+      ? t(`显示 ${shown} / ${members.length} 人`, `Showing ${shown} / ${members.length} members`)
+      : t('没有匹配的成员', 'No matching members');
+  }
+  query.oninput = filterMembers;
+  toggle.onclick = () => {
+    toggle.setAttribute('aria-pressed', String(toggle.getAttribute('aria-pressed') !== 'true'));
+    filterMembers();
+  };
   const form = panel.querySelector('form')!;
   const field = form.querySelector<HTMLInputElement>('#pm-members')!;
-  const chips = chipField(field, [], false);
   const message = panel.querySelector<HTMLElement>('[role=alert]')!;
   const formError = form.querySelector<HTMLElement>('[role=alert]')!;
+  const pending = form.querySelector<HTMLElement>('#member-pending')!;
+  function preview(names: Set<string>, skipped = 0) {
+    draft.names = [...names];
+    draft.text = field.value;
+    draft.contacts = selectedMembers(form, candidates);
+    const count = new Set([...names, ...draft.contacts]).size;
+    const duplicates = skipped + names.size + draft.contacts.length - count;
+    pending.textContent = count || duplicates
+      ? t(`待添加 ${count} 人`, `${count} to add`) +
+        (duplicates ? t(` · 跳过 ${duplicates} 个重复姓名`, ` · Duplicates skipped: ${duplicates}`) : '')
+      : t('支持粘贴表格，有「姓名」表头时只导入该列。', 'Paste a table with a Name header to import just that column.');
+    formError.textContent = '';
+  }
+  field.value = draft.text;
+  field.addEventListener('input', () => { draft.text = field.value; });
+  const chips = chipField(field, draft.names, false, preview, existing);
+  form.querySelector('.lp-contacts')?.addEventListener('change', () => preview(chips.values));
   const filter = form.querySelector<HTMLInputElement>('input[type=search]');
+  if (filter) filter.onkeydown = event => {
+    if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+  };
   if (filter) filter.oninput = () => {
     const term = filter.value.trim().toLowerCase();
     const rows = [...form.querySelectorAll<HTMLElement>('.lp-contacts label')];
     rows.forEach((row, i) => { row.hidden = !candidates[i].toLowerCase().includes(term); });
     form.querySelector<HTMLElement>('.lp-contacts p')!.hidden = rows.some(row => !row.hidden);
   };
-  async function run(action: () => Promise<void>, error = message) {
-    if (panel.disabled) return;
-    message.textContent = formError.textContent = '';
+  // The roster can be remounted while a request is in flight. Every new
+  // panel for this project must stay locked and show the eventual error.
+  async function watch(request: Promise<void>, error: HTMLElement) {
     panel.disabled = true;
-    try { await action(); }
+    panel.setAttribute('aria-busy', 'true');
+    try { await request; }
     catch (err) { error.textContent = (err as Error).message; }
-    finally { panel.disabled = false; }
+    finally {
+      if (draft.pending === request) delete draft.pending;
+      panel.disabled = false;
+      panel.removeAttribute('aria-busy');
+    }
+  }
+  if (draft.pending) void watch(draft.pending, message);
+  function run(action: () => Promise<void>, error = message) {
+    if (panel.disabled || draft.pending) return;
+    message.textContent = formError.textContent = '';
+    draft.pending = action();
+    void watch(draft.pending, error);
   }
   form.onsubmit = event => {
     event.preventDefault();
@@ -177,10 +302,15 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
   panel.querySelectorAll<HTMLButtonElement>('[data-remove-person]').forEach(button => {
     button.onclick = () => {
       panel.querySelector('.lp-confirm')?.remove();
-      const name = members[Number(button.dataset.removePerson)];
+      const index = Number(button.dataset.removePerson);
+      const name = members[index];
+      const effects = teams[index].map(group => group.members.length === 1
+        ? t(`“${group.name}”将变为空组。`, `“${group.name}” will be empty.`)
+        : t(`该成员也将退出“${group.name}”。`, `This also removes them from “${group.name}”.`));
       const row = document.createElement('div');
       row.className = 'lp-confirm';
-      row.innerHTML = `<p>${esc(t(`将“${name}”移出项目后，该成员也会退出所属小组。`, `Remove “${name}” from the project and their group?`))}</p>
+      const scope = t('移除范围以提交时的实际分组为准。', 'This applies to all their groups in this project at the time of removal.');
+      row.innerHTML = `<p>${esc([t(`将“${name}”移出项目？`, `Remove “${name}” from the project?`), ...effects, scope].join(' '))}</p>
         <button type="button" class="ghost">${t('取消', 'Cancel')}</button>
         <button type="button" class="danger">${t('确认移除', 'Confirm removal')}</button>`;
       button.closest('li')!.append(row);

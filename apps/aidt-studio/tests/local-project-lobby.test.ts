@@ -181,6 +181,7 @@ test('assigns a group, confirms removal, and refreshes only the selected project
   const removed = { projects: [{ ...p, members: ['Chris Wu'] }], workshops: [group, second] };
   view.api.mockResolvedValueOnce(before)
     .mockResolvedValueOnce({ projects: [p], workshops: [group, assigned] })
+    .mockResolvedValueOnce({ projects: [p], workshops: [group, assigned] })
     .mockResolvedValueOnce(removed)
     .mockResolvedValueOnce(before);
   await view.refresh(true);
@@ -204,8 +205,183 @@ test('assigns a group, confirms removal, and refreshes only the selected project
   by('[data-remove-person="0"]').click();
   by('.lp-confirm .danger').click();
   await vi.waitFor(() => expect(document.querySelectorAll('.lp-person')).toHaveLength(1));
-  expect(JSON.parse(view.api.mock.calls[2][1].body)).toEqual({ removeMember: '林晓', previousMembers: p.members });
+  expect(view.api.mock.calls[2]).toEqual(['/api/local-projects']);
+  expect(JSON.parse(view.api.mock.calls[3][1].body)).toEqual({ removeMember: '林晓', previousMembers: p.members });
   by('[data-refresh]').click();
   await vi.waitFor(() => expect(document.querySelectorAll('.lp-person')).toHaveLength(2));
-  expect(view.api.mock.calls[3]).toEqual(['/api/local-projects']);
+  expect(view.api.mock.calls[4]).toEqual(['/api/local-projects']);
+});
+
+async function openRoster(workshops = [group]) {
+  const view = setup();
+  const other = { ...p, id: 'q', members: ['Alice', 'Leo'] };
+  const catalog = { projects: [p, other], workshops };
+  view.api.mockResolvedValueOnce(catalog);
+  await view.refresh(true);
+  view.render();
+  by('[data-enter-project=p]').click();
+  by('[data-tab=members]').click();
+  return { api: view.api, catalog };
+}
+
+test('a pasted name column stays separate from both sides of an uncommitted name selection', async () => {
+  const { api, catalog } = await openRoster();
+  api.mockResolvedValueOnce(catalog);
+  input('#pm-members', '张三替换陈六');
+  const field = document.querySelector<HTMLInputElement>('#pm-members')!;
+  field.setSelectionRange(2, 4);
+  field.dispatchEvent(Object.assign(new Event('paste', { cancelable: true }), {
+    clipboardData: { getData: () => 'ID\t姓名\n1\t李四\n2\t王五' },
+  }));
+  by('form .primary').click();
+  expect(JSON.parse(api.mock.calls[1][1].body).members).toEqual([...p.members, '张三', '李四', '王五', '陈六']);
+});
+
+test('remounting a roster cannot repeat a pending addition and keeps the draft after failure', async () => {
+  const { api, catalog } = await openRoster();
+  let reject!: (e: Error) => void;
+  api.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  input('#pm-members', '王敏');
+  by('form .primary').click();
+  by('[data-tab=groups]').click();
+  by('[data-tab=members]').click();
+  expect(by('.lp-roster').disabled).toBe(true);
+  by('form .primary').click();
+  expect(api).toHaveBeenCalledTimes(2);
+  reject(new Error('断网'));
+  await vi.waitFor(() => expect(by('.lp-roster').textContent).toContain('断网'));
+  expect(by('.lp-roster').disabled).toBe(false);
+  expect(by('.pm-tag').textContent).toContain('王敏');
+  api.mockResolvedValueOnce({ ...catalog, projects: [{ ...p, members: [...p.members, '王敏'] }, catalog.projects[1]] });
+  by('form .primary').click();
+  await vi.waitFor(() => expect(document.querySelectorAll('.lp-person')).toHaveLength(3));
+  expect(by('.lp-roster').disabled).toBe(false);
+  expect(by('.pm-tag')).toBeNull();
+  expect(api).toHaveBeenCalledTimes(3);
+});
+
+test('a change of group alone invalidates the removal confirmation without issuing a PATCH', async () => {
+  const { api, catalog } = await openRoster();
+  by('[data-remove-person="0"]').click();
+  api.mockResolvedValueOnce({ ...catalog, workshops: [group, { ...group, id: 'w2', teamName: '观察组', memberNames: ['林晓'] }] });
+  by('.lp-confirm .danger').click();
+  await vi.waitFor(() => expect(by('.lp-roster [role=alert]').textContent).toContain('刷新后重新确认'));
+  expect(api.mock.calls).toEqual([['/api/local-projects'], ['/api/local-projects']]);
+  expect(document.querySelectorAll('.lp-person')).toHaveLength(2);
+});
+
+test('matches names and groups, intersects with unassigned, and identifies the last member on removal', async () => {
+  const { api } = await openRoster();
+  const visible = () => [...document.querySelectorAll('.lp-person:not([hidden])')].map(el => el.textContent);
+  input('#member-query', '  chriS ');
+  expect(visible()).toEqual([expect.stringContaining('Chris Wu')]);
+  input('#member-query', '走访');
+  expect(visible()).toHaveLength(1);
+  by('[data-remove-person="1"]').click();
+  expect(by('.lp-confirm p').textContent).toContain('“走访”将变为空组');
+  by('[data-unassigned]').click();
+  expect(by('.lp-confirm')).toBeNull();
+  expect(visible()).toHaveLength(0);
+  expect(by('.lp-member-tools p').textContent).toContain('没有匹配');
+  input('#member-query', '');
+  expect(visible()).toEqual([expect.stringContaining('林晓')]);
+  by('[data-remove-person="0"]').click();
+  expect(by('.lp-confirm p').textContent).not.toContain('退出');
+  expect(api).toHaveBeenCalledTimes(1);
+});
+
+test.each(['姓名', 'Full Name'])('pastes only the %s column and reports duplicate and existing names', async header => {
+  const { api, catalog } = await openRoster();
+  api.mockResolvedValueOnce(catalog);
+  by('#pm-members').dispatchEvent(Object.assign(new Event('paste', { cancelable: true }), {
+    clipboardData: { getData: () => ['ID\t' + header + '\tEmail', '1\tAlex Li\ta@test', '2\t林晓\tl@test', '3\tAlex Li\t'].join('\r\n') },
+  }));
+  expect(document.querySelectorAll('.pm-tag')).toHaveLength(1);
+  expect(by('#member-pending').textContent).toContain('待添加 1 人 · 跳过 2');
+  by('.lp-contacts input').click();
+  expect(by('#member-pending').textContent).toContain('待添加 2 人');
+  by('form .primary').click();
+  expect(JSON.parse(api.mock.calls[1][1].body).members).toEqual([...p.members, 'Alex Li', 'Alice']);
+});
+
+test('keeps drafts local to each project across refresh, ignores contact search Enter and reconciles accepted additions', async () => {
+  const { api, catalog } = await openRoster();
+  api.mockResolvedValueOnce(catalog)
+    .mockResolvedValueOnce({ ...catalog, projects: [{ ...p, members: [...p.members, 'Jess', 'Alice'] }, catalog.projects[1]] });
+  by('.lp-contacts input').click();
+  input('#pm-members', 'Jess');
+  input('form input[type=search]', 'Leo');
+  const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+  by('form input[type=search]').dispatchEvent(enter);
+  expect(enter.defaultPrevented).toBe(true);
+  expect(api).toHaveBeenCalledTimes(1);
+  by('[data-refresh]').click();
+  await vi.waitFor(() => expect(by('.lp-roster').disabled).toBe(false));
+  expect(by('#pm-members').value).toBe('Jess');
+  expect(by('.lp-contacts input:checked')).toBeTruthy();
+  by('[data-projects]').click();
+  by('[data-enter-project=q]').click();
+  by('[data-tab=members]').click();
+  expect(by('#pm-members').value).toBe('');
+  expect(by('.lp-contacts input:checked')).toBeNull();
+  by('[data-projects]').click();
+  by('[data-enter-project=p]').click();
+  by('[data-tab=members]').click();
+  by('form .primary').click();
+  await vi.waitFor(() => expect(document.querySelectorAll('.lp-person')).toHaveLength(4));
+  expect(by('.pm-tag')).toBeNull();
+  expect(by('#pm-members').value).toBe('');
+  expect(by('.lp-contacts input:checked')).toBeNull();
+});
+
+test('reviews assignment differences, ignores unchanged saves and protects selection on group switch and Escape', async () => {
+  const { api } = await openRoster([group, { ...group, id: 'w2', teamName: '二组', memberNames: [] }]);
+  by('[data-assign]').click();
+  const selector = document.querySelector<HTMLSelectElement>('.lp-assign select')!;
+  const change = () => {
+    selector.selectedIndex = 1;
+    selector.dispatchEvent(new Event('change'));
+  };
+  const save = by('.lp-assign [type=submit]');
+  const first = by('.lp-assign input[value="0"]');
+  expect(save.disabled).toBe(true);
+  first.click();
+  expect(save.disabled).toBe(false);
+  first.click();
+  expect(save.disabled).toBe(true);
+  first.click();
+  by('.lp-assign input[value="1"]').click();
+  expect(by('.lp-assign [role=status]').textContent).toContain('加入：林晓 · 移出：Chris Wu');
+  change();
+  expect(selector.selectedIndex).toBe(0);
+  by('[data-keep]').click();
+  expect(first.matches(':checked')).toBe(true);
+  by('.lp-assign').dispatchEvent(new Event('cancel', { cancelable: true }));
+  expect(by('.lp-assign form').hidden).toBe(true);
+  by('[data-keep]').click();
+  change();
+  by('[data-discard]').click();
+  expect(selector.selectedIndex).toBe(1);
+  expect(save.disabled).toBe(true);
+  expect(by('.lp-assign input:checked')).toBeNull();
+  expect(api).toHaveBeenCalledTimes(1);
+});
+
+test('keeps assigned edits after a failed save and prevents writes while the roster is stale', async () => {
+  const { api } = await openRoster([group, { ...group, id: 'w2', teamName: '二组', memberNames: ['Missing'] }]);
+  api.mockRejectedValueOnce(new Error('网络错误'));
+  by('[data-assign]').click();
+  by('.lp-assign input[value="0"]').click();
+  const save = by('.lp-assign [type=submit]');
+  save.click();
+  await vi.waitFor(() => expect(by('.lp-assign form [role=alert]').textContent).toContain('网络错误'));
+  expect(save.disabled).toBe(false);
+  expect(by('.lp-assign input[value="0"]:checked')).toBeTruthy();
+  const selector = document.querySelector<HTMLSelectElement>('.lp-assign select')!;
+  selector.selectedIndex = 1;
+  selector.dispatchEvent(new Event('change'));
+  by('[data-discard]').click();
+  expect(save.disabled).toBe(true);
+  expect(by('.lp-assign fieldset').disabled).toBe(true);
+  expect(by('.lp-assign form [role=alert]').textContent).toContain('刷新');
 });

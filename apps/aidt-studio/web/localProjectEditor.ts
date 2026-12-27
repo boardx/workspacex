@@ -29,12 +29,20 @@ interface EditorOptions {
 
 const separator = /[,，、;；\n\r\t]/;
 
+function rosterColumn(text: string) {
+  const [header, ...rows] = text.split(/\r\n?|\n/);
+  const column = header.split('\t').findIndex(label => /^(?:姓名|成员姓名|学生姓名|(?:full |member )?name)$/i.test(label.trim()));
+  if (column < 0 || !rows.some(row => row.trim())) return null;
+  return rows.map(row => row.split('\t')[column] ?? '').join('\n');
+}
+
 /** Preserve spaces in names and let a roster copied from a spreadsheet keep its row boundaries. */
-export function chipField(input: HTMLInputElement, initial: string[], isTag: boolean, changed?: (values: Set<string>) => void) {
+export function chipField(input: HTMLInputElement, initial: string[], isTag: boolean,
+  changed?: (values: Set<string>, skipped?: number) => void, existing?: ReadonlySet<string>) {
   const values = new Set<string>();
   const box = input.parentElement!;
   const add = (value: string) => {
-    if (values.has(value)) return;
+    if (values.has(value) || existing?.has(value)) return;
     values.add(value);
     const chip = document.createElement('span');
     chip.className = 'pm-tag';
@@ -65,9 +73,10 @@ export function chipField(input: HTMLInputElement, initial: string[], isTag: boo
       input.reportValidity();
       return false;
     }
+    const previous = values.size;
     pending.forEach(add);
-    changed?.(values);
     input.value = '';
+    changed?.(values, previous + pending.length - values.size);
     input.setCustomValidity('');
     return true;
   };
@@ -85,7 +94,12 @@ export function chipField(input: HTMLInputElement, initial: string[], isTag: boo
     const text = event.clipboardData?.getData('text/plain') || '';
     if (!separator.test(text)) return;
     event.preventDefault();
-    input.setRangeText(text.replace(/[\r\n\t]+/g, ','), input.selectionStart ?? 0, input.selectionEnd ?? 0, 'end');
+    // A table contains complete names. Don't merge its first or last row with
+    // a name the user typed before pasting, even in the middle of the input.
+    const column = isTag ? null : rosterColumn(text);
+    if (column !== null && !column.trim()) return;
+    const pasted = column === null ? text : ',' + column + ',';
+    input.setRangeText(pasted.replace(/[\r\n\t]+/g, ','), input.selectionStart ?? 0, input.selectionEnd ?? 0, 'end');
     commit();
   };
   input.onblur = commit;
