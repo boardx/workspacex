@@ -40,23 +40,32 @@ fn scenarios() -> &'static [Scenario] {
     })
 }
 
+#[derive(Deserialize)]
+struct Grammar {
+    zh: Vec<Vec<String>>,
+    en: Vec<Vec<String>>,
+    assignments: Vec<String>,
+}
+
+fn grammar() -> &'static Grammar {
+    static COMMANDS: OnceLock<Grammar> = OnceLock::new();
+    COMMANDS.get_or_init(|| {
+        serde_json::from_str(include_str!(
+            "../../../apps/aidt-studio/public/assets/aidt-interview-commands.json"
+        ))
+        .expect("invalid AIDT interview commands")
+    })
+}
+
 // Match complete requests using the same ordered alternatives as Studio.
 // A quote that contains an instruction must still be treated as interview data.
 fn is_command(text: &str) -> bool {
-    type Grammar = std::collections::BTreeMap<String, Vec<Vec<String>>>;
-    static COMMANDS: OnceLock<Grammar> = OnceLock::new();
-    let commands = COMMANDS.get_or_init(|| {
-        serde_json::from_str(include_str!(
-            "../../../apps/aidt-studio/web/aidt-interview-commands.json"
-        ))
-        .expect("invalid AIDT interview commands")
-    });
     let compact = text
         .chars()
         .filter(|c| !c.is_whitespace() && !"。？！、，,.?!".contains(*c))
         .collect::<String>()
         .to_lowercase();
-    commands.values().any(|parts| {
+    [&grammar().zh, &grammar().en].into_iter().any(|parts| {
         let mut rest = compact.as_str();
         for options in parts {
             let Some(next) = options.iter().find_map(|word| rest.strip_prefix(word)) else {
@@ -73,7 +82,19 @@ pub fn request(message: &str) -> Option<&str> {
         return Some("");
     }
     let (command, focus) = message.split_once(['，', ',', '：', ':'])?;
-    is_command(command).then(|| focus.trim())
+    if !is_command(command) {
+        return None;
+    }
+    let focus = focus.trim();
+    if message[command.len()..].starts_with(['，', ','])
+        && grammar()
+            .assignments
+            .iter()
+            .any(|prefix| focus.starts_with(prefix))
+    {
+        return None;
+    }
+    Some(focus)
 }
 
 struct Context<'a> {

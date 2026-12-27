@@ -4200,6 +4200,32 @@ async fn api_step4_get_3d_asset(
     (StatusCode::OK, headers, bytes).into_response()
 }
 
+// Older workshops stored one interview directly on the step. Materialize it
+// before splitting a guide's audience into new, empty participant records.
+fn restore_legacy_interview(ws: &mut Value) {
+    let step = &mut ws["steps"][1];
+    if step["interviews"].as_array().is_some_and(|rows| !rows.is_empty()) {
+        return;
+    }
+    let filled = |value: &Value| value.as_str().is_some_and(|s| !s.trim().is_empty());
+    for (field, aliases) in [
+        ("一句原话", &["用户原话"][..]),
+        ("观察到的行为", &["主要行为", "行为描述"][..]),
+    ] {
+        if !filled(&step["fields"][field]) {
+            if let Some(&alias) = aliases.iter().find(|&&key| filled(&step["fields"][key])) {
+                step["fields"][field] = step["fields"][alias].clone();
+            }
+        }
+    }
+    if filled(&step["interviewTranscript"]) || filled(&step["discoveryPhoto"])
+        || step["interviewQuotes"].as_array().is_some_and(|quotes| !quotes.is_empty())
+        || ["一句原话", "当时情境", "观察到的行为"].iter().any(|&key| filled(&step["fields"][key]))
+    {
+        sync_active_interview_from_step2(ws, None);
+    }
+}
+
 fn sync_active_interview_from_step2(ws: &mut Value, override_interviewee: Option<&str>) {
     if ws["steps"][1].get("interviews").and_then(|v| v.as_array()).is_none() {
         ws["steps"][1]["interviews"] = json!([]);
@@ -4250,7 +4276,9 @@ fn sync_active_interview_from_step2(ws: &mut Value, override_interviewee: Option
             if let Some(first_id) = arr.first().and_then(|r| r.get("id")).and_then(|v| v.as_str()) {
                 active_id = first_id.to_string();
             } else {
-                active_id = format!("int-{}", uuid::Uuid::new_v4());
+                if active_id.trim().is_empty() {
+                    active_id = format!("int-{}", uuid::Uuid::new_v4());
+                }
                 let who = override_interviewee
                     .map(|s| s.to_string())
                     .filter(|s| !s.is_empty())
@@ -4426,6 +4454,7 @@ async fn api_step_action_inner(
                 }
             }
             ws["steps"][1]["ready"] = json!(true);
+            restore_legacy_interview(&mut ws);
             let has_field = |key: &str| ws["steps"][1]["fields"][key].as_str().is_some_and(|s| !s.trim().is_empty());
             ws["steps"][1]["canConfirm"] = json!(has_any_complete_interview(&ws)
                 || (has_field("一句原话") && (has_field("当时情境") || has_field("观察到的行为"))));

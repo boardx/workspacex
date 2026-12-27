@@ -37,6 +37,7 @@ test('chat and button reopen a legacy 2-1 for review without losing the particip
   let failNext = false;
   const calls: string[] = [];
   vi.stubGlobal('fetch', async (url: string, options?: RequestInit) => {
+    if (url.endsWith('/voice/stt')) return Response.json({ text: '上传的原话' });
     const body = JSON.parse(String(options?.body ?? '{}'));
     if (url.endsWith('/steps/1/message')) {
       calls.push(body.message);
@@ -65,6 +66,17 @@ test('chat and button reopen a legacy 2-1 for review without losing the particip
   await vi.waitFor(() => expect(button('#btn-send')).toBeTruthy());
   const message = '帮我重新生成一份新的访谈问题。';
   type('#chat-input', message);
+  // FileReader has not finished when the guide controls are clicked.
+  const file = new File(['audio'], 'quote.wav', { type: 'audio/wav' });
+  const picker = document.querySelector<HTMLInputElement>('button[aria-label$="· 用户引言"] + input[type=file]')!;
+  Object.defineProperty(picker, 'files', { value: [file] });
+  picker.dispatchEvent(new Event('change'));
+  regenerate().click();
+  button('#btn-send').click();
+  expect(calls).not.toContain('regenerate_interview_guide');
+  expect(calls).not.toContain(message);
+  await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>('#s2-quote-input')?.value).toBe('上传的原话'));
+  type('#s2-quote-input', '');
   button('#btn-send').click();
   await vi.waitFor(() => expect(review()?.disabled).toBe(false));
   expect(calls).toContain(message);

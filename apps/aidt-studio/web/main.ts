@@ -5604,8 +5604,9 @@ function createOptionIterationPanel(opts: {
 
 function canReopenGuide() {
   if (!workshop) return false;
+  const uploading = appEl.querySelector('#s2-quote-input[aria-busy="true"], #s2-obs-input[aria-busy="true"]');
   const warning = guideChangeWarning(workshop,
-    interviewRecording || interviewDraining || step2AudioUploadBusy || step2DocUploadBusy, transcriptWrites, fieldDrafts);
+    interviewRecording || interviewDraining || step2AudioUploadBusy || step2DocUploadBusy || !!uploading, transcriptWrites, fieldDrafts);
   if (warning) showToast(warning, 'warn');
   return !warning;
 }

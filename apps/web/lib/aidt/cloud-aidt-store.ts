@@ -7,6 +7,7 @@
  * `/_aidt/api/*` before Next.js is reached.
  */
 
+import { legacyInterviewEvidence } from "../../../aidt-studio/web/legacyInterview";
 import { buildTailoredCandidates, captureTopic, saveGrid } from "./cloud-workshop-input";
 import { draftInterview, regenerateInterviewGuide } from "./cloud-interview-guide";
 import { archiveDiscussion } from "./cloud-activity";
@@ -60,6 +61,8 @@ export interface CloudStepState {
   guideVersion: number;
   discoveryPhoto: string | null;
   activeInterviewId?: string | null;
+  interviewTranscript?: string;
+  interviewQuotes?: string[];
   interviews: CloudInterviewRecord[];
   activePersonaId?: string;
   personaPhoto?: string | null;
@@ -815,6 +818,8 @@ export class CloudAidtWorkshopStore {
     if (!step) return null;
 
     const action = typeof payload.action === "string" ? payload.action : "";
+    // Older Step 02 workshops may only have step-level interview evidence.
+    if (stepIndex === 1) step.interviews ??= [];
     const checkReport = captureTestEvidence(ws, stepIndex);
     const interviewId = payload.interviewId ?? step.activeInterviewId ?? step.interviews[0]?.id;
     const interview = step.interviews.find(r => r.id === interviewId);
@@ -867,17 +872,13 @@ export class CloudAidtWorkshopStore {
     } else if (action === "confirm_guide") {
       step.ready = true;
       if (step.interviews.length === 0) {
-        const firstId = `int-${crypto.randomUUID()}`;
+        const firstId = step.activeInterviewId?.trim() || `int-${crypto.randomUUID()}`;
         step.interviews.push({
           id: firstId,
           index: 1,
           interviewee: step.fields["访谈对象"] || "受访者 1",
-          transcript: "",
-          quoteOptions: [],
-          selectedQuote: "",
-          context: "",
-          behavior: "",
-          photoDataUrl: null,
+          ...legacyInterviewEvidence(step),
+          photoDataUrl: step.discoveryPhoto || null,
           createdAt: new Date().toISOString(),
         });
         step.activeInterviewId = firstId;

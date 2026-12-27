@@ -84,6 +84,8 @@ async fn guide_request_keeps_explicit_fields_and_uses_only_the_focus() {
     let initial = ws["steps"][1]["guideDraft"].clone();
     message(&mut ws, "一句原话：帮我重新生成一份新的访谈问题。").await;
     message(&mut ws, "他希望你先帮我生成一些访谈问题").await;
+    message(&mut ws, "你写访谈问题，我来拍照。").await;
+    message(&mut ws, "我写访谈问题, 你负责记录。").await;
     assert_eq!(ws["steps"][1]["guideDraft"], initial);
     assert_eq!(ws["steps"][1]["ready"], true);
     message(&mut ws, "重新生成访谈提纲，重点了解付款时间").await;
@@ -128,9 +130,7 @@ async fn english_requests_and_empty_revisions_change_unlisted_scenarios() {
     assert!(second.to_string().contains("clouds"));
 }
 
-#[tokio::test]
-async fn empty_button_request_and_reconfirmation_preserve_the_saved_interviews() {
-    use std::sync::Arc;
+fn test_state() -> std::sync::Arc<crate::AppState> {
     let dir = std::env::temp_dir().join(format!("aidt-guide-{}", uuid::Uuid::new_v4()));
     let store = crate::Store::with_dirs(
         dir.clone(),
@@ -138,7 +138,66 @@ async fn empty_button_request_and_reconfirmation_preserve_the_saved_interviews()
         dir.join("out"),
         dir.join("models"),
     );
-    let mut ws = store.create_empty_workshop("创业团队", "第一组", "");
+    std::sync::Arc::new(crate::AppState {
+        store,
+        models: crate::ModelManager::new(),
+        port: 0,
+        started_at: std::time::Instant::now(),
+    })
+}
+
+#[tokio::test]
+async fn legacy_evidence_survives_guide_confirmation_without_disabling_normal_autosplit() {
+    let state = test_state();
+    for legacy in [false, true] {
+        let mut ws = state.store.create_empty_workshop("试销", "小组", "");
+        let id = ws["id"].as_str().unwrap().to_owned();
+        ws["steps"][0] = workshop()["steps"][0].clone();
+        let step = &mut ws["steps"][1];
+        step["fields"]["访谈对象"] = json!("销售、创始人");
+        if legacy {
+            step["ready"] = json!(true);
+            step["interviews"] = json!([]);
+            step["activeInterviewId"] = json!("legacy-id");
+            step["interviewTranscript"] = json!("访谈原文");
+            step["interviewQuotes"] = json!(["甲", "乙"]);
+            step["fields"]["用户原话"] = json!("乙");
+            step["fields"]["当时情境"] = json!("试销现场");
+            step["fields"]["主要行为"] = json!("提供试用");
+            step["discoveryPhoto"] = json!("photo");
+        }
+        message(&mut ws, "重新生成访谈问题").await;
+        state.store.save_workshop(&mut ws).unwrap();
+        let body = json!({"action":"confirm_guide", "engine":{"model":""}});
+        let response = crate::api_step_action_inner(state.clone(), id.clone(), 1, body).await;
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let saved = state.store.load_workshop(&id).unwrap();
+        let step = &saved["steps"][1];
+        let roster = step["interviews"].as_array().unwrap();
+        if legacy {
+            assert_eq!(roster.len(), 1);
+            assert_eq!(step["activeInterviewId"], "legacy-id");
+            assert_eq!(step["canConfirm"], true);
+            assert_eq!(roster[0]["id"], "legacy-id");
+            assert_eq!(roster[0]["transcript"], "访谈原文");
+            assert_eq!(roster[0]["quoteOptions"], json!(["甲", "乙"]));
+            assert_eq!(roster[0]["selectedQuote"], "乙");
+            assert_eq!(roster[0]["context"], "试销现场");
+            assert_eq!(roster[0]["behavior"], "提供试用");
+            assert_eq!(roster[0]["photoDataUrl"], "photo");
+        } else {
+            assert_eq!(roster.len(), 2);
+            assert_eq!(roster[0]["interviewee"], "销售");
+            assert_eq!(roster[1]["interviewee"], "创始人");
+        }
+    }
+    std::fs::remove_dir_all(&state.store.root_dir).unwrap();
+}
+
+#[tokio::test]
+async fn empty_button_request_and_reconfirmation_preserve_the_saved_interviews() {
+    let state = test_state();
+    let mut ws = state.store.create_empty_workshop("创业团队", "第一组", "");
     let id = ws["id"].as_str().unwrap().to_owned();
     ws["steps"][0] = workshop()["steps"][0].clone();
     message(&mut ws, "生成访谈问题").await;
@@ -147,13 +206,7 @@ async fn empty_button_request_and_reconfirmation_preserve_the_saved_interviews()
     let interviews = json!([{"id":"existing","interviewee":"甲","selectedQuote":"我们先试试","behavior":"预约了演示"}]);
     ws["steps"][1]["interviews"] = interviews.clone();
     ws["steps"][1]["activeInterviewId"] = json!("existing");
-    store.save_workshop(&mut ws).unwrap();
-    let state = Arc::new(crate::AppState {
-        store,
-        models: crate::ModelManager::new(),
-        port: 0,
-        started_at: std::time::Instant::now(),
-    });
+    state.store.save_workshop(&mut ws).unwrap();
     for (action, ready) in [
         ("regenerate_interview_guide", false),
         ("confirm_guide", true),
@@ -170,7 +223,7 @@ async fn empty_button_request_and_reconfirmation_preserve_the_saved_interviews()
         assert_eq!(step["ready"], ready);
         assert_eq!(step["canConfirm"], ready);
     }
-    std::fs::remove_dir_all(dir).unwrap();
+    std::fs::remove_dir_all(&state.store.root_dir).unwrap();
 }
 
 #[tokio::test]

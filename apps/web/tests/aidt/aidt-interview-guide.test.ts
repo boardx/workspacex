@@ -24,7 +24,7 @@ describe("AIDT scene-based interview guide", () => {
     const active = step.activeInterviewId;
     Object.assign(step.interviews[0]!, { transcript: "客户要求先试用", selectedQuote: "先试用", context: "报价时" });
     const records = structuredClone(step.interviews);
-    for (const note of ["客户说请帮我生成访谈问题", "一句原话：重新生成访谈问题", "不要重新生成访谈问题"]) {
+    for (const note of ["客户说请帮我生成访谈问题", "一句原话：重新生成访谈问题", "不要重新生成访谈问题", "你写访谈问题，我来拍照。"]) {
       input(note);
       expect(step.ready).toBe(true);
       expect(guide()).toEqual(first);
@@ -47,6 +47,26 @@ describe("AIDT scene-based interview guide", () => {
     input("请重新生成访谈问题");
     expect(step.confirmed).toBe(true);
     expect(guide()).toEqual(locked);
+  });
+
+  it("keeps a legacy single interview visible after regenerating and confirming the guide", () => {
+    const { id, store, input, steps } = workshop();
+    const step = steps[1]!;
+    Object.assign(step, {
+      ready: true, activeInterviewId: "legacy", interviews: undefined,
+      fields: { 访谈对象: "教师", 用户原话: "我会核对答案", 主要行为: "翻书", 当时情境: "备课" },
+      interviewTranscript: "我会核对答案，再选例题。", interviewQuotes: ["我会核对答案"],
+      discoveryPhoto: "data:image/png;base64,AA==",
+    });
+    input("重新生成访谈问题");
+    store.applyStepAction(id, 1, { action: "confirm_guide" });
+    expect(step).toMatchObject({
+      activeInterviewId: "legacy", canConfirm: true,
+      interviews: [{
+        id: "legacy", interviewee: "教师", selectedQuote: "我会核对答案", behavior: "翻书", context: "备课",
+        transcript: "我会核对答案，再选例题。", quoteOptions: ["我会核对答案"], photoDataUrl: "data:image/png;base64,AA==",
+      }],
+    });
   });
 
   it("recovers a legacy command in the brief, accepts a focus, and preserves student questions", () => {
