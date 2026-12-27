@@ -15,6 +15,7 @@ import { resolveApiUrl, resolveMediaUrl, isEmbeddedRuntime } from './runtimeConf
 import { marked } from 'marked';
 import type { EngineStatus, ImageEngineStatus, SdParams, StepState, Workshop, WorkshopSummary } from './types';
 import { activityRound, step4Progress, step4Subtasks, type Step4Stage } from './step4Rounds';
+import { bindRequiredVoteNotes, bindVotePhoto, editedVoteRank, voteNoteKey } from './step4Vote';
 import { open3DViewerModal } from './viewer3d';
 import { buildIllustratedReportPdfHtml, computeReportStats } from './reportBuilder';
 import { reportButtons, reportChange, reportState, reportStatus, reportSubtasks, updateReviewProgress, type ReportOperation } from './reportReview';
@@ -2856,7 +2857,7 @@ function formatStructuredReportHtml(raw: string): string {
 function speakVotingGuide() {
   const guide = workshop?.steps[3]?.ideas.requiresVoteNotes
     ? t('小组投票后，请按得票顺序写下前三名的点子。照片可以留作参考。生成卡片后，选一个点子进入原型制作。', 'Enter your three ideas in vote order. Photos are optional. Create the cards and choose one to prototype.')
-    : t('请小组投票选出前三名的点子，放在一起拍照上传。生成三张卡片后，选一个点子进入原型制作。', 'Vote for your top three ideas and upload one photo of all three. Choose one idea card to prototype.');
+    : t('请小组投票选出前三名的点子，按排名填写，或放在一起拍照上传。生成三张卡片后，选一个点子进入原型制作。', 'Enter your top three ideas in vote order or upload one photo of all three. Choose one idea card to prototype.');
   void voiceController.speakText(guide, facilitatorSpeechSpeed);
 }
 
@@ -2864,10 +2865,11 @@ function speakVotingGuide() {
 async function selectStep4Idea(cardId: string) {
   if (!workshop || busy || !cardId) return;
   const current = workshop.steps[3];
-  const picked = current.top3Cards?.find(card => card.id === cardId);
-  const draft = picked && fieldDrafts[`s4-idea-${workshop.id}-${picked.rank}`];
-  if (current.ideas.requiresVoteNotes && draft !== undefined && draft.trim() !== picked?.rawInput) {
-    showToast(t('点子文字已修改，请重新生成卡片后再选。', 'Notes changed. Recreate the cards before selecting.'), 'warn');
+  const edited = editedVoteRank(workshop.id, current.top3Cards ?? [], fieldDrafts);
+  if (edited && !(current.ideas.requiresVoteNotes && current.confirmed)) {
+    if (step4Stage !== 'converge') { step4Stage = 'converge'; render(); }
+    appEl.querySelectorAll<HTMLInputElement>('.top3-raw-input')[edited - 1]?.focus();
+    showToast(t(`第 ${edited} 名点子已修改，请重新生成卡片后再选。`, `Idea #${edited} changed. Recreate the cards before selecting.`), 'warn');
     return;
   }
   if (current.selectedTop3Id === cardId && current.confirmed) return go(4);
@@ -3009,7 +3011,7 @@ function renderStep4RightWorkbenchHtml(): string {
         ? `<p class="s4-right-hint">${t('投票后，在左侧「④ 投票 Top 3」按排名填写 3 条点子。照片可选，网页版只根据填写的文字整理卡片。', 'In Top 3, enter three ideas in vote order. Photos are optional and saved for reference only.')}</p>`
       : canGenerateTop3
         ? `<p class="s4-right-hint">${t('已收集到头脑风暴记录与白板/便利贴照片！点击上方按钮，AI 将综合所有轮次成果，在此生成 3 个候选创意原型供小组挑选。', 'Brainstorming records & board photos are ready! Click above to synthesize 3 Idea Prototypes for your team to pick from.')}</p>`
-        : `<p class="s4-right-hint">${t('请先在左侧完成 Crazy 8s、白板头脑风暴或 SCAMPER 讨论，并上传白板 / 便利贴拍照后，此处将自动解锁「一键生成 3 个候选创意原型」。', 'Complete Crazy 8s, Brainstorm, or SCAMPER on the left and upload a sticky-note/whiteboard photo to unlock 3 Idea Prototype generation here.')}</p>`;
+        : `<p class="s4-right-hint">${t('在左侧「④ 投票 Top 3」按排名填写 3 条点子，或上传前三名合照，生成点子卡片。', 'In Top 3, enter three ideas in vote order or upload one photo of the top three to generate your cards.')}</p>`;
 
   return `
     ${reportsHtml}
@@ -4836,39 +4838,11 @@ function renderStage() {
 
   // Bind Step 04 right-panel "Generate 3 Idea Prototypes" & "Pick 1 Prototype -> Step 05" actions
   if (idx === 3) {
-    appEl.querySelector('#btn-s4-right-gen-protos')?.addEventListener('click', async () => {
+    appEl.querySelector('#btn-s4-right-gen-protos')?.addEventListener('click', () => {
       if (!workshop || busy) return;
-      const left = appEl.querySelector<HTMLButtonElement>('#btn-gen-top3-cards');
-      if (left) return left.click();
-      const wsId = workshop.id;
-      busy = true;
-      render();
-      try {
-        const res = await api<{ workshop?: Workshop; jobId?: string }>(
-          `/api/workshops/${wsId}/steps/3/action`,
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              action: 'generate_top3_idea_cards',
-              rawInputs: [],
-              engine: currentEnginePayload(),
-              asyncJob: true,
-            }),
-          }
-        );
-        if (res.jobId) {
-          const done = await pollAsyncJobWithProgress<{ workshop: Workshop }>(res.jobId, undefined, 600_000);
-          workshop = done.workshop;
-        } else if (res.workshop) {
-          workshop = res.workshop;
-        }
-        showToast(t('✓ 已生成 3 个候选创意原型，请在右侧挑选 1 个继续！', '✓ Generated 3 Idea Prototypes — pick 1 on the right!'), 'ok');
-      } catch (err) {
-        showToast((err as Error).message || t('生成候选创意原型失败', 'Failed to generate prototypes'), 'error');
-      } finally {
-        busy = false;
-        render();
-      }
+      // Restore all three draft inputs before using the same validation and request as the left panel.
+      if (step4Stage !== 'converge') { step4Stage = 'converge'; render(); }
+      appEl.querySelector<HTMLButtonElement>('#btn-gen-top3-cards')?.click();
     });
 
     appEl.querySelectorAll<HTMLButtonElement>('[data-pick-right-proto]').forEach((btn) => {
@@ -6421,20 +6395,23 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
   //   Stage 3B (isHmwStage):  After user confirms personas, advance to How Might We (HMW) problem definition!
   if (idx === 2) {
     const candidates = st.personaCandidates || [];
-    const step2InterviewCount = (workshop?.steps?.[1]?.interviews || []).length;
     const isHmwStage = Boolean(st.personaConfirmed || st.hmwChoice || st.confirmed);
 
     if (!isHmwStage) {
+      const interviews = interviewRecords(workshop!.steps[1]);
+      const completed = interviews.filter(isDiscoveryComplete).length;
+      const progress = `${completed}/${interviews.length}`;
       const multiBox = document.createElement('div');
       multiBox.className = 'card-box';
       multiBox.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
           <strong>${t(`第 1 步 · 综合与完善用户画像（当前 ${candidates.length} 位）`, `Step 1 · Synthesize & Refine User Personas (${candidates.length})`)}</strong>
-          <span style="font-size:12px;color:var(--muted)">${step2InterviewCount > 0 ? t(`已关联第 02 步 ${step2InterviewCount} 场访谈`, `Linked to ${step2InterviewCount} interview(s)`) : t('结合前序调研证据自动综合', 'Synthesized from research evidence')}</span>
+          <button type="button" class="ghost" data-discovery-progress ${busy ? 'disabled' : ''}>${t(`第 02 步 · 发现卡已完成 ${progress} →`, `Step 02 · Discovery cards complete ${progress} →`)}</button>
         </div>
         <p style="margin-bottom:10px;font-size:12.5px;color:var(--muted)">${t('所有用户画像全部平铺展示，每张卡片内可直接生成/上传头像并点击「迭代此画像」打磨细节；确认用户画像后再进入 HMW 问题定义。', 'All personas are displayed side-by-side. Generate/upload portraits or iterate each card directly, then confirm personas to unlock HMW.')}</p>
       `;
 
+      multiBox.querySelector('[data-discovery-progress]')?.addEventListener('click', () => void go(1));
       const genRow = document.createElement('div');
       genRow.className = 'actions';
       genRow.style.margin = '0 0 12px';
@@ -6442,7 +6419,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
       if (candidates.length > 0) {
         const grid = document.createElement('div');
-        grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:12px;margin-bottom:14px';
+        grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,275px),1fr));gap:12px;margin-bottom:14px;overflow-wrap:anywhere';
 
         candidates.forEach((p, i) => {
           const cardPhoto = personaPhoto(st, p);
@@ -6595,7 +6572,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       // Stage 3B: Personas confirmed! Show compact confirmed summary + HMW Problem Definition UI
       const doneBar = document.createElement('div');
       doneBar.className = 'card-box';
-      doneBar.style.cssText = 'background:#f7faf8;border-color:#c6e6d5;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap';
+      doneBar.style.cssText = 'background:#f7faf8;border-color:#c6e6d5;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;overflow-wrap:anywhere';
       const namesList = candidates.length > 0 ? candidates.map((c) => c.name).join('、') : (st.personaChosen || t('已确认用户画像', 'Confirmed Personas'));
       doneBar.innerHTML = `
         <div style="font-size:12.5px">
@@ -6627,15 +6604,21 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         : `我们如何帮助【${escapeHtml(st.fields['目标用户'] || '…')}】在【${escapeHtml(st.fields['具体场景'] || '…')}】克服【${escapeHtml(st.fields['核心阻碍'] || '…')}】，从而【${escapeHtml(st.fields['期望结果'] || '…')}】？`;
       box.innerHTML = `<strong>${t('第 2 步 · 定义 HMW（我们如何能够……）问题', 'Step 2 · Define HMW Statement')}</strong><p>${t('请围绕已确认的用户画像，在下方输入框发送一条「我们如何能够……」原稿，可从 3 个改写版本中选择，也可保留原稿。', 'Share your "How might we..." draft below. Choose one of three open-ended rewrites or keep your draft.')}</p><div style="margin:8px 0 10px;padding:9px 12px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;font-size:13.5px;line-height:1.6"><small style="display:block;color:var(--muted);margin-bottom:2px">${t('HMW 实时公式参考', 'HMW Formula Reference')}</small>${hmwPreview}</div>`;
       if (st.hmwOriginal) {
-        const list = [st.hmwOriginal, ...(st.hmwRewrites || [])];
+        const original = st.hmwOriginal.trim();
+        const list = [...new Set([original, ...(st.hmwRewrites || [])].map(text => text?.trim()).filter(Boolean))];
         list.forEach((text, i) => {
+          const selected = st.hmwChoice?.trim() === text;
+          const number = original ? i : i + 1;
           const row = document.createElement('div');
           row.style.cssText = 'margin:8px 0;padding:8px 10px;background:var(--surface);border-radius:8px';
           row.innerHTML = `<p style="margin:0 0 6px">${escapeHtml(text)}</p>`;
           const b = document.createElement('button');
-          b.dataset.pickHmw = String(i);
-          b.className = st.hmwChoice === text ? 'primary' : '';
-          b.textContent = i === 0 ? t('保留学生原稿', 'Keep Original Draft') : t(`选用改写 ${i}`, `Use Rewrite ${i}`);
+          b.dataset.pickHmw = String(number);
+          b.className = selected ? 'primary' : '';
+          b.setAttribute('aria-pressed', String(selected));
+          b.disabled = selected || busy;
+          b.textContent = (selected ? '✓ ' : '') + (text === original
+            ? t('保留学生原稿', 'Keep Original Draft') : t(`选用改写 ${number}`, `Use Rewrite ${number}`));
           b.onclick = () => runStepAction(2, { action: 'choose_hmw', text }, [4]);
           row.append(b);
           box.append(row);
@@ -6907,7 +6890,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           <strong>${t('第 4 环 · 线下投票选出 Top 3 → 生成 3 张点子卡片 → 挑 1 个进原型', 'Stage 4 · Vote Top 3 → 3 Idea Cards → Pick 1')}</strong>
           <button type="button" class="ghost" id="btn-replay-vote-voice" style="font-size:11.5px;padding:3px 8px">🔊 ${t('语音提醒小组投票', 'Speak Voting Guide')}</button>
         </div>
-        <p>${textVote ? t('按投票排名填写 3 条不同的点子，再选择 1 个进行原型制作。照片可选，仅作记录。', 'Enter three different ideas in vote order and pick one to prototype. Photos are saved for reference only.') : t('请小组在线下投票选出票数最多的 3 个最佳点子，把这 3 个点子放在一起拍一张照片上传，AI 将自动识别并生成 3 张独立点子卡片呈现在下方与右侧，挑选 1 个即可进入第 05 步原型制作！', 'Vote offline for your top 3 ideas, place all 3 together and upload 1 photo. AI will generate 3 Idea Cards for you to pick 1 and advance to Step 05.')}</p>
+        <p>${textVote ? t('按投票排名填写 3 条不同的点子，再选择 1 个进行原型制作。照片可选，仅作记录。', 'Enter three different ideas in vote order and pick one to prototype. Photos are saved for reference only.') : t('按投票排名填写 3 条点子，或上传前三名的合照或单张照片。生成卡片后选择 1 个点子制作原型。', 'Enter three ideas in vote order or upload a group photo or individual photos. Generate the cards and choose one idea to prototype.')}</p>
       `;
       box.querySelector('#btn-replay-vote-voice')?.addEventListener('click', () => {
         speakVotingGuide();
@@ -6949,7 +6932,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           showToast((err as Error).message || t('上传照片失败', 'Photo upload failed'), 'error');
         }
       };
-      combinedDrop.addEventListener('click', (ev) => { if (ev.target !== combInput) combInput.click(); });
+      bindVotePhoto(combinedDrop, combInput, t('上传或替换前三名合照', 'Upload or replace the top three photo'), busy || locked);
       combInput.addEventListener('change', () => { const f = combInput.files?.[0]; if (f) void handleCombinedFile(f); combInput.value = ''; });
       combinedDrop.addEventListener('dragover', (ev) => { ev.preventDefault(); combinedDrop.classList.add('is-dragover'); });
       combinedDrop.addEventListener('dragleave', () => combinedDrop.classList.remove('is-dragover'));
@@ -7005,12 +6988,12 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const zone = slotEl.querySelector('.top3-photo-zone') as HTMLElement;
         const fInput = slotEl.querySelector('.top3-file-input') as HTMLInputElement;
         const rInput = slotEl.querySelector('.top3-raw-input') as HTMLInputElement;
-        const draftKey = `s4-idea-${workshop?.id}-${rank}`;
+        const draftKey = voteNoteKey(workshop!.id, rank);
+        rInput.setAttribute('aria-label', t(`第 ${rank} 名点子`, `Idea #${rank}`));
         if (textVote) rInput.placeholder = t(`填写第 ${rank} 名创意要点`, `Enter idea #${rank}`);
         rInput.value = fieldDrafts[draftKey] ?? rInput.value;
         rInput.addEventListener('input', () => { fieldDrafts[draftKey] = rInput.value; });
         rInput.disabled = busy || locked;
-        fInput.disabled = busy || locked;
         if (locked && !card.photoDataUrl) zone.hidden = true;
         rawNoteInputs.push(rInput);
 
@@ -7018,12 +7001,12 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           if (!workshop || busy || locked) return;
           try {
             const dataUrl = await compressImageFileToDataUrl(file, 1400);
-            await runStepAction(3, { action: 'upload_top3_photo', rank, dataUrl, name: file.name, rawInput: rInput.value.trim() }, []);
+            await runStepAction(3, { action: 'upload_top3_photo', rank, dataUrl, name: file.name, rawInput: card.title ? undefined : rInput.value.trim() }, []);
           } catch (err) {
             showToast((err as Error).message || t('上传照片失败', 'Photo upload failed'), 'error');
           }
         };
-        zone.addEventListener('click', (ev) => { if (ev.target !== fInput) fInput.click(); });
+        bindVotePhoto(zone, fInput, t(`上传或替换第 ${rank} 名照片`, `Upload or replace photo #${rank}`), busy || locked);
         fInput.addEventListener('change', () => { if (fInput.files?.[0]) void uploadSlotPhoto(fInput.files[0]); });
         zone.addEventListener('dragover', (ev) => { ev.preventDefault(); zone.classList.add('is-dragover'); });
         zone.addEventListener('dragleave', () => zone.classList.remove('is-dragover'));
@@ -7059,15 +7042,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
         uploadGrid.append(slotEl);
       });
-      if (hasGeneratedTop3 || textVote) {
-        box.append(uploadGrid);
-      } else {
-        const optSlots = document.createElement('details');
-        optSlots.style.marginTop = '10px';
-        optSlots.innerHTML = `<summary style="cursor:pointer;font-size:12px;color:var(--muted)">${t('可选：分别上传 3 张单图或补充文字说明', 'Optional: Upload 3 separate photos or notes')}</summary>`;
-        optSlots.append(uploadGrid);
-        box.append(optSlots);
-      }
+      box.append(uploadGrid);
+      const validateNotes = textVote && !locked ? bindRequiredVoteNotes(uploadGrid, rawNoteInputs) : null;
 
       const genTop3Row = document.createElement('div');
       genTop3Row.className = 'actions';
@@ -7085,7 +7061,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         ? t('🔄 重新生成 3 张独立创意描述卡', '🔄 Regenerate 3 Idea Concept Cards')
         : textVote ? t('生成 3 张点子卡片', 'Create 3 Idea Cards') : t('✨ AI 优化生成 3 张独立创意描述卡', '✨ AI Polish & Generate 3 Idea Concept Cards');
       genTop3Btn.onclick = async () => {
-        if (!workshop || busy) return;
+        if (!workshop || busy || locked || (validateNotes && !validateNotes())) return;
+        const owner = workshop.id;
         busy = true;
         renderTopbar();
         render();
@@ -7096,11 +7073,12 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             rawInputs: rawNoteInputs.map((el) => el.value.trim()),
             engine: currentEnginePayload(),
           });
-          if (!done.workshop?.steps[3]?.top3Cards?.every(card => card.title) || done.workshop.steps[3].top3Cards.length !== 3) {
+          if (workshop?.id !== owner) return;
+          if (done.workshop?.id !== owner || !done.workshop.steps[3]?.top3Cards?.every(card => card.title) || done.workshop.steps[3].top3Cards.length !== 3) {
             throw new Error(t('未生成 3 张点子卡片，请检查文字说明。', 'Three cards were not generated. Check your notes.'));
           }
           workshop = done.workshop;
-          for (const rank of [1, 2, 3]) delete fieldDrafts[`s4-idea-${workshop.id}-${rank}`];
+          for (const rank of [1, 2, 3]) delete fieldDrafts[voteNoteKey(workshop.id, rank)];
           showToast(t('✓ 已生成 3 张独立创意描述卡，请自主选择 1 个进入第 05 步原型制作！', '✓ Generated 3 Idea Concept Cards! Pick 1 to enter Step 05.'), 'ok');
         } catch (err) {
           showToast((err as Error).message || t('生成创意描述卡失败，请重试', 'Failed to generate Top 3 cards'), 'error');
