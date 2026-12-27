@@ -124,6 +124,10 @@ test('step 02 hides stale discovery HTML until saved and keeps only completed pa
   expect(synced).toHaveLength(1);
   button('👤 小陈').click();
   await vi.waitFor(() => expect(name().value).toBe('小陈'));
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  button('删除本受访者').click();
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('小陈'));
+  expect(card()).toBeTruthy();
   button('删除本受访者').click();
   await vi.waitFor(() => expect(card()).toBeNull());
   expect(document.querySelector('[data-artifact="1"]')).toBeTruthy();

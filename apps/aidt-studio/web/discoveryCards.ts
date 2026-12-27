@@ -23,6 +23,41 @@ export function completedInterviews(step: StepState): InterviewRecord[] {
   return interviewRecords(step).filter(isDiscoveryComplete);
 }
 
+export function hasDiscoveryDraft(record: InterviewRecord, drafts: Record<string, string>) {
+  const quote = drafts[`s2-quote-${record.id}`];
+  const observation = drafts[`s2-obs-${record.id}`];
+  const previous = record.behavior?.trim() || record.context || '';
+  return (quote !== undefined && quote.trim() !== (record.selectedQuote || '').trim()) ||
+    (observation !== undefined && observation.trim() !== previous.trim());
+}
+
+export function discoveryDraftNotice(
+  row: HTMLElement, fields: HTMLTextAreaElement[], dirty: () => boolean, undo: () => void
+) {
+  const notice = document.createElement('span');
+  notice.setAttribute('role', 'status');
+  notice.style.cssText = 'font-size:12px;color:var(--muted)';
+  const reset = document.createElement('button');
+  reset.id = 'btn-s2-discard-edits';
+  reset.type = 'button';
+  reset.className = 'ghost';
+  reset.disabled = fields.some(field => field.disabled);
+  reset.textContent = t('撤销本卡修改', 'Discard edits');
+  reset.onclick = () => {
+    if (window.confirm(t('撤销尚未保存的引言和观察？', 'Discard the unsaved quote and observation?'))) undo();
+  };
+  const ready = row.querySelector('span');
+  const refresh = () => {
+    const unsaved = dirty();
+    if (ready) ready.hidden = unsaved;
+    reset.hidden = !unsaved;
+    notice.textContent = unsaved ? t('引言或观察尚未保存', 'Unsaved quote or observation') : '';
+  };
+  for (const field of fields) field.addEventListener('input', refresh);
+  row.append(notice, reset);
+  refresh();
+}
+
 // Older versions saved pages for unfinished participants as well. Keep edits
 // made directly in the card editor when removing those extra pages.
 export function savedDiscoveryPages(html: string | null, step: StepState, completed: InterviewRecord[]): string | null {

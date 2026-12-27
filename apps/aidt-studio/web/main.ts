@@ -73,12 +73,13 @@ import {
   previewCardIndexes,
   previewInterviewGuide,
 } from './templates';
-import { guideChangeWarning, guideDraftKey, reviewInterviewGuide } from './interviewGuidePanel';
+import { guideChangeWarning, guideDraftKey, interviewGuideStarter, reviewInterviewGuide } from './interviewGuidePanel';
+import { participantControls, transcriptSaveStatus } from './interviewGuideParticipants';
 import { interviewGuideRequest } from './interviewGuideRequest';
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
 import { createStoryboardStudio } from './storyboardStudio';
 import { createPersonaGeneration } from './personaGeneration';
-import { completedInterviews, interviewRecords, isDiscoveryComplete } from './discoveryCards';
+import { completedInterviews, discoveryDraftNotice, hasDiscoveryDraft, interviewRecords, isDiscoveryComplete } from './discoveryCards';
 import { personaPhoto } from './personaCards';
 import { createRecordingInputs } from './recordingInput';
 import { appendTestForm } from './testStudio';
@@ -1077,7 +1078,7 @@ const personaGeneration = createPersonaGeneration({
 });
 let shouldScrollConvToBottom = false;
 // A pending response for one participant must never cancel or replace another's notes.
-const transcriptWrites = new Map<string, { timer?: number; writing?: Promise<boolean> }>();
+const transcriptWrites = new Map<string, { timer?: number; writing?: Promise<boolean>; failed?: boolean }>();
 let step2Stopping: Promise<void> = Promise.resolve();
 
 function getSavedRightPanePct(): number {
@@ -5392,6 +5393,7 @@ function renderStage() {
 
   appEl.querySelector('#btn-confirm-step')?.addEventListener('click', async () => {
     if (!workshop || busy || !stageCanConfirm(idx, st) || st.confirmed) return;
+    if (idx === 1 && !canReopenGuide()) return;
     if (test) {
       if (test.card !== 9 || test.dirty()) return;
       const artifacts = meta.cardIndexes.map(index => ({ index, html: currentTestCard(workshop!, index) }));
@@ -5688,13 +5690,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         );
         container.append(box);
       } else {
-        const tip = document.createElement('div');
-        tip.className = 'card-box';
-        tip.innerHTML = `
-          <strong>${t('第 1 步 · 先一起定一份访谈提纲', 'Step 1 · Draft Your Interview Guide First')}</strong>
-          <p style="margin:6px 0 0">${t('不用担心没有访谈经验！请在下方输入框告诉我<strong>你们打算采访哪类用户</strong>、<strong>最想了解什么</strong>（或点击顶部「⏱ 5 分钟小组讨论」），我会先帮你们生成一份访谈提纲。', 'Tell me below <strong>who you want to interview</strong> and <strong>what you want to learn</strong> (or start the 5-min team discussion above) to generate your Interview Guide.')}</p>
-        `;
-        container.append(tip);
+        container.append(interviewGuideStarter(workshop, busy));
       }
     } else {
       // Phase 2: Interview Guide confirmed! Show Multi-Participant Manager + Active Participant Workspace
@@ -5751,72 +5747,13 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       mgrHeader.append(addBtn);
       mgrBox.append(mgrHeader);
 
-      const pillRow = document.createElement('div');
-      pillRow.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px';
-      list.forEach((rec, i) => {
-        const isAct = rec.id === activeId;
-        const done = isDiscoveryComplete(rec);
-        const pill = document.createElement('button');
-        pill.type = 'button';
-        pill.className = isAct ? 'accent' : 'ghost';
-        pill.style.cssText = `font-size:12.5px;padding:5px 11px;border-radius:999px;${isAct ? 'font-weight:700' : ''}`;
-        pill.disabled = busy;
-        pill.textContent = `👤 ${rec.interviewee || t(`受访者 ${i + 1}`, `Participant ${i + 1}`)}${done ? ' ✓' : ''}`;
-        pill.onclick = () => {
-          if (!isAct) void switchInterview('select_interview', rec.id);
-        };
-        pillRow.append(pill);
+      const nameInput = participantControls(mgrBox, list, activeRec, {
+        busy,
+        canDelete: !interviewRecording && !interviewDraining && !step2AudioUploadBusy && !step2DocUploadBusy,
+        select: id => switchInterview('select_interview', id),
+        rename: interviewee => runStepAction(1, { action: 'update_interview_meta', interviewId: activeId, interviewee }, activeCards),
+        remove: () => runStepAction(1, { action: 'delete_interview', interviewId: activeId }, activeCards),
       });
-      mgrBox.append(pillRow);
-
-      // Active participant name & delete row
-      const metaRow = document.createElement('div');
-      metaRow.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px dashed var(--border)';
-      const nameLbl = document.createElement('span');
-      nameLbl.style.cssText = 'font-size:12px;font-weight:600;color:var(--muted)';
-      nameLbl.textContent = t('当前受访者称呼：', 'Participant Name:');
-      const nameInput = document.createElement('input');
-      nameInput.id = 's2-participant-name';
-      nameInput.type = 'text';
-      nameInput.value = activeRec?.interviewee || '';
-      nameInput.placeholder = t('例如：王阿姨 · 68岁独居老人 / 李同学 · 大二学生', 'e.g., Alex · 2nd-year student');
-      nameInput.style.cssText = 'flex:1;min-width:180px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff';
-      const saveNameBtn = document.createElement('button');
-      saveNameBtn.type = 'button';
-      saveNameBtn.className = 'ghost';
-      saveNameBtn.style.cssText = 'font-size:12px;padding:5px 10px';
-      saveNameBtn.textContent = t('保存称呼', 'Save Name');
-      const commitParticipantName = () => {
-        const v = nameInput.value.trim();
-        if (v && v !== (activeRec?.interviewee || '').trim()) {
-          void runStepAction(1, { action: 'update_interview_meta', interviewId: activeId, interviewee: v }, activeCards);
-        }
-      };
-      nameInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          commitParticipantName();
-        }
-      });
-      nameInput.addEventListener('change', commitParticipantName);
-      saveNameBtn.onclick = () => {
-        const v = nameInput.value.trim();
-        if (v) void runStepAction(1, { action: 'update_interview_meta', interviewId: activeId, interviewee: v }, activeCards);
-      };
-      metaRow.append(nameLbl, nameInput, saveNameBtn);
-      if (list.length > 1) {
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'ghost';
-        delBtn.style.cssText = 'font-size:12px;padding:5px 9px;color:#b91c1c';
-        delBtn.textContent = t('删除本受访者', 'Delete');
-        delBtn.onclick = () => {
-          if (interviewRecording) stopInterviewRecording(false);
-          void runStepAction(1, { action: 'delete_interview', interviewId: activeId }, activeCards);
-        };
-        metaRow.append(delBtn);
-      }
-      mgrBox.append(metaRow);
       container.append(mgrBox);
 
       // 2) Step A for Active Participant: Record / Upload Audio / Upload Text
@@ -5870,16 +5807,34 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
       const saveBadge = document.createElement('span');
       saveBadge.id = 'interview-save-badge';
+      saveBadge.setAttribute('role', 'status');
       saveBadge.style.cssText = 'font-size:12px;color:var(--ok);margin-left:auto';
       saveBadge.textContent = interviewRecording ? t('录音中', 'Recording') : activeRec.transcript ? t('✓ 已有访谈记录', '✓ Transcript ready') : t('等待录入', 'Ready');
 
       recControls.append(recBtn, uploadAudioBtn, uploadTextBtn, timerSpan, saveBadge, audioFileInput, textFileInput);
+      const retrySave = document.createElement('button');
+      retrySave.type = 'button';
+      retrySave.id = 'btn-s2-retry-save';
+      retrySave.hidden = true;
+      retrySave.className = 'ghost';
+      retrySave.disabled = busy || interviewRecording || interviewDraining;
+      retrySave.textContent = t('重试保存', 'Retry save');
+      retrySave.onclick = () => void persistInterviewDraft(fieldDrafts[tKey] ?? transcriptTa.value, true);
+      recControls.append(retrySave);
+      // A blur, upload or step action can replace these nodes during a pending write.
+      const showSave = (status: 'pending' | 'failed' | 'saved') => {
+        if (inCurrentInterview() && !interviewRecording) transcriptSaveStatus(appEl, status);
+      };
+      if (transcriptWrites.has(tKey) && !interviewRecording) {
+        transcriptSaveStatus(recControls, transcriptWrites.get(tKey)?.failed ? 'failed' : 'pending');
+      }
       attachRecordingControl(recBtn);
       if (interviewDraining) setRecordingState(recBtn, true, t('转写中…', 'Transcribing…'));
       dataBox.append(recControls);
 
       const transcriptTa = document.createElement('textarea');
       transcriptTa.id = 'interview-transcript';
+      transcriptTa.setAttribute('aria-label', t('访谈记录', 'Interview transcript'));
       transcriptTa.dataset.owner = activeId;
       transcriptTa.rows = 4;
       transcriptTa.placeholder = t(
@@ -5897,6 +5852,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const persistInterviewDraft = (text: string, now = false) => {
         const clean = text.trim();
         const state = transcriptWrites.get(tKey) ?? {};
+        state.failed = false;
+        showSave('pending');
         transcriptWrites.set(tKey, state);
         if (state.timer !== undefined) window.clearTimeout(state.timer);
         const send = async () => {
@@ -5912,12 +5869,9 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             if (record) record.transcript = clean;
             if (!inCurrentInterview() || fieldDrafts[tKey]?.trim() !== clean) return true;
             if (page === 1 && clean && !interviewRecording && document.getElementById('btn-s2-unlock-discovery') &&
-              document.activeElement?.id !== 'interview-transcript') render();
-            const badge = document.getElementById('interview-save-badge');
-            if (badge && !interviewRecording) badge.textContent = t('✓ 已保存', '✓ Saved');
+              !['interview-transcript', 'btn-s2-excerpt'].includes(document.activeElement?.id || '')) render();
             return true;
           } catch {
-            showToast(t('访谈记录保存失败，请保留原文并重试。', 'Interview save failed. Keep a copy and retry.'), 'error');
             return false;
           }
         };
@@ -5927,7 +5881,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           const writing = (state.writing ?? Promise.resolve(true)).then(send);
           state.writing = writing;
           void writing.then((saved) => {
-            if (saved && state.writing === writing && state.timer === undefined) transcriptWrites.delete(tKey);
+            if (state.writing !== writing || state.timer !== undefined) return;
+            state.failed = !saved;
+            if (saved) transcriptWrites.delete(tKey);
+            showSave(saved ? 'saved' : 'failed');
           });
           return writing;
         };
@@ -5956,14 +5913,42 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         fieldDrafts[tKey] = value;
         persistInterviewDraft(value);
       });
-      transcriptTa.addEventListener('blur', () => {
+      transcriptTa.addEventListener('blur', event => {
+        if (event.relatedTarget === excerpt) return;
         if (transcriptTa.value.trim() && document.getElementById('btn-s2-unlock-discovery')) {
           window.setTimeout(() => {
             if (transcriptTa.isConnected && !busy && !interviewRecording && !step2AudioUploadBusy) render();
           }, 150);
         }
       });
-      dataBox.append(transcriptTa);
+      const quoteKey = `s2-quote-${activeId}`;
+      const obsKey = `s2-obs-${activeId}`;
+      const excerpt = document.createElement('button');
+      excerpt.id = 'btn-s2-excerpt';
+      excerpt.type = 'button';
+      excerpt.className = 'ghost';
+      excerpt.textContent = t('将选中文字填入用户引言', 'Use selected text as the quote');
+      excerpt.disabled = busy || interviewRecording || interviewDraining || step2MagicBusy;
+      excerpt.onclick = () => {
+        const selection = transcriptTa.value.slice(transcriptTa.selectionStart, transcriptTa.selectionEnd).trim();
+        if (!selection) {
+          showToast(t('请先在访谈记录中选中一段原话。', 'Select a passage in the transcript first.'), 'warn');
+          return transcriptTa.focus();
+        }
+        const quote = appEl.querySelector<HTMLTextAreaElement>('#s2-quote-input');
+        if (quote?.getAttribute('aria-busy') === 'true') return;
+        const previous = fieldDrafts[quoteKey] ?? activeRec.selectedQuote;
+        if (previous?.trim() && previous !== selection && !window.confirm(t('替换已有的用户引言？', 'Replace the existing quote?'))) return;
+        if (quote) {
+          quote.value = selection;
+          quote.dispatchEvent(new Event('input'));
+        } else {
+          fieldDrafts[quoteKey] = selection;
+          render();
+        }
+        document.getElementById('s2-quote-input')?.focus();
+      };
+      dataBox.append(transcriptTa, excerpt);
 
       // Upload audio file -> /api/voice/stt (supports MP3/M4A/WAV/AAC/OGG/WebM/FLAC/AMR/MP4, auto-chunked for long recordings!)
       audioFileInput.onchange = async () => {
@@ -6094,8 +6079,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       // after interview notes have been captured (or user explicitly clicks to fill from offline notes).
       const hasInterviewCapture = Boolean(
         (fieldDrafts[tKey] ?? activeRec.transcript ?? '').trim() ||
-          (fieldDrafts[`s2-quote-${activeId}`] ?? activeRec.selectedQuote ?? '').trim() ||
-          (fieldDrafts[`s2-obs-${activeId}`] ?? (activeRec.behavior?.trim() || activeRec.context || '')).trim() ||
+          (fieldDrafts[quoteKey] ?? activeRec.selectedQuote ?? '').trim() ||
+          (fieldDrafts[obsKey] ?? (activeRec.behavior?.trim() || activeRec.context || '')).trim() ||
           activeRec.photoDataUrl ||
           step2DiscoveryUnlockedIds.has(activeId)
       );
@@ -6153,7 +6138,6 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         quoteSec.append(notice);
       }
 
-      const quoteKey = `s2-quote-${activeId}`;
       const quoteTa = document.createElement('textarea');
       quoteTa.id = 's2-quote-input';
       quoteTa.rows = 2;
@@ -6185,7 +6169,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         adoptBtn.textContent = t('填入引言框（可继续修改）', 'Use Quote (Editable)');
         adoptBtn.onclick = () => {
           quoteTa.value = existingHint.quote;
-          fieldDrafts[quoteKey] = existingHint.quote;
+          quoteTa.dispatchEvent(new Event('input'));
           quoteTa.focus();
         };
         const dismissBtn = document.createElement('button');
@@ -6242,7 +6226,6 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       cardBox.append(quoteSec);
 
       // Field 2: Student's Observation behind the quote
-      const obsKey = `s2-obs-${activeId}`;
       const obsSec = document.createElement('div');
       obsSec.style.cssText = 'margin-bottom:12px';
       obsSec.innerHTML = `<label for="s2-obs-input" style="display:block;font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:4px">${t('2. 学生的观察（这句引言背后你观察到了什么？）', '2. Your Observation (What did you notice behind this quote?)')}</label>`;
@@ -6267,7 +6250,11 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       photoSec.style.cssText = 'margin-bottom:12px';
       photoSec.innerHTML = `<div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:6px">${t('3. 上传现场照片（选填，最多 1 张）', '3. Field Photo (optional, up to 1 photo)')}</div>`;
 
-      const photoDrop = document.createElement('div');
+      const photoDrop = document.createElement('button');
+      photoDrop.type = 'button';
+      photoDrop.id = 'btn-s2-photo';
+      photoDrop.disabled = busy;
+      photoDrop.setAttribute('aria-label', activeRec.photoDataUrl ? t('更换现场照片', 'Replace field photo') : t('上传现场照片', 'Upload field photo'));
       photoDrop.style.cssText = 'border:1.5px dashed var(--border);border-radius:10px;padding:12px;background:#faf8f4;display:flex;align-items:center;gap:12px;flex-wrap:wrap;cursor:pointer;transition:border-color .15s,background .15s';
       const photoInput = document.createElement('input');
       photoInput.type = 'file';
@@ -6312,10 +6299,14 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         e.preventDefault();
         photoDrop.style.borderColor = 'var(--border)';
         photoDrop.style.background = '#faf8f4';
-        const f = e.dataTransfer?.files?.[0];
-        if (f && f.type.startsWith('image/')) void handlePhotoFile(f);
+        if (busy) return;
+        const files = e.dataTransfer?.files;
+        if (files?.length === 1 && files[0].type.startsWith('image/')) void handlePhotoFile(files[0]);
+        else showToast(t('请一次拖入一张现场照片。', 'Drop one field photo at a time.'), 'warn');
       });
 
+      photoDrop.style.width = '100%';
+      photoSec.append(photoDrop, photoInput);
       if (activeRec.photoDataUrl) {
         const thumb = document.createElement('img');
         thumb.src = activeRec.photoDataUrl;
@@ -6335,14 +6326,14 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           e.stopPropagation();
           void runStepAction(1, { action: 'delete_discovery_photo', interviewId: activeId }, activeCards);
         };
-        photoDrop.append(thumb, tipSpan, delPhotoBtn);
+        photoDrop.append(thumb, tipSpan);
+        photoSec.append(delPhotoBtn);
       } else {
         const emptySpan = document.createElement('span');
         emptySpan.style.cssText = 'font-size:12.5px;color:var(--muted)';
         emptySpan.textContent = t('📷 点击选择照片，或将现场照片拖拽到此框内（支持 JPG / PNG / WebP）', '📷 Click or drag & drop a field photo here (JPG / PNG / WebP)');
         photoDrop.append(emptySpan);
       }
-      photoSec.append(photoDrop, photoInput);
       cardBox.append(photoSec);
 
       // Save Discovery Card button
@@ -6409,6 +6400,11 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         );
         saveRow.append(nextTip);
       }
+      discoveryDraftNotice(saveRow, [quoteTa, obsTa], () => hasDiscoveryDraft(activeRec, fieldDrafts), () => {
+        delete fieldDrafts[quoteKey];
+        delete fieldDrafts[obsKey];
+        render();
+      });
       cardBox.append(saveRow);
       container.append(cardBox);
       }
