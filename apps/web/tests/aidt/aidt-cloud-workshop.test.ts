@@ -11,6 +11,25 @@ function post(path: string[], body: Record<string, unknown>) {
 }
 
 describe("browser workshop payloads", () => {
+  it("recognizes the English starter and leaves empty labels unanswered", () => {
+    const { id, steps } = store.create({ title: "Meals" }).workshop;
+    store.addStepMessage(id, 0, "Target User: \nSpecific Context: \nCore Problem: ");
+    expect(steps[0]!.fields).toEqual({});
+    store.addStepMessage(id, 0, "Target User: Seniors\nSpecific Context: Before lunch\nCore Problem: Unsure of availability");
+    expect(steps[0]!.fields).toEqual({ 目标用户: "Seniors", 具体场景: "Before lunch", 遇到的问题: "Unsure of availability" });
+    expect(steps[0]!.candidates).toHaveLength(3);
+    store.addStepMessage(id, 0, "Custom proposition: Display available meals");
+    expect(steps[0]!.chosen).toBe("Display available meals");
+    expect(steps[0]!.fields["遇到的问题"]).toBe("Unsure of availability");
+  });
+
+  it("does not swallow the next label after an empty line in the brief", () => {
+    const { id, steps } = store.create({ title: "助餐" }).workshop;
+    store.addStepMessage(id, 0, "目标用户：老人\n具体场景：\n遇到的问题：等待太久");
+    expect(steps[0]!.fields).toEqual({ 目标用户: "老人", 遇到的问题: "等待太久" });
+    expect(steps[0]!.candidates).toBeNull();
+  });
+
   it("asks for the actual scene and problem instead of reusing the title and audience", () => {
     const { id, steps } = store.create({title: "云端示例"}).workshop;
     const audience = store.addStepMessage(id, 0, "果农")!;

@@ -32,19 +32,23 @@ function spokenBrief(message: string, knownUser?: string) {
   return null;
 }
 
+const englishTopicLabels = new Map([["target user", topicFields[0]], ["specific context", topicFields[1]], ["core problem", topicFields[2]]]);
+
 function labelledBrief(message: string) {
   const fields: Record<string, string> = {};
-  const labels = [...message.matchAll(/(?:^|[\s，,；;])(目标用户|具体场景|遇到的问题)\s*[:：]\s*/g)];
+  // Leave the newline for the next label, even when this field is empty.
+  const labels = [...message.matchAll(/(?:^|[\s，,；;])(目标用户|具体场景|遇到的问题|target user|specific context|core problem)[ \t]*[:：]/gi)];
   for (const [i, match] of labels.entries()) {
     const value = message.slice(match.index + match[0].length, labels[i+1]?.index).trim();
-    if (value) fields[match[1]!] = value;
+    const label = match[1]!;
+    if (value) fields[englishTopicLabels.get(label.toLowerCase()) ?? label] = value;
   }
-  return Object.keys(fields).length ? fields : null;
+  return labels.length ? fields : null;
 }
 
 export function captureTopic(step: CloudStepState, message: string, en: boolean) {
   const fields = step.fields;
-  const custom = /^(?:自拟命题|custom topic)\s*[:：]\s*(.+)/i.exec(message)?.[1]?.trim();
+  const custom = /^(?:自拟命题|custom (?:topic|proposition))\s*[:：]\s*(.+)/i.exec(message)?.[1]?.trim();
   if (custom) {
     step.chosen = custom;
     return { prompt: "", brief: "" };
