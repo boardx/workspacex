@@ -58,7 +58,7 @@ beforeEach(() => {
   state.overview.mockResolvedValue({ projectId, status: "active", name: project.name });
   state.membership.mockResolvedValue({ role: "owner", members: [] });
   requests.mockImplementation(async (url, init) => {
-    if (url === "/_core/mode") return Response.json({ ok: true, mode: state.mode, cloud_region_selectable: true });
+    if (url === "/_core/mode") return Response.json({ ok: true, mode: state.mode, cloud_region_selectable: true, aidt_legacy_import: state.mode === "local-only" });
     if (url === legacyProjects && legacyResult === "broken") return new Response(null, { status: 401 });
     if (url === legacyProjects) return Response.json([
       ...(legacyResult === "partial" ? [{ id: "no-fields" }] : []),
@@ -97,6 +97,16 @@ it("opens the lobby without scanning old projects and ignores untrusted import m
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByTestId("aidt-studio-iframe")).toBe(frame);
   expect(writes()).toHaveLength(0);
+});
+
+it("keeps the current directory without an import action on older gateways", async () => {
+  requests.mockResolvedValueOnce(Response.json({ ok: true, mode: "local-only", cloud_region_selectable: true }));
+  render(local(<AidtHome />));
+  const frame = await screen.findByTestId("aidt-studio-iframe");
+  expect(frame).toHaveAttribute("src", "/_aidt/index.html?view=workshop");
+  await requestImport();
+  expect(requests.mock.calls.map(([url]) => url)).toEqual(["/_core/mode", localProjects]);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("offers no import when there are no new records", async () => {
@@ -239,7 +249,7 @@ it("cancels an in-flight confirmation when switching organizations", async () =>
   fireEvent.click(button);
   state.org = "o2";
   rerender(local(<AidtHome />));
-  await act(async () => { finish(Response.json({ ok: true, mode: "local-only", cloud_region_selectable: true })); });
+  await act(async () => { finish(Response.json({ ok: true, mode: "local-only", cloud_region_selectable: true, aidt_legacy_import: true })); });
   expect(writes()).toHaveLength(0);
   expect(screen.queryByText(project.name)).toBeNull();
 });

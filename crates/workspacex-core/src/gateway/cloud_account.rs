@@ -153,6 +153,7 @@ pub(super) async fn core_get_mode(State(state): State<Arc<GatewayState>>) -> imp
         "cloud_origin": current.cloud_origin,
         "regions": available,
         "cloud_region_selectable": selectable,
+        "aidt_legacy_import": state.requires_cloud_account() && current.mode == "local-only",
     }))
 }
 

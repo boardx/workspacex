@@ -923,6 +923,9 @@ async fn aidt_legacy_projects_require_a_bound_local_session_and_one_specific_org
     let list = || client.get(&url).bearer_auth("issued-token");
     mode(json!({"mode":"local-only", "cloud_origin":origin}))
         .send().await.unwrap().error_for_status().unwrap();
+    let read_mode = || client.get(format!("{}/_core/mode", gw.url));
+    let local: Value = read_mode().send().await.unwrap().json().await.unwrap();
+    assert_eq!(local["aidt_legacy_import"], true);
     for request in [client.get(&url), client.get(&url).bearer_auth("guest-local-offline"), list()] {
         assert_eq!(request.send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
     }
@@ -948,6 +951,8 @@ async fn aidt_legacy_projects_require_a_bound_local_session_and_one_specific_org
     assert_eq!(projects[0]["name"], "org-a");
 
     mode(json!({"mode":"cloud-online"})).send().await.unwrap().error_for_status().unwrap();
+    let cloud: Value = read_mode().send().await.unwrap().json().await.unwrap();
+    assert_eq!(cloud["aidt_legacy_import"], false);
     assert_eq!(list().send().await.unwrap().status(), StatusCode::FORBIDDEN);
     mode(json!({"mode":"local-only","cloud_region":"us"})).send().await.unwrap().error_for_status().unwrap();
     assert_eq!(list().send().await.unwrap().status(), StatusCode::UNAUTHORIZED);

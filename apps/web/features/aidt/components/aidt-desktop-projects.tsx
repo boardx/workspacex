@@ -23,23 +23,25 @@ const sqliteId = /^proj-[0-9a-f]{32}$/;
 // it to the studio engine or use the mode-dependent /api/projects for import.
 const localRequest = { credentials: "omit", redirect: "error", cache: "no-store" } as const;
 
-async function gatewayUsesLocalProjects(signal: AbortSignal) {
+async function localProjectAccess(signal: AbortSignal) {
   const response = await fetch("/_core/mode", { ...localRequest, signal });
-  if (response.status === 404) return false; // Standalone local web without a desktop gateway.
+  if (response.status === 404) return null; // Standalone local web without a desktop gateway.
   if (!response.ok) throw new Error("MODE_UNAVAILABLE");
   const mode = await response.json();
   if (mode?.ok !== true || !["local-only", "cloud-online", "cloud-offline", "guest-offline"].includes(mode.mode)) {
     throw new Error("MODE_UNAVAILABLE");
   }
-  if (mode.mode !== "local-only") return false;
+  if (mode.mode !== "local-only") return null;
+  // Older or isolated gateways may serve the current directory without the authenticated import API.
+  if (mode.aidt_legacy_import === true) return { canImport: true };
   // A selectable account region already guarantees there is no upstream API.
   // In isolated/custom installations verify that the gateway owns /api itself.
-  if (mode.cloud_region_selectable === true) return true;
+  if (mode.cloud_region_selectable === true) return { canImport: false };
   const status = await fetch("/_core/status", { ...localRequest, signal });
   if (!status.ok) throw new Error("GATEWAY_UNAVAILABLE");
   const core = await status.json();
   if (core?.ok !== true || typeof core.api_upstream !== "string") throw new Error("GATEWAY_UNAVAILABLE");
-  return !core.api_upstream.trim();
+  return core.api_upstream.trim() ? null : { canImport: false };
 }
 
 // Reset scoped UI on credential rotations without exposing a bearer in React keys.
@@ -67,6 +69,7 @@ export function AidtDesktopProjects({ projectId, children }: Props) {
 function DesktopSource({ recoveryOrg, projectId, children }: Props & { recoveryOrg: string | null }) {
   const { locale, t } = useI18n();
   const [source, setSource] = React.useState<"checking" | "local" | "local-changed" | "host" | "host-changed" | "failed">("checking");
+  const [canImport, setCanImport] = React.useState(false);
   const [revision, retry] = React.useReducer(n => n + 1, 0);
   React.useEffect(() => {
     if (!["127.0.0.1", "localhost", "[::1]"].includes(window.location.hostname)) {
@@ -78,9 +81,11 @@ function DesktopSource({ recoveryOrg, projectId, children }: Props & { recoveryO
       active?.abort();
       active = new AbortController();
       const { signal } = active;
-      void gatewayUsesLocalProjects(signal).then(local => {
+      void localProjectAccess(signal).then(local => {
+        if (signal.aborted) return;
+        if (local) setCanImport(local.canImport);
         // A model change must not tear down an active recorder or an unsaved draft.
-        if (!signal.aborted) setSource(current => {
+        setSource(current => {
           // The hosted lobby has no recorder. Change its creation flow immediately.
           if (local) return projectId && current.startsWith("host") ? "host-changed" : "local";
           return current.startsWith("local") ? "local-changed" : "host";
@@ -111,7 +116,7 @@ function DesktopSource({ recoveryOrg, projectId, children }: Props & { recoveryO
       {locale === "en" ? "Mode changed. Save your work and finish recording before leaving." : "模式已切换。离开本机工作坊前，请先保存内容并结束录音。"}
       <Button size="sm" onClick={() => setSource("host")}>{locale === "en" ? "Switch workspace" : "切换工作区"}</Button>
     </div>}
-    {source === "host" || source === "host-changed" ? children : <LocalDirectory recoveryOrg={recoveryOrg} projectId={projectId} />}
+    {source === "host" || source === "host-changed" ? children : <LocalDirectory recoveryOrg={canImport ? recoveryOrg : null} projectId={projectId} />}
   </div>;
 }
 
@@ -236,7 +241,7 @@ function PreviousProjects({ orgId, projectId, existing, onOpen, onClose }: {
     setSaving(true);
     setFailed(false);
     try {
-      if (!await gatewayUsesLocalProjects(signal)) throw new Error("MODE_CHANGED");
+      if (!(await localProjectAccess(signal))?.canImport) throw new Error("MODE_CHANGED");
       if (signal.aborted) return;
       const result = await fetch(directory, {
         ...localRequest, signal, method: "POST", headers: { "Content-Type": "application/json" },
