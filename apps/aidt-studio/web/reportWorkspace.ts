@@ -26,6 +26,9 @@ type FactOptions = {
   refresh(): void;
 };
 
+// The facilitator menu redraws the page without replacing the active workshop.
+const corrections = new WeakMap<Workshop, { key: string; value: string }>();
+
 function addFactReview(app: HTMLElement, source: Workshop, write: (id: string, value: string) => Promise<boolean>) {
   const facts = source.report.facts ?? {};
   const saved = REPORT_SUPPLEMENTS.filter(([key]) => key in facts);
@@ -35,6 +38,7 @@ function addFactReview(app: HTMLElement, source: Workshop, write: (id: string, v
   const summary = document.createElement('summary');
   summary.textContent = t(`核对已补充资料（含待补项）· ${saved.length}`, `Review details (including TBD) · ${saved.length}`);
   review.append(summary);
+  let resume: HTMLButtonElement | undefined;
   for (const [key, zh, en] of saved) {
     const label = t(zh, en);
     const row = document.createElement('div');
@@ -46,6 +50,7 @@ function addFactReview(app: HTMLElement, source: Workshop, write: (id: string, v
     edit.type = 'button';
     edit.className = 'ghost';
     edit.dataset.factEdit = key;
+    if (corrections.get(source)?.key === key) resume = edit;
     edit.textContent = t('修改', 'Edit');
     edit.setAttribute('aria-label', t(`修改${label}`, `Edit ${label}`));
     row.append(heading, edit, text);
@@ -58,7 +63,8 @@ function addFactReview(app: HTMLElement, source: Workshop, write: (id: string, v
       const field = document.createElement('textarea');
       field.id = 'fact-correction';
       field.setAttribute('aria-label', label);
-      field.value = facts[key];
+      const draft = corrections.get(source);
+      field.value = draft?.key === key ? draft.value : facts[key];
       const save = document.createElement('button');
       save.id = 'save-correction';
       save.type = 'button';
@@ -68,12 +74,17 @@ function addFactReview(app: HTMLElement, source: Workshop, write: (id: string, v
       cancel.type = 'button';
       cancel.textContent = t('取消', 'Cancel');
       cancel.onclick = () => {
+        corrections.delete(source);
         row.replaceChildren(heading, edit, text);
         controls.forEach(el => { el.disabled = false; });
         review.ontoggle = null;
         edit.focus();
       };
-      field.oninput = () => { save.disabled = !field.value.trim(); };
+      save.disabled = !field.value.trim();
+      field.oninput = () => {
+        corrections.set(source, { key, value: field.value });
+        save.disabled = !field.value.trim();
+      };
       save.onclick = async () => {
         const value = field.value.trim();
         if (!value) return;
@@ -87,6 +98,10 @@ function addFactReview(app: HTMLElement, source: Workshop, write: (id: string, v
   }
   const target = app.querySelector('#fact-card') ?? app.querySelector('#btn-gen-fast')?.closest('.card-box');
   target?.before(review);
+  if (resume && target) {
+    review.open = true;
+    resume.click();
+  }
 }
 
 /** A fact must be acknowledged before the form advances or generation starts. */
@@ -110,15 +125,13 @@ export function bindReportFact(app: HTMLElement, id: string | undefined, source:
   };
   addFactReview(app, source, async (key, value) => {
     if (!await write(key, value)) return false;
+    corrections.delete(source);
     options.refresh();
     return true;
   });
   if (!id) return () => !app.querySelector('#fact-correction');
   const input = app.querySelector<HTMLTextAreaElement>('#fact-input')!;
   const hint = app.querySelector<HTMLElement>('#fact-hint')!;
-  const controls = app.querySelectorAll<HTMLButtonElement | HTMLTextAreaElement>(
-    '#report-facts button:enabled, #fact-card button:enabled, #fact-input:enabled, #btn-gen-fast:enabled, #btn-gen-ai:enabled'
-  );
   const resetHint = () => {
     input.removeAttribute('aria-invalid');
     hint.textContent = '';
@@ -134,6 +147,9 @@ export function bindReportFact(app: HTMLElement, id: string | undefined, source:
       return false;
     }
     pending = true;
+    const controls = app.querySelectorAll<HTMLButtonElement | HTMLTextAreaElement>(
+      '#report-facts button:enabled, #fact-card button:enabled, #fact-input:enabled, #btn-gen-fast:enabled, #btn-gen-ai:enabled'
+    );
     controls.forEach(el => { el.disabled = true; });
     resetHint();
     hint.textContent = t('正在保存资料…', 'Saving detail…');

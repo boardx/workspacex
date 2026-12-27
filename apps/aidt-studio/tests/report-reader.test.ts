@@ -12,11 +12,10 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-function facts() {
+function facts(source = { id: 'g', report: { facts: { '2.1': '<b>观察</b>', '4.6': '待补' } } } as Workshop) {
   document.body.innerHTML = `<div id="fact-card"><textarea id="fact-input">下一项草稿</textarea>
     <small id="fact-hint"></small><button id="btn-save-fact"></button><button id="btn-skip-fact"></button></div>
     <button id="btn-gen-fast"></button><button id="btn-gen-ai" disabled></button>`;
-  const source = { id: 'g', report: { facts: { '2.1': '<b>观察</b>', '4.6': '待补' } } } as Workshop;
   const request = vi.fn(async (value: string, key: string) => ({
     ...source, report: { ...source.report, facts: { ...source.report.facts, [key]: value } },
   }));
@@ -24,8 +23,36 @@ function facts() {
   const submit = bindReportFact(document.body, '5.2', source, {
     current: () => source, request, accept: vi.fn(), refresh, error,
   });
-  return { request, submit, refresh, error };
+  return { source, request, submit, refresh, error };
 }
+
+test('a report rerender keeps the active correction separate from the next fact until cancel or save', async () => {
+  const { source } = facts();
+  el('[data-fact-edit="4.6"]').click();
+  el('#fact-correction').value = '改为两次试点';
+  el('#fact-correction').dispatchEvent(new Event('input'));
+  facts({ ...source, id: 'other' });
+  expect(el('#fact-correction')).toBeNull();
+  facts(source);
+  expect(el('#report-facts').hasAttribute('open')).toBe(true);
+  expect(el('#fact-correction').value).toBe('改为两次试点');
+  expect(el('#fact-input').value).toBe('下一项草稿');
+  expect(el('#btn-gen-fast').disabled).toBe(true);
+  el('#save-correction + button').click();
+  expect(el('#btn-gen-fast').disabled).toBe(false);
+  facts(source);
+  expect(el('#fact-correction')).toBeNull();
+  el('[data-fact-edit="4.6"]').click();
+  expect(el('#fact-correction').value).toBe('待补');
+  el('#fact-correction').value = '修正稿';
+  el('#fact-correction').dispatchEvent(new Event('input'));
+  const { request, refresh } = facts(source);
+  el('#save-correction').click();
+  await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  expect(request).toHaveBeenCalledWith('修正稿', '4.6');
+  facts(source);
+  expect(el('#fact-correction')).toBeNull();
+});
 
 test('deferring a nonblank draft requires confirmation', async () => {
   const { request } = facts();
