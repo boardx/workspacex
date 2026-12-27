@@ -1867,12 +1867,8 @@ pub async fn process_step_message(
             for (k, v) in extracted {
                 set_field(st, &k, &v);
             }
-            let missing: Vec<&str> = disc_keys
-                .iter()
-                .copied()
-                .filter(|k| get_field(st, k).is_empty())
-                .collect();
-            let reply = if let Some(next_m) = missing.first() {
+            let missing = disc_keys.into_iter().find(|key| get_field(st, key).is_empty());
+            let reply = if let Some(next_m) = missing {
                 if !llm_reply.is_empty() {
                     llm_reply
                 } else if is_en {
@@ -1908,7 +1904,10 @@ pub async fn process_step_message(
                 return Err(err);
             }
             push_note(st, value, &reply, ai);
-            return Ok(json!({ "reply": reply, "aiPowered": ai, "generateDiscoveryCard": missing.is_empty() }));
+            if changed {
+                crate::sync_active_interview_from_step2(ws, None);
+            }
+            return Ok(json!({ "reply": reply, "aiPowered": ai, "generateDiscoveryCard": missing.is_none() }));
         }
     }
 
