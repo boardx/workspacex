@@ -58,6 +58,7 @@ export const ProjectInvitationReason = z.enum([
   "AUTH_SERVICE_UNAVAILABLE",
   "PROJECT_ARCHIVED",
   /* 负责人一侧 */
+  "AIDT_MEMBER_SELECTION_REQUIRED",
   "INVITATION_NOT_FOUND",
   "INVITATION_NOT_RESENDABLE",
   "INVITATION_EXPIRED",
@@ -81,7 +82,7 @@ export const ProjectInvitationReason = z.enum([
 export const PROJECT_INVITATION_LIMITS = {
   /** 邀请有效期（天）。 */
   ttlDays: 7,
-  /** 单次请求最多邀请多少个邮箱。 */
+  /** 单次请求最多邀请的邮箱或组织成员数。 */
   emailsPerRequest: 20,
   /** 每个项目每 24 小时最多创建多少条邀请（邮箱 + 链接合计）。 */
   dailyCapPerProject: 50,
@@ -98,6 +99,7 @@ export const PROJECT_INVITATION_REASON_TEXT: Readonly<Record<z.infer<typeof Proj
   ORG_ROLE_INSUFFICIENT: "你没有权限管理这个项目的邀请。",
   AUTH_SERVICE_UNAVAILABLE: "权限服务暂时不可用，请稍后再试。",
   PROJECT_ARCHIVED: "项目已归档，无法再邀请成员。",
+  AIDT_MEMBER_SELECTION_REQUIRED: "请在 AIDT 项目中选择组织成员，或分享邀请链接。",
   INVITATION_NOT_FOUND: "没有找到这条邀请，可能已被删除。",
   INVITATION_NOT_RESENDABLE: "这条邀请不能重发。只有待接受的邮件邀请可以重发。",
   INVITATION_EXPIRED: "邀请已过期，请重新发起邀请。",
@@ -168,7 +170,7 @@ export const CreateEmailInvitationOutcome = z.enum([
 ]);
 
 export const operations = {
-  /** AIDT 组织成员选择器只提交用户 ID，服务端决定直接加入或发送待确认邮件。 */
+  /** AIDT 组织成员选择器只提交用户 ID，组织成员直接加入并收到站内信。 */
   inviteAidtOrgMembers: {
     method: "POST",
     path: "/projects/:projectId/invitations/organization",
@@ -179,10 +181,10 @@ export const operations = {
     out: z.object({
       invitations: z.array(z.object({
         userId: z.string(),
-        outcome: z.union([CreateEmailInvitationOutcome, z.enum(["joined", "unavailable"])]),
+        outcome: z.enum(["joined", "already_member", "unavailable"]),
       }).strict()),
     }).strict(),
-    err: ["NO_PROJECT_ROLE", "PROJECT_ROLE_INSUFFICIENT", "ORG_ROLE_INSUFFICIENT", "PROJECT_ARCHIVED", "DAILY_CAP_REACHED", "AUTH_SERVICE_UNAVAILABLE"] as const,
+    err: ["NO_PROJECT_ROLE", "PROJECT_ROLE_INSUFFICIENT", "ORG_ROLE_INSUFFICIENT", "PROJECT_ARCHIVED", "AUTH_SERVICE_UNAVAILABLE"] as const,
   },
 
   /**
@@ -214,7 +216,7 @@ export const operations = {
         ),
       })
       .strict(),
-    err: ["NO_PROJECT_ROLE", "PROJECT_ROLE_INSUFFICIENT", "ORG_ROLE_INSUFFICIENT", "PROJECT_ARCHIVED", "DAILY_CAP_REACHED", "AUTH_SERVICE_UNAVAILABLE"] as const,
+    err: ["NO_PROJECT_ROLE", "PROJECT_ROLE_INSUFFICIENT", "ORG_ROLE_INSUFFICIENT", "PROJECT_ARCHIVED", "AIDT_MEMBER_SELECTION_REQUIRED", "DAILY_CAP_REACHED", "AUTH_SERVICE_UNAVAILABLE"] as const,
   },
 
   /**
@@ -310,6 +312,8 @@ export const operations = {
         inviterName: z.string().nullable(),
         /** 仅邮箱邀请；链接邀请恒为 null。 */
         invitedEmail: z.string().nullable(),
+        /** 由服务端核对项目类型，已登录用户打开有效的 AIDT 邀请后无需另行确认。 */
+        autoJoin: z.boolean().optional(),
         nextStep: z.enum(["accept", "already_member", "email_mismatch", "login", "register", "login_or_register"]).nullable(),
       })
       .strict(),

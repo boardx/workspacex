@@ -43,7 +43,7 @@ import { ProjectError } from "./errors";
 import { authorizeNonWorkshopMember, type NonWorkshopMemberActor, type NonWorkshopMemberDeps } from "./list-non-workshop-member";
 import { ProjectInvitationError } from "./project-invitation-errors";
 import { buildInvitationMail, buildInviteUrl } from "./project-invitation-mail";
-import type { InvitationMailContext, PreparedEmailItem, ProjectInvitationRepository } from "./project-invitation-ports";
+import type { InvitationMailContext, ProjectInvitationRepository } from "./project-invitation-ports";
 
 export interface ManageProjectInvitationsDeps extends NonWorkshopMemberDeps {
   readonly invitations: ProjectInvitationRepository;
@@ -74,7 +74,6 @@ async function deliver(
   context: InvitationMailContext,
   token: string,
   expiresAt: Date,
-  aidt = false,
 ): Promise<InvitationSendError | null> {
   try {
     const content = buildInvitationMail({
@@ -83,7 +82,6 @@ async function deliver(
       appPublicUrl: deps.appPublicUrl(),
       token,
       expiresAt,
-      aidt,
     });
     await deps.mail.send({ to, subject: content.subject, text: content.text });
     return null;
@@ -98,53 +96,21 @@ async function gateForWrite(deps: ManageProjectInvitationsDeps, actor: NonWorksh
   return gate;
 }
 
-/** Keep plaintext tokens in memory until the transaction has committed. */
-function emailBatch(deps: ManageProjectInvitationsDeps, actor: NonWorkshopMemberActor, now: Date, aidt: boolean) {
-  const tokens = new Map<string, { email: string; token: string }>();
-  const expiresAt = expiresAtFrom(now);
-  function planEmail(email: string) {
-    const token = (deps.newToken ?? newInvitationToken)();
-    const invitationId = (deps.newId ?? newInvitationId)();
-    tokens.set(invitationId, { email, token });
-    return { email, invitationId, tokenHash: hashInvitationToken(token), expiresAt };
-  }
-
-  async function send(item: PreparedEmailItem, context: InvitationMailContext): Promise<CreateOut["invitations"][number]> {
-    const { email, invitationId, outcome } = item;
-    if (outcome !== "created") return { email, invitationId, outcome, lastSendError: null };
-    const plan = tokens.get(invitationId);
-    if (!plan || plan.email !== email) throw new Error("Missing prepared invitation");
-    const error = await deliver(deps, email, context, plan.token, expiresAt, aidt);
-    if (error !== null) {
-      await deps.invitations.recordSendFailure({ orgId: actor.orgId, invitationId: item.invitationId, error });
-    }
-    return { email, invitationId, outcome: error === null ? "sent" : "send_failed", lastSendError: error };
-  }
-  return { planEmail, send };
-}
-
-/** An AIDT owner/admin selects existing organization members by ID, including accounts without email. */
+/** Select existing organization members by ID. No email address or acceptance token is needed. */
 export async function inviteAidtOrgMembers(
   deps: ManageProjectInvitationsDeps,
   input: NonWorkshopMemberActor & { readonly userIds: readonly string[] },
 ): Promise<z.infer<typeof C.operations.inviteAidtOrgMembers.out>> {
   const gate = await gateForWrite(deps, input);
   if (!gate.container.aidt) throw new ProjectError("PROJECT_ROLE_INSUFFICIENT");
-  const now = clock(deps);
-  const batch = emailBatch(deps, input, now, true);
-  const prepared = await deps.invitations.prepareAidtOrgInvitations({
+  const result = await deps.invitations.prepareAidtOrgInvitations({
     orgId: input.orgId, projectId: input.projectId, invitedBy: input.actorId,
-    userIds: [...new Set(input.userIds)], now, dailyCap: LIMITS.dailyCapPerProject, planEmail: batch.planEmail,
+    userIds: [...new Set(input.userIds)], now: clock(deps),
   });
-  if (!prepared.ok) {
-    if (prepared.reason === "daily-cap") throw new ProjectInvitationError("DAILY_CAP_REACHED");
-    throw new ProjectError(prepared.reason === "archived" ? "PROJECT_ARCHIVED" : "PROJECT_ROLE_INSUFFICIENT");
+  if (!result.ok) {
+    throw new ProjectError(result.reason === "archived" ? "PROJECT_ARCHIVED" : "PROJECT_ROLE_INSUFFICIENT");
   }
-  const invitations = await Promise.all(prepared.items.map(async (item) => ({
-    userId: item.userId,
-    outcome: item.outcome === "email" ? (await batch.send(item.invitation, prepared.context)).outcome : item.outcome,
-  })));
-  return { invitations };
+  return { invitations: result.items.map(({ userId, outcome }) => ({ userId, outcome })) };
 }
 
 /* ───────────────────────── Batch email invite ───────────────────────── */
@@ -154,21 +120,61 @@ export async function createProjectInvitations(
   input: NonWorkshopMemberActor & { readonly emails: readonly string[] },
 ): Promise<CreateOut> {
   const gate = await gateForWrite(deps, input);
+  if (gate.container.aidt) throw new ProjectInvitationError("AIDT_MEMBER_SELECTION_REQUIRED");
   const now = clock(deps);
-  const batch = emailBatch(deps, input, now, !!gate.container.aidt);
+  const newToken = deps.newToken ?? newInvitationToken;
+  const newId = deps.newId ?? newInvitationId;
+
+  // Normalize + coarse format check + deduplicate (duplicate emails in one batch create only one row, each echoing the same result).
   const order = input.emails.map((raw) => ({ raw: raw.trim(), normalized: normalizeInviteEmail(raw) }));
-  const emails = [...new Set(order.map(o => o.normalized).filter(isPlausibleEmail))];
+  const fresh = new Map<string, { email: string; invitationId: string; token: string; tokenHash: string; expiresAt: Date }>();
+  for (const o of order) {
+    if (!isPlausibleEmail(o.normalized) || fresh.has(o.normalized)) continue;
+    const token = newToken();
+    fresh.set(o.normalized, {
+      email: o.normalized,
+      invitationId: newId(),
+      token,
+      tokenHash: hashInvitationToken(token),
+      expiresAt: expiresAtFrom(now),
+    });
+  }
+
   const results = new Map<string, CreateOut["invitations"][number]>();
-  if (emails.length > 0) {
+  if (fresh.size > 0) {
     const prepared = await deps.invitations.prepareEmailInvitations({
-      orgId: input.orgId, projectId: input.projectId, invitedBy: input.actorId,
-      now, dailyCap: LIMITS.dailyCapPerProject, items: emails.map(batch.planEmail),
+      orgId: input.orgId,
+      projectId: input.projectId,
+      invitedBy: input.actorId,
+      now,
+      dailyCap: LIMITS.dailyCapPerProject,
+      items: [...fresh.values()].map(({ email, invitationId, tokenHash, expiresAt }) => ({ email, invitationId, tokenHash, expiresAt })),
     });
     if (!prepared.ok) throw new ProjectInvitationError("DAILY_CAP_REACHED");
-    await Promise.all(prepared.items.map(async item => {
-      results.set(item.email, await batch.send(item, prepared.context));
-    }));
+
+    await Promise.all(
+      prepared.items.map(async (item) => {
+        const plan = fresh.get(item.email);
+        if (item.outcome !== "created") {
+          results.set(item.email, { email: item.email, invitationId: item.invitationId, outcome: item.outcome, lastSendError: null });
+          return;
+        }
+        if (plan === undefined) return; // Repository only returns emails we submitted; unreachable.
+        const error = await deliver(deps, item.email, prepared.context, plan.token, plan.expiresAt);
+        if (error !== null) {
+          // A writeback failure must not mask the fact that the email failed to send: let it throw (500 beats silently dropping the signal).
+          await deps.invitations.recordSendFailure({ orgId: input.orgId, invitationId: item.invitationId, error });
+        }
+        results.set(item.email, {
+          email: item.email,
+          invitationId: item.invitationId,
+          outcome: error === null ? "sent" : "send_failed",
+          lastSendError: error,
+        });
+      }),
+    );
   }
+
   return {
     invitations: order.map((o) => {
       const hit = results.get(o.normalized);
@@ -236,7 +242,7 @@ export async function listProjectInvitations(
       lastSentAt: row.lastSentAt === null ? null : row.lastSentAt.toISOString(),
       sendAttempts: row.sendAttempts,
       lastSendError: row.lastSendError,
-      canResend: canResendIgnoringCooldown(
+      canResend: !gate.container.aidt && canResendIgnoringCooldown(
         { kind: row.kind, status: row.status, expiresAt: row.expiresAt, sendAttempts: row.sendAttempts, lastSentAt: row.lastSentAt },
         now,
       ),
@@ -251,6 +257,7 @@ export async function resendProjectInvitation(
   input: NonWorkshopMemberActor & { readonly invitationId: string },
 ): Promise<ResendOut> {
   const gate = await gateForWrite(deps, input);
+  if (gate.container.aidt) throw new ProjectInvitationError("INVITATION_NOT_RESENDABLE");
   const now = clock(deps);
   const token = (deps.newToken ?? newInvitationToken)();
 
@@ -277,7 +284,7 @@ export async function resendProjectInvitation(
     }
   }
 
-  const error = await deliver(deps, prepared.email, prepared.context, token, prepared.expiresAt, gate.container.aidt);
+  const error = await deliver(deps, prepared.email, prepared.context, token, prepared.expiresAt);
   if (error !== null) {
     await deps.invitations.recordSendFailure({ orgId: input.orgId, invitationId: input.invitationId, error });
   }

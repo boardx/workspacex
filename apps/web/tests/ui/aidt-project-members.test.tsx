@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { AidtProjectMembers } from "@/features/aidt/components/aidt-project-members";
 import { I18nProvider } from "@/lib/i18n/provider";
 import { apiRequest, ApiError } from "@/lib/api-client";
-import { MAX_EMAILS_PER_REQUEST } from "@/lib/live-project-invitations";
+import { MAX_EMAILS_PER_REQUEST, type AidtOrgInvitationResult } from "@/lib/live-project-invitations";
 
 vi.mock("@/lib/api-client", async original => ({
   ...await original<typeof import("@/lib/api-client")>(), apiRequest: vi.fn(),
@@ -29,11 +29,11 @@ const organizationPath = "/projects/p1/invitations/organization";
 const directory = [owner, member, candidate, other].map(m => ({ ...m, status: "active", email: m.userId + "@example.test" }));
 function mockApis({ existing = false, outcomes = {}, members = directory }: {
   existing?: boolean;
-  outcomes?: Record<string, string>;
+  outcomes?: Record<string, AidtOrgInvitationResult["outcome"]>;
   members?: Array<Omit<typeof directory[number], "email"> & { email?: string | null }>;
 } = {}) {
   const roster: Array<typeof owner & { aidtAdmin?: boolean }> = [owner, member];
-  const pending: Array<{ invitationId: string; email: string; kind: string; status: string; lastSentAt: null; sendAttempts: number }> = [];
+  const legacyEmail = { ...link, kind: "email", invitationId: "old", email: "old@example.test", lastSentAt: null, sendAttempts: 1 };
   let live = existing;
   api.mockImplementation(async (path, opts) => {
     if (path === "/projects/p1/collaborators") {
@@ -53,18 +53,15 @@ function mockApis({ existing = false, outcomes = {}, members = directory }: {
     if (path === organizationPath && opts?.method === "POST") {
       const { userIds } = opts.body as { userIds: string[] };
       return { invitations: userIds.map(userId => {
-        const outcome = outcomes[userId] ?? "sent";
+        const outcome = outcomes[userId] ?? "joined";
         const current = members.find(m => m.userId === userId)!;
         if (outcome === "joined" || outcome === "already_member") {
           roster.push({ userId, displayName: current.displayName, role: "collaborator" });
         }
-        if (outcome === "sent" || outcome === "already_pending" || outcome === "send_failed") {
-          pending.push({ invitationId: userId, email: current.email!, kind: "email", status: "pending", lastSentAt: null, sendAttempts: 1 });
-        }
         return { userId, outcome };
       }).reverse() };
     }
-    if (path === "/projects/p1/invitations" && opts?.method === "GET") return { invitations: live ? [link, ...pending] : pending };
+    if (path === "/projects/p1/invitations" && opts?.method === "GET") return { invitations: live ? [link, legacyEmail] : [] };
     if (path === "/projects/p1/invitations/link") {
       live = true;
       return { invitationId: "inv1", inviteUrl: url, expiresAt: deadline, replacedInvitationId: null };
@@ -109,6 +106,7 @@ describe("AIDT 项目成员", () => {
 
   it("负责人按需加载小组，只能从项目成员中分配，切换小组后按所选小组保存", async () => {
     const dialog = await openAssignment();
+    expect(dialog.getByText(/自动加入小组/)).toHaveTextContent("只收到站内信，无需确认");
     const select = dialog.getByRole("combobox", { name: "选择小组" });
     expect(select).toHaveValue("ws-a");
     expect(dialog.getByRole("checkbox", { name: "小王" })).toBeChecked();
@@ -119,6 +117,8 @@ describe("AIDT 项目成员", () => {
     api.mockResolvedValueOnce({ group: { ...secondGroup, memberIds: ["u1"], revision: 4 } });
     fireEvent.click(dialog.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("status")).toHaveTextContent("已更新「二组」的组员");
+    expect(props.onChanged).toHaveBeenCalledTimes(1);
     expect(api).toHaveBeenLastCalledWith("/projects/p1/aidt-groups/ws-b/members", {
       method: "POST", sessionToken: props.sessionToken,
       body: { memberIds: ["u1"], previousMemberIds: [], revision: 3 },
@@ -150,6 +150,16 @@ describe("AIDT 项目成员", () => {
     });
   });
 
+  it("分配回执与提交的组员不一致时，保留弹窗并要求刷新", async () => {
+    const dialog = await openAssignment();
+    fireEvent.click(dialog.getByRole("checkbox", { name: "黄老师" }));
+    api.mockResolvedValueOnce({ group: firstGroup });
+    fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("请刷新列表");
+    expect(screen.queryByText(/已更新「/)).toBeNull();
+    expect(props.onChanged).not.toHaveBeenCalled();
+  });
+
   it("分配冲突时提交原名单与版本，保留勾选并提示刷新", async () => {
     const dialog = await openAssignment();
     const current = dialog.getByRole("checkbox", { name: "小王" });
@@ -177,7 +187,7 @@ describe("AIDT 项目成员", () => {
     expect(api.mock.calls.some(([, opts]) => opts?.method === "POST")).toBe(false);
   });
 
-  it("按姓名和邮箱筛选，跨搜索多选，排除已加入和已停用，发送邀请后不提前写入成员名单", async () => {
+  it("按姓名和邮箱筛选，跨搜索多选，排除已加入和已停用，普通邮箱成员按 ID 直接加入", async () => {
     mockApis();
     render(<AidtProjectMembers {...props} />);
     const field = await screen.findByRole("searchbox");
@@ -188,68 +198,67 @@ describe("AIDT 项目成员", () => {
     fireEvent.change(field, { target: { value: "U4@" } });
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "发送邀请（2）" }));
-    expect(await screen.findByTestId("project-invite-pending-list")).toHaveTextContent("u3@example.test");
-    expect(screen.getByTestId("project-invite-pending-list")).toHaveTextContent("u4@example.test");
+    expect(await screen.findByRole("heading", { name: "项目成员 (4)" })).toBeVisible();
+    expect(screen.queryByTestId("project-invite-pending-list")).toBeNull();
     expect(api).toHaveBeenCalledWith(organizationPath, {
       method: "POST", body: { projectId: "p1", userIds: ["u3", "u4"] },
     });
     expect(api.mock.calls.some(([path, opts]) => path.endsWith("/collaborators") && opts?.method === "POST")).toBe(false);
-    expect(screen.queryByRole("button", { name: "移除 小陈" })).toBeNull();
-    expect(props.onChanged).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "移除 小陈" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "移除 小周" })).toBeVisible();
+    expect(props.onChanged).toHaveBeenCalledTimes(1);
   });
 
-  it("微信成员无邮箱或已绑定邮箱均按 ID 提交，回读名单和待确认邀请，分组使用最新名单", async () => {
+  it("无邮箱、绑定邮箱和普通邮箱的成员都自动加入且仅发站内信，分组使用最新名单", async () => {
     const changed = vi.fn();
     const mail = { userId: "u6", displayName: "小何", role: "collaborator", status: "active", email: "he@example.test" };
-    mockApis({ members: [{ ...candidate, email: null, status: "active" }, { ...other, email: "bound@example.test", status: "active" }, mail],
-      outcomes: { u3: "joined", u4: "joined", u6: "sent" } });
+    mockApis({ members: [{ ...candidate, email: null, status: "active" }, { ...other, email: "bound@example.test", status: "active" }, mail] });
     render(<AidtProjectMembers {...props} owner={false} onProjectMembersChange={changed} />);
     const field = await screen.findByRole("searchbox");
     const picker = within(screen.getByTestId("aidt-invite-from-org"));
-    expect(picker.getByText(/微信账号/)).toHaveTextContent("站内信");
+    expect(picker.getByText(/自动加入项目/)).toHaveTextContent("只收到站内信，无需确认");
     fireEvent.change(field, { target: { value: "bound@" } });
     expect(picker.getAllByRole("checkbox")).toHaveLength(1);
     fireEvent.change(field, { target: { value: "小" } });
     for (const box of picker.getAllByRole("checkbox")) fireEvent.click(box);
     fireEvent.click(picker.getByRole("button", { name: "发送邀请（3）" }));
-    expect(await screen.findByRole("heading", { name: "项目成员 (4)" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "项目成员 (5)" })).toBeVisible();
     expect(api).toHaveBeenCalledWith(organizationPath, { method: "POST", body: { projectId: "p1", userIds: ["u3", "u4", "u6"] } });
     expect(api.mock.calls.filter(([, opts]) => opts?.method === "POST")).toHaveLength(1);
-    expect(changed).toHaveBeenLastCalledWith([owner, member, candidate, other]);
+    expect(changed).toHaveBeenLastCalledWith([owner, member, candidate, other, { userId: "u6", displayName: "小何", role: "collaborator" }]);
     expect(props.onChanged).toHaveBeenCalledTimes(1);
     expect(picker.getByRole("status")).toHaveTextContent(/小陈.*已加入项目/);
     expect(picker.getByRole("status")).toHaveTextContent(/小周.*已加入项目/);
-    expect(picker.getByRole("status")).toHaveTextContent(/小何.*等待确认/);
-    expect(picker.getAllByRole("checkbox")).toHaveLength(1);
-    expect(picker.getByRole("checkbox", { name: /小何/ })).not.toBeChecked();
-    expect(screen.getByTestId("project-invite-pending-list")).toHaveTextContent("he@example.test");
-    expect(screen.getByTestId("project-invite-pending-list")).not.toHaveTextContent("bound@example.test");
+    expect(picker.getByRole("status")).toHaveTextContent(/小何.*已加入项目，已发送站内信/);
+    expect(picker.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByTestId("project-invite-pending-list")).toBeNull();
     api.mockResolvedValueOnce({ groups: [firstGroup] });
     fireEvent.click(screen.getByRole("button", { name: "分配组员" }));
     const dialog = within(await screen.findByRole("dialog", { name: "分配组员" }));
     expect(await dialog.findByRole("checkbox", { name: "小陈" })).toBeEnabled();
     expect(dialog.getByRole("checkbox", { name: "小周" })).toBeEnabled();
-    expect(dialog.queryByRole("checkbox", { name: "小何" })).toBeNull();
+    expect(dialog.getByRole("checkbox", { name: "小何" })).toBeEnabled();
   });
 
   it("reports mixed outcomes in English by user ID and retains only failed selections", async () => {
-    const members = ["Chen", "Zhou", "Nan", "Yu", "Li"].map((displayName, i) => ({
+    const members = ["Chen", "Zhou", "Nan"].map((displayName, i) => ({
       userId: "x" + i, displayName, role: "collaborator", status: "active", email: i === 2 ? undefined : displayName + "@example.test",
     }));
-    mockApis({ members, outcomes: { x0: "already_member", x1: "already_pending", x2: "invalid_email", x3: "unavailable", x4: "send_failed" } });
+    mockApis({ members, outcomes: { x0: "already_member", x1: "joined", x2: "unavailable" } });
     render(<I18nProvider initialLocale="en"><AidtProjectMembers {...props} /></I18nProvider>);
     const picker = within(await screen.findByTestId("aidt-invite-from-org"));
     for (const box of await picker.findAllByRole("checkbox")) fireEvent.click(box);
-    fireEvent.click(picker.getByRole("button", { name: "Send invitations (5)" }));
-    await screen.findByRole("heading", { name: "Project members (3)" });
+    expect(picker.getByText(/join the project automatically/)).toHaveTextContent("only an in-app notification");
+    fireEvent.click(picker.getByRole("button", { name: "Send invitations (3)" }));
+    await screen.findByRole("heading", { name: "Project members (4)" });
     const result = picker.getByRole("alert");
-    for (const [name, text] of [["Chen", "Already a member"], ["Zhou", "Already awaiting acceptance"], ["Nan", "Invalid email"], ["Yu", "Member unavailable"], ["Li", "Email delivery failed"]] as const) {
+    for (const [name, text] of [["Chen", "Already a member"], ["Zhou", "Joined the project. In-app notification sent."], ["Nan", "Member unavailable"]] as const) {
       expect(within(result).getByText(name).closest("li")).toHaveTextContent(text);
     }
     expect(picker.queryByRole("checkbox", { name: /Chen/ })).toBeNull();
-    expect(picker.getByRole("checkbox", { name: /Zhou/ })).not.toBeChecked();
-    for (const name of [/Nan/, /Yu/, /Li/]) expect(picker.getByRole("checkbox", { name })).toBeChecked();
-    expect(picker.getByRole("button", { name: "Send invitations (3)" })).toBeEnabled();
+    expect(picker.queryByRole("checkbox", { name: /Zhou/ })).toBeNull();
+    expect(picker.getByRole("checkbox", { name: /Nan/ })).toBeChecked();
+    expect(picker.getByRole("button", { name: "Send invitations (1)" })).toBeEnabled();
   });
 
   it("超过邀请人数上限时不发送，整批拒绝时保留所选成员", async () => {
@@ -303,13 +312,13 @@ describe("AIDT 项目成员", () => {
   });
 
   it("批量邀请部分失败，只保留失败项供重试", async () => {
-    mockApis({ outcomes: { u4: "send_failed" } });
+    mockApis({ outcomes: { u4: "unavailable" } });
     render(<AidtProjectMembers {...props} />);
     for (const box of await screen.findAllByRole("checkbox")) fireEvent.click(box);
     fireEvent.click(screen.getByRole("button", { name: "发送邀请（2）" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/小周.*邮件发送失败/);
-    expect(screen.queryByRole("button", { name: "移除 小陈" })).toBeNull();
-    expect(screen.getByRole("checkbox", { name: /小陈/ })).not.toBeChecked();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/小周.*成员不可用/);
+    expect(await screen.findByRole("button", { name: "移除 小陈" })).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: /小陈/ })).toBeNull();
     expect(screen.getByRole("checkbox", { name: /小周/ })).toBeChecked();
   });
 
@@ -331,6 +340,10 @@ describe("AIDT 项目成员", () => {
     mockApis({ existing: true });
     render(<AidtProjectMembers {...props} />);
     await screen.findByTestId("project-invite-url-existing");
+    expect(screen.getByTestId("aidt-invite-by-link")).toHaveTextContent(/登录后打开链接即可自动加入项目，无需确认/);
+    expect(screen.queryByTestId("project-invite-pending-list")).toBeNull();
+    expect(screen.queryByText("old@example.test")).toBeNull();
+    expect(screen.queryByRole("button", { name: /重发/ })).toBeNull();
     expect(screen.queryByTestId("project-invite-url-value")).toBeNull();
     expect(screen.queryByTestId("project-invite-url-generate")).toBeNull();
     expect(screen.getByTestId("project-invite-url-reset")).toBeEnabled();

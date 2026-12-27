@@ -2,7 +2,9 @@ import { AidtGroupDetails } from "@repo/contracts/aidt-groups";
 import type { AidtGroupRepository, GroupActor, GroupDetail, GroupRow, GroupTransaction } from "../../application/aidt-groups/ports";
 import type { DatabasePort } from "../../application/ports/database.port";
 import { guard } from "../../application/security/permission-filter";
+import { sessionBoundDatabase } from "../db/session-bound-database";
 import { PgIdentityRepository } from "../identity/pg-identity-repository";
+import { PgNotificationCenter } from "../notifications/pg-notification-center";
 
 type SummaryRow = {
   id: string; name: string; revision: number; updated_at: Date | string;
@@ -115,8 +117,28 @@ export class PgAidtGroupRepository implements AidtGroupRepository {
               change === "members" ? null : change.name,
               change === "members" ? null : JSON.stringify(change.details)]);
           }
-          await s.query(`INSERT INTO aidt_project_group_members(org_id,project_id,group_id,user_id)
-                         SELECT $1,$2,$3,unnest($4::text[]) ON CONFLICT DO NOTHING`, params);
+          // Only newly inserted assignments should produce receipts. Read the name
+          // and revision after a possible rename, in the same locked transaction.
+          const added = await s.query<{ user_id: string; project_name: string; group_name: string; revision: number }>(`
+            WITH added AS (
+              INSERT INTO aidt_project_group_members(org_id,project_id,group_id,user_id)
+              SELECT $1,$2,$3,unnest($4::text[]) ON CONFLICT DO NOTHING
+              RETURNING org_id,project_id,group_id,user_id
+            )
+            SELECT a.user_id,p.name AS project_name,g.name AS group_name,g.revision
+            FROM added a
+            JOIN aidt_project_groups g ON g.org_id=a.org_id AND g.project_id=a.project_id AND g.id=a.group_id
+            JOIN projects p ON p.org_id=a.org_id AND p.id=a.project_id
+            WHERE a.user_id <> $5`, [...params, userId]);
+          const inbox = new PgNotificationCenter(sessionBoundDatabase(s, orgId));
+          for (const row of added.rows) {
+            await inbox.publish({
+              orgId, userId: row.user_id, kind: "system", actionable: false,
+              title: `你已加入小组「${row.group_name}」`,
+              body: `打开 AIDT 项目「${row.project_name}」即可参与小组协作。`,
+              sourceKey: `aidt-group-member-added:${groupId}:${row.revision}`,
+            });
+          }
         },
 
         async save(groupId, revision, workshop) {

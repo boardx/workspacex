@@ -1,7 +1,6 @@
 import type { ActivateInvitationOut } from "./live-project-invitations";
 
 const VERIFY_KEY = "wsx:aidt:verification";
-const LOGIN_KEY = "wsx:aidt:join-after-login";
 
 // A verification email may open a new tab in this browser. Never persist the link,
 // credentials, email or an arbitrary redirect URL. Normal authentication still applies.
@@ -22,27 +21,4 @@ export function takeAidtVerification(session: { userId: string; orgs: string[] }
       return "/aidt/" + encodeURIComponent(pending.projectId);
     }
   } catch { /* Storage is optional. */ }
-}
-
-// Only continue an explicit "Sign in and join" in this tab, never automatically
-// accept a bare URL opened by an already authenticated user.
-async function inviteFingerprint(token: string) {
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
-  return Array.from(new Uint8Array(bytes)).join(".");
-}
-
-export async function rememberAidtJoin(token: string) {
-  try {
-    const fingerprint = await inviteFingerprint(token);
-    sessionStorage.setItem(LOGIN_KEY, JSON.stringify({ fingerprint, expiresAt: Date.now() + 900_000 }));
-  } catch { /* Without session storage, joining still works with confirmation. */ }
-}
-
-export async function takeAidtJoin(token: string): Promise<boolean> {
-  try {
-    const pending = JSON.parse(sessionStorage.getItem(LOGIN_KEY) ?? "null");
-    if (!pending) return false;
-    sessionStorage.removeItem(LOGIN_KEY);
-    return pending.expiresAt > Date.now() && pending.fingerprint === await inviteFingerprint(token);
-  } catch { return false; }
 }

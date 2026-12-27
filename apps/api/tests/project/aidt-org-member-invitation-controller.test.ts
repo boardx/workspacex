@@ -27,7 +27,6 @@ const findContainer = vi.fn<NonWorkshopMemberRepository["findContainer"]>();
 const findStanding = vi.fn<NonWorkshopMemberRepository["findStanding"]>();
 const prepareAidtOrgInvitations = vi.fn<ProjectInvitationRepository["prepareAidtOrgInvitations"]>();
 const send = vi.fn(async () => ({}));
-const context = { projectName: "小组", inviterName: "组长" };
 
 const operation = C.operations.inviteAidtOrgMembers;
 const projectId = "aidt-group";
@@ -74,7 +73,7 @@ beforeEach(() => {
   findContainer.mockResolvedValue({ kind: "general", status: "active", aidt: true });
   findStanding.mockResolvedValue({ memberRole: "owner", containerHasOwner: true });
   prepareAidtOrgInvitations.mockImplementation(async ({ userIds }) => ({
-    ok: true, context, items: userIds.map(userId => ({ userId, outcome: "joined" as const })),
+    ok: true, items: userIds.map(userId => ({ userId, outcome: "joined" as const })),
   }));
 });
 
@@ -90,25 +89,24 @@ describe("AIDT organization member invitations (#8720)", () => {
   it("uses the contract and authenticated identity, returning only the per-member outcomes", async () => {
     expect(INVITE_AIDT_ORG_MEMBERS_SCHEMA).toBe(operation.in);
     findStanding.mockResolvedValueOnce({ memberRole: "collaborator", aidtAdmin: true, containerHasOwner: true });
-    prepareAidtOrgInvitations.mockImplementationOnce(async ({ planEmail }) => ({
-      ok: true, context, items: [
+    prepareAidtOrgInvitations.mockImplementationOnce(async () => ({
+      ok: true, items: [
         { userId: "wx", outcome: "joined" },
-        { userId: "mail", outcome: "email", invitation: { ...planEmail("mail@example.com"), outcome: "created" } },
+        { userId: "mail", outcome: "joined" },
         { userId: "existing", outcome: "already_member" }, { userId: "missing", outcome: "unavailable" },
       ],
     }));
     const response = await post({ projectId, userIds: [" wx ", "mail", "existing", "missing", "wx"] });
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ invitations: [
-      { userId: "wx", outcome: "joined" }, { userId: "mail", outcome: "sent" },
+      { userId: "wx", outcome: "joined" }, { userId: "mail", outcome: "joined" },
       { userId: "existing", outcome: "already_member" }, { userId: "missing", outcome: "unavailable" },
     ] });
     expect(prepareAidtOrgInvitations).toHaveBeenCalledTimes(1);
     expect(prepareAidtOrgInvitations).toHaveBeenCalledWith(expect.objectContaining({
       invitedBy: principal.userId, orgId: principal.orgId, projectId, userIds: ["wx", "mail", "existing", "missing"],
     }));
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ to: "mail@example.com" }));
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("accepts the maximum batch size and a 254-character member id", async () => {
@@ -164,7 +162,7 @@ describe("AIDT organization member invitations (#8720)", () => {
   });
 
   it.each([
-    ["daily-cap", 429], ["forbidden", 403], ["archived", 409],
+    ["forbidden", 403], ["archived", 409],
   ] as const)("propagates a %s rejection from the transaction without sending mail", async (reason, status) => {
     prepareAidtOrgInvitations.mockResolvedValueOnce({ ok: false, reason });
     expect((await post(input)).status).toBe(status);

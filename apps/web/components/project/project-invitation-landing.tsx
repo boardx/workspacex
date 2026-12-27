@@ -8,12 +8,12 @@ import { Label } from "@/components/ui/label";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { ApiError, getStoredSessionToken } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n/provider";
-import { rememberAidtJoin, takeAidtJoin, rememberAidtVerification } from "@/lib/aidt-invitation-return";
+import { rememberAidtVerification } from "@/lib/aidt-invitation-return";
 import { contractFieldIssues } from "@/lib/auth";
 import {
   previewInvitation, acceptInvitation, activateInvitation, describeInvitationFailure,
   projectInvitationReasonText, PROJECT_INVITATION_TOKEN_PARAM,
-  type PreviewInvitationOut, type ActivateInvitationOut,
+  type PreviewInvitationOut, type AcceptInvitationOut, type ActivateInvitationOut,
 } from "@/lib/live-project-invitations";
 
 const JOIN_PATH = "/projects/join";
@@ -22,8 +22,8 @@ type Phase =
   | { kind: "loading" }
   | { kind: "invalid" }
   | { kind: "unavailable"; message: string }
-  | { kind: "ready"; preview: PreviewInvitationOut; resume: boolean }
-  | { kind: "verify"; email: string; projectId: string }
+  | { kind: "ready"; preview: PreviewInvitationOut; viewerId?: string }
+  | { kind: "verify"; email: string; projectId: string; aidt: boolean }
   | { kind: "entering" };
 
 /**
@@ -32,15 +32,18 @@ type Phase =
  * `nextStep` 分支：直接加入 / 已在项目里 / 邮箱不符 / 去登录 / 注册（建号 + 入组织 + 入项目）。
  * 「邀请无效」只有一种说法，不区分原因。
  */
-export function ProjectInvitationLanding({ token, aidt = false }: { token: string | null; aidt?: boolean }) {
+export function ProjectInvitationLanding({ token, aidt: entryHint = false }: { token: string | null; aidt?: boolean }) {
   const { locale } = useI18n();
   const en = locale === "en";
   const router = useRouter();
   const session = useOptionalSession();
   const status = session?.status ?? "loading";
+  const viewerId = session?.session?.userId;
   const [phase, setPhase] = React.useState<Phase>({ kind: "loading" });
   const startedRef = React.useRef(false);
 
+  // The URL hint is only for the back link on an invalid invitation.
+  const aidt = phase.kind === "ready" ? phase.preview.autoJoin === true : phase.kind === "verify" && phase.aidt;
   const projectPath = (id: string) => (aidt ? "/aidt/" : "/projects/") + encodeURIComponent(id);
   const selfUrl = `${JOIN_PATH}?${PROJECT_INVITATION_TOKEN_PARAM}=${encodeURIComponent(token ?? "")}${aidt ? "&entry=aidt" : ""}`;
   const loginUrl = `/login?next=${encodeURIComponent(selfUrl)}`;
@@ -50,13 +53,12 @@ export function ProjectInvitationLanding({ token, aidt = false }: { token: strin
     startedRef.current = true;
     if (!token) { setPhase({ kind: "invalid" }); return; }
     previewInvitation(token)
-      .then(async preview => {
+      .then(preview => {
         if (!preview.valid || !preview.nextStep) { setPhase({ kind: "invalid" }); return; }
-        const resume = aidt && status === "authenticated" && await takeAidtJoin(token);
-        setPhase({ kind: "ready", preview, resume });
+        setPhase({ kind: "ready", preview, viewerId });
       })
       .catch((e: unknown) => setPhase({ kind: "unavailable", message: describeInvitationFailure(e, locale) }));
-  }, [status, token, aidt, locale]);
+  }, [status, token, viewerId, locale]);
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-3 p-6" data-testid="project-join-invitation">
@@ -72,7 +74,7 @@ export function ProjectInvitationLanding({ token, aidt = false }: { token: strin
           </p>
           <div>
             <Button asChild size="sm" variant="outline" data-testid="project-join-home">
-              <a href={aidt ? "/aidt" : "/projects"}>{en ? "Back to home" : "回到首页"}</a>
+              <a href={entryHint ? "/aidt" : "/projects"}>{en ? "Back to home" : "回到首页"}</a>
             </Button>
           </div>
         </>
@@ -102,10 +104,10 @@ export function ProjectInvitationLanding({ token, aidt = false }: { token: strin
           </div>
         </div>
       )}
-      {aidt && phase.kind === "ready" && phase.preview.nextStep !== "already_member" && phase.preview.nextStep !== "email_mismatch" && (
+      {aidt && phase.kind === "ready" && !phase.viewerId && phase.preview.nextStep !== "email_mismatch" && (
         <p className="text-13 leading-relaxed text-muted-foreground">
-          {en ? "Joining this AIDT project also adds you to its organization if you are not a member yet."
-            : "接受邀请后，如果你还不在项目所属组织，系统会先将你加入组织，再加入这个 AIDT 项目。"}
+          {en ? "Sign in or register to automatically join this AIDT project and its organization."
+            : "登录或注册后将自动加入这个 AIDT 项目及其所属组织。"}
         </p>
       )}
       {phase.kind === "ready" && token !== null && (
@@ -113,19 +115,16 @@ export function ProjectInvitationLanding({ token, aidt = false }: { token: strin
           token={token}
           preview={phase.preview}
           aidt={aidt}
-          resume={phase.resume}
+          viewerId={phase.viewerId}
           loginUrl={loginUrl}
           onEntering={() => setPhase({ kind: "entering" })}
           onVerify={(email, out) => {
             if (aidt) rememberAidtVerification(out);
-            setPhase({ kind: "verify", email, projectId: out.projectId });
+            setPhase({ kind: "verify", email, projectId: out.projectId, aidt });
           }}
           onInvalid={() => setPhase({ kind: "invalid" })}
           goProject={(projectId) => router.replace(projectPath(projectId))}
-          goLogin={async () => {
-            if (aidt) await rememberAidtJoin(token);
-            router.replace(loginUrl);
-          }}
+          goLogin={() => router.replace(loginUrl)}
         />
       )}
     </div>
@@ -143,9 +142,9 @@ function Headline({ preview }: { preview: PreviewInvitationOut }) {
   );
 }
 
-function ReadyBody({ aidt, resume, token, preview, loginUrl, onEntering, onVerify, onInvalid, goProject, goLogin }: {
+function ReadyBody({ aidt, viewerId, token, preview, loginUrl, onEntering, onVerify, onInvalid, goProject, goLogin }: {
   aidt: boolean;
-  resume: boolean;
+  viewerId?: string;
   token: string;
   preview: PreviewInvitationOut;
   loginUrl: string;
@@ -160,7 +159,20 @@ function ReadyBody({ aidt, resume, token, preview, loginUrl, onEntering, onVerif
   const step = preview.nextStep;
 
   if (step === "accept" || step === "already_member") {
-    return <AcceptBlock token={token} preview={preview} resume={resume} onEntering={onEntering} onInvalid={onInvalid} goProject={goProject} />;
+    // A visible parent document can still contain a hidden iframe.
+    if (aidt && window.top !== window.self) {
+      return <Button asChild size="sm" variant="primary">
+        <a href={window.location.href} target="_blank" rel="noopener noreferrer">
+          {en ? "Open invitation in a new tab" : "在新标签页打开邀请"}
+        </a>
+      </Button>;
+    }
+    if (aidt && (!viewerId || session?.status === "anonymous" || (session?.session && session.session.userId !== viewerId))) {
+      return <Button asChild size="sm" variant="primary" data-testid="project-join-login">
+        <a href={loginUrl}>{en ? "Sign in and join" : "登录并加入项目"}</a>
+      </Button>;
+    }
+    return <AcceptBlock token={token} preview={preview} onEntering={onEntering} onInvalid={onInvalid} goProject={goProject} />;
   }
   if (step === "email_mismatch") {
     return (
@@ -196,8 +208,7 @@ async function ensureProjectOrganization(session: ReturnType<typeof useOptionalS
   }
 }
 
-function AcceptBlock({ resume, token, preview, onEntering, onInvalid, goProject }: {
-  resume: boolean;
+function AcceptBlock({ token, preview, onEntering, onInvalid, goProject }: {
   token: string; preview: PreviewInvitationOut; onEntering: () => void; onInvalid: () => void; goProject: (id: string) => void;
 }) {
   const session = useOptionalSession();
@@ -206,13 +217,35 @@ function AcceptBlock({ resume, token, preview, onEntering, onInvalid, goProject 
 
   const { locale } = useI18n();
   const already = preview.nextStep === "already_member";
+  const autoJoin = preview.autoJoin === true;
   const en = locale === "en";
   const started = React.useRef(false);
+  const accepted = React.useRef<{ out: AcceptInvitationOut; session: typeof session; token: string | null } | null>(null);
+  const mounted = React.useRef(false);
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   const accept = React.useCallback(async () => {
+    if (started.current) return;
+    started.current = true;
     setBusy(true); setError(null);
     try {
-      const out = await acceptInvitation(token);
-      await ensureProjectOrganization(session, out.orgId);
+      const initialToken = getStoredSessionToken();
+      // A failed switch can temporarily hide the session. Reuse its guarded switch only for the same account.
+      const current = accepted.current?.session ?? session;
+      if (autoJoin && (!current?.session || (initialToken && initialToken !== current.session.sessionToken)
+        || (accepted.current && accepted.current.token !== initialToken))) {
+        throw new ApiError(401, null, {});
+      }
+      // A successful accept may consume a single-use token. Retry a failed organization switch on its own.
+      const out = accepted.current?.out ?? await acceptInvitation(token);
+      if (!mounted.current) return;
+      if (autoJoin && getStoredSessionToken() !== initialToken) throw new ApiError(401, null, {});
+      if (autoJoin) accepted.current = { out, session: current, token: initialToken };
+      await ensureProjectOrganization(current, out.orgId);
+      if (!mounted.current) return;
       onEntering();
       goProject(out.projectId);
     } catch (e) {
@@ -220,23 +253,39 @@ function AcceptBlock({ resume, token, preview, onEntering, onInvalid, goProject 
       setError(describeInvitationFailure(e, locale));
       setBusy(false);
     }
-  }, [session, token, goProject, onEntering, onInvalid, locale]);
+  }, [session, token, goProject, onEntering, onInvalid, locale, autoJoin]);
 
   React.useEffect(() => {
-    if (!resume || started.current) return;
-    started.current = true;
+    if (!autoJoin || started.current || session?.status !== "authenticated") return;
+    // A prefetched or prerendered invitation must never join someone in the background.
+    const joinWhenVisible = () => {
+      if (document.visibilityState === "visible") void accept();
+    };
+    joinWhenVisible();
+    document.addEventListener("visibilitychange", joinWhenVisible);
+    return () => document.removeEventListener("visibilitychange", joinWhenVisible);
+  }, [autoJoin, accept, session?.status]);
+
+  function retry() {
+    if (autoJoin && !session?.session && !accepted.current) { window.location.reload(); return; }
+    started.current = false;
     void accept();
-  }, [resume, accept]);
+  }
 
   return (
     <div className="flex flex-col gap-3" data-testid={already ? "project-join-already" : "project-join-accept"}>
       <Headline preview={preview} />
       {already && <p className="text-12 text-muted-foreground">{en ? "You already belong to this project." : "你已经在这个项目里了。"}</p>}
-      <div>
-        <Button size="sm" variant="primary" disabled={busy} onClick={() => void accept()} data-testid={already ? "project-join-open" : "project-join-accept-button"}>
-          {busy ? (en ? "Joining…" : "加入中…") : already ? (en ? "Open project" : "进入项目") : (en ? "Join project" : "加入项目")}
+      {autoJoin && !error ? (
+        <p role="status" className="text-12 text-muted-foreground" data-testid="project-join-automatic">
+          {already ? (en ? "Opening your project…" : "正在进入项目…") : (en ? "Joining…" : "正在加入项目…")}
+        </p>
+      ) : <div>
+        <Button size="sm" variant="primary" disabled={busy} onClick={() => error ? retry() : void accept()}
+          data-testid={autoJoin ? "project-join-retry" : already ? "project-join-open" : "project-join-accept-button"}>
+          {autoJoin ? (en ? "Retry" : "重试") : busy ? (en ? "Joining…" : "加入中…") : already ? (en ? "Open project" : "进入项目") : (en ? "Join project" : "加入项目")}
         </Button>
-      </div>
+      </div>}
       {error !== null && <p role="alert" className="text-11 text-destructive" data-testid="project-join-error">{error}</p>}
     </div>
   );

@@ -47,7 +47,7 @@ export async function addNonWorkshopMember(
 ): Promise<AddNonWorkshopMemberOutput> {
   const gate = await authorizeNonWorkshopMember(deps, input, "manage");
   if (gate.container.status === "archived") throw new ProjectError("PROJECT_ARCHIVED");
-  // In AIDT the invitation acceptance flow is the only way to join. The write
+  // AIDT uses roster and link invitations for new members. The role-edit
   // repository repeats these checks after locking the project to cover races.
   const delegation = input.aidtAdmin === undefined ? {} : { aidtAdmin: input.aidtAdmin };
   if (gate.container.aidt) {

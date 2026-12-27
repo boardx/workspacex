@@ -1129,6 +1129,8 @@ export const operations = {
       .object({
         /** 按 owner 在前、再按 userId 排序。`[]` = 这个容器一个人都没有（合法：新建容器的初态）。 */
         members: z.array(NonWorkshopMemberEntry),
+        /** Select the AIDT invitation controls on shared project settings pages. */
+        aidt: z.boolean().optional(),
       })
       .strict(),
     err: ["NO_PROJECT_ROLE", "AUTH_SERVICE_UNAVAILABLE"] as const,

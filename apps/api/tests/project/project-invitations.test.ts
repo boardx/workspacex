@@ -255,36 +255,33 @@ describe("inviteAidtOrgMembers", () => {
     await rejectsWith(inviteAidtOrgMembers(deps, { ...input, projectId: ARCHIVED }), "PROJECT_ARCHIVED");
   });
 
-  it("does not prepare email tokens for a direct join and reports an independent delivery failure", async () => {
+  it("directly adds all account types without email delivery or token preparation", async () => {
     const { members, invitations, mail, deps } = setup();
     members.containers.set(PROJECT, { kind: "general", status: "active", aidt: true });
-    invitations.prepareAidtOrgInvitations = async ({ userIds, planEmail }) => {
+    invitations.prepareAidtOrgInvitations = async ({ userIds }) => {
       expect(userIds).toEqual(["wx", "mail"]);
-      const { email, invitationId } = planEmail("invitee@example.test");
-      return {
-        ok: true, context: { projectName: "校园", inviterName: "林老师" },
-        items: [
-          { userId: "wx", outcome: "joined" },
-          { userId: "mail", outcome: "email", invitation: { email, invitationId, outcome: "created" } },
-        ],
-      };
+      return { ok: true, items: userIds.map(userId => ({ userId, outcome: "joined" as const })) };
     };
-    mail.failWith = new Error("offline");
-    const result = await inviteAidtOrgMembers(deps, { ...owner, userIds: ["wx", "wx", "mail"] });
-    expect(result.invitations).toEqual([{ userId: "wx", outcome: "joined" }, { userId: "mail", outcome: "send_failed" }]);
-    expect(invitations.failures).toEqual([{ invitationId: "inv-1", error: "MAIL_SEND_FAILED" }]);
+    const result = await inviteAidtOrgMembers({ ...deps, newToken: () => { throw new Error("Unexpected token"); } },
+      { ...owner, userIds: ["wx", "wx", "mail"] });
+    expect(result.invitations).toEqual([{ userId: "wx", outcome: "joined" }, { userId: "mail", outcome: "joined" }]);
+    expect(invitations.prepared).toEqual([]);
+    expect(mail.sent).toEqual([]);
   });
 });
 
 describe("createProjectInvitations", () => {
-  it("allows an AIDT administrator to invite by email before the invitee becomes a member", async () => {
-    const { deps, members, mail } = setup();
+  it("blocks the old email and resend routes for AIDT, including administrators", async () => {
+    const { deps, members, mail, invitations } = setup();
     members.containers.set(PROJECT, { kind: "general", status: "active", aidt: true });
     const standing = members.findStanding.bind(members);
     members.findStanding = async (...args) => ({ ...await standing(...args), aidtAdmin: args[3] === "u-collab" });
-    const out = await createProjectInvitations(deps, { ...owner, actorId: "u-collab", emails: ["new@x.test"] });
-    expect(out.invitations[0]?.outcome).toBe("sent");
-    expect(mail.sent[0]?.text).toContain("&entry=aidt");
+    await rejectsWith(createProjectInvitations(deps, { ...owner, actorId: "u-collab", emails: ["new@x.test"] }),
+      "AIDT_MEMBER_SELECTION_REQUIRED");
+    await rejectsWith(resendProjectInvitation(deps, { ...owner, invitationId: "old" }), "INVITATION_NOT_RESENDABLE");
+    expect(invitations.prepared).toEqual([]);
+    expect(invitations.resendCmds).toEqual([]);
+    expect(mail.sent).toEqual([]);
     expect(members.collaborators).toEqual(new Set(["u-collab"]));
     members.containers.set(PROJECT, { kind: "general", status: "active" });
     await rejectsWith(createProjectInvitations(deps, { ...owner, actorId: "u-collab", emails: ["new@x.test"] }),

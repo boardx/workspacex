@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AidtGroupsService } from "../../src/application/aidt-groups/service";
+import type { DatabasePort } from "../../src/application/ports/database.port";
 import type { ModelCallCompletion, ModelCallPort, TokenUsageMeterPort } from "../../src/application/agent-run/ports";
 import { CreditConsumptionError } from "../../src/application/billing/credit-consumption";
 import { creditModelGateway } from "../../src/infrastructure/billing/credit-model-gateway";
@@ -60,7 +61,74 @@ beforeEach(async () => {
 
 afterAll(async () => { await resetOrgs(orgId); await db?.close(); });
 
+function groupNotices() {
+  return asApp(orgId, async c => (await c.query<{
+    user_id: string; kind: string; actionable: boolean; title: string; body: string;
+  }>(`SELECT user_id,kind,actionable,title,body FROM user_notifications
+      WHERE org_id=$1 ORDER BY user_id,created_at`, [orgId])).rows);
+}
+
 describe("project-bound AIDT groups", () => {
+  it("immediately admits selected members and sends only new assignees a non-actionable group notice", async () => {
+    const { group } = await api.create(owner, projectId, { name: "观察组", memberIds: [owner.userId, alice.userId] });
+    expect((await api.read(alice, projectId, group.id)).group.canOpen).toBe(true);
+    const initial = await groupNotices();
+    expect(initial).toMatchObject([{ user_id: alice.userId, kind: "system", actionable: false }]);
+    expect(initial[0]!.title + initial[0]!.body).toContain("观察组");
+    expect(initial[0]!.title + initial[0]!.body).toContain("课堂");
+
+    const request = { revision: group.revision, previousMemberIds: group.memberIds, memberIds: [...group.memberIds, bob.userId] };
+    const attempts = await Promise.allSettled([1, 2].map(() => api.members(owner, projectId, group.id, request)));
+    expect(attempts.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(attempts.find(r => r.status === "rejected")).toMatchObject({ reason: { status: 409 } });
+    const joined = (await api.read(bob, projectId, group.id)).group;
+    expect(joined.canOpen).toBe(true);
+    await api.members(owner, projectId, group.id, {
+      revision: joined.revision, previousMemberIds: joined.memberIds, memberIds: [...joined.memberIds].reverse(),
+    });
+    expect(await groupNotices()).toEqual([...initial, expect.objectContaining({ user_id: bob.userId, kind: "system", actionable: false })]);
+
+    const removed = await api.members(owner, projectId, group.id, {
+      revision: joined.revision, previousMemberIds: joined.memberIds, memberIds: [owner.userId, alice.userId],
+    });
+    await expect(api.read(bob, projectId, group.id)).rejects.toMatchObject({ status: 403 });
+    expect(await groupNotices()).toHaveLength(2);
+    await api.edit(owner, projectId, group.id, {
+      name: "观察二组", revision: removed.group.revision, previousMemberIds: removed.group.memberIds, memberIds: joined.memberIds,
+    });
+    const rejoined = await groupNotices();
+    expect(rejoined.map(n => n.user_id)).toEqual([alice.userId, bob.userId, bob.userId]);
+    expect(rejoined[2]!.title + rejoined[2]!.body).toContain("观察二组");
+  });
+
+  it("rolls back group creation, membership changes and earlier notices if the inbox write fails", async () => {
+    let inserts = 0;
+    const failing: DatabasePort = {
+      withTenant: (tenant, work) => db.withTenant(tenant, s => work({
+        async query(sql, params) {
+          if (/INSERT\s+INTO\s+user_notifications/i.test(sql) && ++inserts === 2) await s.query("SELECT 1 / 0");
+          return s.query(sql, params);
+        },
+      })),
+      withoutTenant: work => db.withoutTenant(work),
+      close: async () => {},
+    };
+    const fault = new AidtGroupsController(new AidtGroupsService(new PgAidtGroupRepository(failing), () => true));
+    const input = { name: "测试组", memberIds: [alice.userId, bob.userId] };
+    await expect(fault.create(owner, projectId, input)).rejects.toMatchObject({ status: 503 });
+    expect(inserts).toBe(2);
+    expect((await api.list(owner, projectId)).groups).toEqual([]);
+    expect(await groupNotices()).toEqual([]);
+    const { group } = await api.create(owner, projectId, { name: "原组", memberIds: [owner.userId] });
+    inserts = 0;
+    await expect(fault.edit(owner, projectId, group.id, {
+      ...input, revision: group.revision, previousMemberIds: group.memberIds,
+    })).rejects.toMatchObject({ status: 503 });
+    expect(inserts).toBe(2);
+    expect((await api.read(owner, projectId, group.id)).group).toEqual(group);
+    expect(await groupNotices()).toEqual([]);
+  });
+
   it("allows delegated group assignment without giving administrators access to all workshop content", async () => {
     await asApp(orgId, c => c.query(
       "UPDATE general_project_members SET aidt_admin=true WHERE org_id=$1 AND project_id=$2 AND user_id=$3",
@@ -71,6 +139,7 @@ describe("project-bound AIDT groups", () => {
       previousMemberIds: [], memberIds: [bob.userId], revision: group.revision,
     });
     expect(changed.group.memberIds).toEqual([bob.userId]);
+    expect((await groupNotices()).map(n => n.user_id)).toEqual([bob.userId]);
     await expect(api.read(alice, projectId, group.id)).rejects.toMatchObject({ status: 403 });
     expect((await api.read(owner, projectId, group.id)).group.memberIds).toEqual([bob.userId]);
   });
@@ -160,6 +229,7 @@ describe("project-bound AIDT groups", () => {
     expect(cleared.group.tags).toEqual([]);
     expect(cleared.group.task).toBeUndefined();
     expect(cleared.group.revision).toBe(result.group.revision + 1);
+    expect((await groupNotices()).map(n => n.user_id)).toEqual([bob.userId]);
   });
 
   it("preserves protected assignments and rejects conflicting edits without a partial rename", async () => {
@@ -229,6 +299,7 @@ describe("project-bound AIDT groups", () => {
     expect(joined.find(r => r.status === "rejected")).toMatchObject({ reason: { status: 409 } });
     const mine = (await api.list(alice, projectId)).groups.find(g => g.canOpen)!;
     expect((await api.join(alice, projectId, mine.id, {})).group).toEqual(mine);
+    expect(await groupNotices()).toEqual([]);
   });
 
   it("rejects stale owner lists racing self-enrollment without dropping either update silently", async () => {

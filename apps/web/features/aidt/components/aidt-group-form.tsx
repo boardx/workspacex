@@ -6,6 +6,7 @@ import { AIDT_GROUP_MEMBER_LIMIT, AidtGroupDetails, operations, type AidtGroupSu
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { translate } from "@/lib/i18n/messages";
 import { listNonWorkshopMembers, type NonWorkshopMemberEntry } from "@/lib/live-project-collaborators";
 import { groupMemberName } from "../lib/aidt-group-member-name";
 import { AidtCoverPicker } from "./aidt-cover-picker";
@@ -91,9 +92,12 @@ function GroupRoster({ projectId, existing, groups, en, owner, userId, selected,
             })}
           </div>
         </>}
-      {!!members?.length && <p className={styles.hint}>{full
-        ? en ? "Group member limit reached." : "已达到小组人数上限。"
-        : en ? "You can also assign members later in Project members." : "可稍后在「项目成员」中分配组员。"}</p>}
+      {!!members?.length && <p className={styles.hint}>
+        {full && (en ? "Group member limit reached. " : "已达到小组人数上限。")}
+        {selected.size
+          ? translate(en ? "en" : "zh-CN", "aidtHost.members.groupInvitation.guide")
+          : en ? "You can also assign members later in Project members." : "可稍后在「项目成员」中分配组员。"}
+      </p>}
     </div>
   </fieldset>;
 }

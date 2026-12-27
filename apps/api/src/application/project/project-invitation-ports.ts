@@ -62,20 +62,22 @@ export type PrepareEmailInvitationsResult =
   | { readonly ok: true; readonly context: InvitationMailContext; readonly items: readonly PreparedEmailItem[] }
   | { readonly ok: false; readonly reason: "daily-cap" };
 
-export interface PrepareAidtOrgInvitationsCmd extends Omit<PrepareEmailInvitationsCmd, "items"> {
+export interface PrepareAidtOrgInvitationsCmd {
+  readonly orgId: OrgId;
+  readonly projectId: string;
+  readonly invitedBy: string;
   readonly userIds: readonly string[];
-  /** Called only for verified, email-based organization members. The raw token stays in the use case. */
-  readonly planEmail: (email: string) => PrepareEmailInvitationsCmd["items"][number];
+  readonly now: Date;
 }
 
-export type PreparedOrgItem = { readonly userId: string } & (
-  | { readonly outcome: "joined" | "already_member" | "invalid_email" | "unavailable" }
-  | { readonly outcome: "email"; readonly invitation: PreparedEmailItem }
-);
+export type PreparedOrgItem = {
+  readonly userId: string;
+  readonly outcome: "joined" | "already_member" | "unavailable";
+};
 
 export type PrepareAidtOrgInvitationsResult =
-  | { readonly ok: true; readonly context: InvitationMailContext; readonly items: readonly PreparedOrgItem[] }
-  | { readonly ok: false; readonly reason: "daily-cap" | "forbidden" | "archived" };
+  | { readonly ok: true; readonly items: readonly PreparedOrgItem[] }
+  | { readonly ok: false; readonly reason: "forbidden" | "archived" };
 
 export interface IssueLinkCmd {
   readonly orgId: OrgId;
@@ -136,6 +138,7 @@ export type RevokeInvitationResult = "revoked" | "not-found" | "already-accepted
 /* ─────────────────────────── Invitee side ─────────────────────────── */
 
 export interface InvitationLookup {
+  readonly autoJoin?: boolean;
   /** `false` = token does not exist (externally indistinguishable from "exists but invalid"; see `valid`). */
   readonly found: boolean;
   /** Found, pending, and not expired. */

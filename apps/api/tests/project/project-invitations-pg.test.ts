@@ -47,6 +47,7 @@ import { PgIdentityRepository } from "../../src/infrastructure/identity/pg-ident
 import { PgNonWorkshopMemberRepository } from "../../src/infrastructure/project/pg-non-workshop-member-repository";
 import { PgProjectInvitationRepository } from "../../src/infrastructure/project/pg-project-invitation-repository";
 import { PgProjectListRepository } from "../../src/infrastructure/project/pg-project-list-repository";
+import { listNonWorkshopMembers } from "../../src/application/project/list-non-workshop-member";
 import { listProjects } from "../../src/application/project/list-projects";
 import { FakeProvenanceWriter } from "../support/role-view-fakes";
 import { addCredential, addOrgMember, addProjectMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
@@ -188,7 +189,7 @@ describe("inviteAidtOrgMembers（真实 PG）", () => {
   const ownerRow = { user_id: OWNER, role: "owner", aidt_admin: false };
   const collaborator = (user_id: string) => ({ user_id, role: "collaborator", aidt_admin: false });
 
-  it("混合邀请只给纯邮箱成员发邮件，微信账号立即成为普通成员并各收到一条项目站内信", async () => {
+  it("混合邀请的所有账号立即成为普通成员并各收到一条站内信，不创建邮件邀请", async () => {
     const members = await new PgOrgProfileRepository(db, new FsObjectStore(tmpdir())).listMembers(ORG_ID);
     expect(orgAdmin.operations.listOrgMembers.out.parse({ members }).members).toContainEqual(
       expect.objectContaining({ userId: WECHAT_ONLY, email: "", status: "active" }),
@@ -198,17 +199,19 @@ describe("inviteAidtOrgMembers（真实 PG）", () => {
     expect(result.invitations).toHaveLength(7);
     expect(result.invitations).toEqual(expect.arrayContaining([
       { userId: WECHAT_ONLY, outcome: "joined" }, { userId: WECHAT_BOUND, outcome: "joined" },
-      { userId: EMAIL_ONLY, outcome: "sent" }, { userId: OWNER, outcome: "already_member" },
+      { userId: EMAIL_ONLY, outcome: "joined" }, { userId: OWNER, outcome: "already_member" },
       { userId: EXISTING, outcome: "unavailable" }, { userId: STRANGER, outcome: "unavailable" },
       { userId: "u-pinv-missing", outcome: "unavailable" },
     ]));
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(mailSent[0]?.to).toBe("mail@pinv.test");
-    expect(await rows("SELECT email,status FROM project_invitations WHERE project_id=$1", [PROJECT]))
-      .toEqual([{ email: "mail@pinv.test", status: "pending" }]);
-    expect(await roster()).toEqual([ownerRow, collaborator(WECHAT_BOUND), collaborator(WECHAT_ONLY)]);
+    expect(send).not.toHaveBeenCalled();
+    expect(await rows("SELECT id FROM project_invitations WHERE project_id=$1", [PROJECT])).toEqual([]);
+    const joined = [EMAIL_ONLY, WECHAT_BOUND, WECHAT_ONLY];
+    expect(await roster()).toEqual([collaborator(EMAIL_ONLY), ownerRow, collaborator(WECHAT_BOUND), collaborator(WECHAT_ONLY)]);
+    const visible = project.operations.listNonWorkshopMembers.out.parse(await listNonWorkshopMembers(deps, owner()));
+    expect(visible.aidt).toBe(true);
+    expect(visible.members.map(m => m.userId).sort()).toEqual([OWNER, ...joined].sort());
     const inbox = await notices();
-    expect(inbox.map(n => n.user_id)).toEqual([WECHAT_BOUND, WECHAT_ONLY]);
+    expect(inbox.map(n => n.user_id)).toEqual(joined);
     for (const n of inbox) {
       expect(n).toMatchObject({ org_id: ORG, kind: "system", actionable: false });
       expect(n.title + n.body).toContain("北极星项目");
@@ -217,31 +220,58 @@ describe("inviteAidtOrgMembers（真实 PG）", () => {
     const retry = await invite(WECHAT_ONLY, WECHAT_BOUND, EMAIL_ONLY);
     expect(retry.invitations).toEqual(expect.arrayContaining([
       { userId: WECHAT_ONLY, outcome: "already_member" }, { userId: WECHAT_BOUND, outcome: "already_member" },
-      { userId: EMAIL_ONLY, outcome: "already_pending" },
+      { userId: EMAIL_ONLY, outcome: "already_member" },
     ]));
     expect(await notices()).toEqual(inbox);
-    expect(await membershipEvents()).toEqual([WECHAT_BOUND, WECHAT_ONLY].map(id => ({ actor_id: OWNER, target_id: PROJECT + ":" + id })));
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(await membershipEvents()).toEqual(joined.map(id => ({ actor_id: OWNER, target_id: PROJECT + ":" + id })));
+    expect(send).not.toHaveBeenCalled();
   });
 
-  it("邮件失败只影响对应邮箱，重复选择的微信账号仍只入组和通知一次", async () => {
-    mailFail = new TransactionalMailError("provider_http_400");
-    const send = vi.spyOn(deps.mail, "send");
-    const result = await invite(WECHAT_BOUND, EMAIL_ONLY, WECHAT_BOUND);
-    expect(result.invitations).toEqual([{ userId: WECHAT_BOUND, outcome: "joined" }, { userId: EMAIL_ONLY, outcome: "send_failed" }]);
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ to: "mail@pinv.test" }));
-    expect(await roster()).toEqual([ownerRow, collaborator(WECHAT_BOUND)]);
-    expect((await notices()).map(n => n.user_id)).toEqual([WECHAT_BOUND]);
-    expect((await listProjectInvitations(deps, owner())).invitations).toMatchObject([
-      { email: "mail@pinv.test", lastSendError: "MAIL_RECIPIENT_REJECTED", canResend: true },
-    ]);
+  it("有效链接为登录用户启用自动加入，访问两次只收到一条站内信，失效后不再自动加入", async () => {
+    const link = await issueProjectInviteLink(deps, owner());
+    const token = new URL(link.inviteUrl).searchParams.get("invite")!;
+    const preview = (viewerUserId: string | null) => previewProjectInvitation({ invitations: repo, now }, { token, viewerUserId });
+    expect(await preview(null)).toMatchObject({ valid: true, autoJoin: true, nextStep: "login_or_register" });
+    expect(await preview(EXISTING)).toMatchObject({ valid: true, autoJoin: true, nextStep: "accept" });
+    expect(await notices()).toEqual([]);
+    const join = () => acceptProjectInvitation({ invitations: repo, now }, { token, userId: EXISTING });
+    expect(await join()).toMatchObject({ joinedOrg: true, alreadyMember: false });
+    expect(await join()).toMatchObject({ joinedOrg: false, alreadyMember: true });
+    expect(await notices()).toEqual([expect.objectContaining({ user_id: EXISTING, kind: "system", actionable: false })]);
+    await revokeProjectInvitation(deps, { ...owner(), invitationId: link.invitationId });
+    expect((await preview(EMAIL_ONLY)).autoJoin).toBeUndefined();
+    expect(mailSent).toEqual([]);
   });
 
-  it("已绑邮箱的微信成员并发加入只通知一次，旧邮件失效且不可重发", async () => {
-    const previous = await createProjectInvitations(deps, { ...owner(), emails: ["bound@pinv.test"] });
-    const invitationId = previous.invitations[0]!.invitationId!;
-    const token = lastMailedToken();
+  it("通过链接注册时直接加入并收到站内信，邮箱只保留账号验证", async () => {
+    const link = await issueProjectInviteLink(deps, owner());
+    const token = new URL(link.inviteUrl).searchParams.get("invite")!;
+    const email = "aidt-registration@pinv.test";
+    const out = await activateProjectInvitation(activateDeps(), { token, name: "新成员", password: STRONG, email });
+    expect(out.verificationRequired).toBe(true);
+    expect(await roster()).toContainEqual(collaborator(out.userId));
+    expect(await rows("SELECT kind, actionable FROM user_notifications WHERE org_id=$1 AND user_id=$2", [ORG, out.userId]))
+      .toEqual([{ kind: "system", actionable: false }]);
+    expect(await rows("SELECT template FROM mail_outbox WHERE recipient=$1", [email])).toEqual([{ template: "email-verification" }]);
+    expect(mailSent).toEqual([]);
+  });
+
+  it("所有账号并发加入只通知一次，旧邮件失效且不可重发", async () => {
+    // Seed a pre-upgrade pending invitation without sending anything.
+    const token = "legacy-token";
+    await repo.prepareEmailInvitations({
+      orgId: ORG_ID, projectId: PROJECT, invitedBy: OWNER, now: now(), dailyCap: LIMITS.dailyCapPerProject,
+      items: [{ email: "bound@pinv.test", invitationId: "legacy", tokenHash: hashInvitationToken(token),
+        expiresAt: new Date(nowMs + 3600000) }],
+    });
+    const invitationId = "legacy";
+    expect((await listProjectInvitations(deps, owner())).invitations[0]?.canResend).toBe(false);
+    expect(await previewProjectInvitation({ invitations: repo, now }, { token, viewerUserId: WECHAT_ONLY }))
+      .toMatchObject({ nextStep: "email_mismatch" });
+    await expect(acceptProjectInvitation({ invitations: repo, now }, { token, userId: WECHAT_ONLY }))
+      .rejects.toMatchObject({ reasonCode: "INVITATION_EMAIL_MISMATCH" });
+    expect(await roster()).toEqual([ownerRow]);
+    expect(await notices()).toEqual([]);
     const send = vi.spyOn(deps.mail, "send");
     const results = await Promise.all([invite(WECHAT_BOUND), invite(WECHAT_BOUND)]);
     expect(results.map(r => r.invitations[0]?.outcome).sort()).toEqual(["already_member", "joined"]);
@@ -297,7 +327,7 @@ describe("inviteAidtOrgMembers（真实 PG）", () => {
     expect(mailSent).toEqual([]);
   });
 
-  it("站内信写入失败时项目成员和邮件邀请同事务回滚，不会误发邮件", async () => {
+  it("站内信写入失败时项目成员和审计记录同事务回滚，不会误发邮件", async () => {
     // Fail the actual tenant transaction without changing shared schema or other connections.
     let attempted = false;
     const failing: DatabasePort = {

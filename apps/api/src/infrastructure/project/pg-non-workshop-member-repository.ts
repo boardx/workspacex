@@ -47,8 +47,8 @@ function isRlsViolation(e: unknown): boolean {
   return /row-level security|policy/i.test(message);
 }
 
-const aidtTag = project.PROJECT_CREATION_PROFILE_TAGS.aidt;
-const tagged = "EXISTS (SELECT 1 FROM project_tags t WHERE t.project_id = p.id AND t.org_id = p.org_id AND t.tag = $3)";
+export const aidtTag = project.PROJECT_CREATION_PROFILE_TAGS.aidt;
+export const aidtProfilePredicate = "EXISTS (SELECT 1 FROM project_tags t WHERE t.project_id = p.id AND t.org_id = p.org_id AND t.tag = $3)";
 
 // Lock first, then re-read both roles. A concurrent removal, promotion or change
 // of project profile must not turn an admin edit into a membership insertion.
@@ -57,7 +57,7 @@ export async function lockRoster(
   cmd: { orgId: OrgId; projectId: string; actorId: string; userId?: string },
 ) {
   const row = await session.query<{ aidt: boolean; status: "active" | "archived" }>(
-    `SELECT p.status, ${tagged} AS aidt FROM projects p WHERE p.id = $1 AND p.org_id = $2 FOR NO KEY UPDATE`,
+    `SELECT p.status, ${aidtProfilePredicate} AS aidt FROM projects p WHERE p.id = $1 AND p.org_id = $2 FOR NO KEY UPDATE`,
     [cmd.projectId, cmd.orgId, aidtTag],
   );
   if (!row.rows[0]?.aidt) return null;
@@ -94,7 +94,7 @@ export class PgNonWorkshopMemberRepository implements NonWorkshopMemberRepositor
   async findContainer(orgId: OrgId, projectId: string): Promise<NonWorkshopContainer | null> {
     return this.db.withTenant(orgId, async (s) => {
       const r = await s.query<{ kind: ProjectKind; status: "active" | "archived"; aidt: boolean }>(
-        `SELECT kind, status, ${tagged} AS aidt FROM projects p WHERE id = $1 AND org_id = $2`,
+        `SELECT kind, status, ${aidtProfilePredicate} AS aidt FROM projects p WHERE id = $1 AND org_id = $2`,
         [projectId, orgId, aidtTag],
       );
       const row = r.rows[0];
