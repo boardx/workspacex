@@ -1,4 +1,9 @@
 export const platformOrganizationsZhCN = {
+  "platformOrgs.keys": "上下键浏览组织，回车打开详情，Esc 返回搜索或清除查询。",
+  "platformOrgs.showAll": "查看全部组织",
+  "platformOrgs.copyId": "复制组织 ID",
+  "platformOrgs.copied": "已复制组织 ID",
+  "platformOrgs.copyFailed": "无法访问剪贴板，请手动复制上方的组织 ID。",
   "platformOrgs.filterResult": "本页显示 {shown} / {total} 个组织",
   "platformOrgs.noMembers": "仅空组织",
   "platformOrgs.sort": "本页排序",
@@ -85,6 +90,11 @@ export const platformOrganizationsZhCN = {
 } as const;
 
 export const platformOrganizationsEn: Record<keyof typeof platformOrganizationsZhCN, string> = {
+  "platformOrgs.keys": "Browse organizations with arrow keys, Enter for details, Escape to return to search or clear the query.",
+  "platformOrgs.showAll": "Show all organizations",
+  "platformOrgs.copyId": "Copy organization ID",
+  "platformOrgs.copied": "Organization ID copied",
+  "platformOrgs.copyFailed": "Clipboard unavailable. Copy the organization ID above manually.",
   "platformOrgs.filterResult": "Showing {shown} of {total} organizations on this page",
   "platformOrgs.noMembers": "No members",
   "platformOrgs.sort": "Sort this page",

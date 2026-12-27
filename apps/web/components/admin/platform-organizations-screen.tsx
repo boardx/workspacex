@@ -70,10 +70,11 @@ function useSplitView() {
 
 /** lint-no-backend-badge:backed-by-children — real catalog, detail and plan APIs in this screen. */
 export function PlatformOrganizationsScreen(props: { state: UiState }) {
-  return <OperatorSessionBoundary><OrganizationsBody {...props} /></OperatorSessionBoundary>;
+  const firstView = React.useRef<object | null>(null);
+  return <OperatorSessionBoundary><OrganizationsBody {...props} firstView={firstView} /></OperatorSessionBoundary>;
 }
 
-function OrganizationsBody({ state }: { state: UiState }) {
+function OrganizationsBody({ state, firstView }: { state: UiState; firstView: React.MutableRefObject<object | null> }) {
   const { t, locale } = useI18n();
   const [search, setSearch] = React.useState("");
   const [query, setQuery] = React.useState("");
@@ -83,6 +84,7 @@ function OrganizationsBody({ state }: { state: UiState }) {
   const [error, setError] = React.useState<Failure | null>(null);
   const [revision, setRevision] = React.useState(0);
   const detailTrigger = React.useRef<HTMLButtonElement | null>(null);
+  const table = React.useRef<HTMLDivElement>(null);
   const searchInput = React.useRef<HTMLInputElement | null>(null);
   const split = useSplitView();
   const [planFilter, setPlanFilter] = React.useState("all");
@@ -105,10 +107,22 @@ function OrganizationsBody({ state }: { state: UiState }) {
   });
   if (sort === "sortName") rows.sort((a, b) => a.name.localeCompare(b.name, locale, { numeric: true }));
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const view = React.useRef({});
   React.useEffect(() => {
-    const linked = new URLSearchParams(window.location.search).get("organization");
+    // A session change remounts the directory inside OperatorSessionBoundary.
+    // A deep link belongs only to the account that initially opened this page.
+    const url = new URL(window.location.href);
+    firstView.current ??= view.current;
+    if (firstView.current !== view.current) {
+      if (url.searchParams.has("organization")) {
+        url.searchParams.delete("organization");
+        window.history.replaceState(window.history.state, "", url);
+      }
+      return;
+    }
+    const linked = url.searchParams.get("organization");
     if (linked && linked.length <= 200 && linked !== "." && linked !== "..") setSelectedId(linked);
-  }, []);
+  }, [firstView]);
   const activeId = selectedId ?? (split ? rows[0]?.orgId : null);
   const activeOrg = React.useRef(activeId);
   React.useEffect(() => { activeOrg.current = activeId; }, [activeId]);
@@ -136,7 +150,7 @@ function OrganizationsBody({ state }: { state: UiState }) {
   function selectOrganization(id: string | null) {
     setSelectedId(id);
     const url = new URL(window.location.href);
-    if (url.searchParams.has("organization")) {
+    if (id || url.searchParams.has("organization")) {
       if (id) url.searchParams.set("organization", id);
       else url.searchParams.delete("organization");
       window.history.replaceState(window.history.state, "", url);
@@ -146,6 +160,30 @@ function OrganizationsBody({ state }: { state: UiState }) {
   function changeOrder(value: string) {
     if (activeId) setSelectedId(activeId);
     setSort(value);
+  }
+  function navigateRows(event: React.KeyboardEvent<HTMLElement>) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return;
+    const fromSearch = event.target === searchInput.current;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (!fromSearch) searchInput.current?.focus();
+      else if (search !== query) setSearch(query);
+      else if (query) applyQuery("");
+      return;
+    }
+    if (fromSearch && (pendingSearch || !["ArrowDown", "ArrowUp"].includes(event.key))) return;
+    const buttons = Array.from(table.current?.querySelectorAll<HTMLButtonElement>("button[data-org-detail]") ?? []);
+    if (!buttons.length) return;
+    const index = buttons.findIndex(btn => btn === event.target);
+    if (!fromSearch && index < 0) return;
+    const targets = {
+      Home: 0, End: buttons.length - 1, ArrowUp: fromSearch ? buttons.length - 1 : index - 1, ArrowDown: index + 1,
+    };
+    if (!Object.hasOwn(targets, event.key)) return;
+    event.preventDefault();
+    const destination = targets[event.key as keyof typeof targets];
+    if (destination < 0) searchInput.current?.focus();
+    else buttons[destination]?.focus();
   }
   function applyQuery(value: string) {
     setHistory([]);
@@ -172,17 +210,14 @@ function OrganizationsBody({ state }: { state: UiState }) {
       onSubmit={e => { e.preventDefault(); applyQuery(search.trim()); }}>
       <label className="sr-only" htmlFor="organization-search">{t("platformOrgs.searchName")}</label>
       <Input type="search" ref={searchInput} id="organization-search" className="basis-full sm:basis-60 sm:flex-1"
-        onKeyDown={event => {
-          if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          setSearch(query);
-        }}
+        onKeyDown={navigateRows} aria-describedby="organization-search-keys"
         value={search} maxLength={queryLimit} placeholder={t("platformOrgs.searchName")} onChange={e => setSearch(e.target.value)} />
+      <span id="organization-search-keys" className="sr-only">{t("platformOrgs.keys")}</span>
       <Select value={planFilter} aria-label={t("platformOrgs.filter")} onValueChange={value => { clearSelection(); setPlanFilter(value); }}
         options={[{ value: "all", label: t("platformOrgs.allPlans") },
           ...(["ordinary", "team", "expired", "enterprise", "unconfigured"] as const).map(value => ({ value, label: t(`platformOrgs.${value}`) }))]} />
       <Button variant="primary" type="submit" disabled={loading && search.trim() === query}>{t("platformOrgs.search")}</Button>
-      <Button type="button" disabled={loading} variant="outline" onClick={refresh}>{t("adminCommon.refresh")}</Button>
+      <Button type="button" disabled={loading || pendingSearch} variant="outline" onClick={refresh}>{t("adminCommon.refresh")}</Button>
       {(search || query) && <Button variant="ghost" type="button" onClick={() => { applyQuery(""); searchInput.current?.focus(); }}>
         {t("platformOrgs.clear")}
       </Button>}
@@ -203,7 +238,7 @@ function OrganizationsBody({ state }: { state: UiState }) {
     {error && <p role="alert" className="text-destructive">{t(error)}</p>}
     {loading && <p role="status">{t("platformOrgs.loading")}</p>}
     {data && <>
-      {rows.length > 0 && <div className="min-w-0 overflow-x-auto rounded-xl border border-border">
+      {rows.length > 0 && <div ref={table} className="min-w-0 overflow-x-auto rounded-xl border border-border">
         <Table aria-label={title}>
           <TableHeader><TableRow variant="header">
             <TableHead scope="col">{t("platformOrgs.org")}</TableHead>
@@ -229,7 +264,7 @@ function OrganizationsBody({ state }: { state: UiState }) {
             </TableCell>
             <TableCell className="hidden text-right tabular-nums sm:table-cell">{org.billingSummary?.wallet.balance.toLocaleString(locale) ?? "—"}</TableCell>
             <TableCell className="px-1 text-right">
-              <Button variant="ghost" size="icon" aria-describedby={`platform-org-${index}`} aria-haspopup={split ? undefined : "dialog"}
+              <Button variant="ghost" size="icon" data-org-detail onKeyDown={navigateRows} aria-describedby={`platform-org-${index}`} aria-haspopup={split ? undefined : "dialog"}
                 aria-pressed={split ? activeId === org.orgId : undefined} aria-label={`${t("platformOrgs.details")} · ${org.name}`}
                 className="h-7 w-6 after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
                 onClick={event => { detailTrigger.current = event.currentTarget; selectOrganization(org.orgId); }}>
@@ -242,7 +277,16 @@ function OrganizationsBody({ state }: { state: UiState }) {
       {!rows.length && (data.organizations.length ? <div className="grid justify-items-center gap-3 rounded-xl border border-border p-6 text-13">
         <p role="status">{t(zeroMembers ? "platformOrgs.filterEmpty" : "platformOrgs.noPlanMatch")}</p>
         {resetFilters}
-      </div> : <p role="status">{t(cursor ? "platformOrgs.emptyPage" : query ? "platformOrgs.noMatch" : "platformOrgs.empty")}</p>)}
+      </div> : <div className="grid justify-items-center gap-3 rounded-xl border border-dashed p-6 text-13">
+        <p role="status">{t(cursor ? "platformOrgs.emptyPage" : query ? "platformOrgs.noMatch" : "platformOrgs.empty")}</p>
+        {query && !cursor && <Button size="sm" variant="outline" data-testid="organizations-show-all"
+          onClick={() => {
+            setPlanFilter("all");
+            setZeroMembers(false);
+            applyQuery("");
+            searchInput.current?.focus();
+          }}>{t("platformOrgs.showAll")}</Button>}
+      </div>)}
       <p role="status" className="text-12 tabular-nums text-muted-foreground">
         {t("platformOrgs.page", { page, count: data.organizations.length })}
         {filtered && <> · <span>{t("platformOrgs.filterResult", { shown: rows.length, total: data.organizations.length })}</span></>}
@@ -279,6 +323,12 @@ function OrganizationDrawer({ orgId, onApplied, onClose, onRestoreFocus, split }
 }) {
   const { t, locale } = useI18n();
   const [detail, setDetail] = React.useState<OrganizationDetail | null>(null);
+  const [copyState, setCopyState] = React.useState<"idle" | "copied" | "failed">("idle");
+  React.useEffect(() => {
+    if (copyState === "idle") return;
+    const timer = window.setTimeout(() => setCopyState("idle"), 3000);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
   const auditInput = React.useRef<HTMLInputElement>(null);
   const [auditQuery, setAuditQuery] = React.useState("");
   const [policyOpened, setPolicyOpened] = React.useState(false);
@@ -376,6 +426,13 @@ function OrganizationDrawer({ orgId, onApplied, onClose, onRestoreFocus, split }
             <div><h3 className="text-16 font-semibold">{t("platformOrgs.summary", { name: organization.name, count: organization.memberCount })}</h3>
             <p className="text-12 text-muted-foreground">{t("adminCommon.orgId", { id: orgId })}</p>
             </div>
+            <Button size="sm" variant="ghost" data-testid="organization-copy-id" onClick={async () => {
+              try { await navigator.clipboard.writeText(orgId); setCopyState("copied"); }
+              catch { setCopyState("failed"); }
+            }}>
+              <span aria-live="polite">{t(copyState === "copied" ? "platformOrgs.copied" : "platformOrgs.copyId")}</span>
+            </Button>
+            {copyState === "failed" && <span role="status" className="text-12 text-muted-foreground">{t("platformOrgs.copyFailed")}</span>}
             <Button size="sm" variant="outline" disabled={locked} onClick={() => reload(organization.plan.version)}>
               {t("platformOrgs.reload")}
             </Button>

@@ -13,7 +13,7 @@ vi.mock("@/lib/live-enterprise-management",()=>({grantEnterpriseCredits:mocks.gr
 vi.mock("@/components/admin/admin-screen",()=>({AdminScreen:({children}:{children:React.ReactNode})=><div>{children}</div>}));
 const org={orgId:"empty-saas",name:"Empty SaaS",kind:"organization",memberCount:0,
  plan:{plan:null,version:0,updatedAt:null,updatedBy:null,enforcement:"pending"}};
-afterEach(()=>{cleanup();vi.resetAllMocks();mocks.hasSession=false;mocks.scope="account-a";});
+afterEach(()=>{cleanup();window.history.replaceState(null, "", "/");vi.resetAllMocks();mocks.hasSession=false;mocks.scope="account-a";});
 describe("organization management API-bound screen",()=>{
  it("shows zero-member unconfigured organizations and saves versioned plan with mandatory audit reason",async()=>{
   mocks.list.mockResolvedValue({organizations:[org],nextCursor:null});
@@ -147,9 +147,11 @@ it("clears an open pending drawer when the authenticated account scope changes",
  await screen.findByText(org.name);
  fireEvent.click(screen.getByRole("button",{name:/^详情与套餐 · /}));
  await screen.findByRole("dialog",{name:"组织详情"});
+ expect(new URLSearchParams(location.search).get("organization")).toBe(org.orgId);
  mocks.scope="account-b";
  view.rerender(<PlatformOrganizationsScreen state="default"/>);
  await screen.findByText(other.name);
+ expect(new URLSearchParams(location.search).has("organization")).toBe(false);
  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
  await act(async()=>{finish({organization:org,changes:[]});await Promise.resolve();});
  expect(screen.queryByText(org.name)).not.toBeInTheDocument();

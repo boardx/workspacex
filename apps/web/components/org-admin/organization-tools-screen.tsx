@@ -70,6 +70,9 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
   const toolInput = useRef<HTMLInputElement>(null);
   const decisionButton = useRef<HTMLButtonElement>(null);
   const pendingEditorFocus = useRef(!!category);
+  const editorTrigger = useRef<HTMLButtonElement>(null);
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [toolTouched, setToolTouched] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [removal, setRemoval] = useState<OrgToolCapabilityGrantItem | null>(null);
   const [decision, setDecision] = useState("all");
@@ -89,7 +92,7 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
     const url = new URL(window.location.href);
     if (tab === "bindings") url.searchParams.delete("tab");
     else url.searchParams.set("tab", tab);
-    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+    if (url.href !== window.location.href) window.history.pushState(null, "", url);
   }
   const [attempt, setAttempt] = useState(0);
   const [servers, setServers] = useState<ListMcpServersOut | "error" | null>(null);
@@ -231,6 +234,8 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
   function openEditor(item?: OrgToolCapabilityGrantItem) {
     if (item && editor === "edit") decisionButton.current?.focus();
     else pendingEditorFocus.current = true;
+    setCategoryTouched(false);
+    setToolTouched(false);
     setAttempted(false);
     setEditor(item ? "edit" : "new");
     setGrantCategory(item?.category ?? category ?? "");
@@ -238,6 +243,12 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
     setGrantState(item?.grantState ?? "granted");
     setEnabled(item?.enabled ?? true);
     setFeedback(null);
+  }
+
+  function closeEditor() {
+    setEditor(null);
+    setFeedback(null);
+    editorTrigger.current?.focus();
   }
 
   const handleSubmitGrant = (event: FormEvent) => {
@@ -274,9 +285,9 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
           actions={<>
             <Button variant="outline" disabled={busy || revoking} onClick={() => { setFeedback(null); setAttempt((value) => value + 1); }}>{t("orgTools.refresh")}</Button>
             {view === "bindings" && bindings && (
-              <Button variant={editor ? "outline" : "primary"} disabled={busy} data-testid="org-tools-edit-binding"
+              <Button variant={editor ? "outline" : "primary"} disabled={busy} ref={editorTrigger} data-testid="org-tools-edit-binding"
                 aria-expanded={!!editor} aria-controls="org-binding-form"
-                onClick={() => { if (editor) { setEditor(null); setFeedback(null); } else openEditor(); }}>
+                onClick={() => { if (editor) closeEditor(); else openEditor(); }}>
                 {editor ? t("common.cancel") : <><Plus aria-hidden className="size-4" />{t("orgPeople.newBinding")}</>}
               </Button>
             )}
@@ -322,13 +333,14 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
                         <Input
                           id="binding-category" ref={categoryInput} required={editor === "new"}
                           aria-describedby={editor === "new" ? "binding-category-hint" : undefined}
-                          aria-invalid={attempted && invalidCategory}
+                          onBlur={() => setCategoryTouched(true)}
+                          aria-invalid={(attempted || categoryTouched) && invalidCategory}
                           value={grantCategory} readOnly={editor === "edit"}
                           onChange={(e) => setGrantCategory(e.target.value)}
                           placeholder="knowledge.search"
                           data-testid="org-tools-grant-category"
                         />
-                        {editor === "new" && (attempted && invalidCategory ? (
+                        {editor === "new" && ((attempted || categoryTouched) && invalidCategory ? (
                           <span id="binding-category-hint" role="alert" className="text-12 text-destructive">
                             {grantCategory.trim() ? t("orgPeople.invalidCategory") : t("orgPeople.categoryRequired")} {categoryHint}
                           </span>
@@ -342,17 +354,21 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
                         <Input
                           id="binding-tool" ref={toolInput} required={editor === "new"}
                           aria-describedby={editor === "new" ? "binding-tool-hint" : undefined}
-                          aria-invalid={attempted && invalidTool}
+                          onBlur={() => setToolTouched(true)}
+                          aria-invalid={(attempted || toolTouched) && invalidTool}
                           value={toolRef} readOnly={editor === "edit"}
                           onChange={(e) => setToolRef(e.target.value)}
                           placeholder="mcp:knowledge-server"
                           data-testid="org-tools-grant-tool-ref"
                         />
-                        {editor === "new" && (attempted && invalidTool ? (
+                        {editor === "new" && ((attempted || toolTouched) && invalidTool ? (
                           <span id="binding-tool-hint" role="alert" className="text-12 text-destructive">
                             {toolRef.trim() ? t("orgPeople.toolTooLong") : t("orgPeople.toolRequired")} {toolHint}
                           </span>
                         ) : <span id="binding-tool-hint" className="text-12 text-muted-foreground">{toolHint}</span>)}
+                        {editor === "new" && toolRef.length > 0 && <span className="text-right text-12 tabular-nums text-muted-foreground">
+                          {toolRef.trim().length} / {workSkillMeta.OrgToolCapabilityGrantRef.maxLength}
+                        </span>}
                       </div>
                     </div>
 
@@ -417,10 +433,19 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
                         <span role="status">{t("orgPeople.existingBinding")}</span>
                         <Button type="button" size="sm" variant="outline" onClick={()=>openEditor(existing)}>{t("orgPeople.editBinding")}</Button>
                       </div>}
+                      <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant="outline" data-testid="binding-cancel" onClick={closeEditor}>
+                        {t("common.cancel")}
+                      </Button>
                       <Button type="submit" disabled={!canSubmitGrant} data-testid="org-tools-grant-submit">
                         {busy ? t("common.saving") : editor === "edit" && unchanged ? (isZh ? "绑定未改变" : "Binding unchanged") : (isZh ? "保存能力绑定" : "Save binding")}
                       </Button>
+                      </div>
                     </div>
+                    {(!enabled || grantState === "denied") &&
+                      <p role="status" data-testid="binding-impact" className="text-12 text-muted-foreground">
+                        {t(enabled ? "orgTools.denyImpact" : "orgTools.disabledImpact")}
+                      </p>}
                   </fieldset>
                 </form>
 
