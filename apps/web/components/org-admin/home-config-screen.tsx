@@ -164,6 +164,12 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
       {feedback && (
         <span role={feedback.ok ? "status" : "alert"} data-testid={feedback.ok ? "saved" : "home-config-save-error"} className={feedback.ok ? "text-12 text-success" : "text-12 text-destructive"}>{feedback.text}</span>
       )}
+      {invalid && tab !== "edit" && (
+        <Button type="button" variant="outline" size="sm" onClick={focusFirstError}
+          className="text-destructive" data-testid="home-config-fix-errors">
+          {t("homeConfig.fixFields", { count: Object.keys(violations).length })}
+        </Button>
+      )}
       {dirty && !saving && <span className="text-11 text-muted-foreground">{t("homeConfig.unsaved")}</span>}
       {dirty && !saving && !assetBusy && config && (confirmReset ? (
         <div className="flex flex-wrap items-center gap-2">
@@ -181,7 +187,14 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
         {saving ? t("common.saving") : failure ? t("state.retry") : t("common.save")}
       </Button>
     </>}>
-      <Tabs value={tab} onValueChange={selectTab} className="min-w-0">
+      <Tabs value={tab} onValueChange={selectTab} className="min-w-0"
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.altKey || event.shiftKey ||
+            !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
+          event.preventDefault();
+          if (!event.repeat) void save();
+        }}
+      >
         <TabsList aria-label={t("homeConfig.views")} className="flex flex-wrap gap-1" data-testid="home-config-tabs">
           {([["edit", t("homeConfig.appearance")], ["content", t("homeConfig.content")], ["layout", t("homeConfig.layout")], ["preview", t("homeConfig.preview")]] as const).map(([key, label]) => (
             <TabsTrigger key={key} value={key} onClick={() => selectTab(key)} data-testid={`home-config-tab-${key}`} className="px-2 py-2 sm:px-3">
@@ -195,12 +208,6 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
             aria-busy={saving}
             ref={formRef}
             noValidate
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing || event.altKey || event.shiftKey ||
-                !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
-              event.preventDefault();
-              if (!event.repeat) void save();
-            }}
             onSubmit={(event) => { event.preventDefault(); void save(); }}
             data-testid="home-config-form"
           >
@@ -286,7 +293,7 @@ export function HomePreviewPane({
         {status !== null ? (
           <span role={status.ok ? "status" : "alert"} className={status.ok ? "text-success" : "text-destructive"} data-testid="home-config-preview-status">{status.text}</span>
         ) : null}
-        <Button type="button" size="sm" variant="primary" disabled={!dirty || invalid || saving || assetBusy} onClick={onSave} data-testid="home-config-preview-save">{saving ? t("common.saving") : assetBusy ? t("homeConfig.processing") : t("common.save")}</Button>
+        <Button type="button" size="sm" variant="primary" disabled={!dirty || invalid || saving || assetBusy} onClick={onSave} aria-keyshortcuts="Control+S Meta+S" data-testid="home-config-preview-save">{saving ? t("common.saving") : assetBusy ? t("homeConfig.processing") : t("common.save")}</Button>
       </div>
       <div
         ref={(el) => { el?.setAttribute("inert", ""); }}

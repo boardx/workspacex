@@ -427,3 +427,52 @@ it("returns from preview to the first invalid field and saves the corrected draf
   expect(await screen.findByTestId("saved")).toBeVisible();
   expect(api.save).toHaveBeenCalledTimes(1);
 });
+
+it("finds hidden errors from another tab and saves from the full preview", async () => {
+  render(<HomeConfigScreen />, { wrapper: Locale });
+  const title = await screen.findByTestId("home-config-title");
+  expect(screen.getByTestId("home-theme-restore")).toBeDisabled();
+  fireEvent.change(title, { target: { value: " " } });
+  fireEvent.click(screen.getByTestId("home-config-tab-layout"));
+  fireEvent.click(screen.getByTestId("home-config-fix-errors"));
+  expect(title).toHaveFocus();
+  fireEvent.change(title, { target: { value: "Second draft" } });
+  fireEvent.click(screen.getByTestId("home-config-tab-preview"));
+  fireEvent.keyDown(screen.getByTestId("home-config-preview-save"), { key: "s", ctrlKey: true });
+  expect(await screen.findByTestId("home-config-preview-status")).toHaveTextContent("Saved");
+  expect(api.save).toHaveBeenCalledTimes(1);
+});
+
+it("finds agents by role, handles keyboard selection without submitting, and preserves notes while sorting", async () => {
+  api.agents.mockResolvedValue([
+    { agentId: "a", name: "Writer", roleLabel: "Author" },
+    { agentId: "b", name: "Analyst", roleLabel: "Research" },
+  ]);
+  render(<HomeConfigScreen />, { wrapper: Locale });
+  fireEvent.click(await screen.findByTestId("home-config-tab-content"));
+  const trigger = screen.getByTestId("home-config-add-agent");
+  fireEvent.click(trigger);
+  const search = await screen.findByTestId("home-config-candidate-search");
+  fireEvent.change(search, { target: { value: "nothing-found" } });
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(search).toHaveValue("nothing-found");
+  fireEvent.change(search, { target: { value: " ＲＥＳＥＡＲＣＨ " } });
+  expect(screen.queryByTestId("home-config-picker-agent-a")).toBeNull();
+  fireEvent.keyDown(search, { key: "Enter", isComposing: true });
+  expect(screen.queryByTestId("home-config-agent-b")).toBeNull();
+  fireEvent.keyDown(search, { key: "Enter" });
+  fireEvent.change(screen.getByTestId("home-config-agent-note-b"), { target: { value: "For research" } });
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(search).toHaveValue("");
+  fireEvent.click(screen.getByTestId("home-config-picker-agent-a"));
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(trigger).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Move Writer up" }));
+  expect(screen.getByRole("button", { name: "Move Writer down" })).toHaveFocus();
+  expect(api.save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByTestId("home-config-save"));
+  await screen.findByTestId("saved");
+  expect(api.save.mock.calls[0]![1].recommendedAgents).toMatchObject([
+    { agentId: "a", note: null }, { agentId: "b", note: "For research" },
+  ]);
+});
