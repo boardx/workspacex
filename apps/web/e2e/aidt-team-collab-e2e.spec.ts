@@ -26,7 +26,12 @@ test("project membership and independent AIDT workshops across two signed-in bro
   await org.getByRole("searchbox").fill(FULLSTACK_E2E.collaborationMemberEmail);
   const memberOption = org.getByRole("checkbox", { name: FULLSTACK_E2E.collaborationMemberEmail });
   await memberOption.check();
+  const invited = page.waitForResponse(response => response.request().method() === "POST" &&
+    new URL(response.url()).pathname.endsWith("/invitations/organization"));
   await org.getByRole("button", { name: /发送邀请/ }).click();
+  const receipt = await invited;
+  expect(receipt.ok()).toBeTruthy();
+  expect(receipt.request().postDataJSON()).toEqual({ projectId: expect.any(String), userIds: [expect.any(String)] });
   // A pending email is not a membership, even if the isolated fixture has no mail transport.
   await expect(page.getByTestId("project-invite-pending-list")).toContainText(FULLSTACK_E2E.collaborationMemberEmail);
   await expect(page.getByTestId("aidt-project-members").getByRole("heading", { name: "项目成员 (1)" })).toBeVisible();

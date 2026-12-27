@@ -15,7 +15,9 @@ import { listOrgMembers } from "@/lib/live-org-admin";
 import {
   addNonWorkshopMember, listNonWorkshopMembers, removeNonWorkshopMember, type NonWorkshopMemberEntry,
 } from "@/lib/live-project-collaborators";
-import { createEmailInvitations, describeInvitationFailure, listInvitations, MAX_EMAILS_PER_REQUEST } from "@/lib/live-project-invitations";
+import {
+  describeInvitationFailure, inviteAidtOrgMembers, listInvitations, MAX_EMAILS_PER_REQUEST, type AidtOrgInvitationResult,
+} from "@/lib/live-project-invitations";
 import styles from "./aidt-project-members.module.css";
 import formStyles from "./aidt-projects.module.css";
 
@@ -55,11 +57,12 @@ function LoadFailure({ error, retry }: { error: unknown; retry: () => void }) {
   </div>;
 }
 
-function Invitation({ projectId, orgId, members, busy }: {
+function Invitation({ projectId, orgId, members, busy, onMembersChanged }: {
   projectId: string;
   orgId: string;
   members: Set<string>;
   busy: boolean;
+  onMembersChanged: () => void;
 }) {
   const { locale } = useI18n();
   const en = locale === "en";
@@ -67,7 +70,10 @@ function Invitation({ projectId, orgId, members, busy }: {
   const active = links.value?.invitations.find(item => item.kind === "link" && item.status === "pending");
   const pending = links.value?.invitations.filter(item => item.kind === "email" && item.status === "pending");
   return <>
-    <OrganizationPicker orgId={orgId} members={members} busy={busy} projectId={projectId} onInvited={links.reload} />
+    <OrganizationPicker orgId={orgId} members={members} busy={busy} projectId={projectId} onInvited={membershipChanged => {
+      links.reload();
+      if (membershipChanged) onMembersChanged();
+    }} />
     {!!pending?.length && <ProjectInvitePendingList projectId={projectId} items={pending} loadError={null}
       onChanged={links.reload} onRetry={links.reload} />}
     <section className={styles.card} data-testid="aidt-invite-by-link">
@@ -85,58 +91,65 @@ function Invitation({ projectId, orgId, members, busy }: {
   </>;
 }
 
+function inviteFailed({ outcome }: AidtOrgInvitationResult) {
+  return outcome === "send_failed" || outcome === "invalid_email" || outcome === "unavailable";
+}
+
+type InviteReceipt = AidtOrgInvitationResult & { name: string };
+
 function OrganizationPicker({ projectId, orgId, members, busy, onInvited }: {
   projectId: string;
   orgId: string;
   members: Set<string>;
   busy: boolean;
-  onInvited: () => void;
+  onInvited: (membershipChanged: boolean) => void;
 }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const en = locale === "en";
   const [sending, setSending] = React.useState(false);
-  const [notice, setNotice] = React.useState("");
-  const [failure, setFailure] = React.useState("");
+  const [results, setResults] = React.useState<InviteReceipt[]>([]);
+  const [failure, setFailure] = React.useState<unknown>(null);
   const org = useList(listOrgMembers, orgId);
   const [search, setSearch] = React.useState("");
   const [selected, setSelected] = React.useState<string[]>([]);
   const candidates = org.value?.members.filter(m => m.status === "active" && !members.has(m.userId)) ?? [];
   const picked = candidates.filter(m => selected.includes(m.userId));
   async function invite() {
-    if (busy || sending || !picked.length) return;
+    if (busy || sending || !picked.length || picked.length > MAX_EMAILS_PER_REQUEST) return;
     setSending(true);
-    setFailure("");
-    setNotice("");
+    setFailure(null);
+    setResults([]);
     try {
-      const { invitations } = await createEmailInvitations(projectId, picked.map(m => m.email));
-      const failed = picked.filter(m => {
-        const result = invitations.find(i => i.email.toLowerCase() === m.email.toLowerCase());
-        return !result || result.outcome === "send_failed" || result.outcome === "invalid_email";
-      });
-      setSelected(failed.map(m => m.userId));
-      if (failed.length) setFailure(en
-        ? `Could not send ${failed.length} invitation(s). Check pending invitations to resend.`
-        : `${failed.length} 封邀请发送失败，请检查邮箱或在待处理邀请中重发。`);
-      const pending = invitations.filter(i => i.outcome === "sent" || i.outcome === "already_pending").length;
-      if (pending) setNotice(en ? `Awaiting acceptance from ${pending} invitee(s).` : `${pending} 位受邀人待确认加入。`);
-      else if (!failed.length) setNotice(en ? "Already in the project. Refresh the roster." : "所选成员已在项目中，请刷新名单。");
-      if (!failed.length) setSearch("");
-      onInvited();
+      // Account type and invitation channel are determined by the server, including for users with a bound email.
+      const { invitations } = await inviteAidtOrgMembers(projectId, picked.map(m => m.userId));
+      const outcomes = new Map(invitations.map(i => [i.userId, i.outcome]));
+      const items = picked.map<InviteReceipt>(({ userId, displayName, email }) => ({
+        userId, name: displayName || email, outcome: outcomes.get(userId) ?? "unavailable",
+      }));
+      setResults(items);
+      setSelected(items.filter(inviteFailed).map(m => m.userId));
+      setSearch("");
+      onInvited(items.some(i => i.outcome === "joined" || i.outcome === "already_member"));
     } catch (err) {
-      setFailure(describeInvitationFailure(err, locale));
+      setFailure(err);
     } finally {
       setSending(false);
     }
   }
   const term = search.trim().toLowerCase();
-  const visible = candidates.filter(m => [m.displayName, m.email].some(s => s.toLowerCase().includes(term)));
+  const visible = candidates.filter(m => !term || [m.displayName, m.email].some(s => s?.toLowerCase().includes(term)));
   const label = en ? "Search by name or email" : "搜索姓名或邮箱";
   return <section className={styles.card} data-testid="aidt-invite-from-org">
     <h3><UsersRound size={18} aria-hidden />{en ? "Invite organization members" : "邀请本组织成员"}</h3>
-    <p className="text-13 text-muted-foreground">{en ? "Selected people receive email invitations. They can access the project once they accept."
-      : "向所选成员发送邮件邀请，对方确认加入后才能看到项目。"}</p>
-    {notice && <p role="status">{notice}</p>}
-    {failure && <p role="alert" className="text-destructive">{failure}</p>}
+    <p className="text-13 leading-relaxed text-muted-foreground">{t("aidtHost.members.orgInvitation.guide")}</p>
+    {results.length > 0 && <div role={results.some(inviteFailed) ? "alert" : "status"}>
+      <ul className="max-h-48 space-y-1 overflow-y-auto break-words text-13">
+        {results.map(result => <li key={result.userId} className={inviteFailed(result) ? "text-destructive" : undefined}>
+          <span className="font-medium">{result.name || t("aidtHost.members.orgInvitation.unnamed")}</span> · {t(`aidtHost.members.orgInvitation.${result.outcome}`)}
+        </li>)}
+      </ul>
+    </div>}
+    {failure != null && <p role="alert" className="text-destructive">{describeInvitationFailure(failure, locale)}</p>}
     {org.loading && <p role="status">{en ? "Loading members…" : "正在加载组织成员…"}</p>}
     {org.error != null && <LoadFailure error={org.error} retry={org.reload} />}
     {org.value && (candidates.length === 0
@@ -148,8 +161,8 @@ function OrganizationPicker({ projectId, orgId, members, busy, onInvited }: {
           {visible.map(m => <label key={m.userId} className="flex cursor-pointer items-center gap-3 rounded-lg p-2 transition-colors hover:bg-muted">
             <input type="checkbox" className="h-4 w-4 shrink-0" checked={selected.includes(m.userId)} disabled={busy || sending}
               onChange={() => setSelected(ids => ids.includes(m.userId) ? ids.filter(id => id !== m.userId) : [...ids, m.userId])} />
-            <span className="min-w-0 break-all text-14">{m.displayName}
-              <span className="block text-12 text-muted-foreground">{m.email}</span>
+            <span className="min-w-0 break-all text-14">{m.displayName || m.email || t("aidtHost.members.orgInvitation.unnamed")}
+              {m.email && m.displayName && <span className="block text-12 text-muted-foreground">{m.email}</span>}
             </span>
           </label>)}
         </div>
@@ -247,7 +260,8 @@ function ProjectRoster({ projectId, orgId, canManage, owner, sessionToken, onCha
     </section>
     {canManage && <div className="flex min-w-0 flex-col gap-4">
       {roster.value && <Invitation projectId={projectId} orgId={orgId}
-        members={new Set(members.map(m => m.userId))} busy={disabled} />}
+        members={new Set(members.map(m => m.userId))} busy={disabled}
+        onMembersChanged={() => { roster.reload(); onChanged(); }} />}
     </div>}
   </div>;
 }

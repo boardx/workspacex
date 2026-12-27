@@ -8,7 +8,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(new URL("../../src/infrastructure/whiteboard/pg-whiteboard-project-access.ts", import.meta.url), "utf8");
+const access = readFileSync(new URL("../../src/infrastructure/whiteboard/pg-whiteboard-project-access.ts", import.meta.url), "utf8");
+const binding = readFileSync(new URL("../../src/infrastructure/db/session-bound-database.ts", import.meta.url), "utf8");
+const source = `${access}\n${binding}`;
 const lint = readFileSync(new URL("../../scripts/lint-permission-paths.mjs", import.meta.url), "utf8");
 
 function audit(code: string): string[] {
@@ -24,6 +26,8 @@ function audit(code: string): string[] {
   if (!/resolveWhiteboardProjectRole\(/.test(code)) errors.push("single decision path");
   if (/project_memberships|general_project_members|research_project_members/.test(code.replace(/\/\*[\s\S]*?\*\//g, ""))) errors.push("membership SQL");
   if (!/requested !== orgId\) throw/.test(code)) errors.push("session tenant binding");
+  if (!code.includes('import { sessionBoundDatabase } from "../db/session-bound-database"') ||
+      !code.includes("this.identityFor(sessionBoundDatabase(session, input.orgId))")) errors.push("caller session binding");
   return errors;
 }
 
@@ -38,5 +42,6 @@ describe("whiteboard project-access permission exemption", () => {
     expect(audit(`${source}\nconst injected = \`SELECT role FROM general_project_members\`;`)).toContain("membership SQL");
     expect(audit(source.replace("WHERE l.org_id = $1 AND l.kind", "WHERE l.kind"))).toContain("link tenant scope");
     expect(audit(source.replace("if (requested !== orgId) throw", "if (false) throw"))).toContain("session tenant binding");
+    expect(audit(source.replace("sessionBoundDatabase(session, input.orgId)", "db"))).toContain("caller session binding");
   });
 });

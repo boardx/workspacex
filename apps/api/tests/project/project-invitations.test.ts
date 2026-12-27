@@ -19,6 +19,7 @@ import { describe, expect, it } from "vitest";
 import { projectInvitation as C } from "@repo/contracts";
 import {
   createProjectInvitations,
+  inviteAidtOrgMembers,
   issueProjectInviteLink,
   listProjectInvitations,
   resendProjectInvitation,
@@ -41,6 +42,8 @@ import type {
   IssueLinkCmd,
   IssueLinkResult,
   PrepareEmailInvitationsCmd,
+  PrepareAidtOrgInvitationsCmd,
+  PrepareAidtOrgInvitationsResult,
   PrepareEmailInvitationsResult,
   PrepareResendCmd,
   PrepareResendResult,
@@ -95,6 +98,9 @@ class FakeMembers {
 }
 
 class FakeInvitations implements ProjectInvitationRepository {
+  async prepareAidtOrgInvitations(_cmd: PrepareAidtOrgInvitationsCmd): Promise<PrepareAidtOrgInvitationsResult> {
+    throw new Error("Unexpected roster invitation");
+  }
   prepared: PrepareEmailInvitationsCmd[] = [];
   links: IssueLinkCmd[] = [];
   failures: { invitationId: string; error: string }[] = [];
@@ -240,6 +246,35 @@ describe("负责人一侧的门（与 addNonWorkshopMember 同一道）", () => 
 });
 
 /* ───────────────────────── 创建 ───────────────────────── */
+
+describe("inviteAidtOrgMembers", () => {
+  it("does not treat an ordinary project or an archived classroom as an AIDT roster", async () => {
+    const { deps } = setup();
+    const input = { ...owner, userIds: ["u-target"] };
+    await rejectsWith(inviteAidtOrgMembers(deps, input), "PROJECT_ROLE_INSUFFICIENT");
+    await rejectsWith(inviteAidtOrgMembers(deps, { ...input, projectId: ARCHIVED }), "PROJECT_ARCHIVED");
+  });
+
+  it("does not prepare email tokens for a direct join and reports an independent delivery failure", async () => {
+    const { members, invitations, mail, deps } = setup();
+    members.containers.set(PROJECT, { kind: "general", status: "active", aidt: true });
+    invitations.prepareAidtOrgInvitations = async ({ userIds, planEmail }) => {
+      expect(userIds).toEqual(["wx", "mail"]);
+      const { email, invitationId } = planEmail("invitee@example.test");
+      return {
+        ok: true, context: { projectName: "校园", inviterName: "林老师" },
+        items: [
+          { userId: "wx", outcome: "joined" },
+          { userId: "mail", outcome: "email", invitation: { email, invitationId, outcome: "created" } },
+        ],
+      };
+    };
+    mail.failWith = new Error("offline");
+    const result = await inviteAidtOrgMembers(deps, { ...owner, userIds: ["wx", "wx", "mail"] });
+    expect(result.invitations).toEqual([{ userId: "wx", outcome: "joined" }, { userId: "mail", outcome: "send_failed" }]);
+    expect(invitations.failures).toEqual([{ invitationId: "inv-1", error: "MAIL_SEND_FAILED" }]);
+  });
+});
 
 describe("createProjectInvitations", () => {
   it("allows an AIDT administrator to invite by email before the invitee becomes a member", async () => {

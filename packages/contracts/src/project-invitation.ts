@@ -168,6 +168,23 @@ export const CreateEmailInvitationOutcome = z.enum([
 ]);
 
 export const operations = {
+  /** AIDT 组织成员选择器只提交用户 ID，服务端决定直接加入或发送待确认邮件。 */
+  inviteAidtOrgMembers: {
+    method: "POST",
+    path: "/projects/:projectId/invitations/organization",
+    in: z.object({
+      projectId: ProjectId,
+      userIds: z.array(z.string().trim().min(1).max(254)).min(1).max(PROJECT_INVITATION_LIMITS.emailsPerRequest),
+    }).strict(),
+    out: z.object({
+      invitations: z.array(z.object({
+        userId: z.string(),
+        outcome: z.union([CreateEmailInvitationOutcome, z.enum(["joined", "unavailable"])]),
+      }).strict()),
+    }).strict(),
+    err: ["NO_PROJECT_ROLE", "PROJECT_ROLE_INSUFFICIENT", "ORG_ROLE_INSUFFICIENT", "PROJECT_ARCHIVED", "DAILY_CAP_REACHED", "AUTH_SERVICE_UNAVAILABLE"] as const,
+  },
+
   /**
    * `createProjectInvitations` —— 批量邮箱邀请。权限：项目 owner（同 `addNonWorkshopMember`）。
    * 每个邮箱各自成败（见 `outcome`），只有整批超出每日上限才整体拒绝（`DAILY_CAP_REACHED`）。

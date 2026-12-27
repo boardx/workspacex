@@ -1,8 +1,9 @@
 /**
- * 通用项目邀请（#4787）的八条路由。协议适配，判断全在 `application`。
+ * 通用项目邀请（#4787）和 AIDT 组织成员邀请（#8720）。协议适配，判断全在 `application`。
  *
  *   负责人一侧（受全局 Guard 保护；与 `addNonWorkshopMember` 同一道 owner 门）
  *     POST /projects/:projectId/invitations                          批量邮箱邀请
+ *     POST /projects/:projectId/invitations/organization             邀请 AIDT 组织成员
  *     POST /projects/:projectId/invitations/link                     签发 / 重置邀请链接
  *     GET  /projects/:projectId/invitations                          列表
  *     POST /projects/:projectId/invitations/:invitationId/resend     重发（限频）
@@ -66,6 +67,7 @@ import {
 } from "../../application/project/accept-project-invitation";
 import {
   createProjectInvitations,
+  inviteAidtOrgMembers,
   issueProjectInviteLink,
   listProjectInvitations,
   resendProjectInvitation,
@@ -92,6 +94,7 @@ import { pendingVerificationSetCookie } from "../pending-verification-cookie";
 
 /** 导出，供 `contract-single-source.test.ts` 断言与契约是**同一个对象**而非长得像。 */
 export const CREATE_PROJECT_INVITATIONS_SCHEMA = C.operations.createProjectInvitations.in;
+export const INVITE_AIDT_ORG_MEMBERS_SCHEMA = C.operations.inviteAidtOrgMembers.in;
 export const ISSUE_PROJECT_INVITE_LINK_SCHEMA = C.operations.issueProjectInviteLink.in;
 export const LIST_PROJECT_INVITATIONS_SCHEMA = C.operations.listProjectInvitations.in;
 export const RESEND_PROJECT_INVITATION_SCHEMA = C.operations.resendProjectInvitation.in;
@@ -205,6 +208,27 @@ export class ProjectInvitationController {
         emails: body.emails,
       });
       return C.operations.createProjectInvitations.out.parse(out);
+    } catch (e) {
+      rethrow(e);
+    }
+  }
+
+  @Post(C.operations.inviteAidtOrgMembers.path)
+  async inviteOrganizationMembers(
+    @CurrentPrincipal() principal: Principal,
+    @Param("projectId") projectId: string,
+    @Body(new ZodBodyPipe(INVITE_AIDT_ORG_MEMBERS_SCHEMA)) body: z.infer<typeof INVITE_AIDT_ORG_MEMBERS_SCHEMA>,
+  ): Promise<z.infer<typeof C.operations.inviteAidtOrgMembers.out>> {
+    assertPrincipal(principal);
+    if (body.projectId !== projectId) throw new BadRequestException("project_id_mismatch");
+    try {
+      const out = await inviteAidtOrgMembers(this.manageDeps, {
+        actorId: principal.userId,
+        orgId: principal.orgId,
+        projectId,
+        userIds: body.userIds,
+      });
+      return C.operations.inviteAidtOrgMembers.out.parse(out);
     } catch (e) {
       rethrow(e);
     }

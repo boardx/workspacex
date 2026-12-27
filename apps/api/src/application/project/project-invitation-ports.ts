@@ -62,6 +62,21 @@ export type PrepareEmailInvitationsResult =
   | { readonly ok: true; readonly context: InvitationMailContext; readonly items: readonly PreparedEmailItem[] }
   | { readonly ok: false; readonly reason: "daily-cap" };
 
+export interface PrepareAidtOrgInvitationsCmd extends Omit<PrepareEmailInvitationsCmd, "items"> {
+  readonly userIds: readonly string[];
+  /** Called only for verified, email-based organization members. The raw token stays in the use case. */
+  readonly planEmail: (email: string) => PrepareEmailInvitationsCmd["items"][number];
+}
+
+export type PreparedOrgItem = { readonly userId: string } & (
+  | { readonly outcome: "joined" | "already_member" | "invalid_email" | "unavailable" }
+  | { readonly outcome: "email"; readonly invitation: PreparedEmailItem }
+);
+
+export type PrepareAidtOrgInvitationsResult =
+  | { readonly ok: true; readonly context: InvitationMailContext; readonly items: readonly PreparedOrgItem[] }
+  | { readonly ok: false; readonly reason: "daily-cap" | "forbidden" | "archived" };
+
 export interface IssueLinkCmd {
   readonly orgId: OrgId;
   readonly projectId: string;
@@ -178,6 +193,7 @@ export type ActivateInvitationResult =
   | { readonly ok: false; readonly reason: "invalid" | "login-required" | "email-required" | "archived" | "quota" };
 
 export interface ProjectInvitationRepository {
+  prepareAidtOrgInvitations(cmd: PrepareAidtOrgInvitationsCmd): Promise<PrepareAidtOrgInvitationsResult>;
   prepareEmailInvitations(cmd: PrepareEmailInvitationsCmd): Promise<PrepareEmailInvitationsResult>;
   issueLink(cmd: IssueLinkCmd): Promise<IssueLinkResult>;
   list(orgId: OrgId, projectId: string): Promise<Guarded<readonly InvitationListRow[]>>;

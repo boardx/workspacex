@@ -52,12 +52,12 @@ const tagged = "EXISTS (SELECT 1 FROM project_tags t WHERE t.project_id = p.id A
 
 // Lock first, then re-read both roles. A concurrent removal, promotion or change
 // of project profile must not turn an admin edit into a membership insertion.
-async function lockRoster(
+export async function lockRoster(
   session: TenantSession,
-  cmd: { orgId: OrgId; projectId: string; actorId: string; userId: string },
+  cmd: { orgId: OrgId; projectId: string; actorId: string; userId?: string },
 ) {
-  const row = await session.query<{ aidt: boolean }>(
-    `SELECT ${tagged} AS aidt FROM projects p WHERE p.id = $1 AND p.org_id = $2 FOR NO KEY UPDATE`,
+  const row = await session.query<{ aidt: boolean; status: "active" | "archived" }>(
+    `SELECT p.status, ${tagged} AS aidt FROM projects p WHERE p.id = $1 AND p.org_id = $2 FOR NO KEY UPDATE`,
     [cmd.projectId, cmd.orgId, aidtTag],
   );
   if (!row.rows[0]?.aidt) return null;
@@ -65,9 +65,10 @@ async function lockRoster(
     `SELECT m.user_id, m.role, m.aidt_admin FROM general_project_members m
        JOIN org_memberships o ON o.user_id=m.user_id AND o.org_id=m.org_id
       WHERE m.project_id=$1 AND m.org_id=$2 AND m.user_id IN ($3,$4) FOR SHARE OF m,o`,
-    [cmd.projectId, cmd.orgId, cmd.actorId, cmd.userId],
+    [cmd.projectId, cmd.orgId, cmd.actorId, cmd.userId ?? null],
   );
   return {
+    status: row.rows[0].status,
     actor: members.rows.find(m => m.user_id === cmd.actorId),
     target: members.rows.find(m => m.user_id === cmd.userId),
   };

@@ -24,6 +24,11 @@ import { lockOrganizationCapacity, commercialSeatAvailable } from "../org-capaci
  * `acceptLoggedIn` 与 `activate`，且都只授予 `INVITED_ORG_ROLE`（组织里权限最小的一档）。
  * 两处都先过「座位配额」——与共享组织邀请链接同一条口径（成员数 + 待处理的组织邀请数 ≥ 配额即拒）。
  */
+import { buildMemberAddedNotice } from "../../application/project/project-invitation-mail";
+import { sessionBoundDatabase } from "../db/session-bound-database";
+import { PgNotificationCenter } from "../notifications/pg-notification-center";
+import { PgProvenanceRepository } from "../provenance/pg-provenance-repository";
+import { lockRoster } from "./pg-non-workshop-member-repository";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import type {
   AcceptInvitationResult,
@@ -34,6 +39,9 @@ import type {
   InvitationMailContext,
   IssueLinkCmd,
   IssueLinkResult,
+  PrepareAidtOrgInvitationsCmd,
+  PrepareAidtOrgInvitationsResult,
+  PreparedOrgItem,
   PrepareEmailInvitationsCmd,
   PrepareEmailInvitationsResult,
   PreparedEmailItem,
@@ -50,6 +58,8 @@ import {
   decideInvitationUse,
   decideResend,
   deriveInvitationStatus,
+  isPlausibleEmail,
+  normalizeInviteEmail,
   type InvitationKind,
   type InvitationSendError,
   type InvitationStoredStatus,
@@ -101,57 +111,131 @@ export class PgProjectInvitationRepository implements ProjectInvitationRepositor
       await this.expireStale(s, cmd.orgId, cmd.projectId, cmd.now);
       const context = await this.mailContext(s, cmd.orgId, cmd.projectId, cmd.invitedBy);
 
-      const plan: { item: PrepareEmailInvitationsCmd["items"][number]; existing: PreparedEmailItem | null }[] = [];
-      for (const item of cmd.items) {
-        const member = await s.query(
-          `SELECT 1 FROM credentials c
-             JOIN general_project_members m ON m.user_id = c.user_id AND m.project_id = $1 AND m.org_id = $2
-            WHERE c.email = $3`,
-          [cmd.projectId, cmd.orgId, item.email],
-        );
-        if (member.rows.length > 0) {
-          plan.push({ item, existing: { email: item.email, outcome: "already_member", invitationId: null } });
-          continue;
-        }
-        const pending = await s.query<{ id: string }>(
-          `SELECT id FROM project_invitations
-            WHERE project_id = $1 AND org_id = $2 AND kind = 'email' AND email = $3 AND status = 'pending'`,
-          [cmd.projectId, cmd.orgId, item.email],
-        );
-        const p = pending.rows[0];
-        plan.push({
-          item,
-          existing: p === undefined ? null : { email: item.email, outcome: "already_pending", invitationId: p.id },
-        });
-      }
-
-      const toCreate = plan.filter((p) => p.existing === null);
-      if (toCreate.length > 0 && (await this.usedToday(s, cmd.orgId, cmd.projectId, cmd.now)) + toCreate.length > cmd.dailyCap) {
-        return { ok: false as const, reason: "daily-cap" as const };
-      }
-
-      const items: PreparedEmailItem[] = [];
-      for (const { item, existing } of plan) {
-        if (existing !== null) {
-          items.push(existing);
-          continue;
-        }
-        // 「先占位再发」：send_attempts=1 / last_sent_at=now 与行同事务落库，随后才调邮件。
-        await s.query(
-          `INSERT INTO project_invitations
-             (id, org_id, project_id, kind, email, token_hash, role, status, expires_at, invited_by,
-              created_at, last_sent_at, send_attempts)
-           VALUES ($1, $2, $3, 'email', $4, $5, 'collaborator', 'pending', $6, $7, $8, $8, 1)`,
-          [item.invitationId, cmd.orgId, cmd.projectId, item.email, item.tokenHash, item.expiresAt, cmd.invitedBy, cmd.now],
-        );
-        await s.query(
-          `INSERT INTO project_invitation_tokens (token_hash, invitation_id, org_id_hint) VALUES ($1, $2, $3)`,
-          [item.tokenHash, item.invitationId, cmd.orgId],
-        );
-        items.push({ email: item.email, outcome: "created", invitationId: item.invitationId });
-      }
-      return { ok: true as const, context, items };
+      return this.prepareEmailsIn(s, cmd, context);
     });
+  }
+
+  /** The roster, audit event, inbox receipt and pending email reservations commit together. */
+  async prepareAidtOrgInvitations(cmd: PrepareAidtOrgInvitationsCmd): Promise<PrepareAidtOrgInvitationsResult> {
+    return this.db.withTenant(cmd.orgId, async (s) => {
+      await lockOrganizationCapacity(s, cmd.orgId);
+      await this.lockProject(s, cmd.projectId);
+      const roster = await lockRoster(s, { orgId: cmd.orgId, projectId: cmd.projectId, actorId: cmd.invitedBy });
+      if (!roster?.actor || (roster.actor.role !== "owner" && !roster.actor.aidt_admin)) {
+        return { ok: false, reason: "forbidden" };
+      }
+      if (roster.status !== "active") return { ok: false, reason: "archived" };
+
+      // Never infer a login provider from an empty email. A linked account can have both.
+      const targets = await s.query<{ user_id: string; email: string | null; wechat: boolean }>(
+        `SELECT m.user_id, c.email, NULLIF(btrim(c.wechat_unionid), '') IS NOT NULL AS wechat
+           FROM org_memberships m JOIN credentials c ON c.user_id = m.user_id
+          WHERE m.org_id = $1 AND m.user_id = ANY($2::text[])
+          ORDER BY m.user_id FOR SHARE OF m, c`,
+        [cmd.orgId, cmd.userIds],
+      );
+      const members = new Map(targets.rows.map(r => [r.user_id, r]));
+      const context = await this.mailContext(s, cmd.orgId, cmd.projectId, cmd.invitedBy);
+      await this.expireStale(s, cmd.orgId, cmd.projectId, cmd.now);
+      const emails = targets.rows.filter(r => !r.wechat).map(r => normalizeInviteEmail(r.email ?? ""));
+      const prepared = await this.prepareEmailsIn(s, {
+        ...cmd, items: emails.filter(isPlausibleEmail).map(cmd.planEmail),
+      }, context);
+      if (!prepared.ok) return prepared;
+
+      const items: PreparedOrgItem[] = [];
+      const inbox = new PgNotificationCenter(sessionBoundDatabase(s, cmd.orgId));
+      const audit = new PgProvenanceRepository(this.db);
+      for (const userId of cmd.userIds) {
+        const member = members.get(userId);
+        if (!member) {
+          items.push({ userId, outcome: "unavailable" });
+          continue;
+        }
+        const email = normalizeInviteEmail(member.email ?? "");
+        if (!member.wechat) {
+          const invitation = prepared.items.find(i => i.email === email);
+          items.push(invitation ? { userId, outcome: "email", invitation } : { userId, outcome: "invalid_email" });
+          continue;
+        }
+        const added = await this.insertCollaborator(s, userId, { org_id: cmd.orgId, project_id: cmd.projectId });
+        // Supersede older pending invitations so their links cannot re-admit a removed member.
+        if (email) {
+          await s.query(
+            `UPDATE project_invitations SET status = 'accepted', accepted_by = $4, accepted_at = $5
+              WHERE org_id = $1 AND project_id = $2 AND kind = 'email' AND email = $3 AND status = 'pending'`,
+            [cmd.orgId, cmd.projectId, email, userId, cmd.now],
+          );
+        }
+        if (added) {
+          const eventId = await audit.appendWithin(s, {
+            orgId: cmd.orgId, type: "role-changed", actorId: cmd.invitedBy,
+            target: { kind: "membership", id: `${cmd.projectId}:${userId}` },
+            detail: { op: "project-invitation-accepted", containerKind: "general", role: "collaborator" },
+          });
+          await inbox.publish({
+            orgId: cmd.orgId, userId, kind: "system", actionable: false,
+            ...buildMemberAddedNotice({ ...context, role: "collaborator" }),
+            sourceKey: `project-member-added:${eventId}`,
+          });
+        }
+        items.push({ userId, outcome: added ? "joined" : "already_member" });
+      }
+      return { ok: true, context, items };
+    });
+  }
+
+  private async prepareEmailsIn(s: TenantSession, cmd: PrepareEmailInvitationsCmd, context: InvitationMailContext): Promise<PrepareEmailInvitationsResult> {
+    const plan: { item: PrepareEmailInvitationsCmd["items"][number]; existing: PreparedEmailItem | null }[] = [];
+    for (const item of cmd.items) {
+      const member = await s.query(
+        `SELECT 1 FROM credentials c
+           JOIN general_project_members m ON m.user_id = c.user_id AND m.project_id = $1 AND m.org_id = $2
+          WHERE c.email = $3`,
+        [cmd.projectId, cmd.orgId, item.email],
+      );
+      if (member.rows.length > 0) {
+        plan.push({ item, existing: { email: item.email, outcome: "already_member", invitationId: null } });
+        continue;
+      }
+      const pending = await s.query<{ id: string }>(
+        `SELECT id FROM project_invitations
+          WHERE project_id = $1 AND org_id = $2 AND kind = 'email' AND email = $3 AND status = 'pending'`,
+        [cmd.projectId, cmd.orgId, item.email],
+      );
+      const p = pending.rows[0];
+      plan.push({
+        item,
+        existing: p === undefined ? null : { email: item.email, outcome: "already_pending", invitationId: p.id },
+      });
+    }
+
+    const toCreate = plan.filter((p) => p.existing === null);
+    if (toCreate.length > 0 && (await this.usedToday(s, cmd.orgId, cmd.projectId, cmd.now)) + toCreate.length > cmd.dailyCap) {
+      return { ok: false as const, reason: "daily-cap" as const };
+    }
+
+    const items: PreparedEmailItem[] = [];
+    for (const { item, existing } of plan) {
+      if (existing !== null) {
+        items.push(existing);
+        continue;
+      }
+      // 「先占位再发」：send_attempts=1 / last_sent_at=now 与行同事务落库，随后才调邮件。
+      await s.query(
+        `INSERT INTO project_invitations
+           (id, org_id, project_id, kind, email, token_hash, role, status, expires_at, invited_by,
+            created_at, last_sent_at, send_attempts)
+         VALUES ($1, $2, $3, 'email', $4, $5, 'collaborator', 'pending', $6, $7, $8, $8, 1)`,
+        [item.invitationId, cmd.orgId, cmd.projectId, item.email, item.tokenHash, item.expiresAt, cmd.invitedBy, cmd.now],
+      );
+      await s.query(
+        `INSERT INTO project_invitation_tokens (token_hash, invitation_id, org_id_hint) VALUES ($1, $2, $3)`,
+        [item.tokenHash, item.invitationId, cmd.orgId],
+      );
+      items.push({ email: item.email, outcome: "created", invitationId: item.invitationId });
+    }
+    return { ok: true as const, context, items };
   }
 
   async issueLink(cmd: IssueLinkCmd): Promise<IssueLinkResult> {
@@ -576,7 +660,7 @@ export class PgProjectInvitationRepository implements ProjectInvitationRepositor
   }
 
   /** @returns `true` = 新增了一行；`false` = 已有一行（原样保留，尤其不降级 owner）。 */
-  private async insertCollaborator(s: TenantSession, userId: string, row: InvitationRow): Promise<boolean> {
+  private async insertCollaborator(s: TenantSession, userId: string, row: Pick<InvitationRow, "project_id" | "org_id">): Promise<boolean> {
     try {
       const r = await s.query<{ user_id: string }>(
         `INSERT INTO general_project_members (user_id, project_id, org_id, role)
