@@ -49,6 +49,9 @@ function key(ws: Workshop) {
 // exact snapshot has been saved. A late blur cannot restore a previous image.
 export function createStoryboardStudio(host: Host) {
   const edits = new Map<string, Map<number, Edit>>();
+  const failedSaves = new Set<string>();
+  let refreshSaveStatus = () => {};
+  let activeThumb: HTMLButtonElement | undefined;
   let focus = 0;
   let count = 6;
   let active = '';
@@ -81,18 +84,29 @@ export function createStoryboardStudio(host: Host) {
     if (!dirty?.size && !replacement) return;
     const snapshot = new Map(dirty);
     const list = replacement ?? framesOf(source);
-    const next = await host.request(source.id, 'action', {
-      action: 'update_storyboard_frames', versionId: source.steps[4].activeStoryboardId, frames: list,
-    });
-    if (next?.steps?.[4]?.storyboardFrames?.length !== list.length) throw new Error(t('分镜未完整保存', 'Some frames were not saved.'));
-    adopt(source, next);
-    // Native snapshots can still carry the HTML from before the edit.
-    next.artifacts.saved[6] = next.artifacts.drafts[6] = null;
-    for (const [index, edit] of snapshot) if (dirty?.get(index) === edit) dirty.delete(index);
-    if (!dirty?.size) edits.delete(id);
+    try {
+      const next = await host.request(source.id, 'action', {
+        action: 'update_storyboard_frames', versionId: source.steps[4].activeStoryboardId, frames: list,
+      });
+      if (next?.steps?.[4]?.storyboardFrames?.length !== list.length) throw new Error(t('分镜未完整保存', 'Some frames were not saved.'));
+      adopt(source, next);
+      // Native snapshots can still carry the HTML from before the edit.
+      next.artifacts.saved[6] = next.artifacts.drafts[6] = null;
+      for (const [index, edit] of snapshot) if (dirty?.get(index) === edit) dirty.delete(index);
+      if (!dirty?.size) edits.delete(id);
+      failedSaves.delete(id);
+    } catch (error) {
+      if (dirty?.size) failedSaves.add(id);
+      throw error;
+    } finally {
+      if (matches(id)) refreshSaveStatus();
+    }
   }
 
   function autosave(id: string, delay: number) {
+    if (!matches(id)) return;
+    failedSaves.delete(id);
+    refreshSaveStatus();
     window.clearTimeout(timer);
     timer = window.setTimeout(() => {
       if (!matches(id) || host.busy()) return;
@@ -225,6 +239,7 @@ function render() {
       if (!await host.drain() || !studio.isConnected || !matches(id)) return;
       focus = Math.max(0, Math.min(length - 1, index));
       host.refresh(host.busy());
+      activeThumb?.focus({ preventScroll: true });
     };
     // Draining speech can append a final segment, and pending autosaves can
     // replace the workshop. Only transform the latest frames after both finish.
@@ -326,6 +341,18 @@ function render() {
       status.textContent = (!uploadOnly && blocked() ? t('请先启用本地绘图 · ', 'Enable local drawing · ') : '') +
         t(`已有画面 ${drawn}/${length}`, `${drawn}/${length} illustrated`);
       bar.append(status);
+      if (drawn && missing && (missing > 1 || frame.dataUrl)) {
+        const find = document.createElement('button');
+        find.type = 'button';
+        find.className = 'ghost sb2-find-missing';
+        find.disabled = busy;
+        find.textContent = t('定位下一空格', 'Next missing image');
+        find.onclick = () => {
+          const next = frames.findIndex((f, i) => i > index && !f.dataUrl);
+          void navigate(next === -1 ? frames.findIndex(f => !f.dataUrl) : next);
+        };
+        bar.append(find);
+      }
     }
     if (!length) {
       studio.insertAdjacentHTML('beforeend', `<div class="sb2-empty">
@@ -354,9 +381,12 @@ function render() {
     }
     frames.forEach((f, i) => {
       const thumb = document.createElement('button');
+      if (index === i) activeThumb = thumb;
       thumb.type = 'button';
       thumb.className = `sb2-thumb ${index === i ? 'is-focus' : ''} ${progress?.index === i ? 'is-gen' : ''}`;
       thumb.title = f.title;
+      thumb.setAttribute('aria-label', t(`第 ${i + 1} 格，${f.title}，${f.dataUrl ? '已有画面' : '缺少画面'}`,
+        `Frame ${i + 1}, ${f.title}, ${f.dataUrl ? 'illustrated' : 'missing image'}`));
       thumb.setAttribute('aria-pressed', String(index === i));
       thumb.draggable = !busy;
       thumb.innerHTML = `${f.dataUrl ? `<img alt="" src="${escapeHtml(f.dataUrl)}" />` : '<span class="sb2-thumb-empty"></span>'}
@@ -411,7 +441,11 @@ function render() {
         </div>
       </div>
       <div class="sb2-fields">
-        <label for="sb-ed-title">${t(`第 ${num} 格 · 标题`, `Frame ${num} · Title`)}</label>
+        <div class="sb2-title-row">
+          <label for="sb-ed-title">${t(`第 ${num} 格 · 标题`, `Frame ${num} · Title`)}</label>
+          <span class="sb2-save-status" role="status"></span>
+          <button type="button" class="ghost sb2-retry" hidden ${disabled}>${t('重试保存', 'Retry save')}</button>
+        </div>
         <input id="sb-ed-title" maxlength="500" class="sb2-title" type="text" value="${escapeHtml(frame.title)}" ${disabled} />
         <label for="sb-ed-desc">${t('故事描述','Story description')}</label>
         <textarea id="sb-ed-desc" maxlength="4000" class="sb2-desc" rows="2" placeholder="${t('这一格发生了什么？','What happens here?')}" ${disabled}>${escapeHtml(frame.desc)}</textarea>
@@ -421,10 +455,23 @@ function render() {
       <div class="sb2-ed-foot">
         <button type="button" class="ghost sb2-move" data-move="-1" ${index === 0 || busy ? 'disabled' : ''}>${t('← 前移','← Earlier')}</button>
         <button type="button" class="ghost sb2-move" data-move="1" ${index + 1 === length || busy ? 'disabled' : ''}>${t('后移 →','Later →')}</button>
+        ${length < 12 ? `<button type="button" class="ghost sb2-copy" ${disabled}>${t('复制文字到新格','Copy text to new frame')}</button>` : ''}
         <span class="sb2-spacer"></span>
         ${length > 1 ? `<button type="button" class="ghost sb2-del" ${disabled}>${t('删除本格','Delete frame')}</button>` : ''}
       </div>`;
     studio.append(editor);
+    const indicator = editor.querySelector<HTMLElement>('.sb2-save-status')!;
+    const retry = button('.sb2-retry')!;
+    retry.onclick = () => autosave(id, 0);
+    refreshSaveStatus = () => {
+      const failed = failedSaves.has(id);
+      const message = failed ? t('文字未保存', 'Text not saved') : edits.has(id)
+        ? t('正在保存文字…', 'Saving text…') : t('文字已保存', 'Text saved');
+      if (indicator.textContent !== message) indicator.textContent = message;
+      indicator.classList.toggle('is-error', failed);
+      retry.hidden = !failed;
+    };
+    refreshSaveStatus();
     const title = editor.querySelector<HTMLInputElement>('#sb-ed-title')!;
     const desc = editor.querySelector<HTMLTextAreaElement>('#sb-ed-desc')!;
     const prompt = editor.querySelector<HTMLTextAreaElement>('#sb-ed-prompt')!;
@@ -484,6 +531,9 @@ function render() {
       file.value = '';
       if (!upload) return;
       try {
+        if (frame.dataUrl && !await showConfirmDialog(t('替换当前画面？', 'Replace this image?'),
+          t(`上传将覆盖第 ${num} 格的原图，保留分镜文字。`, `Uploading replaces the image in frame ${num} and keeps its text.`),
+          t('替换画面', 'Replace image'), true)) return;
         const dataUrl = await host.resize(upload, 1024);
         if (!matches(id) || !studio.isConnected) return;
         await commit(list => {
@@ -495,14 +545,26 @@ function render() {
     editor.querySelectorAll<HTMLButtonElement>('.sb2-move').forEach(b => {
       b.onclick = () => move(index, index + Number(b.dataset.move));
     });
+    button('.sb2-copy')?.addEventListener('click', () => void commit(list => {
+      const source = list[index];
+      list.splice(index + 1, 0, {
+        index: index + 1, title: source.title, desc: source.desc,
+        imagePrompt: source.imagePrompt ?? source.englishPrompt ?? '', iterationNote: source.iterationNote,
+      });
+      return reindex(list);
+    }, index + 1));
     button('.sb2-del')?.addEventListener('click', async () => {
       if (!await showConfirmDialog(t('删除这一格？', 'Delete this frame?'), t(`第 ${num} 格的文字和画面将被删除。`, `Frame ${num} will be removed.`), t('删除','Delete'), true)) return;
       if (matches(id) && studio.isConnected) await commit(list => reindex(list.filter((_, i) => i !== index)), Math.max(0, index - 1));
     });
     studio.addEventListener('keydown', e => {
-      if ((e.target as Element)?.matches('input,textarea,select')) return;
-      if (e.key === 'ArrowLeft') void navigate(index - 1);
-      if (e.key === 'ArrowRight') void navigate(index + 1);
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
+          !(e.target as Element)?.matches('.sb2-thumb:not(.sb2-thumb-add),.sb2-nav')) return;
+      const targets: Record<string, number> = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: length - 1 };
+      const target = targets[e.key];
+      if (target === undefined) return;
+      e.preventDefault();
+      if (target >= 0 && target < length && target !== index) void navigate(target);
     });
     const local = !uploadOnly && !host.workspaceImages;
     if (local || gallery.length > 1 || st.storyboardAnchor) {
@@ -517,7 +579,14 @@ function render() {
         </div></details>`);
       button('.sb2-opt')?.addEventListener('click', () => void action('translate_storyboard_prompts', frames => ({frames, style, lang: isEn() ? 'en' : 'zh'})));
       studio.querySelector<HTMLInputElement>('.sb2-check input')?.addEventListener('change', e => { chain = (e.target as HTMLInputElement).checked; });
-      button('.sb2-delete-version')?.addEventListener('click', () => void action('delete_storyboard_version', {versionId: st.activeStoryboardId ?? gallery.at(-1)?.id}, true));
+      button('.sb2-delete-version')?.addEventListener('click', async () => {
+        const versionId = st.activeStoryboardId ?? gallery.at(-1)?.id;
+        const current = gallery.find(item => item.id === versionId);
+        if (!current || !await showConfirmDialog(t(`删除故事板 V${current.version}？`, `Delete storyboard V${current.version}?`),
+          t(`本版本的 ${length} 格文字和画面将全部删除，无法撤销。`, `All ${length} frames in this version will be permanently deleted.`),
+          t('删除版本', 'Delete version'), true)) return;
+        if (studio.isConnected && matches(id)) await action('delete_storyboard_version', { versionId }, true);
+      });
     }
     return studio;
   }
