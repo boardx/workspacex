@@ -409,6 +409,34 @@ describe("project group AIDT workshop bridge", () => {
     expect(fetchApi.mock.calls[1]![1]?.body).not.toContain("authorizationBinding");
   });
 
+  it.each(["message", "regenerate_interview_guide", "summarize_activity"])("grounds a managed guide in the interview brief for %s", async action => {
+    const snapshot = { ...createStarterWorkshop(), id };
+    snapshot.steps[0]!.chosen = "怎样验证客户的付费意愿？";
+    snapshot.steps[0]!.fields = { 目标用户: "创业者", 具体场景: "课程试售", 遇到的问题: "有试听却未成交" };
+    snapshot.steps[1]!.fields = { 访谈对象: "课程创始人", 想了解什么: "报价后的实际行动" };
+    snapshot.steps[1]!.guideDraft = { 主要问题: "第一批学员是怎么找到的？", 扩展问题: "他们当时做了什么？" };
+    snapshot.steps[2]!.fields = { 画像: "不要带入后续访谈原话" };
+    const guide = { 主要问题: "你上次如何向学员报价？\n学员当场做了什么？", 扩展问题: "试听后有哪些后续联系？\n哪些记录能核实付款？" };
+    const revise = action === "regenerate_interview_guide";
+    const result = revise ? guide : { guide, reply: "请核对提纲" };
+    fetchApi.mockResolvedValueOnce(Response.json({ ...initial, workshop: snapshot }))
+      .mockResolvedValueOnce(Response.json({ text: JSON.stringify(result), model: "org-model" }))
+      .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+    const message = "访谈对象：课程创始人，想了解什么：报价后的实际行动";
+    const route = path + "/steps/1/" + (action === "message" ? "message" : "action");
+    const body = revise ? { action, feedback: "追问真实成交记录" } : action === "message" ? { message } : { action, transcript: message };
+    const res = await request("POST", route, cloudHeaders, { ...body, cloud });
+    expect(res.status).toBe(200);
+    const { prompt, instruction } = operations.generate.in.parse(JSON.parse(String(fetchApi.mock.calls[1]![1]?.body)));
+    expect(instruction).toContain("实际受访者");
+    expect(JSON.parse(prompt)).toMatchObject({ topic: snapshot.steps[0]!.chosen, scene: "课程试售", problem: "有试听却未成交",
+      interviewee: "课程创始人", goal: "报价后的实际行动", previous: Object.values(snapshot.steps[1]!.guideDraft!) });
+    expect(prompt).not.toMatch(/不要带入后续访谈原话|member-token/);
+    if (revise) expect(prompt).toContain("追问真实成交记录");
+    const saved = operations.save.in.parse(JSON.parse(String(fetchApi.mock.calls[2]![1]?.body)));
+    expect(saved.workshop.steps[1]?.guideDraft).toEqual(guide);
+  });
+
   it("keeps generated action data scoped and does not allow a stale save to overwrite another editor", async () => {
     const questions = ["我们如何让到馆前的等待可预测？", "我们如何帮助学生挑选时段？", "我们如何降低白跑的概率？"];
     fetchApi.mockResolvedValueOnce(Response.json(initial))

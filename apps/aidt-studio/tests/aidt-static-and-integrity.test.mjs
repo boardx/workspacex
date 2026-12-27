@@ -75,11 +75,28 @@ test('All /assets/... paths referenced in web/ source exist under apps/aidt-stud
   assert.deepEqual(missing, [], `Missing static assets:\n${missing.join('\n')}`);
 });
 
-test('All 351 bundled public textbook/media assets exist and are non-empty', () => {
+const interviewScenarios = 'public/assets/aidt-interview-scenarios.json';
+
+test('Studio includes the shared bilingual question sets for the workshop and desktop engine', () => {
+  const sets = JSON.parse(readStudioText(interviewScenarios));
+  assert.ok(sets.length > 0);
+  assert.equal(new Set(sets.map(set => set.id)).size, sets.length);
+  for (const { id, terms, zh, en } of sets) {
+    assert.ok(id && terms.length && terms.every(term => term.trim()));
+    for (const questions of [zh, en]) {
+      assert.equal(questions.length, 4, `${id} should have two core and two follow-up questions`);
+      assert.ok(questions.every(question => question.trim()));
+    }
+  }
+});
+
+test('All bundled public textbook/media assets exist and are non-empty', () => {
   const publicDir = path.join(STUDIO_ROOT, 'public');
   assert.ok(fs.existsSync(publicDir), 'apps/aidt-studio/public directory should exist');
   const allPublicFiles = walkFiles(publicDir);
-  assert.equal(allPublicFiles.length, 351, `Expected 351 bundled public assets, found ${allPublicFiles.length}`);
+  const upstream = JSON.parse(readStudioText('UPSTREAM_SYNC.json')).publicAssetsSynced;
+  const media = allPublicFiles.filter(file => file !== path.join(STUDIO_ROOT, interviewScenarios));
+  assert.equal(media.length, upstream.totalFiles);
 
   const emptyPublicFiles = allPublicFiles.filter((f) => fs.statSync(f).size === 0);
   assert.deepEqual(emptyPublicFiles, [], `Found zero-byte public assets: ${emptyPublicFiles.join(', ')}`);

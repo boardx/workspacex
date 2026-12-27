@@ -68,9 +68,11 @@ import {
   TEMPLATE_CSS,
   buildCardPdfHtml,
   buildCrazy8sPrintableHtml,
+  editedGuideCard,
   materializeCard,
   previewCardIndexes,
   numberQuestions,
+  previewInterviewGuide,
 } from './templates';
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
 import { createStoryboardStudio } from './storyboardStudio';
@@ -3087,9 +3089,11 @@ function mountArtifactIframes() {
     const prototype = idx === 6 ? workshop!.steps[4] : undefined;
     const selection = prototype ? `${prototype.selectedPrototypeId}:${prototype.selectedForma3dId}` : '';
     const srcHash = `${editable ? '1' : '0'}:${selection}:${html.length}:${html.slice(0, 64)}:${html.slice(-64)}`;
-    if (frame.dataset.srcHash !== srcHash) {
+    // Equal-length revisions of a question can share both ends of the HTML.
+    const frameMarkup = () => html.replaceAll('contenteditable="true"', `contenteditable="${editable}"`);
+    if (frame.dataset.srcHash !== srcHash || (idx === 1 && !frame.srcdoc.endsWith(frameMarkup()))) {
       frame.dataset.srcHash = srcHash;
-      const markup = html.replaceAll('contenteditable="true"', `contenteditable="${editable}"`);
+      const markup = frameMarkup();
       frame.onload = () => {
         const doc = frame.contentDocument;
         if (!doc) return;
@@ -3208,6 +3212,7 @@ function mountArtifactIframes() {
       const savedHtml = articles
         .map((a) => {
           const clone = a.cloneNode(true) as HTMLElement;
+          if (idx === 1 && dirtyCard) clone.classList.remove('generated-guide');
           // Normalize contenteditable line breaks to the exact plain text saved with the card.
           const target = clone.querySelector('.now [data-field]');
           if (target && improvements !== undefined) target.textContent = improvements;
@@ -3262,7 +3267,8 @@ function mountArtifactIframes() {
         return;
       }
       const btn = e.currentTarget as HTMLButtonElement | null;
-      const savedHtml = workshop!.artifacts.saved[idx] || workshop!.artifacts.drafts[idx] || '';
+      const savedHtml = idx === 1 ? workshop!.artifacts.drafts[1] || workshop!.artifacts.saved[1]
+        : workshop!.artifacts.saved[idx] || workshop!.artifacts.drafts[idx];
       if (!savedHtml) return;
       const cardTitle = tArtifactTitle(CARD_TITLES[idx]);
 
@@ -4411,6 +4417,9 @@ function renderStage() {
       workshop.artifacts.drafts[test.card] = currentTestCard(workshop, test.card);
     }
   }
+  // Messages, dictation and timed discussions all return the new guide in
+  // guideDraft before producing a discovery card. Preview it without saving.
+  if (idx === 1 && !dirtyCard) workshop.artifacts.drafts[1] = previewInterviewGuide(workshop);
   const savedIndexes = test ? [test.card] :
     idx === 4 && !hasStep5ProtoContent
       ? []
@@ -5577,7 +5586,7 @@ function createOptionIterationPanel(opts: {
       if (!complete || !current() || busy) return;
     }
     const feedback = draft.committed.trim();
-    iterDraftByKey.delete(opts.draftKey);
+    if (!(step === 1 && dirtyCard)) iterDraftByKey.delete(opts.draftKey);
     void opts.onSubmit(feedback);
   });
 
@@ -8336,6 +8345,16 @@ async function saveTestStep(change: TestSave, cards: number[]) {
 
 async function runStepAction(stepIndex: number, body: Record<string, unknown>, materializeIndexes: number[]) {
   if (!workshop || busy) return;
+  if (stepIndex === 1 && materializeIndexes.includes(1)) {
+    if (dirtyCard) {
+      showToast(t('请先保存右侧模板修改', 'Please save edits on the artifact card first'), 'warn');
+      return;
+    }
+    if (editedGuideCard(workshop)) {
+      materializeIndexes = materializeIndexes.filter(i => i !== 1);
+      showToast(t('右侧保留了手动编辑的访谈提纲。', 'Your manual edits to the interview guide have been preserved.'), 'ok');
+    }
+  }
   busy = true;
   renderTopbar();
   render();

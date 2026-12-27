@@ -42,8 +42,12 @@ describe("browser workshop payloads", () => {
     expect(result.ok).toBe(true);
     const step = (await result.json()).workshop.steps[1];
     expect(step.guideVersion).toBe(2);
-    expect(step.guideDraft.主要问题).toContain(topic);
-    expect(step.guideDraft.主要问题).toContain(feedback);
+    expect(step.guideDraft.主要问题).toContain("站台");
+    expect(step.guideDraft.主要问题).toContain("几点出发");
+    expect(step.guideDraft.扩展问题).toContain("排了多久");
+    expect(step.guideDraft.扩展问题).toContain("轮到自己");
+    expect(step.guideDraft.主要问题).not.toContain(topic);
+    expect(JSON.stringify(step.guideDraft)).not.toMatch(/请追问|不要讨论|访谈员提示/);
     expect(step.guideDraft.扩展问题).not.toBe(first.扩展问题);
     expect(step.fields["访谈对象"]).toBe("通勤者");
     expect(step.ready).toBe(false);
