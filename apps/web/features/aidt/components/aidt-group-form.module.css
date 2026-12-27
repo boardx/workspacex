@@ -29,7 +29,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.content[data-assign="true"] {
+.content[data-roster="true"] {
   grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
   grid-template-areas: "name roster" "details roster";
 }
@@ -181,7 +181,7 @@
   .project-info input, .project-info > label > input { font-size: 16px; }
   .dialog { --group-inset: 18px; }
   .heading { padding-block: 14px; }
-  .content[data-assign="true"] { display: block; }
+  .content[data-roster="true"] { display: block; }
   .roster { min-height: 0; border-left: none; background: transparent; }
   .directory { position: static; padding-bottom: 0; gap: 8px; }
   .people { max-height: 186px; }

@@ -117,6 +117,43 @@ describe("project-bound AIDT groups", () => {
     await expect(api.edit(alice, projectId, group.id, edit)).rejects.toMatchObject({ status: 403 });
   });
 
+  it("lets members edit their group's profile without changing assignments, notices or workshop content", async () => {
+    const { group } = await api.create(owner, projectId, { name: "原组", memberIds: ["alice", "bob"] });
+    const { group: other } = await api.create(owner, projectId, { name: "其他组", memberIds: [] });
+    const data = snapshot(group.id);
+    const { group: saved } = await api.save(bob, projectId, group.id, data);
+    const notices = await groupNotices();
+    const roster = { memberIds: saved.memberIds, previousMemberIds: saved.memberIds, revision: saved.revision };
+    const profile = { name: "访谈组", tags: ["教育"], description: "课堂观察", cover: "data:image/jpeg;base64,/9j/2Q==" };
+    const edit = { ...roster, ...profile };
+    await expect(api.edit(alice, projectId, other.id, {
+      ...profile, memberIds: [], previousMemberIds: [], revision: other.revision,
+    })).rejects.toMatchObject({ status: 403 });
+    await expect(api.members(alice, projectId, group.id, roster)).rejects.toMatchObject({ status: 403 });
+    await expect(api.edit(alice, projectId, group.id, { ...edit, memberIds: ["alice"] })).rejects.toMatchObject({ status: 403 });
+    await expect(api.edit(alice, projectId, group.id, { ...edit, previousMemberIds: ["alice"] })).rejects.toMatchObject({ status: 409 });
+    const updated = await api.edit(alice, projectId, group.id, edit, "1");
+    expect(updated.group).toMatchObject({ ...profile, memberIds: saved.memberIds, creatorId: "owner", revision: saved.revision + 1 });
+    await expect(api.edit(bob, projectId, group.id, edit)).rejects.toMatchObject({ status: 409 });
+    expect(await api.read(bob, projectId, group.id)).toMatchObject({ group: profile, workshop: data.workshop });
+    expect(await groupNotices()).toEqual(notices);
+
+    await api.members(owner, projectId, group.id, { ...roster, revision: updated.group.revision, memberIds: ["bob"] });
+    await expect(api.edit(alice, projectId, group.id, { ...edit, revision: updated.group.revision })).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("lets a legacy group's only member update its profile without claiming it or adding others", async () => {
+    const id = "ws-unassigned";
+    await asApp(orgId, c => c.query("INSERT INTO aidt_project_groups(org_id,project_id,id,name) VALUES ($1,$2,$3,'历史组')", [orgId, projectId, id]));
+    const { group } = await api.join(alice, projectId, id, {}, "1");
+    const edit = { name: "新组名", memberIds: group.memberIds, previousMemberIds: group.memberIds, revision: group.revision };
+    await expect(api.edit(alice, projectId, id, { ...edit, memberIds: ["alice", "bob"] })).rejects.toMatchObject({ status: 403 });
+    await api.edit(alice, projectId, id, edit, "1");
+    expect((await api.list(alice, projectId, "1")).groups).toMatchObject([
+      { name: edit.name, memberIds: ["alice"], creatorId: null, revision: group.revision + 1 },
+    ]);
+  });
+
   it("only lets the project founder assign a missing creator once, from existing and retained members", async () => {
     const id = "ws-legacy";
     await asApp(orgId, c => c.query("INSERT INTO aidt_project_groups(org_id,project_id,id,name) VALUES ($1,$2,$3,'历史组')", [orgId, projectId, id]));
@@ -405,6 +442,9 @@ describe("project-bound AIDT groups", () => {
     expect(current.projectName).toBe("课堂");
     await asApp(orgId, c => c.query("UPDATE projects SET status='archived' WHERE id=$1", [projectId]));
     await expect(api.save(alice, projectId, a.id, snapshot(a.id, 1))).rejects.toMatchObject({ status: 403 });
+    await expect(api.edit(alice, projectId, a.id, {
+      name: "改名", revision: current.group.revision, previousMemberIds: a.memberIds, memberIds: a.memberIds,
+    })).rejects.toMatchObject({ status: 403 });
     await expect(api.create(owner, projectId, {name:"三组"})).rejects.toMatchObject({ status: 403 });
     expect(await api.read(owner, projectId, a.id)).toEqual(current);
   });

@@ -60,8 +60,11 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState("");
   const canManage = (owner || !!admin) && !readOnly;
-  const canEdit = (group: AidtGroupSummary) => !readOnly && (canManage || group.creatorId === userId);
-  const canAssign = existing ? canEdit(existing) : canManage;
+  const canManageGroup = (group: AidtGroupSummary) => canManage || (!readOnly && group.creatorId === userId);
+  // Legacy servers that omit creatorId don't support member edits.
+  const canEdit = (group: AidtGroupSummary) => canManageGroup(group) ||
+    (!readOnly && group.creatorId !== undefined && group.canOpen && group.memberIds.includes(userId));
+  const canAssign = existing ? canManageGroup(existing) : canManage;
 
   React.useEffect(() => {
     const abort = new AbortController();
@@ -97,7 +100,8 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
   function closeEditor() { setEditor(null); setError(""); }
 
   async function save(kind: "join" | "create" | "edit", id: string, body: unknown) {
-    if (saving || readOnly || (kind === "create" && !canCreate) || (kind === "edit" && !canAssign)) return;
+    if (saving || readOnly || (kind === "create" && !canCreate) ||
+      (kind === "edit" && (!existing || !canEdit(existing)))) return;
     setSaving(true);
     setError("");
     try {
@@ -151,8 +155,8 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
               <p>{readOnly ? (en ? "Read only" : "当前项目只读") :
                 en ? "Each group completes six design steps and confirms its report in step seven. Materials and progress are saved separately." : "各组独立完成六个设计步骤，在第七步确认报告。资料和进度按组保存。"}</p>
               {!readOnly && !canManage && myGroup?.creatorId === null && <p className="mt-2">
-                {en ? `“${myGroup.name}” has no recorded creator. Ask the project founder to assign one in Edit group.`
-                  : `「${myGroup.name}」尚未记录创建人，请联系项目创始人在「编辑小组」中指定。`}{" "}
+                {en ? `“${myGroup.name}” has no recorded creator. You can edit group details. Ask the project founder to assign a creator to manage members.`
+                  : `「${myGroup.name}」尚未记录创建人。你可以编辑小组资料，如需管理组员，请联系项目创始人指定创建人。`}{" "}
                 <button type="button" disabled={saving} className="font-medium underline underline-offset-4" onClick={reload}>
                   {en ? "Refresh groups" : "刷新小组"}
                 </button>
@@ -195,11 +199,11 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
           </ul>
         </>}
       <Dialog open={!!editor} onOpenChange={open => { if (!open && !saving) closeEditor(); }}>
-        <AidtFormDialogContent group narrow={!canAssign} hideClose={saving}
+        <AidtFormDialogContent group narrow={!existing && !canAssign} hideClose={saving}
           title={existing ? en ? "Edit group" : "编辑小组" : en ? "New group" : "新建小组"} description={projectName}>
           <AidtGroupForm key={existing?.id ?? "new"} existing={existing} projectTags={projectTags}
             en={en} owner={owner} userId={userId} projectId={projectId} groups={groups} canAssign={canAssign}
-            saving={saving} onProjectMembersChange={onProjectMembersChange}
+            saving={saving} membersById={membersById} onProjectMembersChange={onProjectMembersChange}
             onCancel={closeEditor} onSave={body => void save(existing ? "edit" : "create", existing?.id ?? "", body)}>
             {error && <div role="alert" className={`${styles.notice} ${formStyles.feedback}`}>{error}
               <button type="button" className={styles.secondary} onClick={() => { closeEditor(); clearFilters(); reload(); }}>{en ? "Refresh list" : "刷新列表"}</button>
