@@ -904,6 +904,66 @@ async fn desktop_does_not_restore_a_local_identity_on_upgrade() {
 }
 
 #[tokio::test]
+async fn aidt_legacy_projects_require_a_bound_local_session_and_one_specific_org() {
+    let ws = TempWorkspace::new("aidt-legacy");
+    let router = Router::new().route(
+        "/api/auth/login",
+        post(|| async { Json(json!({"sessionToken":"issued-token"})) }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let mut config = ws.base_config(None);
+    config.web_upstream = Some(origin.clone());
+    let gw = start_gateway(config).await.unwrap();
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let mode = |value: Value| client.post(format!("{}/_core/mode", gw.url)).json(&value);
+    let path = "/_core/aidt/legacy-projects";
+    let url = format!("{}{path}?orgId=org-a", gw.url);
+    let list = || client.get(&url).bearer_auth("issued-token");
+    mode(json!({"mode":"local-only", "cloud_origin":origin}))
+        .send().await.unwrap().error_for_status().unwrap();
+    for request in [client.get(&url), client.get(&url).bearer_auth("guest-local-offline"), list()] {
+        assert_eq!(request.send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    }
+    client.post(format!("{}/api/auth/login", gw.url)).json(&json!({}))
+        .send().await.unwrap().error_for_status().unwrap();
+
+    for org in ["org-a", "org-b", "guest-local-org"] {
+        client.post(format!("{}/api/projects", gw.url)).bearer_auth("issued-token")
+            .json(&json!({"orgId":org, "name":org, "profile":"aidt"}))
+            .send().await.unwrap().error_for_status().unwrap();
+    }
+    for query in ["", "orgId=", "orgId=%20", "orgId=%67uest-local-org", "orgId=org-a&org%49d=org-b"] {
+        let invalid = client.get(format!("{}{path}?{query}", gw.url)).bearer_auth("issued-token");
+        assert_eq!(invalid.send().await.unwrap().status(), StatusCode::BAD_REQUEST, "{query}");
+    }
+    let write = client.post(&url).bearer_auth("issued-token").json(&json!({"name":"ignored"}));
+    assert_eq!(write.send().await.unwrap().status(), StatusCode::METHOD_NOT_ALLOWED);
+    let projects: Value = list().send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
+    let old: Value = client.get(format!("{}/api/projects?orgId=org-a", gw.url)).bearer_auth("issued-token")
+        .send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
+    assert_eq!(projects, old);
+    assert_eq!(projects.as_array().unwrap().len(), 1);
+    assert_eq!(projects[0]["name"], "org-a");
+
+    mode(json!({"mode":"cloud-online"})).send().await.unwrap().error_for_status().unwrap();
+    assert_eq!(list().send().await.unwrap().status(), StatusCode::FORBIDDEN);
+    mode(json!({"mode":"local-only","cloud_region":"us"})).send().await.unwrap().error_for_status().unwrap();
+    assert_eq!(list().send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    gw.shutdown().await;
+
+    let mut upstream = ws.base_config(None);
+    upstream.web_upstream = Some(origin.clone());
+    upstream.api_upstream = origin;
+    let gw = start_gateway(upstream).await.unwrap();
+    let request = client.get(format!("{}{path}?orgId=org-a", gw.url)).bearer_auth("issued-token");
+    assert_eq!(request.send().await.unwrap().status(), StatusCode::FORBIDDEN);
+    gw.shutdown().await;
+    task.abort();
+}
+
+#[tokio::test]
 async fn desktop_runs_local_chat_only_with_a_session_from_the_active_service() {
     let ws = TempWorkspace::new("login-local-chat");
     let router = Router::new()

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Cpu, ExternalLink, Globe, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ExternalLink, X } from "lucide-react";
 import type {
   AidtCloudAuthorizationBinding,
   AidtCloudVisibilityBadge,
@@ -82,6 +82,7 @@ export interface AidtStudioFrameProps {
   readonly localDirectory?: {
     readonly projectId?: string;
     readonly onListChange?: (visible: boolean) => void;
+    readonly onImportPrevious?: () => void;
   };
   readonly groupScope?: AidtGroupScope;
   readonly start?: string;
@@ -721,6 +722,7 @@ export function AidtStudioFrame({
     );
   }, [locale]);
 
+  const onImportPrevious = localDirectory?.onImportPrevious;
   React.useEffect(() => {
     if (typeof window === "undefined") return;
     const handleBridgeMessages = (event: MessageEvent) => {
@@ -737,6 +739,14 @@ export function AidtStudioFrame({
       }
       if (data.type === "wsx:open-model-manager") {
         setWsxModelManagerOpen(true);
+        return;
+      }
+      if (data.type === "wsx:aidt-cloud-access") {
+        setModelPanelOpen(true);
+        return;
+      }
+      if (data.type === "wsx:aidt-previous-projects") {
+        onImportPrevious?.();
         return;
       }
       if (data.type === "wsx:aidt-bridge-ready") {
@@ -773,12 +783,12 @@ export function AidtStudioFrame({
     };
     window.addEventListener("message", handleBridgeMessages);
     return () => window.removeEventListener("message", handleBridgeMessages);
-  }, [postCloudPolicyToIframe, postModelPolicySyncToIframe, locale, setLocale]);
+  }, [postCloudPolicyToIframe, postModelPolicySyncToIframe, locale, setLocale, onImportPrevious]);
 
   // Never include sessionToken or auth credentials in the iframe URL or DOM attributes.
   const iframeSrc = resolveAidtStudioUrl(
     selectedView,
-    localDirectory ? "/_aidt/index.html"
+    localDirectory ? (onImportPrevious ? "/_aidt/index.html?legacyImport=1" : "/_aidt/index.html")
       : groupId ? `/_aidt/index.html?groupId=${encodeURIComponent(groupId)}${webGroup ? "&imageService=workspace" : ""}`
       : process.env.NEXT_PUBLIC_AIDT_STUDIO_URL,
     initialLangRef.current,
@@ -815,13 +825,11 @@ export function AidtStudioFrame({
       setGroupFailure, () => window.location.assign(backHref), () => authorizedCloud.current,
     );
   }, [projectId, groupId, sessionToken, backHref, iframeSrc, hasGroupEngine]);
-  const modelToggleLabel = activeCloudConfirmation
+  const cloudVisibility = activeCloudConfirmation
     ? isEn
       ? `Cloud · ${formatVisibilityBadgeEn(activeCloudConfirmation.decision.visibilityBadge, activeCloudConfirmation.decision.visibilityLabel)}`
       : `云端 · ${activeCloudConfirmation.decision.visibilityLabel}`
-    : webGroup ? (isEn ? "Template · Choose model" : "模板引导 · 选择模型") : isEn
-      ? "Model Policy"
-      : "模型策略";
+    : null;
   const workbenchTitle = isEn ? "AIDT Studio" : "AIDT Studio";
   const activeConflictCloudRecord = activeConflict
     ? cloudWorkshopsById.get(activeConflict.entityId)
@@ -834,6 +842,7 @@ export function AidtStudioFrame({
     >
       <header
         data-testid="aidt-studio-topbar"
+        data-model-visibility={activeCloudConfirmation?.decision.visibilityBadge ?? "local-default"}
         data-aidt-execution-mode={activeCloudConfirmation ? "explicit-cloud" : webGroup ? "template" : "local"}
         data-aidt-cloud-model={activeCloudConfirmation?.modelId ?? ""}
         data-storage-authority={
@@ -892,30 +901,6 @@ export function AidtStudioFrame({
               {isEn ? "Session expired" : "授权已失效"}
             </span>
           ) : null}
-
-          <button
-            type="button"
-            aria-expanded={modelPanelOpen}
-            data-testid="aidt-studio-model-policy-toggle"
-            data-model-visibility={activeCloudConfirmation?.decision.visibilityBadge ?? "local-default"}
-            onClick={() => setModelPanelOpen((open) => !open)}
-            className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Cpu aria-hidden className="h-3 w-3 text-primary" />
-            <span>{modelToggleLabel}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="aidt-host-language-toggle"
-            aria-label={isEn ? "Switch language to Chinese" : "切换界面语言为英文"}
-            title={isEn ? "Switch to 中文" : "Switch to English"}
-            onClick={() => setLocale(isEn ? "zh-CN" : "en")}
-            className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Globe aria-hidden className="h-3 w-3 text-primary" />
-            <span>中文 / EN</span>
-          </button>
         </div>
       </header>
 
@@ -985,8 +970,16 @@ export function AidtStudioFrame({
       {modelPanelOpen ? (
         <div
           data-testid="aidt-studio-model-policy-panel"
-          className="shrink-0 border-b border-border bg-muted/30 px-4 py-3"
+          className="max-h-[50%] shrink-0 overflow-y-auto border-b border-border bg-muted/30 px-4 py-3"
         >
+          <div className="mb-2 flex items-center gap-3 text-13">
+            <strong>{isEn ? "Workshop cloud access" : "工作坊云端授权"}</strong>
+            {cloudVisibility && <span>{cloudVisibility}</span>}
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setModelPanelOpen(false)}
+              aria-label={isEn ? "Close workshop cloud access" : "关闭工作坊云端授权"}>
+              <X aria-hidden className="h-4 w-4" />
+            </Button>
+          </div>
           {groupId && activeCloudConfirmation ? <div className="flex items-center justify-between gap-3 text-13">
             <span>{isEn ? "Authorized model" : "已授权模型"} · {activeCloudConfirmation.modelId}</span>
             <Button variant="outline" size="sm" onClick={() => setActiveCloudConfirmation(null)}>

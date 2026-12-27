@@ -19,8 +19,8 @@ type Props = { projectId?: string; children: React.ReactNode };
 const directory = "/_aidt/api/local-projects";
 const sqliteId = /^proj-[0-9a-f]{32}$/;
 
-// Relative URLs only. A cloud bearer would change gateway routing and could
-// turn a local recovery read into a request for the user's online projects.
+// Only the Core local-only import endpoint gets an explicit bearer. Never send
+// it to the studio engine or use the mode-dependent /api/projects for import.
 const localRequest = { credentials: "omit", redirect: "error", cache: "no-store" } as const;
 
 async function gatewayUsesLocalProjects(signal: AbortSignal) {
@@ -115,8 +115,10 @@ function DesktopSource({ recoveryOrg, projectId, children }: Props & { recoveryO
   </div>;
 }
 
-async function readPreviousProjects(orgId: string, signal: AbortSignal) {
-  const result = await fetch("/api/projects?orgId=" + encodeURIComponent(orgId), { ...localRequest, signal });
+async function readPreviousProjects(orgId: string, token: string, signal: AbortSignal) {
+  const result = await fetch("/_core/aidt/legacy-projects?orgId=" + encodeURIComponent(orgId), {
+    ...localRequest, signal, headers: { Authorization: `Bearer ${token}` },
+  });
   if (!result.ok) throw new Error("LOCAL_PROJECTS_UNAVAILABLE");
   const rows: unknown = await result.json();
   if (!Array.isArray(rows)) throw new Error("LOCAL_PROJECTS_UNAVAILABLE");
@@ -144,8 +146,15 @@ function LocalDirectory({ recoveryOrg, projectId }: { recoveryOrg: string | null
   const [revision, retry] = React.useReducer(n => n + 1, 0);
   const [existing, setExisting] = React.useState<Set<string> | null>();
   const [opened, setOpened] = React.useState<string>();
-  const [atList, setAtList] = React.useState(true);
+  const [view, setView] = React.useState<"list" | "import" | "inside">("list");
+  const onListChange = React.useCallback((atList: boolean) => {
+    setView(current => atList ? (current === "inside" ? "list" : current) : "inside");
+  }, []);
+  const onImportPrevious = React.useCallback(() => {
+    setView(current => current === "list" ? "import" : current);
+  }, []);
   const onOpen = React.useCallback((id: string) => {
+    setView("inside");
     setOpened(id);
     if (!projectId) setExisting(ids => new Set(ids).add(id));
   }, [projectId]);
@@ -170,10 +179,15 @@ function LocalDirectory({ recoveryOrg, projectId }: { recoveryOrg: string | null
     <Button variant="outline" onClick={retry}>{t("aidtHost.home.retry")}</Button>
   </div>;
   if (!existing) return <p role="status" className="p-4">{t("aidtHost.workspace.loadingProject")}</p>;
-  // Recovery is optional. A stalled legacy read or its retry must never replace the live workshop.
+  // Only an explicit import or a legacy deep link needs the previous SQLite directory.
+  // Keep the iframe URL stable when entering a group or dismissing the import panel.
   return <>
-    {recoveryOrg && (projectId ? !opened : atList) && <PreviousProjects orgId={recoveryOrg} projectId={projectId} existing={existing} onOpen={onOpen} />}
-    {(!projectId || opened) && <AidtStudioFrame key={opened} localDirectory={{ projectId: opened, onListChange: projectId ? undefined : setAtList }} />}
+    {recoveryOrg && (projectId ? !opened : view === "import") && <PreviousProjects
+      orgId={recoveryOrg} projectId={projectId} existing={existing} onOpen={onOpen} onClose={() => setView("list")} />}
+    {(!projectId || opened) && <AidtStudioFrame key={opened} localDirectory={{
+      projectId: opened, onListChange: projectId ? undefined : onListChange,
+      onImportPrevious: !projectId && recoveryOrg ? onImportPrevious : undefined,
+    }} />}
   </>;
 }
 
@@ -185,11 +199,12 @@ function UnavailableLink() {
   </div>;
 }
 
-function PreviousProjects({ orgId, projectId, existing, onOpen }: {
-  orgId: string; projectId?: string; existing: Set<string>; onOpen: (id: string) => void;
+function PreviousProjects({ orgId, projectId, existing, onOpen, onClose }: {
+  orgId: string; projectId?: string; existing: Set<string>; onOpen: (id: string) => void; onClose: () => void;
 }) {
   const { t, locale } = useI18n();
   const en = locale === "en";
+  const token = useOptionalSession()?.session?.sessionToken;
   const [revision, retry] = React.useReducer(n => n + 1, 0);
   const [pending, setPending] = React.useState<ProjectListItem[]>();
   const [incomplete, setIncomplete] = React.useState(false);
@@ -202,7 +217,8 @@ function PreviousProjects({ orgId, projectId, existing, onOpen }: {
     const { signal } = controller;
     setIncomplete(false);
     setPending(undefined);
-    void readPreviousProjects(orgId, signal).then(({ projects, incomplete }) => {
+    if (!token) return;
+    void readPreviousProjects(orgId, token, signal).then(({ projects, incomplete }) => {
       if (signal.aborted) return;
       const matching = projectId ? projects.filter(row => row.id === projectId) : projects;
       if (projectId && matching.length === 1 && existing.has(projectId)) { onOpen(projectId); return; }
@@ -210,7 +226,7 @@ function PreviousProjects({ orgId, projectId, existing, onOpen }: {
       setIncomplete(incomplete);
     }).catch(() => { if (!signal.aborted) setIncomplete(true); });
     return () => { controller.abort(); write.current?.abort(); };
-  }, [orgId, projectId, existing, onOpen, revision]);
+  }, [orgId, token, projectId, existing, onOpen, revision]);
 
   async function open(row: ProjectListItem) {
     if (write.current) return;
@@ -235,11 +251,18 @@ function PreviousProjects({ orgId, projectId, existing, onOpen }: {
     }
   }
 
-  if (!incomplete && !pending) return projectId ? <p role="status" className="p-4">{t("aidtHost.workspace.loadingProject")}</p> : null;
-  if (!incomplete && !pending?.length) return projectId ? <UnavailableLink /> : null;
+  if (projectId && !incomplete && pending?.length === 0) return <UnavailableLink />;
   return <section className="max-h-48 shrink-0 space-y-2 overflow-y-auto border-b border-border bg-muted/30 px-5 py-3 text-13">
+    {!projectId && <div className="flex items-center justify-between">
+      <strong>{en ? "Import previous projects" : "导入旧项目"}</strong>
+      <Button disabled={saving} variant="ghost" size="sm" onClick={onClose}>{en ? "Close" : "关闭"}</Button>
+    </div>}
+    {!incomplete && !pending && <p role="status">{t("aidtHost.workspace.loadingProject")}</p>}
+    {!incomplete && pending?.length === 0 && <p role="status">{en ? "No previous projects to import." : "没有可导入的旧项目。"}</p>}
     {incomplete && <div role="alert" className="flex items-center gap-3">
-      <p>{en ? "Some previous projects could not be read." : "部分旧版本机项目读取失败。"}</p>
+      <p>{pending
+        ? (en ? "Some previous project records are incomplete." : "部分旧项目记录不完整。")
+        : (en ? "Cannot load the previous project list. Check your login and local mode." : "无法读取旧项目列表，请检查登录状态和本机模式。")}</p>
       <Button disabled={saving} size="sm" variant="outline" onClick={retry}>{t("aidtHost.home.retry")}</Button>
     </div>}
     {pending && pending.length > 0 && <p className="text-muted-foreground">{en ? "Opening copies the project title and tags to the local workspace. All cloud accounts using the same OS user on this device can see these projects, even after switching accounts." : "打开后，旧项目名称和标签会复制到本机工作坊。本机工作坊由这台电脑的同一系统用户共享，切换云账号后仍可见。"}</p>}

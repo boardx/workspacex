@@ -31,9 +31,17 @@ const project = {
   tags: [AIDT_PROJECT_TAG, "课程：设计", "校园"],
 };
 const localProjects = "/_aidt/api/local-projects";
+const legacyProjects = "/_core/aidt/legacy-projects?orgId=o1";
+const lobbySrc = "/_aidt/index.html?legacyImport=1&view=workshop";
 const requests = vi.fn<typeof fetch>();
 const local = (child: React.ReactNode) => <EditionProvider edition="local">{child}</EditionProvider>;
 const writes = () => requests.mock.calls.filter(([, init]) => init?.method === "POST");
+async function requestImport(origin = window.location.origin, source?: Window) {
+  const frame = await screen.findByTestId("aidt-studio-iframe") as HTMLIFrameElement;
+  fireEvent(window, new MessageEvent("message", {
+    data: { type: "wsx:aidt-previous-projects" }, origin, source: source ?? frame.contentWindow,
+  }));
+}
 let existing: { id: string }[];
 let another: boolean;
 let oldEngine: boolean;
@@ -51,8 +59,8 @@ beforeEach(() => {
   state.membership.mockResolvedValue({ role: "owner", members: [] });
   requests.mockImplementation(async (url, init) => {
     if (url === "/_core/mode") return Response.json({ ok: true, mode: state.mode, cloud_region_selectable: true });
-    if (url === "/api/projects?orgId=o1" && legacyResult === "broken") return new Response(null, { status: 500 });
-    if (url === "/api/projects?orgId=o1") return Response.json([
+    if (url === legacyProjects && legacyResult === "broken") return new Response(null, { status: 401 });
+    if (url === legacyProjects) return Response.json([
       ...(legacyResult === "partial" ? [{ id: "no-fields" }] : []),
       project,
       ...(another ? [{ ...project, id: "proj-" + "d".repeat(32), name: "第二个旧项目" }] : []),
@@ -75,9 +83,35 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
+it("opens the lobby without scanning old projects and ignores untrusted import messages", async () => {
+  legacyResult = "broken";
+  render(local(<AidtHome />));
+  const frame = await screen.findByTestId("aidt-studio-iframe");
+  await requestImport("https://studio.invalid");
+  await requestImport(window.location.origin, window);
+  expect(requests.mock.calls.map(([url]) => url)).toEqual(["/_core/mode", localProjects]);
+  expect(screen.queryByRole("alert")).toBeNull();
+  await requestImport();
+  expect(await screen.findByRole("alert")).toHaveTextContent("无法读取旧项目列表");
+  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByTestId("aidt-studio-iframe")).toBe(frame);
+  expect(writes()).toHaveLength(0);
+});
+
+it("offers no import when there are no new records", async () => {
+  existing = [{ id: projectId }];
+  render(local(<AidtHome />));
+  await requestImport();
+  expect(await screen.findByText("没有可导入的旧项目。")).toBeVisible();
+  expect(screen.queryByText(project.name)).toBeNull();
+  expect(writes()).toHaveLength(0);
+});
+
 it("uses the desktop engine for signed-in local-only users and imports only after confirmation", async () => {
   render(local(<AidtHome />));
-  expect(await screen.findByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?view=workshop");
+  expect(await screen.findByTestId("aidt-studio-iframe")).toHaveAttribute("src", lobbySrc);
+  await requestImport();
   const open = await screen.findByRole("button", { name: "在本机工作坊打开" });
   expect(screen.getByText(project.name)).toBeVisible();
   expect(screen.getByText(/切换云账号后仍可见/)).toBeVisible();
@@ -86,17 +120,17 @@ it("uses the desktop engine for signed-in local-only users and imports only afte
   expect(screen.queryByText("归档")).toBeNull();
   expect(writes()).toHaveLength(0);
   fireEvent.click(open);
-  await waitFor(() => expect(screen.getByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?view=workshop#project-" + projectId));
+  await waitFor(() => expect(screen.getByTestId("aidt-studio-iframe")).toHaveAttribute("src", lobbySrc + "#project-" + projectId));
   expect(writes()).toHaveLength(1);
   expect(JSON.parse(String(writes()[0]?.[1]?.body))).toEqual({
     importId: projectId, title: project.name, members: [], tags: ["课程：设计", "校园"],
   });
   expect(state.groups).not.toHaveBeenCalled();
   for (const [url, init] of requests.mock.calls) {
-    expect(["/_core/mode", "/api/projects?orgId=o1", localProjects]).toContain(url);
+    expect(["/_core/mode", legacyProjects, localProjects]).toContain(url);
     expect(init?.credentials).toBe("omit");
     expect(init?.redirect).toBe("error");
-    expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+    expect(new Headers(init?.headers).get("Authorization")).toBe(url === legacyProjects ? "Bearer synthetic-token" : null);
   }
 });
 
@@ -126,7 +160,7 @@ it("never probes the unscoped default org or falls back to a different project",
   state.org = GUEST_LOCAL_ORG_ID;
   render(local(<AidtProjectWorkspace projectId={projectId} />));
   await screen.findByRole("alert");
-  expect(requests.mock.calls.some(([url]) => String(url).startsWith("/api/projects"))).toBe(false);
+  expect(requests.mock.calls.map(([url]) => url)).toEqual(["/_core/mode"]);
   expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
   expect(writes()).toHaveLength(0);
 });
@@ -160,7 +194,8 @@ it.each(["broken", "partial"] as const)("keeps the live workshop when previous d
   legacyResult = result;
   render(local(<AidtHome />));
   const frame = await screen.findByTestId("aidt-studio-iframe");
-  expect(await screen.findByRole("alert")).toHaveTextContent("旧版本机项目读取失败");
+  await requestImport();
+  expect(await screen.findByRole("alert")).toHaveTextContent(result === "partial" ? "部分旧项目记录不完整" : "无法读取旧项目列表");
   if (result === "partial") expect(screen.getByText(project.name)).toBeVisible();
   legacyResult = "ok";
   fireEvent.click(screen.getByRole("button", { name: "重试" }));
@@ -187,6 +222,7 @@ it("keeps the hosted flow on loopback local web with no gateway", async () => {
 
 it("does not import a project if the gateway mode changed after the list loaded", async () => {
   render(local(<AidtHome />));
+  await requestImport();
   const button = await screen.findByRole("button", { name: "在本机工作坊打开" });
   state.mode = "cloud-online";
   fireEvent.click(button);
@@ -196,6 +232,7 @@ it("does not import a project if the gateway mode changed after the list loaded"
 
 it("cancels an in-flight confirmation when switching organizations", async () => {
   const { rerender } = render(local(<AidtHome />));
+  await requestImport();
   const button = await screen.findByRole("button", { name: "在本机工作坊打开" });
   let finish!: (response: Response) => void;
   requests.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
@@ -210,6 +247,7 @@ it("cancels an in-flight confirmation when switching organizations", async () =>
 it("keeps other old projects available after recovering one from the list", async () => {
   another = true;
   render(local(<AidtHome />));
+  await requestImport();
   const open = await screen.findAllByRole("button", { name: "在本机工作坊打开" });
   expect(open).toHaveLength(2);
   fireEvent.click(open[0]!);
@@ -223,8 +261,11 @@ it("keeps other old projects available after recovering one from the list", asyn
     });
   }
   navigateTo("#step-1");
+  await requestImport();
   expect(screen.queryByRole("button", { name: "在本机工作坊打开" })).toBeNull();
   navigateTo("#lobby");
+  expect(requests.mock.calls.filter(([url]) => url === legacyProjects)).toHaveLength(1);
+  await requestImport();
   expect(await screen.findByText("第二个旧项目")).toBeVisible();
   expect(screen.getByTestId("aidt-studio-iframe")).toBe(iframe);
   expect(screen.queryByText(project.name)).toBeNull();
@@ -274,7 +315,7 @@ it("switches the hosted lobby to the local directory immediately without an open
   render(local(<AidtHome />));
   await screen.findByTestId("aidt-home-empty");
   await changeMode("local-only");
-  expect(await screen.findByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?view=workshop");
+  expect(await screen.findByTestId("aidt-studio-iframe")).toHaveAttribute("src", lobbySrc);
   expect(screen.queryByTestId("aidt-home-empty")).toBeNull();
   expect(writes()).toHaveLength(0);
 });

@@ -2249,6 +2249,7 @@ window.addEventListener('pointercancel', releasePointerGuard, true);
 const APP_ZOOM_STEPS = [80, 90, 100, 110, 120, 130, 140, 150] as const;
 const APP_ZOOM_STORAGE_KEY = 'aidt_ui_zoom_pct_v1';
 let appZoomPct: number = (() => {
+  if (isEmbeddedInWorkspaceX) return 100;
   try {
     const raw = Number(localStorage.getItem(APP_ZOOM_STORAGE_KEY));
     if (Number.isFinite(raw) && raw >= 80 && raw <= 150) return Math.round(raw / 10) * 10;
@@ -2282,6 +2283,7 @@ function stepAppZoom(delta: -1 | 1) {
 
 function installZoomGuards() {
   applyAppZoom(appZoomPct, false);
+  if (isEmbeddedInWorkspaceX) return;
   if ((window as unknown as { __aidtZoomGuardsBound?: boolean }).__aidtZoomGuardsBound) return;
   (window as unknown as { __aidtZoomGuardsBound?: boolean }).__aidtZoomGuardsBound = true;
 
@@ -2334,31 +2336,18 @@ function renderTopbar() {
   }
   document.body.dataset.aidtBusy = busy ? '1' : '0';
   const activeCloud = getActiveAidtCloudPayload();
-  const policy = isEmbeddedInWorkspaceX ? wsxModelPolicy : null;
-  // Plan A's policy names a default. The workshop may use another installed model.
-  const activeModelName = currentEnginePayload().model;
-  const localPlan = policy?.preset === 'local-only' || policy?.label === 'A';
-  const wsxPolicyPillText = projectGroup && engineStatus.mode === 'cloud-web'
-    ? t('模板引导', 'Guided templates')
-    : projectGroup && !localPlan
-    ? `${t('本地', 'Local')} · ${activeModelName || t('未连接', 'Offline')}`
-    : localPlan
-    ? `A · ${activeModelName || t('未连接', 'Offline')}`
-    : policy?.model && policy.label && !policy.label.includes(policy.model)
-      ? `${policy.label} · ${policy.model}`
-      : policy?.label || policy?.model;
-  const dotState = busy
-    ? 'busy'
-    : activeCloud || (!projectGroup && !localPlan && wsxPolicyPillText) || engineStatus.ok
-      ? 'ok'
-      : 'off';
-  const teamOrTitle = workshop ? workshop.teamName?.trim() || workshop.title : '';
+  const allowImport = isEmbeddedInWorkspaceX && localLobby && page === -2 &&
+    new URLSearchParams(location.search).get('legacyImport') === '1';
+  const activeModelName = isEmbeddedInWorkspaceX ? '' : currentEnginePayload().model;
+  const dotState = busy ? 'busy' : activeCloud || engineStatus.ok ? 'ok' : 'off';
   const engineShort = busy
     ? t('推理中…', 'Thinking…')
     : activeCloud
       ? t(`授权云模型 · ${activeCloud.modelId}`, `Authorized Cloud · ${activeCloud.modelId}`)
-      : wsxPolicyPillText
-        ? wsxPolicyPillText
+      : projectGroup
+        ? engineStatus.mode === 'cloud-web'
+          ? t('模板引导', 'Guided templates')
+          : `${t('本地', 'Local')} · ${activeModelName || t('未连接', 'Offline')}`
         : engineStatus.ok
           ? activeModelName || 'Local AI'
           : t('未连接', 'Offline');
@@ -2389,6 +2378,7 @@ function renderTopbar() {
       }
       ${workshop && page !== -2 ? `<button id="btn-overview" class="topbar-clean-btn ${page === -1 ? 'is-active' : ''}">${t('总览', 'Overview')}</button>` : ''}
       ${workshop && page !== -2 ? `<button id="btn-review" class="topbar-clean-btn ${page === 6 ? 'is-active' : ''}">${t('成果', 'Artifacts')}</button>` : ''}
+      ${isEmbeddedInWorkspaceX ? '' : `
       <button class="engine-pill topbar-clean-btn" id="btn-toggle-drawer" data-aidt-cloud-mode="${activeCloud ? 'explicit-cloud' : 'local'}" type="button" title="${activeCloud ? escapeHtml(`${activeCloud.provider} · ${activeCloud.modelId}`) : t('本地引擎与模型状态', 'Local AI Engine')}">
         <span class="engine-dot" data-state="${dotState}"></span>
         <span${activeCloud ? ` id="aidt-cloud-mode-pill" data-cloud-model="${escapeHtml(activeCloud.modelId)}"` : ''}>${escapeHtml(engineShort)}</span>
@@ -2397,14 +2387,17 @@ function renderTopbar() {
         <button type="button" id="btn-zoom-out" class="topbar-zoom-btn" title="${t('缩小界面文字 (⌘/Ctrl -)', 'Zoom Out (⌘/Ctrl -)')}" ${appZoomPct <= 80 ? 'disabled' : ''}>−</button>
         <button type="button" id="btn-zoom-reset" class="topbar-zoom-pct tabular-nums" title="${t('点击恢复默认 100% (⌘/Ctrl 0)', 'Reset to 100% (⌘/Ctrl 0)')}">${appZoomPct}%</button>
         <button type="button" id="btn-zoom-in" class="topbar-zoom-btn" title="${t('放大界面文字 (⌘/Ctrl +)', 'Zoom In (⌘/Ctrl +)')}" ${appZoomPct >= 150 ? 'disabled' : ''}>+</button>
-      </div>
+      </div>`}
       <div class="topbar-more-wrap">
         <button type="button" class="topbar-clean-btn topbar-more-btn" id="btn-more-menu" aria-label="${t('更多选项', 'More')}">···</button>
         <div class="topbar-more-menu" id="topbar-more-menu" hidden>
           <button type="button" id="btn-lobby">${t('🏠 小组大厅', '🏠 Teams')}</button>
-          <button type="button" id="btn-models">${hasDownloadingModel ? t('📦 模型管理（下载中）', '📦 Models (Downloading)') : t('📦 模型管理', '📦 Models')}</button>
+          ${allowImport ? `<button type="button" id="btn-previous-projects">${t('导入旧项目', 'Import previous projects')}</button>` : ''}
+          ${isEmbeddedInWorkspaceX
+            ? `<button type="button" id="btn-cloud-access">${t('工作坊云端授权', 'Workshop cloud access')}${activeCloud ? ' ✓' : ''}</button>`
+            : `<button type="button" id="btn-models">${hasDownloadingModel ? t('📦 模型管理（下载中）', '📦 Models (Downloading)') : t('📦 模型管理', '📦 Models')}</button>`}
           <button type="button" id="btn-learn">${t('📚 学习中心', '📚 Learning Hub')}</button>
-          <button type="button" id="btn-lang-toggle">${t('🌐 Switch to English', '🌐 切换为中文')}</button>
+          ${isEmbeddedInWorkspaceX ? '' : `<button type="button" id="btn-lang-toggle">${t('🌐 Switch to English', '🌐 切换为中文')}</button>`}
           <div class="topbar-more-sep"></div>
           <button type="button" id="btn-check-update">${t(`检查更新 · v${escapeHtml(appVersion)}`, `Check Update · v${escapeHtml(appVersion)}`)}</button>
         </div>
@@ -2418,6 +2411,9 @@ function renderTopbar() {
   };
   topbarEl.querySelector('#btn-more-menu')?.addEventListener('click', (ev) => {
     ev.stopPropagation();
+    // Project and group lists share this toolbar and navigate without rebuilding it.
+    const previous = moreMenu?.querySelector<HTMLButtonElement>('#btn-previous-projects');
+    if (previous) previous.hidden = location.hash !== '#lobby';
     if (moreMenu) moreMenu.hidden = !moreMenu.hidden;
   });
   if (!(window as unknown as { __aidtMoreMenuBound?: boolean }).__aidtMoreMenuBound) {
@@ -2456,22 +2452,19 @@ function renderTopbar() {
   topbarEl.querySelector('#btn-overview')?.addEventListener('click', () => go(-1));
   topbarEl.querySelector('#btn-review')?.addEventListener('click', () => go(6));
   topbarEl.querySelector('#btn-learn')?.addEventListener('click', () => { closeMore(); go(9); });
-  topbarEl.querySelector('#btn-models')?.addEventListener('click', () => {
+  topbarEl.querySelector('#btn-models')?.addEventListener('click', () => { closeMore(); go(8); });
+  topbarEl.querySelector('#btn-cloud-access')?.addEventListener('click', () => {
     closeMore();
-    if (isEmbeddedInWorkspaceX) {
-      requestWorkspaceXModelManager();
-      return;
-    }
-    go(8);
+    window.parent.postMessage({ type: 'wsx:aidt-cloud-access' }, window.location.origin);
+  });
+  topbarEl.querySelector('#btn-previous-projects')?.addEventListener('click', () => {
+    closeMore();
+    window.parent.postMessage({ type: 'wsx:aidt-previous-projects' }, window.location.origin);
   });
   topbarEl.querySelector('#btn-zoom-out')?.addEventListener('click', () => stepAppZoom(-1));
   topbarEl.querySelector('#btn-zoom-reset')?.addEventListener('click', () => applyAppZoom(100));
   topbarEl.querySelector('#btn-zoom-in')?.addEventListener('click', () => stepAppZoom(1));
   topbarEl.querySelector('#btn-toggle-drawer')?.addEventListener('click', () => {
-    if (isEmbeddedInWorkspaceX) {
-      requestWorkspaceXModelManager();
-      return;
-    }
     if (!workshop) return void go(8);
     drawerOpen = !drawerOpen;
     drawerEl.hidden = !drawerOpen;
@@ -5207,10 +5200,12 @@ function renderStage() {
     const maxImgs = getMaxComposerImages();
     if (maxImgs <= 0) {
       showToast(
-        t(
-          '当前模型不支持识图，请在右上角切换至 Qwen3.5 4B / 9B 等多模态模型后再添加图片附件。',
-          'Active model is text-only. Switch to Qwen3.5 4B/9B to attach images.'
-        ),
+        isEmbeddedInWorkspaceX
+          ? t('请在个人菜单中切换至支持识图的模型后再添加图片。', 'Select a vision model in your profile menu before adding images.')
+          : t(
+              '当前模型不支持识图，请切换至 Qwen3.5 4B / 9B 等多模态模型后再添加图片附件。',
+              'Active model is text-only. Switch to Qwen3.5 4B/9B to attach images.'
+            ),
         'warn',
         4000
       );

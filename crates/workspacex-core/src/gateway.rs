@@ -52,6 +52,7 @@ use crate::updater::{
 use crate::voice;
 use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
 
+mod aidt_legacy;
 mod chat_dictation;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_ollama;
@@ -4012,6 +4013,7 @@ pub async fn start_gateway_with_template_store(
         .route("/_core/web-hotfix/status", get(core_web_hotfix_status))
         .route("/_core/web-hotfix/apply", axum::routing::post(core_web_hotfix_apply))
         .route("/_core/mode", get(core_get_mode).post(core_set_mode))
+        .route("/_core/aidt/legacy-projects", get(aidt_legacy::list_projects))
         .route("/_core/models/status", get(core_models_status))
         .route("/_core/models/pull", axum::routing::post(core_models_pull))
         .route("/_core/models/pull/status", get(core_models_pull_status))
