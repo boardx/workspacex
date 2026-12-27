@@ -1,13 +1,37 @@
 #fact-hint { color: var(--muted); }
 #fact-input[aria-invalid="true"] + #fact-hint { color: var(--danger, #b42318); }
-.report-preview-tools:not([hidden]) {
+#report-facts {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+#report-facts summary { font-weight: 600; cursor: pointer; }
+#report-facts div { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
+#report-facts p { white-space: pre-wrap; margin: 4px 0; }
+#report-facts textarea { display: block; box-sizing: border-box; width: 100%; min-height: 80px; margin: 8px 0; }
+#report-facts button { padding: 6px 10px; margin-inline: 6px; }
+.report-reader { container-type: inline-size; }
+.report-reader.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  padding: 12px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+}
+.report-reader.is-expanded .report-pdf-preview-frame { flex: 1; min-height: 0; }
+.report-preview-tools:not([hidden]), .report-search:not([hidden]) {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 5px;
   margin-bottom: 8px;
 }
-#rep-chapter { flex: 1; min-width: 0; text-overflow: ellipsis; }
-#rep-chapter, #rep-zoom {
+#rep-chapter, #rep-search { flex: 1; min-width: 110px; text-overflow: ellipsis; }
+.report-preview-tools button, #rep-chapter, .report-search button, #rep-search {
   font-size: 12.5px;
   padding: 6px 9px;
   border: 1px solid var(--border);
@@ -15,4 +39,9 @@
   background: var(--surface);
   color: inherit;
   cursor: pointer;
+}
+#rep-search { cursor: text; }
+#rep-prev-chapter, #rep-next-chapter { font-size: 18px; line-height: 1; min-width: 32px; }
+@container (max-width: 410px) {
+  #rep-chapter { flex-basis: calc(100% - 80px); }
 }
