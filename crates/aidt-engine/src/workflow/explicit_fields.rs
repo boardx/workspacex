@@ -102,6 +102,28 @@ mod tests {
     use serde_json::json;
 
     #[tokio::test]
+    async fn discovery_messages_update_only_the_active_participant() {
+        let mut ws = json!({
+            "steps": [{}, {
+                "ready": true, "fields": {}, "notes": [], "activeInterviewId": "b",
+                "interviews": [{"id": "a", "selectedQuote": "不变"}, {"id": "b"}]
+            }]
+        });
+        let quote = process_step_message(&mut ws, 1, "一句原话：入口不好找", "", 11434)
+            .await
+            .unwrap();
+        assert_eq!(quote["generateDiscoveryCard"], false);
+        let context = process_step_message(&mut ws, 1, "当时情境：排队时", "", 11434)
+            .await
+            .unwrap();
+        assert_eq!(context["generateDiscoveryCard"], true);
+        let interviews = &ws["steps"][1]["interviews"];
+        assert_eq!(interviews[0]["selectedQuote"], "不变");
+        assert_eq!(interviews[1]["selectedQuote"], "入口不好找");
+        assert_eq!(interviews[1]["context"], "排队时");
+    }
+
+    #[tokio::test]
     async fn step_one_preserves_chinese_clauses_in_fields_and_candidates() {
         let mut ws = json!({
             "engine": {"lang": "zh"},

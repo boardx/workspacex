@@ -82,6 +82,7 @@ test('report pairs each stored quote, observation and photo with its own partici
   });
   ws.steps[1].interviews = [
     interview('小黄', '找不到路', '走错楼层', 'data:image/png;base64,AAAA'),
+    interview('未完成', ' ', '等在站台', 'data:image/png;base64,DDDD'),
     interview('小林', '我在等车', '查看时间', 'data:image/png;base64,BBBB'),
   ];
   ws.steps[1].discoveryPhoto = 'data:image/png;base64,CCCC';
@@ -89,6 +90,8 @@ test('report pairs each stored quote, observation and photo with its own partici
   expect(report).toMatch(/小黄[\s\S]*找不到路[\s\S]*走错楼层[\s\S]*AAAA[\s\S]*小林[\s\S]*我在等车[\s\S]*查看时间[\s\S]*BBBB/);
   expect(report).not.toContain('不导出原始转写');
   expect(report).not.toContain('data:image/png;base64,CCCC');
+  expect(report).not.toContain('2-2 · 未完成');
+  expect(report).not.toContain('data:image/png;base64,DDDD');
 });
 
 test('cover and footer use the local generation day and fall back to local today for legacy reports', () => {
