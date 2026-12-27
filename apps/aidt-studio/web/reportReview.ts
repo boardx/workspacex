@@ -64,6 +64,8 @@ export function reportButtons(report: WorkshopReport, editing: boolean, dirty: b
     confirmed && action('archive', archived ? t('✓ 已归档', '✓ Archived') : t('归档报告', 'Archive Report'), '', archived),
     action('pdf', t('导出 PDF', 'Export PDF'), 'accent'),
     generated && action('toggle', editing ? t('切换 PDF 预览', 'PDF Preview') : t('编辑 Markdown', 'Edit MD')),
+    editing && action('save', t('保存修改', 'Save changes'), '', !dirty),
+    editing && action('revert', t('撤销修改', 'Revert changes'), 'ghost', !dirty),
     generated && action('md', t('导出 .md', 'Export .md')),
     confirmed && action('home', t('返回总览', 'Overview')),
   ].filter(Boolean).join('');

@@ -19,6 +19,7 @@ import { open3DViewerModal } from './viewer3d';
 import { buildIllustratedReportPdfHtml, computeReportStats } from './reportBuilder';
 import { reportButtons, reportChange, reportState, reportStatus, reportSubtasks, updateReviewProgress, type ReportOperation } from './reportReview';
 import { downloadReportPdf } from './reportPdf';
+import { bindReportEditor, bindReportFact, mountReportPreview, reportFactPrompt } from './reportWorkspace';
 import { formatReportApiError, formatReportSourceNotice } from './reportProvenance';
 import { openStepMethodModal, renderAcademyPage, renderAcademyConceptChipsHtml, bindAcademyConceptChips } from './academy';
 import { narratorVoice, narratorSelectHtml, narratorSelectLightHtml, isCloudVoiceId, setCloudVoiceReady, isCloudVoiceReady, FacilitatorVoiceController, type VoiceStatus } from './voice';
@@ -9068,9 +9069,10 @@ function renderReportPage() {
             nextFact && !rep.markdown
               ? `
             <div class="card-box" id="fact-card">
-              <strong>${t('补充报告资料 · ', 'Add Report Details · ')}${escapeHtml(nextFactLabel)}</strong>
+              <strong>${t('补充报告资料', 'Add Report Details')} ${REPORT_SUPPLEMENTS.indexOf(nextFact) + 1}/${REPORT_SUPPLEMENTS.length} · ${escapeHtml(nextFactLabel)}</strong>
               <p>${t('每次补充一项。暂时没有真实材料时，可点击「标为待补」，报告将如实标注，绝不编造。', 'Add one item at a time. If you do not have real data yet, click "Mark TBD" — the report will never fabricate facts.')}</p>
-              <textarea id="fact-input" style="width:100%;min-height:80px;padding:8px;border:1px solid var(--border);border-radius:8px" placeholder="${escapeHtml(nextFact[0] === 'team_roles' && workshop.members ? t(`已同步小组成员：${workshop.members}，可补充各自分工…`, `Synced members: ${workshop.members}. Add each member's role…`) : t(`请输入${nextFact[1]}…`, `Enter ${nextFact[2]}…`))}"></textarea>
+              <textarea id="fact-input" aria-label="${escapeHtml(nextFactLabel)}" aria-describedby="fact-hint" style="width:100%;min-height:80px;padding:8px;border:1px solid var(--border);border-radius:8px" placeholder="${escapeHtml(reportFactPrompt(nextFact[0], workshop.members))}"></textarea>
+              <small id="fact-hint" role="status"></small>
               <div class="actions">
                 <button class="primary" id="btn-save-fact">${t('保存这项', 'Save Item')}</button>
                 <button id="btn-skip-fact">${t('标为待补', 'Mark TBD')}</button>
@@ -9192,29 +9194,13 @@ function renderReportPage() {
     }
   };
 
-  if (nextFact && !rep.markdown) {
-    const saveFact = async (val: string) => {
-      try {
-        syncLiveReportEditor();
-        const updated = await callReportMutation(`/api/workshops/${workshop!.id}/report/fact`, 'POST', {
-          id: nextFact[0],
-          value: val,
-        });
-        workshop = updated;
-        delete fieldDrafts['fact-input'];
-        const factEl = document.getElementById('fact-input') as HTMLTextAreaElement | null;
-        if (factEl) factEl.value = '';
-        render();
-      } catch (err) {
-        showToast(formatReportApiError(err, getLang()), 'error', 4800);
-      }
-    };
-    appEl.querySelector('#btn-save-fact')?.addEventListener('click', () => {
-      const val = (appEl.querySelector('#fact-input') as HTMLTextAreaElement).value.trim();
-      if (val) saveFact(val);
-    });
-    appEl.querySelector('#btn-skip-fact')?.addEventListener('click', () => saveFact(t('待补', 'TBD')));
-  }
+  const savePendingFact = nextFact && !rep.markdown ? bindReportFact(appEl, nextFact[0], workshop, {
+    request: value => callReportMutation(`/api/workshops/${workshop!.id}/report/fact`, 'POST', { id: nextFact[0], value }),
+    current: () => workshop,
+    accept: updated => { workshop = updated; delete fieldDrafts['fact-input']; },
+    error: err => showToast(formatReportApiError(err, getLang()), 'error', 4800),
+    refresh: render,
+  }) : null;
 
   const triggerDownloadIllustratedPdf = async (statusEl?: HTMLElement | null) => {
     if (!workshop) return;
@@ -9229,6 +9215,7 @@ function renderReportPage() {
 
   const triggerGen = async (useLocalModel: boolean) => {
     if (!workshop || busy) return;
+    if (savePendingFact && !await savePendingFact()) return;
     syncLiveReportEditor();
     if ((reportDirty || workshop.report.userEdited || workshop.report.confirmed) &&
       !(await showConfirmDialog(
@@ -9388,28 +9375,23 @@ function renderReportPage() {
       }
     };
     body.append(ta);
+    bindReportEditor(body, ta, rep.markdown ?? '', async () => {
+      if (!await persistEditorDraft('save')) return;
+      const { selectionStart, selectionEnd, scrollTop } = ta;
+      render();
+      const editor = appEl.querySelector<HTMLTextAreaElement>('.report-editor');
+      editor?.focus({ preventScroll: true });
+      editor?.setSelectionRange(selectionStart, selectionEnd);
+      if (editor) editor.scrollTop = scrollTop;
+      showToast(t('报告正文已保存。', 'Report text saved.'), 'ok');
+    });
   } else {
     const iframe = document.createElement('iframe');
     iframe.className = 'report-pdf-preview-frame';
     iframe.title = t('图文项目总结报告 PDF 预览', 'Illustrated Project Report PDF Preview');
     iframe.setAttribute('sandbox', 'allow-same-origin');
     iframe.srcdoc = buildIllustratedReportPdfHtml(workshop);
-    // Fit the A4 report to the (1/3-width) output panel by zooming its document
-    const fitReport = () => {
-      const doc = iframe.contentDocument;
-      if (!doc?.documentElement) return;
-      const z = Math.min(1, Math.max(0.35, (iframe.clientWidth - 18) / 820));
-      (doc.documentElement.style as CSSStyleDeclaration & { zoom: string }).zoom = String(z);
-    };
-    iframe.addEventListener('load', fitReport);
-    if ('ResizeObserver' in window) {
-      const ro = new ResizeObserver(() => {
-        if (!iframe.isConnected) { ro.disconnect(); return; }
-        fitReport();
-      });
-      ro.observe(iframe);
-    }
-    body.append(iframe);
+    mountReportPreview(body, workshop.id, iframe);
   }
 
   body.querySelector('#rep-md')?.addEventListener('click', async (e) => {
