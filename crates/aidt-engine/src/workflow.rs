@@ -1,4 +1,4 @@
-use crate::ollama;
+use crate::{interview_guide, ollama};
 use chrono::Utc;
 use serde_json::{json, Map, Value};
 
@@ -78,6 +78,7 @@ fn field_english_aliases(zh_key: &str) -> &'static [&'static str] {
         "具体场景" => &["specific context", "context", "scenario"],
         "遇到的问题" => &["core problem", "problem", "pain point"],
         "访谈对象" => &["interviewee", "participant"],
+        "学生拟题" => &["student question"],
         "想了解什么" => &["interview goal", "what to learn", "research goal"],
         "一句原话" => &["key user quote", "user quote", "selected quote", "quote"],
         "当时情境" => &["what happened", "interview context", "situation"],
@@ -476,138 +477,6 @@ pub async fn generate_step1_candidates_with_context(
     if let Ok(res) = ollama::generate_json(model, port, &sys, &prompt, schema, 0.5, 450).await {
         if let Some(list) = parse_step1_candidates(&res) {
             return (list, true);
-        }
-    }
-    if let Some(ctx) = crate::cloud_llm::active_context() {
-        ctx.record_block("cloud_execution_blocked: CLOUD_STRUCTURED_ANSWER_INVALID");
-    }
-    (fallback, false)
-}
-
-pub async fn generate_step2_guide(
-    topic: &str,
-    interviewee: &str,
-    goal: &str,
-    student_q: &str,
-    model: &str,
-    port: u16,
-) -> (Value, bool) {
-    let auto_en = {
-        let sample = format!("{topic} {interviewee} {goal}");
-        let ascii_letters = sample.chars().filter(|c| c.is_ascii_alphabetic()).count();
-        let cjk = sample.chars().filter(|c| ('\u{4e00}'..='\u{9fff}').contains(c)).count();
-        ascii_letters >= 12 && ascii_letters > cjk * 2
-    };
-    generate_step2_guide_with_lang(topic, interviewee, goal, student_q, model, port, auto_en, None).await
-}
-
-#[derive(Clone, Copy)]
-pub struct GuideRevision<'a> {
-    pub feedback: &'a str,
-    pub context: &'a str,
-}
-
-pub async fn generate_step2_guide_with_lang(
-    topic: &str,
-    interviewee: &str,
-    goal: &str,
-    student_q: &str,
-    model: &str,
-    port: u16,
-    is_en: bool,
-    revision: Option<GuideRevision<'_>>,
-) -> (Value, bool) {
-    let prefix = if student_q.is_empty() {
-        String::new()
-    } else {
-        format!("{student_q}\n")
-    };
-    let mut fallback = if is_en {
-        json!({
-            "主要问题": format!(
-                "{prefix}Could you walk me through a recent real experience related to \"{}\"?\nRegarding \"{}\", what signals or information guided your decision at that moment?\nWhich part of the process felt most frustrating, uncertain, or time-consuming?",
-                if topic.is_empty() { "this proposition" } else { topic },
-                goal
-            ),
-            "扩展问题": "What special circumstances force you to change your usual approach?\nWho else was involved, and whom do you check with when key information is missing?\nLooking back at that moment, what information did you wish you had seen earlier?"
-        })
-    } else {
-        json!({
-            "主要问题": format!(
-                "{prefix}请回忆一次与「{}」相关的实际经历，当时发生了什么？\n关于「{goal}」，你当时依据什么做出判断并采取行动？\n整个过程中最让你犹豫或费力的环节是什么？",
-                if topic.is_empty() { "本轮命题" } else { topic }
-            ),
-            "扩展问题": "有哪些特殊情况会让你改变原来的做法？\n当时还有哪些人参与？如果信息不够，你会向谁确认？\n如果回看那次经历，你最希望提前知道什么信息？"
-        })
-    };
-    // The card numbers each line as a question. Only the current request belongs here.
-    if let Some(revision) = revision {
-        let hint = revision.feedback.split_whitespace().collect::<Vec<_>>().join(" ");
-        if !hint.is_empty() {
-            let followups = fallback["扩展问题"].as_str().unwrap_or_default();
-            let probe = if is_en {
-                format!("Could you describe what happened next? (Interviewer note: {hint})")
-            } else {
-                format!("能具体说说后来发生了什么吗？（访谈员提示：{hint}）")
-            };
-            fallback["扩展问题"] = json!(format!("{followups}\n{probe}"));
-        }
-    }
-    if model.trim().is_empty() {
-        return (fallback, false);
-    }
-    let schema = json!({
-        "type": "object",
-        "required": ["main_questions", "followup_questions"],
-        "additionalProperties": false,
-        "properties": {
-            "main_questions": { "type": "array", "items": { "type": "string" } },
-            "followup_questions": { "type": "array", "items": { "type": "string" } }
-        }
-    });
-    let (sys, mut prompt) = if is_en {
-        (
-            system_prompt_for_lang("en"),
-            format!(
-                "Draft a 2-column Design Thinking empathy interview guide in English:\n- Topic: {topic}\n- Interviewee: {interviewee}\n- Goal: {goal}\n{}Requirements: `main_questions` must have 3 open-ended core questions, `followup_questions` must have 3 deeper probing follow-ups, no numbering prefixes.",
-                if student_q.is_empty() { String::new() } else { format!("- Student question (incorporate first): {student_q}\n") }
-            ),
-        )
-    } else {
-        (
-            AIDT_SYSTEM.to_string(),
-            format!(
-                "请为设计思维共情访谈拟定两栏访谈提纲：\n- 本轮命题：{topic}\n- 访谈对象：{interviewee}\n- 想了解什么：{goal}\n{}要求：main_questions 给出 3 条开放式主要问题，followup_questions 给出 3 条深入追问的扩展问题，均不带编号前缀。",
-                if student_q.is_empty() { String::new() } else { format!("- 学生拟题（请保留并融入主要问题第一条）：{student_q}\n") }
-            ),
-        )
-    };
-    if let Some(revision) = revision {
-        prompt.push('\n');
-        prompt.push_str(revision.context);
-    }
-    if let Ok(res) = ollama::generate_json(model, port, &sys, &prompt, schema, 0.35, 600).await {
-        let mut main: Vec<String> = res
-            .get("main_questions")
-            .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect())
-            .unwrap_or_default();
-        let follow: Vec<String> = res
-            .get("followup_questions")
-            .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect())
-            .unwrap_or_default();
-        if main.len() >= 2 && follow.len() >= 2 {
-            if !student_q.is_empty() {
-                main.insert(0, student_q.to_string());
-            }
-            return (
-                json!({
-                    "主要问题": main.join("\n"),
-                    "扩展问题": follow.join("\n")
-                }),
-                true,
-            );
         }
     }
     if let Some(ctx) = crate::cloud_llm::active_context() {
@@ -1617,36 +1486,6 @@ pub async fn process_step_message(
                 }
             }
         }
-        if step_index == 1 {
-            let ready = ws.pointer("/steps/1/ready").and_then(|v| v.as_bool()).unwrap_or(false);
-            if !ready {
-                let lower_val = value.to_ascii_lowercase();
-                let stu_rest = value
-                    .strip_prefix("学生拟题：")
-                    .or_else(|| value.strip_prefix("学生拟题:"))
-                    .or_else(|| {
-                        if lower_val.starts_with("student question:") {
-                            Some(&value["student question:".len()..])
-                        } else {
-                            None
-                        }
-                    });
-                if let Some(rest) = stu_rest {
-                    let q = rest.trim();
-                    if !q.is_empty() {
-                        let st = ws.pointer_mut("/steps/1").unwrap();
-                        st["studentQuestion"] = json!(q);
-                        let reply = if is_en {
-                            "Recorded your student interview question; it will be included at the top of Core Questions."
-                        } else {
-                            "已记录学生拟题，将随主要问题一起核对。"
-                        };
-                        push_note(st, value, reply, false);
-                        return Ok(json!({ "reply": reply, "aiPowered": false }));
-                    }
-                }
-            }
-        }
         if step_index == 2 {
             let persona_chosen = ws.pointer("/steps/2/personaChosen").and_then(|v| v.as_str()).is_some();
             if persona_chosen {
@@ -1705,10 +1544,36 @@ pub async fn process_step_message(
     }
 
     // Step 02 guide revision or post-interview discovery fields
+    let mut guide_fields = Vec::new();
     if step_index == 1 {
         let ready = ws.pointer("/steps/1/ready").and_then(|v| v.as_bool()).unwrap_or(false);
         let has_draft = ws.pointer("/steps/1/guideDraft").map(|v| !v.is_null()).unwrap_or(false);
-        if has_draft && !ready {
+        if !ready {
+            guide_fields = parse_explicit_fields(value, &["访谈对象", "想了解什么", "学生拟题"]);
+            if let Some((_, q)) = guide_fields.iter().find(|(key, _)| key == "学生拟题") {
+                let st = &mut ws["steps"][1];
+                let previous = st["studentQuestion"].as_str().unwrap_or("").to_string();
+                st["studentQuestion"] = json!(q);
+                if guide_fields.len() == 1 {
+                    if has_draft {
+                        let mut draft = st["guideDraft"].clone();
+                        let current = draft["主要问题"].as_str().unwrap_or("");
+                        let retained = current.lines().filter(|line| *line != previous && *line != q).collect::<Vec<_>>();
+                        draft["主要问题"] = json!(format!("{q}\n{}", retained.join("\n")).trim());
+                        interview_guide::store(st, draft);
+                    }
+                    let reply = if is_en {
+                        "Recorded your student interview question; it will be included at the top of Core Questions."
+                    } else {
+                        "已记录学生拟题，将随主要问题一起核对。"
+                    };
+                    push_note(st, value, reply, false);
+                    return Ok(json!({ "reply": reply, "aiPowered": false }));
+                }
+                guide_fields.retain(|(key, _)| key != "学生拟题");
+            }
+        }
+        if has_draft && !ready && guide_fields.is_empty() {
             let lower_val = value.to_ascii_lowercase();
             let manual_edit = value
                 .strip_prefix("修改主要问题：")
@@ -1735,9 +1600,9 @@ pub async fn process_step_message(
                 });
             if let Some((target, rest)) = manual_edit {
                 let st = ws.pointer_mut("/steps/1").unwrap();
-                st["guideDraft"][target] = json!(rest.trim());
-                let ver = st.get("guideVersion").and_then(|v| v.as_i64()).unwrap_or(1) + 1;
-                st["guideVersion"] = json!(ver);
+                let mut draft = st["guideDraft"].clone();
+                draft[target] = json!(rest.trim());
+                let ver = interview_guide::store(st, draft);
                 let reply = if is_en {
                     format!(
                         "Updated {} (V{ver}). Review both columns and click \"Confirm Interview Guide\" when ready.",
@@ -1749,74 +1614,22 @@ pub async fn process_step_message(
                 push_note(st, value, &reply, false);
                 return Ok(json!({ "reply": reply, "aiPowered": false }));
             }
-            if !model.trim().is_empty() {
-                let cur_main = ws
-                    .pointer("/steps/1/guideDraft/主要问题")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let cur_ext = ws
-                    .pointer("/steps/1/guideDraft/扩展问题")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let schema = json!({
-                    "type": "object",
-                    "properties": {
-                        "主要问题": { "type": "string" },
-                        "扩展问题": { "type": "string" },
-                        "reply": { "type": "string" }
-                    },
-                    "required": ["主要问题", "扩展问题", "reply"],
-                    "additionalProperties": false
-                });
-                let (sys, prompt) = if is_en {
-                    (
-                        system_prompt_for_lang("en"),
-                        format!(
-                            "Stage: Step 02 Interview Guide Revision.\nCurrent Core Questions (`主要问题`):\n{cur_main}\n\nCurrent Follow-up Questions (`扩展问题`):\n{cur_ext}\n\nStudent revision request: \"{value}\"\nRevise `主要问题` and/or `扩展问题` (one question per line; keep the untouched column as-is) in English, and write `reply` in 1-2 friendly English sentences explaining the update."
-                        ),
-                    )
-                } else {
-                    (
-                        AIDT_SYSTEM.to_string(),
-                        format!(
-                            "当前是第 02 步访谈提纲修订。\n当前主要问题：\n{cur_main}\n\n当前扩展问题：\n{cur_ext}\n\n学生刚刚提出修订意见：「{value}」\n请根据学生意见智能修订「主要问题」或「扩展问题」（每行一条问题，未要求改动的一栏保持原样），并用 1-2 句友好中文回复说明改动点。"
-                        ),
-                    )
-                };
-                if let Ok(parsed) = ollama::generate_json(model, port, &sys, &prompt, schema, 0.25, 600).await {
-                    let new_main = parsed.get("主要问题").and_then(|v| v.as_str()).unwrap_or("").trim();
-                    let new_ext = parsed.get("扩展问题").and_then(|v| v.as_str()).unwrap_or("").trim();
-                    let rep = parsed.get("reply").and_then(|v| v.as_str()).unwrap_or("").trim();
-                    if !new_main.is_empty() || !new_ext.is_empty() {
-                        let st = ws.pointer_mut("/steps/1").unwrap();
-                        if !new_main.is_empty() {
-                            st["guideDraft"]["主要问题"] = json!(new_main);
-                        }
-                        if !new_ext.is_empty() {
-                            st["guideDraft"]["扩展问题"] = json!(new_ext);
-                        }
-                        let ver = st.get("guideVersion").and_then(|v| v.as_i64()).unwrap_or(1) + 1;
-                        st["guideVersion"] = json!(ver);
-                        let reply = if is_en {
-                            if !rep.is_empty() {
-                                format!("{rep} (Updated to V{ver} — click \"Confirm Interview Guide\" when ready.)")
-                            } else {
-                                format!("Updated the interview guide (V{ver}). Review both columns and click \"Confirm Interview Guide\".")
-                            }
-                        } else if !rep.is_empty() {
-                            format!("{rep}（已更新为 V{ver}，核对满意后可点击「确认访谈提纲」）")
-                        } else {
-                            format!("已按你的意见更新访谈提纲（V{ver}）。请核对两栏问题，满意后点击「确认访谈提纲」。")
-                        };
-                        push_note(st, value, &reply, true);
-                        return Ok(json!({ "reply": reply, "aiPowered": true }));
-                    }
+            if !model.trim().is_empty() || ["追问", "追加追问", "补充追问", "Add ", "Follow up:"].iter().any(|p| value.starts_with(p)) {
+                let (draft, ai) = interview_guide::generate(ws, model, port, is_en, Some(value)).await;
+                if let Some(err) = crate::cloud_llm::active_block_error() {
+                    return Err(err);
                 }
-            }
-            if let Some(err) = crate::cloud_llm::active_block_error() {
-                return Err(err);
+                if ai || model.trim().is_empty() {
+                    let st = &mut ws["steps"][1];
+                    let ver = interview_guide::store(st, draft);
+                    let reply = if is_en {
+                        format!("Updated the interview guide (V{ver}). Review both columns before confirming.")
+                    } else {
+                        format!("已按你的意见更新访谈提纲（V{ver}）。请核对两栏问题，满意后点击「确认访谈提纲」。")
+                    };
+                    push_note(st, value, &reply, ai);
+                    return Ok(json!({ "reply": reply, "aiPowered": ai }));
+                }
             }
             let reply = if is_en {
                 "Specify which column to update (e.g. \"Modify Follow-up Questions: ...\"), or click \"Confirm Interview Guide\" directly."
@@ -1956,7 +1769,9 @@ pub async fn process_step_message(
     let mut llm_reply = String::new();
     let preparation = test_preparation::fields(ws, step_index, value);
     let preparing = preparation.is_some();
-    let extracted = if let Some(fields) = preparation {
+    let extracted = if !guide_fields.is_empty() {
+        guide_fields
+    } else if let Some(fields) = preparation {
         fields
     } else if !model.trim().is_empty()
         && !matches!(value, "确认" | "生成" | "确认生成产物" | "confirm" | "Confirm")
@@ -2078,14 +1893,9 @@ pub async fn process_step_message(
             }
         } else {
             let interviewee = ws.pointer("/steps/1/fields/访谈对象").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let goal = ws.pointer("/steps/1/fields/想了解什么").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let student_q = ws.pointer("/steps/1/studentQuestion").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let (draft, gen_ai) =
-                generate_step2_guide_with_lang(&topic, &interviewee, &goal, &student_q, model, port, is_en, None).await;
+            let (draft, gen_ai) = interview_guide::generate(ws, model, port, is_en, None).await;
             ai = ai || gen_ai;
-            let st = ws.pointer_mut("/steps/1").unwrap();
-            st["guideDraft"] = draft;
-            st["guideVersion"] = json!(1);
+            interview_guide::store(&mut ws["steps"][1], draft);
             if is_en {
                 if !llm_reply.is_empty() {
                     format!("{llm_reply}\n\n✓ Drafted a two-column interview guide for \"{interviewee}\". Review both columns and click \"Confirm Interview Guide\".")
@@ -2830,13 +2640,8 @@ pub async fn backfill_fields_from_activity_transcript(
             let has_draft = ws.pointer("/steps/1/guideDraft").map(|v| !v.is_null()).unwrap_or(false);
             let topic = ws.pointer("/steps/0/chosen").and_then(|v| v.as_str()).unwrap_or("").to_string();
             if !ready && !has_draft && !topic.is_empty() {
-                let interviewee = ws.pointer("/steps/1/fields/访谈对象").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let goal = ws.pointer("/steps/1/fields/想了解什么").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let student_q = ws.pointer("/steps/1/studentQuestion").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let (draft, _) =
-                    generate_step2_guide_with_lang(&topic, &interviewee, &goal, &student_q, model, port, is_en, None).await;
-                ws["steps"][1]["guideDraft"] = draft;
-                ws["steps"][1]["guideVersion"] = json!(1);
+                let (draft, _) = interview_guide::generate(ws, model, port, is_en, None).await;
+                interview_guide::store(&mut ws["steps"][1], draft);
             }
         }
     }

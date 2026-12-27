@@ -310,6 +310,31 @@ export function numberQuestions(text: string): string {
     .join('\n\n');
 }
 
+// A saved 2-1 can contain edits absent from the generator's structured draft.
+// Remember an exact legacy match across a response that updates guideDraft
+// but still returns the old saved HTML. Any edit invalidates the match.
+let generatedLegacyCard: { workshopId: string; html: string } | undefined;
+export function editedGuideCard(ws: Workshop): string | null {
+  const saved = ws.artifacts.saved[1];
+  if (!saved) return null;
+  if (generatedLegacyCard?.workshopId === ws.id && generatedLegacyCard.html === saved) return null;
+  const card = new DOMParser().parseFromString(saved, 'text/html');
+  if (card.querySelector('article.generated-guide')) return null;
+  const guide = ws.steps[1].guideDraft;
+  const matches = guide && (['主要问题', '扩展问题'] as const).every(key =>
+    card.querySelector(`[data-field="${key}"]`)?.textContent?.trim() === numberQuestions(guide[key]));
+  if (!matches) return saved;
+  generatedLegacyCard = { workshopId: ws.id, html: saved };
+  return null;
+}
+
+export function previewInterviewGuide(ws: Workshop) {
+  const step = ws.steps[1];
+  const previous = ws.artifacts.saved[1] || ws.artifacts.drafts[1];
+  if (!step.guideDraft || ((step.ready || step.confirmed) && previous)) return previous;
+  return editedGuideCard(ws) || materializeCard(ws, 1, 1);
+}
+
 function drawIdeaSketch(fields: Record<string, string>): string {
   const canvas = document.createElement('canvas');
   canvas.width = 1000;
@@ -416,12 +441,8 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
     if (st.fields[mapped] && st.fields[mapped].trim()) {
       el.textContent = st.fields[mapped];
     }
-    if (cardIndex === 1) {
-      if (!el.textContent?.trim() && st.guideDraft) {
-        const draftVal = (st.guideDraft as Record<string, string>)[label] || '';
-        if (draftVal.trim()) el.textContent = draftVal;
-      }
-      el.textContent = numberQuestions(el.textContent || '');
+    if (cardIndex === 1 && (label === '主要问题' || label === '扩展问题')) {
+      el.textContent = numberQuestions(st.guideDraft?.[label] || el.textContent || '');
     }
     if (cardIndex === 9 && label === '当前要改进的列表' && !el.textContent?.trim()) {
       el.textContent = st.fields['优先改进项'] ?? st.fields['结论与下一步'] ?? '';
@@ -430,6 +451,7 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
 
   // Card 2-1: Add interviewee & goal context strip + Design Thinking Interview Best Practices (replace old blank notes area!)
   if (cardIndex === 1) {
+    if (st.guideDraft) doc.querySelector('article')?.classList.add('generated-guide');
     const interviewee = st.fields['访谈对象'] || '';
     const goal = st.fields['想了解什么'] || '';
     if (interviewee || goal) {

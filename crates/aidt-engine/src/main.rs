@@ -1,6 +1,7 @@
 mod forma;
 mod group_workshop;
 mod image;
+mod interview_guide;
 mod interview_quote;
 mod isolation_guard;
 mod local_projects;
@@ -5983,91 +5984,8 @@ async fn api_step_action_inner(
         }
         ("regenerate_interview_guide", 1) => {
             let feedback = body.get("feedback").and_then(|v| v.as_str()).unwrap_or("").trim();
-            let extra = collect_step_iteration_context(&ws, 1, feedback);
-            let topic = ws.pointer("/steps/0/chosen").and_then(|v| v.as_str()).unwrap_or("");
-            let interviewee = ws.pointer("/steps/1/fields/访谈对象").and_then(|v| v.as_str()).unwrap_or("");
-            let goal = ws.pointer("/steps/1/fields/想了解什么").and_then(|v| v.as_str()).unwrap_or("");
-            let student_q = ws.pointer("/steps/1/fields/想问的问题").and_then(|v| v.as_str()).unwrap_or("");
-            let cur_main = ws.pointer("/steps/1/guideDraft/主要问题")
-                .or_else(|| ws.pointer("/steps/1/fields/主要问题"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            let cur_ext = ws.pointer("/steps/1/guideDraft/扩展问题")
-                .or_else(|| ws.pointer("/steps/1/fields/扩展问题"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-
-            let regenerate = || workflow::generate_step2_guide_with_lang(
-                topic, interviewee, goal, student_q, &model, port, is_en,
-                Some(workflow::GuideRevision { feedback, context: &extra }),
-            );
-            let (guide, ai) = if !feedback.is_empty() && (!cur_main.is_empty() || !cur_ext.is_empty()) && !model.trim().is_empty() {
-                let rev_schema = json!({
-                    "type": "object",
-                    "required": ["main_questions", "followup_questions"],
-                    "properties": {
-                        "main_questions": { "type": "array", "items": { "type": "string" } },
-                        "followup_questions": { "type": "array", "items": { "type": "string" } }
-                    }
-                });
-                let rev_prompt = if is_en {
-                    format!(
-                        "You are helping a Design Thinking team revise their existing Interview Guide in English.\n\
-                        [Project Topic] {topic}\n\
-                        [Target Interviewee] {interviewee}\n\
-                        [Current Main Questions]\n{cur_main}\n\n\
-                        [Current Follow-up Questions]\n{cur_ext}\n\n\
-                        [User's Revision Instructions (Must follow strictly)]\n{feedback}\n\n\
-                        Return complete revised `main_questions` and `followup_questions` string arrays without numbering prefixes."
-                    )
-                } else {
-                    format!(
-                        "你正在协助设计思维小组修订现有的访谈提纲。\n\
-                        【项目主题】{topic}\n\
-                        【受访对象】{interviewee}\n\
-                        【当前主要问题】\n{cur_main}\n\n\
-                        【当前扩展问题】\n{cur_ext}\n\n\
-                        【用户的明确修改/增删要求（必须严格执行）】\n{feedback}\n\n\
-                        要求：\n\
-                        1. 严格按用户要求修订（例如用户说「主要问题再加两题」，就在保留原有全部主要问题的基础上，在 main_questions 里严格新增 2 条高质量开放式问题；用户未要求改动的那一栏保持原样完整输出）。\n\
-                        2. 不要受限于 3 题上限，返回完整修订后的 main_questions 和 followup_questions 字符串数组（每条不带序号前缀）。"
-                    )
-                };
-                let sys_p = workflow::system_prompt_for_lang(&active_ws_lang);
-                if let Ok(res) = ollama::generate_json(&model, port, &sys_p, &rev_prompt, rev_schema, 0.35, 1100).await {
-                    let main_arr: Vec<String> = res.get("main_questions").and_then(|v| v.as_array())
-                        .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect())
-                        .unwrap_or_default();
-                    let ext_arr: Vec<String> = res.get("followup_questions").and_then(|v| v.as_array())
-                        .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect())
-                        .unwrap_or_default();
-                    if !main_arr.is_empty() || !ext_arr.is_empty() {
-                        let main_str = if main_arr.is_empty() { cur_main.clone() } else { main_arr.join("\n") };
-                        let ext_str = if ext_arr.is_empty() { cur_ext.clone() } else { ext_arr.join("\n") };
-                        (json!({ "主要问题": main_str, "扩展问题": ext_str }), true)
-                    } else {
-                        regenerate().await
-                    }
-                } else {
-                    regenerate().await
-                }
-            } else {
-                regenerate().await
-            };
-
-            if let Some(m_str) = guide.get("主要问题").and_then(|v| v.as_str()) {
-                ws["steps"][1]["fields"]["主要问题"] = json!(m_str);
-            }
-            if let Some(e_str) = guide.get("扩展问题").and_then(|v| v.as_str()) {
-                ws["steps"][1]["fields"]["扩展问题"] = json!(e_str);
-            }
-            ws["steps"][1]["guideDraft"] = guide;
-            let ver = ws["steps"][1].get("guideVersion").and_then(|v| v.as_u64()).unwrap_or(1);
-            ws["steps"][1]["guideVersion"] = json!(ver + 1);
+            let (guide, ai) = interview_guide::generate(&ws, &model, port, is_en, Some(feedback)).await;
+            interview_guide::store(&mut ws["steps"][1], guide);
             if let Some(notes) = ws.pointer_mut("/steps/1/notes").and_then(|v| v.as_array_mut()) {
                 let user_label = if is_en {
                     if feedback.is_empty() {
@@ -8234,27 +8152,22 @@ mod bilingual_main_tests {
 
     #[tokio::test]
     async fn offline_guide_revision_keeps_history_out_of_questions() {
-        let ws = json!({ "steps": [{}, {
+        let goal = "等候时如何决定离开";
+        let mut ws = json!({ "steps": [{ "chosen": "等候体验" }, {
+            "fields": { "访谈对象": "旅客", "想了解什么": goal },
             "notes": [{ "value": "之前的讨论消息" }],
             "liveTranscript": "之前的录音内容"
         }] });
-        let goal = "等候时如何决定离开";
         let feedback = "追加追问：\n后来你向谁确认？";
-        let context = collect_step_iteration_context(&ws, 1, feedback);
-        assert!(context.contains("之前的讨论消息") && context.contains("之前的录音内容"));
         for is_en in [false, true] {
-            let (initial, _) = workflow::generate_step2_guide_with_lang(
-                "等候体验", "旅客", goal, "", "", 11434, is_en, None,
-            ).await;
-            let (revised, ai) = workflow::generate_step2_guide_with_lang(
-                "等候体验", "旅客", goal, "", "", 11434, is_en,
-                Some(workflow::GuideRevision { feedback, context: &context }),
-            ).await;
+            let (initial, _) = interview_guide::generate(&ws, "", 11434, is_en, None).await;
+            interview_guide::store(&mut ws["steps"][1], initial.clone());
+            let (revised, ai) = interview_guide::generate(&ws, "", 11434, is_en, Some(feedback)).await;
             assert!(!ai);
             assert_eq!(revised["主要问题"], initial["主要问题"]);
             assert!(revised["主要问题"].as_str().unwrap().contains(goal));
             let followups = revised["扩展问题"].as_str().unwrap();
-            assert_eq!(followups.lines().count(), 4);
+            assert_eq!(followups.lines().count(), initial["扩展问题"].as_str().unwrap().lines().count() + 1);
             assert!(followups.contains("后来你向谁确认？"));
             assert!(!followups.contains('【') && !followups.contains("之前的"));
         }

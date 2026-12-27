@@ -153,11 +153,12 @@ async function generate(op: Operation, action: string) {
   // Apply the same field extraction, evidence checks and stage transitions
   // to this private copy. No write happens unless the model result is valid.
   const prototype = isPrototypeGeneration(segments, action);
+  const previousGuide = workshop.steps[1]?.guideDraft;
   if (!report && !prototype && !revisionActions.has(action)) {
     const draft = await op.edit();
     if (!draft.ok) return draft;
   }
-  const task = prototype ? prototypeTask(workshop, action, body) : managedTask(workshop, Number(segments[3]), action, body);
+  const task = prototype ? prototypeTask(workshop, action, body) : managedTask(workshop, Number(segments[3]), action, body, previousGuide);
   if (!task) return unavailable(422, "请检查当前步骤和输入内容后重试。");
   const request = operations.generate.in.parse({
     revision, cloud: binding.data, instruction: task.instruction, prompt: task.prompt,

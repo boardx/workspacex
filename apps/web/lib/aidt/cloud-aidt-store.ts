@@ -8,6 +8,7 @@
  */
 
 import { buildTailoredCandidates, captureTopic, saveGrid } from "./cloud-workshop-input";
+import { buildInterviewGuide, draftInterview } from "./cloud-interview-guide";
 import { archiveDiscussion } from "./cloud-activity";
 import { applyIdeaAction, type CloudIdeaCard } from "./cloud-ideas";
 import { CloudActionError, synthesizePersonas } from "./cloud-personas";
@@ -395,30 +396,6 @@ export function captureTestEvidence(ws: CloudWorkshop, stepIndex: number) {
   };
 }
 
-function buildTailoredInterviewGuide(
-  projectTitle: string,
-  chosenTopic: string | null,
-  message: string,
-  feedback = "",
-): { 主要问题: string; 扩展问题: string } {
-  const anchor = chosenTopic || message.trim().slice(0, 40) || projectTitle;
-  // This is a template. Keep revision instructions separate from questions read aloud.
-  return {
-    主要问题: [
-      `1. 围绕「${anchor}」，你最近一次亲身遇到困扰是什么时候？当时你在做什么？`,
-      feedback
-        ? `2. 能按顺序讲讲那一次的具体经过吗？（访谈员提示：${feedback}）`
-        : "2. 在那个瞬间，哪一个具体步骤最让你感到卡顿、焦虑或想放弃？",
-    ].join("\n"),
-    扩展问题: [
-      "3. 当时你用了什么临时替代办法来绕过这个问题？",
-      feedback
-        ? "4. 你当时是根据什么作出判断的？后来发生了什么？"
-        : "4. 如果能立刻改进一个小细节，你最希望先改变哪一步？为什么？",
-    ].join("\n"),
-  };
-}
-
 function createEmptyStep(_stepIndex: number): CloudStepState {
   return {
     confirmed: false,
@@ -769,17 +746,7 @@ export class CloudAidtWorkshopStore {
       prompt = topic.prompt;
       step.candidates = topic.brief ? buildTailoredCandidates(step.fields) : null;
     } else if (stepIndex === 1 && trimmed) {
-      if (!step.ready) {
-        const [person, goal] = trimmed.split(/[，,；;\n]\s*想了解什么[:：]\s*/);
-        step.fields["访谈对象"] = person!.replace(/^访谈对象[:：]\s*/, "");
-        step.fields["想了解什么"] = goal || ws.steps[0]?.chosen || "";
-        step.guideDraft = buildTailoredInterviewGuide(
-          ws.title,
-          ws.steps[0]?.chosen ?? null,
-          trimmed,
-        );
-        step.guideVersion = Math.max(1, step.guideVersion || 1);
-      }
+      draftInterview(ws, trimmed, effectiveLang.startsWith("en"));
     } else if (stepIndex === 2 && trimmed) {
       if (!step.personaConfirmed) {
         step.fields["典型用户"] = step.fields["典型用户"] || trimmed.slice(0, 28);
@@ -920,12 +887,7 @@ export class CloudAidtWorkshopStore {
       if (!feedback) {
         throw new CloudActionError(422, "EMPTY_GUIDE_FEEDBACK", "请先填写希望追问的方向或修改意见。");
       }
-      const revised = buildTailoredInterviewGuide(
-        ws.title,
-        ws.steps[0]?.chosen ?? null,
-        step.fields["想了解什么"] || step.fields["访谈对象"] || ws.title,
-        feedback,
-      );
+      const revised = buildInterviewGuide(ws, ws.engine.lang === "en", feedback);
       if (step.guideDraft?.主要问题 === revised.主要问题 && step.guideDraft.扩展问题 === revised.扩展问题) {
         throw new CloudActionError(422, "UNCHANGED_GUIDE", "当前提纲已包含这条提示，请补充新的追问方向。");
       }
@@ -1051,6 +1013,9 @@ export class CloudAidtWorkshopStore {
       }
     } else if (action === "summarize_activity") {
       archiveDiscussion(step, payload, ws.engine.lang === "en");
+      if (stepIndex === 1 && typeof payload.transcript === "string") {
+        draftInterview(ws, payload.transcript, ws.engine.lang === "en", true);
+      }
     } else if (action === "upload_top3_combined_photo" || action === "upload_top3_photo" ||
       action === "generate_top3_idea_cards" || action === "select_top3_idea_card") {
       applyIdeaAction(ws, stepIndex, payload);
@@ -1126,6 +1091,8 @@ export class CloudAidtWorkshopStore {
       }
       ws.artifacts.drafts[artifactIdx] = cleaned;
     }
+    // The 2-1 preview reads drafts first, including on the next confirmation.
+    if (artifactIdx === 1) ws.artifacts.drafts[artifactIdx] = cleaned;
     ws.artifacts.saved[artifactIdx] = cleaned;
     ws.updatedAt = new Date().toISOString();
     return { workshop: ws, ownerStep: ARTIFACT_OWNER[artifactIdx] ?? 0 };

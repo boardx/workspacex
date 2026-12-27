@@ -1,0 +1,226 @@
+[
+  {
+    "id": "teaching",
+    "terms": ["备课", "教案", "课堂教学", "教学设计", "教师培训", "老师培训", "lesson plan", "lesson prep", "teacher training"],
+    "zh": [
+      "回想上一次备课，你为这节课定了什么学习目标？然后做了哪些准备？",
+      "拿那份教案来说，你把哪些内容带进了课堂，哪些在课前改掉了？",
+      "当时你用什么办法核对材料是否准确、是否适合这班学生？",
+      "学生的哪些回答或作业让你决定下次保留或调整这节课的内容？"
+    ],
+    "en": [
+      "What learning goal did you set when preparing your last lesson? What did you do next?",
+      "Which parts of the plan made it into class, and which did you change beforehand?",
+      "How did you check the material for accuracy and fit for your students?",
+      "What did students say or produce that shaped your next lesson?"
+    ]
+  },
+  {
+    "id": "payment",
+    "terms": ["付费", "付款", "验证定价", "定价决定", "报价", "愿意买", "付钱", "支付意愿", "willingness to pay", "paid trial", "pricing", "price quote"],
+    "zh": [
+      "上一次向潜在客户报出具体价格时，对方接着做了什么？",
+      "从第一次表示兴趣到决定是否付款，客户走到了哪一步？你是怎么知道的？",
+      "当时有哪些记录能帮你区分口头认可和实际购买？",
+      "这次客户的行动和你原先的付费预期有什么异同？你后来怎么验证自己的判断？"
+    ],
+    "en": [
+      "Think of the last time you quoted a price to a prospect. What did they do next?",
+      "How far did they get from expressing interest to deciding whether to pay? How did you know?",
+      "What records helped you distinguish a positive comment from a purchase?",
+      "How did their actions compare with your assumptions about payment? How did you check your interpretation?"
+    ]
+  },
+  {
+    "id": "buyer",
+    "terms": ["购买决策", "下单", "结账", "购物", "checkout", "buying decision"],
+    "zh": [
+      "回想上次看到具体价格时，你先做了什么？",
+      "那次你最后决定买还是不买？哪件事影响了这个决定？",
+      "当时还比较了哪些选项？你是怎么比较的？",
+      "做完决定后，这笔钱实际花在了哪里？"
+    ],
+    "en": [
+      "What did you do when you last saw the price?",
+      "What happened that led you to buy or walk away?",
+      "What other options did you compare, and how?",
+      "Where did that money actually go after your decision?"
+    ]
+  },
+  {
+    "id": "activation",
+    "terms": ["首次使用", "第一次使用", "用户流失", "激活率", "新手引导", "onboarding", "first use", "drop-off"],
+    "zh": [
+      "最近一位新用户第一次打开产品时，最先尝试做什么？",
+      "沿着那次操作回看，用户在哪一步继续了，在哪一步停下来了？",
+      "你从哪些操作记录或现场反应注意到了这个转折？",
+      "这位用户后来又做了什么？你如何判断他是否完成了最初的目标？"
+    ],
+    "en": [
+      "What did the last new user try first when they opened the product?",
+      "Walk me through where they continued and where they stopped.",
+      "What actions or records drew your attention to that turning point?",
+      "What did that user do later? How could you tell whether they reached their goal?"
+    ]
+  },
+  {
+    "id": "retention",
+    "terms": ["复购", "续费", "主动推荐", "转介绍", "再次购买", "回头客", "留存", "repeat purchase", "referral", "renewal", "retention"],
+    "zh": [
+      "最近一位老客户再次联系你们，是为了什么？距离上次交易有多久？",
+      "回看那次往来，哪些行动表明客户选择了复购、推荐或离开？",
+      "如果有人推荐了新客户，你是怎样确认这次介绍带来了什么结果的？",
+      "对比没有再来的客户，两边在首次交易之后的经历有什么不同？"
+    ],
+    "en": [
+      "Why did an existing customer last get back in touch, and how long after the first sale?",
+      "What actions showed whether they bought again, referred someone or left?",
+      "If a customer made a referral, how did you trace its outcome?",
+      "What happened after the first sale for customers who did not come back?"
+    ]
+  },
+  {
+    "id": "returning-buyer",
+    "terms": ["再次下单", "续订", "repeat order"],
+    "zh": [
+      "你上一次决定要不要再次购买时，最先想起上次使用中的哪件事？",
+      "那次你还看过哪些替代选项？最后选了什么？",
+      "上次的实际体验和这次拿到的价格各起了什么作用？",
+      "后来有人问起这款产品时，你怎么向对方描述自己的使用经历？"
+    ],
+    "en": [
+      "Which part of your previous experience came to mind when you considered buying again?",
+      "What alternatives did you look at, and what did you choose?",
+      "What roles did your experience and the new price play in that choice?",
+      "How did you describe your experience when someone asked about the product?"
+    ]
+  },
+  {
+    "id": "first-use",
+    "terms": ["初次体验", "新手体验", "first-time experience"],
+    "zh": [
+      "回想你第一次打开产品时，最先想完成什么？",
+      "你当时先点了哪里？接下来屏幕上出现了什么？",
+      "碰到不熟悉的操作时，你是怎么决定下一步的？",
+      "你离开产品时做到了哪一步？后来有没有再打开它，是什么原因？"
+    ],
+    "en": [
+      "What did you first want to accomplish when you opened the product?",
+      "What did you select first, and what appeared next?",
+      "How did you decide what to try when a control was unfamiliar?",
+      "Where did you stop, and what influenced whether you came back?"
+    ]
+  },
+  {
+    "id": "transit",
+    "terms": ["等车", "候车", "站台", "公交", "换乘", "地铁", "通勤", "bus stop", "commute", "train station", "transit"],
+    "zh": [
+      "上一次出发前，你是怎么决定几点去车站的？",
+      "走到站台后，你根据什么决定继续等车还是换条路线？",
+      "你看到的到站信息和实际等车时间相差多少？",
+      "最后是怎么到达目的地的？和原计划相比，时间上有什么变化？"
+    ],
+    "en": [
+      "How did you decide when to leave for the station on your last trip?",
+      "At the stop, what helped you decide whether to wait or take another route?",
+      "How did the arrival estimate compare with your actual wait?",
+      "How did you reach your destination, and how did the timing compare with your plan?"
+    ]
+  },
+  {
+    "id": "harvest",
+    "terms": ["收购站", "交果", "交货排队", "送果", "卖果", "收果", "果农", "fruit grower", "produce depot"],
+    "zh": [
+      "上次送果去收购站之前，你根据什么决定采摘和装车的时间？",
+      "到站后，从排队到过磅的顺序是怎么安排的？你怎么知道快轮到自己了？",
+      "实际等了多久？这段时间你怎么处理车上的果子？",
+      "过磅和结算的结果怎样影响了你下一次送果的安排？"
+    ],
+    "en": [
+      "How did you decide when to pick and load the fruit for your last delivery?",
+      "From arrival to weighing, how did you know when it was your turn?",
+      "How long did you wait, and what happened to the fruit in the meantime?",
+      "How did weighing and settlement affect your plans for the next delivery?"
+    ]
+  },
+  {
+    "id": "triage",
+    "terms": ["分诊", "急诊", "候诊", "就诊", "挂号", "看病", "triage", "emergency department", "clinic visit"],
+    "zh": [
+      "回想上次到医院，你是怎样找到第一个报到地点的？",
+      "报到后，你从哪里得知接下来去哪里、什么时候轮到你？",
+      "等待期间有哪些信息变化？当时你怎么确认自己没有错过叫号？",
+      "轮到就诊时，哪些信息还需要向医护人员重新说明？"
+    ],
+    "en": [
+      "How did you find where to check in on your last visit?",
+      "After check-in, how did you learn where to go and when you would be seen?",
+      "What updates did you receive while waiting, and how did you check your turn?",
+      "What information did you have to explain again when you were seen?"
+    ]
+  },
+  {
+    "id": "medicine",
+    "terms": ["服药", "用药", "吃药", "药盒", "漏服", "复诊", "medication", "prescription", "pill reminder"],
+    "zh": [
+      "请回想最近一次该吃药的时候，当时是什么提醒了你？",
+      "你是怎样从几种药里找到这次要用的，再确认有没有吃过的？",
+      "如果当天的作息和平时不同，你当时是怎么记住用药时间的？",
+      "上一次和家人或医生核对用药情况时，你们参考了哪些记录？"
+    ],
+    "en": [
+      "What reminded you the last time a dose was due?",
+      "How did you identify the medicine and check whether you had already taken it?",
+      "When your routine changed, how did you keep track of the time?",
+      "What records did you use the last time you reviewed your medicines with someone?"
+    ]
+  },
+  {
+    "id": "handoff",
+    "terms": ["跨时区", "交接", "异步协作", "需求变更", "handoff", "time zone", "async collaboration"],
+    "zh": [
+      "请挑一次最近的工作交接，上一位同事交给你的第一份材料是什么？",
+      "开始接手时，你怎么确认哪些决定已经敲定、哪些还要等人回复？",
+      "遇到不同版本的说明时，你最后依据哪条记录继续工作？",
+      "下一位同事接手后，回来确认了哪些细节？"
+    ],
+    "en": [
+      "What did you receive first in your last handoff?",
+      "How did you tell what had been decided and what was waiting for a reply?",
+      "When versions differed, what record did you rely on to proceed?",
+      "Which details did the next person come back to clarify?"
+    ]
+  },
+  {
+    "id": "charging",
+    "terms": ["充电桩", "充电站", "电动车充电", "高速补能", "新能源车", "ev charging", "charging station"],
+    "zh": [
+      "上次长途开车时，你根据哪些信息选了充电站？",
+      "到站后，实际可用的充电桩和出发前看到的信息有什么差别？",
+      "当时剩余电量和排队情况怎样影响了你的选择？",
+      "这次补能花了多久？后来你怎么安排下一段行程？"
+    ],
+    "en": [
+      "How did you choose a charging station on your last road trip?",
+      "How did charger availability compare with what you saw before arriving?",
+      "What part did remaining range and the queue play in your decision?",
+      "How long did the stop take, and how did you plan the next leg?"
+    ]
+  },
+  {
+    "id": "queue",
+    "terms": ["排队", "排号", "叫号", "等候", "等位", "queue", "waiting in line"],
+    "zh": [
+      "上一次到现场，你是怎么找到该排的队的？",
+      "你当时根据什么估计还要等多久？估完之后做了什么？",
+      "实际等待时间和预期有什么差别？你怎么知道快轮到你了？",
+      "等候期间你还安排了哪些事？最后是怎么取舍的？"
+    ],
+    "en": [
+      "How did you find the right line the last time you arrived?",
+      "How did you estimate the wait, and what did you do with that estimate?",
+      "How did the actual wait compare, and how did you know your turn was near?",
+      "What else did you have planned during the wait, and what did you end up doing?"
+    ]
+  }
+]
