@@ -51,6 +51,8 @@ function GroupRoster({ projectId, existing, groups, en, owner, userId, selected,
   const assigned = new Map(groups.filter(g => g.id !== existing?.id).flatMap(g => g.memberIds.map(id => [id, g.name] as const)));
   const term = query.trim().toLowerCase();
   const visible = members?.filter(m => groupMemberName(m, en).toLowerCase().includes(term));
+  const creatorCandidates = owner && existing?.creatorId === null
+    ? members?.filter(m => existing.memberIds.includes(m.userId) && selected.has(m.userId)) : undefined;
   const label = en ? "Group members" : "小组成员";
   const search = en ? "Search by name" : "搜索成员姓名";
   const full = selected.size >= AIDT_GROUP_MEMBER_LIMIT;
@@ -61,6 +63,17 @@ function GroupRoster({ projectId, existing, groups, en, owner, userId, selected,
         {label}
         {members && <span className={styles.count} aria-live="polite">{selected.size} / {members.length}</span>}
       </div>
+      {!!creatorCandidates?.length && <div>
+        <label className={styles.field}>
+          {en ? "Group creator" : "小组创建人"}
+          <select name="assignCreatorId" defaultValue="" disabled={saving} className="px-2">
+            <option value="">{en ? "Unassigned" : "暂不指定"}</option>
+            {creatorCandidates.map(m => <option key={m.userId} value={m.userId}>{groupMemberName(m, en)}</option>)}
+          </select>
+        </label>
+        <p className={styles.hint}>{en ? "Choose once. The creator can edit this group and manage its members."
+          : "仅可指定一次。创建人可编辑本组资料和管理组员。"}</p>
+      </div>}
       {members === null ? <Button type="button" variant="outline" onClick={retry}>
         {en ? "Could not load members. Retry" : "名单加载失败，点击重试"}
       </Button> : !members ? <p role="status" className={styles.hint}>{en ? "Loading…" : "加载中…"}</p>
@@ -79,9 +92,10 @@ function GroupRoster({ projectId, existing, groups, en, owner, userId, selected,
               const other = assigned.get(member.userId);
               // Delegates may self-assign only on creation. Keep any protected people
               // already in the group selected even though their checkbox is disabled.
-              const protectedRole = !owner && (member.role !== "collaborator" || member.aidtAdmin)
-                && (existing || member.userId !== userId);
-              const reason = other || (protectedRole ? (en ? "Founder only" : "仅创始人可调整") : "");
+              const self = member.userId === userId;
+              const protectedRole = !owner && (member.role !== "collaborator" || member.aidtAdmin) && (existing || !self);
+              const reason = other || (protectedRole ? (en ? "Founder only" : "仅创始人可调整")
+                : !owner && existing && self ? (en ? "You" : "我") : "");
               return <label key={member.userId} className={styles.person}>
                 <Avatar initials={Array.from(name)[0]!} />
                 <span className={styles.username} title={name}>{name}</span>
@@ -96,6 +110,7 @@ function GroupRoster({ projectId, existing, groups, en, owner, userId, selected,
         {full && (en ? "Group member limit reached. " : "已达到小组人数上限。")}
         {selected.size
           ? translate(en ? "en" : "zh-CN", "aidtHost.members.groupInvitation.guide")
+          : existing ? (en ? "You can add members later by editing this group." : "可稍后通过「编辑小组」添加组员。")
           : en ? "You can also assign members later in Project members." : "可稍后在「项目成员」中分配组员。"}
       </p>}
     </div>
@@ -119,6 +134,7 @@ export function AidtGroupForm(props: Props) {
   const [draft, setDraft] = React.useState("");
   const suggestions = [...new Set([...(props.projectTags ?? []), ...props.groups.flatMap(g => g.tags ?? [])])].slice(0, 8);
   const tagId = React.useId();
+  const alreadyGrouped = props.groups.some(group => group.memberIds.includes(props.userId));
 
   function toggle(id: string) {
     setSelected(current => {
@@ -142,7 +158,9 @@ export function AidtGroupForm(props: Props) {
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || saving || !name.trim()) return;
-    const description = String(new FormData(event.currentTarget).get("description") ?? "").trim();
+    const data = new FormData(event.currentTarget);
+    const description = String(data.get("description") ?? "").trim();
+    const assignCreatorId = data.get("assignCreatorId");
     const finalTags = mergedTags(tags, draft);
     const input = (existing ? operations.edit : operations.create).in.safeParse({
       name,
@@ -153,6 +171,7 @@ export function AidtGroupForm(props: Props) {
       ...(finalTags.length || existing ? { tags: finalTags } : {}),
       ...(cover ? { cover } : {}),
       ...(canAssign ? { memberIds: [...selected] } : {}),
+      ...(assignCreatorId ? { assignCreatorId } : {}),
       ...(existing ? { revision: existing.revision, previousMemberIds: existing.memberIds } : {}),
     });
     setInvalid(!input.success);
@@ -168,9 +187,11 @@ export function AidtGroupForm(props: Props) {
       </label>
       {canAssign && <GroupRoster {...props} selected={selected} onToggle={toggle} />}
       <div className={styles.details}>
-        {!canAssign && <p className={styles.hint}>{en ? "You’ll join this group automatically." : "创建后你会自动加入该小组。"}</p>}
+        {!canAssign && !existing && <p className={styles.hint}>{alreadyGrouped
+          ? en ? "You’ll manage this group and stay in your current group." : "你将成为新小组的创建人，可管理新组，原有分组不变。"
+          : en ? "You’ll join this group automatically as its creator." : "创建后你会自动加入该小组，并成为小组创建人。"}</p>}
         <AidtCoverPicker variant="group" name={name.trim()} value={cover} tags={mergedTags(tags, draft)}
-          mine={canAssign ? selected.has(props.userId) : true} onChange={setCover} disabled={saving} onBusy={setBusy} en={en} />
+          mine={canAssign ? selected.has(props.userId) : !alreadyGrouped} onChange={setCover} disabled={saving} onBusy={setBusy} en={en} />
         <div className={styles.field}>
           <label htmlFor={tagId}>{en ? "Tags" : "标签"}</label>
           <div className={styles.tags}>

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   query: "",
   request: vi.fn(),
   members: vi.fn(),
+  membersPage: vi.fn(),
   frame: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(mocks.query) }));
@@ -22,7 +23,9 @@ vi.mock("@/lib/live-project-collaborators", async original => ({
 vi.mock("@/lib/i18n/provider", () => ({ useI18n: () => ({ locale: "zh-CN", t: () => "关闭" }) }));
 vi.mock("@/components/shell/language-switcher", () => ({ QuickLanguageToggle: () => null }));
 vi.mock("@/features/aidt/components/aidt-sheet-brand", () => ({ AidtSheetBrand: () => null }));
-vi.mock("@/features/aidt/components/aidt-project-members", () => ({ AidtProjectMembers: () => null }));
+vi.mock("@/features/aidt/components/aidt-project-members", () => ({
+  AidtProjectMembers: (props: unknown) => { mocks.membersPage(props); return null; },
+}));
 vi.mock("@/features/aidt/components/aidt-studio-frame", () => ({
   AidtStudioFrame: (props: unknown) => {
     mocks.frame(props);
@@ -45,6 +48,7 @@ const group: AidtGroupSummary = {
   updatedAt: "2026-12-25T00:00:00Z", completedSteps: 2, reported: false, canOpen: false,
 };
 const other = { ...group, id: "ws-b", name: "二组", memberIds: ["bob"] };
+const creatorQuery = { includeCreator: "1" };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -56,15 +60,18 @@ describe("AIDT 项目小组", () => {
   it("未分组成员仅以本人身份加入指定小组，成功后只能进入自己的工作坊", async () => {
     mocks.query = "start=3";
     mocks.request.mockResolvedValueOnce({ groups: [group, other] }).mockResolvedValueOnce({
-      group: { ...group, memberIds: ["alice", "student"], canOpen: true, revision: 8 },
+      group: { ...group, creatorId: "alice", memberIds: ["alice", "student"], canOpen: true, revision: 8 },
     });
     render(<AidtProjectGroups {...project} userId="student" owner={false} />);
     const first = (await screen.findAllByRole("listitem"))[0]!;
+    expect(mocks.request).toHaveBeenCalledWith("/projects/p1/aidt-groups", expect.objectContaining({
+      query: creatorQuery, sessionToken: project.sessionToken,
+    }));
     expect(screen.queryByRole("button", { name: "分配组员" })).not.toBeInTheDocument();
     fireEvent.click(within(first).getByRole("button", { name: "加入小组" }));
     expect(await screen.findByRole("link", { name: "进入工作坊" })).toHaveAttribute("href", "/aidt/p1?group=ws-a&start=3");
     expect(mocks.request).toHaveBeenLastCalledWith("/projects/p1/aidt-groups/ws-a/join", {
-      method: "POST", body: {}, sessionToken: project.sessionToken,
+      method: "POST", body: {}, query: creatorQuery, sessionToken: project.sessionToken,
     });
     expect(within(first).getByText("我的小组")).toBeInTheDocument();
     expect(first).toHaveTextContent("陈同学");
@@ -73,7 +80,38 @@ describe("AIDT 项目小组", () => {
     expect(mocks.members).not.toHaveBeenCalled();
     expect(screen.getByText("仅本组成员可进入")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "加入小组" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "新建小组" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新建小组" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /编辑小组/ })).toBeNull();
+    expect(screen.queryByText("我创建的")).toBeNull();
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["owner", "student"])("只读项目的已入组创建人 %s 只能进入工作坊", async userId => {
+    mocks.request.mockResolvedValueOnce({ groups: [{ ...group, creatorId: userId, memberIds: [userId], canOpen: true }] });
+    render(<AidtProjectGroups {...project} readOnly userId={userId} owner={userId === "owner"} />);
+    expect(await screen.findByText("当前项目只读")).toBeVisible();
+    expect(screen.getByRole("link", { name: "进入工作坊" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /新建小组|编辑小组/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "加入小组" })).toBeNull();
+  });
+
+  it.each([
+    { userId: "owner", owner: true, admin: false },
+    { userId: "alice", owner: false, admin: true },
+  ])("已入组的项目管理者 $userId 仍能新建和编辑小组", async role => {
+    const members = project.projectMembers.map(m => ({ ...m, aidtAdmin: role.admin && m.userId === role.userId }));
+    mocks.members.mockResolvedValue({ members });
+    mocks.request.mockResolvedValueOnce({ groups: [
+      { ...group, memberIds: [role.userId], canOpen: true }, { ...other, canOpen: role.owner },
+    ] });
+    render(<AidtProjectGroups {...project} {...role} projectMembers={members} />);
+    expect(await screen.findByText("我的小组")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "新建小组" }));
+    expect(await screen.findByRole("checkbox", { name: "周同学" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.getByRole("button", { name: "编辑小组 二组" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "编辑小组 一组" }));
+    expect(screen.getByLabelText("小组名称")).toHaveValue("一组");
   });
 
   it("卡片只展示小组标签，可查看全体成员，不显示内部 ID", async () => {
@@ -180,22 +218,27 @@ describe("AIDT 项目小组", () => {
     expect(saved).toHaveTextContent("周同学");
     expect(saved).not.toHaveTextContent("陈同学");
     expect(mocks.request).toHaveBeenLastCalledWith("/projects/p1/aidt-groups", {
-      method: "POST", sessionToken: project.sessionToken, body: { name: "二组", ...details, memberIds: ["bob", "student"] },
+      method: "POST", query: creatorQuery, sessionToken: project.sessionToken, body: { name: "二组", ...details, memberIds: ["bob", "student"] },
     });
   });
 
-  it("普通成员不填标签建组，保存和刷新后仅显示实际成员和进度", async () => {
-    const result = { ...group, memberIds: ["student"], completedSteps: 0, canOpen: true };
+  it("未分组普通成员建组后自动加入，刷新后仍能管理自己创建的小组", async () => {
+    const result = { ...group, creatorId: "student", memberIds: ["student"], completedSteps: 0, canOpen: true };
     mocks.request.mockResolvedValueOnce({ groups: [] }).mockResolvedValueOnce({ group: result })
       .mockResolvedValueOnce({ groups: [{ ...result, tags: [] }] });
     const view = <AidtProjectGroups {...project} userId="student" owner={false} />;
     const { unmount } = render(view);
     fireEvent.click(await screen.findByRole("button", { name: "新建小组" }));
     expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByText(/自动加入该小组/)).toBeVisible();
     fireEvent.change(screen.getByLabelText("小组名称"), { target: { value: "一组" } });
     fireEvent.click(screen.getByRole("button", { name: "创建小组" }));
     const check = async () => {
       const card = await screen.findByRole("listitem");
+      expect(within(card).getByText("我的小组")).toBeVisible();
+      expect(within(card).getByText("我创建的")).toBeVisible();
+      expect(within(card).getByRole("button", { name: "编辑小组 一组" })).toBeEnabled();
+      expect(within(card).getByRole("link", { name: "进入工作坊" })).toBeVisible();
       expect(card).toHaveTextContent("周同学");
       expect(card).toHaveTextContent("0/6");
       expect(card).not.toHaveTextContent(/#|Design Thinking|进行中|student|林老师/);
@@ -206,6 +249,69 @@ describe("AIDT 项目小组", () => {
     render(view);
     await check();
     expect(mocks.members).not.toHaveBeenCalled();
+  });
+
+  it("已入组的普通成员仍能建组，保留原组和工作坊权限", async () => {
+    const mine = { ...group, creatorId: "alice", memberIds: ["alice", "student"], canOpen: true };
+    const created = { ...other, creatorId: "student", memberIds: [], description: "实地观察" };
+    mocks.request.mockResolvedValueOnce({ groups: [mine] }).mockResolvedValueOnce({ group: created });
+    const { rerender } = render(<AidtProjectGroups {...project} userId="student" owner={false} />);
+    const create = await screen.findByRole("button", { name: "新建小组" });
+    expect(create).toBeEnabled();
+    fireEvent.click(create);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByText(/原有分组不变/)).toBeVisible();
+    expect(mocks.members).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("小组名称"), { target: { value: created.name } });
+    fireEvent.change(screen.getByLabelText("小组描述"), { target: { value: created.description } });
+    fireEvent.click(screen.getByRole("button", { name: "创建小组" }));
+    const card = (await screen.findByText("我创建的")).closest("li")!;
+    expect(mocks.request).toHaveBeenLastCalledWith("/projects/p1/aidt-groups", {
+      method: "POST", query: creatorQuery, sessionToken: project.sessionToken,
+      body: { name: created.name, description: created.description },
+    });
+    expect(within(card).getByRole("button", { name: "编辑小组 二组" })).toBeEnabled();
+    expect(within(card).queryByRole("link")).toBeNull();
+    expect(screen.getByText("我的小组").closest("li")).toHaveTextContent("一组");
+    expect(screen.getByRole("link", { name: "进入工作坊" })).toHaveAttribute("href", "/aidt/p1?group=ws-a");
+    expect(screen.queryByRole("button", { name: "编辑小组 一组" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "加入小组" })).toBeNull();
+    mocks.query = "members=1";
+    rerender(<AidtProjectGroups {...project} userId="student" owner={false} />);
+    expect(mocks.membersPage).toHaveBeenLastCalledWith(expect.objectContaining({ owner: false, canManage: false }));
+  });
+
+  it("未入本组的创建人能编辑资料和普通组员，不能调整本人、创始人、管理员或其他组", async () => {
+    const members = [...project.projectMembers, { userId: "admin", displayName: "张老师", role: "collaborator" as const, aidtAdmin: true }];
+    const original = { ...group, creatorId: "student", memberIds: ["owner", "admin", "alice"] };
+    const saved = { ...original, description: "入户访谈", memberIds: ["owner", "admin", "bob"], revision: 8 };
+    mocks.members.mockResolvedValue({ members });
+    mocks.request.mockResolvedValueOnce({ groups: [original, { ...other, creatorId: "bob", memberIds: [] }] })
+      .mockResolvedValueOnce({ group: saved });
+    render(<AidtProjectGroups {...project} projectMembers={members} userId="student" owner={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: "编辑小组 一组" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const alice = await dialog.findByRole("checkbox", { name: "陈同学" });
+    for (const name of ["林老师", "张老师", "周同学"]) {
+      expect(dialog.getByRole("checkbox", { name })).toBeDisabled();
+    }
+    expect(dialog.queryByLabelText("小组创建人")).toBeNull();
+    fireEvent.click(alice);
+    fireEvent.click(dialog.getByRole("checkbox", { name: "王同学" }));
+    fireEvent.change(dialog.getByLabelText("小组描述"), { target: { value: saved.description } });
+    fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+    expect(await screen.findByText(saved.description)).toBeVisible();
+    expect(mocks.request).toHaveBeenLastCalledWith("/projects/p1/aidt-groups/ws-a/details", {
+      method: "PUT", query: creatorQuery, sessionToken: project.sessionToken,
+      body: { name: original.name, description: saved.description, tags: [], revision: original.revision,
+        previousMemberIds: original.memberIds, memberIds: saved.memberIds },
+    });
+    expect(screen.queryByRole("link", { name: "进入工作坊" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "编辑小组 二组" })).toBeNull();
+    expect(screen.getByRole("button", { name: "编辑小组 一组" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "新建小组" }));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(mocks.members).toHaveBeenCalledTimes(1);
   });
 
   it("项目名单用 ID 代替姓名时，卡片和选择器都不显示内部 ID", async () => {
@@ -249,6 +355,8 @@ describe("AIDT 项目小组", () => {
     fireEvent.change(ui.getByLabelText("小组描述"), { target: { value: "" } });
     expect(screen.getByRole("dialog").querySelector("img")).toHaveAttribute("src", original.cover);
     const existing = await ui.findByRole("checkbox", { name: "陈同学" });
+    // An older server omitting creatorId does not confirm that the group has no creator.
+    expect(ui.queryByLabelText("小组创建人")).toBeNull();
     expect(existing).toBeChecked();
     expect(ui.getByRole("checkbox", { name: "王同学" })).toBeDisabled();
     fireEvent.click(existing);
@@ -268,7 +376,7 @@ describe("AIDT 项目小组", () => {
     fireEvent.click(ui.getByRole("button", { name: "保存" }));
     const card = (await screen.findByRole("heading", { name: saved.name })).closest("li")!;
     expect(mocks.request).toHaveBeenLastCalledWith("/projects/p1/aidt-groups/ws-a/details", {
-      method: "PUT", sessionToken: project.sessionToken,
+      method: "PUT", query: creatorQuery, sessionToken: project.sessionToken,
       body: { name: saved.name, ...legacy, tags: saved.tags, previousMemberIds: ["alice"], revision: 7, memberIds: saved.memberIds },
     });
     expect(card).toHaveTextContent("周同学");
@@ -281,13 +389,75 @@ describe("AIDT 项目小组", () => {
     expect(screen.getByRole("button", { name: "移除设计 研究" })).toBeVisible();
   });
 
+  it("历史组成员不能自行认领，项目创始人补指定后可刷新获得编辑入口", async () => {
+    const legacy = { ...group, creatorId: null, canOpen: true };
+    mocks.request.mockResolvedValueOnce({ groups: [legacy] })
+      .mockResolvedValueOnce({ groups: [{ ...legacy, creatorId: "alice", revision: 8 }] });
+    render(<AidtProjectGroups {...project} userId="alice" owner={false} />);
+    expect(await screen.findByText(/「一组」尚未记录创建人/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "新建小组" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /编辑小组/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "刷新小组" }));
+    expect(await screen.findByRole("button", { name: "编辑小组 一组" })).toBeEnabled();
+    expect(screen.queryByText(/尚未记录创建人/)).toBeNull();
+  });
+
+  it("旧接口未返回创建人字段时不向已入组的普通成员提供额外操作", async () => {
+    mocks.request.mockResolvedValueOnce({ groups: [{ ...group, canOpen: true }] });
+    render(<AidtProjectGroups {...project} userId="alice" owner={false} />);
+    expect(await screen.findByRole("link", { name: "进入工作坊" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /新建小组|编辑小组|刷新小组/ })).toBeNull();
+  });
+
+  it("项目创始人可从历史组的本组成员中补指定创建人，保存后不能再次指定", async () => {
+    const legacy = { ...group, creatorId: null, canOpen: true };
+    const assigned = { ...legacy, creatorId: "alice", revision: 8 };
+    mocks.request.mockResolvedValueOnce({ groups: [legacy, other] }).mockResolvedValueOnce({ group: assigned });
+    render(<AidtProjectGroups {...project} userId="owner" owner />);
+    const edit = await screen.findByRole("button", { name: "编辑小组 一组" });
+    fireEvent.click(edit);
+    const select = await screen.findByRole("combobox", { name: "小组创建人" });
+    expect(within(select).getByRole("option", { name: "陈同学" })).toHaveValue("alice");
+    expect(within(select).queryByRole("option", { name: /王同学|周同学|林老师/ })).toBeNull();
+    fireEvent.change(select, { target: { value: "alice" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(await screen.findByRole("button", { name: "新建小组" })).toBeEnabled();
+    expect(mocks.request).toHaveBeenLastCalledWith("/projects/p1/aidt-groups/ws-a/details", {
+      method: "PUT", query: creatorQuery, sessionToken: project.sessionToken,
+      body: { name: legacy.name, tags: [], revision: legacy.revision, memberIds: legacy.memberIds,
+        previousMemberIds: legacy.memberIds, assignCreatorId: "alice" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "编辑小组 一组" }));
+    expect(await screen.findByRole("checkbox", { name: "陈同学" })).toBeChecked();
+    expect(screen.queryByLabelText("小组创建人")).toBeNull();
+  });
+
+  it("取消勾选拟指定的创建人后清空选择，不提交被移除的人员或改选新组员", async () => {
+    const legacy = { ...group, creatorId: null, memberIds: ["alice", "bob"] };
+    const save = vi.fn();
+    render(<AidtGroupForm en={false} projectId="p1" owner userId="owner" canAssign existing={legacy}
+      groups={[legacy]} saving={false} onCancel={vi.fn()} onSave={save}>{null}</AidtGroupForm>);
+    const select = await screen.findByRole("combobox", { name: "小组创建人" });
+    fireEvent.change(select, { target: { value: "alice" } });
+    expect(select).toHaveValue("alice");
+    fireEvent.click(screen.getByRole("checkbox", { name: "陈同学" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "周同学" }));
+    expect(select).toHaveValue("");
+    expect(within(select).queryByRole("option", { name: /陈同学|周同学/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(save).toHaveBeenCalledWith({
+      name: legacy.name, tags: [], memberIds: ["bob", "student"], previousMemberIds: legacy.memberIds, revision: legacy.revision,
+    });
+  });
+
   it("管理员修改普通组员时保留锁定的原成员，保存出错时保留输入", async () => {
-    const locked = { ...group, memberIds: ["owner", "alice"] };
+    const locked = { ...group, creatorId: null, memberIds: ["owner", "alice"] };
     mocks.members.mockResolvedValueOnce({ members: project.projectMembers.map(m => ({ ...m, aidtAdmin: m.userId === "alice" })) });
     mocks.request.mockResolvedValueOnce({ groups: [locked] }).mockRejectedValueOnce(new Error("offline"));
     render(<AidtProjectGroups {...project} userId="alice" owner={false} admin />);
     fireEvent.click(await screen.findByRole("button", { name: "编辑小组 一组" }));
     expect(await screen.findByRole("checkbox", { name: "林老师" })).toBeDisabled();
+    expect(screen.queryByLabelText("小组创建人")).toBeNull();
     expect(screen.getByRole("checkbox", { name: "陈同学" })).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox", { name: "王同学" }));
     fireEvent.change(screen.getByLabelText("小组名称"), { target: { value: "草稿" } });
@@ -313,7 +483,7 @@ describe("AIDT 项目小组", () => {
 
   it.each(["ws-b", "not-in-project"])("手工访问不可进入的小组 %s 不挂载工作坊", async id => {
     mocks.query = "group=" + id;
-    mocks.request.mockResolvedValueOnce({ groups: [{ ...group, canOpen: true }, other] });
+    mocks.request.mockResolvedValueOnce({ groups: [{ ...group, canOpen: true }, { ...other, creatorId: "alice" }] });
     render(<AidtProjectGroups {...project} userId="alice" owner={false} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("无法打开该小组");
     expect(mocks.frame).not.toHaveBeenCalled();

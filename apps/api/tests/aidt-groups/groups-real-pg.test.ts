@@ -69,6 +69,75 @@ function groupNotices() {
 }
 
 describe("project-bound AIDT groups", () => {
+  it("keeps creator rights per group, separate from project roles and workshop enrollment", async () => {
+    await expect(api.create(alice, projectId, { name: "伪造", creatorId: bob.userId })).rejects.toMatchObject({ status: 400 });
+    const { group: first } = await api.create(alice, projectId, { name: "一组" }, "1");
+    expect(first).toMatchObject({ creatorId: "alice", memberIds: ["alice"], canOpen: true });
+    const { group: second } = await api.create(alice, projectId, { name: "二组" }, "1");
+    expect(second).toMatchObject({ creatorId: "alice", memberIds: [], canOpen: false });
+    const { group: theirs } = await api.create(owner, projectId, { name: "其他组", memberIds: [] });
+    const edit = { name: "新名字", previousMemberIds: [], memberIds: ["bob"], revision: 0 };
+    await expect(api.edit(alice, projectId, theirs.id, edit)).rejects.toMatchObject({ status: 403 });
+    await expect(api.edit(alice, projectId, second.id, { ...edit, memberIds: ["owner"] })).rejects.toMatchObject({ status: 403 });
+    const { group: updated } = await api.edit(alice, projectId, second.id, edit, "1");
+    expect(updated).toMatchObject({ creatorId: "alice", name: edit.name, memberIds: ["bob"], revision: 1, canOpen: false });
+    await expect(api.edit(alice, projectId, second.id, edit)).rejects.toMatchObject({ status: 409 });
+    await expect(api.read(alice, projectId, second.id)).rejects.toMatchObject({ status: 403 });
+    expect((await api.read(alice, projectId, first.id)).group.memberIds).toEqual(["alice"]);
+    const next = { previousMemberIds: ["bob"], memberIds: [], revision: 1 };
+    await expect(api.edit(bob, projectId, second.id, { ...next, name: "改名" })).rejects.toMatchObject({ status: 403 });
+    await expect(api.members(bob, projectId, second.id, next)).rejects.toMatchObject({ status: 403 });
+    expect((await api.members(alice, projectId, second.id, next)).group.memberIds).toEqual([]);
+    await expect(api.join(alice, projectId, second.id, {})).rejects.toMatchObject({ status: 409 });
+    const { groups } = await api.list(alice, projectId, "1");
+    expect(groups.filter(g => g.creatorId === "alice").map(g => g.id).sort()).toEqual([first.id, second.id].sort());
+    // Untagged responses must still parse on installed clients with strict schemas.
+    expect(theirs).not.toHaveProperty("creatorId");
+    expect((await api.list(alice, projectId)).groups.every(g => !("creatorId" in g))).toBe(true);
+    expect((await api.read(alice, projectId, first.id)).group).not.toHaveProperty("creatorId");
+    const standing = await asApp(orgId, c => c.query(
+      "SELECT role,aidt_admin FROM general_project_members WHERE project_id=$1 AND user_id='alice'", [projectId]));
+    expect(standing.rows).toEqual([{ role: "collaborator", aidt_admin: false }]);
+  });
+
+  it("locks protected people for a group creator and revokes ownership on project removal", async () => {
+    const { group } = await api.create(alice, projectId, { name: "一组" }, "1");
+    const joined = await api.join(bob, projectId, group.id, {}, "1");
+    expect(joined.group.creatorId).toBe(alice.userId);
+    const edit = { name: "更新", previousMemberIds: joined.group.memberIds, memberIds: joined.group.memberIds, revision: joined.group.revision };
+    await asApp(orgId, c => c.query(
+      "UPDATE general_project_members SET aidt_admin=true WHERE project_id=$1 AND user_id='bob'", [projectId]));
+    await expect(api.edit(alice, projectId, group.id, { ...edit, memberIds: ["alice"] })).rejects.toMatchObject({ status: 403 });
+    expect((await api.edit(alice, projectId, group.id, edit, "1")).group.name).toBe(edit.name);
+    await asApp(orgId, c => c.query("DELETE FROM general_project_members WHERE project_id=$1 AND user_id='alice'", [projectId]));
+    await expect(api.list(alice, projectId, "1")).rejects.toMatchObject({ status: 404 });
+    await asApp(orgId, c => c.query(`INSERT INTO general_project_members(org_id,project_id,user_id,role)
+      VALUES ($1,$2,'alice','collaborator')`, [orgId, projectId]));
+    expect((await api.list(alice, projectId, "1")).groups[0]).toMatchObject({ creatorId: null, memberIds: ["bob"], canOpen: false });
+    await expect(api.edit(alice, projectId, group.id, edit)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("only lets the project founder assign a missing creator once, from existing and retained members", async () => {
+    const id = "ws-legacy";
+    await asApp(orgId, c => c.query("INSERT INTO aidt_project_groups(org_id,project_id,id,name) VALUES ($1,$2,$3,'历史组')", [orgId, projectId, id]));
+    const { group } = await api.join(alice, projectId, id, {}, "1");
+    expect(group.creatorId).toBeNull();
+    const input = { name: "历史组", memberIds: ["alice"], previousMemberIds: ["alice"], revision: group.revision, assignCreatorId: "alice" };
+    await expect(api.edit(alice, projectId, id, input)).rejects.toMatchObject({ status: 403 });
+    await expect(api.edit(owner, projectId, id, { ...input, memberIds: [] })).rejects.toMatchObject({ status: 400 });
+    await expect(api.edit(owner, projectId, id, { ...input, memberIds: ["alice", "bob"], assignCreatorId: "bob" })).rejects.toMatchObject({ status: 400 });
+    await asApp(orgId, c => c.query(
+      "UPDATE general_project_members SET aidt_admin=true WHERE project_id=$1 AND user_id='bob'", [projectId]));
+    await expect(api.edit(bob, projectId, id, input)).rejects.toMatchObject({ status: 403 });
+    const assigned = await api.edit(owner, projectId, id, input, "1");
+    expect(assigned.group).toMatchObject({ creatorId: "alice", revision: input.revision + 1 });
+    await expect(api.edit(owner, projectId, id, { ...input, revision: assigned.group.revision })).rejects.toMatchObject({ status: 403 });
+    const renamed = await api.edit(alice, projectId, id, {
+      name: "观察小组", memberIds: ["alice"], previousMemberIds: ["alice"], revision: assigned.group.revision,
+    }, "1");
+    expect(renamed.group).toMatchObject({ creatorId: "alice", name: "观察小组" });
+  });
+
   it("immediately admits selected members and sends only new assignees a non-actionable group notice", async () => {
     const { group } = await api.create(owner, projectId, { name: "观察组", memberIds: [owner.userId, alice.userId] });
     expect((await api.read(alice, projectId, group.id)).group.canOpen).toBe(true);
