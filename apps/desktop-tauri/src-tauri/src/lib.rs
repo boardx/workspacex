@@ -1292,6 +1292,8 @@ fn build_tauri_context() -> tauri::Context {
     for window in &mut context.config_mut().app.windows {
         if window.label == "main" {
             window.zoom_hotkeys_enabled = ENABLE_WEBVIEW2_PINCH;
+            // Let the webview deliver dropped files to the workshop's HTML upload targets.
+            window.drag_drop_enabled = false;
         }
     }
     context
@@ -1799,6 +1801,7 @@ pub fn run() {
                 let mut builder =
                     WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                         .zoom_hotkeys_enabled(ENABLE_WEBVIEW2_PINCH)
+                        .disable_drag_drop_handler()
                         .title(title)
                         .inner_size(1360.0, 880.0)
                         .min_inner_size(960.0, 640.0)

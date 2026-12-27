@@ -68,6 +68,7 @@ test('new groups show the optional description below tags without extra fields',
   expect(field.required).toBe(false);
   expect(field.maxLength).toBe(500);
   input('title').value = '走访组';
+  input('title').dispatchEvent(new Event('input'));
   field.value = '  现场访谈  ';
   input('submit').click();
   expect(onSave).toHaveBeenCalledWith({ name: '走访组', members: [], tags: [], localGroupDetails: { description: '现场访谈' } });
@@ -123,6 +124,7 @@ test('an empty roster gives actionable guidance and supports creating a group be
   const { onSave } = open({ kind: 'group', roster: [] });
   expect(document.querySelector('.pm-roster')?.textContent).toContain('Project members');
   input('title').value = 'First group';
+  input('title').dispatchEvent(new Event('input'));
   input('submit').click();
   expect(onSave).toHaveBeenCalledWith({ name: 'First group', members: [], tags: [] });
 });
@@ -170,11 +172,61 @@ test('closing during cover generation cancels polling and ignores the stale resu
   const shouldAbort = apiWithJobPoll.mock.calls[0][2];
   expect(shouldAbort()).toBe(false);
   press('title', 'Escape');
+  expect(shouldAbort()).toBe(false);
+  input('discard-yes').click();
   expect(shouldAbort()).toBe(true);
   open();
   finish({ ok: true, dataUrl: image });
   await Promise.resolve();
   expect(cover()).not.toBe(image);
+});
+
+test('group drafts survive cancellation and blank names cannot be submitted', () => {
+  open({ kind: 'group' });
+  input('title').value = '   ';
+  input('title').dispatchEvent(new Event('input'));
+  expect(input('submit').disabled).toBe(true);
+  input('title').value = '新'.repeat(120);
+  input('title').dispatchEvent(new Event('input'));
+  expect(input('name-count').textContent).toBe('120 / 120');
+  press('title', 'Escape');
+  expect(document.activeElement).toBe(input('resume'));
+  input('resume').click();
+  expect(input('title').value).toHaveLength(120);
+  expect(input('submit').disabled).toBe(false);
+});
+
+test('bulk selection only changes unassigned matches, escape clears the query first', () => {
+  open({ kind: 'group', roster: ['Anna','Annie','Bob'], assignedElsewhere: new Map([['Annie','Other']]) });
+  input('select-visible').click();
+  expect(input('count').textContent).toBe('2 / 3');
+  input('search').value = 'AN';
+  input('search').dispatchEvent(new Event('input'));
+  input('select-visible').click();
+  expect(document.querySelector<HTMLInputElement>('[name=member]:checked')?.value).toBe('2');
+  expect(input('count').textContent).toBe('1 / 3');
+  press('search', 'Escape');
+  expect(input('search').value).toBe('');
+  expect(input('discard').hidden).toBe(true);
+});
+
+test('suggestions follow chip edits and the original cover can be recovered before saving', async () => {
+  const { onSave } = open({ kind: 'group', existing: { name: 'A', members: [], tags: ['实地调研'], coverUrl: '/original' } });
+  const suggestion = document.querySelector<HTMLButtonElement>('[data-sug]')!;
+  expect(suggestion.disabled).toBe(true);
+  press('tag-input', 'Backspace');
+  expect(suggestion.disabled).toBe(false);
+  input('reset').click();
+  expect(input('reset').disabled).toBe(true);
+  input('restore').click();
+  expect(cover()).toContain('/original');
+  onSave.mockRejectedValueOnce(new Error('offline'));
+  input('submit').click();
+  expect(input('submit').textContent).toContain('正在保存');
+  expect(document.querySelector<HTMLButtonElement>('[data-pm-close]')!.disabled).toBe(true);
+  await vi.waitFor(() => expect(message()).toBe('offline'));
+  expect(document.querySelector<HTMLButtonElement>('[data-pm-close]')!.disabled).toBe(false);
+  expect(onSave).toHaveBeenCalledWith({ name: 'A', members: [], tags: [] });
 });
 
 test('filters longer rosters and preserves legacy details when clearing the description', () => {

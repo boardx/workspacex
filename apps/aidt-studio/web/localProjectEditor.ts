@@ -30,7 +30,7 @@ interface EditorOptions {
 const separator = /[,，、;；\n\r\t]/;
 
 /** Preserve spaces in names and let a roster copied from a spreadsheet keep its row boundaries. */
-export function chipField(input: HTMLInputElement, initial: string[], isTag: boolean) {
+export function chipField(input: HTMLInputElement, initial: string[], isTag: boolean, changed?: (values: Set<string>) => void) {
   const values = new Set<string>();
   const box = input.parentElement!;
   const add = (value: string) => {
@@ -46,6 +46,7 @@ export function chipField(input: HTMLInputElement, initial: string[], isTag: boo
     remove.onclick = () => {
       values.delete(value);
       chip.remove();
+      changed?.(values);
       input.setCustomValidity('');
       input.focus();
     };
@@ -65,6 +66,7 @@ export function chipField(input: HTMLInputElement, initial: string[], isTag: boo
       return false;
     }
     pending.forEach(add);
+    changed?.(values);
     input.value = '';
     input.setCustomValidity('');
     return true;
@@ -88,6 +90,7 @@ export function chipField(input: HTMLInputElement, initial: string[], isTag: boo
   };
   input.onblur = commit;
   initial.forEach(add);
+  changed?.(values);
   return { values, commit };
 }
 
@@ -138,11 +141,14 @@ export function openLocalProjectEditor(options: EditorOptions) {
             <span>${nameLabel}${group ? ' <em>*</em>' : ''}</span>
             <input id="pm-title" autofocus required maxlength="${group ? 120 : Math.max(60, existing?.name.length ?? 0)}" value="${escHtml(existing?.name)}"
               placeholder="${group ? t('例如，第 1 组', 'e.g. Group 1') : t('例如，校园服务设计', 'e.g. Campus service design')}">
-            ${group ? '' : '<small id="pm-name-count" aria-live="polite"></small>'}
+            <small id="pm-name-count" aria-live="polite"></small>
           </label>
           ${group ? `<div class="pm-field">
-            <span id="pm-member-label">${t('小组成员', 'Group members')} <span id="pm-count"></span></span>
-            ${roster.length > 8 ? `<input type="search" id="pm-search" placeholder="${search}" aria-label="${search}">` : ''}
+            <div class="pm-roster-head">
+              <span id="pm-member-label">${t('小组成员', 'Group members')} <span id="pm-count" aria-live="polite"></span></span>
+              ${roster.length > 1 ? '<button type="button" class="ghost" id="pm-select-visible"></button>' : ''}
+            </div>
+            ${roster.length > 1 ? `<input type="search" id="pm-search" placeholder="${search}" aria-label="${search}">` : ''}
             <div class="pm-roster" role="group" aria-labelledby="pm-member-label">
               <p role="status" class="pm-hint" hidden>${t('没有匹配的成员', 'No matching members')}</p>
               ${roster.length ? rosterChoices(roster, existing?.members ?? [], options.assignedElsewhere) :
@@ -177,9 +183,11 @@ export function openLocalProjectEditor(options: EditorOptions) {
             <button type="button" class="primary" id="pm-gen">${icon('M10 3l2.5 7 7 2.5-7 2.5L10 22l-2.5-7L1 12.5 7.5 10ZM19 2v6m-3-3h6')}${t('AI 生成封面', 'Generate with AI')}</button>
             <button type="button" class="${group ? 'ghost' : ''}" id="pm-upload">${icon('M12 3v12m-5-7 5-5 5 5M4 15v5h16v-5')}${t('上传图片', 'Upload image')}</button>
             <button type="button" class="ghost" id="pm-reset">${icon('M3 4v6h6M4 9a8.5 8.5 0 1 1 0 6')}${t('默认封面', 'Use default')}</button>
+            <button type="button" class="ghost" id="pm-restore" hidden>${t('恢复原封面', 'Restore original')}</button>
             <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="${t('封面图片', 'Cover image')}" id="pm-file" hidden />
           </div>
           <p class="pm-hint">${group ? t('AI 将根据名称和标签生成封面。', 'AI uses the name and tags to create a cover.') : t('AI 根据项目名称生成封面。', 'AI uses the project name to create a cover.')}</p>
+          <p class="pm-hint">${t('也可拖入 JPG、PNG 或 WebP 图片，最大 20 MB。', 'Or drop a JPG, PNG or WebP image up to 20 MB.')}</p>
         </div>
       </fieldset></div>
       <div class="pm-foot">
@@ -187,12 +195,20 @@ export function openLocalProjectEditor(options: EditorOptions) {
         <button type="button" class="ghost" data-pm-close>${t('取消', 'Cancel')}</button>
         <button type="submit" class="primary" id="pm-submit">${existing ? t('保存', 'Save') : group ? t('创建小组', 'Create group') : t('创建项目', 'Create project')}</button>
       </div>
+      <div class="pm-foot" id="pm-discard" hidden>
+        <span role="alert">${t('放弃未保存的更改？', 'Discard unsaved changes?')}</span>
+        <button type="button" class="ghost" id="pm-discard-yes">${t('放弃更改', 'Discard')}</button>
+        <button type="button" class="primary" id="pm-resume">${t('继续编辑', 'Keep editing')}</button>
+      </div>
     </form>`;
   document.body.appendChild(dialog);
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => dialog.querySelector<T>(selector)!;
   const title = find<HTMLInputElement>('#pm-title');
   const tagInput = find<HTMLInputElement>('#pm-tag-input');
-  const tags = showTags ? chipField(tagInput, existing?.tags ?? [], true) : null;
+  const suggestions = dialog.querySelectorAll<HTMLButtonElement>('[data-sug]');
+  const tags = showTags ? chipField(tagInput, existing?.tags ?? [], true, values => {
+    suggestions.forEach(el => { el.disabled = values.has(el.dataset.sug!) || values.size >= 10; });
+  }) : null;
   const selected = () => selectedMembers(dialog, roster);
   const error = find('#pm-error');
   const submit = find<HTMLButtonElement>('#pm-submit');
@@ -202,38 +218,83 @@ export function openLocalProjectEditor(options: EditorOptions) {
   let coverImage: string | undefined;
   let saving = false;
 
+  const discard = find('#pm-discard');
+  const snapshot = () => JSON.stringify([
+    title.value, group ? find<HTMLTextAreaElement>('[name=description]').value : find<HTMLInputElement>('#pm-course').value,
+    selected(), tags && [...tags.values], tagInput?.value, coverImage,
+  ]);
+  const initial = snapshot();
   const close = () => {
-    if (saving) return;
     dialog.close?.();
     dialog.remove();
   };
-  dialog.oncancel = (e) => { e.preventDefault(); close(); };
+  const reviewDiscard = (show: boolean) => {
+    discard.hidden = !show;
+    find('.pm-foot').hidden = show;
+    find('.pm-scroll').inert = show;
+    (show ? find('#pm-resume') : title).focus();
+  };
+  const cancel = () => {
+    if (saving) return;
+    if (!discard.hidden) return reviewDiscard(false);
+    if (snapshot() !== initial) return reviewDiscard(true);
+    close();
+  };
+  find('#pm-discard-yes').onclick = close;
+  find('#pm-resume').onclick = () => reviewDiscard(false);
+  dialog.oncancel = (e) => { e.preventDefault(); cancel(); };
   dialog.onkeydown = (e) => {
     e.stopPropagation();
-    if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close(); }
+    if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) { e.preventDefault(); cancel(); }
   };
   dialog.onpointerdown = (e) => {
     if (e.target !== dialog) return;
     const box = dialog.getBoundingClientRect();
-    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) close();
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) cancel();
   };
-  dialog.querySelectorAll<HTMLButtonElement>('[data-pm-close]').forEach((el) => el.onclick = close);
+  const closeButtons = dialog.querySelectorAll<HTMLButtonElement>('[data-pm-close]');
+  closeButtons.forEach(el => el.onclick = cancel);
   if (group) {
-    const updateCount = () => { find('#pm-count').textContent = `${selected().length} / ${roster.length}`; };
+    const bulk = find<HTMLButtonElement>('#pm-select-visible');
+    const available = () => [...dialog.querySelectorAll<HTMLInputElement>('.pm-roster label:not([hidden]) input:not(:disabled)')];
+    const updateCount = () => {
+      find('#pm-count').textContent = `${selected().length} / ${roster.length}`;
+      if (!bulk) return;
+      const choices = available();
+      bulk.disabled = !choices.length;
+      bulk.textContent = choices.length && choices.every(el => el.checked)
+        ? t('取消选中所示成员', 'Deselect shown') : t('全选所示成员', 'Select shown');
+    };
+    if (bulk) bulk.onclick = () => {
+      const choices = available();
+      const select = choices.some(el => !el.checked);
+      choices.forEach(el => { el.checked = select; });
+      updateCount();
+    };
     find('.pm-roster').onchange = updateCount;
     updateCount();
     const filter = find<HTMLInputElement>('#pm-search');
     if (filter) {
       const rows = [...dialog.querySelectorAll<HTMLElement>('.pm-roster label')];
-      filter.onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
-      filter.oninput = () => {
+      const filterRows = () => {
         const term = filter.value.trim().toLowerCase();
         rows.forEach((row, i) => { row.hidden = !roster[i].toLowerCase().includes(term); });
         find('.pm-roster [role=status]').hidden = rows.some(row => !row.hidden);
+        updateCount();
+      };
+      filter.oninput = filterRows;
+      filter.onkeydown = e => {
+        if (e.isComposing) return;
+        if (e.key === 'Enter') e.preventDefault();
+        if (e.key === 'Escape' && filter.value) {
+          e.preventDefault();
+          filter.value = '';
+          filterRows();
+        }
       };
     }
   }
-  dialog.querySelectorAll<HTMLButtonElement>('[data-sug]').forEach((el) => {
+  suggestions.forEach((el) => {
     el.onclick = () => {
       if (!tags?.commit()) return;
       tagInput.value = el.dataset.sug!;
@@ -244,14 +305,13 @@ export function openLocalProjectEditor(options: EditorOptions) {
   const refreshCover = () => {
     const url = coverImage ?? existing?.coverUrl;
     cover.src = url ? resolveApiUrl(url) : defaultCover(title.value.trim() || heading);
-    if (!group) find<HTMLButtonElement>('#pm-reset').disabled = !url;
+    find<HTMLButtonElement>('#pm-reset').disabled = !url;
+    find('#pm-restore').hidden = !existing?.coverUrl || coverImage === undefined;
   };
   const updateName = () => {
     title.setCustomValidity('');
-    if (!group) {
-      submit.disabled = !title.value.trim();
-      find('#pm-name-count').textContent = title.value.length >= 45 ? `${title.value.length} / ${title.maxLength}` : '';
-    }
+    submit.disabled = !title.value.trim();
+    find('#pm-name-count').textContent = title.value.length >= title.maxLength - 15 ? `${title.value.length} / ${title.maxLength}` : '';
     if (!(coverImage ?? existing?.coverUrl)) refreshCover();
   };
   title.oninput = updateName;
@@ -288,23 +348,41 @@ export function openLocalProjectEditor(options: EditorOptions) {
       error.textContent = err instanceof Error ? err.message : String(err);
     } finally {
       fields.disabled = false;
-      submit.disabled = !group && !title.value.trim();
+      submit.disabled = !title.value.trim();
       find('#pm-cover-loading').hidden = true;
     }
   }
   find('#pm-upload').onclick = () => file.click();
-  file.onchange = () => {
-    const image = file.files?.[0];
-    file.value = '';
-    if (!image) return;
+  const upload = (image?: File) => {
+    if (!image || fields.disabled) return;
     if (!/^image\/(jpeg|png|webp)$/i.test(image.type) || !image.size || image.size > 20 * 1024 * 1024) {
       error.textContent = t('请选择不超过 20 MB 的有效 JPG、PNG 或 WebP 图片。', 'Choose a valid JPG, PNG or WebP up to 20 MB.');
       return;
     }
     void changeCover(t('正在读取图片…', 'Reading image…'), () => compressImageFileToDataUrl(image, 1280));
   };
+  file.onchange = () => {
+    upload(file.files?.[0]);
+    file.value = '';
+  };
+  const frame = find('.pm-cover-frame');
+  frame.ondragover = e => {
+    e.preventDefault();
+    if (!fields.disabled) frame.classList.add('pm-dropping');
+  };
+  frame.ondragleave = () => frame.classList.remove('pm-dropping');
+  frame.ondrop = e => {
+    e.preventDefault();
+    frame.classList.remove('pm-dropping');
+    upload(e.dataTransfer?.files[0]);
+  };
+  find('#pm-restore').onclick = () => {
+    coverImage = undefined;
+    error.textContent = '';
+    refreshCover();
+  };
   find('#pm-reset').onclick = () => {
-    coverImage = existing ? '' : undefined;
+    coverImage = existing?.coverUrl ? '' : undefined;
     error.textContent = '';
     refreshCover();
   };
@@ -332,7 +410,7 @@ export function openLocalProjectEditor(options: EditorOptions) {
   };
   find<HTMLFormElement>('form').onsubmit = async (e) => {
     e.preventDefault();
-    if (submit.disabled || !requireName() || (tags && !tags.commit())) return;
+    if (!discard.hidden || submit.disabled || !requireName() || (tags && !tags.commit())) return;
     // PATCH replaces the whole object. Keep legacy task and scenario values when editing.
     const groupDetails = { ...details };
     if (group) {
@@ -341,6 +419,9 @@ export function openLocalProjectEditor(options: EditorOptions) {
     }
     error.textContent = '';
     saving = submit.disabled = fields.disabled = true;
+    const label = submit.textContent;
+    submit.textContent = t('正在保存…', 'Saving…');
+    closeButtons.forEach(el => { el.disabled = true; });
     try {
       await options.onSave({
         name: title.value.trim(),
@@ -355,6 +436,8 @@ export function openLocalProjectEditor(options: EditorOptions) {
     } catch (err) {
       error.textContent = err instanceof Error ? err.message : String(err);
       saving = submit.disabled = fields.disabled = false;
+      submit.textContent = label;
+      closeButtons.forEach(el => { el.disabled = false; });
     }
   };
   updateName();

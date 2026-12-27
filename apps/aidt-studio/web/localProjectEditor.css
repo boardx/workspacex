@@ -111,6 +111,10 @@ dialog#project-modal .pm-roster input {
 }
 
 dialog#project-modal .pm-roster .pm-hint { margin: 4px; }
+dialog#project-modal .pm-roster-head { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+dialog#project-modal #pm-select-visible { padding: 3px 5px; font-size: 12px; }
+dialog#project-modal .pm-cover-frame.pm-dropping { outline: 3px dashed var(--accent); outline-offset: 2px; }
+dialog#project-modal #pm-discard span { margin-right: auto; }
 dialog#project-modal #pm-count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 dialog#project-modal .pm-foot { align-items: center; }
 dialog#project-modal .pm-foot button { flex: none; }
@@ -153,8 +157,8 @@ dialog#project-modal.pm-project .pm-body { grid-template-columns: 1fr; gap: 20px
 dialog#project-modal.pm-project .pm-fields { gap: 20px; }
 dialog#project-modal.pm-project .pm-field > :is(span, label) { color: var(--muted); font-size: 12px; font-weight: normal; }
 dialog#project-modal.pm-project .pm-field > input { height: 48px; border-radius: 12px; font-size: 16px; font-weight: 400; }
-dialog#project-modal.pm-project #pm-name-count:empty { display: none; }
-dialog#project-modal.pm-project #pm-name-count { color: var(--muted); font-size: 11px; text-align: right; }
+dialog#project-modal #pm-name-count:empty { display: none; }
+dialog#project-modal #pm-name-count { color: var(--muted); font-size: 11px; text-align: right; }
 dialog#project-modal.pm-project .pm-cover-frame { max-width: 384px; }
 dialog#project-modal.pm-project :is(.pm-foot,.pm-cover-actions) button {
   display: inline-flex;
