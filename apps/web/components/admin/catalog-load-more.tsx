@@ -4,10 +4,12 @@ import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
 
 /** The manual control stays usable after failures and in browsers without an observer. */
-export function CatalogLoadMore({ cursor, automatic, busy, onLoad }: {
+export function CatalogLoadMore({ cursor, automatic, busy, loading, failure, onLoad }: {
   cursor: string;
   automatic: boolean;
   busy: boolean;
+  loading?: boolean;
+  failure?: string;
   onLoad: () => Promise<void>;
 }) {
   const { t } = useI18n();
@@ -30,8 +32,11 @@ export function CatalogLoadMore({ cursor, automatic, busy, onLoad }: {
     };
   }, [cursor, automatic, busy]);
   return (
-    <Button variant="outline" ref={button} disabled={busy} onClick={() => void onLoad()}>
-      {t("aiCatalog.more")}
-    </Button>
+    <div className="flex flex-wrap items-center gap-3">
+      {failure && <p role="alert" className="min-w-0 break-words text-13 text-destructive">{failure}</p>}
+      <Button variant="outline" ref={button} disabled={busy} aria-busy={loading} onClick={() => void onLoad()}>
+        {loading ? t("catalog.loading") : failure ? t("adminCommon.retry") : t("aiCatalog.more")}
+      </Button>
+    </div>
   );
 }

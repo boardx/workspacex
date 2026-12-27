@@ -85,18 +85,30 @@ export function AiCatalogWorkspace(props: WorkspaceProps) {
     );
   }
 
+  // Browsing the views should not fetch a new page until Enter or Space activates one.
+  function moveToView(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (event.nativeEvent.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+      : event.key === "ArrowRight" ? (index + 1) % tabs.length
+      : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length : null;
+    if (next === null) return;
+    event.preventDefault();
+    event.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus();
+  }
+
   const tabBar = (
       <div
         role="group"
         aria-label={t(kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle")}
         className="flex flex-wrap gap-x-4 border-b sm:gap-x-7"
       >
-        {tabs.map(({ id, label }) => (
+        {tabs.map(({ id, label }, index) => (
           <button
             key={id}
             ref={active === id ? activeButton : undefined}
             type="button"
             aria-pressed={active === id}
+            onKeyDown={event => moveToView(event, index)}
             className="border-b-2 border-transparent py-3 text-14 text-muted-foreground transition-colors hover:text-foreground aria-pressed:border-brand-ink aria-pressed:font-semibold aria-pressed:text-accent-foreground"
             onClick={event => select(id, event.currentTarget)}
           >

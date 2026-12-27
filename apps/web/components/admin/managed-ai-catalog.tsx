@@ -87,6 +87,9 @@ export function ManagedAiCatalog({
   const [dirty, setDirty] = React.useState(false);
   const [discarding, setDiscarding] = React.useState(false);
   const [catalogBusy, setBusy] = React.useState(false);
+  const [pagination, setPagination] = React.useState<
+    { state: "idle" | "loading" } | { state: "error"; message: string }
+  >({ state: "idle" });
   const enablement = useCatalogEnablement();
   // A successful enablement reloads the catalog and closes any open editor.
   const busy = catalogBusy || enablement.busy;
@@ -119,6 +122,7 @@ export function ManagedAiCatalog({
   React.useEffect(() => {
     const request = ++generation.current;
     setStatus("loading");
+    setPagination({ state: "idle" });
     // Preserve selection by key on refresh, but never reuse a previous version's publish scope.
     setAudience(orgId ? "internal" : "all");
     setTargets([]);
@@ -155,13 +159,14 @@ export function ManagedAiCatalog({
     if (!page.nextCursor || busy || moreRequest.current === generation.current)
       return;
     const cursor = page.nextCursor;
-    setError(null);
+    setPagination({ state: "loading" });
     moreRequest.current = generation.current;
     const request = generation.current;
     setBusy(true);
     try {
       const result = await loadPage(cursor);
-      if (request === generation.current)
+      if (request === generation.current) {
+        setPagination({ state: "idle" });
         setPage((current) => {
           const entries = new Map(
             current.entries.map((row) => [keyOf(row), row]),
@@ -172,9 +177,10 @@ export function ManagedAiCatalog({
             nextCursor: result.nextCursor === cursor ? null : result.nextCursor,
           };
         });
+      }
     } catch (failure) {
       if (request === generation.current)
-        setError(aiCatalogFailureText(failure, t));
+        setPagination({ state: "error", message: aiCatalogFailureText(failure, t) });
     } finally {
       if (moreRequest.current === request) moreRequest.current = null;
       if (request === generation.current) setBusy(false);
@@ -463,15 +469,17 @@ export function ManagedAiCatalog({
             {row.reviewAudit && <CatalogReviewAudit audit={row.reviewAudit} />}
           </>
         )}
+        listFooter={status === "ready" && page.nextCursor ? (
+          <CatalogLoadMore
+            cursor={page.nextCursor}
+            automatic={!error && pagination.state !== "error"}
+            busy={busy}
+            loading={pagination.state === "loading"}
+            failure={pagination.state === "error" ? pagination.message : undefined}
+            onLoad={more}
+          />
+        ) : null}
       />
-      {status === "ready" && page.nextCursor ? (
-        <CatalogLoadMore
-          cursor={page.nextCursor}
-          automatic={!error}
-          busy={busy}
-          onLoad={more}
-        />
-      ) : null}
 
       {preview && (
         <AdminModal title={preview.entry.name} testid="catalog-preview" onClose={() => setPreview(null)}
@@ -645,6 +653,7 @@ export function ManagedAiCatalog({
 
 function EntryIdentifier({ label, value }: { label: string; value: string }) {
   const { t } = useI18n();
+  const identifier = React.useRef<HTMLElement>(null);
   const [result, setResult] = React.useState<"copied" | "failed" | null>(null);
   React.useEffect(() => {
     if (!result) return;
@@ -656,13 +665,19 @@ function EntryIdentifier({ label, value }: { label: string; value: string }) {
       await navigator.clipboard.writeText(value);
       setResult("copied");
     } catch {
+      // Only select while this entry still owns focus. A delayed clipboard rejection
+      // must not replace text the user started selecting elsewhere.
+      const code = identifier.current;
+      if (code && code.parentElement?.contains(document.activeElement)) {
+        window.getSelection()?.selectAllChildren(code);
+      }
       setResult("failed");
     }
   }
   return (
     <span className="flex min-w-0 flex-wrap items-center justify-end gap-1">
-      <code className={result === "failed" ? "select-all" : "min-w-0 flex-1 truncate"} title={value}>{value}</code>
-      <button type="button" className="rounded p-1 transition-colors duration-fast hover:bg-muted" aria-label={t("aiCatalog.copy", { label })} onClick={() => void copy()}>
+      <code ref={identifier} className={result === "failed" ? "min-w-0 flex-1 select-all break-all" : "min-w-0 flex-1 truncate"} title={value}>{value}</code>
+      <button type="button" className="inline-flex size-8 shrink-0 items-center justify-center rounded-control transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title={t("aiCatalog.copy", { label })} aria-label={t("aiCatalog.copy", { label })} onClick={() => void copy()}>
         {result === "copied" ? <Check aria-hidden className="size-3.5 text-success" /> : <Copy aria-hidden className="size-3.5" />}
       </button>
       {result && <span role="status" className={result === "copied" ? "sr-only" : "text-destructive"}>{t(result === "copied" ? "aiCatalog.copied" : "aiCatalog.copyFailed")}</span>}

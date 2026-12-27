@@ -10,7 +10,7 @@ import { skillCatalogDescription, skillCatalogTitle } from "@/lib/skill-catalog-
 import { availabilityLabels, EntityCatalog, type EntityCatalogProps } from "./entity-catalog";
 
 type ListProps = Pick<EntityCatalogProps<AiCatalogEntry>,
-  "prefix" | "tabs" | "description" | "headerActions" | "notices" | "status" | "rows" |
+  "prefix" | "tabs" | "listFooter" | "description" | "headerActions" | "notices" | "status" | "rows" |
   "hideAuthorFilter" | "keyOf" | "onRefresh" | "selectedKey" | "onSelect" | "renderDetail" | "statusOf"
 > & {
   kind: AiCatalogKind;
