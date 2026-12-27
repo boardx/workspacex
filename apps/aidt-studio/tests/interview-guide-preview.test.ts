@@ -16,6 +16,18 @@ afterEach(() => {
 const payment = { 主要问题: '你上次报价后，对方接着做了什么？', 扩展问题: '谁参与了付款决定？' };
 const teaching = { 主要问题: '上次备课时，你怎样核对材料？', 扩展问题: '哪些材料需要重写？' };
 
+test('empty legacy question fields can refresh while a single manually written question is protected', () => {
+  const { workshop } = new CloudAidtWorkshopStore().create({ title: '课堂观察' });
+  const ws = workshop as unknown as Workshop;
+  const empty = materializeCard(ws, 1, 1);
+  ws.artifacts.saved[1] = empty;
+  expect(editedGuideCard(ws)).toBeNull();
+  const doc = new DOMParser().parseFromString(empty, 'text/html');
+  doc.querySelector('[data-field="主要问题"]')!.textContent = '你教哪一门课？';
+  ws.artifacts.saved[1] = doc.body.innerHTML;
+  expect(editedGuideCard(ws)).toContain('你教哪一门课？');
+});
+
 test('2-1 follows the latest discussion draft and keeps edited and confirmed cards', () => {
   setLang('zh');
   const { workshop } = new CloudAidtWorkshopStore().create({ title: '课堂观察' });
@@ -110,4 +122,13 @@ test('2-1 updates on initial message and same-length revisions, without erasing 
   expect(calls).toContain('confirm_guide');
   expect(workshop.artifacts.saved[1]).toContain('最终谁承担了费用？');
   expect(frame().srcdoc).toContain('最终谁承担了费用？');
+  button('[data-regenerate-guide]').click();
+  await vi.waitFor(() => expect(button('[data-replace-guide]')?.disabled).toBe(false));
+  expect(button('[data-confirm-guide]').textContent).toContain('保留右侧手改稿');
+  expect(frame().srcdoc).toContain('最终谁承担了费用？');
+  expect(workshop.artifacts.saved[1]).toContain('最终谁承担了费用？');
+  button('[data-replace-guide]').click();
+  await vi.waitFor(() => expect(button('[data-replace-guide]')).toBeNull());
+  expect(workshop.artifacts.saved[1]).not.toContain('最终谁承担了费用？');
+  expect(frame().srcdoc).toContain(step.guideDraft!.扩展问题.split('\n')[0]);
 }, 20000);

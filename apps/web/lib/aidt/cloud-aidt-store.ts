@@ -8,7 +8,7 @@
  */
 
 import { buildTailoredCandidates, captureTopic, saveGrid } from "./cloud-workshop-input";
-import { buildInterviewGuide, draftInterview } from "./cloud-interview-guide";
+import { draftInterview, regenerateInterviewGuide } from "./cloud-interview-guide";
 import { archiveDiscussion } from "./cloud-activity";
 import { applyIdeaAction, type CloudIdeaCard } from "./cloud-ideas";
 import { CloudActionError, synthesizePersonas } from "./cloud-personas";
@@ -746,7 +746,7 @@ export class CloudAidtWorkshopStore {
       prompt = topic.prompt;
       step.candidates = topic.brief ? buildTailoredCandidates(step.fields) : null;
     } else if (stepIndex === 1 && trimmed) {
-      draftInterview(ws, trimmed, effectiveLang.startsWith("en"));
+      prompt = draftInterview(ws, trimmed, effectiveLang.startsWith("en")) ?? "";
     } else if (stepIndex === 2 && trimmed) {
       if (!step.personaConfirmed) {
         step.fields["典型用户"] = step.fields["典型用户"] || trimmed.slice(0, 28);
@@ -884,16 +884,12 @@ export class CloudAidtWorkshopStore {
       }
     } else if (action === "regenerate_interview_guide") {
       const feedback = typeof payload.feedback === "string" ? payload.feedback.trim().replace(/\s+/g, " ") : "";
-      if (!feedback) {
-        throw new CloudActionError(422, "EMPTY_GUIDE_FEEDBACK", "请先填写希望追问的方向或修改意见。");
+      if (stepIndex !== 1 || step.confirmed) {
+        throw new CloudActionError(422, "GUIDE_LOCKED", "请在未完成的共情步骤中重新生成访谈问题。");
       }
-      const revised = buildInterviewGuide(ws, ws.engine.lang === "en", feedback);
-      if (step.guideDraft?.主要问题 === revised.主要问题 && step.guideDraft.扩展问题 === revised.扩展问题) {
+      if (!regenerateInterviewGuide(ws, ws.engine.lang === "en", feedback)) {
         throw new CloudActionError(422, "UNCHANGED_GUIDE", "当前提纲已包含这条提示，请补充新的追问方向。");
       }
-      step.guideVersion = (step.guideVersion || 1) + 1;
-      step.guideDraft = revised;
-      step.ready = false;
     } else if (action === "add_interview") {
       const nextIdx = step.interviews.length + 1;
       const newId = `int-${crypto.randomUUID()}`;

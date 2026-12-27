@@ -4426,6 +4426,9 @@ async fn api_step_action_inner(
                 }
             }
             ws["steps"][1]["ready"] = json!(true);
+            let has_field = |key: &str| ws["steps"][1]["fields"][key].as_str().is_some_and(|s| !s.trim().is_empty());
+            ws["steps"][1]["canConfirm"] = json!(has_any_complete_interview(&ws)
+                || (has_field("一句原话") && (has_field("当时情境") || has_field("观察到的行为"))));
             // Auto-split multi-group interviewees (e.g. "在校大学生、学校管理层" or "第一类采访用户：A；第二类采访用户：B") into separate interview records
             let raw_who = ws
                 .pointer("/steps/1/fields/访谈对象")
@@ -5984,8 +5987,11 @@ async fn api_step_action_inner(
         }
         ("regenerate_interview_guide", 1) => {
             let feedback = body.get("feedback").and_then(|v| v.as_str()).unwrap_or("").trim();
-            let (guide, ai) = interview_guide::generate(&ws, &model, port, is_en, Some(feedback)).await;
-            interview_guide::store(&mut ws["steps"][1], guide);
+            let (reply, ai) = match interview_guide::regenerate(&mut ws, &model, port, is_en, feedback).await {
+                Ok(result) => result,
+                Err(e) if e.contains("cloud_execution_blocked") => return cloud_blocked_response(StatusCode::FORBIDDEN, e),
+                Err(e) => return json_err(StatusCode::UNPROCESSABLE_ENTITY, e),
+            };
             if let Some(notes) = ws.pointer_mut("/steps/1/notes").and_then(|v| v.as_array_mut()) {
                 let user_label = if is_en {
                     if feedback.is_empty() {
@@ -6000,11 +6006,7 @@ async fn api_step_action_inner(
                 };
                 notes.push(json!({
                     "value": user_label,
-                    "reply": if is_en {
-                        "Refined the Interview Guide (Main & Follow-up Questions) — Card 2-1 on the right has been updated."
-                    } else {
-                        "已结合你的新想法与上下文重新优化访谈提纲（主要问题与扩展问题），右侧 2-1 访谈提纲已同步更新。"
-                    },
+                    "reply": reply,
                     "aiPowered": ai,
                     "timestamp": chrono::Utc::now().to_rfc3339()
                 }));

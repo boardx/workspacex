@@ -322,8 +322,8 @@ export function editedGuideCard(ws: Workshop): string | null {
   const card = new DOMParser().parseFromString(saved, 'text/html');
   if (card.querySelector('article.generated-guide')) return null;
   const guide = ws.steps[1].guideDraft;
-  const matches = guide && (['主要问题', '扩展问题'] as const).every(key =>
-    card.querySelector(`[data-field="${key}"]`)?.textContent?.trim() === numberQuestions(guide[key]));
+  const matches = (['主要问题', '扩展问题'] as const).every(key =>
+    card.querySelector(`[data-field="${key}"]`)?.textContent?.trim() === numberQuestions(guide?.[key] ?? ''));
   if (!matches) return saved;
   generatedLegacyCard = { workshopId: ws.id, html: saved };
   return null;
@@ -332,8 +332,11 @@ export function editedGuideCard(ws: Workshop): string | null {
 export function previewInterviewGuide(ws: Workshop) {
   const step = ws.steps[1];
   const previous = ws.artifacts.saved[1] || ws.artifacts.drafts[1];
+  // Remember whether a legacy card matched *before* chat replaces the
+  // structured draft, even when the participant workspace is already open.
+  const edited = editedGuideCard(ws);
   if (!step.guideDraft || ((step.ready || step.confirmed) && previous)) return previous;
-  return editedGuideCard(ws) || materializeCard(ws, 1, 1);
+  return edited || materializeCard(ws, 1, 1);
 }
 
 function drawIdeaSketch(fields: Record<string, string>): string {

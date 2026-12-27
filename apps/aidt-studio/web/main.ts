@@ -71,9 +71,10 @@ import {
   editedGuideCard,
   materializeCard,
   previewCardIndexes,
-  numberQuestions,
   previewInterviewGuide,
 } from './templates';
+import { guideChangeWarning, guideDraftKey, reviewInterviewGuide } from './interviewGuidePanel';
+import { interviewGuideRequest } from './interviewGuideRequest';
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
 import { createStoryboardStudio } from './storyboardStudio';
 import { createPersonaGeneration } from './personaGeneration';
@@ -995,6 +996,7 @@ let crazyTimerId: number | null = null;
 
 // Step 02 post-interview live recording & magic-wand hint state
 let step2SubStage: 'interview' | 'card' | null = null;
+let regeneratingGuide = false;
 let interviewRecording = false;
 let interviewDraining = false;
 let interviewRecSeconds = 0;
@@ -5586,7 +5588,8 @@ function createOptionIterationPanel(opts: {
       if (!complete || !current() || busy) return;
     }
     const feedback = draft.committed.trim();
-    if (!(step === 1 && dirtyCard)) iterDraftByKey.delete(opts.draftKey);
+    // Keep unsent guide feedback until the new questions have been saved.
+    if (step !== 1) iterDraftByKey.delete(opts.draftKey);
     void opts.onSubmit(feedback);
   });
 
@@ -5597,6 +5600,14 @@ function createOptionIterationPanel(opts: {
   attachRecordingControl(micBtn);
   wrap.append(ta, actions);
   return wrap;
+}
+
+function canReopenGuide() {
+  if (!workshop) return false;
+  const warning = guideChangeWarning(workshop,
+    interviewRecording || interviewDraining || step2AudioUploadBusy || step2DocUploadBusy, transcriptWrites, fieldDrafts);
+  if (warning) showToast(warning, 'warn');
+  return !warning;
 }
 
 function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState) {
@@ -5656,32 +5667,25 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
   //                     build 1 Discovery Card per interviewee (Quote + 🪄 Magic Wand Hint, Student Observation, Photo),
   //                     display ALL Discovery Cards on the right, and confirm directly into Step 03!
   if (idx === 1) {
+    const regenerateLabel = regeneratingGuide ? t('正在生成访谈问题…', 'Generating interview questions…')
+      : t('重新生成访谈问题', 'Regenerate interview questions');
     if (!st.ready) {
       if (st.guideDraft) {
-        const box = document.createElement('div');
-        box.className = 'card-box';
-        box.innerHTML = `
-          <strong>${t(`第 1 步 · 核对并确认访谈提纲（V${Number(st.guideVersion) || 1}）`, `Step 1 · Review & Confirm Interview Guide (V${Number(st.guideVersion) || 1})`)}</strong>
-          <p style="margin:4px 0 8px;font-size:12.5px;color:var(--muted)">${t('看看这些问题是否适合拿去问真实用户；满意后点下方按钮确认，再开始创建访谈对象。', 'Review these questions first. Once confirmed, you can start creating participants and recording interviews.')}</p>
-          <p style="white-space:pre-line"><strong>${t('主要问题', 'Core Questions')}</strong>\n${escapeHtml(numberQuestions(st.guideDraft['主要问题']))}</p>
-          <p style="white-space:pre-line"><strong>${t('扩展问题', 'Follow-up Questions')}</strong>\n${escapeHtml(numberQuestions(st.guideDraft['扩展问题']))}</p>
-        `;
-        const btn = document.createElement('button');
-        btn.dataset.confirmGuide = '1';
-        btn.className = 'primary';
-        btn.textContent = t('✓ 确认访谈提纲（2-1），开始采访用户 →', '✓ Confirm Interview Guide (2-1) & Start Interviews →');
-        btn.disabled = busy;
-        btn.onclick = async () => {
+        const box = reviewInterviewGuide(workshop, busy, async () => {
           step2SubStage = 'interview';
           await runStepAction(1, { action: 'confirm_guide' }, [1]);
-        };
-        box.append(btn);
+        }, () => {
+          if (!workshop || busy) return;
+          if (dirtyCard) return showToast(t('请先保存右侧模板修改', 'Please save edits on the artifact card first'), 'warn');
+          const html = materializeCard(workshop, 1, 1);
+          void runStepAction(1, { action: 'sync_artifacts', artifacts: [{ index: 1, html }] }, []);
+        });
         box.append(
           createOptionIterationPanel({
-            draftKey: `step1-guide-${workshop?.id || ''}`,
-            title: t('💡 想调整问题？补充想法重新迭代', '💡 Want to adjust? Add feedback to refine'),
+            draftKey: guideDraftKey(workshop.id),
+            title: t('补充追问方向，或留空换一组问题', 'Add a focus or leave blank for a different set of questions'),
             placeholder: t('输入或语音补充想追问的方向、受访者背景或调整要求…', 'Type or speak adjustments for the interview guide…'),
-            buttonLabel: t('🔄 根据新想法迭代访谈提纲', '🔄 Refine Interview Guide'),
+            buttonLabel: regenerateLabel,
             disabled: busy,
             onSubmit: (feedback) => runStepAction(1, { action: 'regenerate_interview_guide', feedback }, [1]),
           })
@@ -5736,6 +5740,18 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       addBtn.disabled = busy;
       addBtn.textContent = t('+ 新建访谈对象', '+ Add Participant');
       addBtn.onclick = () => switchInterview('add_interview');
+      if (!st.confirmed) {
+        const regenerate = document.createElement('button');
+        regenerate.dataset.regenerateGuide = '1';
+        regenerate.type = 'button';
+        regenerate.className = 'ghost';
+        regenerate.textContent = regenerateLabel;
+        regenerate.disabled = busy || interviewRecording || interviewDraining || step2AudioUploadBusy || step2DocUploadBusy;
+        regenerate.onclick = () => {
+          if (canReopenGuide()) void runStepAction(1, { action: 'regenerate_interview_guide', feedback: '' }, [1]);
+        };
+        mgrHeader.append(regenerate);
+      }
       mgrHeader.append(addBtn);
       mgrBox.append(mgrHeader);
 
@@ -6033,7 +6049,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
         interviewRecording = true;
         uploadAudioBtn.disabled = uploadTextBtn.disabled = true;
-        container.querySelectorAll<HTMLButtonElement>('#btn-s2-magic-quote, #btn-s2-save-discovery')
+        container.querySelectorAll<HTMLButtonElement>('#btn-s2-magic-quote, #btn-s2-save-discovery, [data-regenerate-guide]')
           .forEach(button => { button.disabled = true; });
         interviewRecSeconds = 0;
         setRecordingState(recBtn, true);
@@ -8355,6 +8371,7 @@ async function runStepAction(stepIndex: number, body: Record<string, unknown>, m
       showToast(t('右侧保留了手动编辑的访谈提纲。', 'Your manual edits to the interview guide have been preserved.'), 'ok');
     }
   }
+  regeneratingGuide = stepIndex === 1 && body.action === 'regenerate_interview_guide';
   busy = true;
   renderTopbar();
   render();
@@ -8367,10 +8384,14 @@ async function runStepAction(stepIndex: number, body: Record<string, unknown>, m
     if (materializeIndexes.length) {
       await syncMaterializedArtifacts(stepIndex, materializeIndexes);
     }
+    if (regeneratingGuide || (stepIndex === 1 && body.action === 'confirm_guide')) {
+      iterDraftByKey.delete(guideDraftKey(workshop.id));
+    }
     return true;
   } catch (err) {
     showToast((err as Error).message, 'error');
   } finally {
+    regeneratingGuide = false;
     busy = false;
     renderTopbar();
     render();
@@ -8677,6 +8698,7 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     return;
   }
   const msg = input.value.trim();
+  if (stepIndex === 1 && interviewGuideRequest(msg) !== undefined && !canReopenGuide()) return;
   const stagedImgs = getComposerImages(stepIndex);
   if (!msg && stagedImgs.length === 0) {
     input.focus();

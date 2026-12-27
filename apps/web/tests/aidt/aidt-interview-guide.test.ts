@@ -11,6 +11,69 @@ function workshop() {
 }
 
 describe("AIDT scene-based interview guide", () => {
+  it("handles a spoken request before and after confirmation without creating another participant", () => {
+    const { store, id, steps, guide, input } = workshop();
+    const step = steps[1]!;
+    store.addStepMessage(id, 0, "目标用户：创业者，具体场景：创新创业，遇到的问题：验证付费假设");
+    store.applyStepAction(id, 0, { action: "choose_topic", index: 0 });
+    input("你先帮我生成一些访谈问题");
+    expect(step.fields["访谈对象"]).toBe("创业者");
+    expect(step.fields["想了解什么"]).toBe(steps[0]!.chosen);
+    const first = guide();
+    store.applyStepAction(id, 1, { action: "confirm_guide" });
+    const active = step.activeInterviewId;
+    Object.assign(step.interviews[0]!, { transcript: "客户要求先试用", selectedQuote: "先试用", context: "报价时" });
+    const records = structuredClone(step.interviews);
+    for (const note of ["客户说请帮我生成访谈问题", "一句原话：重新生成访谈问题", "不要重新生成访谈问题"]) {
+      input(note);
+      expect(step.ready).toBe(true);
+      expect(guide()).toEqual(first);
+    }
+    expect(input("我重新生成一份。 新的访谈问题。").reply).toContain("V2");
+    const second = guide();
+    expect(second.主要问题).not.toEqual(first.主要问题);
+    expect(second.扩展问题).not.toEqual(first.扩展问题);
+    expect(second.主要问题).toMatch(/客户|报价|付费/);
+    expect(step).toMatchObject({ ready: false, canConfirm: false, guideVersion: 2 });
+    expect(input("帮我重新生成一份新的访谈问题。").reply).toContain("V3");
+    expect(guide()).not.toEqual(second);
+    store.applyStepAction(id, 1, { action: "confirm_guide" });
+    expect(step).toMatchObject({ ready: true, canConfirm: true, activeInterviewId: active });
+    expect(step.interviews).toEqual(records);
+    expect(input("我需要重新生成访谈问题").reply).toContain("V4");
+    store.applyStepAction(id, 1, { action: "confirm_guide" });
+    store.applyStepAction(id, 1, { action: "confirm_step" });
+    const locked = guide();
+    input("请重新生成访谈问题");
+    expect(step.confirmed).toBe(true);
+    expect(guide()).toEqual(locked);
+  });
+
+  it("recovers a legacy command in the brief, accepts a focus, and preserves student questions", () => {
+    const { id, store, input, steps, guide } = workshop();
+    store.addStepMessage(id, 0, "目标用户：初中教师，具体场景：备课，遇到的问题：选择教学材料");
+    const step = steps[1]!;
+    step.fields["访谈对象"] = "你先帮我生成一些访谈问题";
+    step.studentQuestion = "是谁推荐了这份材料？";
+    step.ready = true;
+    input("重新生成访谈提纲，追问怎样修改例题");
+    expect(step.fields["访谈对象"]).toBe("初中教师");
+    expect(guide().主要问题).toContain(step.studentQuestion);
+    expect(guide().主要问题).toContain("修改例题");
+    expect(JSON.stringify(guide())).not.toMatch(/生成访谈|访谈问题/);
+  });
+
+  it("can request another set for an unlisted topic in English", () => {
+    const { input, guide, steps } = workshop();
+    input("Interviewee: Artists; Interview Goal: plein air painting", "en");
+    const first = guide();
+    steps[1]!.ready = true;
+    input("Please regenerate the interview questions.", "en");
+    expect(guide().主要问题).not.toEqual(first.主要问题);
+    expect(guide().扩展问题).not.toEqual(first.扩展问题);
+    expect(guide().主要问题).toContain("plein air painting");
+  });
+
   it("uses the selected research question, even with the same audience and project", () => {
     const { store, id, steps, guide, input } = workshop();
     store.addStepMessage(id, 0, "目标用户：创业者，具体场景：创新创业，遇到的问题：商业模式与增长飞轮");

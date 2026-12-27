@@ -13,7 +13,21 @@
       "Which parts of the plan made it into class, and which did you change beforehand?",
       "How did you check the material for accuracy and fit for your students?",
       "What did students say or produce that shaped your next lesson?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "上次准备一节新课时，你是怎么选出课堂上要用的第一个例子的？",
+        "那节课上，学生听完这个例子后做了什么？你接下来怎么讲的？",
+        "挑例子时，你参考了学生之前做过的哪些题或作品？",
+        "能回忆一下当时某个学生的原话吗？你是怎么回应的？"
+      ],
+      "en": [
+        "How did you choose the opening example for the last new lesson you planned?",
+        "What did students do after hearing that example, and how did you continue the lesson?",
+        "What earlier assignments or student work, if any, did you draw on when choosing the example?",
+        "Can you recall what one student said at that point? How did you respond?"
+      ]
+    }
   },
   {
     "id": "payment",
@@ -29,7 +43,21 @@
       "How far did they get from expressing interest to deciding whether to pay? How did you know?",
       "What records helped you distinguish a positive comment from a purchase?",
       "How did their actions compare with your assumptions about payment? How did you check your interpretation?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "请讲讲你最近一次试着向客户收费的经历。你当时打算用什么办法检验这个价格是否可行？",
+        "那次你们谈到了哪些付款条件？客户对每一项是怎么回应的？",
+        "那次客户实际投入了哪些时间、人手或预算？其中哪些是你亲眼看到的？",
+        "如果后来又报过价，你保留或调整了哪些条件？上次谈的哪件事影响了这个决定？"
+      ],
+      "en": [
+        "Tell me about the last time you tried charging a customer. How did you plan to test whether the price would work?",
+        "What payment terms came up in that conversation, and how did the customer respond to each one?",
+        "What time, staff or budget did the customer actually commit, if any? Which of those commitments did you observe firsthand?",
+        "If you quoted another price later, which terms did you keep or change? What from that conversation influenced your decision?"
+      ]
+    }
   },
   {
     "id": "buyer",
@@ -45,7 +73,21 @@
       "What happened that led you to buy or walk away?",
       "What other options did you compare, and how?",
       "Where did that money actually go after your decision?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "最近一次考虑买这类东西，是哪件具体的事让你开始找商品的？",
+        "那次你是怎么弄清楚最后一共要付多少钱的？",
+        "能讲讲当时你看了哪些费用、分别在哪里看到的吗？",
+        "这个总数和你原来打算花的钱相比怎么样？你接下来做了什么？"
+      ],
+      "en": [
+        "What prompted you to start shopping the last time you considered buying something like this?",
+        "How did you work out what you would pay in total?",
+        "Which charges did you look at, and where did you find them?",
+        "How did the total compare with what you had planned to spend? What did you do next?"
+      ]
+    }
   },
   {
     "id": "activation",
@@ -61,7 +103,21 @@
       "Walk me through where they continued and where they stopped.",
       "What actions or records drew your attention to that turning point?",
       "What did that user do later? How could you tell whether they reached their goal?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "上次你观察新用户上手时，对方是从哪个入口进来的？进入前看过什么介绍？",
+        "新用户上手的过程中，你看到了哪些引导或提示？用户是怎样处理的？",
+        "哪条提示被点开或跳过了？紧接着发生了什么？",
+        "如果有人在旁边帮忙，是在哪一步介入的？当时对方说了什么？"
+      ],
+      "en": [
+        "The last time you observed a new user, where did they enter the product? What had they seen about it beforehand?",
+        "What guidance or prompts did you see during onboarding, and how did the user respond?",
+        "Which prompt did they open or skip, and what happened immediately afterward?",
+        "If someone helped, at what point did they step in? What did they say?"
+      ]
+    }
   },
   {
     "id": "retention",
@@ -77,7 +133,21 @@
       "What actions showed whether they bought again, referred someone or left?",
       "If a customer made a referral, how did you trace its outcome?",
       "What happened after the first sale for customers who did not come back?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "最近一次你们跟进快到续费时间的客户时，对方提到了哪些实际使用经历？",
+        "你们当时做了哪些跟进？之后客户是怎么使用产品的？",
+        "能挑一个客户提到的具体功能，讲讲你是怎么核实使用情况的吗？",
+        "到了续费日，你们实际收到了什么答复或款项？和跟进时的判断相比怎么样？"
+      ],
+      "en": [
+        "When you last followed up with a customer nearing renewal, what did they tell you about using the product?",
+        "What did your team do in response, and how did the customer use the product afterward?",
+        "Could you pick one feature the customer mentioned and explain how you checked its use?",
+        "By the renewal date, what response or payment, if any, had you received? How did that compare with your earlier assessment?"
+      ]
+    }
   },
   {
     "id": "returning-buyer",
@@ -93,7 +163,21 @@
       "What alternatives did you look at, and what did you choose?",
       "What roles did your experience and the new price play in that choice?",
       "How did you describe your experience when someone asked about the product?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "上次你发现自己又需要这类产品时，手头原来的那份还用得怎么样？",
+        "从意识到需要补充或续订，到最后处理这件事，中间发生了什么？",
+        "当时你是怎么查到上一次购买或订阅的详情的？",
+        "如果又下了单，这次的数量或期限是怎么定的？和上次有什么不同？"
+      ],
+      "en": [
+        "The last time you needed this kind of product again, how was the one you had working for you?",
+        "What happened between noticing the need to restock or renew and deciding what to do about it?",
+        "How did you look up the details of your previous order or subscription, if you needed them?",
+        "If you placed another order, how did you choose the quantity or duration? How did that compare with last time?"
+      ]
+    }
   },
   {
     "id": "first-use",
@@ -109,7 +193,21 @@
       "What did you select first, and what appeared next?",
       "How did you decide what to try when a control was unfamiliar?",
       "Where did you stop, and what influenced whether you came back?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "第一次试用前，你是在哪里看到这个产品的？当时哪一处让你决定试试？",
+        "试用过程中，你怎么判断刚才的操作有没有生效？",
+        "能举一次具体操作，说说当时你在等什么反馈、实际看到了什么吗？",
+        "看完这个结果，你接着做了什么？当时是怎么想的？"
+      ],
+      "en": [
+        "Where did you first encounter the product? What caught your attention enough to try it?",
+        "During that first session, how did you tell whether an action had worked?",
+        "Could you walk me through one action, what feedback you expected and what you actually saw?",
+        "What did you do after seeing that result? What was going through your mind then?"
+      ]
+    }
   },
   {
     "id": "transit",
@@ -125,7 +223,21 @@
       "At the stop, what helped you decide whether to wait or take another route?",
       "How did the arrival estimate compare with your actual wait?",
       "How did you reach your destination, and how did the timing compare with your plan?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "最近一次到站候车时，你是怎么确定上车地点和行驶方向的？",
+        "车进站时，你是怎么判断该不该上这趟车的？",
+        "当时你看了哪些标识或线路信息？哪个细节最有用？",
+        "如果你向别人问过路，你当时具体问了什么？听完之后怎么走的？"
+      ],
+      "en": [
+        "When you last waited for a bus or train, how did you figure out where to board and which direction to take?",
+        "As the bus or train arrived, how did you decide whether to board?",
+        "Which signs or route details did you check? What detail helped most?",
+        "If you asked for directions, what exactly did you ask? Where did you go after hearing the answer?"
+      ]
+    }
   },
   {
     "id": "harvest",
@@ -141,7 +253,21 @@
       "From arrival to weighing, how did you know when it was your turn?",
       "How long did you wait, and what happened to the fruit in the meantime?",
       "How did weighing and settlement affect your plans for the next delivery?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "上次卖果时，你是怎么打听各个收购站当天收什么果、收多少的？",
+        "你最后去了哪家收购站？当时是怎么决定往那里送果的？",
+        "出发前，关于到站后要等多久，你听到了什么消息？消息是从哪儿来的？",
+        "到了现场，收果的情况和你听到的消息相比怎么样？你当时怎么安排这车果的？"
+      ],
+      "en": [
+        "The last time you sold fruit, how did you find out which fruit the depots were accepting and in what quantities?",
+        "Which depot did you go to? How did you decide where to take the fruit?",
+        "Before leaving, what had you heard about the wait at the depot? Where did that information come from?",
+        "How did the intake at the depot compare with what you had heard? What did you do with that load of fruit?"
+      ]
+    }
   },
   {
     "id": "triage",
@@ -157,7 +283,21 @@
       "After check-in, how did you learn where to go and when you would be seen?",
       "What updates did you receive while waiting, and how did you check your turn?",
       "What information did you have to explain again when you were seen?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "上次就诊时，从进门到见到医护人员，你一路用到了哪些单据或手机页面？",
+        "挑其中一步讲讲，当时工作人员或设备让你做什么？你是怎么操作的？",
+        "完成那一步后，你从哪里看出登记有没有成功？",
+        "如果当时需要找人确认，你是怎么找到能帮你的人、怎么问的？"
+      ],
+      "en": [
+        "At your last visit, which papers or phone screens did you use between arriving and seeing a clinician?",
+        "Pick one of those steps. What did the staff or machine ask you to do, and what did you do?",
+        "After that step, how could you tell whether your check-in had gone through?",
+        "If you needed clarification, how did you find someone to help, and what did you ask?"
+      ]
+    }
   },
   {
     "id": "medicine",
@@ -173,7 +313,21 @@
       "How did you identify the medicine and check whether you had already taken it?",
       "When your routine changed, how did you keep track of the time?",
       "What records did you use the last time you reviewed your medicines with someone?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "上次拿到药回家后，你是怎么整理药品和用药说明的？",
+        "后来需要看看用药说明时，你是怎么找到对应那一份的？",
+        "你当时先找的是哪条信息？在包装或说明上是怎么找到的？",
+        "如果当时有看不明白的地方，你找谁核实了什么？"
+      ],
+      "en": [
+        "The last time you brought medicine home, how did you organize the medicine and its instructions?",
+        "When you next needed the instructions, how did you find the ones for that medicine?",
+        "What information did you look for first? How did you locate it on the packaging or instructions?",
+        "If anything was unclear, whom did you ask and what did you check with them?"
+      ]
+    }
   },
   {
     "id": "handoff",
@@ -189,7 +343,21 @@
       "How did you tell what had been decided and what was waiting for a reply?",
       "When versions differed, what record did you rely on to proceed?",
       "Which details did the next person come back to clarify?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "最近一次你把工作交给同事时，交接前最后做了什么？当时对方在线吗？",
+        "你们当时怎么约定接下来由谁做哪件事、什么时候交付？",
+        "能举一项具体任务，说说你把进度和接手人写在了哪里吗？",
+        "你下次上线时，看到了哪些进展？你怎么知道交接的信息有没有传到？"
+      ],
+      "en": [
+        "The last time you handed work to a colleague, what did you do just before the handoff? Was your colleague online then?",
+        "How did you agree on who would do what next and when it was due?",
+        "For one task, where did you record its progress and who would take it over?",
+        "What progress did you see the next time you came online? How did you know whether the handoff had reached your colleague?"
+      ]
+    }
   },
   {
     "id": "charging",
@@ -205,7 +373,21 @@
       "How did charger availability compare with what you saw before arriving?",
       "What part did remaining range and the queue play in your decision?",
       "How long did the stop take, and how did you plan the next leg?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "上次在外面给车充电时，从停好车到开始充电，你具体做了哪些操作？",
+        "那次你是在什么时候决定结束充电的？当时你看了什么？",
+        "插上充电枪后，车上或桩上显示了什么？你怎么确认电已经充进去了？",
+        "结束时你是怎么核对充进去的电量和这次费用的？"
+      ],
+      "en": [
+        "The last time you charged away from home, what steps did you take between parking and starting the charge?",
+        "When did you decide to end that charging session? What did you check at that point?",
+        "After plugging in, what did the car or charger display? How did you tell whether the battery was charging?",
+        "At the end, how did you check how much energy you had received and what it cost?"
+      ]
+    }
   },
   {
     "id": "queue",
@@ -221,6 +403,20 @@
       "How did you estimate the wait, and what did you do with that estimate?",
       "How did the actual wait compare, and how did you know your turn was near?",
       "What else did you have planned during the wait, and what did you end up doing?"
-    ]
+    ],
+    "alternate": {
+      "zh": [
+        "上次排队时，你是怎么确定自己在队伍里的位置的？",
+        "从开始排队到离开队伍，你在什么时候需要留意前面的动静？",
+        "讲讲队伍上一次往前挪的时候，你先看见或听见了什么？",
+        "如果中途离开过，你回来时怎么确认自己的位置还在不在？"
+      ],
+      "en": [
+        "The last time you queued, how did you know your place in line?",
+        "From joining the line to leaving it, when did you need to pay attention to what was happening up front?",
+        "Think of a moment when the line moved. What did you see or hear first?",
+        "If you stepped away, how did you check whether you still had your place when you came back?"
+      ]
+    }
   }
 ]

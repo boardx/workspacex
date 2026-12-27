@@ -9,8 +9,25 @@ use std::sync::OnceLock;
 struct Scenario {
     id: String,
     terms: Vec<String>,
+    #[serde(flatten)]
+    initial: Questions,
+    alternate: Questions,
+}
+
+#[derive(Deserialize)]
+struct Questions {
     zh: [String; 4],
     en: [String; 4],
+}
+
+impl Questions {
+    fn localized(&self, en: bool) -> &[String; 4] {
+        if en {
+            &self.en
+        } else {
+            &self.zh
+        }
+    }
 }
 
 fn scenarios() -> &'static [Scenario] {
@@ -21,6 +38,42 @@ fn scenarios() -> &'static [Scenario] {
         ))
         .expect("invalid AIDT interview scenarios")
     })
+}
+
+// Match complete requests using the same ordered alternatives as Studio.
+// A quote that contains an instruction must still be treated as interview data.
+fn is_command(text: &str) -> bool {
+    type Grammar = std::collections::BTreeMap<String, Vec<Vec<String>>>;
+    static COMMANDS: OnceLock<Grammar> = OnceLock::new();
+    let commands = COMMANDS.get_or_init(|| {
+        serde_json::from_str(include_str!(
+            "../../../apps/aidt-studio/web/aidt-interview-commands.json"
+        ))
+        .expect("invalid AIDT interview commands")
+    });
+    let compact = text
+        .chars()
+        .filter(|c| !c.is_whitespace() && !"。？！、，,.?!".contains(*c))
+        .collect::<String>()
+        .to_lowercase();
+    commands.values().any(|parts| {
+        let mut rest = compact.as_str();
+        for options in parts {
+            let Some(next) = options.iter().find_map(|word| rest.strip_prefix(word)) else {
+                return false;
+            };
+            rest = next;
+        }
+        rest.is_empty()
+    })
+}
+
+pub fn request(message: &str) -> Option<&str> {
+    if is_command(message) {
+        return Some("");
+    }
+    let (command, focus) = message.split_once(['，', ',', '：', ':'])?;
+    is_command(command).then(|| focus.trim())
 }
 
 struct Context<'a> {
@@ -175,12 +228,11 @@ impl<'a> Context<'a> {
         }
     }
 
-    fn offline(&self, en: bool) -> (Vec<String>, Vec<String>) {
-        let who = if self.person.is_empty() {
-            self.audience
-        } else {
-            self.person
-        };
+    fn offline(&self, en: bool, previous: Option<&str>) -> (Vec<String>, Vec<String>) {
+        let who = [self.person, self.audience]
+            .into_iter()
+            .find(|s| !s.is_empty())
+            .unwrap_or(if en { "participant" } else { "受访者" });
         let scene = if self.scene.is_empty() {
             who
         } else {
@@ -192,17 +244,58 @@ impl<'a> Context<'a> {
             .and_then(|(_, rest)| rest.split_once('」'))
             .map(|(detail, _)| detail)
             .unwrap_or("");
-        let subject = [chosen_detail, self.pain, self.goal, self.title, scene]
-            .into_iter()
-            .find(|s| !s.is_empty())
-            .unwrap_or_default();
+        let subject = [
+            chosen_detail,
+            self.pain,
+            self.goal,
+            self.topic,
+            self.title,
+            scene,
+        ]
+        .into_iter()
+        .find(|s| !s.is_empty())
+        .unwrap_or_default();
         let mut main = vec![];
         let mut follow = vec![];
+        let use_alternate = |first: &str| previous.is_some_and(|old| !old.contains(first));
         let scenario = self.scenario();
+        let other = if en {
+            format!("Thinking about “{subject}”, what options did you consider last time?")
+        } else {
+            format!("上次遇到「{subject}」时，你考虑过哪些做法？")
+        };
         if let Some(s) = scenario {
-            let questions = if en { &s.en } else { &s.zh };
+            let alternate = s.alternate.localized(en);
+            let questions = if use_alternate(&alternate[0]) {
+                alternate
+            } else {
+                s.initial.localized(en)
+            };
             main.extend_from_slice(&questions[..2]);
             follow.extend_from_slice(&questions[2..]);
+        } else if use_alternate(&other) {
+            main.push(other);
+            if en {
+                main.push(format!(
+                    "What happened in “{scene}” that made one option stand out?"
+                ));
+                follow.push(format!(
+                    "Who else was involved in “{subject}”, and what did they do?"
+                ));
+                follow.push(format!(
+                    "What did you check afterwards to see how your choice worked out in “{scene}”?"
+                ));
+            } else {
+                main.push(format!(
+                    "回到「{scene}」这个场景，哪个具体细节影响了你最后的选择？"
+                ));
+                follow.push(format!(
+                    "处理「{subject}」的过程中，还有谁参与？对方当时做了什么？"
+                ));
+                follow.push(format!(
+                    "结束后，你怎么判断这次在「{scene}」的做法是否合适？"
+                ));
+            }
         } else if en {
             main.push(format!(
                 "Thinking of your last experience with “{scene}”, what did you set out to do?"
@@ -456,6 +549,83 @@ pub fn store(step: &mut Value, draft: Value) -> u64 {
     version
 }
 
+// Compare the visible questions, ignoring browser-supplied list numbering.
+fn same_guide(previous: &Value, next: &Value) -> bool {
+    fn normalized(value: &Value) -> String {
+        value
+            .as_str()
+            .unwrap_or("")
+            .lines()
+            .map(|line| {
+                let line = line.trim();
+                let rest = line.trim_start_matches(|c: char| c.is_ascii_digit());
+                if rest.len() < line.len() {
+                    if let Some(body) = rest.strip_prefix(['.', '、', '．', ')', '）']) {
+                        return body;
+                    }
+                }
+                line
+            })
+            .flat_map(str::chars)
+            .filter(|c| !c.is_whitespace())
+            .collect()
+    }
+    ["主要问题", "扩展问题"]
+        .iter()
+        .all(|&key| normalized(&previous[key]) == normalized(&next[key]))
+}
+
+// Button and chat requests both return to guide review. Leave the roster, the
+// active interview and discovery evidence in place for the next confirmation.
+pub async fn regenerate(
+    ws: &mut Value,
+    model: &str,
+    port: u16,
+    en: bool,
+    feedback: &str,
+) -> Result<(String, bool), String> {
+    if ws["steps"][1]["confirmed"] == true {
+        return Err(if en {
+            "This step is confirmed. You can edit the guide on the right."
+        } else {
+            "本步成果已确认，未更改访谈提纲。可在右侧编辑提纲。"
+        }
+        .into());
+    }
+    for (key, source) in [
+        ("访谈对象", "/steps/0/fields/目标用户"),
+        ("想了解什么", "/steps/0/chosen"),
+    ] {
+        let current = ws["steps"][1]["fields"][key].as_str().unwrap_or("").trim();
+        if current.is_empty() || request(current).is_some() {
+            ws["steps"][1]["fields"][key] =
+                json!(ws.pointer(source).and_then(Value::as_str).unwrap_or(""));
+        }
+    }
+    let (draft, ai) = generate(ws, model, port, en, Some(feedback)).await;
+    if let Some(error) = crate::cloud_llm::active_block_error() {
+        return Err(error);
+    }
+    let step = &mut ws["steps"][1];
+    if same_guide(&step["guideDraft"], &draft) {
+        return Err(if en {
+            "The guide already covers this focus. Try a different one."
+        } else {
+            "当前提纲已包含这条提示，请补充新的追问方向。"
+        }
+        .into());
+    }
+    step["ready"] = json!(false);
+    step["canConfirm"] = json!(false);
+    let version = store(step, draft);
+    let reply = if en {
+        format!("Review the new interview questions (V{version}) before confirming.")
+    } else {
+        format!("已生成访谈问题（V{version}），请核对主要问题和扩展问题后确认提纲。")
+    };
+    Ok((reply, ai))
+}
+
 pub async fn generate(
     ws: &Value,
     model: &str,
@@ -475,7 +645,8 @@ pub async fn generate(
     let main = current("主要问题");
     let follow = current("扩展问题");
     let feedback = revision.unwrap_or_default().trim();
-    let revising = !feedback.is_empty() && (!main.is_empty() || !follow.is_empty());
+    let revising = revision.is_some() && (!main.is_empty() || !follow.is_empty());
+    let fresh = revising && feedback.is_empty();
     if !model.trim().is_empty() {
         let schema = json!({
             "type": "object",
@@ -493,6 +664,8 @@ pub async fn generate(
         };
         let brief = context.prompt(en);
         let prompt = match (en, revising) {
+            (true, true) if fresh => format!("{brief}\nPrevious main questions:\n{main}\nPrevious follow-ups:\n{follow}\nUse a different angle for this same topic. Write 3 new main questions and 3 new follow-ups, without repeating the previous ones."),
+            (false, true) if fresh => format!("{brief}\n现有主要问题：\n{main}\n现有扩展问题：\n{follow}\n围绕同一命题换个角度，重新设计 3 条主要问题、3 条深入追问，避免复用已有问题。"),
             (true, true) => format!("{brief}\nCurrent main questions:\n{main}\nCurrent follow-ups:\n{follow}\nRevision: {feedback}\nReturn the complete revised guide. Keep any untouched column unchanged and respect requests to add or remove questions."),
             (false, true) => format!("{brief}\n现有主要问题：\n{main}\n现有扩展问题：\n{follow}\n本次修改要求：{feedback}\n按要求增删或调整问题，返回完整修订后的提纲，未要求修改的一栏保持原样。"),
             (true, false) => format!("{brief}\nWrite 3 main questions and 3 follow-ups. Additional focus: {feedback}"),
@@ -515,7 +688,7 @@ pub async fn generate(
             };
             let mut core = lines("main_questions");
             let mut probes = lines("followup_questions");
-            if revising && (!core.is_empty() || !probes.is_empty()) {
+            if revising && !fresh && (!core.is_empty() || !probes.is_empty()) {
                 if core.is_empty() {
                     core.extend(main.lines().map(str::to_string));
                 }
@@ -523,11 +696,13 @@ pub async fn generate(
                     probes.extend(follow.lines().map(str::to_string));
                 }
             }
-            if (revising && !core.is_empty() && !probes.is_empty())
+            if (revising && !fresh && !core.is_empty() && !probes.is_empty())
                 || (core.len() >= 2 && probes.len() >= 2)
             {
                 let draft = guide(core, probes, context.student);
-                if draft["扩展问题"].as_str().is_some_and(|s| !s.is_empty()) {
+                if draft["扩展问题"].as_str().is_some_and(|s| !s.is_empty())
+                    && !(fresh && same_guide(&step["guideDraft"], &draft))
+                {
                     return (draft, true);
                 }
             }
@@ -536,7 +711,7 @@ pub async fn generate(
             ctx.record_block("cloud_execution_blocked: CLOUD_STRUCTURED_ANSWER_INVALID");
         }
     }
-    let (mut core, mut probes) = context.offline(en);
+    let (mut core, mut probes) = context.offline(en, fresh.then_some(main));
     let append = revising
         && ["追问", "追加", "增加", "补充", "Add ", "Follow up:"]
             .iter()

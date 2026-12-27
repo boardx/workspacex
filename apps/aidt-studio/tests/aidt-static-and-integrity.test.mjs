@@ -81,12 +81,14 @@ test('Studio includes the shared bilingual question sets for the workshop and de
   const sets = JSON.parse(readStudioText(interviewScenarios));
   assert.ok(sets.length > 0);
   assert.equal(new Set(sets.map(set => set.id)).size, sets.length);
-  for (const { id, terms, zh, en } of sets) {
+  for (const { id, terms, zh, en, alternate } of sets) {
     assert.ok(id && terms.length && terms.every(term => term.trim()));
-    for (const questions of [zh, en]) {
+    for (const questions of [zh, en, alternate.zh, alternate.en]) {
       assert.equal(questions.length, 4, `${id} should have two core and two follow-up questions`);
       assert.ok(questions.every(question => question.trim()));
     }
+    assert.equal(new Set([...zh, ...alternate.zh]).size, 8);
+    assert.equal(new Set([...en, ...alternate.en]).size, 8);
   }
 });
 
