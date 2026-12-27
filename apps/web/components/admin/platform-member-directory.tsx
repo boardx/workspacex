@@ -2,7 +2,7 @@
 import * as React from "react";
 import { OrgRole } from "@repo/contracts/identity";
 import { Button } from "@/components/ui/button";
-import { PeopleSearch } from "@/components/org-admin/people-controls";
+import { PeopleSearch, usePageTarget } from "@/components/org-admin/people-controls";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { useI18n } from "@/lib/i18n/provider";
 import type { PlatformMemberRow } from "@/lib/live-platform-members";
@@ -68,8 +68,9 @@ export function PlatformMemberDirectory({ members, viewerUserId, disabled, child
     const result = index.flatMap(({ member, account, verification, memberships }) => {
       if (filter === "self" && member.userId !== viewerUserId) return [];
       if (!matchesFilter(member, filter)) return [];
-      // Match whole verification words so "verified" does not also match "unverified".
-      const rest = terms.filter(term => !account.includes(term) && !verification.includes(term));
+      // Chinese labels have no spaces. Keep English word boundaries so "verified" excludes "unverified".
+      const rest = terms.filter(term => !account.includes(term) &&
+        !verification.some(word => locale === "zh-CN" ? word.includes(term) : word === term));
       const matching = memberships.filter(({ ms, text }) =>
         (!scope || ms.orgId === scope) && (role === "all" || role === ms.orgRole) && rest.every(term => text.includes(term))
       ).map(({ ms }) => ms);
@@ -89,6 +90,7 @@ export function PlatformMemberDirectory({ members, viewerUserId, disabled, child
 
   const lastPage = Math.max(0, Math.ceil(visible.length / size) - 1);
   const currentPage = Math.min(page, lastPage);
+  const { target, goTo } = usePageTarget(currentPage, setPage);
   const start = currentPage * size;
   const pageRows = visible.slice(start, start + size);
 
@@ -168,9 +170,20 @@ export function PlatformMemberDirectory({ members, viewerUserId, disabled, child
         <span>{t("platformMembers.account")}</span><span>{t("platformMembers.identity")}</span>
         <span>{t("platformMembers.orgLabel")}</span><span>{t("platformMembers.since")}</span><span>{t("platformOrgs.actions")}</span>
       </div>
-      <ul aria-label={t("platformMembers.accounts")}
-      className="flex min-w-0 flex-col divide-y divide-border" data-testid="admin-platform-members-list">
+      <ul ref={target} tabIndex={-1} aria-label={t("platformMembers.accounts")}
+      className="flex min-w-0 flex-col divide-y divide-border focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" data-testid="admin-platform-members-list">
       {pageRows.map(row => children(row.member, row.matching))}
     </ul></div>}
+    {lastPage > 0 && <div className="flex flex-wrap items-center justify-end gap-2 text-12">
+      <Button variant="outline" size="sm" disabled={disabled || !currentPage}
+        aria-label={t("platformMembers.pages") + " · " + t("platformOrgs.previous")}
+        onClick={() => goTo(currentPage - 1)}>{t("platformOrgs.previous")}</Button>
+      <span className="tabular-nums">{currentPage + 1} / {lastPage + 1}</span>
+      <Button variant="outline" size="sm" disabled={disabled || currentPage === lastPage}
+        aria-label={t("platformMembers.pages") + " · " + t("platformOrgs.next")}
+        data-testid="platform-member-next-bottom" onClick={() => goTo(currentPage + 1)}>
+        {t("platformOrgs.next")}
+      </Button>
+    </div>}
   </>;
 }

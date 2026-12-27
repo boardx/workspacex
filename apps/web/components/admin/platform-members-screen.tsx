@@ -202,6 +202,7 @@ function MembersBody({ state }: { state: UiState }) {
             <PlatformMemberItem
               key={m.userId}
               member={m}
+              self={m.userId === viewerUserId}
               matching={matching}
               onWriting={onWriting}
               onChanged={handleChanged}
@@ -217,8 +218,9 @@ function MembersBody({ state }: { state: UiState }) {
 
 // A search term can change while most of the rows remain in view.
 const PlatformMemberItem = React.memo(function PlatformMemberItem({
-  member, matching, onChanged, viewerIsSuperuser, onAdminChanged, onWriting,
+  member, self, matching, onChanged, viewerIsSuperuser, onAdminChanged, onWriting,
 }: {
+  self: boolean;
   viewerIsSuperuser: boolean;
   matching: PlatformMembershipRow[];
   member: PlatformMemberRow;
@@ -228,7 +230,7 @@ const PlatformMemberItem = React.memo(function PlatformMemberItem({
 }) {
   const { t, locale } = useI18n();
   return (
-    <li className={`grid min-w-0 items-center gap-3 px-4 py-4 text-13 ${memberColumns}`} data-testid={`admin-platform-member-${member.userId}`}>
+    <li className={`grid min-w-0 items-center gap-x-3 gap-y-2 px-4 py-4 text-13 sm:grid-cols-2 ${memberColumns}`} data-testid={`admin-platform-member-${member.userId}`}>
         <div className="flex min-w-0 items-center gap-3">
           <Avatar initials={Array.from(member.displayName)[0] ?? ""} size="md" />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -263,7 +265,8 @@ const PlatformMemberItem = React.memo(function PlatformMemberItem({
             {member.displayName !== member.email && <span className="break-all text-12 text-muted-foreground">{member.email}</span>}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1 sm:justify-end xl:justify-start">
+        {self && <Badge tone="outline">{t("orgPeople.self")}</Badge>}
         {member.platformSuperuser && (
           <Badge tone="primary" data-testid={`admin-platform-member-${member.userId}-superuser`}>
             <ShieldCheck aria-hidden className="mr-1 h-3 w-3" />
@@ -273,14 +276,16 @@ const PlatformMemberItem = React.memo(function PlatformMemberItem({
         {!member.platformSuperuser && (member.platformAdmin
           ? <Badge tone="ai" data-testid={`admin-platform-member-${member.userId}-admin-badge`}><UserCog aria-hidden className="h-3 w-3"/>{t("platformMembers.admin")}</Badge>
           : <span className="text-12 text-muted-foreground">{t("platformMembers.ordinary")}</span>)}
-        {!member.emailVerified && <Badge tone="warning">{t("platformMembers.unverified")}</Badge>}
+        {member.emailVerified
+          ? <Badge tone="neutral">{t("platformMembers.verified")}</Badge>
+          : <Badge tone="warning">{t("platformMembers.unverified")}</Badge>}
         </div>
       {member.memberships.length === 0 ? (
-        <p className="text-12 text-muted-foreground" data-testid={`admin-platform-member-${member.userId}-no-org`}>
+        <p className="text-12 text-muted-foreground sm:col-span-2 xl:col-span-1" data-testid={`admin-platform-member-${member.userId}-no-org`}>
           {t("platformMembers.noOrg")}
         </p>
       ) : (
-        <ul className="flex min-w-0 flex-col gap-2">
+        <ul className="flex min-w-0 flex-col gap-2 sm:col-span-2 xl:col-span-1">
           {matching.map((ms) => (
             <MembershipRow key={ms.orgId} member={member} onWriting={onWriting} membership={ms} onChanged={onChanged} />
           ))}
@@ -343,7 +348,7 @@ function PlatformAdminAction({
   };
 
   return (
-    <span className="flex max-w-full flex-wrap items-center gap-1">
+    <span className="flex max-w-full flex-wrap items-center gap-1 sm:justify-end xl:justify-start">
         <Button
           size="sm"
           variant="ghost"

@@ -312,13 +312,16 @@ function describeRoleChangeFailure(failure: unknown, t: Translator): string {
   return t("orgMembers.theOperationFailedTryAgainLater");
 }
 
+const invalidRoleReceipt = Symbol("invalidRoleReceipt");
+
 function OrgRolePicker({
-  orgId, userId, name, current, onChanged,
+  orgId, userId, name, current, onChanged, onWriting,
 }: {
   orgId: string;
   userId: string;
   name: string;
   current: OrgRole;
+  onWriting: (busy: boolean) => void;
   onChanged: (userId: string, next: OrgRole, previous: OrgRole) => void;
 }) {
   const { t } = useI18n();
@@ -329,13 +332,19 @@ function OrgRolePicker({
     const next = id as OrgRole;
     if (busy || next === current) return;
     setBusy(true);
+    onWriting(true);
     setError(null);
     try {
       const out = await setOrgMemberRole(orgId, userId, next);
+      if (!orgAdmin.operations.setOrgMemberRole.out.safeParse(out).success || out.userId !== userId || out.orgRole !== next) {
+        setError(invalidRoleReceipt);
+        return;
+      }
       onChanged(userId, out.orgRole, out.previousOrgRole);
     } catch (err) {
       setError(err);
     } finally {
+      onWriting(false);
       setBusy(false);
     }
   };
@@ -354,9 +363,10 @@ function OrgRolePicker({
           describedBy={error !== null ? `role-error-${userId}` : undefined}
         />
       </div>
+      {busy && <span role="status" className="text-12 text-muted-foreground">{t("platformMembers.savingRole")}</span>}
       {error !== null && (
         <span role="alert" id={`role-error-${userId}`} className="break-words text-12 text-destructive" data-testid={`org-admin-member-${userId}-org-role-error`}>
-          {describeRoleChangeFailure(error, t)}
+          {error === invalidRoleReceipt ? t("platformMembers.invalidResponse") : describeRoleChangeFailure(error, t)}
         </span>
       )}
     </div>
@@ -423,7 +433,9 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
     try {
       const result = await listOrgMembers(orgId);
       if (!isCurrent()) return;
-      setOut(result);
+      setOut({ ...result, members: result.members.map(m => ({
+        ...m, displayName: m.displayName.trim() || m.email || m.userId,
+      })) });
       setState(result.members.length === 0 ? "empty" : "default");
     } catch (err) {
       if (!isCurrent()) return;
@@ -438,6 +450,11 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
     void load();
   }, [load]);
 
+  const [roleWrites, setRoleWrites] = React.useState(0);
+  function onWriting(start: boolean) {
+    if (start) setRoleBanner(null);
+    setRoleWrites(previous => previous + (start ? 1 : -1));
+  }
   const [roleBanner, setRoleBanner] = React.useState<{ who: string; next: OrgRole; previous: OrgRole } | null>(null);
   React.useEffect(() => {
     if (!roleBanner) return;
@@ -457,8 +474,11 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
 
 
   const matches = matchesPeople(query);
+  const other = locale === "en" ? "zh-CN" : "en";
   const filteredMembers = (out?.members ?? []).filter(m =>
-    matches(m.displayName, m.email, m.userId, t(`role.${m.orgRole}`), t(m.status === "suspended" ? "orgMembers.suspended" : "orgPeople.active")) &&
+    matches(m.displayName, m.email, m.userId, t(`role.${m.orgRole}`), translate(other, `role.${m.orgRole}`),
+      t(m.status === "suspended" ? "orgMembers.suspended" : "orgPeople.active"),
+      translate(other, m.status === "suspended" ? "orgMembers.suspended" : "orgPeople.active")) &&
     (!selfOnly || m.userId === currentUserId) &&
     (roleFilter === "all" || m.orgRole === roleFilter) &&
     (statusFilter === "all" || m.status === statusFilter),
@@ -466,7 +486,7 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
   if (sort === "name") filteredMembers.sort((a, b) => a.displayName.localeCompare(b.displayName, locale, { numeric: true }));
   if (sort === "earliest") filteredMembers.sort((a, b) => Date.parse(a.joinedAt) - Date.parse(b.joinedAt));
   if (sort === "recent") filteredMembers.sort((a, b) => Date.parse(b.joinedAt) - Date.parse(a.joinedAt));
-  const { visibleRows, pagination } = usePeoplePage(filteredMembers, [query, roleFilter, statusFilter, sort, String(selfOnly)]);
+  const { target, visibleRows, pagination } = usePeoplePage(filteredMembers, [query, roleFilter, statusFilter, sort, String(selfOnly)]);
   // Legacy roles are readable and filterable. Only assignable roles may be written.
   const roles = OrgRoleSchema.options.filter(role => role === roleFilter || AssignableOrgRole.safeParse(role).success || out?.members.some(m => m.orgRole === role));
   return (
@@ -496,7 +516,7 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
           <OrganizationCount label={t("orgMembers.members")} value={out.members.length} />
           <OrganizationCount label={t("role.admin")} value={out.members.filter(m => m.orgRole === "admin").length} />
           <OrganizationCount label={t("orgMembers.suspended")} value={out.members.filter(m => m.status === "suspended").length} />
-          <Button type="button" size="sm" variant="ghost" className="ml-auto" disabled={state === "loading"} onClick={() => void load()}>
+          <Button type="button" size="sm" variant="ghost" className="ml-auto" disabled={state === "loading" || roleWrites > 0} onClick={() => void load()}>
             <RotateCcw className="size-3.5" aria-hidden />{t("orgPeople.refreshMembers")}
           </Button>
         </div>
@@ -539,20 +559,20 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
       >
         <div className="overflow-x-auto rounded-xl border border-border bg-card">
         <div className={`hidden gap-4 border-b border-border bg-muted/30 px-5 py-3 text-12 text-muted-foreground xl:grid ${credits ? "grid-cols-[minmax(140px,1fr)_125px_70px_126px_150px_110px]" : "grid-cols-[minmax(160px,1fr)_140px_96px_135px]"}`} aria-hidden="true"><span>{t("orgMembers.members")}</span><span>{t("orgMembers.organizationRole")}</span><span>{t("orgPeople.status")}</span><span>{t("orgMembers.joined")}</span>{credits && <><span>{t("orgPeople.credits")}</span><span>{t("orgControlsRedesign.actions")}</span></>}</div>
-        <ul className="flex flex-col divide-y divide-border" data-testid="org-admin-member-list">
+        <ul ref={target} tabIndex={-1} aria-label={t("orgMembers.members")} className="flex flex-col divide-y divide-border focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" data-testid="org-admin-member-list">
           {visibleRows.map((m) => (
             <li key={m.userId} className={`flex flex-wrap items-center gap-4 px-5 py-4 transition-colors duration-fast hover:bg-muted/20 xl:grid ${credits ? "xl:grid-cols-[minmax(140px,1fr)_125px_70px_126px_150px_110px]" : "xl:grid-cols-[minmax(160px,1fr)_140px_96px_135px]"}`} data-testid={`org-admin-member-${m.userId}`}>
-              <div className="flex min-w-0 items-center gap-3"><Avatar initials={m.displayName.slice(0, 1)} size="sm" />
+              <div className="flex min-w-0 items-center gap-3"><Avatar initials={Array.from(m.displayName)[0] ?? ""} size="sm" />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="break-words text-13 font-medium" data-testid={`org-admin-member-${m.userId}-name`}>
                     {m.displayName}
                     {m.userId === currentUserId && <Badge tone="outline" className="ml-2">{t("orgPeople.self")}</Badge>}
                   </span>
-                  <span className="break-all text-12 text-muted-foreground">{m.email}</span>
+                  {m.displayName !== m.email && <span className="break-all text-12 text-muted-foreground">{m.email}</span>}
                 </div>
               </div>
               {isAdmin && m.userId !== currentUserId ? (
-                <OrgRolePicker orgId={orgId} userId={m.userId} name={m.displayName || m.email} current={m.orgRole} onChanged={handleOrgRoleChanged} />
+                <OrgRolePicker orgId={orgId} userId={m.userId} name={m.displayName || m.email} current={m.orgRole} onChanged={handleOrgRoleChanged} onWriting={onWriting} />
               ) : (
                 <Badge tone={m.orgRole === "admin" ? "primary" : "neutral"} className="ml-1 justify-self-start">
                   {t(`role.${m.orgRole}`)}
@@ -823,7 +843,7 @@ export function InviteMemberForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (submitting || existing) return;
+    if (submitting || existing || fieldError) return;
     const trimmed = email.trim();
     const validation = validateEmail(trimmed);
     if (validation) {
@@ -878,6 +898,13 @@ export function InviteMemberForm({
             ref={emailRef}
             autoComplete="off"
             onBlur={() => setBlurred(true)}
+            onPaste={event => {
+              // Single-line inputs strip line breaks, which can silently join separate addresses.
+              const lines = event.clipboardData.getData("text/plain").split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean);
+              if (lines.length < 2) return;
+              event.preventDefault();
+              setFieldError(() => (t: Translator) => t("orgPeople.oneAddress"));
+            }}
             autoCapitalize="none"
             spellCheck={false}
             required
@@ -911,7 +938,7 @@ export function InviteMemberForm({
           type="submit"
           size="sm"
           variant="primary"
-          disabled={submitting || Boolean(existing) || email.trim().length === 0}
+          disabled={submitting || Boolean(existing) || Boolean(error) || email.trim().length === 0}
           data-testid="org-admin-invite-submit"
         >
           <Send aria-hidden className="h-3.5 w-3.5" />
@@ -1088,7 +1115,7 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   }, [load]);
 
   React.useEffect(() => {
-    if (!banner) return;
+    if (!banner || banner.tone === "error") return;
     const t = setTimeout(() => setBanner(null), 8000);
     return () => clearTimeout(t);
   }, [banner]);
@@ -1099,15 +1126,17 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   const [inviteStatus, setInviteStatus] = React.useState("all");
   const [mine, setMine] = React.useState(false);
   const matches = matchesPeople(inviteQuery);
+  const needsAttention = (i: ListOrgInvitesOut["invites"][number]) => i.status === "send-failed" || i.status === "awaiting-review";
+  const attentionCount = out?.invites.filter(needsAttention).length ?? 0;
   const filteredInvites = (out?.invites ?? []).filter(inv =>
     matches(inv.email, inv.invitedBy, inviteStatusLabel(inv.status, t)) &&
     (!mine || inv.invitedByUserId === session?.userId) &&
     (inviteStatus === "all" || inv.status === inviteStatus ||
-      (inviteStatus === "attention" && (inv.status === "send-failed" || inv.status === "awaiting-review"))),
+      (inviteStatus === "attention" && needsAttention(inv))),
   );
   if (inviteSort === "latest") filteredInvites.sort((a, b) => Date.parse(b.expiresAt) - Date.parse(a.expiresAt));
   if (inviteSort === "expiry") filteredInvites.sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt));
-  const { visibleRows, pagination } = usePeoplePage(filteredInvites, [inviteQuery, inviteStatus, String(mine), inviteSort]);
+  const { target, visibleRows, pagination } = usePeoplePage(filteredInvites, [inviteQuery, inviteStatus, String(mine), inviteSort]);
   const canManage = isAdmin && state !== "denied";
   React.useEffect(() => {
     if (canManage && new URLSearchParams(window.location.search).get("compose") === "1") {
@@ -1121,6 +1150,17 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
         <OrganizationCount label={t("orgMembers.invitations")} value={out.invites.length} />
         <OrganizationCount label={t("orgMembers.pendingAcceptance")} value={out.invites.filter(i => i.status === "pending").length} />
         <OrganizationCount label={t("orgMembers.used")} value={out.invites.filter(i => i.status === "used").length} />
+        {attentionCount > 0 && <Button type="button" size="sm" variant="outline" data-testid="invite-attention"
+          aria-pressed={inviteStatus === "attention"}
+          onClick={() => {
+            setInviteStatus(inviteStatus === "attention" ? "all" : "attention");
+            setInviteQuery("");
+            setMine(false);
+            inviteSearch.current?.focus();
+          }}>
+          <AlertTriangle aria-hidden className="size-4 text-warning" />
+          {t("orgPeople.actionNeeded")} {attentionCount}
+        </Button>}
         <Button type="button" size="sm" variant="ghost" className="ml-auto" disabled={state === "loading"} onClick={() => void load()}>
           <RotateCcw className="size-3.5" aria-hidden />{t("orgPeople.refreshInvites")}
         </Button>
@@ -1152,6 +1192,11 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
           </Button>
         )}
       </div>}
+      {out && (inviteQuery.trim() || inviteStatus !== "all" || mine) && (
+        <p role="status" className="text-12 tabular-nums text-muted-foreground" data-testid="invite-matches">
+          {t("orgPeople.bindingMatches", { count: filteredInvites.length })}
+        </p>
+      )}
       <p className="text-11 text-muted-foreground">
         {t("orgMembers.sentInvitationsAndTheirStatusOnlyOrganizationAdministratorsCan")}</p>
 
@@ -1183,6 +1228,10 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
           }
         >
           {banner.text(t, locale)}
+          {banner.tone === "error" && <Button size="xs" variant="ghost" className="ml-2"
+            onClick={() => { setBanner(null); document.getElementById("org-admin-invite-email")?.focus(); }}>
+            {t("common.close")}
+          </Button>}
         </div>
       ) : null}
 
@@ -1192,7 +1241,7 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
         depFailure={{ what: failureMessage !== null ? describeFailureFor(failureMessage, t("orgMembers.organizationUnavailable"), t("orgMembers.inviteListForbidden"), t) : t("orgMembers.theInvitationListIsTemporarilyUnavailable"), retry: load }}
         denial={{ layer: "organization", reason: t(failureMessage instanceof ApiError && failureMessage.status === 401 ? "common.http.auth" : "orgMembers.onlyOrganizationAdministratorsCanViewInvitationsYouAreNot") }}
       >
-        <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card" data-testid="org-admin-invite-list">
+        <ul ref={target} tabIndex={-1} aria-label={t("orgMembers.invitations")} className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card focus-visible:ring-2 focus-visible:ring-ring" data-testid="org-admin-invite-list">
           {visibleRows.map((inv) => (
             <InviteRow
               key={inv.inviteId}

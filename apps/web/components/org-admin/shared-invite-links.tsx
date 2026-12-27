@@ -463,7 +463,7 @@ export function SharedInviteLinksSection({
   const filtered = out?.links.filter(link => matches(link.createdBy, statusLabelFor(link.status, t)) &&
     (!mine || currentUserId === link.createdByUserId) &&
     (status === "all" || status === link.status));
-  const { visibleRows, pagination } = usePeoplePage(filtered ?? [], [creator, status, String(mine)]);
+  const { target, visibleRows, pagination } = usePeoplePage(filtered ?? [], [creator, status, String(mine)]);
   const startRead = useLatestRead();
   // Keep linked writes alive across row filtering, but not after a session
   // transition or a definitive rejection from the service.
@@ -585,7 +585,7 @@ export function SharedInviteLinksSection({
             {t("orgPeople.reset")}
           </Button>}
         </div>
-        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border" data-testid="org-admin-shared-link-list">
+        <ul ref={target} tabIndex={-1} aria-label={t("orgSharedInvites.title")} className="flex flex-col divide-y divide-border rounded-lg border border-border focus-visible:ring-2 focus-visible:ring-ring" data-testid="org-admin-shared-link-list">
           {filtered?.length === 0 && <li role="status" className="p-5 text-center text-13 text-muted-foreground">{t("orgPeople.noMatches")}</li>}
           {visibleRows.map((link) => (
             <LinkRow
