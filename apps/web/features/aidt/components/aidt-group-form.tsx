@@ -138,12 +138,14 @@ export function AidtGroupForm(props: Props) {
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || saving || !name.trim()) return;
-    const data = new FormData(event.currentTarget);
-    const value = (key: string) => String(data.get(key) ?? "").trim();
+    const description = String(new FormData(event.currentTarget).get("description") ?? "").trim();
     const finalTags = mergedTags(tags, draft);
     const input = (existing ? operations.edit : operations.create).in.safeParse({
       name,
-      ...Object.fromEntries(["description", "task", "scenario"].filter(key => value(key)).map(key => [key, value(key)])),
+      ...(description ? { description } : {}),
+      // Editing replaces the details, so keep values from older groups.
+      ...(existing?.task ? { task: existing.task } : {}),
+      ...(existing?.scenario ? { scenario: existing.scenario } : {}),
       ...(finalTags.length || existing ? { tags: finalTags } : {}),
       ...(cover ? { cover } : {}),
       ...(canAssign ? { memberIds: [...selected] } : {}),
@@ -192,23 +194,10 @@ export function AidtGroupForm(props: Props) {
               onClick={() => commitTags(draft + "," + tag)}>#{tag}</button>)}
           </div>}
         </div>
-        <details className={styles.more}>
-          <summary>{en ? "Additional details" : "更多信息"}</summary>
-          <label className={styles.field}>{en ? "Description" : "小组描述"}
-            <textarea name="description" rows={2} maxLength={500} disabled={saving} defaultValue={existing?.description}
-              placeholder={en ? "What will this group work on?" : "简单介绍小组的目标和分工"} />
-          </label>
-          <div className={styles.pair}>
-            <label className={styles.field}>{en ? "Task" : "小组任务"}
-              <Input name="task" maxLength={500} disabled={saving} defaultValue={existing?.task}
-                placeholder={en ? "e.g. Interview residents" : "例如，访谈社区居民"} />
-            </label>
-            <label className={styles.field}>{en ? "Scenario" : "负责场景"}
-              <Input name="scenario" maxLength={500} disabled={saving} defaultValue={existing?.scenario}
-                placeholder={en ? "e.g. Course enrollment" : "例如，社区课程报名"} />
-            </label>
-          </div>
-        </details>
+        <label className={styles.field}>{en ? "Description" : "小组描述"}
+          <textarea name="description" rows={2} maxLength={500} disabled={saving} defaultValue={existing?.description}
+            placeholder={en ? "What will this group work on?" : "简单介绍小组的目标和分工"} />
+        </label>
       </div>
     </div>
     {children}

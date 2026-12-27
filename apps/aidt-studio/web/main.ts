@@ -70,12 +70,14 @@ import {
   buildCrazy8sPrintableHtml,
   editedGuideCard,
   materializeCard,
+  previewCardIndexes,
   numberQuestions,
   previewInterviewGuide,
 } from './templates';
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
 import { createStoryboardStudio } from './storyboardStudio';
 import { createPersonaGeneration } from './personaGeneration';
+import { completedInterviews, interviewRecords, isDiscoveryComplete } from './discoveryCards';
 import { personaPhoto } from './personaCards';
 import { createRecordingInputs } from './recordingInput';
 import { appendTestForm } from './testStudio';
@@ -1434,10 +1436,7 @@ function stageCanConfirm(idx: number, st: StepState): boolean {
     return Boolean(st.chosen?.trim() && st.ready);
   }
   if (idx === 1) {
-    const anyDone = Boolean(
-      st.interviews?.some((r) => Boolean(r.selectedQuote?.trim() && (r.behavior?.trim() || r.context?.trim())))
-    );
-    return Boolean(st.ready && (anyDone || (st.fields['一句原话'] && (st.fields['当时情境'] || st.fields['观察到的行为']))));
+    return st.ready && completedInterviews(st).length > 0;
   }
   if (idx === 2) {
     return Boolean(st.personaChosen && st.hmwChoice && STEP_META[2].required.every((k) => st.fields[k]));
@@ -1615,9 +1614,6 @@ async function uploadBoardPhotoForStep(stepIdx: number, file: File) {
     }),
   });
   workshop = res.workshop;
-  if (stepIdx === 1) {
-    await syncMaterializedArtifacts(1, [2]);
-  }
   render();
   showToast(
     t(
@@ -2811,12 +2807,14 @@ async function syncMaterializedArtifacts(stepIndex: number, cardIndexes: number[
 }
 
 async function postMaterializedArtifacts(source: Workshop, stepIndex: number, cardIndexes: number[]) {
-  const payload = cardIndexes.map((cardIndex) => {
+  const payload = cardIndexes.flatMap((cardIndex) => {
     const html = materializeCard(source, stepIndex, cardIndex);
+    if (!html) return [];
     source.artifacts.drafts[cardIndex] = html;
     source.artifacts.saved[cardIndex] = html;
-    return { index: cardIndex, html };
+    return [{ index: cardIndex, html }];
   });
+  if (!payload.length) return source;
   const res = await api<{ workshop: Workshop }>(`/api/workshops/${source.id}/steps/${stepIndex}/action`, {
     method: 'POST',
     body: JSON.stringify({ action: 'sync_artifacts', artifacts: payload }),
@@ -4325,16 +4323,8 @@ function openImageLightbox(src: string, title: string) {
 function renderReview() {
   if (!workshop) return;
   const indexes: number[] = [];
-  STEP_META.forEach((m, stepIdx) => {
-    if (!workshop!.steps[stepIdx].confirmed) return;
-    for (const ci of m.cardIndexes) {
-      if (!workshop!.artifacts.saved[ci]) {
-        const html = materializeCard(workshop!, stepIdx, ci);
-        workshop!.artifacts.saved[ci] = html;
-        workshop!.artifacts.drafts[ci] = html;
-      }
-      indexes.push(ci);
-    }
+  STEP_META.forEach((_, stepIdx) => {
+    if (workshop!.steps[stepIdx].confirmed) indexes.push(...previewCardIndexes(workshop!, stepIdx, true));
   });
   if (indexes.length && !indexes.includes(selectedCard)) {
     selectedCard = indexes[0];
@@ -4426,20 +4416,6 @@ function renderStage() {
     if (!dirtyCard && (test.card === 9 || !workshop.artifacts.saved[test.card])) {
       workshop.artifacts.drafts[test.card] = currentTestCard(workshop, test.card);
     }
-  } else if (shouldPreviewCards) {
-    for (const ci of meta.cardIndexes) {
-      if (idx === 1 && ci === 2 && !st.fields['一句原话'] && !st.fields['当时情境'] && !st.discoveryPhoto) {
-        continue;
-      }
-      if (idx === 2 && ci === 4 && !st.hmwChoice) {
-        continue;
-      }
-      if (!workshop.artifacts.saved[ci]) {
-        const html = materializeCard(workshop, idx, ci);
-        workshop.artifacts.saved[ci] = html;
-        workshop.artifacts.drafts[ci] = html;
-      }
-    }
   }
   // Messages, dictation and timed discussions all return the new guide in
   // guideDraft before producing a discovery card. Preview it without saving.
@@ -4447,7 +4423,7 @@ function renderStage() {
   const savedIndexes = test ? [test.card] :
     idx === 4 && !hasStep5ProtoContent
       ? []
-      : meta.cardIndexes.filter((i) => Boolean(i === 1 ? workshop!.artifacts.drafts[1] : workshop!.artifacts.saved[i]));
+      : previewCardIndexes(workshop, idx, shouldPreviewCards);
 
   const ideaPhaseLabels: Record<string, string> = {
     sketch: t('速写点子', 'Sketch Ideas'),
@@ -4519,13 +4495,11 @@ function renderStage() {
       ];
     }
     if (idx === 1) {
-      const interviews = st.interviews || [];
+      const interviews = interviewRecords(st);
       const hasInterviewData = interviews.some((r) =>
         Boolean(r.transcript?.trim() || r.selectedQuote?.trim() || r.behavior?.trim())
       );
-      const doneCards = interviews.filter((r) =>
-        Boolean(r.selectedQuote?.trim() && (r.behavior?.trim() || r.context?.trim()))
-      ).length;
+      const doneCards = interviews.filter(isDiscoveryComplete).length;
       return [
         {
           id: 's2-guide',
@@ -4554,8 +4528,8 @@ function renderStage() {
           label: t('制作用户发现卡', 'Discovery Cards'),
           done: doneCards > 0,
           action: t(
-            '为每位受访者提炼「用户引言」「学生观察」并配图，生成右侧 2-2 用户发现卡。',
-            'Fill in User Quote, Student Observation, and photo for each participant to build Card 2-2.'
+            '访谈结束后，填写「用户引言」和「学生的观察」并保存。右侧将显示人物发现卡（2-2），照片可选。',
+            'After the interview, save a quote and an observation to show Card 2-2 on the right. A photo is optional.'
           ),
         },
         {
@@ -4740,8 +4714,8 @@ function renderStage() {
                       'Your Interview Guide (2-1) is ready! Now <strong>interview real users and create 1 Discovery Card per participant</strong>.'
                     )}</p>
                     <small style="color:var(--muted)">${t(
-                      '点击下方「+ 新建访谈对象」，为每位受访者录音、上传录音文件或上传文本，再填好他的用户发现卡（右侧会实时展示全部发现卡）。',
-                      'Click "+ Add Participant" below to record or upload audio/text for each interviewee, then fill in their Discovery Card.'
+                      '点击「+ 新建访谈对象」可分别录音或上传访谈记录。访谈结束后，保存引言和观察，右侧就会显示该受访者的发现卡。',
+                      'Click "+ Add Participant" to record or upload interviews. Save each participant’s quote and observation to see their Discovery Card on the right.'
                     )}</small>`
                 : idx === 2
                   ? !(st.personaConfirmed || st.hmwChoice || st.confirmed)
@@ -5434,7 +5408,7 @@ function renderStage() {
     renderTopbar();
     try {
       if (idx === 4 && !await storyboard.flush()) return;
-      const cardList = meta.cardIndexes.map((cardIndex) => ({
+      const cardList = (idx === 1 ? savedIndexes : meta.cardIndexes).map((cardIndex) => ({
         index: cardIndex,
         html: workshop!.artifacts.saved[cardIndex] || materializeCard(workshop!, idx, cardIndex),
       }));
@@ -5724,22 +5698,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       }
     } else {
       // Phase 2: Interview Guide confirmed! Show Multi-Participant Manager + Active Participant Workspace
-      const list =
-        st.interviews && st.interviews.length > 0
-          ? st.interviews
-          : [
-              {
-                id: st.activeInterviewId || 'int-1',
-                index: 1,
-                interviewee: st.fields['访谈对象'] || t('受访者 1', 'Participant 1'),
-                transcript: st.interviewTranscript || '',
-                quoteOptions: st.interviewQuotes || [],
-                selectedQuote: st.fields['一句原话'] || '',
-                context: st.fields['当时情境'] || '',
-                behavior: st.fields['观察到的行为'] || '',
-                photoDataUrl: st.discoveryPhoto || '',
-              },
-            ];
+      const list = interviewRecords(st);
       const activeId = st.activeInterviewId || list[0]?.id || 'int-1';
       const activeRec = list.find((r) => r.id === activeId) || list[0];
       const ownerId = workshop.id;
@@ -5751,11 +5710,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         await step2Stopping;
         if (!inCurrentInterview() || busy) return;
         if (transcriptWrites.has(tKey) && !await persistInterviewDraft(fieldDrafts[tKey] ?? '', true)) return;
-        if (inCurrentInterview()) await runStepAction(1, { action, interviewId }, [2]);
+        if (inCurrentInterview()) await runStepAction(1, { action, interviewId }, []);
       };
-      const isRecComplete = (r: typeof activeRec) =>
-        Boolean(r.selectedQuote?.trim() && (r.behavior?.trim() || r.context?.trim()));
-      const completedCount = list.filter(isRecComplete).length;
+      const completedCount = list.filter(isDiscoveryComplete).length;
+      const activeCards = isDiscoveryComplete(activeRec) ? [2] : [];
 
       // 1) Prominent Multi-Participant Switcher & Creator Card
       const mgrBox = document.createElement('div');
@@ -5767,7 +5725,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       mgrHeader.innerHTML = `
         <div>
           <strong style="font-size:14px">${t(`👥 访谈对象列表（已建 ${list.length} 位 · 已完成 ${completedCount} 张用户发现卡）`, `👥 Participants (${list.length} created · ${completedCount} Discovery Cards done)`)}</strong>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">${t('每位受访者可独立录音/上传资料，并制作 1 张专属用户发现卡（右侧全部展示）。', 'Each participant gets their own recording/upload & 1 Discovery Card shown on the right.')}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">${t('每位受访者对应一张发现卡，保存引言和观察后显示在右侧。', 'Save a quote and an observation to display each participant’s Discovery Card on the right.')}</div>
         </div>
       `;
       const addBtn = document.createElement('button');
@@ -5785,7 +5743,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       pillRow.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px';
       list.forEach((rec, i) => {
         const isAct = rec.id === activeId;
-        const done = isRecComplete(rec);
+        const done = isDiscoveryComplete(rec);
         const pill = document.createElement('button');
         pill.type = 'button';
         pill.className = isAct ? 'accent' : 'ghost';
@@ -5819,7 +5777,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const commitParticipantName = () => {
         const v = nameInput.value.trim();
         if (v && v !== (activeRec?.interviewee || '').trim()) {
-          void runStepAction(1, { action: 'update_interview_meta', interviewId: activeId, interviewee: v }, [2]);
+          void runStepAction(1, { action: 'update_interview_meta', interviewId: activeId, interviewee: v }, activeCards);
         }
       };
       nameInput.addEventListener('keydown', (e) => {
@@ -5831,7 +5789,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       nameInput.addEventListener('change', commitParticipantName);
       saveNameBtn.onclick = () => {
         const v = nameInput.value.trim();
-        if (v) void runStepAction(1, { action: 'update_interview_meta', interviewId: activeId, interviewee: v }, [2]);
+        if (v) void runStepAction(1, { action: 'update_interview_meta', interviewId: activeId, interviewee: v }, activeCards);
       };
       metaRow.append(nameLbl, nameInput, saveNameBtn);
       if (list.length > 1) {
@@ -5842,7 +5800,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         delBtn.textContent = t('删除本受访者', 'Delete');
         delBtn.onclick = () => {
           if (interviewRecording) stopInterviewRecording(false);
-          void runStepAction(1, { action: 'delete_interview', interviewId: activeId }, [2]);
+          void runStepAction(1, { action: 'delete_interview', interviewId: activeId }, activeCards);
         };
         metaRow.append(delBtn);
       }
@@ -6125,7 +6083,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const hasInterviewCapture = Boolean(
         (fieldDrafts[tKey] ?? activeRec.transcript ?? '').trim() ||
           (fieldDrafts[`s2-quote-${activeId}`] ?? activeRec.selectedQuote ?? '').trim() ||
-          (fieldDrafts[`s2-obs-${activeId}`] ?? activeRec.behavior ?? activeRec.context ?? '').trim() ||
+          (fieldDrafts[`s2-obs-${activeId}`] ?? (activeRec.behavior?.trim() || activeRec.context || '')).trim() ||
           activeRec.photoDataUrl ||
           step2DiscoveryUnlockedIds.has(activeId)
       );
@@ -6152,7 +6110,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       cardBox.className = 'card-box';
       cardBox.innerHTML = `
         <strong>${t(`② 制作「${escapeHtml(activeRec.interviewee || '当前受访者')}」的用户发现卡（每场访谈 1 张）`, `② Build Discovery Card for "${escapeHtml(activeRec.interviewee || 'Participant')}" (1 per interview)`)}</strong>
-        <p style="margin:4px 0 10px;font-size:12.5px;color:var(--muted)">${t('填完下面 3 项并点击保存，右侧「人物发现卡」会立即展示这张卡片。', 'Fill in the 3 fields below and save — the Discovery Card panel on the right updates immediately.')}</p>
+        <p style="margin:4px 0 10px;font-size:12.5px;color:var(--muted)">${t('填写用户引言和学生的观察，点击保存后，右侧将显示这位受访者的人物发现卡。', 'Save the quote and observation to see this participant’s Discovery Card on the right.')}</p>
       `;
 
       // Field 1: User Quote + 🪄 Magic Wand Hint Button
@@ -6284,7 +6242,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         'e.g., They frowned and swiped repeatedly looking for the button, showing clear frustration with hidden menus…'
       );
       obsTa.style.cssText = 'width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;resize:vertical;background:#fff;font-size:13px';
-      obsTa.value = fieldDrafts[obsKey] ?? activeRec.behavior ?? activeRec.context ?? '';
+      obsTa.value = fieldDrafts[obsKey] ?? (activeRec.behavior?.trim() || activeRec.context || '');
       obsTa.disabled = busy;
       obsTa.addEventListener('input', () => {
         fieldDrafts[obsKey] = obsTa.value;
@@ -6295,7 +6253,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       // Field 3: Upload 1 Field Photo (Click or Drag & Drop)
       const photoSec = document.createElement('div');
       photoSec.style.cssText = 'margin-bottom:12px';
-      photoSec.innerHTML = `<div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:6px">${t('3. 上传现场照片（1 张，可拖拽或点击选择）', '3. Field Photo (1 photo · drag & drop or click)')}</div>`;
+      photoSec.innerHTML = `<div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:6px">${t('3. 上传现场照片（选填，最多 1 张）', '3. Field Photo (optional, up to 1 photo)')}</div>`;
 
       const photoDrop = document.createElement('div');
       photoDrop.style.cssText = 'border:1.5px dashed var(--border);border-radius:10px;padding:12px;background:#faf8f4;display:flex;align-items:center;gap:12px;flex-wrap:wrap;cursor:pointer;transition:border-color .15s,background .15s';
@@ -6306,16 +6264,15 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
       const handlePhotoFile = async (file: File) => {
         try {
-          const savedQuote = quoteTa.value;
-          const savedObs = obsTa.value;
-          fieldDrafts[quoteKey] = savedQuote;
-          fieldDrafts[obsKey] = savedObs;
+          // Keep unsaved notes local. The desktop engine commits any notes sent with a photo.
+          fieldDrafts[quoteKey] = quoteTa.value;
+          fieldDrafts[obsKey] = obsTa.value;
           const dataUrl = await compressImageToDataUrl(file, 1400);
           if (!inCurrentInterview()) return;
           await runStepAction(
             1,
-            { action: 'upload_discovery_photo', interviewId: activeId, dataUrl, quote: savedQuote, observation: savedObs },
-            [2]
+            { action: 'upload_discovery_photo', interviewId: activeId, dataUrl },
+            activeCards
           );
         } catch (err) {
           showToast((err as Error).message || t('图片处理失败，请重试', 'Failed to process image'), 'error');
@@ -6364,7 +6321,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         delPhotoBtn.textContent = t('🗑 删除照片', '🗑 Delete Photo');
         delPhotoBtn.onclick = (e) => {
           e.stopPropagation();
-          void runStepAction(1, { action: 'delete_discovery_photo', interviewId: activeId }, [2]);
+          void runStepAction(1, { action: 'delete_discovery_photo', interviewId: activeId }, activeCards);
         };
         photoDrop.append(thumb, tipSpan, delPhotoBtn);
       } else {
@@ -6393,7 +6350,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       );
       quoteHead.append(recordingInput(quoteTa, t('用户引言', 'User Quote')));
       obsSec.insertBefore(recordingInput(obsTa, t('学生的观察', 'Your Observation')), obsTa);
-      saveCardBtn.textContent = isRecComplete(activeRec)
+      saveCardBtn.textContent = isDiscoveryComplete(activeRec)
         ? t('✓ 更新本受访者发现卡（同步右侧）', '✓ Update Discovery Card')
         : t('✓ 完成并保存本受访者发现卡', '✓ Save This Discovery Card');
       saveCardBtn.onclick = async () => {

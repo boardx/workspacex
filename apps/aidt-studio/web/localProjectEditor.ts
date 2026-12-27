@@ -162,16 +162,9 @@ export function openLocalProjectEditor(options: EditorOptions) {
             <div class="pm-tag-suggest">${options.suggestions.slice(0, 8).map((tag) =>
               `<button type="button" class="pm-tag-sug" data-sug="${escHtml(tag)}">#${escHtml(tag)}</button>`).join('')}</div>
           </div>` : ''}
-          ${group ? `<details class="pm-extra">
-            <summary>${t('更多信息', 'Additional details')}</summary>
-            <label class="pm-field">${t('小组描述', 'Description')}
-              <textarea name="description" rows="2" maxlength="500" placeholder="${t('简单介绍小组的目标和分工', 'What will this group work on?')}">${escHtml(details?.description)}</textarea>
-            </label>
-            <div>
-              <label class="pm-field">${t('小组任务', 'Task')}<input name="task" maxlength="500" value="${escHtml(details?.task)}"></label>
-              <label class="pm-field">${t('负责场景', 'Scenario')}<input name="scenario" maxlength="500" value="${escHtml(details?.scenario)}"></label>
-            </div>
-          </details>` : ''}
+          ${group ? `<label class="pm-field">${t('小组描述', 'Description')}
+            <textarea name="description" rows="2" maxlength="500" placeholder="${t('简单介绍小组的目标和分工', 'What will this group work on?')}">${escHtml(details?.description)}</textarea>
+          </label>` : ''}
         </div>
         <div class="pm-cover">
           <div class="pm-cover-frame">
@@ -340,9 +333,12 @@ export function openLocalProjectEditor(options: EditorOptions) {
   find<HTMLFormElement>('form').onsubmit = async (e) => {
     e.preventDefault();
     if (submit.disabled || !requireName() || (tags && !tags.commit())) return;
-    const groupDetails = group ? Object.fromEntries(
-      ['description', 'task', 'scenario'].map(key => [key, find<HTMLInputElement>(`[name="${key}"]`).value.trim()]).filter(([, v]) => v),
-    ) : {};
+    // PATCH replaces the whole object. Keep legacy task and scenario values when editing.
+    const groupDetails = { ...details };
+    if (group) {
+      groupDetails.description = find<HTMLTextAreaElement>('[name=description]').value.trim();
+      if (!groupDetails.description) delete groupDetails.description;
+    }
     error.textContent = '';
     saving = submit.disabled = fields.disabled = true;
     try {
@@ -350,7 +346,7 @@ export function openLocalProjectEditor(options: EditorOptions) {
         name: title.value.trim(),
         members: group ? selected() : existing?.members ?? [],
         tags: tags ? [...tags.values] : [],
-        ...((details || Object.keys(groupDetails).length) && { localGroupDetails: groupDetails }),
+        ...(group && (details || groupDetails.description) && { localGroupDetails: groupDetails }),
         ...(!group && { courseTag: find<HTMLInputElement>('#pm-course').value.trim() }),
         ...(coverImage !== undefined && { coverImage }),
       });
