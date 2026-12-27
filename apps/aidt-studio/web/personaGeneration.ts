@@ -88,6 +88,22 @@ export function createPersonaGeneration(actions: PersonaActions) {
 
   async function run(source: Workshop, task: Task, syncing = false) {
     if (confirming || (state && !state.error) || actions.disabled() || actions.current() !== source) return;
+    const people = source.steps[2].personaCandidates ?? [];
+    if (!syncing && task.kind === 'personas' && !task.append &&
+        people.some(p => (p.version ?? 1) > 1 || p.discussionNotes?.trim() || personaPhoto(source.steps[2], p))) {
+      confirming = true;
+      try {
+        const replace = await showConfirmDialog(
+          t('替换现有画像？', 'Replace current personas?'),
+          t(`重新综合将替换现有 ${people.length} 个画像，包括迭代内容和肖像。要保留它们，请取消后选择「追加」。`,
+            `This will replace all ${people.length} personas, including edits and portraits. To keep them, cancel and choose Add 1 Persona.`),
+          t('替换并重新综合', 'Replace and regenerate'), true
+        );
+        if (!replace || actions.disabled() || actions.current() !== source) return;
+      } finally {
+        confirming = false;
+      }
+    }
     if (task.kind === 'portraits' && !syncing && actions.workspaceImages) {
       confirming = true;
       const count = task.targets.length;
@@ -206,12 +222,14 @@ export function createPersonaGeneration(actions: PersonaActions) {
       const retry = button(syncing ? t('重试同步', 'Retry sync') : t('重试生成', 'Retry generation'), () => run(source, task, syncing));
       retry.style.marginInlineStart = '8px';
       notice.append(retry);
+    } else if (syncing) {
+      notice.textContent = t('正在同步用户画像卡…', 'Syncing the persona card…');
+    } else if (task.kind === 'portraits') {
+      const index = task.targets.findIndex(p => p.id === state?.activeId);
+      const progress = index < 0 ? '' : `${index + 1}/${task.targets.length} · ${task.targets[index].name}`;
+      notice.textContent = t('正在生成肖像… ', 'Generating portraits… ') + progress;
     } else {
-      notice.textContent = syncing
-        ? t('正在同步用户画像卡…', 'Syncing the persona card…')
-        : task.kind === 'portraits'
-          ? t('正在生成肖像…', 'Generating portraits…')
-          : t(`正在综合生成 ${task.count} 个用户画像…`, `Generating ${task.count} persona(s)…`);
+      notice.textContent = t(`正在综合生成 ${task.count} 个用户画像…`, `Generating ${task.count} persona(s)…`);
     }
     box.append(notice);
   }

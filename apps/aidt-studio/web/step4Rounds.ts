@@ -70,8 +70,8 @@ export function step4Subtasks(st: StepState) {
         : st.ideas.requiresVoteNotes
           ? t('按投票排名填写 3 条点子，生成卡片后选择 1 个进入原型制作。', 'Enter your top 3 ideas in vote order and pick one to prototype.')
           : t(
-            '把票数最多的 3 个最佳点子摆在一起拍 1 张合照上传，生成 3 张点子卡片并选定 1 个。',
-            'Upload 1 photo of your top 3 voted ideas to generate 3 Idea Cards, then pick 1.'
+            '按投票排名填写 3 条点子，或上传前三名合照。生成卡片后选定 1 个点子。',
+            'Enter three ideas in vote order or upload one photo of the top three. Create the cards and pick one.'
           ),
       showTimer: !hasSelected,
       timerLabel: t('🔊 语音提醒小组线下投票 Top 3', '🔊 Speak Top-3 Voting Reminder'),
