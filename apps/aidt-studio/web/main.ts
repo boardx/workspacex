@@ -1,4 +1,5 @@
 import { workshopProgress } from './workshopProgress';
+import { topicChoices, topicFeedbackKey } from './topicChoices';
 import { bindComposerDictation, pttState } from './composerDictation';
 import { appendSpeech, InlineTranscript } from './inlineTranscript';
 import { attachRecordingControl, setRecordingState } from './recordingControl';
@@ -5559,8 +5560,8 @@ function createOptionIterationPanel(opts: {
       if (!complete || !current() || busy) return;
     }
     const feedback = draft.committed.trim();
-    // Keep unsent guide feedback until the new questions have been saved.
-    if (step !== 1) iterDraftByKey.delete(opts.draftKey);
+    // Wait for acknowledgment before clearing proposition and interview feedback.
+    if (step !== 0 && step !== 1) iterDraftByKey.delete(opts.draftKey);
     void opts.onSubmit(feedback);
   });
 
@@ -5585,52 +5586,14 @@ function canReopenGuide() {
 function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState) {
   if (!workshop) return;
 
-  // Step 01: Candidate propositions OR locked chosen proposition banner
-  if (idx === 0 && st.chosen && st.ready) {
-    const chosenBox = document.createElement('div');
-    chosenBox.className = 'card-box';
-    chosenBox.style.cssText = 'border-color:#b5e3d4;background:#ecf8f4';
-    chosenBox.innerHTML = `<strong style="color:#0a7a61">${t('✓ 已选定本轮命题', '✓ Chosen Proposition')}</strong><p style="margin:6px 0 0;font-weight:600">${escapeHtml(st.chosen)}</p>`;
-    if (!st.confirmed && st.candidates?.length) {
-      const reBtn = document.createElement('button');
-      reBtn.type = 'button';
-      reBtn.style.marginTop = '8px';
-      reBtn.textContent = t('🔄 重新选择其他候选命题', '🔄 Pick Another Proposition');
-      reBtn.disabled = busy;
-      reBtn.onclick = () => runStepAction(0, { action: 'rechoose_topic' }, []);
-      chosenBox.append(reBtn);
-    }
-    container.append(chosenBox);
-  }
-  if (idx === 0 && st.candidates && !st.ready) {
-    st.candidates.forEach((topic, i) => {
-      const box = document.createElement('div');
-      box.className = 'card-box';
-      box.innerHTML = `<p><strong>${t(`候选命题 ${i + 1}：`, `Candidate Proposition ${i + 1}: `)}</strong>${escapeHtml(topic)}</p>`;
-      const btn = document.createElement('button');
-      btn.className = 'primary';
-      btn.dataset.pickCandidate = String(i);
-      btn.textContent = t(`选用命题 ${i + 1}`, `Choose Option ${i + 1}`);
-      btn.disabled = busy;
-      btn.onclick = async () => {
-        await runStepAction(0, { action: 'choose_topic', index: i }, [0]);
-      };
-      box.append(btn);
-      container.append(box);
+  if (idx === 0) {
+    const id = workshop.id;
+    const panel = topicChoices(st, {
+      id, busy, group: !!projectGroup, panel: createOptionIterationPanel,
+      act: (body, indexes) => runStepAction(0, body, indexes),
+      current: () => workshop?.id === id && page === 0 ? workshop.steps[0] : undefined,
     });
-    const tip = document.createElement('div');
-    tip.className = 'card-box';
-    tip.innerHTML = `<strong>${t('迭代与调整三个候选命题', 'Iterate & Refine 3 Propositions')}</strong><p>${t('输入或语音补充新的想法、限定条件或更多上下文，再点击重新生成三个全新选项；也可在下方发送「自拟命题：……」。', 'Type or speak new ideas/context below, then regenerate 3 refined options — or write your own in chat.')}</p>`;
-    tip.append(
-      createOptionIterationPanel({
-        draftKey: `step0-cand-${workshop?.id || ''}`,
-        placeholder: t('输入或语音说出新的想法、侧重点或限制条件（留空则结合上方最近消息重新生成）…', 'Type or speak new ideas, focus, or constraints…'),
-        buttonLabel: t('🔄 重新生成三个候选命题', '🔄 Regenerate 3 Options'),
-        disabled: busy,
-        onSubmit: (feedback) => runStepAction(0, { action: 'regenerate_candidates', feedback }, []),
-      })
-    );
-    container.append(tip);
+    if (panel) container.append(panel);
   }
 
   // Step 02: Progressive Guided Flow for Beginners
@@ -8228,6 +8191,9 @@ async function runStepAction(stepIndex: number, body: Record<string, unknown>, m
     }
     if (regeneratingGuide || (stepIndex === 1 && body.action === 'confirm_guide')) {
       iterDraftByKey.delete(guideDraftKey(workshop.id));
+    }
+    if (stepIndex === 0 && (body.action === 'regenerate_candidates' || body.action === 'choose_topic')) {
+      iterDraftByKey.delete(topicFeedbackKey(workshop.id));
     }
     return true;
   } catch (err) {

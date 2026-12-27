@@ -1,0 +1,129 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { setLang } from '../web/i18n';
+import { showConfirmDialog, showToast } from '../web/ui';
+import type { StepState } from '../web/types';
+import { topicChoices } from '../web/topicChoices';
+
+vi.mock('../web/ui', () => ({ showConfirmDialog: vi.fn(), showToast: vi.fn() }));
+
+beforeEach(() => setLang('zh'));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+  document.body.replaceChildren();
+});
+
+function render(candidates = ['甲', '乙', '丙'], extra = {}, group = false) {
+  const input = document.createElement('textarea');
+  input.id = 'chat-input';
+  input.dataset.step = '0';
+  const feedback = document.createElement('textarea');
+  feedback.className = 'iter-textarea';
+  let submit!: (value: string) => Promise<void>;
+  const step = { fields: {}, candidates, ...extra } as StepState;
+  const act = vi.fn().mockResolvedValue(true);
+  const box = topicChoices(step, {
+    id: 'test', group, act, busy: false, current: () => step,
+    panel: opts => {
+      submit = opts.onSubmit;
+      return feedback;
+    },
+  })!;
+  document.body.append(input, box);
+  return { input, box, submit, feedback, act, buttons: () => Array.from(box.querySelectorAll('button')) };
+}
+
+test('only missing fields are inserted with the caret ready for input', () => {
+  const { input, buttons } = render([], { fields: { 目标用户: '老师' } });
+  const change = vi.fn();
+  input.oninput = change;
+  buttons()[0].click();
+  expect(input.value).toBe('具体场景：\n遇到的问题：');
+  expect(input.selectionStart).toBe('具体场景：'.length);
+  input.value = '现有草稿';
+  buttons()[0].click();
+  expect(input.value).toBe('现有草稿');
+  expect(change).toHaveBeenCalledOnce();
+});
+
+test('unmarking a filtered option retains focus and original option indices', () => {
+  const { box, act } = render();
+  const filter = box.querySelector('button')!;
+  const rows = Array.from(box.querySelectorAll('section'));
+  const mark = (i: number) => rows[i].querySelector<HTMLButtonElement>('[aria-pressed]')!.click();
+  mark(1);
+  mark(2);
+  filter.click();
+  expect(rows[0].hidden).toBe(true);
+  mark(1);
+  expect(document.activeElement).toBe(filter);
+  rows[2].querySelector('button')!.click();
+  expect(act).toHaveBeenCalledWith({ action: 'choose_topic', index: 2 }, [0]);
+  mark(2);
+  expect(rows.every(row => !row.hidden)).toBe(true);
+});
+
+test.each([[true, 'Custom topic: '], [false, 'Custom proposition: ']] as const)(
+  'uses an editable English draft with the correct protocol (group=%s)', (group, prefix) => {
+    setLang('en');
+    const { input, buttons } = render(['Try\nthis'], {}, group);
+    const adapt = buttons().find(b => b.textContent === 'Adapt')!;
+    adapt.click();
+    expect(input.value).toBe(prefix + 'Try this');
+    expect(input.selectionStart).toBe(prefix.length);
+    expect(input.selectionEnd).toBe(input.value.length);
+    input.value = 'Notes';
+    adapt.click();
+    expect(input.value).toBe('Notes');
+  },
+);
+
+test('copy uses plain text and selects the chosen text if access is denied', async () => {
+  const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'));
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  render().buttons().find(b => b.textContent === '复制')!.click();
+  expect(writeText).toHaveBeenCalledWith('甲');
+  render([], { chosen: '<chosen>', ready: true }).buttons()[0].click();
+  await vi.waitFor(() => expect(window.getSelection()?.toString()).toBe('<chosen>'));
+});
+
+test('cannot choose while a recording or an upload is awaiting its first text', () => {
+  const { box, feedback, act } = render();
+  const mic = document.createElement('button');
+  mic.className = 'iter-mic-btn is-recording';
+  box.append(mic);
+  const choose = box.querySelector<HTMLButtonElement>('[data-pick-candidate="0"]')!;
+  choose.click();
+  mic.remove();
+  feedback.setAttribute('aria-busy', 'true');
+  choose.click();
+  expect(act).not.toHaveBeenCalled();
+  expect(showToast).toHaveBeenCalledTimes(2);
+});
+
+test('cancel or navigating away during a confirmation never submits an action', async () => {
+  const { box, feedback, submit, act } = render(['甲', '乙', '丙', '丁']);
+  feedback.value = '还有想法';
+  vi.mocked(showConfirmDialog).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  box.querySelector<HTMLButtonElement>('[data-pick-candidate="3"]')!.click();
+  const pending = submit(feedback.value);
+  box.remove();
+  await pending;
+  expect(showConfirmDialog).toHaveBeenCalledTimes(2);
+  expect(act).not.toHaveBeenCalled();
+});
+
+test('return to the feedback after failure and flag unchanged results after retry', async () => {
+  const { box, feedback, submit, act } = render();
+  const heading = box.querySelector<HTMLElement>('[data-topic-heading]')!;
+  heading.scrollIntoView = feedback.scrollIntoView = vi.fn();
+  act.mockResolvedValueOnce(false);
+  await submit('test');
+  expect(document.activeElement).toBe(feedback);
+  await submit('test');
+  expect(document.activeElement).toBe(heading);
+  expect(showToast).toHaveBeenCalledWith(expect.stringContaining('没有变化'), 'warn');
+});

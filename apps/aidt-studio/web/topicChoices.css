@@ -1,0 +1,41 @@
+.topic-choices {
+  overflow-wrap: anywhere;
+}
+.topic-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-bottom: 8px;
+}
+.topic-summary small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.topic-choices section {
+  padding: 12px 10px;
+  border-top: 1px solid var(--border);
+}
+.topic-choices section.is-marked {
+  background: var(--accent-soft, #f3f5ff);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.topic-choices section p {
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.topic-choices .actions {
+  gap: 4px;
+  margin-top: 6px;
+}
+.topic-choices button[aria-pressed=true] {
+  color: var(--accent);
+  font-weight: 700;
+}
+.topic-choices.topic-chosen {
+  border-color: #b5e3d4;
+  background: #ecf8f4;
+}
+.topic-chosen strong {
+  color: #0a7a61;
+}
