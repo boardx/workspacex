@@ -73,13 +73,13 @@ import {
   previewCardIndexes,
   previewInterviewGuide,
 } from './templates';
-import { guideChangeWarning, guideDraftKey, interviewGuideStarter, reviewInterviewGuide } from './interviewGuidePanel';
+import { guideChangeWarning, guideDraftKey, interviewGuideStarter, reviewInterviewGuide, transcriptDraftKey } from './interviewGuidePanel';
 import { participantControls, transcriptSaveStatus } from './interviewGuideParticipants';
 import { interviewGuideRequest } from './interviewGuideRequest';
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
 import { createStoryboardStudio } from './storyboardStudio';
 import { createPersonaGeneration } from './personaGeneration';
-import { completedInterviews, discoveryDraftNotice, hasDiscoveryDraft, interviewRecords, isDiscoveryComplete } from './discoveryCards';
+import { completedInterviews, confirmQuoteReplacement, discoveryDraftNotice, hasDiscoveryDraft, interviewRecords, isDiscoveryComplete } from './discoveryCards';
 import { personaPhoto } from './personaCards';
 import { createRecordingInputs } from './recordingInput';
 import { appendTestForm } from './testStudio';
@@ -1077,8 +1077,8 @@ const personaGeneration = createPersonaGeneration({
   sync: (source) => postMaterializedArtifacts(source, 2, [3]),
 });
 let shouldScrollConvToBottom = false;
-// A pending response for one participant must never cancel or replace another's notes.
-const transcriptWrites = new Map<string, { timer?: number; writing?: Promise<boolean>; failed?: boolean }>();
+// This frame is remounted on account changes. Only pending/failed transcripts survive lobby navigation.
+const transcriptWrites = new Map<string, { text: string; timer?: number; writing?: Promise<boolean>; failed?: boolean }>();
 let step2Stopping: Promise<void> = Promise.resolve();
 
 function getSavedRightPanePct(): number {
@@ -5698,14 +5698,20 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const activeId = st.activeInterviewId || list[0]?.id || 'int-1';
       const activeRec = list.find((r) => r.id === activeId) || list[0];
       const ownerId = workshop.id;
-      const tKey = `s2-transcript-${ownerId}-${activeId}`;
+      const tKey = transcriptDraftKey(ownerId, activeId);
+      const currentTranscript = () => fieldDrafts[tKey] ?? transcriptWrites.get(tKey)?.text ?? activeRec.transcript ?? '';
       const inCurrentInterview = () => workshop?.id === ownerId &&
         (workshop.steps[1].activeInterviewId || list[0]?.id) === activeId;
       const switchInterview = async (action: 'select_interview' | 'add_interview', interviewId?: string) => {
         if (interviewRecording) stopInterviewRecording(false);
         await step2Stopping;
         if (!inCurrentInterview() || busy) return;
-        if (transcriptWrites.has(tKey) && !await persistInterviewDraft(fieldDrafts[tKey] ?? '', true)) return;
+        const pending = transcriptWrites.get(tKey);
+        if (pending?.failed) return retrySave.focus();
+        if (pending) {
+          const saved = await (pending.timer === undefined ? pending.writing : persistInterviewDraft(pending.text, true));
+          if (!saved || transcriptWrites.has(tKey)) return;
+        }
         if (inCurrentInterview()) await runStepAction(1, { action, interviewId }, []);
       };
       const completedCount = list.filter(isDiscoveryComplete).length;
@@ -5819,7 +5825,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       retrySave.className = 'ghost';
       retrySave.disabled = busy || interviewRecording || interviewDraining;
       retrySave.textContent = t('重试保存', 'Retry save');
-      retrySave.onclick = () => void persistInterviewDraft(fieldDrafts[tKey] ?? transcriptTa.value, true);
+      retrySave.onclick = () => void persistInterviewDraft(currentTranscript(), true);
       recControls.append(retrySave);
       // A blur, upload or step action can replace these nodes during a pending write.
       const showSave = (status: 'pending' | 'failed' | 'saved') => {
@@ -5842,16 +5848,13 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         'Click "Record Live", upload an audio/text file, or paste/type your interview notes here…'
       );
       transcriptTa.style.cssText = 'width:100%;min-height:96px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;resize:vertical;background:#fff;font-size:13px;line-height:1.55';
-      const currentTranscript =
-        fieldDrafts[tKey] ??
-        activeRec.transcript ??
-        '';
-      transcriptTa.value = interviewSpeech?.key === tKey ? interviewSpeech.draft.visible : currentTranscript;
+      transcriptTa.value = interviewSpeech?.key === tKey ? interviewSpeech.draft.visible : currentTranscript();
       transcriptTa.disabled = busy;
 
       const persistInterviewDraft = (text: string, now = false) => {
         const clean = text.trim();
-        const state = transcriptWrites.get(tKey) ?? {};
+        const state = transcriptWrites.get(tKey) ?? { text };
+        state.text = text;
         state.failed = false;
         showSave('pending');
         transcriptWrites.set(tKey, state);
@@ -5898,7 +5901,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       };
       const appendTranscript = (text: string, documentUpload = false) => {
         const ta = currentField();
-        const prev = fieldDrafts[tKey] ?? ta?.value ?? activeRec.transcript ?? '';
+        const prev = fieldDrafts[tKey] ?? ta?.value ?? currentTranscript();
         const merged = documentUpload ? [prev, text].filter(Boolean).join('\n') : appendSpeech(prev, text);
         fieldDrafts[tKey] = merged;
         if (ta) {
@@ -5929,7 +5932,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       excerpt.className = 'ghost';
       excerpt.textContent = t('将选中文字填入用户引言', 'Use selected text as the quote');
       excerpt.disabled = busy || interviewRecording || interviewDraining || step2MagicBusy;
-      excerpt.onclick = () => {
+      excerpt.onclick = async () => {
         const selection = transcriptTa.value.slice(transcriptTa.selectionStart, transcriptTa.selectionEnd).trim();
         if (!selection) {
           showToast(t('请先在访谈记录中选中一段原话。', 'Select a passage in the transcript first.'), 'warn');
@@ -5938,7 +5941,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const quote = appEl.querySelector<HTMLTextAreaElement>('#s2-quote-input');
         if (quote?.getAttribute('aria-busy') === 'true') return;
         const previous = fieldDrafts[quoteKey] ?? activeRec.selectedQuote;
-        if (previous?.trim() && previous !== selection && !window.confirm(t('替换已有的用户引言？', 'Replace the existing quote?'))) return;
+        if (previous?.trim() && previous !== selection && !(await confirmQuoteReplacement(quote))) return;
         if (quote) {
           quote.value = selection;
           quote.dispatchEvent(new Event('input'));
@@ -6078,7 +6081,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       // 3) Step B for Active Participant: Progressive disclosure — ONLY show Discovery Card inputs
       // after interview notes have been captured (or user explicitly clicks to fill from offline notes).
       const hasInterviewCapture = Boolean(
-        (fieldDrafts[tKey] ?? activeRec.transcript ?? '').trim() ||
+        currentTranscript().trim() ||
           (fieldDrafts[quoteKey] ?? activeRec.selectedQuote ?? '').trim() ||
           (fieldDrafts[obsKey] ?? (activeRec.behavior?.trim() || activeRec.context || '')).trim() ||
           activeRec.photoDataUrl ||

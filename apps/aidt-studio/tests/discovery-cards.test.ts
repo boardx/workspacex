@@ -124,11 +124,14 @@ test('step 02 hides stale discovery HTML until saved and keeps only completed pa
   expect(synced).toHaveLength(1);
   button('👤 小陈').click();
   await vi.waitFor(() => expect(name().value).toBe('小陈'));
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   button('删除本受访者').click();
-  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('小陈'));
+  expect(document.querySelector('.modal-dialog')?.textContent).toContain('小陈');
+  document.querySelector<HTMLButtonElement>('.modal-dialog [data-cancel]')!.click();
+  await Promise.resolve();
+  expect(active.steps[1].interviews).toHaveLength(2);
   expect(card()).toBeTruthy();
   button('删除本受访者').click();
+  document.querySelector<HTMLButtonElement>('.modal-dialog [data-ok]')!.click();
   await vi.waitFor(() => expect(card()).toBeNull());
   expect(document.querySelector('[data-artifact="1"]')).toBeTruthy();
   expect(synced).toHaveLength(1);

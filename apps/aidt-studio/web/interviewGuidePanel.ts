@@ -4,6 +4,8 @@ import { editedGuideCard, numberQuestions } from './templates';
 import type { Workshop } from './types';
 
 export const guideDraftKey = (id: string) => `step1-guide-${id}`;
+export const transcriptDraftKey = (workshopId: string, interviewId: string) =>
+  's2-transcript-' + JSON.stringify([workshopId, interviewId]);
 
 export function interviewGuideStarter(ws: Workshop, busy: boolean) {
   const topic = ws.steps[0];
@@ -49,7 +51,7 @@ export function guideChangeWarning(
   if (!step.ready || step.confirmed) return;
   if (capturing) return t('请先结束录音并等待转写或上传完成。', 'Finish recording and wait for transcription or upload to complete.');
   const records = interviewRecords(step);
-  if (records.some(record => pending.has(`s2-transcript-${ws.id}-${record.id}`))) {
+  if (records.some(record => pending.has(transcriptDraftKey(ws.id, record.id)))) {
     return t('请等待访谈记录保存。如保存失败，请点击「重试保存」。', 'Wait for the transcript to save. If it failed, choose Retry save.');
   }
   const i = records.findIndex(record => hasDiscoveryDraft(record, drafts));

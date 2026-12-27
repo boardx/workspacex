@@ -1,6 +1,7 @@
 import type { InterviewRecord, StepState } from './types';
 import { t } from './i18n';
 import { legacyInterviewEvidence } from './legacyInterview';
+import { showConfirmDialog } from './ui';
 
 // Older workshops kept a single interview in step fields. With multiple
 // participants those fields are only a mirror and may belong to someone else.
@@ -31,6 +32,17 @@ export function hasDiscoveryDraft(record: InterviewRecord, drafts: Record<string
     (observation !== undefined && observation.trim() !== previous.trim());
 }
 
+export async function confirmQuoteReplacement(quote: HTMLTextAreaElement | null) {
+  if (!quote) return false;
+  const before = quote.value;
+  const replace = await showConfirmDialog(
+    t('替换引言', 'Replace quote'), t('替换已有的用户引言？', 'Replace the existing quote?'),
+    t('替换', 'Replace'), true
+  );
+  // Changing participants replaces this editor. A recording may also have updated the same field.
+  return replace && quote.isConnected && !quote.disabled && quote.value === before && quote.getAttribute('aria-busy') !== 'true';
+}
+
 export function discoveryDraftNotice(
   row: HTMLElement, fields: HTMLTextAreaElement[], dirty: () => boolean, undo: () => void
 ) {
@@ -43,8 +55,15 @@ export function discoveryDraftNotice(
   reset.className = 'ghost';
   reset.disabled = fields.some(field => field.disabled);
   reset.textContent = t('撤销本卡修改', 'Discard edits');
-  reset.onclick = () => {
-    if (window.confirm(t('撤销尚未保存的引言和观察？', 'Discard the unsaved quote and observation?'))) undo();
+  reset.onclick = async () => {
+    const before = fields.map(field => field.value);
+    const discard = await showConfirmDialog(
+      t('撤销本卡修改', 'Discard edits'),
+      t('撤销尚未保存的引言和观察？', 'Discard the unsaved quote and observation?'),
+      t('撤销', 'Discard'), true
+    );
+    if (discard && reset.isConnected && fields.every((field, i) =>
+      field.value === before[i] && field.getAttribute('aria-busy') !== 'true')) undo();
   };
   const ready = row.querySelector('span');
   const refresh = () => {

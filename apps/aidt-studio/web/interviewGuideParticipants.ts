@@ -1,6 +1,7 @@
 import { isDiscoveryComplete } from './discoveryCards';
 import { t } from './i18n';
 import type { InterviewRecord } from './types';
+import { showConfirmDialog } from './ui';
 
 export function transcriptSaveStatus(container: HTMLElement, status: 'pending' | 'failed' | 'saved') {
   const badge = container.querySelector<HTMLElement>('#interview-save-badge');
@@ -80,10 +81,15 @@ export function participantControls(container: HTMLElement, list: InterviewRecor
     remove.disabled = actions.busy || !actions.canDelete;
     remove.style.cssText = 'font-size:12px;padding:5px 9px;color:#b91c1c';
     remove.textContent = t('删除本受访者', 'Delete participant');
-    remove.onclick = () => {
+    remove.onclick = async () => {
       const person = labels[list.indexOf(active)];
-      if (window.confirm(t(`删除「${person}」及其访谈记录、照片和发现卡？删除后无法恢复。`,
-        `Delete “${person}” and their transcript, photo and discovery card? This cannot be undone.`))) actions.remove();
+      const confirmed = await showConfirmDialog(
+        t('删除本受访者', 'Delete participant'),
+        t(`删除「${person}」及其访谈记录、照片和发现卡？删除后无法恢复。`,
+          `Delete “${person}” and their transcript, photo and discovery card? This cannot be undone.`),
+        t('删除', 'Delete'), true
+      );
+      if (confirmed && remove.isConnected && !remove.disabled) actions.remove();
     };
     row.append(remove);
   }
