@@ -34,6 +34,8 @@ export function HomeThemeSection({ orgId, form, onChange, assetBusy, onBusyChang
   latest.current = form;
   const [working, setWorking] = React.useState(false);
   const busy = working || assetBusy;
+  const defaultTheme = (Object.keys(THEME_LABELS) as (keyof ThemeColors)[])
+    .every(key => form.themeColors[key].toUpperCase() === homeConfig.DEFAULT_HOME_THEME[key].toUpperCase());
   const setBusy = (next: boolean) => {
     setWorking(next);
     onBusyChange?.(next);
@@ -156,7 +158,11 @@ export function HomeThemeSection({ orgId, form, onChange, assetBusy, onBusyChang
           <span className="rounded-lg bg-accent px-4 py-2 text-12 text-accent-foreground">{t("homeConfig.theme.accent")}</span>
         </div>
       </div>
-      <Button type="button" variant="ghost" size="sm" className="self-start" disabled={busy} onClick={() => onChange({ ...form, themeColors: { ...homeConfig.DEFAULT_HOME_THEME } })}>{t("homeConfig.restoreTheme")}</Button>
+      <Button type="button" variant="ghost" size="sm" className="self-start" disabled={busy || defaultTheme}
+        data-testid="home-theme-restore" onClick={() => {
+          setMessage(null);
+          onChange({ ...form, themeColors: { ...homeConfig.DEFAULT_HOME_THEME } });
+        }}>{t("homeConfig.restoreTheme")}</Button>
       {message ? <p role="status" className="text-12 text-muted-foreground">{message(locale)}</p> : null}
       {error ? <p role="alert" className="text-12 text-destructive">{error(locale)}</p> : null}
     </section>

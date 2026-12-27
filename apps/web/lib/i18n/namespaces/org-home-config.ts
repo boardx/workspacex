@@ -115,6 +115,13 @@ export const orgHomeConfigZhCN = {
   "homeConfig.agentsTitle": "推荐数字人",
   "homeConfig.skillsTitle": "推荐 Skill",
   "homeConfig.removeName": "移除 {name}",
+  "homeConfig.findAgents": "搜索数字人名称或角色",
+  "homeConfig.findSkills": "搜索 Skill 名称",
+  "homeConfig.noMatches": "未找到匹配项",
+  "homeConfig.clearFilter": "清空搜索",
+  "homeConfig.moveUp": "上移 {name}",
+  "homeConfig.moveDown": "下移 {name}",
+  "homeConfig.fixFields": "修正外观中的 {count} 处错误",
   "homeConfig.addedName": "已添加 · {name}"
 } as const;
 
@@ -235,5 +242,12 @@ export const orgHomeConfigEn: Record<keyof typeof orgHomeConfigZhCN, string> = {
   "homeConfig.agentsTitle": "Recommended agents",
   "homeConfig.skillsTitle": "Recommended skills",
   "homeConfig.removeName": "Remove {name}",
+  "homeConfig.findAgents": "Search by agent name or role",
+  "homeConfig.findSkills": "Search skills by name",
+  "homeConfig.noMatches": "No matches found",
+  "homeConfig.clearFilter": "Clear search",
+  "homeConfig.moveUp": "Move {name} up",
+  "homeConfig.moveDown": "Move {name} down",
+  "homeConfig.fixFields": "Fix appearance errors ({count})",
   "homeConfig.addedName": "Added · {name}"
 };

@@ -158,7 +158,7 @@ export function TelemetryConsentPanel() {
       <div className="flex flex-col gap-0.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-16 font-semibold">{t("telemetry.signals")}</h3>
-          {settings.kind === "ready" && <Badge tone="primary">{t("telemetry.count", {
+          {settings.kind === "ready" && <Badge tone={settings.out.state === "enabled" ? "primary" : "neutral"}>{t("telemetry.count", {
             count: T.TelemetryConsentItem.options.filter(k => settings.out.consent[k]).length,
             total: T.TelemetryConsentItem.options.length,
           })}</Badge>}
