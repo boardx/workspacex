@@ -22,6 +22,7 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
+  const [filterScope, setFilterScope] = React.useState<AdminScope | null>(null);
   const [selection, setSelection] = React.useState(0);
   const opener = React.useRef<HTMLElement | null>(null);
   const field = React.useRef<HTMLInputElement>(null);
@@ -34,7 +35,8 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
     ...adminNavForViewer(current, orgRole),
     ...(canSwitch ? adminNavForViewer(other, orgRole) : []),
   ];
-  const matches = searchModules(allowed, query).map(item => ({
+  const results = searchModules(allowed, query);
+  const matches = results.filter(item => !canSwitch || !filterScope || item.scope === filterScope).map(item => ({
     ...item,
     title: t(`adminNavigation.item.${item.key}`),
     Icon: ADMIN_MODULE_ICONS[item.key],
@@ -49,7 +51,7 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
     setSelection(0);
     if (list.current) list.current.scrollTop = 0;
   };
-  const toggle = (next: boolean) => { setOpen(next); if (!next) update(""); };
+  const toggle = (next: boolean) => { setOpen(next); if (!next) { setFilterScope(null); update(""); } };
   React.useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey ||
@@ -79,7 +81,14 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
           <kbd className="hidden rounded border px-1 text-11 xl:inline" aria-hidden>⌘ / Ctrl K</kbd>
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[min(70dvh,32rem)] gap-2 p-3 sm:max-w-lg" aria-describedby={undefined}
+      <DialogContent className="max-h-[min(90dvh,32rem)] gap-2 overflow-y-auto p-3 sm:max-w-lg"
+        onKeyDown={e => {
+          if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" &&
+              !e.nativeEvent.isComposing && !e.repeat) {
+            e.preventDefault();
+            toggle(false);
+          }
+        }} aria-describedby={undefined}
         onEscapeKeyDown={e => { if (e.isComposing || e.keyCode === 229) e.preventDefault(); }}
         onCloseAutoFocus={e => {
           const target = opener.current;
@@ -97,7 +106,10 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
             onChange={e => update(e.target.value)}
             onKeyDown={e => {
               if (!matches.length || e.nativeEvent.isComposing || e.keyCode === 229) return;
-              if (e.key === "PageDown" || e.key === "PageUp") {
+              if (!query && (e.key === "Home" || e.key === "End")) {
+                e.preventDefault();
+                move(e.key === "Home" ? 0 : matches.length - 1);
+              } else if (e.key === "PageDown" || e.key === "PageUp") {
                 e.preventDefault();
                 const page = Math.max(1, Math.floor((list.current?.clientHeight || 300) / (list.current?.firstElementChild?.clientHeight || 60)));
                 move(Math.max(0, Math.min(matches.length - 1, index + (e.key === "PageDown" ? page : -page))));
@@ -106,18 +118,30 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
                 move((index + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length);
               } else if (e.key === "Enter") {
                 e.preventDefault();
-                list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.click();
+                const link = list.current?.querySelector<HTMLAnchorElement>('[aria-selected="true"]');
+                if (link && (e.ctrlKey || e.metaKey)) window.open(link.href, "_blank", "noopener,noreferrer");
+                else link?.click();
               }
             }} />
           {query && <Button size="icon" variant="ghost" title={t("adminNavigation.clearFind")} aria-label={t("adminNavigation.clearFind")}
             onClick={() => { update(""); field.current?.focus(); }}><Delete className="size-4" aria-hidden /></Button>}
         </div>
-        <div className="flex justify-between gap-2 border-t px-2 pt-2 text-12 text-muted-foreground">
+        {canSwitch && <div role="group" aria-label={t("adminNavigation.scopeLabel")} className="flex shrink-0 flex-wrap gap-1 px-1">
+          {([null, current, other] as const).map(key => (
+            <Button key={key ?? "all"} size="sm" variant={filterScope === key ? "secondary" : "ghost"}
+              data-testid={`find-scope-${key ?? "all"}`} aria-pressed={key === filterScope}
+              onClick={() => { setFilterScope(key); update(query); field.current?.focus(); }}>
+              {t(key === null ? "adminNavigation.allGroups" : key === "org" ? "adminNavigation.org" : "adminNavigation.platform")}
+              <span className="ml-1 tabular-nums">{key ? results.filter(item => item.scope === key).length : results.length}</span>
+            </Button>
+          ))}
+        </div>}
+        <div className="flex shrink-0 justify-between gap-2 border-t px-2 pt-2 text-12 text-muted-foreground">
           <span role="status">{t("adminNavigation.found", { count: matches.length })}</span>
           <span className="hidden sm:inline">{t("adminNavigation.findKeys")}</span>
         </div>
         <div id={listId} ref={list} role="listbox" aria-label={t("adminNavigation.find")}
-          className="min-h-0 overflow-y-auto overscroll-contain">
+          className="min-h-0 overflow-y-auto overscroll-contain [@media(max-height:350px)]:min-h-24">
           {matches.map((item, i) =>
             <Link key={item.key} id={listId + "-" + i} href={item.href} prefetch={false} role="option" tabIndex={-1}
               onPointerMove={event => { if (event.pointerType !== "touch" && index !== i) setSelection(i); }}
@@ -140,8 +164,10 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
           )}
         </div>
         {!matches.length && <div className="space-y-3 py-6 text-center text-13 text-muted-foreground">
-          <p>{t("adminNavigation.findEmpty")}</p>
-          <Button size="sm" variant="outline" onClick={() => { update(""); field.current?.focus(); }}>{t("adminNavigation.resetModules")}</Button>
+          <p>{t(results.length ? "adminNavigation.outsideGroup" : "adminNavigation.findEmpty")}</p>
+          <Button size="sm" variant="outline" onClick={() => { setFilterScope(null); update(results.length ? query : ""); field.current?.focus(); }}>
+            {t(results.length ? "adminNavigation.showMatches" : "adminNavigation.resetModules")}
+          </Button>
         </div>}
       </DialogContent>
     </Dialog>

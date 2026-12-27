@@ -192,3 +192,49 @@ describe("管理框架", () => {
     expect(renderRail).toHaveBeenLastCalledWith(expect.objectContaining({ platformOperator: false }));
   });
 });
+
+describe("在授权范围查找管理入口", () => {
+  it("支持后台名、常用中文名和完整目录根路径，排除纯分隔符", () => {
+    const field = search("admin", true);
+    for (const [q, count] of [["组织后台", 11], ["平台后台", 15], ["/org-admin/", 11],
+      ["/platform-admin", 15], ["智能体", 2], ["技能目录", 2], ["组织成员", 1], ["-", 0]] as const) {
+      type(field, q);
+      expect(options(), q).toHaveLength(count);
+    }
+    for (const path of ["platform-admin/model?tab=1", "/platform-admin/model", "https://example.org/platform-admin/model#tab"]) {
+      type(field, path);
+      expect(options().map(o => o.getAttribute("href"))).toEqual(["/platform-admin/model"]);
+    }
+  });
+  it("跨后台切换时保留查找内容，未获授权时没有切换入口", () => {
+    const field = search("admin", true);
+    type(field, "Skill");
+    fireEvent.click(screen.getByTestId("find-scope-platform"));
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("Skill");
+    expect(options().map(o => o.getAttribute("href"))).toEqual(["/platform-admin/skill"]);
+    type(field, "组织成员");
+    expect(options()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "查看全部匹配" }));
+    expect(field).toHaveValue("组织成员");
+    expect(current()).toHaveAttribute("href", "/org-admin/members");
+    cleanup();
+    type(search("consultant"), "平台后台");
+    expect(screen.queryByTestId("find-scope-platform")).toBeNull();
+    expect(options()).toHaveLength(0);
+  });
+  it("空查询首尾跳转保留文本编辑键，支持新标签和快捷键关闭", async () => {
+    const field = search("admin", true);
+    fireEvent.keyDown(field, { key: "End" });
+    expect(current()).toBe(options().at(-1));
+    fireEvent.keyDown(field, { key: "Home" });
+    expect(current()).toBe(options()[0]);
+    type(field, "Agent");
+    expect(fireEvent.keyDown(field, { key: "End" })).toBe(true);
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    fireEvent.keyDown(field, { key: "Enter", metaKey: true });
+    expect(open).toHaveBeenCalledWith(expect.stringMatching(/\/org-admin\/agent$/), "_blank", "noopener,noreferrer");
+    fireEvent.keyDown(field, { key: "k", ctrlKey: true });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
