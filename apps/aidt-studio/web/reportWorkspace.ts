@@ -1,7 +1,14 @@
 import { t } from './i18n';
 import { showConfirmDialog } from './ui';
+import { addReportSearch } from './reportSearch';
 import type { Workshop } from './types';
 import './reportWorkspace.css';
+
+export const REPORT_SUPPLEMENTS: Array<[string, string, string]> = [
+  ['2.1', '团队成员与分工', 'Team Members & Roles'],
+  ['4.6', '实施或试点进展', 'Implementation / Pilot Progress'],
+  ['5.2', '成效与证据', 'Outcomes & Evidence'],
+];
 
 export function reportFactPrompt(id: string, members?: string) {
   if (id === '2.1') return members?.trim()
@@ -11,19 +18,120 @@ export function reportFactPrompt(id: string, members?: string) {
   return t('记录观察到的变化、样本数和证据来源…', 'Describe observed changes, sample size and sources…');
 }
 
-/** A fact must be acknowledged before the form advances or generation starts. */
-export function bindReportFact(app: HTMLElement, id: string, source: Workshop, options: {
-  request(value: string): Promise<Workshop>;
+type FactOptions = {
+  request(value: string, id: string): Promise<Workshop>;
   current(): Workshop | null;
   accept(updated: Workshop): void;
   error(error: unknown): void;
   refresh(): void;
-}) {
+};
+
+// The facilitator menu redraws the page without replacing the active workshop.
+const corrections = new WeakMap<Workshop, { key: string; value: string }>();
+
+function addFactReview(app: HTMLElement, source: Workshop, write: (id: string, value: string) => Promise<boolean>) {
+  const facts = source.report.facts ?? {};
+  const saved = REPORT_SUPPLEMENTS.filter(([key]) => key in facts);
+  if (!saved.length) return;
+  const review = document.createElement('details');
+  review.id = 'report-facts';
+  const summary = document.createElement('summary');
+  summary.textContent = t(`核对已补充资料（含待补项）· ${saved.length}`, `Review details (including TBD) · ${saved.length}`);
+  review.append(summary);
+  let resume: HTMLButtonElement | undefined;
+  for (const [key, zh, en] of saved) {
+    const label = t(zh, en);
+    const row = document.createElement('div');
+    const heading = document.createElement('strong');
+    heading.textContent = label;
+    const text = document.createElement('p');
+    text.textContent = facts[key];
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'ghost';
+    edit.dataset.factEdit = key;
+    if (corrections.get(source)?.key === key) resume = edit;
+    edit.textContent = t('修改', 'Edit');
+    edit.setAttribute('aria-label', t(`修改${label}`, `Edit ${label}`));
+    row.append(heading, edit, text);
+    review.append(row);
+    edit.onclick = () => {
+      const controls = app.querySelectorAll<HTMLButtonElement | HTMLTextAreaElement>(
+        '#report-facts button:enabled, #fact-card button:enabled, #fact-input:enabled, #btn-gen-fast:enabled, #btn-gen-ai:enabled'
+      );
+      controls.forEach(el => { el.disabled = true; });
+      const field = document.createElement('textarea');
+      field.id = 'fact-correction';
+      field.setAttribute('aria-label', label);
+      const draft = corrections.get(source);
+      field.value = draft?.key === key ? draft.value : facts[key];
+      const save = document.createElement('button');
+      save.id = 'save-correction';
+      save.type = 'button';
+      save.className = 'primary';
+      save.textContent = t('保存修改', 'Save changes');
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.textContent = t('取消', 'Cancel');
+      cancel.onclick = () => {
+        corrections.delete(source);
+        row.replaceChildren(heading, edit, text);
+        controls.forEach(el => { el.disabled = false; });
+        review.ontoggle = null;
+        edit.focus();
+      };
+      save.disabled = !field.value.trim();
+      field.oninput = () => {
+        corrections.set(source, { key, value: field.value });
+        save.disabled = !field.value.trim();
+      };
+      save.onclick = async () => {
+        const value = field.value.trim();
+        if (!value) return;
+        field.disabled = cancel.disabled = save.disabled = true;
+        if (!await write(key, value)) field.disabled = cancel.disabled = save.disabled = false;
+      };
+      review.ontoggle = () => { review.open = true; };
+      row.replaceChildren(heading, field, save, cancel);
+      field.focus();
+    };
+  }
+  const target = app.querySelector('#fact-card') ?? app.querySelector('#btn-gen-fast')?.closest('.card-box');
+  target?.before(review);
+  if (resume && target) {
+    review.open = true;
+    resume.click();
+  }
+}
+
+/** A fact must be acknowledged before the form advances or generation starts. */
+export function bindReportFact(app: HTMLElement, id: string | undefined, source: Workshop, options: FactOptions) {
+  const write = async (key: string, value: string, clear?: () => void) => {
+    if (options.current() !== source) return false;
+    const card = app.querySelector('#fact-card, #report-facts');
+    try {
+      const updated = await options.request(value, key);
+      if (!card?.isConnected || options.current() !== source) return false;
+      if (updated.id !== source.id || updated.report?.facts?.[key] !== value) {
+        throw new Error(t('未收到本项资料，请核对后重试。', 'This detail was not saved. Check and retry.'));
+      }
+      clear?.();
+      options.accept(updated);
+      return true;
+    } catch (error) {
+      if (card?.isConnected && options.current() === source) options.error(error);
+      return false;
+    }
+  };
+  addFactReview(app, source, async (key, value) => {
+    if (!await write(key, value)) return false;
+    corrections.delete(source);
+    options.refresh();
+    return true;
+  });
+  if (!id) return () => !app.querySelector('#fact-correction');
   const input = app.querySelector<HTMLTextAreaElement>('#fact-input')!;
   const hint = app.querySelector<HTMLElement>('#fact-hint')!;
-  const controls = app.querySelectorAll<HTMLButtonElement | HTMLTextAreaElement>(
-    '#fact-card button:enabled, #fact-input:enabled, #btn-gen-fast:enabled, #btn-gen-ai:enabled'
-  );
   const resetHint = () => {
     input.removeAttribute('aria-invalid');
     hint.textContent = '';
@@ -39,20 +147,14 @@ export function bindReportFact(app: HTMLElement, id: string, source: Workshop, o
       return false;
     }
     pending = true;
+    const controls = app.querySelectorAll<HTMLButtonElement | HTMLTextAreaElement>(
+      '#report-facts button:enabled, #fact-card button:enabled, #fact-input:enabled, #btn-gen-fast:enabled, #btn-gen-ai:enabled'
+    );
     controls.forEach(el => { el.disabled = true; });
     resetHint();
     hint.textContent = t('正在保存资料…', 'Saving detail…');
     try {
-      const updated = await options.request(value);
-      if (!input.isConnected || options.current() !== source) return false;
-      if (updated.id !== source.id || updated.report?.facts?.[id] !== value) {
-        throw new Error(t('未收到本项资料，请核对后重试。', 'This detail was not saved. Check and retry.'));
-      }
-      input.value = '';
-      options.accept(updated);
-    } catch (error) {
-      if (input.isConnected && options.current() === source) options.error(error);
-      return false;
+      if (!await write(id, value, () => { input.value = ''; })) return false;
     } finally {
       pending = false;
       controls.forEach(el => { el.disabled = false; });
@@ -62,8 +164,13 @@ export function bindReportFact(app: HTMLElement, id: string, source: Workshop, o
     return true;
   };
   app.querySelector('#btn-save-fact')!.addEventListener('click', () => void save(input.value.trim(), true));
-  app.querySelector('#btn-skip-fact')!.addEventListener('click', () => void save(t('待补', 'TBD'), true));
-  return () => input.value.trim() ? save(input.value.trim(), false) : !pending;
+  app.querySelector('#btn-skip-fact')!.addEventListener('click', async () => {
+    const value = input.value;
+    if (value.trim() && !await showConfirmDialog(t('将这项资料标为待补？', 'Mark this detail as TBD?'),
+      t('尚未保存的内容将被替换。', 'This replaces your unsaved text.'), t('标为待补', 'Mark TBD'), true)) return;
+    if (input.value === value) await save(t('待补', 'TBD'), true);
+  });
+  return () => !input.disabled && (input.value.trim() ? save(input.value.trim(), false) : !pending);
 }
 
 export function bindReportEditor(body: HTMLElement, editor: HTMLTextAreaElement, original: string, save: () => void) {
@@ -105,28 +212,75 @@ export function bindReportEditor(body: HTMLElement, editor: HTMLTextAreaElement,
 }
 
 export function mountReportPreview(body: HTMLElement, workshopId: string, frame: HTMLIFrameElement) {
+  const reader = document.createElement('div');
+  reader.className = 'report-reader';
   const toolbar = document.createElement('div');
   toolbar.className = 'report-preview-tools';
+  reader.append(toolbar);
+  const button = (id: string, label: string, aria = label) => {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.id = 'rep-' + id;
+    control.textContent = label;
+    control.title = aria;
+    control.setAttribute('aria-label', aria);
+    toolbar.append(control);
+    return control;
+  };
+  const previous = button('prev-chapter', '‹', t('上一章', 'Previous chapter'));
   const chapter = document.createElement('select');
   chapter.id = 'rep-chapter';
   chapter.setAttribute('aria-label', t('跳转到报告章节', 'Jump to report section'));
+  toolbar.append(chapter);
+  const next = button('next-chapter', '›', t('下一章', 'Next chapter'));
   const zoom = document.createElement('button');
   zoom.id = 'rep-zoom';
   zoom.type = 'button';
+  toolbar.append(zoom);
+  const closeSearch = addReportSearch(toolbar, reader, frame);
+  const expand = button('expand', t('展开', 'Expand'));
+  expand.setAttribute('aria-pressed', 'false');
+  expand.onclick = () => {
+    const expanded = reader.classList.toggle('is-expanded');
+    expand.setAttribute('aria-pressed', String(expanded));
+    const label = expanded ? t('收起', 'Collapse') : t('展开', 'Expand');
+    expand.textContent = expand.title = label;
+    expand.setAttribute('aria-label', label);
+    expand.focus({ preventScroll: true });
+  };
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || event.isComposing) return;
+    if (!closeSearch() && reader.classList.contains('is-expanded')) expand.click();
+  };
+  reader.addEventListener('keydown', escape);
   const key = 'aidt.report.chapter.' + workshopId;
   let fullSize = false;
+  let sections: HTMLElement[] = [];
+  let targetY: number | undefined;
+  const scrollTo = (section: HTMLElement, fraction = 0) => {
+    const win = frame.contentWindow;
+    if (!win) return;
+    const bounds = section.getBoundingClientRect();
+    win.scrollTo(0, bounds.top + win.scrollY + fraction * bounds.height);
+    targetY = win.scrollY;
+  };
   const fit = () => {
     const doc = frame.contentDocument;
     if (!doc?.documentElement) return;
     const scale = fullSize ? 1 : Math.min(1, Math.max(0.35, (frame.clientWidth - 18) / 820));
+    const anchor = sections[chapter.selectedIndex];
+    const rect = anchor?.getBoundingClientRect();
+    const changed = doc.documentElement.style.zoom !== String(scale);
     doc.documentElement.style.zoom = String(scale);
+    if (changed && rect?.height) scrollTo(anchor, Math.max(0, -rect.top / rect.height));
     zoom.textContent = fullSize ? t('适合宽度', 'Fit width') : t('原大 100%', 'Actual size 100%');
   };
   frame.addEventListener('load', () => {
     const doc = frame.contentDocument;
     if (!doc) return;
-    const sections = Array.from(doc.querySelectorAll<HTMLElement>('.rep-doc > section'));
+    sections = Array.from(doc.querySelectorAll<HTMLElement>('.rep-doc > section'));
     if (!sections.length) return;
+    doc.addEventListener('keydown', escape);
     chapter.replaceChildren();
     for (const [index, section] of sections.entries()) {
       const header = section.querySelector('.rep-sec-head h2');
@@ -135,22 +289,35 @@ export function mountReportPreview(body: HTMLElement, workshopId: string, frame:
       const label = number && title ? number + ' · ' + title.slice(number.length).trim() : title || t('封面', 'Cover');
       chapter.add(new Option(label, String(index)));
     }
-    const jump = () => {
-      const section = sections[chapter.selectedIndex];
-      if (section) doc.defaultView?.scrollTo(0, section.getBoundingClientRect().top + doc.defaultView.scrollY);
-    };
-    chapter.onchange = () => {
-      jump();
+    const showChapter = (index: number, jump: boolean) => {
+      if (!sections[index]) return;
+      chapter.selectedIndex = index;
+      previous.disabled = index === 0;
+      next.disabled = index === sections.length - 1;
+      if (jump) scrollTo(sections[index]);
       try { sessionStorage.setItem(key, chapter.value); } catch { /* Storage is optional in embedded views. */ }
     };
-    zoom.onclick = () => { fullSize = !fullSize; fit(); jump(); };
+    chapter.onchange = () => showChapter(chapter.selectedIndex, true);
+    previous.onclick = () => showChapter(chapter.selectedIndex - 1, true);
+    next.onclick = () => showChapter(chapter.selectedIndex + 1, true);
+    doc.addEventListener('scroll', () => {
+      if (doc.defaultView?.scrollY === targetY) return;
+      targetY = undefined;
+      let index = 0;
+      for (let i = 1; i < sections.length; i++) {
+        if (sections[i].getBoundingClientRect().top > 12) break;
+        index = i;
+      }
+      if (chapter.selectedIndex !== index) showChapter(index, false);
+    }, { passive: true });
+    zoom.onclick = () => { fullSize = !fullSize; fit(); };
     toolbar.hidden = false;
     fit();
     try {
       const saved = sessionStorage.getItem(key);
       if (saved && /^\d+$/.test(saved) && sections[Number(saved)]) chapter.selectedIndex = Number(saved);
     } catch { /* Start at the cover without storage. */ }
-    jump();
+    showChapter(chapter.selectedIndex, true);
   });
   if ('ResizeObserver' in window) {
     const observer = new ResizeObserver(() => {
@@ -160,6 +327,6 @@ export function mountReportPreview(body: HTMLElement, workshopId: string, frame:
     observer.observe(frame);
   }
   toolbar.hidden = true;
-  toolbar.append(chapter, zoom);
-  body.append(toolbar, frame);
+  reader.append(frame);
+  body.append(reader);
 }

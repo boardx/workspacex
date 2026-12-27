@@ -21,7 +21,8 @@ import { open3DViewerModal } from './viewer3d';
 import { buildIllustratedReportPdfHtml, computeReportStats } from './reportBuilder';
 import { reportButtons, reportChange, reportState, reportStatus, reportSubtasks, updateReviewProgress, type ReportOperation } from './reportReview';
 import { downloadReportPdf } from './reportPdf';
-import { bindReportEditor, bindReportFact, mountReportPreview, reportFactPrompt } from './reportWorkspace';
+import { bindReportEditor, bindReportFact, mountReportPreview, reportFactPrompt, REPORT_SUPPLEMENTS } from './reportWorkspace';
+import { downloadMarkdown, exportingReport, withReportExport } from './reportDownloads';
 import { formatReportApiError, formatReportSourceNotice } from './reportProvenance';
 import { openStepMethodModal, renderAcademyPage, renderAcademyConceptChipsHtml, bindAcademyConceptChips } from './academy';
 import { narratorVoice, narratorSelectHtml, narratorSelectLightHtml, isCloudVoiceId, setCloudVoiceReady, isCloudVoiceReady, FacilitatorVoiceController, type VoiceStatus } from './voice';
@@ -8779,12 +8780,6 @@ function fillDemoInput(stepIndex: number, input: HTMLTextAreaElement) {
 }
 
 // --- Step 07: Project Report ---
-const REPORT_SUPPLEMENTS: Array<[string, string, string]> = [
-  ['2.1', '团队成员与分工', 'Team Members & Roles'],
-  ['4.6', '实施或试点进展', 'Implementation / Pilot Progress'],
-  ['5.2', '成效与证据', 'Outcomes & Evidence'],
-];
-
 function renderReportPage() {
   if (!workshop) return;
   const reportProgress = reportGeneration === 'template'
@@ -9005,8 +9000,8 @@ function renderReportPage() {
     }
   };
 
-  const savePendingFact = nextFact && !rep.markdown ? bindReportFact(appEl, nextFact[0], workshop, {
-    request: value => callReportMutation(`/api/workshops/${workshop!.id}/report/fact`, 'POST', { id: nextFact[0], value }),
+  const savePendingFact = !rep.markdown ? bindReportFact(appEl, nextFact?.[0], workshop, {
+    request: (value, id) => callReportMutation(`/api/workshops/${workshop!.id}/report/fact`, 'POST', { id, value }),
     current: () => workshop,
     accept: updated => { workshop = updated; delete fieldDrafts['fact-input']; },
     error: err => showToast(formatReportApiError(err, getLang()), 'error', 4800),
@@ -9017,16 +9012,15 @@ function renderReportPage() {
     if (!workshop) return;
     const fullHtml = buildIllustratedReportPdfHtml(workshop);
     const filename = `${workshop.title || 'AIDT'}-${t('图文项目总结报告', 'Illustrated-Project-Report')}.pdf`;
-    if (engineStatus.mode === 'cloud-web') {
-      await downloadReportPdf(fullHtml, filename, statusEl);
-    } else {
-      await downloadPdfFromHtml(fullHtml, filename, 'a4-portrait', statusEl ?? null);
-    }
+    await withReportExport(workshop.id, appEl, () => engineStatus.mode === 'cloud-web'
+      ? downloadReportPdf(fullHtml, filename, statusEl)
+      : downloadPdfFromHtml(fullHtml, filename, 'a4-portrait', statusEl ?? null));
   };
 
   const triggerGen = async (useLocalModel: boolean) => {
-    if (!workshop || busy) return;
+    if (!workshop || busy || exportingReport(workshop.id)) return;
     if (savePendingFact && !await savePendingFact()) return;
+    if (busy || page !== 7) return;
     syncLiveReportEditor();
     if ((reportDirty || workshop.report.userEdited || workshop.report.confirmed) &&
       !(await showConfirmDialog(
@@ -9217,23 +9211,12 @@ function renderReportPage() {
         if (!saved) return;
         render();
       }
-      const path = `/api/workshops/${workshop.id}/report/markdown`;
-      const res = await (groupRequest(path) ?? fetch(resolveApiUrl(path)));
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data?.error || t(`导出 Markdown 失败 (${res.status})`, `Markdown export failed (${res.status})`));
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${workshop.title || 'AIDT'}-${t('项目报告', 'Project-Report')}.md`;
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-      showToast(t('已导出 Markdown 项目报告 (.md)', 'Exported Markdown project report (.md)'));
+      const source = workshop;
+      const path = `/api/workshops/${source.id}/report/markdown`;
+      await withReportExport(source.id, appEl, async () => {
+        const res = await (groupRequest(path) ?? fetch(resolveApiUrl(path)));
+        await downloadMarkdown(res, source.title);
+      });
     } catch (err) {
       showToast(formatReportApiError(err, getLang()), 'error');
     } finally {
