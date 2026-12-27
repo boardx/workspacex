@@ -167,7 +167,10 @@ export class PgProjectInvitationRepository implements ProjectInvitationRepositor
   /** Commit the roster, audit event and inbox receipt together, including for accounts without email. */
   async prepareAidtOrgInvitations(cmd: PrepareAidtOrgInvitationsCmd): Promise<PrepareAidtOrgInvitationsResult> {
     return this.db.withTenant(cmd.orgId, async (s) => {
-      await lockOrganizationCapacity(s, cmd.orgId);
+      // Existing members consume no new organization seats. Share the group reader's
+      // organization lock so a concurrent group edit can finish while we wait for its project.
+      const org = await s.query("SELECT id FROM organizations WHERE id=$1 AND status='active' FOR SHARE", [cmd.orgId]);
+      if (!org.rows.length) return { ok: false, reason: "forbidden" };
       await this.lockProject(s, cmd.projectId);
       const roster = await lockRoster(s, { orgId: cmd.orgId, projectId: cmd.projectId, actorId: cmd.invitedBy });
       if (!roster?.actor || (roster.actor.role !== "owner" && !roster.actor.aidt_admin)) {

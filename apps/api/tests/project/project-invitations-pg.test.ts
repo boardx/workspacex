@@ -39,6 +39,7 @@ import {
 import { toOrgId } from "../../src/domain/org-id";
 import { LIMITS, RESEND_COOLDOWN_MS, hashInvitationToken } from "../../src/domain/project/project-invitation";
 import { PgDatabase } from "../../src/infrastructure/db/pg-database";
+import { sessionBoundDatabase } from "../../src/infrastructure/db/session-bound-database";
 import { PgOrgProfileRepository } from "../../src/infrastructure/auth/pg-org-profile-repository";
 import { FsObjectStore } from "../../src/infrastructure/storage/fs-object-store";
 import { appConfig } from "../../src/infrastructure/db/pg-config";
@@ -254,6 +255,22 @@ describe("inviteAidtOrgMembers（真实 PG）", () => {
       .toEqual([{ kind: "system", actionable: false }]);
     expect(await rows("SELECT template FROM mail_outbox WHERE recipient=$1", [email])).toEqual([{ template: "email-verification" }]);
     expect(mailSent).toEqual([]);
+  });
+
+  it("已有组织成员入项时与小组读取的组织共享锁兼容", async () => {
+    // Hold the organization lock used by a group read in a separate transaction.
+    // No new organization seat is needed, so this should not wait for that reader.
+    await asApp(ORG, async c => {
+      await c.query("SELECT id FROM organizations WHERE id=$1 FOR SHARE", [ORG]);
+      await db.withTenant(ORG_ID, async s => {
+        await s.query("SET LOCAL lock_timeout = '1s'");
+        const invitations = new PgProjectInvitationRepository(sessionBoundDatabase(s, ORG_ID));
+        const result = await inviteAidtOrgMembers({ ...deps, invitations }, { ...owner(), userIds: [WECHAT_ONLY] });
+        expect(result.invitations).toEqual([{ userId: WECHAT_ONLY, outcome: "joined" }]);
+      });
+    });
+    expect(await roster()).toContainEqual(collaborator(WECHAT_ONLY));
+    expect(await notices()).toHaveLength(1);
   });
 
   it("所有账号并发加入只通知一次，旧邮件失效且不可重发", async () => {
