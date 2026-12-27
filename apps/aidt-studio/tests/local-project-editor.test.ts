@@ -4,6 +4,7 @@ import { setLang } from '../web/i18n';
 import { openLocalProjectEditor, type EditorValues } from '../web/localProjectEditor';
 
 const input = (id: string) => document.querySelector<HTMLInputElement>('#pm-' + id)!;
+const description = () => document.querySelector<HTMLTextAreaElement>('textarea[name=description]')!;
 const press = (field: string, key = 'Enter') =>
   input(field).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 const cover = () => document.querySelector<HTMLImageElement>('#pm-cover-img')!.getAttribute('src');
@@ -28,7 +29,7 @@ afterEach(() => {
 
 test('project creation offers the web name, optional course and cover, adding people only after creation', () => {
   const { onSave } = open({ courseTags: ['实地调研', '"><img src=x>'] });
-  expect(document.querySelector('#pm-team, #pm-members, #pm-tag-input, datalist img')).toBeNull();
+  expect(document.querySelector('#pm-team, #pm-members, #pm-tag-input, [name=description], datalist img')).toBeNull();
   expect(document.querySelectorAll('datalist option')).toHaveLength(2);
   expect(document.activeElement).toBe(input('title'));
   expect(input('title').maxLength).toBe(60);
@@ -56,6 +57,29 @@ test('keeps legacy tags separate from the course tag, blocking overflow until co
   document.querySelector<HTMLButtonElement>('[data-sug]')!.click();
   input('submit').click();
   expect(onSave).toHaveBeenCalledWith({ name: '校园', members: ['李四'], tags: ['农业', '校园', '实地调研'], courseTag: '课程' });
+});
+
+test('new groups show the optional description below tags without extra fields', () => {
+  const { onSave } = open({ kind: 'group' });
+  expect(document.querySelector('#project-modal :is(details, summary, [name=task], [name=scenario])')).toBeNull();
+  const field = description();
+  expect(field.labels![0].textContent).toContain('小组描述');
+  expect(field.labels![0].previousElementSibling?.contains(input('tag-input'))).toBe(true);
+  expect(field.required).toBe(false);
+  expect(field.maxLength).toBe(500);
+  input('title').value = '走访组';
+  field.value = '  现场访谈  ';
+  input('submit').click();
+  expect(onSave).toHaveBeenCalledWith({ name: '走访组', members: [], tags: [], localGroupDetails: { description: '现场访谈' } });
+});
+
+test('clearing the last group detail explicitly saves an empty object', () => {
+  const { onSave } = open({
+    kind: 'group', existing: { name: '走访组', members: [], tags: [], localGroupDetails: { description: '访谈' } },
+  });
+  description().value = ' ';
+  input('submit').click();
+  expect(onSave).toHaveBeenCalledWith({ name: '走访组', members: [], tags: [], localGroupDetails: {} });
 });
 
 test('assigned people cannot be added elsewhere but old assignments remain editable', () => {
@@ -153,13 +177,15 @@ test('closing during cover generation cancels polling and ignores the stale resu
   expect(cover()).not.toBe(image);
 });
 
-test('filters longer rosters without losing checked names and updates optional group detail fields', () => {
+test('filters longer rosters and preserves legacy details when clearing the description', () => {
   const roster = Array.from({ length: 12 }, (_, i) => '学员' + i);
+  const legacy = { task: ' 采访 ', scenario: '图书馆' };
   const { onSave } = open({
     kind: 'group', roster,
-    existing: { name: '调研', members: ['学员1'], tags: [], localGroupDetails: { description: '</textarea><img>', scenario: '图书馆' } },
+    existing: { name: '调研', members: ['学员1'], tags: [], localGroupDetails: { description: '</textarea><img>', ...legacy } },
   });
-  expect(document.querySelector('.pm-extra img')).toBeNull();
+  expect(document.querySelector('.pm-fields :is(img, details, [name=task], [name=scenario])')).toBeNull();
+  expect(description().value).toBe('</textarea><img>');
   const search = input('search');
   search.value = '学员9';
   search.dispatchEvent(new Event('input'));
@@ -167,10 +193,9 @@ test('filters longer rosters without losing checked names and updates optional g
   expect(visible).toHaveLength(1);
   visible[0].click();
   expect(document.querySelector('#pm-count')!.textContent).toBe('2 / 12');
-  document.querySelector<HTMLTextAreaElement>('[name=description]')!.value = '';
-  document.querySelector<HTMLInputElement>('[name=task]')!.value = ' 采访 ';
+  description().value = '';
   input('submit').click();
   expect(onSave).toHaveBeenCalledWith({
-    name: '调研', members: ['学员1', '学员9'], tags: [], localGroupDetails: { task: '采访', scenario: '图书馆' },
+    name: '调研', members: ['学员1', '学员9'], tags: [], localGroupDetails: legacy,
   });
 });

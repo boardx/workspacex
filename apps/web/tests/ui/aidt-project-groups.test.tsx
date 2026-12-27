@@ -144,8 +144,8 @@ describe("AIDT 项目小组", () => {
     expect(screen.getByText(/join automatically/)).toHaveTextContent("only an in-app notification");
   });
 
-  it("负责人创建小组时可选未分组的项目成员，卡片显示已保存的任务与标签", async () => {
-    const details = { description: "现场观察", task: "记录两次访谈", scenario: "早高峰", tags: ["出行", "通勤"] };
+  it("负责人建组时直接填写描述、标签并选择组员，保存后在卡片回显", async () => {
+    const details = { description: "现场观察", tags: ["出行", "通勤"] };
     mocks.members.mockResolvedValueOnce({ members: [...project.projectMembers, ...Array.from({ length: 5 }, (_, i) => ({
       userId: "other-" + i, displayName: "其他同学" + i, role: "collaborator",
     }))] });
@@ -157,6 +157,10 @@ describe("AIDT 项目小组", () => {
     expect(screen.getByRole("link", { name: "项目成员" })).toHaveAttribute("href", "/aidt/p1?members=1");
     fireEvent.click(create);
     const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByLabelText("小组描述")).toBeVisible();
+    expect(dialog.queryByText("更多信息")).toBeNull();
+    expect(dialog.queryByLabelText("小组任务")).toBeNull();
+    expect(dialog.queryByLabelText("负责场景")).toBeNull();
     fireEvent.click(await dialog.findByRole("checkbox", { name: "王同学" }));
     fireEvent.change(dialog.getByRole("searchbox"), { target: { value: "周" } });
     fireEvent.click(dialog.getByRole("checkbox", { name: "周同学" }));
@@ -164,15 +168,13 @@ describe("AIDT 项目小组", () => {
     fireEvent.change(dialog.getByRole("searchbox"), { target: { value: "" } });
     expect(dialog.getByRole("checkbox", { name: "王同学" })).toBeChecked();
     expect(dialog.getByRole("checkbox", { name: "陈同学" })).toBeDisabled();
-    fireEvent.click(dialog.getByText("更多信息"));
-    for (const [label, value] of [["小组描述", details.description], ["小组任务", details.task], ["负责场景", details.scenario], ["标签", "出行，通勤，出行"]] as const) {
-      fireEvent.change(dialog.getByLabelText(label), { target: { value } });
-    }
+    fireEvent.change(dialog.getByLabelText("小组描述"), { target: { value: " 现场观察 " } });
+    fireEvent.change(dialog.getByLabelText("标签"), { target: { value: "出行，通勤，出行" } });
     fireEvent.change(dialog.getByLabelText("小组名称"), { target: { value: "二组" } });
     fireEvent.click(dialog.getByRole("button", { name: "创建小组" }));
     expect(await screen.findByRole("heading", { name: "二组" })).toBeVisible();
-    expect(screen.getByText(/记录两次访谈/)).toBeVisible();
     const saved = screen.getByRole("heading", { name: "二组" }).closest("li")!;
+    expect(within(saved).getByText(details.description)).toBeVisible();
     expect(within(saved).getByText("#通勤")).toBeVisible();
     expect(saved).toHaveTextContent("王同学");
     expect(saved).toHaveTextContent("周同学");
@@ -235,13 +237,16 @@ describe("AIDT 项目小组", () => {
   });
 
   it("编辑小组回显封面、组员和标签，保存一次后卡片和再次打开的弹窗都反映修改", async () => {
-    const original = { ...group, cover: "data:image/jpeg;base64,/9j/2Q==", tags: ["出行"], task: "访谈", canOpen: true };
-    const saved = { ...group, name: "晨橙组", task: "访谈", tags: ["果农", "设计 研究"], memberIds: ["student"], revision: 8, canOpen: true };
+    const legacy = { task: "访谈", scenario: "早高峰" };
+    const original = { ...group, ...legacy, description: "现场观察", cover: "data:image/jpeg;base64,/9j/2Q==", tags: ["出行"], canOpen: true };
+    const saved = { ...group, ...legacy, name: "晨橙组", tags: ["果农", "设计 研究"], memberIds: ["student"], revision: 8, canOpen: true };
     mocks.request.mockResolvedValueOnce({ groups: [original, other] }).mockResolvedValueOnce({ group: saved });
     render(<AidtProjectGroups {...project} projectTags={["果农"]} userId="owner" owner />);
     fireEvent.click(await screen.findByRole("button", { name: "编辑小组 一组" }));
     const ui = within(screen.getByRole("dialog", { name: "编辑小组" }));
     expect(ui.getByLabelText("小组名称")).toHaveValue("一组");
+    expect(ui.getByLabelText("小组描述")).toHaveValue(original.description);
+    fireEvent.change(ui.getByLabelText("小组描述"), { target: { value: "" } });
     expect(screen.getByRole("dialog").querySelector("img")).toHaveAttribute("src", original.cover);
     const existing = await ui.findByRole("checkbox", { name: "陈同学" });
     expect(existing).toBeChecked();
@@ -264,7 +269,7 @@ describe("AIDT 项目小组", () => {
     const card = (await screen.findByRole("heading", { name: saved.name })).closest("li")!;
     expect(mocks.request).toHaveBeenLastCalledWith("/projects/p1/aidt-groups/ws-a/details", {
       method: "PUT", sessionToken: project.sessionToken,
-      body: { name: saved.name, task: saved.task, tags: saved.tags, previousMemberIds: ["alice"], revision: 7, memberIds: saved.memberIds },
+      body: { name: saved.name, ...legacy, tags: saved.tags, previousMemberIds: ["alice"], revision: 7, memberIds: saved.memberIds },
     });
     expect(card).toHaveTextContent("周同学");
     expect(card).toHaveTextContent("#设计 研究");
@@ -272,6 +277,7 @@ describe("AIDT 项目小组", () => {
     expect(card.querySelector("img")).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "编辑小组 晨橙组" }));
     expect(await screen.findByRole("checkbox", { name: "周同学" })).toBeChecked();
+    expect(screen.getByLabelText("小组描述")).toHaveValue("");
     expect(screen.getByRole("button", { name: "移除设计 研究" })).toBeVisible();
   });
 

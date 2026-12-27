@@ -7,6 +7,7 @@ import {
   sanitizeReportLinkHref,
 } from './reportProvenance';
 import { LOGO_HORIZONTAL, LOGO_WORKSPACEX } from './templates';
+import { completedInterviews } from './discoveryCards';
 import { reportState } from './reportReview';
 import type { ActivityLog, BoardPhoto, Workshop } from './types';
 
@@ -112,7 +113,8 @@ function renderPhotosGrid(photos: BoardPhoto[], captionPrefix: string): string {
 
 export function computeReportStats(ws: Workshop) {
   const confirmedSteps = ws.steps.filter((s) => s.confirmed).length;
-  const savedCards = ws.artifacts.saved.filter(Boolean).length;
+  const discoveries = completedInterviews(ws.steps[1]);
+  const savedCards = ws.artifacts.saved.filter((html, i) => html && (i !== 2 || discoveries.length)).length;
   const gallery = ws.steps[4]?.prototypeGallery || [];
   const sbFrames = Array.isArray((ws.steps[4] as any)?.storyboardFrames)
     ? ((ws.steps[4] as any).storyboardFrames as Array<{ dataUrl?: string }>)
@@ -124,7 +126,7 @@ export function computeReportStats(ws: Workshop) {
     gallery.length +
     sbFrameImageCount +
     (ws.steps[1]?.interviews?.length
-      ? ws.steps[1].interviews.filter(person => Boolean(person.photoDataUrl)).length
+      ? discoveries.filter(person => Boolean(person.photoDataUrl)).length
       : Number(Boolean(ws.steps[1]?.discoveryPhoto))) +
     reportPortraits(ws.steps[2]).length +
     (ws.steps[4]?.customPrototypeImage && !gallery.length ? 1 : 0) +
@@ -596,15 +598,9 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
   const s5 = ws.steps[4];
   const s6 = ws.steps[5];
 
-  // A multi-participant workshop stores one discovery card per person. The
-  // old top-level fields are only a fallback for pre-interview workshops.
-  const discoveries = s2?.interviews?.length ? s2.interviews : [{
-    interviewee: fieldVal(ws, 1, '访谈对象'),
-    selectedQuote: fieldVal(ws, 1, '一句原话') || fieldVal(ws, 1, '用户原话'),
-    behavior: fieldVal(ws, 1, '观察到的行为') || fieldVal(ws, 1, '主要行为') || fieldVal(ws, 1, '行为描述'),
-    context: fieldVal(ws, 1, '当时情境'),
-    photoDataUrl: s2?.discoveryPhoto,
-  }];
+  const discoveries = completedInterviews(s2);
+  // Retain standalone field photos from older reports without creating an empty card.
+  const legacyPhoto = !s2.interviews?.length && !discoveries.length && safeImgSrc(s2.discoveryPhoto);
   const insight = fieldVal(ws, 1, '发现') || fieldVal(ws, 1, '核心痛点') || fieldVal(ws, 1, '场景描述');
   const chosenTopic = s1?.chosen || fieldVal(ws, 0, '遇到的问题') || ws.title;
   const confirmedHmw = s3?.hmwChoice || fieldVal(ws, 2, 'HMW问题') || s3?.hmwOriginal || '';
@@ -779,6 +775,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
               </div>`
             : ''
         }
+        ${legacyPhoto ? `<figure class="rep-proto-hero"><img src="${legacyPhoto}" alt="${t('访谈现场照片', 'Interview Field Photo')}" /></figure>` : ''}
         ${discoveries.map((person, index) => {
           const name = esc(person.interviewee || t(`受访者 ${index + 1}`, `Participant ${index + 1}`));
           const quote = person.selectedQuote?.replace(/^[“"「『]+|[”"」』]+$/g, '');
