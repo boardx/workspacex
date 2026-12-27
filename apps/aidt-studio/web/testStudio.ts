@@ -3,7 +3,7 @@ import { attachRecordingControl } from './recordingControl';
 import { createRecordingInputs } from './recordingInput';
 import { quadrantKeys, type TestGrid, type TestSave, type testView } from './testWorkflow';
 import type { StepState } from './types';
-import { showToast } from './ui';
+import { showConfirmDialog, showToast } from './ui';
 import type { createVoiceAction } from './voiceAction';
 import './testStudio.css';
 
@@ -28,22 +28,67 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
   secondary.type = 'button';
   secondary.className = 'ghost';
   secondary.disabled = busy;
-  const actions = [primary, secondary];
+  const revert = document.createElement('button');
+  revert.id = 'test-revert';
+  revert.type = 'button';
+  revert.className = 'ghost';
+  revert.textContent = t('撤销修改', 'Revert edits');
+  revert.disabled = locked;
+  const actions = [primary, secondary, revert];
   const recordingInput = createRecordingInputs(current, actions);
   const bar = document.createElement('div');
   bar.className = 'dschool-loop-bar';
   const title = document.createElement('strong');
   studio.append(title);
 
-  function field(key: Parameters<typeof view.value>[0], label: string, placeholder: string) {
+  type FieldKey = Parameters<typeof view.value>[0];
+  const fields = new Map<FieldKey, HTMLTextAreaElement>();
+  const draft = document.createElement('small');
+  draft.className = 'test-draft-status';
+  draft.setAttribute('role', 'status');
+  const saved = view.card === 7 ? view.latest > 7 : view.card === 8 ? view.feedback : Boolean(view.improvements);
+  const syncDraft = () => {
+    const dirty = view.dirty();
+    const message = dirty ? t('有未保存的修改', 'Unsaved changes') : saved ? t('已保存', 'Saved') : '';
+    if (draft.textContent !== message) draft.textContent = message;
+    draft.classList.toggle('is-dirty', dirty);
+    revert.hidden = !dirty;
+  };
+  const replaceText = (input: HTMLTextAreaElement, text: string) => {
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  revert.onclick = async () => {
+    if (!await showConfirmDialog(t('撤销本卡修改？', 'Revert edits to this card?'),
+      t('将恢复打开时的内容，未保存的修改会丢失。', 'Restore the original values and discard unsaved edits.'),
+      t('撤销修改', 'Revert edits'), true)) return;
+    if (!studio.isConnected || !current() || primary.disabled) return;
+    const changed = [...fields].find(([key, input]) => input.value !== view.original(key));
+    fields.forEach((input, key) => replaceText(input, view.original(key)));
+    changed?.[1].focus();
+  };
+  primary.setAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter');
+  primary.title = t('保存本卡（Ctrl / ⌘ + Enter）', 'Save this card (Ctrl / ⌘ + Enter)');
+
+  function field(key: FieldKey, label: string, placeholder: string) {
     const ta = document.createElement('textarea');
     ta.id = 'test-' + key;
     ta.setAttribute('aria-label', label);
     ta.placeholder = placeholder;
     ta.value = view.value(key);
-    ta.disabled = locked;
+    ta.disabled = busy;
+    ta.readOnly = st.confirmed;
+    fields.set(key, ta);
+    if (locked) return ta;
+    ta.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.isComposing ||
+          event.repeat || event.shiftKey || event.altKey || !current()) return;
+      event.preventDefault();
+      primary.click();
+    });
     ta.addEventListener('input', () => {
       view.update(key, ta.value);
+      syncDraft();
       const confirm = document.querySelector<HTMLButtonElement>('#btn-confirm-step');
       if (confirm) confirm.disabled = locked || view.dirty();
     });
@@ -78,6 +123,7 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
       head.className = 'dschool-quad-head';
       head.style.flexWrap = 'wrap';
       const heading = document.createElement('strong');
+      heading.id = 'test-heading-' + key;
       heading.textContent = label;
       head.append(heading);
       const ta = inputs[key] = field(key, label, placeholder);
@@ -92,8 +138,41 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
         actions.push(mic);
         head.append(mic, recordingInput(ta, label, mic));
         attachRecordingControl(mic);
+        mic.id = 'test-record-' + key;
+        mic.setAttribute('aria-labelledby', mic.id + ' ' + heading.id);
+        mic.setAttribute('aria-controls', ta.id);
       }
       box.append(head, ta);
+      if (!st.confirmed) {
+        const move = document.createElement('select');
+        move.id = 'test-move-' + key;
+        move.className = 'test-move';
+        move.setAttribute('aria-label', t(`调整「${label}」的归类`, `Reclassify “${label}”`));
+        move.title = t('先选中要移动的文字。未选中时移动整格。', 'Moves the selection, or the entire field when nothing is selected.');
+        move.add(new Option(t('移动到…', 'Move to…'), ''));
+        quadrantKeys.forEach((target, i) => {
+          if (target !== key) move.add(new Option(definitions[i][1], target));
+        });
+        const toggle = () => { move.disabled = locked || !ta.value.trim(); };
+        ta.addEventListener('input', toggle);
+        toggle();
+        move.onchange = () => {
+          const target = inputs[move.value as keyof TestGrid];
+          move.value = '';
+          if (!target || primary.disabled || !current()) return;
+          const start = ta.selectionStart, end = ta.selectionEnd;
+          const text = (start === end ? ta.value : ta.value.slice(start, end)).trim();
+          if (!text) return;
+          const left = ta.value.slice(0, start);
+          const right = ta.value.slice(end);
+          const remaining = start === end ? '' : left + (left.endsWith('\n') ? right.replace(/^\n/, '') : right);
+          replaceText(ta, remaining.trim());
+          replaceText(target, [target.value.trimEnd(), text].filter(Boolean).join('\n'));
+          target.focus();
+          target.setSelectionRange(target.value.length - text.length, target.value.length);
+        };
+        box.append(move);
+      }
       grid.append(box);
     });
     const status = document.createElement('small');
@@ -131,6 +210,17 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
     const first = view.card === 7;
     const label = first ? t('本轮唯一测试目标', 'Single testing goal') : t('本轮优先改进项', 'Priority improvements');
     title.textContent = (first ? '6-1 ' : '6-3 ') + label;
+    if (first && (view.prototype || view.purpose)) {
+      const context = document.createElement('div');
+      context.className = 'test-prototype-context';
+      context.textContent = [view.prototype && t(`待测原型 · ${view.prototype}`, `Prototype · ${view.prototype}`),
+        view.purpose && t(`验证方向 · ${view.purpose}`, `Purpose · ${view.purpose}`)].filter(Boolean).join('\n');
+      studio.append(context);
+    }
+    const ta = field(first ? 'goal' : 'improvements', label, first
+      ? view.prototype ? t(`用户能否独立使用「${view.prototype}」完成任务？`, `Can someone complete the task with “${view.prototype}” unaided?`)
+        : t('用户能否独立完成关键任务？在哪一步需要提示？', 'Can someone complete the task unaided? Where is help needed?')
+      : t('根据反馈列出 1–3 项具体改动。', 'List one to three specific changes based on the feedback.'));
     if (!first && view.feedback) {
       const details = document.createElement('details');
       details.className = 'test-feedback-summary';
@@ -144,13 +234,28 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
         const heading = document.createElement('strong');
         heading.textContent = definitions[index][1];
         entry.append(heading, ' · ', value);
+        if (!st.confirmed) {
+          const use = document.createElement('button');
+          use.type = 'button';
+          use.id = 'test-use-' + key;
+          use.className = 'ghost test-use';
+          use.textContent = t('引入改进草稿', 'Use in draft');
+          use.setAttribute('aria-label', use.textContent + ' · ' + heading.textContent);
+          use.disabled = busy;
+          use.onclick = () => {
+            if (!current() || primary.disabled) return;
+            const lines = new Set(ta.value.split('\n').map(line => line.trim()));
+            const added = [...new Set(value.split('\n').map(line => line.trim()))].filter(line => line && !lines.has(line));
+            if (added.length) replaceText(ta, [ta.value.trimEnd(), ...added].filter(Boolean).join('\n'));
+            else showToast(t('这条反馈已在改进草稿中。', 'This feedback is already in the draft.'), 'ok');
+            ta.focus();
+          };
+          entry.append(use);
+        }
         details.append(entry);
       });
       studio.append(details);
     }
-    const ta = field(first ? 'goal' : 'improvements', label, first
-      ? t('例如，新生能否独立找到并预约空闲教室？', 'Can a new student find and reserve a room unaided?')
-      : t('根据反馈列出 1–3 项具体改动。', 'List one to three specific changes based on the feedback.'));
     ta.style.cssText = 'width:100%;min-height:82px;padding:10px;border:1px solid var(--border);border-radius:8px;box-sizing:border-box;resize:vertical';
     studio.append(ta);
     if (!st.confirmed) studio.append(recordingInput(ta, label));
@@ -185,5 +290,12 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
       bar.append(secondary);
     }
   }
-  if (!st.confirmed) studio.append(bar);
+  if (!st.confirmed) {
+    syncDraft();
+    const tools = document.createElement('div');
+    tools.className = 'test-draft-tools';
+    tools.append(draft, revert);
+    bar.append(tools);
+    studio.append(bar);
+  }
 }

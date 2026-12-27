@@ -1,3 +1,5 @@
+.dschool-test-studio { container-type: inline-size; }
+.dschool-test-studio .test-prototype-context,
 .dschool-test-studio .test-goal-summary,
 .dschool-test-studio .test-feedback-summary {
   border: 1px solid var(--border);
@@ -10,3 +12,23 @@
 .dschool-test-studio .test-feedback-summary div { margin-top: 8px; white-space: pre-wrap; }
 .dschool-test-studio .test-grid-status { color: var(--muted); }
 .dschool-test-studio .test-grid-status.is-error { color: var(--danger, #b42318); font-weight: 600; }
+.dschool-test-studio .test-prototype-context { white-space: pre-wrap; }
+.dschool-test-studio .test-draft-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.dschool-test-studio .test-draft-status { color: var(--muted); }
+.dschool-test-studio .test-draft-status.is-dirty { color: #994500; font-weight: 600; }
+.dschool-test-studio .test-draft-tools button[hidden] { display: none; }
+.dschool-test-studio .test-use { margin-left: 8px; }
+.dschool-test-studio .test-move { align-self: end; max-width: 100%; }
+.dschool-test-studio .test-move, .dschool-test-studio .test-use {
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 8px;
+}
+.dschool-test-studio .dschool-quad-box textarea {
+  field-sizing: content;
+  min-width: 0;
+  max-height: 20rem;
+}
+@container (max-width: 570px) {
+  .dschool-test-studio .dschool-quad-grid { grid-template-columns: minmax(0, 1fr); }
+}

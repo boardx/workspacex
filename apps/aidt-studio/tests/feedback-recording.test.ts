@@ -43,7 +43,9 @@ test('feedback appends recognized segments once after a later STT error and wait
   });
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } });
   const actions = [...document.querySelectorAll<HTMLButtonElement>('.dschool-loop-bar button')];
-  expect(actions).toHaveLength(2);
+  expect(actions).toHaveLength(3);
+  expect(actions.map(action => action.id)).toEqual(expect.arrayContaining(['save-test-feedback', 'test-revert']));
+  expect(actions.find(action => action.id === 'test-revert')?.hidden).toBe(false);
   btn.click();
   expect(actions.every(action => action.disabled)).toBe(true);
   await vi.waitFor(() => expect(processor.onaudioprocess).toBeTypeOf('function'));

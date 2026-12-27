@@ -39,24 +39,31 @@ export function testTasks(st: StepState, checklistSaved: boolean) {
 
 export function testView(ws: Workshop, drafts: Drafts) {
   const st = ws.steps[5];
+  const ideas = ws.steps[3];
+  const prototype = ideas?.top3Cards?.find(item => item.id === ideas.selectedTop3Id)?.title?.trim();
+  const purpose = ws.steps[4]?.fields?.['原型用途']?.trim();
   const progress = testProgress(st, Boolean(ws.artifacts.saved[7]));
   const prefix = `s6-${ws.id}-`;
+  const keys = { 7: ['goal'], 8: quadrantKeys, 9: ['improvements'] } as const;
+  type Key = typeof keys[TestCard][number];
+  const dirty = (card: TestCard) => keys[card].some(key => drafts[prefix + key] !== undefined);
+  // A chat reply can advance the workflow while a form is still being edited.
+  // Keep that form reachable until the user saves or reverts its own fields.
+  const editing = !st.confirmed && ([7, 8, 9] as const).find(card => card <= progress.latest && dirty(card));
   const requested = Number(drafts[prefix + 'card']);
-  const card: TestCard = (requested === 7 || requested === 8) && requested <= progress.latest ? requested : progress.latest;
-  const keys = ['goal', ...quadrantKeys, 'improvements'] as const;
-  type Key = typeof keys[number];
+  const card: TestCard = editing || ((requested === 7 || requested === 8) && requested <= progress.latest ? requested : progress.latest);
   const original = (key: Key) => key === 'goal' || key === 'improvements' ? progress[key] : st.feedbackGrid?.[key] || '';
   return {
-    ...progress, card,
+    ...progress, card, original, prototype, purpose,
     value: (key: Key) => drafts[prefix + key] ?? original(key),
     update(key: Key, value: string) {
-      if (value.trim() === original(key)) delete drafts[prefix + key];
+      if (value.trim() === original(key).trim()) delete drafts[prefix + key];
       else drafts[prefix + key] = value;
     },
-    dirty: () => keys.some(key => drafts[prefix + key] !== undefined),
+    dirty: () => dirty(card),
     select(next: TestCard) { drafts[prefix + 'card'] = String(next); },
     saved() {
-      for (const key of keys) delete drafts[prefix + key];
+      for (const key of keys[card]) delete drafts[prefix + key];
       delete drafts[prefix + 'card'];
     },
   };
