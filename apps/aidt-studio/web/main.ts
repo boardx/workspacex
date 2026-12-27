@@ -6101,7 +6101,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       cardBox.className = 'card-box';
       cardBox.innerHTML = `
         <strong>${t(`② 制作「${escapeHtml(activeRec.interviewee || '当前受访者')}」的用户发现卡（每场访谈 1 张）`, `② Build Discovery Card for "${escapeHtml(activeRec.interviewee || 'Participant')}" (1 per interview)`)}</strong>
-        <p style="margin:4px 0 10px;font-size:12.5px;color:var(--muted)">${t('填完下面 3 项并点击保存，右侧「人物发现卡」会立即展示这张卡片。', 'Fill in the 3 fields below and save — the Discovery Card panel on the right updates immediately.')}</p>
+        <p style="margin:4px 0 10px;font-size:12.5px;color:var(--muted)">${t('填写用户引言和学生的观察，点击保存后，右侧将显示这位受访者的人物发现卡。', 'Save the quote and observation to see this participant’s Discovery Card on the right.')}</p>
       `;
 
       // Field 1: User Quote + 🪄 Magic Wand Hint Button
@@ -6244,7 +6244,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       // Field 3: Upload 1 Field Photo (Click or Drag & Drop)
       const photoSec = document.createElement('div');
       photoSec.style.cssText = 'margin-bottom:12px';
-      photoSec.innerHTML = `<div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:6px">${t('3. 上传现场照片（1 张，可拖拽或点击选择）', '3. Field Photo (1 photo · drag & drop or click)')}</div>`;
+      photoSec.innerHTML = `<div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:6px">${t('3. 上传现场照片（选填，最多 1 张）', '3. Field Photo (optional, up to 1 photo)')}</div>`;
 
       const photoDrop = document.createElement('div');
       photoDrop.style.cssText = 'border:1.5px dashed var(--border);border-radius:10px;padding:12px;background:#faf8f4;display:flex;align-items:center;gap:12px;flex-wrap:wrap;cursor:pointer;transition:border-color .15s,background .15s';
