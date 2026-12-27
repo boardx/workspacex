@@ -65,6 +65,24 @@ test('copy keeps the latest text, leaves the image behind and respects the 12-fr
   expect(el('.sb2-thumb.is-focus em').textContent).toBe('02');
 });
 
+test('copy, move and delete renumber only matching generated prefixes, never numeric story content', async () => {
+  const { frames } = board();
+  const titles = () => frames().map(frame => frame.title);
+  const custom = ['3.5 分钟后', '10-12 岁学生体验', '2.0 版界面', '10 · 自定编号'];
+  ['01 · 购票', ...custom, '06 · 验证目标'].forEach((title, i) => { frames()[i].title = title; });
+  el('.sb2-copy').click();
+  await settle();
+  expect(titles()).toEqual(['01 · 购票', '02 · 购票', ...custom, '07 · 验证目标']);
+  el('.sb2-move[data-move="1"]').click();
+  await settle();
+  expect(titles()).toEqual(['01 · 购票', custom[0], '03 · 购票', ...custom.slice(1), '07 · 验证目标']);
+  el('.sb2-del').click();
+  el('[data-ok]').click();
+  await settle();
+  expect(titles()).toEqual(['01 · 购票', ...custom, '06 · 验证目标']);
+  expect(frames().map(frame => frame.index)).toEqual([0, 1, 2, 3, 4, 5]);
+});
+
 test('cancel replacement preserves the sketch, confirmation replaces only its image', async () => {
   const { request, frames } = board();
   const file = el('.sb2 input[type=file]');

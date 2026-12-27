@@ -38,7 +38,13 @@ function scene(index: number): Frame {
 }
 
 function reindex(list: Frame[]) {
-  return list.map((f, index) => ({ ...f, index, title: f.title.replace(/^\d{1,2}(?=\s*[·.\-、])/, number(index)) }));
+  return list.map((frame, index) => {
+    // Only a generated prefix matching the frame's old position is a sequence number.
+    const oldNumber = number(frame.index);
+    const title = frame.title.startsWith(oldNumber + ' · ')
+      ? number(index) + frame.title.slice(oldNumber.length) : frame.title;
+    return { ...frame, index, title };
+  });
 }
 
 function key(ws: Workshop) {
@@ -548,7 +554,7 @@ function render() {
     button('.sb2-copy')?.addEventListener('click', () => void commit(list => {
       const source = list[index];
       list.splice(index + 1, 0, {
-        index: index + 1, title: source.title, desc: source.desc,
+        index: source.index, title: source.title, desc: source.desc,
         imagePrompt: source.imagePrompt ?? source.englishPrompt ?? '', iterationNote: source.iterationNote,
       });
       return reindex(list);
