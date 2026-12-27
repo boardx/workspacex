@@ -123,9 +123,9 @@ function card(item: Project | Group, groups: Group[], active?: string) {
     ${labels(item).length ? `<div class="lp-tags">${tagsHtml(labels(item))}</div>` : ''}
     <div class="lp-stats">${meta}<time>${esc(item.updatedAt?.slice(0, 10))}</time></div>
     <footer>
-      <button type="button" class="lp-link" ${enter}="${id}">${label} <span aria-hidden="true">→</span></button>
-      <button type="button" data-edit="${id}">${t('编辑', 'Edit')}</button>
-      ${isGroup || !groups.length ? `<button type="button" data-remove="${id}">${t('删除', 'Delete')}</button>` : ''}
+      <button type="button" class="lp-link" ${enter}="${id}" aria-label="${esc(label + ' · ' + name)}">${label} <span aria-hidden="true">→</span></button>
+      <button type="button" data-edit="${id}" aria-label="${t('编辑', 'Edit')} · ${esc(name)}">${t('编辑', 'Edit')}</button>
+      ${isGroup || !groups.length ? `<button type="button" data-remove="${id}" aria-label="${t('删除', 'Delete')} · ${esc(name)}">${t('删除', 'Delete')}</button>` : ''}
     </footer>
   </article>`;
 }
@@ -337,6 +337,10 @@ export function createLocalProjectLobby(host: Host) {
       <input type="search" id="lobby-search" aria-label="${t('搜索', 'Search')}" placeholder="${project ? t('搜索小组、成员或标签', 'Search groups, members or tags') : t('搜索项目、小组、成员或标签', 'Search projects, groups, members or tags')}" value="${esc(filter.q)}">
       </div>
       ${tagList.length ? `<div class="lp-tags lp-tag-filter"><button type="button" data-tag-pick="">${t('全部标签','All tags')}</button>${tagsHtml(tagList)}</div>` : ''}
+      <div class="lp-tags lp-results" hidden>
+        <span role="status"></span>
+        <button type="button" data-clear>${t('清除筛选', 'Clear filters')}</button>
+      </div>
       <div class="lp-grid"></div>`;
     const search = content.querySelector<HTMLInputElement>('#lobby-search')!;
     const refreshGrid = () => {
@@ -352,8 +356,12 @@ export function createLocalProjectLobby(host: Host) {
           ...children.flatMap(g => [groupName(g), ...g.memberNames, ...(g.tags || []), ...Object.values(g.localGroupDetails || {})])];
         if (q && !terms.some(term => term.toLowerCase().includes(q))) return '';
         return card(item, children, host.active()?.id);
-      }).join('') || `<div class="lp-empty">${t('没有符合条件的结果', 'No matching results')} <button type="button" data-clear>${t('清除筛选', 'Clear filters')}</button></div>`;
-
+      }).join('');
+      const results = content.querySelector<HTMLElement>('.lp-results')!;
+      results.hidden = !q && !filter.tag && filter.status === 'all' && !!grid.childElementCount;
+      results.querySelector('span')!.textContent = grid.childElementCount
+        ? t(`找到 ${grid.childElementCount} 项`, `Results: ${grid.childElementCount}`)
+        : t('没有符合条件的结果', 'No matching results');
     };
     content.querySelectorAll<HTMLButtonElement>('.lp-tag-filter button').forEach(btn =>
       btn.setAttribute('aria-pressed', String(btn.dataset.tagPick === filter.tag)));
@@ -392,6 +400,7 @@ export function createLocalProjectLobby(host: Host) {
     else if ('clear' in d) filter = filters();
     else return;
     render();
+    if ('clear' in d) app.querySelector<HTMLInputElement>('#lobby-search')?.focus();
   }
 
   app.addEventListener('error', event => {

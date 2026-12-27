@@ -78,11 +78,14 @@ test('empty catalog creates a project before any workshop and reconciles the ret
   expect(view.active()).toBeNull();
   by('[data-projects]').click();
   input('#lobby-search', '走访');
+  expect(by('.lp-results [role=status]').textContent).toContain('1');
+  expect(by('[data-edit]').getAttribute('aria-label')).toContain(p.title);
   expect(by('.lp-card').textContent).toContain('1 个小组');
   expect(by('[data-remove]')).toBeNull();
   input('#lobby-search', '不存在');
   expect(by('.lp-card')).toBeNull();
   by('[data-clear]').click();
+  expect(document.activeElement).toBe(by('#lobby-search'));
   expect(by('.lp-card')).toBeTruthy();
 });
 
