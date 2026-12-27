@@ -421,7 +421,7 @@ test('R6 renderReportPage in web/main.ts enforces iframe sandbox, escaped member
   const reportSrcdocIdx = mainSrc.indexOf('iframe.srcdoc = buildIllustratedReportPdfHtml(workshop)');
   expect(sandboxIdx).toBeGreaterThan(0);
   expect(reportSrcdocIdx).toBeGreaterThan(sandboxIdx);
-  expect(mainSrc).toContain('placeholder="${escapeHtml(nextFact[0] === \'team_roles\' && workshop.members');
+  expect(mainSrc).toContain('placeholder="${escapeHtml(reportFactPrompt(nextFact[0], workshop.members))}"');
 });
 
 test.each(['zh', 'en'] as const)('generation and report progress follow the explicit cloud selection in %s', async lang => {
