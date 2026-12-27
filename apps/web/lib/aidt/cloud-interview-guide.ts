@@ -1,4 +1,5 @@
 import scenarios from "../../../aidt-studio/public/assets/aidt-interview-scenarios.json";
+import { interviewGuideRequest } from "../../../aidt-studio/web/interviewGuideRequest";
 import type { CloudStepState, CloudWorkshop } from "./cloud-aidt-store";
 
 type Guide = NonNullable<CloudStepState["guideDraft"]>;
@@ -122,7 +123,22 @@ function numbered(items: string[]) {
   return items.map((q, i) => (i + 1) + ". " + q).join("\n");
 }
 
-export function buildInterviewGuide(ws: CloudWorkshop, en: boolean, feedback = ""): Guide {
+function alternateQuestions(scene: string, subject: string, person: string, en: boolean) {
+  const context = scene || person;
+  return en ? [
+    `Thinking about “${subject}”, what options did you consider last time?`,
+    `What happened in “${context}” that made one option stand out?`,
+    `Who else was involved in “${subject}”, and what did they do?`,
+    `What did you check afterwards to see how your choice worked out in “${context}”?`,
+  ] : [
+    `上次遇到「${subject}」时，你考虑过哪些做法？`,
+    `回到「${context}」这个场景，哪个具体细节影响了你最后的选择？`,
+    `处理「${subject}」的过程中，还有谁参与？对方当时做了什么？`,
+    `结束后，你怎么判断这次在「${context}」的做法是否合适？`,
+  ];
+}
+
+export function buildInterviewGuide(ws: CloudWorkshop, en: boolean, revision?: string): Guide {
   const topic = ws.steps[0]!;
   const step = ws.steps[1]!;
   const person = clean(step.fields["访谈对象"] || topic.fields["目标用户"]) || (en ? "participant" : "受访者");
@@ -134,8 +150,11 @@ export function buildInterviewGuide(ws: CloudWorkshop, en: boolean, feedback = "
   const aim = goal !== chosen && !goal.includes("这一场景中，") ? goal : "";
   const profile = selectScenario([aim, chosen, scene, problem, person, ws.title], person);
   const subject = (chosen.match(/围绕「(.+?)」/)?.[1] || problem || aim || chosen || ws.title).slice(0, 60);
-  const [first, second, probe, contrast] = profile?.[en ? "en" : "zh"] ??
-    openQuestions(scene.slice(0, 55), subject, person, en);
+  const lang = en ? "en" : "zh";
+  const alternate = profile?.alternate[lang] ?? alternateQuestions(scene.slice(0, 55), subject, person, en);
+  const fresh = revision === "" && step.guideDraft && !step.guideDraft.主要问题?.includes(alternate[0]!);
+  const [first, second, probe, contrast] = fresh ? alternate :
+    profile?.[lang] ?? openQuestions(scene.slice(0, 55), subject, person, en);
   const core = [first!, second!];
   const follow = [probe!, contrast!];
   // Same situation, different Step 01 hypotheses (obstacle, decision, workaround).
@@ -163,8 +182,8 @@ export function buildInterviewGuide(ws: CloudWorkshop, en: boolean, feedback = "
     } else core.push(target);
   }
   follow.push(...details);
-  if (feedback) {
-    const [lead, ...more] = probesFor(feedback, en, person);
+  if (revision) {
+    const [lead, ...more] = probesFor(revision, en, person);
     if (lead) {
       if (profile?.id === "payment" && /报[出过]?价.*(客户|对方)/.test(lead)) core[0] = lead;
       else core.splice(1, 0, lead);
@@ -178,8 +197,40 @@ export function buildInterviewGuide(ws: CloudWorkshop, en: boolean, feedback = "
   return { 主要问题: numbered([...new Set(core)]), 扩展问题: numbered([...new Set(follow)]) };
 }
 
+export function sameGuide(previous: Guide | null | undefined, next: Guide) {
+  const questions = (text: string) => (text || "").replace(/^\s*\d+[.、．)）]\s*/gm, "").replace(/\s+/g, "");
+  return !!previous && questions(previous.主要问题) === questions(next.主要问题)
+    && questions(previous.扩展问题) === questions(next.扩展问题);
+}
+
+export function regenerateInterviewGuide(ws: CloudWorkshop, en: boolean, feedback: string) {
+  const topic = ws.steps[0]!;
+  const step = ws.steps[1]!;
+  // Earlier workshops can contain the facilitator's entire command as the
+  // interviewee. Repair only the brief. Participant records belong to the team.
+  for (const [key, fallback] of Object.entries({ 访谈对象: topic.fields["目标用户"], 想了解什么: topic.chosen })) {
+    const value = step.fields[key]?.trim();
+    if (!value || interviewGuideRequest(value) !== undefined) step.fields[key] = fallback || "";
+  }
+  const next = buildInterviewGuide(ws, en, feedback);
+  if (sameGuide(step.guideDraft, next)) return false;
+  step.guideVersion = step.guideDraft ? (step.guideVersion || 1) + 1 : 1;
+  step.guideDraft = next;
+  step.ready = false;
+  return true;
+}
+
 export function draftInterview(ws: CloudWorkshop, message: string, en: boolean, discussion = false) {
   const step = ws.steps[1]!;
+  const focus = discussion ? undefined : interviewGuideRequest(message);
+  if (focus !== undefined) {
+    if (step.confirmed) return en ? "This step is confirmed. You can edit the guide on the right."
+      : "本步成果已确认，未更改访谈提纲。可在右侧编辑提纲。";
+    if (!regenerateInterviewGuide(ws, en, focus)) return en ? "The guide already covers this focus. Try a different one."
+      : "当前提纲已包含这条提示，请补充新的追问方向。";
+    return en ? `Review the new interview questions (V${step.guideVersion}) before confirming.`
+      : `已生成访谈问题（V${step.guideVersion}），请核对主要问题和扩展问题后确认提纲。`;
+  }
   if (step.ready || step.confirmed || !message.trim()) return;
   captureBrief(step, message.trim(), discussion);
   const next = buildInterviewGuide(ws, en);

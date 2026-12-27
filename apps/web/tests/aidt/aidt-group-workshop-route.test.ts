@@ -437,6 +437,59 @@ describe("project group AIDT workshop bridge", () => {
     expect(saved.workshop.steps[1]?.guideDraft).toEqual(guide);
   });
 
+  it("keeps a completed step locked and does not send interviews for a new guide", async () => {
+    const snapshot = { ...createStarterWorkshop(), id };
+    Object.assign(snapshot.steps[1]!, { confirmed: true, ready: true, guideVersion: 2,
+      guideDraft: { 主要问题: "上一次怎样报价？", 扩展问题: "你如何判断是否成交？" } });
+    fetchApi.mockResolvedValueOnce(Response.json({ ...initial, workshop: snapshot }))
+      .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+    const res = await request("POST", path + "/steps/1/message", cloudHeaders, { message: "重新生成访谈问题", cloud });
+    expect(res.status).toBe(200);
+    expect((await res.json()).reply).toContain("本步成果已确认");
+    expect(fetchApi.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "PUT"]);
+    const saved = operations.save.in.parse(JSON.parse(String(fetchApi.mock.calls[1]![1]?.body)));
+    expect(saved.workshop.steps[1]).toMatchObject({ confirmed: true, ready: true, guideVersion: 2,
+      guideDraft: snapshot.steps[1]!.guideDraft });
+  });
+
+  it.each(["template", "cloud", "unchanged"])("reopens a ready guide on an explicit chat request (%s)", async mode => {
+    const snapshot = { ...createStarterWorkshop(), id };
+    snapshot.steps[0]!.chosen = "创业者如何检验付费意愿？";
+    snapshot.steps[0]!.fields = { 目标用户: "创业者", 具体场景: "课程试售" };
+    const previous = { 主要问题: "你上次怎样报价？", 扩展问题: "谁在场？" };
+    const participant = { id: "p", index: 1, interviewee: "小林", transcript: "已有访谈原文",
+      selectedQuote: "原文", quoteOptions: [], context: "试售", behavior: "翻看合同" };
+    Object.assign(snapshot.steps[1]!, { ready: true, guideVersion: 1, guideDraft: previous,
+      interviews: [participant], activeInterviewId: participant.id, canConfirm: true });
+    const message = "帮我重新生成一份新的访谈问题。";
+    const guide = mode === "unchanged" ? { ...previous, 主要问题: "1. 你上次怎样报价？" }
+      : { 主要问题: "试售时，学员是怎么回应报价的？", 扩展问题: "学员接下来做了什么？" };
+    fetchApi.mockResolvedValueOnce(Response.json({ ...initial, workshop: snapshot }));
+    if (mode !== "template") fetchApi.mockResolvedValueOnce(Response.json({
+      text: JSON.stringify({ guide, reply: "请核对新版" }), model: "org-model",
+    }));
+    fetchApi.mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+    const res = await request("POST", path + "/steps/1/message", mode === "template" ? version : cloudHeaders,
+      mode === "template" ? { message } : { message, cloud });
+    if (mode === "unchanged") {
+      expect(res.status).toBe(422);
+      expect(fetchApi.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "POST"]);
+      return;
+    }
+    expect(res.status).toBe(200);
+    const saved = operations.save.in.parse(JSON.parse(String(fetchApi.mock.calls.at(-1)![1]?.body)));
+    const step = saved.workshop.steps[1]!;
+    expect(step).toMatchObject({ ready: false, canConfirm: false, guideVersion: 2,
+      interviews: [participant], activeInterviewId: participant.id });
+    expect(step.guideDraft).not.toEqual(previous);
+    if (mode === "cloud") {
+      const { instruction, prompt } = operations.generate.in.parse(JSON.parse(String(fetchApi.mock.calls[1]![1]?.body)));
+      expect(instruction).toContain("不同");
+      expect(prompt).not.toMatch(/已有访谈原文|翻看合同/);
+      expect(step.guideDraft).toEqual(guide);
+    }
+  });
+
   it("keeps generated action data scoped and does not allow a stale save to overwrite another editor", async () => {
     const questions = ["我们如何让到馆前的等待可预测？", "我们如何帮助学生挑选时段？", "我们如何降低白跑的概率？"];
     fetchApi.mockResolvedValueOnce(Response.json(initial))

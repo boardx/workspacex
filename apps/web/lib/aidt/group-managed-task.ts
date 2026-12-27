@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { AIDT_STORYBOARD_LIMITS as limits } from "@repo/contracts/aidt-groups";
+import { interviewGuideRequest } from "../../../aidt-studio/web/interviewGuideRequest";
 import { captureTestEvidence, recomputeCloudStepGate, type CloudWorkshop } from "./cloud-aidt-store";
+import { sameGuide } from "./cloud-interview-guide";
+import { CloudActionError } from "./cloud-personas";
 import { saveGrid } from "./cloud-workshop-input";
 import { storyboardIteration } from "./cloud-prototype";
 
@@ -55,6 +58,7 @@ export function managedTask(
         (action === "summarize_activity" && !step.confirmed))) {
     const topic = workshop.steps[0]!;
     const revise = action === "regenerate_interview_guide";
+    const regenerate = revise || (action === "message" && interviewGuideRequest(step.notes.at(-1)?.value ?? "") !== undefined);
     const discussion = action === "summarize_activity";
     const format = revise ? '只返回 JSON {"主要问题":"...","扩展问题":"..."}。'
       : (discussion ? "reply 简要归纳这次讨论。" : "reply 提示小组如何核对提纲。") +
@@ -65,6 +69,7 @@ export function managedTask(
         "‘你’始终指访谈对象，只问他亲历或能够观察的事。例如访谈创业者时问他如何报价、客户如何回应，访谈买方时才问本人如何决定购买。" +
         "主要问题问具体动作、决策或事件经过。扩展问题紧扣上面的动作，追问可核实的细节、判断依据、结果或反例。" +
         "每组至少两题，每题一行。两组都要用场景特有的事物、行为和角色，换一个行业就不应适用。" +
+        (regenerate && previousGuide ? "请从不同的角度询问具体事件和证据，避免重复上一版的问题。" : "") +
         "不虚构材料中没有的时间、地点、事件和结果。不要复述整句命题，不预设发生了困难或购买，不要把修改意见写进问题。保留学生拟题，按反馈重点调整追问。" + format,
       prompt: JSON.stringify({
         project: excerpt(workshop.title, 180), topic: excerpt(topic.chosen), audience: excerpt(topic.fields["目标用户"]),
@@ -75,12 +80,13 @@ export function managedTask(
         previous: previousGuide && [excerpt(previousGuide.主要问题, 1200), excerpt(previousGuide.扩展问题, 1200)],
       }),
       apply(raw) {
-        if (revise) {
-          step.guideDraft = structured(guide, raw);
-          return {};
+        const result = revise ? { guide: structured(guide, raw), reply: "" }
+          : structured(z.object({ reply: text, guide }), raw);
+        if (regenerate && sameGuide(previousGuide, result.guide)) {
+          throw new CloudActionError(422, "UNCHANGED_GUIDE", "模型返回了相同的访谈问题，原提纲已保留。请补充追问方向后重试。");
         }
-        const result = structured(z.object({ reply: text, guide }), raw);
         step.guideDraft = result.guide;
+        if (revise) return {};
         Object.assign(step.notes.at(-1)!, { reply: result.reply, aiPowered: true });
         if (discussion) Object.assign(step.activityLogs.at(-1)!, { summary: result.reply, aiPowered: true });
         return { reply: result.reply };

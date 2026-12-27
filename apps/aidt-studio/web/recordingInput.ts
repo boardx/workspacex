@@ -42,6 +42,7 @@ export function createRecordingInputs(isCurrent: () => boolean, actions: HTMLBut
       fileInput.value = '';
       if (!file || !canUpload()) return;
       pending = true;
+      target.setAttribute('aria-busy', 'true');
       const enabled = controls.filter(control => !control.disabled);
       for (const control of enabled) control.disabled = true;
       button.textContent = t('正在转写…', 'Transcribing…');
@@ -55,6 +56,7 @@ export function createRecordingInputs(isCurrent: () => boolean, actions: HTMLBut
         if (current()) showToast((err as Error).message, 'error');
       } finally {
         pending = false;
+        target.removeAttribute('aria-busy');
         button.textContent = idle;
         for (const control of enabled) control.disabled = false;
       }

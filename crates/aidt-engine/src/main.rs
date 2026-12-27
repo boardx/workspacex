@@ -4200,6 +4200,32 @@ async fn api_step4_get_3d_asset(
     (StatusCode::OK, headers, bytes).into_response()
 }
 
+// Older workshops stored one interview directly on the step. Materialize it
+// before splitting a guide's audience into new, empty participant records.
+fn restore_legacy_interview(ws: &mut Value) {
+    let step = &mut ws["steps"][1];
+    if step["interviews"].as_array().is_some_and(|rows| !rows.is_empty()) {
+        return;
+    }
+    let filled = |value: &Value| value.as_str().is_some_and(|s| !s.trim().is_empty());
+    for (field, aliases) in [
+        ("一句原话", &["用户原话"][..]),
+        ("观察到的行为", &["主要行为", "行为描述"][..]),
+    ] {
+        if !filled(&step["fields"][field]) {
+            if let Some(&alias) = aliases.iter().find(|&&key| filled(&step["fields"][key])) {
+                step["fields"][field] = step["fields"][alias].clone();
+            }
+        }
+    }
+    if filled(&step["interviewTranscript"]) || filled(&step["discoveryPhoto"])
+        || step["interviewQuotes"].as_array().is_some_and(|quotes| !quotes.is_empty())
+        || ["一句原话", "当时情境", "观察到的行为"].iter().any(|&key| filled(&step["fields"][key]))
+    {
+        sync_active_interview_from_step2(ws, None);
+    }
+}
+
 fn sync_active_interview_from_step2(ws: &mut Value, override_interviewee: Option<&str>) {
     if ws["steps"][1].get("interviews").and_then(|v| v.as_array()).is_none() {
         ws["steps"][1]["interviews"] = json!([]);
@@ -4250,7 +4276,9 @@ fn sync_active_interview_from_step2(ws: &mut Value, override_interviewee: Option
             if let Some(first_id) = arr.first().and_then(|r| r.get("id")).and_then(|v| v.as_str()) {
                 active_id = first_id.to_string();
             } else {
-                active_id = format!("int-{}", uuid::Uuid::new_v4());
+                if active_id.trim().is_empty() {
+                    active_id = format!("int-{}", uuid::Uuid::new_v4());
+                }
                 let who = override_interviewee
                     .map(|s| s.to_string())
                     .filter(|s| !s.is_empty())
@@ -4426,6 +4454,10 @@ async fn api_step_action_inner(
                 }
             }
             ws["steps"][1]["ready"] = json!(true);
+            restore_legacy_interview(&mut ws);
+            let has_field = |key: &str| ws["steps"][1]["fields"][key].as_str().is_some_and(|s| !s.trim().is_empty());
+            ws["steps"][1]["canConfirm"] = json!(has_any_complete_interview(&ws)
+                || (has_field("一句原话") && (has_field("当时情境") || has_field("观察到的行为"))));
             // Auto-split multi-group interviewees (e.g. "在校大学生、学校管理层" or "第一类采访用户：A；第二类采访用户：B") into separate interview records
             let raw_who = ws
                 .pointer("/steps/1/fields/访谈对象")
@@ -5984,8 +6016,11 @@ async fn api_step_action_inner(
         }
         ("regenerate_interview_guide", 1) => {
             let feedback = body.get("feedback").and_then(|v| v.as_str()).unwrap_or("").trim();
-            let (guide, ai) = interview_guide::generate(&ws, &model, port, is_en, Some(feedback)).await;
-            interview_guide::store(&mut ws["steps"][1], guide);
+            let (reply, ai) = match interview_guide::regenerate(&mut ws, &model, port, is_en, feedback).await {
+                Ok(result) => result,
+                Err(e) if e.contains("cloud_execution_blocked") => return cloud_blocked_response(StatusCode::FORBIDDEN, e),
+                Err(e) => return json_err(StatusCode::UNPROCESSABLE_ENTITY, e),
+            };
             if let Some(notes) = ws.pointer_mut("/steps/1/notes").and_then(|v| v.as_array_mut()) {
                 let user_label = if is_en {
                     if feedback.is_empty() {
@@ -6000,11 +6035,7 @@ async fn api_step_action_inner(
                 };
                 notes.push(json!({
                     "value": user_label,
-                    "reply": if is_en {
-                        "Refined the Interview Guide (Main & Follow-up Questions) — Card 2-1 on the right has been updated."
-                    } else {
-                        "已结合你的新想法与上下文重新优化访谈提纲（主要问题与扩展问题），右侧 2-1 访谈提纲已同步更新。"
-                    },
+                    "reply": reply,
                     "aiPowered": ai,
                     "timestamp": chrono::Utc::now().to_rfc3339()
                 }));

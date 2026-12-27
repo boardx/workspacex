@@ -1546,6 +1546,15 @@ pub async fn process_step_message(
     // Step 02 guide revision or post-interview discovery fields
     let mut guide_fields = Vec::new();
     if step_index == 1 {
+        if let Some(focus) = interview_guide::request(value) {
+            let (reply, ai) = match interview_guide::regenerate(ws, model, port, is_en, focus).await {
+                Ok(result) => result,
+                Err(error) if error.contains("cloud_execution_blocked") => return Err(error),
+                Err(reason) => (reason, false),
+            };
+            push_note(&mut ws["steps"][1], value, &reply, ai);
+            return Ok(json!({ "reply": reply, "aiPowered": ai }));
+        }
         let ready = ws.pointer("/steps/1/ready").and_then(|v| v.as_bool()).unwrap_or(false);
         let has_draft = ws.pointer("/steps/1/guideDraft").map(|v| !v.is_null()).unwrap_or(false);
         if !ready {

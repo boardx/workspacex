@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { operations, type AidtGroupWorkshop } from "@repo/contracts/aidt-groups";
+import { interviewGuideRequest } from "../../../aidt-studio/web/interviewGuideRequest";
 import { recomputeCloudStepGate, type CloudWorkshop } from "./cloud-aidt-store";
 import { CloudActionError } from "./cloud-personas";
 import { storyboardTarget } from "./cloud-prototype";
@@ -157,6 +158,10 @@ async function generate(op: Operation, action: string) {
   if (!report && !prototype && !revisionActions.has(action)) {
     const draft = await op.edit();
     if (!draft.ok) return draft;
+    // A locked or unchanged guide already has a reply. Don't send the
+    // interview records through the general-purpose conversation task.
+    if (segments[3] === "1" && action === "message" && previousGuide === workshop.steps[1]?.guideDraft &&
+        interviewGuideRequest(String(body.message ?? body.text ?? "")) !== undefined) return draft;
   }
   const task = prototype ? prototypeTask(workshop, action, body) : managedTask(workshop, Number(segments[3]), action, body, previousGuide);
   if (!task) return unavailable(422, "请检查当前步骤和输入内容后重试。");
@@ -177,7 +182,8 @@ async function generate(op: Operation, action: string) {
     if (report) appendRoster(workshop);
     if (action !== "suggest_quote_hint") workshop.updatedAt = new Date().toISOString();
     return NextResponse.json({ ok: true, aiPowered: true, model, ...result, workshop });
-  } catch {
+  } catch (error) {
+    if (error instanceof CloudActionError) return unavailable(error.status, error.message);
     return blocked("CLOUD_STRUCTURED_ANSWER_INVALID");
   }
 }

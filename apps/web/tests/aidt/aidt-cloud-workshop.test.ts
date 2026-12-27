@@ -51,11 +51,16 @@ describe("browser workshop payloads", () => {
     expect(step.guideDraft.扩展问题).not.toBe(first.扩展问题);
     expect(step.fields["访谈对象"]).toBe("通勤者");
     expect(step.ready).toBe(false);
-    for (const unchanged of ["  ", ` ${feedback}\n`]) {
-      expect((await post(path, { action, feedback: unchanged })).status).toBe(422);
-    }
+    expect((await post(path, { action, feedback: ` ${feedback}\n` })).status).toBe(422);
     expect(steps[1]!.guideVersion).toBe(2);
     expect(steps[1]!.guideDraft).toEqual(step.guideDraft);
+    store.applyStepAction(id, 1, { action: "confirm_guide" });
+    const next = await post(path, { action, feedback: "  " });
+    expect(next.status).toBe(200);
+    expect(steps[1]!.guideVersion).toBe(3);
+    expect(steps[1]!.guideDraft?.主要问题).not.toBe(step.guideDraft.主要问题);
+    expect(steps[1]!.guideDraft?.扩展问题).not.toBe(step.guideDraft.扩展问题);
+    expect(steps[1]!.ready).toBe(false);
   });
   it("keeps labelled inputs separate and suggests a verbatim excerpt only", async () => {
     const {id,steps}=store.create({}).workshop;

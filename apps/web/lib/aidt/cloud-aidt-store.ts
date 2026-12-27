@@ -7,8 +7,9 @@
  * `/_aidt/api/*` before Next.js is reached.
  */
 
+import { legacyInterviewEvidence } from "../../../aidt-studio/web/legacyInterview";
 import { buildTailoredCandidates, captureTopic, saveGrid } from "./cloud-workshop-input";
-import { buildInterviewGuide, draftInterview } from "./cloud-interview-guide";
+import { draftInterview, regenerateInterviewGuide } from "./cloud-interview-guide";
 import { archiveDiscussion } from "./cloud-activity";
 import { applyIdeaAction, type CloudIdeaCard } from "./cloud-ideas";
 import { CloudActionError, synthesizePersonas } from "./cloud-personas";
@@ -60,6 +61,8 @@ export interface CloudStepState {
   guideVersion: number;
   discoveryPhoto: string | null;
   activeInterviewId?: string | null;
+  interviewTranscript?: string;
+  interviewQuotes?: string[];
   interviews: CloudInterviewRecord[];
   activePersonaId?: string;
   personaPhoto?: string | null;
@@ -746,7 +749,7 @@ export class CloudAidtWorkshopStore {
       prompt = topic.prompt;
       step.candidates = topic.brief ? buildTailoredCandidates(step.fields) : null;
     } else if (stepIndex === 1 && trimmed) {
-      draftInterview(ws, trimmed, effectiveLang.startsWith("en"));
+      prompt = draftInterview(ws, trimmed, effectiveLang.startsWith("en")) ?? "";
     } else if (stepIndex === 2 && trimmed) {
       if (!step.personaConfirmed) {
         step.fields["典型用户"] = step.fields["典型用户"] || trimmed.slice(0, 28);
@@ -815,6 +818,8 @@ export class CloudAidtWorkshopStore {
     if (!step) return null;
 
     const action = typeof payload.action === "string" ? payload.action : "";
+    // Older Step 02 workshops may only have step-level interview evidence.
+    if (stepIndex === 1) step.interviews ??= [];
     const checkReport = captureTestEvidence(ws, stepIndex);
     const interviewId = payload.interviewId ?? step.activeInterviewId ?? step.interviews[0]?.id;
     const interview = step.interviews.find(r => r.id === interviewId);
@@ -867,33 +872,25 @@ export class CloudAidtWorkshopStore {
     } else if (action === "confirm_guide") {
       step.ready = true;
       if (step.interviews.length === 0) {
-        const firstId = `int-${crypto.randomUUID()}`;
+        const firstId = step.activeInterviewId?.trim() || `int-${crypto.randomUUID()}`;
         step.interviews.push({
           id: firstId,
           index: 1,
           interviewee: step.fields["访谈对象"] || "受访者 1",
-          transcript: "",
-          quoteOptions: [],
-          selectedQuote: "",
-          context: "",
-          behavior: "",
-          photoDataUrl: null,
+          ...legacyInterviewEvidence(step),
+          photoDataUrl: step.discoveryPhoto || null,
           createdAt: new Date().toISOString(),
         });
         step.activeInterviewId = firstId;
       }
     } else if (action === "regenerate_interview_guide") {
       const feedback = typeof payload.feedback === "string" ? payload.feedback.trim().replace(/\s+/g, " ") : "";
-      if (!feedback) {
-        throw new CloudActionError(422, "EMPTY_GUIDE_FEEDBACK", "请先填写希望追问的方向或修改意见。");
+      if (stepIndex !== 1 || step.confirmed) {
+        throw new CloudActionError(422, "GUIDE_LOCKED", "请在未完成的共情步骤中重新生成访谈问题。");
       }
-      const revised = buildInterviewGuide(ws, ws.engine.lang === "en", feedback);
-      if (step.guideDraft?.主要问题 === revised.主要问题 && step.guideDraft.扩展问题 === revised.扩展问题) {
+      if (!regenerateInterviewGuide(ws, ws.engine.lang === "en", feedback)) {
         throw new CloudActionError(422, "UNCHANGED_GUIDE", "当前提纲已包含这条提示，请补充新的追问方向。");
       }
-      step.guideVersion = (step.guideVersion || 1) + 1;
-      step.guideDraft = revised;
-      step.ready = false;
     } else if (action === "add_interview") {
       const nextIdx = step.interviews.length + 1;
       const newId = `int-${crypto.randomUUID()}`;

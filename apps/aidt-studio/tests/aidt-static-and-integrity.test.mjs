@@ -76,17 +76,30 @@ test('All /assets/... paths referenced in web/ source exist under apps/aidt-stud
 });
 
 const interviewScenarios = 'public/assets/aidt-interview-scenarios.json';
+const interviewCommands = 'public/assets/aidt-interview-commands.json';
+
+test('Desktop and Studio can load the same public interview commands', () => {
+  const commands = JSON.parse(readStudioText(interviewCommands));
+  for (const parts of [commands.zh, commands.en]) {
+    assert.ok(parts.length && parts.every(options => options.length && options.every(word => typeof word === 'string')));
+  }
+  assert.ok(commands.assignments.length && commands.assignments.every(word => word.trim()));
+  assert.ok(readStudioText('web/interviewGuideRequest.ts').includes(interviewCommands));
+  assert.ok(readEngineText('src/interview_guide.rs').includes(interviewCommands));
+});
 
 test('Studio includes the shared bilingual question sets for the workshop and desktop engine', () => {
   const sets = JSON.parse(readStudioText(interviewScenarios));
   assert.ok(sets.length > 0);
   assert.equal(new Set(sets.map(set => set.id)).size, sets.length);
-  for (const { id, terms, zh, en } of sets) {
+  for (const { id, terms, zh, en, alternate } of sets) {
     assert.ok(id && terms.length && terms.every(term => term.trim()));
-    for (const questions of [zh, en]) {
+    for (const questions of [zh, en, alternate.zh, alternate.en]) {
       assert.equal(questions.length, 4, `${id} should have two core and two follow-up questions`);
       assert.ok(questions.every(question => question.trim()));
     }
+    assert.equal(new Set([...zh, ...alternate.zh]).size, 8);
+    assert.equal(new Set([...en, ...alternate.en]).size, 8);
   }
 });
 
@@ -95,7 +108,8 @@ test('All bundled public textbook/media assets exist and are non-empty', () => {
   assert.ok(fs.existsSync(publicDir), 'apps/aidt-studio/public directory should exist');
   const allPublicFiles = walkFiles(publicDir);
   const upstream = JSON.parse(readStudioText('UPSTREAM_SYNC.json')).publicAssetsSynced;
-  const media = allPublicFiles.filter(file => file !== path.join(STUDIO_ROOT, interviewScenarios));
+  const localData = [interviewScenarios, interviewCommands].map(file => path.join(STUDIO_ROOT, file));
+  const media = allPublicFiles.filter(file => !localData.includes(file));
   assert.equal(media.length, upstream.totalFiles);
 
   const emptyPublicFiles = allPublicFiles.filter((f) => fs.statSync(f).size === 0);

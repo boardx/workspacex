@@ -1,21 +1,16 @@
 import type { InterviewRecord, StepState } from './types';
 import { t } from './i18n';
+import { legacyInterviewEvidence } from './legacyInterview';
 
 // Older workshops kept a single interview in step fields. With multiple
 // participants those fields are only a mirror and may belong to someone else.
 export function interviewRecords(step: StepState): InterviewRecord[] {
   if (step.interviews?.length) return step.interviews;
-  const fields = step.fields;
   return [{
     id: step.activeInterviewId || 'int-1',
     index: 1,
-    interviewee: fields['访谈对象'] || t('受访者 1', 'Participant 1'),
-    transcript: step.interviewTranscript || '',
-    quoteOptions: step.interviewQuotes || [],
-    selectedQuote: fields['一句原话'] || fields['用户原话'] || '',
-    context: fields['当时情境'] || '',
-    behavior: fields['观察到的行为'] || fields['主要行为'] || fields['行为描述'] || '',
-    photoDataUrl: step.discoveryPhoto || '',
+    interviewee: step.fields['访谈对象'] || t('受访者 1', 'Participant 1'),
+    ...legacyInterviewEvidence(step),
   }];
 }
 
