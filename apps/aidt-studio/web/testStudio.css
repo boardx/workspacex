@@ -1,0 +1,12 @@
+.dschool-test-studio .test-goal-summary,
+.dschool-test-studio .test-feedback-summary {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+  background: var(--surface-2);
+}
+.dschool-test-studio .test-feedback-summary summary { cursor: pointer; font-weight: 600; }
+.dschool-test-studio .test-feedback-summary div { margin-top: 8px; white-space: pre-wrap; }
+.dschool-test-studio .test-grid-status { color: var(--muted); }
+.dschool-test-studio .test-grid-status.is-error { color: var(--danger, #b42318); font-weight: 600; }
