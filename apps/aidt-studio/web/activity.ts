@@ -7,6 +7,7 @@ import type { ActivityLog, BoardPhoto, StepState } from './types';
 import { ACTIVITY_SPEC_EN, getSpeechLocale, isEn, t } from './i18n';
 import { showConfirmDialog, showToast } from './ui';
 import { resolveApiUrl } from './runtimeConfig';
+import { mountActivityPhotos } from './activityPhotos';
 
 export function escHtml(s: unknown): string {
   return String(s ?? '')
@@ -260,7 +261,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   let finished = false;
   let summarizing = false;
   let recording = false;
-  let photos: BoardPhoto[] = [...opts.existingPhotos];
+  let reviewedPhotoFailure = 0;
 
   let timerId: number | null = null;
   let saveTimerId: number | null = null;
@@ -286,12 +287,12 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   overlay.id = 'activity-timer-overlay';
   overlay.className = 'activity-overlay';
   overlay.innerHTML = `
-    <div class="activity-modal" role="dialog" aria-modal="true" aria-label="${title}">
+    <div class="activity-modal" role="dialog" tabindex="-1" aria-modal="true" aria-label="${escHtml(title)}">
       <div class="activity-modal-head">
         <div>
           <span class="activity-step-badge">${t(`第 0${opts.stepIndex + 1} 步`, `Step 0${opts.stepIndex + 1}`)} · ${opts.autoTriggeredByAI ? t('AI 引导师自动启动计时', 'Auto-Started by AI Facilitator') : t('小组限时共创活动', 'Timed Team Activity')}</span>
-          <h2>${title}</h2>
-          <p class="activity-guide-tip">📌 ${guideTip}</p>
+          <h2>${escHtml(title)}</h2>
+          <p class="activity-guide-tip">📌 ${escHtml(guideTip)}</p>
         </div>
         <div class="activity-head-actions">
           <button type="button" class="ghost" id="act-btn-mic-diag" style="font-size:12px;padding:4px 9px" title="${t('测试麦克风与语音识别引擎', 'Test Microphone & STT')}">🩺 ${t('测麦克风', 'Mic Test')}</button>
@@ -384,7 +385,8 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
             <button type="button" id="act-btn-record"></button>
             <button type="button" class="ghost" id="act-btn-audio" style="font-size:12px;padding:4px 9px">${t('↑ 上传录音', '↑ Upload Audio')}</button>
             <input type="file" id="act-audio-input" accept="${AUDIO_FILE_ACCEPT}" hidden />
-            <span id="act-save-status" class="activity-save-status">${draft.committed ? t('✓ 已载入上次实时存档', '✓ Restored saved transcript') : t('自动保存', 'Auto-save')}</span>
+            <span id="act-save-status" class="activity-save-status" role="status">${draft.committed ? t('✓ 已载入上次实时存档', '✓ Restored saved transcript') : t('自动保存', 'Auto-save')}</span>
+            <button type="button" class="ghost" id="act-btn-retry-save" hidden>${t('重试保存', 'Retry save')}</button>
           </div>
           <div id="act-stt-warning" class="activity-interim-live" role="alert" hidden></div>
           <textarea id="act-transcript" class="activity-transcript" aria-describedby="act-stt-warning" placeholder="${t('小组讨论时，语音会在这里转写并保存到工作坊。你可以补充或修正要点…', 'Speech will transcribe live right here and auto-save to the workshop; you can also type or edit notes…')}"></textarea>
@@ -394,15 +396,16 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
         <section class="activity-card activity-photo-card" id="act-photo-card">
           <div class="activity-card-head">
             <strong>${t('📷 线下白板 / 便利贴拍照上传', '📷 Whiteboard / Sticky-Note Photos')}</strong>
-            <span id="act-photo-count" class="activity-photo-count">${t(`已上传 ${photos.length} 张`, `${photos.length} uploaded`)}</span>
+            <span id="act-photo-count" class="activity-photo-count"></span>
           </div>
-          <p class="activity-photo-prompt">${photoPrompt}</p>
+          <p class="activity-photo-prompt">${escHtml(photoPrompt)}</p>
           <div class="activity-upload-dropzone" id="act-photo-dropzone" role="button" tabindex="0">
-            <input type="file" id="act-photo-input" accept="image/*,.heic,.heif" multiple class="sr-file-input" />
+            <input type="file" id="act-photo-input" tabindex="-1" accept="image/*,.heic,.heif" multiple class="sr-file-input" />
             <div class="activity-upload-title">${t('📷 点击选择照片，或直接拖拽图片到此处', '📷 Click to select photos, or drag & drop here')}</div>
             <div class="activity-upload-sub">${t('支持 JPG / PNG / WebP / HEIC · 可一次拖入多张', 'Supports JPG / PNG / WebP / HEIC · Multiple files allowed')}</div>
           </div>
-          <div id="act-photo-status" class="activity-photo-status" hidden></div>
+          <div id="act-photo-status" class="activity-photo-status" role="status" style="overflow-wrap:anywhere" hidden></div>
+          <button type="button" class="ghost" id="act-btn-retry-photos" hidden></button>
           <div class="activity-photo-grid" id="act-photo-grid"></div>
         </section>
       </div>
@@ -413,7 +416,9 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
       </div>
     </div>
   `;
+  const launcher = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   document.body.appendChild(overlay);
+  const dialog = overlay.querySelector<HTMLElement>('.activity-modal')!;
 
   const clockEl = overlay.querySelector('#act-clock') as HTMLElement;
   const progressFillEl = overlay.querySelector('#act-progress-fill') as HTMLElement;
@@ -427,6 +432,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   const recLabelEl = overlay.querySelector('#act-rec-label') as HTMLElement;
   const vuFillEl = overlay.querySelector('#act-vu-fill') as HTMLElement | null;
   const saveStatusEl = overlay.querySelector('#act-save-status') as HTMLElement;
+  const retrySave = overlay.querySelector<HTMLButtonElement>('#act-btn-retry-save')!;
   const transcriptEl = overlay.querySelector('#act-transcript') as HTMLTextAreaElement;
   const recordBtn = overlay.querySelector<HTMLButtonElement>('#act-btn-record')!;
   attachRecordingControl(recordBtn);
@@ -447,11 +453,6 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   transcriptEl.value = draft.committed;
   const summaryBoxEl = overlay.querySelector('#act-summary-box') as HTMLElement;
   const photoCardEl = overlay.querySelector('#act-photo-card') as HTMLElement;
-  const photoDropzoneEl = overlay.querySelector('#act-photo-dropzone') as HTMLElement;
-  const photoStatusEl = overlay.querySelector('#act-photo-status') as HTMLElement;
-  const photoCountEl = overlay.querySelector('#act-photo-count') as HTMLElement;
-  const photoGridEl = overlay.querySelector('#act-photo-grid') as HTMLElement;
-  const photoInputEl = overlay.querySelector('#act-photo-input') as HTMLInputElement;
   const pauseBtn = overlay.querySelector('#act-btn-pause') as HTMLButtonElement;
   const testMicBtn = overlay.querySelector<HTMLButtonElement>('#act-btn-mic-diag')!;
   const startShareNowBtn = overlay.querySelector('#act-btn-start-share-now') as HTMLButtonElement | null;
@@ -461,6 +462,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   const closeBtn = overlay.querySelector('#act-btn-close') as HTMLButtonElement;
   const fullscreenBtn = overlay.querySelector('#act-btn-fullscreen') as HTMLButtonElement | null;
   const footHintEl = overlay.querySelector('#act-foot-hint') as HTMLElement;
+  const defaultHint = footHintEl.textContent;
 
   let isFullscreen = false;
   const setFullscreen = (next: boolean) => {
@@ -478,60 +480,34 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   };
   fullscreenBtn?.addEventListener('click', () => setFullscreen(!isFullscreen));
   const onOverlayKeydown = (ev: KeyboardEvent) => {
-    if (ev.key === 'Escape' && isFullscreen) {
+    if (ev.isComposing || !overlay.isConnected || overlay.inert ||
+      document.querySelector('.modal-backdrop, #act-photo-preview[open]')) return;
+    if (ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();
-      setFullscreen(false);
+      if (isFullscreen) setFullscreen(false);
+      else closeBtn.click();
+    } else if (ev.key === 'Tab') {
+      const items = [...dialog.querySelectorAll<HTMLElement>('button, input, textarea, select, [tabindex]')]
+        .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[hidden], [inert]'));
+      const active = document.activeElement;
+      if (!items.includes(active as HTMLElement) || active === (ev.shiftKey ? items[0] : items.at(-1))) {
+        ev.preventDefault();
+        (ev.shiftKey ? items.at(-1) : items[0])?.focus();
+      }
     }
   };
   window.addEventListener('keydown', onOverlayKeydown, true);
 
-  const setPhotoStatus = (msg: string, kind: 'info' | 'ok' | 'error' = 'info') => {
-    if (!msg) {
-      photoStatusEl.hidden = true;
-      photoStatusEl.textContent = '';
-      photoStatusEl.className = 'activity-photo-status';
-      return;
-    }
-    photoStatusEl.hidden = false;
-    photoStatusEl.textContent = msg;
-    photoStatusEl.className = `activity-photo-status is-${kind}`;
-  };
-
-  const renderPhotos = () => {
-    photoCountEl.textContent = t(`已上传 ${photos.length} 张`, `${photos.length} uploaded`);
-    if (!photos.length) {
-      photoGridEl.innerHTML = `<div class="activity-photo-empty">${t('暂未上传照片 · 可直接把照片拖拽到此卡片内，或点击上方按钮选择上传', 'No photos yet · Drag & drop photos onto this card or click above to select')}</div>`;
-      return;
-    }
-    photoGridEl.innerHTML = photos
-      .map(
-        (p) => `
-      <figure class="activity-photo-thumb">
-        ${opts.onDeletePhoto ? `<button type="button" class="activity-photo-del" data-act-del-photo="${escHtml(p.id)}" title="${t('移除照片', 'Remove photo')}">×</button>` : ''}
+  const photos = mountActivityPhotos(overlay, opts, p => `
+    <figure class="activity-photo-thumb">
+      ${opts.onDeletePhoto ? `<button type="button" class="activity-photo-del" data-act-del-photo="${escHtml(p.id)}" aria-label="${t('移除照片', 'Remove photo')} ${escHtml(p.name)}" title="${t('移除照片', 'Remove photo')}">×</button>` : ''}
+      <button type="button" data-act-preview style="display:block;padding:0;border:0;width:100%;cursor:zoom-in"
+        aria-label="${t('查看大图', 'Preview')} ${escHtml(p.name)}" title="${t('查看大图', 'Preview')}">
         <img src="${safeActImgSrc(p.dataUrl)}" alt="${escHtml(p.name)}" />
-        <figcaption title="${escHtml(p.name)}">${escHtml(p.name)}</figcaption>
-      </figure>
-    `
-      )
-      .join('');
-    if (opts.onDeletePhoto) {
-      photoGridEl.querySelectorAll<HTMLButtonElement>('[data-act-del-photo]').forEach((btn) => {
-        btn.addEventListener('click', async (ev) => {
-          ev.stopPropagation();
-          const pid = btn.dataset.actDelPhoto || '';
-          if (!pid || !opts.onDeletePhoto) return;
-          try {
-            photos = await opts.onDeletePhoto(pid);
-            renderPhotos();
-          } catch (err) {
-            setPhotoStatus((err as Error).message || t('移除照片失败', 'Failed to remove photo'), 'error');
-          }
-        });
-      });
-    }
-  };
-  renderPhotos();
+      </button>
+      <figcaption title="${escHtml(p.name)}">${escHtml(p.name)}</figcaption>
+    </figure>`);
 
   const formatNowTime = () => {
     const d = new Date();
@@ -544,14 +520,19 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     saveQueue = saveQueue.then(async () => {
       if (!opts.onSaveTranscript || opts.isCurrent?.() === false) return;
       const text = draft.committed.trim();
-      if (text === lastSavedText) return;
+      retrySave.hidden = true;
+      if (text === lastSavedText) {
+        saveStatusEl.textContent = t('✓ 已同步', '✓ Synced');
+        return;
+      }
       saveStatusEl.textContent = t('正在实时保存…', 'Saving…');
       try {
         await opts.onSaveTranscript(text);
         lastSavedText = text;
         saveStatusEl.textContent = t(`✓ 已实时保存 ${formatNowTime()}`, `✓ Saved ${formatNowTime()}`);
       } catch {
-        saveStatusEl.textContent = t('⚠ 实时保存暂缓', '⚠ Auto-save paused');
+        saveStatusEl.textContent = t('未保存，文字仍保留在此窗口', 'Not saved. Your notes remain in this window.');
+        retrySave.hidden = false;
       }
     });
     return saveQueue;
@@ -567,8 +548,16 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
 
   transcriptEl.addEventListener('input', () => {
     draft.edit(transcriptEl.value);
+    if (opts.onSaveTranscript) saveStatusEl.textContent = t('等待保存…', 'Unsaved changes…');
     schedulePersistTranscript(1000);
   });
+  retrySave.onclick = () => {
+    if (summarizing || transcriptEl.readOnly || !overlay.isConnected) return;
+    retrySave.hidden = true;
+    if (saveTimerId !== null) window.clearTimeout(saveTimerId);
+    saveTimerId = null;
+    void persistTranscriptNow();
+  };
 
   const appendCommittedText = (text: string) => {
     if (!text.trim()) return;
@@ -577,7 +566,8 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   };
 
   const recordingStatus = () => {
-    if (paused) return t('计时与录音已暂停', 'Timer and recording paused');
+    if (paused) return wanted ? t('计时与录音已暂停', 'Timer and recording paused')
+      : t('计时已暂停，继续计时后麦克风仍关闭', 'Timer paused. The microphone will stay off on resume.');
     if (failure) return failure;
     if (!recording) return inSilentPhase
       ? t('静默速写 · 麦克风已关闭，可点击「语音输入」开始录音', 'Sketch · Mic off. Click Record to start.')
@@ -815,14 +805,14 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     }
     if (hudBadgeEl) {
       hudBadgeEl.textContent = finished
-        ? t('已完成', 'DONE')
+        ? t('计时已结束', 'Timer stopped')
         : isTimedOut
           ? t('时间到', 'TIME OUT')
           : isUrgent
             ? t('最后冲刺', 'FINAL')
             : inSilentPhase
               ? t('静默速写 ', 'SKETCH ') + formatClock(silentPrefixRemaining)
-              : t('已用进度', 'ELAPSED');
+              : opts.silentPrefixSeconds ? t('轮流分享', 'Sharing') : t('已用进度', 'ELAPSED');
     }
     if (pieSectorEl && pieArcEl && pieHandEl) {
       pieSectorEl.setAttribute('fill', gradId);
@@ -859,38 +849,59 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     }
     progressFillEl.style.background = strokeCol;
 
-    if (remainingSeconds <= 30 && remainingSeconds > 0) {
-      photoCardEl.classList.add('is-highlighted');
+    const nearEnd = !finished && remainingSeconds <= 30 && remainingSeconds > 0;
+    photoCardEl.classList.toggle('is-highlighted', nearEnd);
+    if (nearEnd) {
       footHintEl.textContent = t(
-        '⏰ 仅剩不到 30 秒！请准备收尾，并拍下白板与便利贴成果上传。',
-        '⏰ Less than 30 seconds left! Wrap up and snap a photo of your whiteboard & sticky notes.'
+        '⏰ 最后 30 秒！请准备收尾，并拍下白板与便利贴成果上传。',
+        '⏰ Final 30 seconds! Wrap up and snap a photo of your whiteboard & sticky notes.'
       );
+    } else {
+      footHintEl.textContent = defaultHint;
     }
   };
 
   const finishAndSummarize = async (autoEnded: boolean) => {
-    if (summarizing || importingAudio || opts.isCurrent?.() === false) return;
+    const current = () => overlay.isConnected && opts.isCurrent?.() !== false;
+    if (summarizing || importingAudio || !doneBtn.hidden || !current()) return;
     finished = true;
     testMicBtn.disabled = true;
     audioBtn.disabled = true;
+    pauseBtn.disabled = addMinBtn.disabled = finishBtn.disabled = retrySave.disabled = true;
+    if (startShareNowBtn) startShareNowBtn.hidden = true;
+    finishBtn.textContent = t('正在收尾…', 'Finishing…');
     summarizing = true;
+    updateClockUI();
+    const pendingPhotos = photos.freeze();
     if (timerId !== null) {
       window.clearInterval(timerId);
       timerId = null;
     }
     stopRecording();
     recLabelEl.textContent = t('正在完成最后一段语音转写…', 'Finishing final speech segment…');
+    footHintEl.textContent = photos.busy
+      ? t('正在等待白板照片上传完成。', 'Waiting for whiteboard uploads to finish.')
+      : t('正在核对本轮资料…', 'Checking this round’s materials…');
     await draining;
-    if (!overlay.isConnected || opts.isCurrent?.() === false) return;
+    if (photos.busy) recLabelEl.textContent = t('录音已停止，正在等待白板照片', 'Recording stopped. Waiting for photos.');
+    await pendingPhotos;
+    if (!current()) return;
     if (autoEnded) {
       playGentleChime();
     }
-    pauseBtn.disabled = true;
-    addMinBtn.disabled = true;
     // A failure may arrive during the last flush, even after the countdown reaches zero.
+    const reviewPhotos = photos.failedRevision > reviewedPhotoFailure;
+    if (reviewPhotos || (missingSegments && !reviewRequested)) {
+      summarizing = false;
+      finishBtn.disabled = retrySave.disabled = false;
+      photos.unlock();
+      footHintEl.textContent = reviewPhotos
+        ? t('照片上传失败。可重试上传，或仅用已上传的资料总结。', 'Some photos failed. Retry them or summarize only uploaded materials.')
+        : t('请核对讨论记录后再生成总结。', 'Review your transcript before summarizing.');
+      reviewedPhotoFailure = photos.failedRevision;
+    }
     if (missingSegments && !reviewRequested) {
       reviewRequested = true;
-      summarizing = false;
       recLabelEl.textContent = t('已停止录音，转写不完整', 'Recording stopped. Transcript incomplete.');
       sttWarning.textContent = missingSummary + t(
         '请核对下方文字，手动补充遗漏后再生成总结。',
@@ -900,9 +911,15 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
       transcriptEl.focus();
       return;
     }
+    if (reviewPhotos) {
+      recLabelEl.textContent = t('录音已停止，请核对白板照片', 'Recording stopped. Review the photos.');
+      finishBtn.textContent = t('用已上传资料总结', 'Summarize available materials');
+      overlay.querySelector<HTMLElement>('#act-btn-retry-photos')?.focus();
+      return;
+    }
     if (reviewRequested) sttWarning.textContent = missingSummary;
-    finishBtn.disabled = true;
     finishBtn.textContent = t('⏳ 正在整理讨论记录…', '⏳ Preparing discussion notes…');
+    footHintEl.textContent = t('正在整理本轮资料，完成后可补传照片到本步骤。', 'Preparing this round. You can add more photos to the step afterward.');
     recLabelEl.textContent = autoEnded
       ? t('⏰ 计时结束 · 已停止录音并开始自动总结', '⏰ Time’s up · Recording stopped, generating summary')
       : t('✓ 已结束计时 · 正在生成讨论总结', '✓ Timer ended · Generating summary');
@@ -934,6 +951,8 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
         saveTimerId = null;
       }
       await persistTranscriptNow();
+      if (!current()) return;
+      const roundPhotoIds = photos.ids;
       const result = await opts.onSummarize(
         transcript,
         Math.max(elapsedSeconds, 1),
@@ -945,8 +964,9 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
           if (fillEl) fillEl.style.width = `${Math.max(5, Math.min(100, Math.round(pct)))}%`;
           finishBtn.textContent = `⏳ ${Math.round(pct)}%`;
         },
-        photos.map((p) => p.id)
+        roundPhotoIds
       );
+      if (!current()) return;
       const summary = typeof result === 'string' ? result : result.summary;
       const excerptsOnly = typeof result !== 'string' && result.aiPowered === false;
       const completed = excerptsOnly
@@ -960,30 +980,31 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
       `;
       finishBtn.textContent = completed;
       doneBtn.hidden = false;
-      footHintEl.textContent =
-        photos.length > 0
-          ? t(
-              `✓ 已上传 ${photos.length} 张白板照片，点击右侧「完成并返回工作坊」继续下一步。`,
-              `✓ ${photos.length} whiteboard photo(s) uploaded. Click "Done & Return" to continue.`
-            )
-          : t(
-              '📸 别忘了在右侧上传小组的白板 / 便利贴照片，完成后点击「完成并返回工作坊」。',
-              '📸 Don’t forget to upload your whiteboard / sticky-note photos on the right, then click "Done & Return".'
-            );
+      retrySave.hidden = true;
+      saveStatusEl.textContent = t('✓ 已归档', '✓ Archived');
+      footHintEl.textContent = t(
+        `本轮归档了 ${roundPhotoIds.length} 张白板照片。补传的照片会保存到本步骤，不会改写本轮总结。`,
+        `${roundPhotoIds.length} photo(s) archived. Additional photos are saved to this step without changing this summary.`
+      );
     } catch (err) {
       transcriptEl.readOnly = false;
       summaryBoxEl.hidden = false;
       summaryBoxEl.innerHTML = `<div class="activity-summary-head">${t('⚠ 总结请求失败', '⚠ Summary Request Failed')}</div><div class="activity-summary-text">${escHtml((err as Error).message || t('请稍后重试', 'Please try again later'))}</div>`;
       finishBtn.disabled = false;
       finishBtn.textContent = t('重试保存', 'Retry saving');
+      retrySave.disabled = false;
+      footHintEl.textContent = t('本轮尚未归档，请核对资料后重试。', 'This round is not archived. Review your materials and retry.');
       doneBtn.hidden = true;
       recLabelEl.textContent = t('本轮记录尚未保存，请检查内容后重试。', 'This round was not saved. Review your notes and try again.');
     } finally {
+      photos.unlock();
       summarizing = false;
     }
   };
 
   const cleanupAndClose = () => {
+    // The close confirmation may have opened before a file picker returned.
+    if (photos.busy) return;
     finished = true;
     if (timerId !== null) {
       window.clearInterval(timerId);
@@ -995,14 +1016,20 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     }
     if (!transcriptEl.readOnly) void persistTranscriptNow();
     window.removeEventListener('keydown', onOverlayKeydown, true);
+    if (opts.isVoiceSpeaking?.()) opts.onStopVoice?.();
     stopRecording();
     overlay.remove();
     opts.onClose?.();
+    if (launcher?.isConnected) launcher.focus();
+    else if (launcher?.id) document.getElementById(launcher.id)?.focus();
   };
 
   pauseBtn.addEventListener('click', () => {
+    tick();
     if (finished) return;
+    lastTick = performance.now();
     paused = !paused;
+    if (paused) opts.onStopVoice?.();
     pauseBtn.textContent = paused ? t('▶ 继续计时', '▶ Resume') : t('⏸ 暂停', '⏸ Pause');
     if (startShareNowBtn) startShareNowBtn.disabled = paused;
     if (recorder?.setPaused && listening) {
@@ -1023,6 +1050,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     if (!file || importingAudio || !current()) return;
     // Pause the clock and drain any live audio first. Never start a mic for a file.
     if (!paused) pauseBtn.click();
+    if (finished) return;
     stopRecording();
     importingAudio = true;
     testMicBtn.disabled = audioBtn.disabled = finishBtn.disabled = pauseBtn.disabled = true;
@@ -1045,6 +1073,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   };
 
   addMinBtn.addEventListener('click', () => {
+    tick();
     if (finished) return;
     remainingSeconds += 60;
     totalSeconds += 60;
@@ -1052,7 +1081,8 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   });
 
   finishBtn.addEventListener('click', () => {
-    void finishAndSummarize(false);
+    tick();
+    if (!summarizing) void finishAndSummarize(false);
   });
 
   doneBtn.addEventListener('click', cleanupAndClose);
@@ -1071,141 +1101,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
       true
     );
     if (ok) cleanupAndClose();
-  });
-
-  const isImageFile = (file: File) => {
-    if (file.type && file.type.startsWith('image/')) return true;
-    return /\.(png|jpe?g|webp|gif|bmp|heic|heif|tiff?)$/i.test(file.name || '');
-  };
-
-  let uploadingPhotos = false;
-  const pendingPhotoQueue: File[] = [];
-  const handlePhotoFiles = async (rawFiles: File[]) => {
-    const files = rawFiles.filter(isImageFile);
-    if (!files.length) {
-      if (rawFiles.length > 0) {
-        setPhotoStatus(t('请选择或拖入图片文件（JPG / PNG / WebP / HEIC）', 'Please select or drop image files (JPG / PNG / WebP / HEIC)'), 'error');
-      }
-      return;
-    }
-    pendingPhotoQueue.push(...files);
-    if (uploadingPhotos) {
-      setPhotoStatus(
-        t(`已加入上传队列，等待处理（队列中还有 ${pendingPhotoQueue.length} 张）…`, `Queued ${pendingPhotoQueue.length} photo(s) for upload…`),
-        'info'
-      );
-      return;
-    }
-    uploadingPhotos = true;
-    let okCount = 0;
-    let totalProcessed = 0;
-    let lastErr = '';
-    try {
-      while (pendingPhotoQueue.length > 0) {
-        const file = pendingPhotoQueue.shift()!;
-        totalProcessed += 1;
-        const remainingInQueue = pendingPhotoQueue.length;
-        setPhotoStatus(
-          t(
-            `⏳ 正在上传第 ${totalProcessed} 张照片（队列剩余 ${remainingInQueue} 张）：${file.name}…`,
-            `⏳ Uploading photo #${totalProcessed} (${remainingInQueue} queued): ${file.name}…`
-          ),
-          'info'
-        );
-        try {
-          photos = await opts.onUploadPhoto(file);
-          okCount += 1;
-          renderPhotos();
-        } catch (err) {
-          lastErr = (err as Error).message || t('上传失败，请重试', 'Upload failed, please retry');
-        }
-      }
-      if (okCount > 0 && !lastErr) {
-        setPhotoStatus(
-          opts.serverTranscription
-            ? t(`✓ 已上传 ${okCount} 张照片，请在讨论区补充要点。`, `✓ Uploaded ${okCount} photo(s). Add key points to your notes.`)
-            : t(`✓ 已成功上传 ${okCount} 张照片（AI 正在后台按批次排队识别文字）`, `✓ Uploaded ${okCount} photo(s) (AI OCR queued in background)`),
-          'ok'
-        );
-      } else if (okCount > 0 && lastErr) {
-        setPhotoStatus(
-          t(`已上传 ${okCount} 张，部分失败：${lastErr}`, `Uploaded ${okCount}, some failed: ${lastErr}`),
-          'error'
-        );
-      } else if (lastErr) {
-        setPhotoStatus(t(`⚠ 上传失败：${lastErr}`, `⚠ Upload failed: ${lastErr}`), 'error');
-      }
-      if (finished && photos.length > 0) {
-        footHintEl.textContent = t(
-          `✓ 已上传 ${photos.length} 张白板照片并完成总结，点击「完成并返回工作坊」继续。`,
-          `✓ ${photos.length} whiteboard photo(s) uploaded and summary complete. Click "Done & Return" to continue.`
-        );
-      }
-    } finally {
-      uploadingPhotos = false;
-      photoInputEl.value = '';
-    }
-  };
-
-  // Click / keyboard activation for file picker (works reliably in macOS WKWebView & all browsers)
-  photoDropzoneEl.addEventListener('click', (ev) => {
-    if (ev.target === photoInputEl) return;
-    photoInputEl.click();
-  });
-  photoDropzoneEl.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter' || ev.key === ' ') {
-      ev.preventDefault();
-      photoInputEl.click();
-    }
-  });
-
-  photoInputEl.addEventListener('change', () => {
-    const files = Array.from(photoInputEl.files || []);
-    if (!files.length) return;
-    void handlePhotoFiles(files);
-  });
-
-  // Prevent accidental WKWebView file navigation anywhere on the modal overlay
-  overlay.addEventListener('dragover', (ev) => {
-    ev.preventDefault();
-  });
-  overlay.addEventListener('drop', (ev) => {
-    ev.preventDefault();
-  });
-
-  // Drag & drop directly onto the entire photo card or dropzone
-  let dragDepth = 0;
-  const setDragActive = (active: boolean) => {
-    photoCardEl.classList.toggle('is-dragover', active);
-    photoDropzoneEl.classList.toggle('is-dragover', active);
-  };
-  photoCardEl.addEventListener('dragenter', (ev) => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    dragDepth += 1;
-    setDragActive(true);
-  });
-  photoCardEl.addEventListener('dragover', (ev) => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
-    setDragActive(true);
-  });
-  photoCardEl.addEventListener('dragleave', (ev) => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    dragDepth = Math.max(0, dragDepth - 1);
-    if (dragDepth === 0) setDragActive(false);
-  });
-  photoCardEl.addEventListener('drop', (ev) => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    dragDepth = 0;
-    setDragActive(false);
-    const files = Array.from(ev.dataTransfer?.files || []);
-    if (files.length) {
-      void handlePhotoFiles(files);
-    }
+    else closeBtn.focus();
   });
 
   const beginSharingPhase = (manual = false) => {
@@ -1236,7 +1132,8 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   testMicBtn.addEventListener('click', async () => {
     if (finished || importingAudio || opts.isCurrent?.() === false) return;
     if (!paused) pauseBtn.click();
-    opts.onStopVoice?.();
+    else opts.onStopVoice?.();
+    if (finished) return;
     testMicBtn.disabled = audioBtn.disabled = finishBtn.disabled = pauseBtn.disabled = true;
     // Standalone keeps its track disabled on pause. Release it so the test
     // and the next recording can open the selected device independently.
@@ -1256,35 +1153,39 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     });
   });
 
+  // One interval callback can cover many seconds after a background tab resumes.
+  // Preserve sub-second elapsed time across pauses, excluding the paused interval.
+  let lastTick = performance.now();
+  let carriedMs = 0;
+  function tick() {
+    if (paused || finished) return;
+    const now = performance.now();
+    const ms = carriedMs + Math.max(0, now - lastTick);
+    lastTick = now;
+    carriedMs = ms % 1000;
+    const delta = Math.min(remainingSeconds, Math.floor(ms / 1000));
+    remainingSeconds -= delta;
+    elapsedSeconds += delta;
+    if (inSilentPhase) {
+      silentPrefixRemaining = Math.max(0, silentPrefixRemaining - delta);
+      if (silentPrefixRemaining === 0 && remainingSeconds > 0) beginSharingPhase(false);
+    }
+    renderRecording();
+    updateClockUI();
+    if (remainingSeconds === 0) void finishAndSummarize(true);
+  }
   updateClockUI();
   if (opts.startPaused) {
-    opts.onStopVoice?.();
     pauseBtn.click();
     recLabelEl.textContent = t('计时已暂停，请上传本轮录音', 'Timer paused. Upload this round’s recording.');
     audioBtn.focus();
   } else {
+    dialog.focus({ preventScroll: true });
     startRecording();
     if (opts.startVoicePrompt) opts.onSpeakReminder?.(opts.startVoicePrompt);
     renderRecording();
   }
-  timerId = window.setInterval(() => {
-    if (paused || finished) return;
-    remainingSeconds -= 1;
-    elapsedSeconds += 1;
-    if (inSilentPhase) {
-      silentPrefixRemaining -= 1;
-      if (silentPrefixRemaining <= 0) {
-        beginSharingPhase(false);
-      }
-    }
-    renderRecording();
-    updateClockUI();
-    if (remainingSeconds <= 0) {
-      remainingSeconds = 0;
-      updateClockUI();
-      void finishAndSummarize(true);
-    }
-  }, 1000);
+  timerId = window.setInterval(tick, 1000);
 }
 
 export const AUDIO_FILE_ACCEPT = 'audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.webm,.flac,.wma,.amr,.mp4,.mov';
