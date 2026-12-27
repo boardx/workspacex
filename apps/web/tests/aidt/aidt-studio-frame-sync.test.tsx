@@ -110,6 +110,15 @@ function expectOfflineMarker() {
   expect(staged).not.toContain(SYNTHETIC_TOKEN);
 }
 
+function requestCloudAccess(origin = window.location.origin, source?: Window) {
+  const iframe = screen.getByTestId("aidt-studio-iframe") as HTMLIFrameElement;
+  fireEvent(window, new MessageEvent("message", {
+    origin,
+    source: source ?? iframe.contentWindow,
+    data: { type: "wsx:aidt-cloud-access" },
+  }));
+}
+
 describe("AidtStudioFrame cloud-authoritative sync", () => {
   const originalFetch = globalThis.fetch;
 
@@ -130,6 +139,16 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
     vi.restoreAllMocks();
   });
 
+  it("ignores cloud access requests from other origins or windows", () => {
+    render(<AidtStudioFrame />);
+    requestCloudAccess("https://other.example");
+    expect(screen.queryByTestId("aidt-studio-model-policy-panel")).toBeNull();
+    requestCloudAccess(window.location.origin, window);
+    expect(screen.queryByTestId("aidt-studio-model-policy-panel")).toBeNull();
+    requestCloudAccess();
+    expect(screen.getByText("工作坊云端授权")).toBeVisible();
+  });
+
   it("requires explicit authorization for hosted group models and permits revocation", () => {
     setAuthenticatedSession();
     document.documentElement.dataset.edition = "cloud";
@@ -138,12 +157,17 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
       expect(screen.getByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?groupId=ws-a&imageService=workspace");
       const header = screen.getByTestId("aidt-studio-topbar");
       expect(header).toHaveAttribute("data-aidt-execution-mode", "template");
-      fireEvent.click(screen.getByTestId("aidt-studio-model-policy-toggle"));
+      requestCloudAccess();
       fireEvent.change(screen.getByLabelText("选择 AIDT 模型"), { target: { value: "workspacex-cloud" } });
       fireEvent.click(screen.getByRole("checkbox"));
       fireEvent.click(screen.getByRole("button", { name: "确认使用云端模型" }));
       expect(header).toHaveAttribute("data-aidt-execution-mode", "explicit-cloud");
       expect(header).toHaveAttribute("data-aidt-cloud-model", "workspacex-cloud");
+      fireEvent.click(screen.getByRole("button", { name: "关闭工作坊云端授权" }));
+      expect(screen.queryByTestId("aidt-studio-model-policy-panel")).toBeNull();
+      expect(header).toHaveAttribute("data-aidt-execution-mode", "explicit-cloud");
+      requestCloudAccess();
+      expect(screen.getByText("已授权模型 · workspacex-cloud")).toBeVisible();
       fireEvent.click(screen.getByRole("button", { name: "切回模板引导" }));
       expect(header).toHaveAttribute("data-aidt-execution-mode", "template");
     } finally {
@@ -159,7 +183,7 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
       render(<AidtStudioFrame groupScope={{ projectId: "p1", groupId: "ws-a", hasGroupEngine: true }} />);
       expect(screen.getByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?groupId=ws-a");
       expect(screen.getByTestId("aidt-studio-topbar")).toHaveAttribute("data-aidt-execution-mode", "local");
-      fireEvent.click(screen.getByTestId("aidt-studio-model-policy-toggle"));
+      requestCloudAccess();
       expect(screen.queryByLabelText("选择 AIDT 模型")).toBeNull();
       expect(screen.getByTestId("aidt-studio-model-policy-panel")).toHaveTextContent("A 模式仅使用本机引擎");
     } finally {
@@ -323,12 +347,11 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
 
     render(<AidtStudioFrame />);
 
-    const toggle = screen.getByTestId("aidt-studio-model-policy-toggle");
-    expect(toggle).toHaveTextContent(/^模型策略$/);
-    expect(toggle).toHaveAttribute("data-model-visibility", "local-default");
+    const header = screen.getByTestId("aidt-studio-topbar");
+    expect(header).toHaveAttribute("data-model-visibility", "local-default");
     expect(fetchMock).not.toHaveBeenCalled();
 
-    fireEvent.click(toggle);
+    requestCloudAccess();
     expect(screen.getByTestId("aidt-studio-model-policy-panel")).toBeVisible();
     expect(screen.getByTestId("aidt-visibility-badge")).toHaveTextContent("本地默认（零外发）");
 
@@ -349,8 +372,7 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
       "CLOUD_AUTH_REQUIRED",
     );
 
-    expect(toggle).toHaveTextContent(/^模型策略$/);
-    expect(toggle).toHaveAttribute("data-model-visibility", "local-default");
+    expect(header).toHaveAttribute("data-model-visibility", "local-default");
     expect(screen.getByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html");
   });
 
@@ -384,11 +406,10 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
 
     render(<AidtStudioFrame />);
 
-    const toggle = screen.getByTestId("aidt-studio-model-policy-toggle");
-    expect(toggle).toHaveTextContent(/^模型策略$/);
-    expect(toggle).toHaveAttribute("data-model-visibility", "local-default");
+    const header = screen.getByTestId("aidt-studio-topbar");
+    expect(header).toHaveAttribute("data-model-visibility", "local-default");
 
-    fireEvent.click(toggle);
+    requestCloudAccess();
     const select = screen.getByLabelText("选择 AIDT 模型");
     fireEvent.change(select, { target: { value: "qwen-max" } });
 
@@ -402,12 +423,13 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     expect(confirmBtn.disabled).toBe(false);
 
-    expect(toggle).toHaveTextContent(/^模型策略$/);
-    expect(toggle).toHaveAttribute("data-model-visibility", "local-default");
+    expect(header).toHaveAttribute("data-model-visibility", "local-default");
     fireEvent.click(confirmBtn);
 
-    expect(toggle).toHaveTextContent("云端 · 已显式授权云端（覆盖策略 A 本地默认）");
-    expect(toggle).toHaveAttribute("data-model-visibility", "explicit-cloud-overriding-preset-a");
+    expect(screen.getByTestId("aidt-studio-model-policy-panel")).toHaveTextContent(
+      "云端 · 已显式授权云端（覆盖策略 A 本地默认）",
+    );
+    expect(header).toHaveAttribute("data-model-visibility", "explicit-cloud-overriding-preset-a");
 
     const iframeSrc = screen.getByTestId("aidt-studio-iframe").getAttribute("src") ?? "";
     expect(iframeSrc).toBe("/_aidt/index.html");
@@ -448,7 +470,7 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
     expect(topbar).toHaveAttribute("data-aidt-execution-mode", "local");
     expect(topbar).toHaveAttribute("data-aidt-cloud-model", "");
 
-    fireEvent.click(screen.getByTestId("aidt-studio-model-policy-toggle"));
+    requestCloudAccess();
 
     const select = screen.getByLabelText("选择 AIDT 模型") as HTMLSelectElement;
     expect(Array.from(select.options).map((o) => o.value)).toEqual([
@@ -897,7 +919,7 @@ describe("AidtStudioFrame cloud-authoritative sync", () => {
     );
 
     // 2. Confirm explicit cloud selection (qwen4-max under Preset A)
-    fireEvent.click(screen.getByTestId("aidt-studio-model-policy-toggle"));
+    requestCloudAccess();
     const select = screen.getByLabelText("选择 AIDT 模型") as HTMLSelectElement;
     fireEvent.change(select, { target: { value: "qwen4-max" } });
     fireEvent.click(screen.getByRole("checkbox"));

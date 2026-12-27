@@ -42,7 +42,9 @@ describe("AidtStudioFrame", () => {
 
     const backLink = screen.getByTestId("aidt-studio-back");
     expect(backLink).toHaveAttribute("href", "/chat?guest=1");
-    expect(screen.getByTestId("aidt-studio-model-policy-toggle")).toHaveTextContent("模型策略");
+    expect(screen.queryByTestId("aidt-studio-model-policy-toggle")).toBeNull();
+    expect(screen.queryByTestId("aidt-host-language-toggle")).toBeNull();
+    expect(screen.queryByTestId("aidt-studio-model-policy-panel")).toBeNull();
     expect(screen.queryByTestId("aidt-studio-tab-models")).toBeNull();
   });
 
