@@ -171,6 +171,17 @@ export function AdminNav({
   return (
     <nav
       ref={navRef}
+      onKeyDown={event => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+            !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+        const links = Array.from(event.currentTarget.querySelectorAll<HTMLAnchorElement>("a[href]"));
+        const index = links.findIndex(link => link === event.target);
+        if (index < 0) return;
+        event.preventDefault();
+        const next = event.key === "Home" ? 0 : event.key === "End" ? links.length - 1 :
+          (index + (event.key === "ArrowDown" ? 1 : -1) + links.length) % links.length;
+        links[next]?.focus();
+      }}
       aria-label={t("adminNavigation.modules", { title: scopeTitle })}
       data-testid="admin-nav"
       data-admin-scope={resolvedScope}

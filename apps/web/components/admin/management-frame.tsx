@@ -153,7 +153,7 @@ export function ManagementFrame({ identity, navigation, renderRail, account, org
         <Button ref={trigger} variant="ghost" size="icon" className="size-10 shrink-0 md:hidden" data-testid="admin-mobile-menu" aria-haspopup="dialog"
           aria-label={t("adminNavigation.open")} aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu aria-hidden className="size-4" /></Button>
         <div className="flex min-w-0 items-center gap-2">
-          {active !== null && canOpenDirectory && <span className="hidden shrink-0 lg:inline">{scopeTitle}</span>}
+          {active !== null && canOpenDirectory && <span className="hidden shrink-0 md:inline">{scopeTitle}</span>}
           {active !== null && canOpenDirectory ? (
             <Link href={home} prefetch={false} data-testid="management-all-modules" title={t("adminNavigation.allModules")}
               aria-label={t("adminNavigation.allModules")}
@@ -162,7 +162,7 @@ export function ManagementFrame({ identity, navigation, renderRail, account, org
               <span className="hidden sm:inline">{t("adminNavigation.allModules")}</span>
             </Link>
           ) : <span className="hidden shrink-0 sm:inline">{scopeTitle}</span>}
-          {organizationBound && <span title={identity.org.name} className="hidden max-w-36 truncate lg:inline">{identity.org.name}</span>}
+          {organizationBound && <span title={identity.org.name} className="hidden max-w-36 truncate sm:inline">{identity.org.name}</span>}
           {groupKey && active !== "overview" && <>
             <ChevronRight aria-hidden className="hidden size-3 shrink-0 xl:inline"/>
             <span className="hidden shrink-0 xl:inline">{t(groupKey)}</span>

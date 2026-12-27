@@ -32,7 +32,7 @@ export function ManagementDirectory({ scope }: { scope: AdminScope }) {
   const matches = searchModules(groups, query);
   const modules = matches.filter(item => !category || item.group === category);
   const total = groups.reduce((sum, group) => sum + group.items.length, 0);
-  const filtering = Boolean(query || category);
+  const filtering = Boolean(query.trim() || category);
   const categories = [
     { group: "", label: t("adminNavigation.allGroups"), count: matches.length },
     ...groups.map(({ group }) => {
@@ -46,7 +46,8 @@ export function ManagementDirectory({ scope }: { scope: AdminScope }) {
     const cards = grid.current.querySelectorAll<HTMLAnchorElement>("[data-module-key]");
     const columns = getComputedStyle(grid.current).gridTemplateColumns.split(" ").length;
     const targets: Record<string, number> = {
-      Home: 0, End: cards.length - 1, ArrowUp: index - columns, ArrowDown: index + columns,
+      Home: 0, End: cards.length - 1, ArrowUp: index - columns, ArrowDown: (Math.floor(index / columns) + 1) * columns < cards.length
+        ? Math.min(index + columns, cards.length - 1) : index,
       ArrowLeft: index - 1, ArrowRight: index + 1,
     };
     if (event.key === "Escape") {
@@ -107,6 +108,18 @@ export function ManagementDirectory({ scope }: { scope: AdminScope }) {
         </div>
       </div>
       <div role="group" aria-label={t("adminNavigation.categories")}
+        onKeyDown={event => {
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"));
+          const index = buttons.findIndex(button => button === event.target);
+          if (index < 0) return;
+          const target = { ArrowLeft: (index + buttons.length - 1) % buttons.length,
+            ArrowRight: (index + 1) % buttons.length, Home: 0, End: buttons.length - 1 };
+          if (Object.hasOwn(target, event.key)) {
+            event.preventDefault();
+            buttons[target[event.key as keyof typeof target]]?.focus();
+          }
+        }}
         className="mt-5 flex flex-wrap gap-x-2 gap-y-1 border-b pb-3 lg:mt-6">
         {categories.map(({ group, label, count }) => (
           <button key={group} type="button" aria-pressed={category === group} onClick={() => setCategory(group)}
