@@ -56,6 +56,8 @@
 import { CopilotRuntime, createCopilotRuntimeHandler, type AgentsFactory } from "@copilotkit/runtime/v2";
 import { EventType, HttpAgent, type HttpAgentFetchFn } from "@ag-ui/client";
 import { apiBaseUrl } from "@/lib/api-client";
+import { readDeploymentEdition, readGuestPreview } from "@/lib/edition-server";
+import { isLocalAccountToken } from "@/lib/local-account";
 import { COPILOTKIT_V2_SELECTED_AGENT_HEADER } from "@/lib/copilotkit-v2-agent-header";
 import { buildAguiAgentQuery } from "@/lib/copilotkit-v2-agent-query";
 import { buildAguiUrl } from "@/lib/copilotkit-v2-agui-url";
@@ -1751,5 +1753,14 @@ const handler = createCopilotRuntimeHandler({
 });
 
 export const GET = handler;
-export const POST = handler;
+export async function POST(request: Request) {
+  // Old desktop tabs can still call the local agent route after an upgrade.
+  if (readDeploymentEdition() === "local" && !readGuestPreview()) {
+    const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization")?.trim() ?? "")?.[1];
+    if (!token || isLocalAccountToken(token)) {
+      return Response.json({ reasonCode: "SESSION_EXPIRED" }, { status: 401 });
+    }
+  }
+  return handler(request);
+}
 export const OPTIONS = handler;

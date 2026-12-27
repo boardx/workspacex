@@ -4,6 +4,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionReplacementSupersededError, withOrganizationSelection, withSessionStorageLock } from "@/lib/session-storage-lock";
 import { ApiError, storeSessionToken, clearStoredSessionToken, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
+import { EditionProvider } from "@/lib/edition";
+import { GUEST_MODE_STORAGE_KEY } from "@/lib/onboarding/user-journey";
 
 const { resolveIdentity, switchCurrentOrganization } = vi.hoisted(() => ({
   resolveIdentity: vi.fn(),
@@ -13,6 +15,7 @@ const { resolveIdentity, switchCurrentOrganization } = vi.hoisted(() => ({
 vi.mock("@/lib/session-api", () => ({ resolveIdentity, switchCurrentOrganization }));
 
 import {
+  PreviewSessionProvider,
   SESSION_COMMIT_STORAGE_KEY,
   SESSION_STORAGE_KEY,
   SessionProvider,
@@ -95,6 +98,61 @@ beforeEach(() => {
 });
 
 describe("SessionProvider", () => {
+  it.each([
+    ["guest-local-offline", LOGIN.userId, "org-one"],
+    ["local-session", LOGIN.userId, "org-one"],
+    [LOGIN.sessionToken, "guest-local-user", "guest-local-org"],
+    [LOGIN.sessionToken, "local-guest-user", "org-one"],
+  ])("discards synthetic session %s/%s without touching local projects", async (sessionToken, userId, currentOrgId) => {
+    window.localStorage.setItem("wsx.guestWorkspace.projects.v1", "existing");
+    window.localStorage.setItem(GUEST_MODE_STORAGE_KEY, "1");
+    window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, sessionToken);
+    window.localStorage.setItem(SESSION_STORAGE_KEY, storedSession({ ...LOGIN, userId, orgs: [currentOrgId] }, currentOrgId));
+    window.localStorage.setItem(SESSION_COMMIT_STORAGE_KEY, "old");
+    render(<EditionProvider edition="local"><SessionProvider><Probe /></SessionProvider></EditionProvider>);
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("anonymous"));
+    expect(resolveIdentity).not.toHaveBeenCalled();
+    for (const key of [SESSION_TOKEN_STORAGE_KEY, SESSION_STORAGE_KEY, SESSION_COMMIT_STORAGE_KEY, GUEST_MODE_STORAGE_KEY]) {
+      expect(window.localStorage.getItem(key)).toBeNull();
+    }
+    expect(window.localStorage.getItem("wsx.guestWorkspace.projects.v1")).toBe("existing");
+  });
+
+  it("rejects a legacy desktop guest identity returned for an opaque token", async () => {
+    window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, LOGIN.sessionToken);
+    window.localStorage.setItem(SESSION_STORAGE_KEY, storedSession());
+    resolveIdentity.mockResolvedValue({ ...IDENTITY_ONE, org: { ...IDENTITY_ONE.org, id: "guest-local-org" } });
+    render(<EditionProvider edition="local"><SessionProvider><Probe /></SessionProvider></EditionProvider>);
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("anonymous"));
+    expect(window.localStorage.getItem(SESSION_TOKEN_STORAGE_KEY)).toBeNull();
+  });
+
+  it("keeps the real desktop session on preview routes, including before login", async () => {
+    resolveIdentity.mockResolvedValue(IDENTITY_ONE);
+    render(
+      <EditionProvider edition="local">
+        <SessionProvider><PreviewSessionProvider><Probe /></PreviewSessionProvider></SessionProvider>
+      </EditionProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("anonymous"));
+    fireEvent.click(screen.getByTestId("sign-in"));
+    await waitFor(() => expect(screen.getByTestId("display-name")).toHaveTextContent("Ada One"));
+  });
+
+  it("restores a real desktop session even with a legacy guest marker and signs out to anonymous", async () => {
+    window.localStorage.setItem(GUEST_MODE_STORAGE_KEY, "1");
+    window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, LOGIN.sessionToken);
+    window.localStorage.setItem(SESSION_STORAGE_KEY, storedSession());
+    resolveIdentity.mockResolvedValue(IDENTITY_ONE);
+    render(<EditionProvider edition="local"><SessionProvider><Probe /></SessionProvider></EditionProvider>);
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("authenticated"));
+    expect(screen.getByTestId("org")).toHaveTextContent("One");
+    expect(window.localStorage.getItem(GUEST_MODE_STORAGE_KEY)).toBeNull();
+    fireEvent.click(screen.getByTestId("logout"));
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("anonymous"));
+    expect(window.localStorage.getItem(SESSION_TOKEN_STORAGE_KEY)).toBeNull();
+  });
+
   it("repairs a saved organization's bearer before exposing the workspace session", async () => {
     const switching = deferred<typeof IDENTITY_ONE>();
     resolveIdentity.mockResolvedValue({ ...IDENTITY_ONE, sessionOrgId: "org-two" });

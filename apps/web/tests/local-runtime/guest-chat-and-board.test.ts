@@ -44,6 +44,7 @@ describe("Guest Chat Store, Local Skills, Voice STT/TTS & AG-UI Route (M5)", () 
   const originalEnv = process.env.WORKSPACEX_CORE_URL;
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (originalEnv === undefined) delete process.env.WORKSPACEX_CORE_URL;
     else process.env.WORKSPACEX_CORE_URL = originalEnv;
     vi.restoreAllMocks();
@@ -175,7 +176,19 @@ describe("Guest Chat Store, Local Skills, Voice STT/TTS & AG-UI Route (M5)", () 
     expect(stripThinkTags("<think>internal reasoning</think>\n真实回答")).toBe("真实回答");
   });
 
-  it("streams AG-UI SSE events for guest-local-offline turns backed by workspacex-core and strips <think>", async () => {
+  it.each(["", "Bearer guest-local-offline", "Bearer local-token"])("rejects stale desktop agent calls before local model access (%s)", async authorization => {
+    vi.stubEnv("WORKSPACEX_EDITION", "local");
+    vi.stubEnv("WORKSPACEX_ISOLATED_MODE", "0");
+    vi.stubEnv("WORKSPACEX_CORE_URL", "http://127.0.0.1:17420");
+    const response = await copilotkitPost(new Request("http://localhost/api/copilotkit/agent/default/run", {
+      method: "POST", headers: authorization ? { authorization } : {},
+    }));
+    expect(response.status).toBe(401);
+  });
+
+  it("streams AG-UI SSE events in isolated preview and strips <think>", async () => {
+    vi.stubEnv("WORKSPACEX_EDITION", "local");
+    vi.stubEnv("WORKSPACEX_ISOLATED_MODE", "1");
     process.env.WORKSPACEX_CORE_URL = "http://127.0.0.1:17420";
 
     const coreFetchMock = vi.fn<typeof fetch>(async (url, init) => {

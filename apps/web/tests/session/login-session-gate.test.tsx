@@ -2,19 +2,35 @@ import { useContext } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LoginDocumentNavigation, LoginSessionGate } from "@/components/entry/login-session-gate";
+import { LocalSessionHandoff } from "@/components/entry/local-session-handoff";
+import { encodeLocalSessionHash } from "@/lib/local-session-handoff";
+import { EditionProvider } from "@/lib/edition";
 
 const replace = vi.fn();
+const startSession = vi.fn();
 let status: "loading" | "anonymous" | "authenticated" | "dependency-failed" = "loading";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 vi.mock("@/components/session/session-provider", () => ({
-  useSession: () => ({ status }),
+  useSession: () => ({ status, startSession }),
 }));
 
 describe("LoginSessionGate", () => {
   beforeEach(() => {
     replace.mockReset();
+    startSession.mockReset();
     status = "loading";
+  });
+
+  it.each(["cloud", "local"] as const)("clears an old login fragment without activating its account on %s", edition => {
+    const hash = encodeLocalSessionHash({
+      sessionToken: "token", userId: "user", orgs: ["org"], expiresAt: "2099-01-01T00:00:00.000Z",
+    });
+    window.history.replaceState({}, "", "/login?next=%2Fchat" + hash);
+    render(<EditionProvider edition={edition}><LocalSessionHandoff /></EditionProvider>);
+    expect(startSession).not.toHaveBeenCalled();
+    expect(window.location.hash).toBe("");
+    expect(window.location.search).toBe("?next=%2Fchat");
   });
 
   it("server-renders the login form while hydration is pending so no-JS users are not stranded", () => {

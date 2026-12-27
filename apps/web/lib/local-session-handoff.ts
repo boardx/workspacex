@@ -1,5 +1,5 @@
 /**
- * WorkspaceX Local（桌面版）免登录：桌面主进程自己调 `POST /auth/login`（账号是它生成的），
+ * 旧版 WorkspaceX Local 交接协议，仅隔离预览允许消费。桌面主进程自己调 `POST /auth/login`（账号是它生成的），
  * 把契约里的 `LoginOut` 原样放进登录页 URL 的 fragment（`#wsx-local-session=<base64url json>`），
  * 登录页的 `LocalSessionHandoff` 取出来走**与表单登录同一条** `session.startSession` → 跳转。
  *

@@ -15,7 +15,7 @@ import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { MobileTabs } from "./mobile-tabs";
 import { isLocalOrg, MOCK_ORGS, type Identity, type ProjectRole } from "@/lib/identity";
 import { EditionBanner } from "./edition-banner";
-import { useIsLocalEdition } from "@/lib/edition";
+import { useDesktopSignInRequired, useGuestPreview } from "@/lib/edition";
 import {
   WorkspaceXButterflyLoader,
   type WorkspaceXButterflyLoaderVariant,
@@ -82,9 +82,10 @@ export function AppShell({
   management?: boolean;
 }) {
   const session = useOptionalSession();
+  const requireSignIn = useDesktopSignInRequired();
   // `ShellBusyProvider` 包在最外：壳层要读的那个数字由 `children` 里正在跑的那一方登记
   // （`useReportShellBusy`），所以 Provider 必须同时罩住壳层自己和 children。
-  if (identity) {
+  if (identity && !requireSignIn) {
     return (
       <ShellBusyProvider>
         <ShellChrome identity={identity} previewRole={previewRole} left={left} right={right} hideRoleSwitcher={hideRoleSwitcher} hideTopBar={hideTopBar} fullscreen={fullscreen} management={management}>
@@ -126,13 +127,13 @@ function SessionAppShell({
   // （路径 + 查询串）编码进 `?next=`，`LoginSessionGate` 与 `LoginForm` 登录
   // 成功后据此跳回原页——见 `lib/return-to.ts` 头注。
   const [guestMode, setGuestMode] = React.useState(false);
-  const localEdition = useIsLocalEdition();
+  const guestPreview = useGuestPreview();
 
   React.useEffect(() => {
-    // Resolve the stored account first. Old visitor links and local flags cannot grant
-    // a guest workspace on a cloud deployment or override a signed-in account.
+    // Local AI capabilities remain available after sign-in. Only the isolated
+    // preview may create an anonymous identity, even on an old ?guest=1 link.
     if (session.status === "loading") return;
-    const allowed = localEdition && session.status === "anonymous" && !management
+    const allowed = guestPreview && session.status === "anonymous" && !management
       && isGuestAllowedPath(window.location.pathname);
     setGuestModeActive(allowed);
     setGuestMode(allowed);
@@ -141,9 +142,9 @@ function SessionAppShell({
     if (current.searchParams.has("guest")) current.searchParams.delete("guest");
     const next = sanitizeReturnTo(current.pathname + current.search);
     router.replace(next === DEFAULT_LANDING ? "/login" : `/login?next=${encodeURIComponent(next)}`);
-  }, [localEdition, management, router, session.status]);
+  }, [guestPreview, management, router, session.status]);
 
-  if (session.status === "anonymous" && localEdition && guestMode && !management) {
+  if (session.status === "anonymous" && guestPreview && guestMode && !management) {
     const exitGuest = () => {
       setGuestModeActive(false);
       setGuestMode(false);

@@ -574,6 +574,7 @@ async fn local_chat_failure_ends_the_run_without_saving_a_fake_reply() {
     let dir = std::env::temp_dir().join(format!("wsx-offline-chat-{}", Uuid::new_v4()));
     let gw = start_gateway(CoreConfig {
         api_upstream: String::new(),
+        web_upstream: None, // standalone offline Core, without a bundled desktop login
         ollama_base_url: Some(base),
         knowledge_db_path: Some(":memory:".into()),
         policy_path: Some(dir.join("policy.json")),

@@ -11,6 +11,11 @@ export function readDeploymentEdition(env: NodeJS.ProcessEnv = process.env): Dep
   return parseDeploymentEdition(env[DEPLOYMENT_EDITION_ENV]);
 }
 
+/** The isolated test profile has no access to cloud accounts. Regular installers require sign-in. */
+export function readGuestPreview(env: NodeJS.ProcessEnv = process.env): boolean {
+  return readDeploymentEdition(env) === "local" && env.WORKSPACEX_ISOLATED_MODE === "1";
+}
+
 /**
  * 在线正式系统的地址。**没配就是 `null`**，界面据此如实说「这份安装包还没配在线地址」——
  * 不编一个域名（本仓里不存在一个已知的生产域名，编出来就是把用户送去错误的地方）。

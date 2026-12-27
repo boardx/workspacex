@@ -44,8 +44,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-// Mock AppShell so when outer session is anonymous on a guest-allowed path, it mounts real GuestSessionProvider
-// (mirroring SessionAppShell in components/shell/app-shell.tsx without needing full layout chrome mocks).
+// Model the isolated test profile's shell. Normal desktop access is tested with
+// the real SessionAppShell in app-shell-anon-redirect.test.tsx.
 vi.mock("@/components/shell/app-shell", () => ({
   AppShell: ({ children, left }: { children: React.ReactNode; left?: React.ReactNode }) => {
     const outer = useOptionalSession();
@@ -185,8 +185,8 @@ vi.mock("@/lib/guided-research-api", () => ({
 
 import { OrganizationAiCatalog } from "@/components/admin/organization-ai-catalog";
 import { CopilotKitV2Shell } from "@/components/chat/copilotkit-v2-shell";
-import { ResearchNewRoute } from "@/components/research-studio/research-new-route";
-import { ResearchStageRoute } from "@/components/research-studio/research-stage-route";
+import NewResearchPage from "@/app/research/new/page";
+import ResearchStagePage from "@/app/research/[sessionId]/[stage]/page";
 import { POST as copilotkitPost } from "@/app/api/copilotkit/[[...slug]]/route";
 
 async function readSseStream(response: Response): Promise<string> {
@@ -220,7 +220,7 @@ describe("Desktop Local Core Parity (R04-R06: Routes, Catalog, Chat Experts/Skil
     vi.unstubAllGlobals();
   });
 
-  it("allows all local desktop left-rail and sub-routes in isGuestAllowedPath while keeping auth/org-admin gated", () => {
+  it("lists isolated preview guest routes while keeping auth/org-admin gated", () => {
     const expectedAllowed = [
       "/skill",
       "/skill/s-001",
@@ -349,13 +349,13 @@ describe("Desktop Local Core Parity (R04-R06: Routes, Catalog, Chat Experts/Skil
     });
   });
 
-  it("mounts GuestSessionProvider (guest-local-offline) on ResearchNewRoute and ResearchStageRoute without redirecting to /login", () => {
+  it("mounts GuestSessionProvider on the isolated research pages without redirecting to /login", () => {
     setGuestModeActive(true);
     window.history.replaceState({}, "", "/research/new");
 
     const newView = render(
       <I18nProvider initialLocale="zh-CN">
-        <ResearchNewRoute />
+        <NewResearchPage />
       </I18nProvider>,
     );
     const intakeProbe = screen.getByTestId("research-intake-session-probe");
@@ -367,7 +367,7 @@ describe("Desktop Local Core Parity (R04-R06: Routes, Catalog, Chat Experts/Skil
     window.history.replaceState({}, "", "/research/sess-local-1/plan");
     const stageView = render(
       <I18nProvider initialLocale="zh-CN">
-        <ResearchStageRoute sessionId="sess-local-1" stage="plan" />
+        <ResearchStagePage params={{ sessionId: "sess-local-1", stage: "plan" }} />
       </I18nProvider>,
     );
     const liveProbe = screen.getByTestId("research-live-session-probe");

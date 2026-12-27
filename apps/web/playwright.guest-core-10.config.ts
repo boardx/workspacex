@@ -37,7 +37,7 @@ export default defineConfig({
     ? undefined
     : {
         command:
-          "NODE_OPTIONS=--max-old-space-size=6144 NEXT_DIST_DIR=.next-guest-core-10-e2e pnpm exec next dev -p 3198 -H 127.0.0.1",
+          "WORKSPACEX_EDITION=local WORKSPACEX_ISOLATED_MODE=1 NODE_OPTIONS=--max-old-space-size=6144 NEXT_DIST_DIR=.next-guest-core-10-e2e pnpm exec next dev -p 3198 -H 127.0.0.1",
         url: "http://127.0.0.1:3198/login",
         reuseExistingServer: !process.env.CI,
         timeout: 180_000,

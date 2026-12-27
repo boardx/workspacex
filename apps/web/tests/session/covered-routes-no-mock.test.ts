@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readGuestPreview } from "@/lib/edition-server";
 
 const COVERED_ROUTES = [
   "app/page.tsx",
@@ -27,6 +28,15 @@ const COVERED_ROUTES = [
 ];
 
 describe("authenticated routes", () => {
+  it.each([
+    ["local", undefined, false],
+    ["local", "0", false],
+    ["cloud", "1", false],
+    ["local", "1", true],
+  ] as const)("requires an isolated local test profile to allow preview (%s, %s)", (edition, isolated, allowed) => {
+    expect(readGuestPreview({ NODE_ENV: "test", WORKSPACEX_EDITION: edition, WORKSPACEX_ISOLATED_MODE: isolated })).toBe(allowed);
+  });
+
   it.each(COVERED_ROUTES)("%s delegates identity to the real session provider", (file) => {
     const source = readFileSync(resolve(process.cwd(), file), "utf8");
     expect(source).not.toContain("mockIdentity");
@@ -39,6 +49,7 @@ describe("authenticated routes", () => {
     const middleware = readFileSync(resolve(process.cwd(), "middleware.ts"), "utf8");
 
     expect(root).toContain('redirect("/login")');
+    expect(root).not.toContain("guest=1");
     expect(root).not.toContain("AppShell");
     expect(root).not.toContain("前端内核已就绪");
     expect(login).toContain("LoginSessionGate");

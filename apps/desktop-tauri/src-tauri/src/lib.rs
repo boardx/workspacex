@@ -1134,6 +1134,7 @@ pub fn resolve_isolation_profile_with_homes(
 fn build_web_standalone_env<F>(
     web_port: u16,
     gateway_url: &str,
+    cloud_origin: &str,
     aidt_engine_url_for_web: Option<&str>,
     isolated_profile: Option<&IsolatedRuntimeProfile>,
     get_env: F,
@@ -1157,7 +1158,7 @@ where
     if isolated_profile.is_none() && !has_override("WORKSPACEX_CLOUD_URL") {
         web_env.push((
             "WORKSPACEX_CLOUD_URL".to_string(),
-            "https://app.workspacex.cn".to_string(),
+            cloud_origin.to_string(),
         ));
     }
     if isolated_profile.is_some() || !has_override("NEXT_PUBLIC_API_WS_URL") {
@@ -1699,6 +1700,7 @@ pub fn run() {
         let web_env = build_web_standalone_env(
             web_port,
             &gateway_url,
+            &handle.initial_cloud_origin,
             aidt_engine_url_for_web.as_deref(),
             isolated_profile.as_ref(),
             |key| std::env::var(key).ok(),

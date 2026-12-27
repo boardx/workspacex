@@ -30,17 +30,20 @@ import {
 
 interface EditionContextValue {
   readonly edition: DeploymentEditionValue;
+  readonly guestPreview: boolean;
   /** 在线正式系统的地址；`null` = 这份安装包没配（界面必须如实说，不许编）。 */
   readonly cloudUrl: string | null;
 }
 
-const EditionContext = React.createContext<EditionContextValue>({ edition: "cloud", cloudUrl: null });
+const EditionContext = React.createContext<EditionContextValue>({ edition: "cloud", cloudUrl: null, guestPreview: false });
 
 export function EditionProvider(
-  { edition, cloudUrl = null, children }:
-  { edition: DeploymentEditionValue; cloudUrl?: string | null; children: React.ReactNode },
+  { edition, cloudUrl = null, guestPreview = false, children }:
+  { edition: DeploymentEditionValue; cloudUrl?: string | null; guestPreview?: boolean; children: React.ReactNode },
 ): React.ReactElement {
-  const value = React.useMemo<EditionContextValue>(() => ({ edition, cloudUrl }), [edition, cloudUrl]);
+  const value = React.useMemo<EditionContextValue>(() => ({
+    edition, cloudUrl, guestPreview: edition === "local" && guestPreview,
+  }), [edition, cloudUrl, guestPreview]);
   return <EditionContext.Provider value={value}>{children}</EditionContext.Provider>;
 }
 
@@ -58,6 +61,16 @@ export function useCloudUrl(): string | null {
 
 export function useIsLocalEdition(): boolean {
   return useEdition() === "local";
+}
+
+export function useGuestPreview(): boolean {
+  return React.useContext(EditionContext).guestPreview;
+}
+
+/** Standalone preview pages must use the real session in a regular desktop install. */
+export function useDesktopSignInRequired(): boolean {
+  const { edition, guestPreview } = React.useContext(EditionContext);
+  return edition === "local" && !guestPreview;
 }
 
 /** 当前版次少掉的能力（界面「这里做不到什么」那一段的唯一来源）。 */

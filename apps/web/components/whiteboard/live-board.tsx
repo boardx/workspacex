@@ -42,8 +42,7 @@ export function LiveBoard({ boardId, stickyDraft, onSelectionChange, onExit }: {
   const session = useOptionalSession();
   const isGuestMode =
     isGuestBoardId(boardId) ||
-    session?.session?.sessionToken === 'guest-local-offline' ||
-    search.get('guest') === '1';
+    session?.session?.sessionToken === 'guest-local-offline';
   const providerRef = useRef<WhiteboardProvider | null>(null);
   const readCommandRevision = useCallback(() => providerRef.current?.commandRevision() ?? null, []);
   const awareness = useCallback((cursor: {x:number;y:number}|null, selected:string[], editingObjectId: string | null,collaboration:{viewport:{centerX:number;centerY:number;zoom:number;revision:number};presenting:boolean;followingActorId:string|null},pointer?:Parameters<WhiteboardProvider["awareness"]>[4]) => providerRef.current?.awareness(cursor,selected,editingObjectId,collaboration,pointer), []);

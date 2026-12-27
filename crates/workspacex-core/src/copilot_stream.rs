@@ -1013,6 +1013,17 @@ pub(crate) async fn core_copilotkit_stream(
         .into_response();
     }
 
+    if let Some(error) = state.chat_auth_error(&headers).await {
+        return error;
+    }
+    run_copilot_agent(state, headers, raw_body).await
+}
+
+async fn run_copilot_agent(
+    state: Arc<GatewayState>,
+    headers: HeaderMap,
+    raw_body: Value,
+) -> Response {
     // Unwrap CopilotKit v2 single-endpoint envelope (`{ method: "agent/run", body: { ... } }`).
     let payload = if raw_body.get("method").and_then(|v| v.as_str()) == Some("agent/run") {
         raw_body.get("body").cloned().unwrap_or(raw_body)
@@ -1521,6 +1532,20 @@ pub(crate) async fn core_models_chat_stream(
     {
         raw_body["threadId"] = json!(format!("aidt-{}", Uuid::new_v4()));
     }
+    // The AIDT sidecar submits one-shot model prompts without an account
+    // header. Never let that path select or create a personal thread.
+    if !headers.contains_key(header::AUTHORIZATION)
+        && raw_body.get("method").is_none()
+        && raw_body["threadId"].as_str().is_some_and(|id| id.starts_with("aidt-"))
+        && raw_body["model"].is_string()
+        && raw_body["forwardedProps"]["modelRoutingPolicy"].is_string()
+        && raw_body["forwardedProps"]["policyPreset"].is_string()
+        && raw_body["forwardedProps"].get("chatThreadId").is_none()
+        && raw_body["forwardedProps"].get("clientMessageId").is_none()
+    {
+        raw_body["threadId"] = json!(format!("aidt-{}", Uuid::new_v4()));
+        return run_copilot_agent(state, headers, raw_body).await;
+    }
     core_copilotkit_stream(State(state), headers, Json(raw_body)).await
 }
 
@@ -1560,6 +1585,9 @@ pub(crate) async fn core_generate_thread_title(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
+    if let Some(error) = state.chat_auth_error(&headers).await {
+        return error;
+    }
     let seed_text = non_empty_trimmed(body.get("text").and_then(|v| v.as_str()))
         .or_else(|| non_empty_trimmed(body.get("prompt").and_then(|v| v.as_str())))
         .or_else(|| {

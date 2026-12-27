@@ -45,7 +45,8 @@ it.each([
   expect(harness.push).toHaveBeenLastCalledWith(href);
 });
 
-it("shows provider-authoritative pending and reconnect in the cloud without a standalone banner", async () => {
+it.each(["", "guest=1"])("preserves provider-authoritative cloud sync through reconnect with search %j", async query => {
+  harness.query = query;
   render(<LiveBoard boardId="00000000-0000-4000-8000-000000000007" />);
   await waitFor(() => expect(harness.state).not.toBeNull());
   expect(screen.queryByTestId("board-sync-banner")).toBeNull();
@@ -65,7 +66,7 @@ it("shows provider-authoritative pending and reconnect in the cloud without a st
   expect(screen.getByTestId("editor-status")).toHaveTextContent("已忽略 1 个重复确认");
   fireEvent.click(screen.getByTestId("board-retry-sync")); expect(harness.retry).toHaveBeenCalledOnce();
   expect(screen.getByTestId("editor-status")).toHaveAttribute("data-comments-readonly","true");
-  act(()=>harness.state?.({ ...online, role:"commenter", pending: 0 }));
+  act(()=>harness.state?.({ ...online, role:"commenter", pending: 0, appliedRevision: { epoch: 1, seq: 12 } }));
   expect(await screen.findByTestId("editor-status")).toHaveTextContent("已同步 · 序列 12");
   expect(screen.getByTestId("editor-status")).toHaveAttribute("data-comments-readonly","false");
   expect(screen.queryByTestId("board-sync-banner")).toBeNull();

@@ -26,7 +26,7 @@ import { takeAidtVerification } from "@/lib/aidt-invitation-return";
 import { useSession } from "@/components/session/session-provider";
 import { sanitizeReturnTo } from "@/lib/return-to";
 import { useDesktopAccountService } from "@/lib/desktop-account-service";
-import { useEdition } from "@/lib/edition";
+import { useEdition, useGuestPreview } from "@/lib/edition";
 import { WORKSPACEX_UPDATE_MANIFEST_URL } from "@/lib/desktop-update";
 
 const FALLBACK_MACOS_DOWNLOAD_URL = "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.31-arm64.dmg";
@@ -49,6 +49,7 @@ const FALLBACK_WINDOWS_DOWNLOAD_URL = "https://files.workspacex.cn/workspacex/Wo
 export function LoginForm({ state, next, children }: { state: UiState; next?: string; children?: React.ReactNode }) {
   const { t, locale } = useI18n();
   const edition = useEdition();
+  const guestPreview = useGuestPreview();
   const session = useSession();
   const formNavigating = React.useContext(LoginDocumentNavigation);
   const account = useDesktopAccountService();
@@ -282,7 +283,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
               </option>
             ))}
           </select>
-          <p className="text-11 text-muted-foreground">{t("shell.cloudAccount.hint")}</p>
+          <p className="text-11 text-muted-foreground">{t("shell.cloudAccount.loginHint")}</p>
         </div>
       )}
       {account.failed && (
@@ -452,7 +453,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         <p className="text-12 text-muted-foreground" data-testid="login-invited-hint">
           {t("auth.invited")}
         </p>
-        {edition === "local" && (
+        {guestPreview && (
           <div className="pt-1">
             <a
               href="/home?guest=1"
@@ -465,23 +466,23 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         )}
       </div>
 
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3 text-11 text-muted-foreground"
-        data-testid="login-region-desktop-footer"
-      >
-        {!account.service && <span className="inline-flex items-center gap-1" data-testid="login-region-indicator">
-          <Globe aria-hidden className="h-3.5 w-3.5" />
-          {(() => {
-            const host = hydrated && typeof window !== "undefined" ? window.location.hostname : "";
-            const isCn = host.endsWith(".cn") || (!host && locale === "zh-CN");
-            const isLocal = host === "localhost" || host === "127.0.0.1";
-            if (locale === "zh-CN") {
-              return `当前区域：${isLocal ? "本地" : isCn ? "中国区" : "国际区"}`;
-            }
-            return `Region: ${isLocal ? "Local" : isCn ? "China" : "Global"}`;
-          })()}
-        </span>}
-        {edition !== "local" && (
+      {edition !== "local" && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3 text-11 text-muted-foreground"
+          data-testid="login-region-desktop-footer"
+        >
+          <span className="inline-flex items-center gap-1" data-testid="login-region-indicator">
+            <Globe aria-hidden className="h-3.5 w-3.5" />
+            {(() => {
+              const host = hydrated && typeof window !== "undefined" ? window.location.hostname : "";
+              const isCn = host.endsWith(".cn") || (!host && locale === "zh-CN");
+              const isLocal = host === "localhost" || host === "127.0.0.1";
+              if (locale === "zh-CN") {
+                return `当前区域：${isLocal ? "本地" : isCn ? "中国区" : "国际区"}`;
+              }
+              return `Region: ${isLocal ? "Local" : isCn ? "China" : "Global"}`;
+            })()}
+          </span>
           <a
             href={desktopDownloadUrl}
             target="_blank"
@@ -492,8 +493,8 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
             <Download aria-hidden className="h-3.5 w-3.5" />
             {locale === "zh-CN" ? "下载桌面客户端" : "Download Desktop App"}
           </a>
-        )}
-      </div>
+        </div>
+      )}
     </form>
   );
 

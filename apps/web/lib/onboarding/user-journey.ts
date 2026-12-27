@@ -184,7 +184,8 @@ function hasStorage(): boolean {
 
 /** Outside React, use the same request-time edition as EditionProvider (app/layout.tsx). */
 export function isGuestModeActive(queryOnly = false): boolean {
-  if (typeof document === "undefined" || document.documentElement.dataset.edition !== "local") return false;
+  if (typeof document === "undefined" || document.documentElement.dataset.edition !== "local"
+    || document.documentElement.dataset.guestPreview !== "1") return false;
   if (!hasStorage() || getStoredSessionToken()) return false;
   if (new URLSearchParams(window.location.search).get("guest") === "1") {
     setGuestModeActive(true);
