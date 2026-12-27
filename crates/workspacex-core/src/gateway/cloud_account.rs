@@ -13,6 +13,8 @@ use serde_json::json;
 use serde_json::Value;
 use std::{collections::BTreeMap, io, path::Path, sync::Arc};
 
+mod default_region;
+
 pub(super) const DEFAULT_ORIGIN: &str = "https://app.workspacex.cn";
 
 fn regions() -> BTreeMap<&'static str, &'static str> {
@@ -23,7 +25,27 @@ fn regions() -> BTreeMap<&'static str, &'static str> {
     ])
 }
 
-pub(super) fn initial_mode(isolated: bool, persisted: Option<&Path>) -> RuntimeModeState {
+pub(super) fn initial_mode(
+    isolated: bool,
+    persisted: Option<&Path>,
+    fresh_desktop: bool,
+) -> RuntimeModeState {
+    initial_mode_with(
+        isolated,
+        persisted,
+        fresh_desktop,
+        std::env::var("WORKSPACEX_CLOUD_URL").ok().as_deref(),
+        default_region::recommended,
+    )
+}
+
+fn initial_mode_with(
+    isolated: bool,
+    persisted: Option<&Path>,
+    fresh_desktop: bool,
+    deployment: Option<&str>,
+    recommend: impl FnOnce() -> &'static str,
+) -> RuntimeModeState {
     let mut current = RuntimeModeState {
         mode: if isolated {
             "local-only"
@@ -38,16 +60,40 @@ pub(super) fn initial_mode(isolated: bool, persisted: Option<&Path>) -> RuntimeM
     if isolated {
         return current;
     }
-    if let Some(saved) = persisted
-        .and_then(|dir| std::fs::read(dir.join("runtime-mode.json")).ok())
+    let path = persisted.map(|dir| dir.join("runtime-mode.json"));
+    if let Some(saved) = path
+        .as_ref()
+        .and_then(|p| std::fs::read(p).ok())
         .and_then(|raw| serde_json::from_slice::<RuntimeModeState>(&raw).ok())
         .filter(|saved| !saved.mode.trim().is_empty() && !saved.cloud_origin.trim().is_empty())
     {
         current = saved;
-    } else if let Ok(origin) = std::env::var("WORKSPACEX_CLOUD_URL") {
-        let origin = origin.trim().trim_end_matches('/');
-        if origin.starts_with("http://") || origin.starts_with("https://") {
-            current.cloud_origin = origin.into();
+    } else {
+        let damaged = path
+            .as_ref()
+            .is_some_and(|p| !matches!(p.try_exists(), Ok(false)));
+        if damaged {
+            // A corrupt or inaccessible file gives no evidence of the old origin.
+            current.session_digests = Some(Vec::new());
+        }
+        if let Some(origin) = deployment.map(str::trim).filter(|url| !url.is_empty()) {
+            let origin = origin.trim_end_matches('/');
+            if origin.starts_with("http://") || origin.starts_with("https://") {
+                current.cloud_origin = origin.into();
+            }
+        } else if let Some(path) = path.filter(|_| fresh_desktop && !damaged) {
+            // Pin even an automatic choice before use. A surviving WebView token
+            // must never reach a service inferred from the device's settings.
+            current.session_digests = Some(Vec::new());
+            let region = recommend();
+            let recommended = RuntimeModeState {
+                cloud_region: region.into(),
+                cloud_origin: regions()[region].into(),
+                ..current.clone()
+            };
+            if crate::policy::write_json_atomic(&path, &recommended).is_ok() {
+                current = recommended;
+            }
         }
     }
     // Older saved configurations and explicit deployment URLs can have a stale region label.
@@ -176,7 +222,7 @@ pub(super) async fn core_set_mode(
 
 // A switch affects every window using the gateway. After it, only accept sessions
 // actually issued by the new service, even for clients with separate localStorage.
-// Existing installs keep their signed-in session until the first service change.
+// Older installs without a binding keep their signed-in session until the first service change.
 impl RuntimeModeState {
     pub(crate) fn is_official_cloud_origin(&self) -> bool {
         regions().get(self.cloud_region.as_str()).copied() == Some(self.cloud_origin.as_str())
@@ -250,6 +296,10 @@ pub(super) async fn proxy_cloud_api_request(
             "/auth/login"
                 | "/auth/wechat/login"
                 | "/auth/email-verifications/confirm"
+                | "/org-invites/activate"
+                | "/org-invites/activate-via-link"
+                | "/org-invites/accept"
+                | "/org-invites/accept-via-link"
                 | "/project-invitations/activate"
         );
     let target_url = format!(
@@ -343,4 +393,70 @@ pub(super) async fn proxy_cloud_api_request(
     let stream = upstream_resp.bytes_stream();
     out.body(Body::from_stream(stream))
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+#[cfg(test)]
+mod startup_tests {
+    use super::*;
+    use std::fs;
+
+    fn no_lookup() -> &'static str {
+        panic!("the device region must not be consulted")
+    }
+
+    fn old_session() -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "authorization",
+            HeaderValue::from_static("Bearer old-token"),
+        );
+        headers
+    }
+
+    #[test]
+    fn first_recommendation_is_pinned_and_rejects_unbound_tokens() {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let mode = initial_mode_with(false, Some(&dir), true, None, || "us");
+        assert_eq!(mode.cloud_origin, regions()["us"]);
+        assert!(!mode.permits_session(&old_session()));
+        assert!(mode.permits_session(&HeaderMap::new()));
+
+        let restored = initial_mode_with(false, Some(&dir), true, Some(DEFAULT_ORIGIN), no_lookup);
+        assert_eq!(restored.cloud_region, "us");
+        assert!(!restored.permits_session(&old_session()));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn legacy_profile_deployment_and_isolation_skip_recommendation() {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let legacy = initial_mode_with(false, Some(&dir), false, None, no_lookup);
+        assert_eq!(legacy.cloud_origin, DEFAULT_ORIGIN);
+        assert!(legacy.permits_session(&old_session()));
+        let deployed = initial_mode_with(false, Some(&dir), true, Some(regions()["us"]), no_lookup);
+        assert_eq!(deployed.cloud_region, "us");
+        let isolated = initial_mode_with(true, Some(&dir), true, Some(regions()["us"]), no_lookup);
+        assert_eq!(isolated.mode, "local-only");
+        assert_eq!(isolated.cloud_origin, DEFAULT_ORIGIN);
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn save_failure_or_corruption_never_activates_a_different_region() {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let file = dir.join("runtime-mode.json");
+        let failed = initial_mode_with(false, Some(&dir), true, None, || {
+            fs::create_dir_all(&file).unwrap(); // atomic rename onto a directory must fail
+            "us"
+        });
+        assert_eq!(failed.cloud_origin, DEFAULT_ORIGIN);
+        assert!(!failed.permits_session(&old_session()));
+        fs::remove_dir(&file).unwrap();
+        fs::write(&file, "{").unwrap();
+        let damaged = initial_mode_with(false, Some(&dir), true, None, no_lookup);
+        assert_eq!(damaged.cloud_origin, DEFAULT_ORIGIN);
+        assert!(!damaged.permits_session(&old_session()));
+        assert_eq!(fs::read_to_string(file).unwrap(), "{");
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

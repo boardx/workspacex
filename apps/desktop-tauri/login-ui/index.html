@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WorkspaceX</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      font: 14px/1.6 system-ui, sans-serif;
+      color: #625d59;
+      background: #faf9f8;
+      text-align: center;
+    }
+    strong { color: #211e1d; font-size: 22px; letter-spacing: -0.6px; }
+    button {
+      padding: 8px 24px;
+      border: 0;
+      border-radius: 8px;
+      background: #211e1d;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <strong>WorkspaceX</strong>
+    <p role="status" id="status"></p>
+    <button type="button" id="retry" hidden></button>
+  </main>
+  <script src="./start.js"></script>
+</body>
+</html>

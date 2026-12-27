@@ -838,6 +838,7 @@ fn web_standalone_env_parity_and_isolated_tmpdir() {
     let env_map: std::collections::HashMap<String, String> = build_web_standalone_env(
         3100,
         "http://127.0.0.1:19836",
+        "https://app.workspacex.cn",
         Some("http://127.0.0.1:19837"),
         Some(&prof),
         |_| None,
@@ -873,6 +874,7 @@ fn web_standalone_env_parity_and_isolated_tmpdir() {
     let normal_env_map: std::collections::HashMap<String, String> = build_web_standalone_env(
         3100,
         "http://127.0.0.1:19836",
+        "https://app.workspacex.us",
         None,
         None,
         |_| None,
@@ -881,12 +883,13 @@ fn web_standalone_env_parity_and_isolated_tmpdir() {
     .collect();
     assert_eq!(
         normal_env_map.get("WORKSPACEX_CLOUD_URL").map(String::as_str),
-        Some("https://app.workspacex.cn")
+        Some("https://app.workspacex.us")
     );
 
     let override_env_map: std::collections::HashMap<String, String> = build_web_standalone_env(
         3100,
         "http://127.0.0.1:19836",
+        "https://app.workspacex.cn",
         None,
         None,
         |k| (k == "WORKSPACEX_CLOUD_URL").then(|| "https://app.workspacex.us".to_string()),

@@ -4,7 +4,7 @@
   "version": "0.3.52",
   "identifier": "com.workspacex.local",
   "build": {
-    "frontendDist": "../shell-ui"
+    "frontendDist": "../login-ui"
   },
   "app": {
     "withGlobalTauri": true,

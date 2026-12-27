@@ -1042,9 +1042,7 @@ async fn local_session_briefing_endpoints_and_web_sidecar_redirect_rewrite() {
     });
 
     let ws = TempWorkspace::new("briefing-redirect");
-    let mut cfg = ws.config(None);
-    cfg.web_upstream = Some(format!("http://127.0.0.1:{web_port}"));
-    let gw = start_gateway(cfg).await.unwrap();
+    let gw = start_gateway(ws.config(None)).await.unwrap();
 
     let no_redirect_client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -1097,6 +1095,16 @@ async fn local_session_briefing_endpoints_and_web_sidecar_redirect_rewrite() {
         .unwrap();
     assert_exact_keys(&ev_rec, &["recorded"], "recordSessionBriefingEvent.out");
     assert_eq!(ev_rec, json!({ "recorded": true }));
+    gw.shutdown().await;
+
+    // Upgrading a local profile to the installed desktop must not expose its guest data.
+    let mut cfg = ws.config(None);
+    cfg.web_upstream = Some(format!("http://127.0.0.1:{web_port}"));
+    let gw = start_gateway(cfg).await.unwrap();
+    for path in ["/api/knowledge-graph/briefing", "/knowledge-graph/briefing"] {
+        let response = no_redirect_client.get(format!("{}{path}", gw.url)).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
 
     // 3. Web sidecar 307/308 redirects rewrite internal sidecar port to gateway origin
     let r307 = no_redirect_client

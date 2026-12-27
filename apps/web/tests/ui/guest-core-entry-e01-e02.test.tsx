@@ -109,6 +109,7 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   delete document.documentElement.dataset.edition;
+  delete document.documentElement.dataset.guestPreview;
   vi.restoreAllMocks();
 });
 
@@ -119,11 +120,19 @@ describe("E01-E02 Entry Shell & Guest Core Capabilities", () => {
     expect(screen.getByTestId("login-create-org")).toBeInTheDocument();
   });
 
-  it("desktop LoginForm routes guest CTA directly to /home?guest=1 and highlights core capabilities in zh-CN and en", () => {
+  it("desktop sign-in hides guest access and the loopback region before the account server loads", () => {
+    render(<EditionProvider edition="local"><SessionProvider><LoginForm state="default" /></SessionProvider></EditionProvider>);
+    expect(screen.getByTestId("login-form")).toBeInTheDocument();
+    expect(screen.queryByTestId("login-guest-offline-btn")).toBeNull();
+    expect(screen.queryByTestId("login-region-indicator")).toBeNull();
+    expect(screen.queryByTestId("login-desktop-download")).toBeNull();
+  });
+
+  it("isolated preview LoginForm routes guest CTA to /home?guest=1 in zh-CN and en", () => {
     const zhView = render(
       <I18nProvider initialLocale="zh-CN">
         <SessionProvider>
-          <EditionProvider edition="local"><LoginForm state="default" /></EditionProvider>
+          <EditionProvider edition="local" guestPreview><LoginForm state="default" /></EditionProvider>
         </SessionProvider>
       </I18nProvider>,
     );
@@ -140,7 +149,7 @@ describe("E01-E02 Entry Shell & Guest Core Capabilities", () => {
     const enView = render(
       <I18nProvider initialLocale="en">
         <SessionProvider>
-          <EditionProvider edition="local"><LoginForm state="default" /></EditionProvider>
+          <EditionProvider edition="local" guestPreview><LoginForm state="default" /></EditionProvider>
         </SessionProvider>
       </I18nProvider>,
     );
@@ -301,6 +310,7 @@ describe("E01-E02 Entry Shell & Guest Core Capabilities", () => {
 
   it("useHomeWork fires zero cloud API requests in guest mode and returns local guest threads", async () => {
     document.documentElement.dataset.edition = "local";
+    document.documentElement.dataset.guestPreview = "1";
     createGuestThread("Guest Local Strategy Session");
 
     const { result, unmount } = renderHook(() => {

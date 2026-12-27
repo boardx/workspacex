@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AidtPage from "@/app/aidt/page";
 import AidtStudioPage from "@/app/aidt/studio/page";
@@ -32,9 +32,9 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function renderDesktop(page: React.ReactNode) {
+function renderDesktop(page: React.ReactNode, guestPreview = false) {
   return render(
-    <EditionProvider edition="local">
+    <EditionProvider edition="local" guestPreview={guestPreview}>
       <SessionProvider>{page}</SessionProvider>
     </EditionProvider>,
   );
@@ -67,9 +67,19 @@ it.each(["/aidt", "/aidt/studio"])("restores the organization at %s even with a 
   expect(api.groups).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org", userId: "member" }), expect.any(Function));
 });
 
-it("opens Studio on /aidt for offline guests without a forced guest query or sign-in", async () => {
+it.each(["/aidt", "/aidt/studio"])("requires sign-in for anonymous desktop access to %s even on old guest links", async path => {
+  setGuestModeActive(true);
+  history.replaceState(null, "", path + "?guest=1");
+  renderDesktop(path === "/aidt" ? await AidtPage() : await AidtStudioPage({}));
+  await waitFor(() => expect(api.replace).toHaveBeenCalledWith(`/login?next=${encodeURIComponent(path)}`));
+  expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
+  expect(api.identity).not.toHaveBeenCalled();
+  expect(api.groups).not.toHaveBeenCalled();
+});
+
+it("allows offline Studio access in the isolated preview", async () => {
   history.replaceState(null, "", "/aidt");
-  renderDesktop(await AidtPage());
+  renderDesktop(await AidtPage(), true);
   expect(await screen.findByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html");
   expect(api.identity).not.toHaveBeenCalled();
   expect(api.groups).not.toHaveBeenCalled();

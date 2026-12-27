@@ -9,6 +9,7 @@ import * as React from "react";
 import { usePathname } from "next/navigation";
 import { CopilotKit, useAgentContext } from "@copilotkit/react-core/v2";
 import { getStoredSessionToken } from "@/lib/api-client";
+import { isLocalAccountToken } from "@/lib/local-account";
 import { isGuestModeActive } from "@/lib/onboarding/user-journey";
 import { useCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent-selection";
 import { COPILOTKIT_V2_SELECTED_AGENT_HEADER } from "@/lib/copilotkit-v2-agent-header";
@@ -101,7 +102,7 @@ export const GUEST_LOCAL_OFFLINE_TOKEN = "guest-local-offline";
 
 export function resolveCopilotKitAuthToken(): string | null {
   const stored = getStoredSessionToken();
-  if (stored !== null) return stored;
+  if (stored !== null) return isLocalAccountToken(stored) ? null : stored;
   if (isGuestModeActive()) return GUEST_LOCAL_OFFLINE_TOKEN;
   return null;
 }
@@ -115,8 +116,7 @@ export function CopilotKitV2Providers({ children }: { children: React.ReactNode 
   // `headers` prop 换了新引用——这是"构造时机偶然踩中空档"的时序竞争，不是每次都发生，
   // 靠 `page.waitForTimeout` 加大延迟也压不住（等的是错误的东西）。惰性初始化让首帧
   // 就是最终值，消灭这个空档本身，而不是试图跑赢它。
-  // 当未登录且处于访客模式（`?guest=1` 或 `wsx.guestMode.v1 === "1"`）时，回落到
-  // `Bearer guest-local-offline`，确保独立启动 `apps/web` 时也能走本地/Core 访客对话。
+  // 只有隔离测试版允许签发临时访客令牌，安装版不能复用旧的访客凭据。
   const [token, setToken] = React.useState<string | null>(() => resolveCopilotKitAuthToken());
   const { selectedAgentId } = useCopilotKitV2AgentSelection();
 

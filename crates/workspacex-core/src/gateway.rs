@@ -8,7 +8,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Multipart, Request, State, WebSocketUpgrade};
-use axum::http::{HeaderName, HeaderValue, StatusCode, Uri};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -115,6 +115,23 @@ pub(crate) struct GatewayState {
 }
 
 impl GatewayState {
+    fn requires_cloud_account(&self) -> bool {
+        self.persist_runtime_mode
+            && self.config.api_upstream.trim().is_empty()
+            && self.config.web_upstream.is_some()
+            && !self.is_isolated()
+    }
+
+    pub(crate) async fn chat_auth_error(&self, headers: &HeaderMap) -> Option<Response> {
+        if self.requires_cloud_account()
+            && (!has_real_cloud_bearer_token(headers)
+                || !self.runtime_mode.read().await.permits_session(headers))
+        {
+            return Some(cloud_account::sign_in_required());
+        }
+        None
+    }
+
     pub(crate) fn is_isolated(&self) -> bool {
         self.config.isolated_mode
             || self.isolated_mode.load(AtomicOrdering::SeqCst)
@@ -153,6 +170,8 @@ impl GatewayState {
 pub struct GatewayHandle {
     pub addr: SocketAddr,
     pub url: String,
+    /// Startup snapshot for the bundled web process. Use /_core/mode for later changes.
+    pub initial_cloud_origin: String,
     updater: Arc<UpdateManager>,
     isolated_mode: Arc<AtomicBool>,
     model_pulls: Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
@@ -3294,7 +3313,7 @@ pub(crate) fn has_real_cloud_bearer_token(headers: &axum::http::HeaderMap) -> bo
     else {
         return false;
     };
-    !tok.is_empty() && tok != "guest-local-offline" && !tok.starts_with("local-")
+    !tok.is_empty() && !matches!(tok, "guest-local-offline" | "preview-token") && !tok.starts_with("local-")
 }
 
 fn is_cloud_auth_or_sync_subpath(api_subpath: &str) -> bool {
@@ -3756,8 +3775,20 @@ async fn dispatch_fallback(
             || api_subpath == "/organizations"
             || api_subpath.starts_with("/organizations/")
             || api_subpath.starts_with("/billing/");
+        let desktop = state.requires_cloud_account();
+        let account_entry = is_cloud_route && !api_subpath.starts_with("/sync/");
+        // No installed desktop request may fall through to the SQLite guest
+        // workspace. Public login, account recovery and invitation calls remain
+        // available without a session, but never forward old local credentials.
+        if desktop && ((!has_real_cloud_token
+            && (req.headers().contains_key(axum::http::header::AUTHORIZATION)
+                || (!account_entry && api_subpath != "/healthz")))
+            || !mode_snapshot.permits_session(req.headers()))
+        {
+            return cloud_account::sign_in_required();
+        }
         let allow_cloud_proxy = if mode_snapshot.mode == "local-only" {
-            api_subpath.starts_with("/auth/")
+            api_subpath.starts_with("/auth/") || (desktop && account_entry)
                 || (has_real_cloud_token && is_identity_or_org_route)
         } else {
             is_cloud_route || has_real_cloud_token
@@ -3916,6 +3947,11 @@ pub async fn start_gateway_with_template_store(
             && configured_knowledge_path.as_deref() == Some(std::path::Path::new(":memory:")));
     let workspace_db_path = (!use_in_memory_workspace)
         .then(|| data_root_dir.join("local_workspace.sqlite"));
+    // Earlier desktops could retain a CN session in the WebView without writing
+    // runtime-mode.json. Check before opening the store creates its database.
+    let fresh_desktop = config.api_upstream.trim().is_empty()
+        && config.web_upstream.is_some()
+        && workspace_db_path.as_ref().is_some_and(|path| matches!(path.try_exists(), Ok(false)));
     let local_workspace = Arc::new(
         crate::local_api::LocalWorkspaceStore::open(workspace_db_path.as_deref()).map_err(
             |err| io::Error::other(format!("failed to initialize local workspace sqlite store: {err}")),
@@ -3923,8 +3959,9 @@ pub async fn start_gateway_with_template_store(
     );
 
     let initial_mode_state = cloud_account::initial_mode(
-        is_isolated_boot, (!use_in_memory_workspace).then_some(data_root_dir.as_path()),
+        is_isolated_boot, (!use_in_memory_workspace).then_some(data_root_dir.as_path()), fresh_desktop,
     );
+    let initial_cloud_origin = initial_mode_state.cloud_origin.clone();
 
     let state = Arc::new(GatewayState {
         config,
@@ -4081,6 +4118,7 @@ pub async fn start_gateway_with_template_store(
     Ok(GatewayHandle {
         addr,
         url: gateway_url,
+        initial_cloud_origin,
         updater,
         isolated_mode,
         model_pulls: handle_model_pulls,

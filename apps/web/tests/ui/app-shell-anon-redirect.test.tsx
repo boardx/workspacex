@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+vi.mock("@/lib/i18n/server", () => ({ readLocale: () => "zh-CN" }));
 
 const sessionStatus = vi.hoisted(() => ({ current: "anonymous" as string }));
 vi.mock("@/components/session/session-provider", () => ({
@@ -16,6 +17,7 @@ vi.mock("@/components/session/session-provider", () => ({
   useOptionalSession: () => ({ status: sessionStatus.current }),
 }));
 
+import RecPage from "@/app/rec/page";
 import { AppShell } from "@/components/shell/app-shell";
 import { EditionProvider } from "@/lib/edition";
 import { GUEST_MODE_STORAGE_KEY } from "@/lib/onboarding/user-journey";
@@ -74,9 +76,38 @@ describe("SessionAppShell 匿名跳转带 next", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it.each(["/home", "/billing", "/canvas"])("桌面端本地访客入口 %s 仍可用", async path => {
-    setUrl(path);
+  it.each([
+    ["/home", "", "/login"],
+    ["/home", "?guest=1", "/login"],
+    ["/chat", "?guest=1", "/login?next=%2Fchat"],
+    ["/aidt", "?guest=1&group=alpha", "/login?next=%2Faidt%3Fgroup%3Dalpha"],
+    ["/billing", "", "/login?next=%2Fbilling"],
+    ["/canvas", "", "/login?next=%2Fcanvas"],
+  ])("桌面端匿名访问 %s%s 清理访客状态并要求登录", async (path, search, target) => {
+    setUrl(path, search);
+    window.localStorage.setItem(GUEST_MODE_STORAGE_KEY, "1");
     const view = render(<EditionProvider edition="local">
+      <AppShell previewRole={null}>content</AppShell>
+    </EditionProvider>);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(target));
+    expect(view.queryByTestId("guest-workspace")).toBeNull();
+    expect(view.queryByText("content")).toBeNull();
+    expect(window.localStorage.getItem(GUEST_MODE_STORAGE_KEY)).toBeNull();
+  });
+
+  it("桌面端进入项目录音页不能通过预览身份绕过登录", async () => {
+    setUrl("/rec", "?mode=project&guest=1");
+    const view = render(<EditionProvider edition="local">
+      <RecPage searchParams={{ mode: "project" }} />
+    </EditionProvider>);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/login?next=%2Frec%3Fmode%3Dproject"));
+    expect(view.queryByTestId("guest-workspace")).toBeNull();
+    expect(view.queryByTestId("app-shell")).toBeNull();
+  });
+
+  it.each(["/home", "/billing", "/canvas"])("仅隔离测试版保留访客入口 %s", async path => {
+    setUrl(path);
+    const view = render(<EditionProvider edition="local" guestPreview>
       <AppShell previewRole={null}><div>content</div></AppShell>
     </EditionProvider>);
     expect(await view.findByTestId("guest-workspace")).toBeVisible();

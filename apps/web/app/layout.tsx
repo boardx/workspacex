@@ -8,7 +8,7 @@ import fonts from "./fonts.module.css";
 import "./globals.css";
 import { Providers } from "./providers";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme";
-import { readCloudUrl, readDeploymentEdition } from "@/lib/edition-server";
+import { readCloudUrl, readDeploymentEdition, readGuestPreview } from "@/lib/edition-server";
 
 // Keep the existing font families and real variable weights while packaging assets locally.
 export async function generateMetadata(): Promise<Metadata> {
@@ -46,15 +46,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
    */
   const locale = readLocale();
   const edition = readDeploymentEdition();
+  const guestPreview = readGuestPreview();
   const cloudUrl = readCloudUrl();
   return (
-    <html lang={locale} data-edition={edition} suppressHydrationWarning>
+    <html lang={locale} data-edition={edition} data-guest-preview={guestPreview ? "1" : undefined} suppressHydrationWarning>
       <head>
         {/* 主题阻塞脚本：早于 hydration 执行，读 localStorage 定初始 `.dark`，避免刷新闪烁。 */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
       </head>
       <body className={`${fonts.variables} font-sans antialiased`}>
-        <Providers locale={locale} edition={edition} cloudUrl={cloudUrl}>{children}</Providers>
+        <Providers locale={locale} edition={edition} cloudUrl={cloudUrl} guestPreview={guestPreview}>{children}</Providers>
       </body>
     </html>
   );

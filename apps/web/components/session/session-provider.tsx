@@ -3,6 +3,9 @@
 import { withOrganizationSelection, withSessionStorageLock, SessionReplacementSupersededError } from "@/lib/session-storage-lock";
 import * as React from "react";
 import type { LoginOut } from "@/lib/auth";
+import { isLocalAccountToken } from "@/lib/local-account";
+import { useDesktopSignInRequired, useGuestPreview } from "@/lib/edition";
+import { setGuestModeActive } from "@/lib/onboarding/user-journey";
 import {
   ApiError,
   getStoredSessionToken,
@@ -123,6 +126,11 @@ type SessionRead =
   | { readonly kind: "ready"; readonly session: SessionInfo }
   | { readonly kind: "absent" | "invalid" | "pending" };
 
+function isLocalAccount(token: string, userId: string, orgIds: readonly string[]): boolean {
+  return isLocalAccountToken(token) || userId === "guest-local-user" || userId === "local-guest-user"
+    || orgIds.includes("guest-local-org");
+}
+
 function readSession(): SessionRead {
   const sessionToken = getStoredSessionToken();
   const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
@@ -137,6 +145,7 @@ function readSession(): SessionRead {
     if (
       (value.version !== 1 && value.version !== 2) || typeof userId !== "string" ||
       !Array.isArray(orgIds) || !orgIds.every((id) => typeof id === "string") ||
+      isLocalAccount(sessionToken, userId, orgIds) ||
       typeof currentOrgId !== "string" || !orgIds.includes(currentOrgId) ||
       typeof expiresAt !== "string" || Date.parse(expiresAt) <= Date.now()
     ) return { kind: "invalid" };
@@ -158,6 +167,7 @@ function readSession(): SessionRead {
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const generationRef = React.useRef(0);
+  const guestPreview = useGuestPreview();
   const [status, setStatus] = React.useState<SessionStatus>("loading");
   const [session, setSession] = React.useState<SessionInfo | null>(null);
   const [identity, setIdentity] = React.useState<Identity | null>(null);
@@ -244,6 +254,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         });
       }
       if (generation !== generationRef.current) return false;
+      if (resolved.org.id === "guest-local-org") throw new ApiError(401, "SESSION_EXPIRED", null);
       setIdentity(toIdentity(next.userId, resolved));
       setStatus("authenticated");
       return true;
@@ -255,6 +266,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [handleFailure]);
 
   React.useEffect(() => {
+    // Drop only the old activation marker. Offline drafts and local model data stay intact.
+    if (!guestPreview) setGuestModeActive(false);
     const reconcileStorage = (allowPending: boolean) => {
       const generation = ++generationRef.current;
       void withSessionStorageLock(() => {
@@ -303,7 +316,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("storage", onStorage);
       generationRef.current += 1;
     };
-  }, [becomeAnonymous, hydrateAtGeneration]);
+  }, [becomeAnonymous, guestPreview, hydrateAtGeneration]);
 
   /**
    * #596 ①：当前组织的名字已经在 `identity` 里了，直接收进字典 —— 不为它再发一次请求。
@@ -351,6 +364,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   ) => {
     const currentOrgId = login.orgs[0];
     if (!currentOrgId) throw new Error("session_has_no_organization");
+    if (isLocalAccount(login.sessionToken, login.userId, login.orgs)) throw new Error("cloud_session_required");
     const next: SessionInfo = {
       sessionToken: login.sessionToken,
       userId: login.userId,
@@ -499,6 +513,7 @@ export function PreviewSessionProvider({
   children: React.ReactNode;
   orgId?: string;
 }) {
+  const requireSignIn = useDesktopSignInRequired();
   const value = React.useMemo<SessionContextValue>(() => {
     const identity = mockIdentity(orgId, null);
     const session: SessionInfo = {
@@ -526,6 +541,7 @@ export function PreviewSessionProvider({
       updateAvatarUrl: noop,
     };
   }, [orgId]);
+  if (requireSignIn) return <>{children}</>;
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

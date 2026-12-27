@@ -867,11 +867,136 @@ async fn cloud_proxy_routing_and_runtime_mode_persistence_work_and_respect_local
 }
 
 #[tokio::test]
+async fn desktop_does_not_restore_a_local_identity_on_upgrade() {
+    let ws = TempWorkspace::new("old-local-account");
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let mut config = ws.base_config(None);
+    let old = start_gateway(config.clone()).await.unwrap();
+    old.shutdown().await;
+    config.web_upstream = Some("http://127.0.0.1:3100".to_owned());
+    let desktop = start_gateway(config).await.unwrap();
+    for token in ["guest-local-offline", "local-legacy", "preview-token"] {
+        let response = client.get(format!("{}/api/identity/me?includeSessionOrg=true", desktop.url))
+            .bearer_auth(token).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(response.json::<Value>().await.unwrap()["reasonCode"], "SESSION_EXPIRED");
+    }
+    let anonymous = client.get(format!("{}/api/identity/local-org", desktop.url)).send().await.unwrap();
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+    let copilot = format!("{}/api/copilotkit", desktop.url);
+    let info = client.post(&copilot).json(&json!({"method":"info"})).send().await.unwrap();
+    assert_eq!(info.status(), StatusCode::OK);
+    for token in [None, Some("guest-local-offline"), Some("local-legacy"), Some("preview-token")] {
+        for request in [
+            client.get(format!("{}/api/chat/threads", desktop.url)),
+            client.post(&copilot).json(&json!({"method":"agent/run","body":{"threadId":"try-chat"}})),
+            client.post(format!("{}/_core/models/chat/stream", desktop.url)).json(&json!({"threadId":"try-chat"})),
+            client.post(format!("{}/_core/models/title", desktop.url)).json(&json!({"threadId":"try-chat","text":"rename"})),
+        ] {
+            let request = if let Some(token) = token { request.bearer_auth(token) } else { request };
+            assert_eq!(request.send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
+        }
+    }
+    let db = rusqlite::Connection::open(ws.root.join("local_workspace.sqlite")).unwrap();
+    let count: usize = db.query_row("SELECT count(*) FROM local_chat_threads WHERE thread_id='try-chat'", [], |row| row.get(0)).unwrap();
+    assert_eq!(count, 0, "denied requests must not create a local conversation");
+    desktop.shutdown().await;
+}
+
+#[tokio::test]
+async fn desktop_runs_local_chat_only_with_a_session_from_the_active_service() {
+    let ws = TempWorkspace::new("login-local-chat");
+    let router = Router::new()
+        .route("/api/auth/login", post(|| async { Json(json!({"sessionToken":"issued-token"})) }))
+        .route("/api/auth/register-open", post(|| async { StatusCode::OK }))
+        .route("/api/auth/password-reset/request", post(|| async { StatusCode::OK }))
+        .route("/api/chat", post(|| async { "{\"message\":{\"content\":\"reply\"},\"done\":true}\n" }));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let mut config = ws.base_config(Some(origin.clone()));
+    config.web_upstream = Some("http://127.0.0.1:3100".to_owned());
+    let gw = start_gateway(config).await.unwrap();
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    client.post(format!("{}/_core/mode", gw.url)).json(&json!({"mode":"local-only","cloud_origin":origin}))
+        .send().await.unwrap().error_for_status().unwrap();
+    let threads = format!("{}/api/chat/threads", gw.url);
+    let run = || client.post(format!("{}/api/copilotkit", gw.url)).bearer_auth("issued-token")
+        .header("x-workspacex-model-policy", "local-only")
+        .json(&json!({"threadId":"signed-in","messages":[{"role":"user","content":"hello"}]}));
+    assert_eq!(client.get(&threads).bearer_auth("issued-token").send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(run().send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    for path in ["register-open", "password-reset/request", "login"] {
+        client.post(format!("{}/api/auth/{path}", gw.url)).json(&json!({}))
+            .send().await.unwrap().error_for_status().unwrap();
+    }
+    let events = run().send().await.unwrap().error_for_status().unwrap().text().await.unwrap();
+    assert!(events.contains("reply"), "{events}");
+    let history = client.get(&threads).bearer_auth("issued-token").send().await.unwrap()
+        .error_for_status().unwrap().text().await.unwrap();
+    assert!(history.contains("signed-in"), "{history}");
+    gw.shutdown().await;
+    task.abort();
+}
+
+#[tokio::test]
+async fn desktop_binds_the_new_session_returned_by_organization_invitations() {
+    let ws = TempWorkspace::new("login-invitation");
+    let mut config = ws.base_config(None);
+    config.web_upstream = Some("http://127.0.0.1:3100".to_owned());
+    let gw = start_gateway(config).await.unwrap();
+    let router = Router::new()
+        .route("/api/org-invites/{action}", post(|axum::extract::Path(action): axum::extract::Path<String>| async move {
+            Json(json!({ "session": { "sessionToken": format!("issued-{action}") } }))
+        }))
+        .route("/api/identity/me", get(|| async { StatusCode::OK }));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    client.post(format!("{}/_core/mode", gw.url)).json(&json!({"cloud_origin": origin}))
+        .send().await.unwrap().error_for_status().unwrap();
+    let me = format!("{}/api/identity/me", gw.url);
+    for action in ["activate", "activate-via-link", "accept", "accept-via-link"] {
+        let token = format!("issued-{action}");
+        assert_eq!(client.get(&me).bearer_auth(&token).send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
+        client.post(format!("{}/api/org-invites/{action}", gw.url))
+            .send().await.unwrap().error_for_status().unwrap();
+        assert_eq!(client.get(&me).bearer_auth(&token).send().await.unwrap().status(), StatusCode::OK);
+    }
+    gw.shutdown().await;
+    task.abort();
+}
+
+#[tokio::test]
+async fn desktop_boot_seeds_only_new_workspaces_without_an_api_override() {
+    let ws = TempWorkspace::new("login-upgrade");
+    let mut config = ws.base_config(None);
+    config.web_upstream = Some("http://127.0.0.1:3100".to_owned());
+    config.api_upstream = "http://127.0.0.1:3200".to_owned();
+    let gw = start_gateway(config.clone()).await.unwrap();
+    gw.shutdown().await;
+    assert!(ws.root.join("local_workspace.sqlite").exists());
+    assert!(!ws.root.join("runtime-mode.json").exists());
+
+    config.api_upstream.clear();
+    let upgraded = start_gateway(config).await.unwrap();
+    assert!(!ws.root.join("runtime-mode.json").exists());
+    upgraded.shutdown().await;
+}
+
+#[tokio::test]
 async fn desktop_login_service_selection_persists_and_rejects_unknown_regions() {
     let ws = TempWorkspace::new("login-service");
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
-    let gw = start_gateway(ws.base_config(None)).await.unwrap();
+    let mut config = ws.base_config(None);
+    config.web_upstream = Some("http://127.0.0.1:3100".to_owned());
+    let gw = start_gateway(config.clone()).await.unwrap();
     let mode_url = format!("{}/_core/mode", gw.url);
+    let boot: Value = client.get(&mode_url).send().await.unwrap().json().await.unwrap();
+    assert_eq!(boot["cloud_origin"], gw.initial_cloud_origin);
+    assert!(matches!(boot["cloud_region"].as_str(), Some("cn" | "us")));
+    assert!(ws.root.join("runtime-mode.json").is_file());
     let selected: Value = client.post(&mode_url)
         .json(&json!({ "cloud_region": "devapp" }))
         .send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
@@ -891,9 +1016,10 @@ async fn desktop_login_service_selection_persists_and_rejects_unknown_regions() 
     assert_eq!(current["mode"], selected["mode"], "invalid selection must be atomic");
     gw.shutdown().await;
 
-    let gw = start_gateway(ws.base_config(None)).await.unwrap();
+    let gw = start_gateway(config).await.unwrap();
     let restored: Value = client.get(format!("{}/_core/mode", gw.url))
         .send().await.unwrap().json().await.unwrap();
+    assert_eq!(restored["cloud_origin"], gw.initial_cloud_origin);
     assert_eq!(restored["cloud_region"], "devapp");
     assert_eq!(restored["cloud_origin"], selected["cloud_origin"]);
     assert_eq!(restored["cloud_region_selectable"], true);

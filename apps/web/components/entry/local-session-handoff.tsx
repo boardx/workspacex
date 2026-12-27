@@ -1,21 +1,23 @@
 "use client";
 import { useEffect } from "react";
 import { useSession } from "@/components/session/session-provider";
-import { parseLocalSessionHash } from "@/lib/local-session-handoff";
+import { LOCAL_SESSION_HASH_KEY, parseLocalSessionHash } from "@/lib/local-session-handoff";
+import { useGuestPreview } from "@/lib/edition";
 import { sanitizeReturnTo } from "@/lib/return-to";
 
 /**
- * 桌面版免登录入口（见 `lib/local-session-handoff.ts` 头注）：登录页挂载时若 URL fragment 带着
- * 桌面主进程签发好的会话，就走与表单登录完全相同的 `startSession` → 文档级跳转。
- * 没有 fragment 时什么都不做，浏览器里打开登录页行为不变。
+ * 清理旧客户端拼在登录链接中的本地会话，只有隔离预览环境保留交接能力。
  */
 export function LocalSessionHandoff({ next }: { next?: string }) {
   const session = useSession();
+  const guestPreview = useGuestPreview();
   useEffect(() => {
-    const login = parseLocalSessionHash(window.location.hash);
+    const hash = window.location.hash;
+    if (!hash.startsWith(`#${LOCAL_SESSION_HASH_KEY}=`)) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    if (!guestPreview) return;
+    const login = parseLocalSessionHash(hash);
     if (!login) return;
-    // Drop the fragment first so a reload / back never replays the handoff.
-    window.history.replaceState(null, "", window.location.pathname + window.location.search);
     void session.startSession(login).then(() => {
       window.location.assign(sanitizeReturnTo(next));
     }).catch(() => undefined); // failure = fall through to the normal login form

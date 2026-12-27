@@ -9,6 +9,83 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SHELL_HTML_PATH = path.resolve(__dirname, "../shell-ui/index.html");
 const SHELL_HTML = fs.readFileSync(SHELL_HTML_PATH, "utf8");
 
+// Follow the actual build config. A regression to bundling the preview launcher
+// must fail even when its own offline-only tests still pass.
+const configDir = path.resolve(__dirname, "../src-tauri");
+const conf = JSON.parse(fs.readFileSync(path.join(configDir, "tauri.conf.json"), "utf8"));
+const production = path.resolve(configDir, conf.build.frontendDist);
+const entry = fs.readFileSync(path.join(production, "index.html"), "utf8");
+const start = fs.readFileSync(path.join(production, "start.js"), "utf8");
+
+async function bootInstaller({ native = {}, health = {}, status = {}, timeout = false } = {}) {
+  const gateway_url = "http://127.0.0.1:39120";
+  const calls = [];
+  const navigations = [];
+  const retry = { hidden: true };
+  let reloads = 0;
+  let polls = 0;
+  await vm.runInNewContext(start, {
+    window: {
+      location: {
+        search: "?stay_launcher=1&view=chat&guest=1",
+        replace(url) { navigations.push(url); },
+        reload() { reloads++; },
+      },
+      __TAURI__: { core: { async invoke(cmd) {
+        calls.push(cmd);
+        return { gateway_url, isolated_mode: false, ...native };
+      } } },
+    },
+    document: { documentElement: {}, getElementById: id => id === "retry" ? retry : {} },
+    navigator: { language: "en-US" },
+    fetch: async url => {
+      calls.push(url.href);
+      return {
+        ok: true,
+        json: async () => url.pathname === "/_core/health"
+          ? { ok: true, gateway_url, isolated_mode: false, ...health }
+          : { ok: true, gateway_url, web_mode: "upstream-proxy", web_reachable: ++polls > 1, ...status },
+      };
+    },
+    URL, AbortController,
+    setTimeout(fn, ms) { if (timeout || ms < 1000) fn(); },
+    clearTimeout() {},
+  });
+  if (!retry.hidden) retry.onclick();
+  return { calls, navigations, reloads };
+}
+
+test("installed client waits for Web and replaces the first page with login on the existing origin", async () => {
+  assert.match(entry, /src="\.\/start\.js"/);
+  assert.doesNotMatch(entry, /免登录|guest=1|local-web-notice/);
+  const result = await bootInstaller();
+  assert.deepEqual(result.calls, [
+    "get_desktop_info",
+    "http://127.0.0.1:39120/_core/health",
+    "http://127.0.0.1:39120/_core/status",
+    "http://127.0.0.1:39120/_core/status",
+  ]);
+  assert.deepEqual(result.navigations, ["http://localhost:39120/login"]);
+  assert.equal(result.reloads, 0);
+});
+
+test("failed startup offers retry without falling back to a guest workspace or another origin", async () => {
+  for (const options of [
+    { native: { gateway_url: "https://app.workspacex.cn" } },
+    { native: { isolated_mode: true } },
+    { health: { isolated_mode: true } },
+    { health: { ok: false } },
+    { status: { isolated_mode: true } },
+    { status: { gateway_url: "http://127.0.0.1:1234" } },
+    { timeout: true },
+  ]) {
+    const result = await bootInstaller(options);
+    assert.deepEqual(result.navigations, []);
+    assert.equal(result.reloads, 1);
+    if (options.native) assert.deepEqual(result.calls, ["get_desktop_info"]);
+  }
+});
+
 function extractInlineScript(html) {
   const match = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(match && match[1], "Expected inline <script> block in shell-ui/index.html");

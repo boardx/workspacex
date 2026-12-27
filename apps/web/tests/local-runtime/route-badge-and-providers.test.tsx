@@ -41,7 +41,10 @@ import {
 } from "../../app/chat/copilotkit-v2/copilotkit-v2-providers";
 
 describe("ChatRuntimeRouteBadge & CopilotKitV2Providers repairs (M5)", () => {
-  afterEach(() => { delete document.documentElement.dataset.edition; });
+  afterEach(() => {
+    delete document.documentElement.dataset.edition;
+    delete document.documentElement.dataset.guestPreview;
+  });
 
   beforeEach(() => {
     window.localStorage.clear();
@@ -118,15 +121,20 @@ describe("ChatRuntimeRouteBadge & CopilotKitV2Providers repairs (M5)", () => {
     });
   });
 
-  it("does not send a guest token for a stale visitor URL or marker in the cloud edition", () => {
-    document.documentElement.dataset.edition = "cloud";
+  it.each(["cloud", "local"])("does not send a guest token for a stale visitor URL or marker in %s", edition => {
+    document.documentElement.dataset.edition = edition;
     window.history.replaceState({}, "", "/chat?guest=1");
     window.localStorage.setItem(GUEST_MODE_STORAGE_KEY, "1");
     expect(resolveCopilotKitAuthToken()).toBeNull();
+    window.localStorage.setItem("wsx.sessionToken", GUEST_LOCAL_OFFLINE_TOKEN);
+    expect(resolveCopilotKitAuthToken()).toBeNull();
+    window.localStorage.setItem("wsx.sessionToken", "real-session");
+    expect(resolveCopilotKitAuthToken()).toBe("real-session");
   });
 
-  it("CopilotKitV2Providers defaults Authorization to Bearer guest-local-offline when unauthenticated in guest mode (?guest=1)", () => {
+  it("CopilotKitV2Providers permits guest credentials in isolated preview only", () => {
     document.documentElement.dataset.edition = "local";
+    document.documentElement.dataset.guestPreview = "1";
     expect(resolveCopilotKitAuthToken()).toBeNull();
 
     window.history.replaceState({}, "", "/chat?guest=1");
