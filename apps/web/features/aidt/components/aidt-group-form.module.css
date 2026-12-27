@@ -37,7 +37,7 @@
 .name > span::after { content: " *"; color: var(--group-accent); }
 .details { grid-area: details; display: grid; gap: 16px; padding: 18px var(--group-inset) 22px; }
 .field, .legend { display: flex; flex-direction: column; min-width: 0; gap: 7px; font-weight: 600; }
-.field > :is(input, textarea), .search input, .tags {
+.field > :is(input, textarea, select), .search input, .tags {
   width: 100%;
   min-height: 38px;
   font-size: 14px;

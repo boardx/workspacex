@@ -1,7 +1,7 @@
 import { AidtCoverPreview } from "./aidt-cover-picker";
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, UsersRound } from "lucide-react";
+import { ChevronDown, Pencil, UsersRound } from "lucide-react";
 import type { AidtGroupSummary } from "@repo/contracts/aidt-groups";
 import type { NonWorkshopMemberEntry } from "@/lib/live-project-collaborators";
 import { groupMemberName } from "../lib/aidt-group-member-name";
@@ -12,6 +12,7 @@ type Props = {
   projectName: string;
   membersById: ReadonlyMap<string, NonWorkshopMemberEntry>;
   mine: boolean;
+  createdByMe: boolean;
   en: boolean;
   href: string;
   saving: boolean;
@@ -23,9 +24,10 @@ const updated = new Intl.DateTimeFormat("sv-SE", {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
 });
 
-function Cover({ group, mine, en }: Pick<Props, "group" | "mine" | "en">) {
+function Cover({ group, mine, createdByMe, en }: Pick<Props, "group" | "mine" | "createdByMe" | "en">) {
   return <div className={styles.cover}>
     <AidtCoverPreview value={group.cover || ""} name={group.name} mine={mine} className="h-full w-full" />
+    {createdByMe && <span className={`${styles.badge} ${styles.creator}`}>{en ? "Created by me" : "我创建的"}</span>}
     {mine && <span className={styles.badge}>{en ? "My group" : "我的小组"}</span>}
   </div>;
 }
@@ -65,11 +67,11 @@ function GroupMembers({ group, membersById, en }: Pick<Props, "group" | "members
   </div>;
 }
 
-export function AidtGroupCard({ group, projectName, membersById, mine, en, href, saving, onJoin, onEdit }: Props) {
+export function AidtGroupCard({ group, projectName, membersById, mine, createdByMe, en, href, saving, onJoin, onEdit }: Props) {
   const reportStatus = group.reported ? (en ? "Report done" : "已成稿")
     : group.completedSteps === 6 ? (en ? "Report pending" : "待确认报告") : null;
   const heading = <>
-    <Cover group={group} mine={mine} en={en} />
+    <Cover group={group} mine={mine} createdByMe={createdByMe} en={en} />
     <h3 className={styles.name} title={group.name}>{group.name}</h3>
   </>;
 
@@ -95,8 +97,8 @@ export function AidtGroupCard({ group, projectName, membersById, mine, en, href,
         </Link> : onJoin ? <button className={styles.open} disabled={saving} onClick={onJoin}>
           {en ? "Join group" : "加入小组"}
         </button> : <span>{en ? "Group members only" : "仅本组成员可进入"}</span>}
-        {onEdit && <button type="button" disabled={saving} onClick={onEdit} aria-label={(en ? "Edit group " : "编辑小组 ") + group.name}>
-          {en ? "Edit" : "编辑"}
+        {onEdit && <button type="button" className={styles.edit} disabled={saving} onClick={onEdit} aria-label={(en ? "Edit group " : "编辑小组 ") + group.name}>
+          <Pencil size={14} aria-hidden />{en ? "Edit group" : "编辑小组"}
         </button>}
       </div>
     </div>

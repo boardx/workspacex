@@ -8,7 +8,7 @@ import { PgNotificationCenter } from "../notifications/pg-notification-center";
 
 type SummaryRow = {
   id: string; name: string; revision: number; updated_at: Date | string;
-  details: unknown; completed_steps: number; reported: boolean; member_ids: string[];
+  details: unknown; completed_steps: number; reported: boolean; member_ids: string[]; creator_id: string | null;
 };
 
 export class PgAidtGroupRepository implements AidtGroupRepository {
@@ -34,6 +34,11 @@ export class PgAidtGroupRepository implements AidtGroupRepository {
         JOIN org_memberships o ON o.org_id=m.org_id AND o.user_id=m.user_id
         WHERE m.org_id=$1 AND m.project_id=$2 AND m.user_id=$3 FOR SHARE OF m,o`, [...scope, userId]);
 
+      async function setCreator(groupId: string, creatorId: string) {
+        await s.query(`INSERT INTO aidt_project_group_creators(org_id,project_id,group_id,user_id)
+                       VALUES($1,$2,$3,$4)`, [...scope, groupId, creatorId]);
+      }
+
       return run({
         identity: new PgIdentityRepository(this.db),
         project: membership.rows[0] && projects.rows[0]
@@ -42,17 +47,19 @@ export class PgAidtGroupRepository implements AidtGroupRepository {
         async summaries(groupId) {
           // Keep inline images and unpublished workshop content out of every list query.
           const rows = await s.query<SummaryRow>(`
-            SELECT g.id,g.name,g.details,g.revision,g.updated_at,g.completed_steps,g.reported,
+            SELECT g.id,g.name,g.details,g.revision,g.updated_at,g.completed_steps,g.reported,c.user_id AS creator_id,
               ARRAY(SELECT m.user_id FROM aidt_project_group_members m
                     WHERE m.org_id=g.org_id AND m.project_id=g.project_id AND m.group_id=g.id
                     ORDER BY m.user_id) AS member_ids
             FROM aidt_project_groups g
+            LEFT JOIN aidt_project_group_creators c
+              ON c.org_id=g.org_id AND c.project_id=g.project_id AND c.group_id=g.id
             WHERE g.org_id=$1 AND g.project_id=$2 AND ($3::text IS NULL OR g.id=$3)
             ORDER BY g.updated_at DESC,g.id`, [...scope, groupId ?? null]);
           return guard(ref, rows.rows.map((row): GroupRow => ({
             ...AidtGroupDetails.parse(row.details),
             id: row.id, name: row.name, revision: row.revision, updatedAt: new Date(row.updated_at).toISOString(),
-            completedSteps: row.completed_steps, reported: row.reported, memberIds: row.member_ids,
+            completedSteps: row.completed_steps, reported: row.reported, memberIds: row.member_ids, creatorId: row.creator_id,
           })));
         },
 
@@ -104,7 +111,10 @@ export class PgAidtGroupRepository implements AidtGroupRepository {
         async create(groupId, name, details) {
           await s.query(`INSERT INTO aidt_project_groups(org_id,project_id,id,name,details)
                          VALUES($1,$2,$3,$4,$5::jsonb)`, [...scope, groupId, name, JSON.stringify(details)]);
+          await setCreator(groupId, userId);
         },
+
+        setCreator,
 
         async setMembers(groupId, ids, change) {
           const params = [...scope, groupId, ids];

@@ -28,6 +28,8 @@ export const AidtGroupDetails = z.object({
 export type AidtGroupDetails = z.infer<typeof AidtGroupDetails>;
 export const AidtGroupSummary = AidtGroupDetails.extend({
   id, name, memberIds, revision,
+  // Only returned for includeCreator=1. Null means no recorded creator.
+  creatorId: id.nullable().optional(),
   canOpen: z.boolean(),
   updatedAt: z.string().datetime(),
   completedSteps: z.number().int().min(0).max(6),
@@ -46,7 +48,11 @@ const collection = "/projects/:projectId/aidt-groups";
 const resource = `${collection}/:groupId` as const;
 const result = z.object({ group: AidtGroupSummary }).strict();
 const rosterChange = z.object({ memberIds, previousMemberIds: memberIds, revision }).strict();
-const groupEdit = AidtGroupDetails.extend({ name, ...rosterChange.shape }).strict();
+const groupEdit = AidtGroupDetails.extend({
+  name, ...rosterChange.shape,
+  // A project founder can fill in a missing creator, never replace one.
+  assignCreatorId: id.optional(),
+}).strict();
 export type AidtRosterChange = z.infer<typeof rosterChange>;
 export type AidtGroupEdit = z.infer<typeof groupEdit>;
 // Validate the structures Studio iterates on load and retain additional per-stage fields.

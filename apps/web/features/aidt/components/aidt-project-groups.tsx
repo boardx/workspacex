@@ -22,6 +22,8 @@ import { AidtStudioFrame } from "./aidt-studio-frame";
 import { AidtSheetBrand } from "./aidt-sheet-brand";
 import styles from "./aidt-projects.module.css";
 
+const directoryQuery = { includeCreator: "1" };
+
 type Props = {
   projectId: string;
   projectName: string;
@@ -58,6 +60,8 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState("");
   const canManage = (owner || !!admin) && !readOnly;
+  const canEdit = (group: AidtGroupSummary) => !readOnly && (canManage || group.creatorId === userId);
+  const canAssign = existing ? canEdit(existing) : canManage;
 
   React.useEffect(() => {
     const abort = new AbortController();
@@ -65,7 +69,7 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
     setDirectory(undefined);
     setError("");
     if (membersTab) return;
-    void apiRequest<unknown>(listPath, { sessionToken, signal: abort.signal }).then(data => {
+    void apiRequest<unknown>(listPath, { sessionToken, query: directoryQuery, signal: abort.signal }).then(data => {
       if (!abort.signal.aborted) setDirectory(operations.list.out.parse(data).groups);
     }).catch(() => { if (!abort.signal.aborted) setFailed(true); });
     return () => abort.abort();
@@ -76,6 +80,8 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
   ), [projectMembers]);
   const groups = directory ?? [];
   const myGroup = groups.find(g => g.memberIds.includes(userId));
+  // Older servers force self-enrollment on every create and omit creatorId entirely.
+  const canCreate = !readOnly && (canManage || !myGroup || myGroup.creatorId !== undefined);
   const selected = groups.find(g => g.id === groupId);
   const tags = [...new Set(groups.flatMap(g => g.tags ?? []))];
   const term = query.trim().toLowerCase();
@@ -91,13 +97,13 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
   function closeEditor() { setEditor(null); setError(""); }
 
   async function save(kind: "join" | "create" | "edit", id: string, body: unknown) {
-    if (saving || readOnly || (kind === "edit" && !canManage)) return;
+    if (saving || readOnly || (kind === "create" && !canCreate) || (kind === "edit" && !canAssign)) return;
     setSaving(true);
     setError("");
     try {
       const op = operations[kind];
       const path = op.path.replace(":projectId", encodeURIComponent(projectId)).replace(":groupId", encodeURIComponent(id));
-      const { group } = op.out.parse(await apiRequest<unknown>(path, { method: op.method, body, sessionToken }));
+      const { group } = op.out.parse(await apiRequest<unknown>(path, { method: op.method, body, sessionToken, query: directoryQuery }));
       setDirectory(prev => prev && (kind === "create" ? [group, ...prev] : prev.map(g => g.id === group.id ? group : g)));
       if (kind !== "join") clearFilters();
       closeEditor();
@@ -144,8 +150,15 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
               <h2>{en ? `${groups.length} groups` : `共 ${groups.length} 个小组`}</h2>
               <p>{readOnly ? (en ? "Read only" : "当前项目只读") :
                 en ? "Each group completes six design steps and confirms its report in step seven. Materials and progress are saved separately." : "各组独立完成六个设计步骤，在第七步确认报告。资料和进度按组保存。"}</p>
+              {!readOnly && !canManage && myGroup?.creatorId === null && <p className="mt-2">
+                {en ? `“${myGroup.name}” has no recorded creator. Ask the project founder to assign one in Edit group.`
+                  : `「${myGroup.name}」尚未记录创建人，请联系项目创始人在「编辑小组」中指定。`}{" "}
+                <button type="button" disabled={saving} className="font-medium underline underline-offset-4" onClick={reload}>
+                  {en ? "Refresh groups" : "刷新小组"}
+                </button>
+              </p>}
             </div>
-            {!readOnly && (canManage || !myGroup) && <button className={formStyles.create} disabled={saving} onClick={() => { setError(""); setEditor("new"); }}>
+            {canCreate && <button type="button" className={formStyles.create} disabled={saving} onClick={() => { setError(""); setEditor("new"); }}>
               <Plus size={17} aria-hidden />{en ? "New group" : "新建小组"}
             </button>}
           </div>
@@ -174,18 +187,18 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
           <ul className={styles.grid}>
             {visible.map(group => <AidtGroupCard key={group.id}
               group={group} projectName={projectName} membersById={membersById} en={en}
-              mine={group === myGroup} saving={saving}
+              mine={group === myGroup} createdByMe={group.creatorId === userId} saving={saving}
               href={url + "?group=" + encodeURIComponent(group.id) + (target ? "&start=" + target : "")}
               onJoin={!myGroup && !readOnly ? () => void save("join", group.id, {}) : undefined}
-              onEdit={canManage ? () => { setError(""); setEditor(group); } : undefined}
+              onEdit={canEdit(group) ? () => { setError(""); setEditor(group); } : undefined}
             />)}
           </ul>
         </>}
       <Dialog open={!!editor} onOpenChange={open => { if (!open && !saving) closeEditor(); }}>
-        <AidtFormDialogContent group narrow={!canManage} hideClose={saving}
+        <AidtFormDialogContent group narrow={!canAssign} hideClose={saving}
           title={existing ? en ? "Edit group" : "编辑小组" : en ? "New group" : "新建小组"} description={projectName}>
           <AidtGroupForm key={existing?.id ?? "new"} existing={existing} projectTags={projectTags}
-            en={en} owner={owner} userId={userId} projectId={projectId} groups={groups} canAssign={canManage}
+            en={en} owner={owner} userId={userId} projectId={projectId} groups={groups} canAssign={canAssign}
             saving={saving} onProjectMembersChange={onProjectMembersChange}
             onCancel={closeEditor} onSave={body => void save(existing ? "edit" : "create", existing?.id ?? "", body)}>
             {error && <div role="alert" className={`${styles.notice} ${formStyles.feedback}`}>{error}

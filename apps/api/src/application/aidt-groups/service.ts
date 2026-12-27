@@ -34,18 +34,20 @@ function sameMembers(current: string[], received: string[]) {
 
 async function checkMembers(
   tx: GroupTransaction, id: string, members: string[],
-  change: "create" | "join" | { previousIds: string[] } = "create",
+  delegation?: { actorId: string; previousIds: string[]; allowSelf: boolean },
 ) {
   if (members.length > AIDT_GROUP_MEMBER_LIMIT) fail("AIDT_GROUP_MEMBER_CONFLICT");
   const verdict = await tx.validateMembers(id, members);
   if (verdict === "invalid") fail("AIDT_GROUP_INVALID");
   // Joining only adds the caller. Delegation must preserve every protected assignment,
   // including roles promoted since the editor was opened.
-  if (tx.project?.aidtAdmin && change !== "join") {
-    const previous = new Set(change === "create" ? [] : change.previousIds);
+  if (delegation) {
+    const previous = new Set(delegation.previousIds);
     const next = new Set(members);
     const changed = [...members.filter(userId => !previous.has(userId)), ...[...previous].filter(userId => !next.has(userId))];
-    if (changed.length && !(await tx.canDelegateAssignments(changed, change === "create"))) fail("AIDT_GROUP_FORBIDDEN");
+    // A group creator manages others. Self-enrollment still goes through join.
+    if (!delegation.allowSelf && changed.includes(delegation.actorId)) fail("AIDT_GROUP_FORBIDDEN");
+    if (changed.length && !(await tx.canDelegateAssignments(changed, delegation.allowSelf))) fail("AIDT_GROUP_FORBIDDEN");
   }
   if (verdict === "conflict") fail("AIDT_GROUP_MEMBER_CONFLICT");
 }
@@ -128,11 +130,12 @@ export class AidtGroupsService {
     if (!input.success) fail("AIDT_GROUP_INVALID");
     return this.access(actor, true, async ({ tx, owner, group }) => {
       const { memberIds, name, ...details } = input.data;
-      const canAssign = owner || (tx.project && "aidtAdmin" in tx.project && tx.project.aidtAdmin === true);
+      const canAssign = owner || tx.project?.aidtAdmin;
       if (!canAssign && memberIds?.some(id => id !== actor.userId)) fail("AIDT_GROUP_FORBIDDEN");
-      const ids = canAssign ? memberIds ?? (await tx.assignment(actor.userId) ? [] : [actor.userId]) : [actor.userId];
+      // Creating another group must not move the creator out of an existing workshop.
+      const ids = canAssign && memberIds ? memberIds : (await tx.assignment(actor.userId) ? [] : [actor.userId]);
       const id = `ws-${randomUUID()}`;
-      await checkMembers(tx, id, ids);
+      await checkMembers(tx, id, ids, owner ? undefined : { actorId: actor.userId, previousIds: [], allowSelf: true });
       await tx.create(id, name, details);
       await tx.setMembers(id, ids, "create");
       return { group: await group(id) };
@@ -310,8 +313,8 @@ export class AidtGroupsService {
 
   private replaceRoster(actor: GroupActor, id: string, input: AidtRosterChange | AidtGroupEdit) {
     return this.access(actor, true, async ({ group, tx, owner }) => {
-      if (!owner && !tx.project?.aidtAdmin) fail("AIDT_GROUP_FORBIDDEN");
       const current = await group(id);
+      if (!owner && !tx.project?.aidtAdmin && current.creatorId !== actor.userId) fail("AIDT_GROUP_FORBIDDEN");
       // inProject holds the same project write lock for creation, joining and roster
       // edits. Compare after taking that lock, including idempotent replacements.
       // Removing a project or org member cascades the assignment without changing
@@ -320,9 +323,14 @@ export class AidtGroupsService {
       if (current.revision !== revision || !sameMembers(current.memberIds, previousMemberIds)) {
         fail("AIDT_GROUP_REVISION_CONFLICT");
       }
-      await checkMembers(tx, id, ids, { previousIds: current.memberIds });
+      await checkMembers(tx, id, ids, owner ? undefined : { actorId: actor.userId, previousIds: current.memberIds, allowSelf: false });
       if ("name" in profile) {
-        const { name, ...details } = profile;
+        const { name, assignCreatorId, ...details } = profile;
+        if (assignCreatorId) {
+          if (!owner || current.creatorId !== null) fail("AIDT_GROUP_FORBIDDEN");
+          if (!current.memberIds.includes(assignCreatorId) || !ids.includes(assignCreatorId)) fail("AIDT_GROUP_INVALID");
+          await tx.setCreator(id, assignCreatorId);
+        }
         await tx.setMembers(id, ids, { name, details });
       } else if (sameMembers(current.memberIds, ids)) {
         return { group: current };
@@ -339,7 +347,7 @@ export class AidtGroupsService {
       const current = await group(id);
       if (current.memberIds.includes(actor.userId)) return { group: current };
       const ids = [...current.memberIds, actor.userId];
-      await checkMembers(tx, id, ids, "join");
+      await checkMembers(tx, id, ids);
       await tx.setMembers(id, ids, "members");
       return { group: await group(id) };
     });
