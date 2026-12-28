@@ -550,9 +550,17 @@ describe("CopilotKitV2Shell — explicit new conversation isolation", () => {
 
     render(<CopilotKitV2Shell initialThreadId={null} />);
     await screen.findByTestId(`chat-thread-${EMPTY_TOP.id}`);
+    const toggle = screen.getByTestId("copilotkit-v2-mobile-list-toggle");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("chat-task-workbench-thread-search").parentElement?.querySelector("kbd")).toHaveTextContent(/⌘\s*K/);
     const button = screen.getByTestId("chat-thread-create");
     fireEvent.click(button);
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/chat/${EMPTY_TOP.id}`));
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByTestId(`chat-thread-${EMPTY_TOP.id}`));
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(createPersonalThread).not.toHaveBeenCalled();
 
     // Another tab has sent a message while the list still advertises an empty card.
@@ -742,7 +750,9 @@ it("restores the adjusted session width and collapsed state after remounting", a
     const toggle = screen.getByTestId("chat-session-list-toggle");
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const restoredToggle = screen.getByTestId("chat-session-list-toggle");
+    expect(restoredToggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("chat-sidebar-brand-header")).toContainElement(restoredToggle);
     expect(screen.getByTestId("chat-session-resize")).toHaveAttribute("aria-valuenow", String(adjusted));
   } finally {
     window.localStorage.removeItem(widthKey);

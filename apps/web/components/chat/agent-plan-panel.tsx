@@ -1,7 +1,8 @@
 "use client";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
-import { CheckCircle2, Circle, CircleDot } from "lucide-react";
+import { CheckCircle2, Circle, CircleDashed, CircleDot } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import type { AgentRunView } from "@/lib/agent-run";
 
@@ -24,11 +25,6 @@ import type { AgentRunView } from "@/lib/agent-run";
  * 老 run（截断时代写入的）、非 JSON、形状不符——一律返回 null 静默不渲染。
  * 用占位文案顶替会把「解析不了」伪装成「没有计划」，那是两回事；且本组件是
  * 纯展示叠加层，它的缺席不影响任何既有功能（与 streamingText 的纪律同一条）。
- *
- * ## 样式语言对齐 agent-tool-chain
- *
- * 同一张卡片式（rounded-md border bg-card）、同一 11px 字号——规划条与工具链
- * 在消息流里是同一层级的「过程可见性」信息，不引入风格孤岛（fidelity rubric）。
  *
  * ## `stateSnapshotTodos`（DA-17，UX-9 Line D3）—— 第二条真实数据路径，不冲突
  *
@@ -77,7 +73,14 @@ export function derivePlanTodos(steps: readonly Step[]): PlanTodo[] | null {
   return out;
 }
 
-function StatusIcon({ status }: { status: PlanTodo["status"] }) {
+function StatusIcon({ status, inline }: { status: PlanTodo["status"]; inline?: boolean }) {
+  if (inline) {
+    const Icon = status === "completed" ? CheckCircle2 : status === "in_progress" ? CircleDot : CircleDashed;
+    return <Icon aria-hidden className={cn(
+      "mt-0.5 h-5 w-5 shrink-0",
+      status === "completed" ? "text-success" : status === "in_progress" ? "text-accent-foreground" : "text-muted-foreground",
+    )} />;
+  }
   if (status === "completed") return <CheckCircle2 aria-hidden className="h-3.5 w-3.5 shrink-0 text-success" />;
   if (status === "in_progress") return <CircleDot aria-hidden className="h-3.5 w-3.5 shrink-0 text-primary" />;
   return <Circle aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />;
@@ -89,6 +92,7 @@ export function AgentPlanPanel({
   panelTestId = "agent-plan-panel",
   stepTestId = null,
   renderStepDetail,
+  inline = false,
 }: {
   steps: readonly Step[];
   /** DA-17／Line D3 -- STATE_SNAPSHOT 已解析好的 todos，非 null 时优先于 `steps` 派生。
@@ -102,56 +106,56 @@ export function AgentPlanPanel({
   panelTestId?: string;
   /** 非 null 时，每个步骤额外挂这个 testid（既有的 `agent-plan-item-{i}` 不变）。 */
   stepTestId?: string | null;
-  /** 2026-09-27 计划显示统一 —— 右栏「进度」页签按步展开细节用（每步做过的动作）。
-   *  不传时每一项的 DOM 与此前逐字相同。 */
+  /** Render the actions recorded for a single step. */
   renderStepDetail?: (todo: PlanTodo, index: number) => React.ReactNode;
+  /** The full-width chat transcript has room for a meter and multi-line steps. */
+  inline?: boolean;
 }) {
   const { t } = useI18n();
   const todos = stateSnapshotTodos ?? derivePlanTodos(steps);
-  if (todos === null) return null;
+  if (!todos?.length) return null;
   const done = todos.filter((t) => t.status === "completed").length;
+  const progress = t("chatPlanControl.completedProgress", { completed: done, total: todos.length });
   return (
     <div
-      className="rounded-md border border-border-subtle bg-card px-2.5 py-1.5"
+      className={inline ? "px-4 py-4 sm:px-5" : "rounded-md border border-border-subtle bg-card px-2.5 py-1.5"}
       data-testid={panelTestId}
       data-plan-total={todos.length}
       data-plan-done={done}
     >
-      <div className="mb-1 text-11 font-medium text-muted-foreground">
-        {t("chatRuns.plan", { done, total: todos.length })}
-      </div>
-      <ol className="space-y-0.5">
+      {inline ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="text-16 font-semibold text-card-foreground">{t("chatEntry.planTitle")}</strong>
+            <span className="text-13 tabular-nums text-muted-foreground">{progress}</span>
+          </div>
+          <Progress value={done} max={todos.length} label={progress} className="my-3 h-1 [&>div]:bg-accent-foreground" />
+        </>
+      ) : (
+        <div className="mb-1 text-11 font-medium text-muted-foreground">
+          {t("chatRuns.plan", { done, total: todos.length })}
+        </div>
+      )}
+      <ol className={inline ? "space-y-2.5" : "space-y-0.5"}>
         {todos.map((todo, i) => (
           <li
             key={`${i}-${todo.content}`}
-            className="flex items-center gap-2 text-11"
+            className={inline ? "flex items-start gap-3 text-14 leading-relaxed text-card-foreground sm:text-16" : "flex items-center gap-2 text-11"}
             data-testid={stepTestId ?? `agent-plan-item-${i}`}
             data-plan-index={i}
             data-plan-status={todo.status}
           >
-            {renderStepDetail === undefined ? (
-              <>
-                <StatusIcon status={todo.status} />
-                <span
-                  className={cn(
-                    "min-w-0 flex-1 truncate",
-                    todo.status === "completed" && "text-muted-foreground line-through",
-                  )}
-                >
-                  {todo.content}
-                </span>
-              </>
-            ) : (
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <div className="flex min-w-0 items-center gap-2">
-                  <StatusIcon status={todo.status} />
-                  <span className={cn("min-w-0 flex-1 truncate", todo.status === "completed" && "text-muted-foreground")}>
-                    {todo.content}
-                  </span>
-                </div>
-                {renderStepDetail(todo, i)}
-              </div>
-            )}
+            <StatusIcon status={todo.status} inline={inline} />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              {inline ? <span className="sr-only">{t(`chatPlanControl.step.${todo.status}`)}</span> : null}
+              <span className={cn(
+                inline ? "break-words" : "truncate",
+                todo.status === "completed" && "text-muted-foreground",
+                todo.status === "completed" && !inline && !renderStepDetail && "line-through",
+                todo.status === "in_progress" && inline && "font-semibold",
+              )}>{todo.content}</span>
+              {renderStepDetail?.(todo, i)}
+            </div>
           </li>
         ))}
       </ol>

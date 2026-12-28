@@ -2,7 +2,9 @@
 
 /** Shared canonical composer surface. Controllers keep all transport, voice, permission and queue state. */
 import { chatComposerSurface } from "@/components/chat/chat-composer-style";
-import { useContext } from "react";
+import { useContext, type ReactNode } from "react";
+import { useChatEntryLayout } from "./chat-entry-layout";
+import { OrganizationDecisionReference } from "./organization-decision-reference";
 import { cn } from "@/lib/utils";
 
 import { useI18n } from "@/lib/i18n/provider";
@@ -11,7 +13,7 @@ import { ComposerStatusBar } from "./chat-composer-status-bar";
 import { QueuedMessagesPanel } from "@/components/chat/workbench/queued-messages-panel";
 import { QueueNextTurnAction } from "@/components/chat/workbench/queue-next-turn-action";
 import { ChildCancellationNotice } from "@/components/chat/workbench/child-cancellation-notice";
-import { Loader2, ArrowUp, Paperclip, PenLine, Square } from "lucide-react";
+import { Loader2, ArrowUp, Paperclip, PenLine, Sparkles, Square } from "lucide-react";
 import { ComposerVoiceControl } from "@/components/chat/chat-composer-voice-control";
 import { ComposerIconButton } from "@/components/chat/chat-composer-icon-button";
 import { appendTranscript } from "@/lib/use-asr-draft";
@@ -25,29 +27,88 @@ import { LocalVoiceTurnControl } from "./local-voice-turn-control";
 import { PersonalDecisionDraft } from "./personal-decision-draft";
 import type { CopilotKitV2PanelViewProps } from "@/components/chat/copilotkit-v2-panel-body";
 
-export type NativeChatComposerProps = Pick<CopilotKitV2PanelViewProps, "EMPTY_INPUT_REASON" | "actingAgentId" | "agent" | "agentOptions" | "archived" | "attach" | "attachDisabled" | "attachOpen" | "canWrite" | "cancellation" | "composerInputRef" | "composerMirrorRef" | "decisionDraftScope" | "emptySendHint" | "flashEmptySendHint" | "initialChatThreadId" | "inputDraft" | "interjectPending" | "isGuestLocal" | "micDevices" | "onComposerScroll" | "onSelectAgent" | "onSkillMentionMounted" | "orgId" | "projectId" | "recomputeMention" | "runIsRunning" | "selectedAgentId" | "send" | "sendDisabled" | "sendDisabledReason" | "sendWhileRunning" | "serverQueue" | "sessionToken" | "setAttachOpen" | "setEmptySendHint" | "setError" | "setInputDraft" | "setMountedSkillIds" | "setMountedSkillsCount" | "setSkillOpenRequest" | "setSkillTrigger" | "skillMention" | "skillOpenRequest" | "skillTrigger" | "speech" | "threadId" | "voice">;
+export type NativeChatComposerProps = Pick<CopilotKitV2PanelViewProps, "EMPTY_INPUT_REASON" | "actingAgentId" | "agent" | "agentOptions" | "archived" | "attach" | "attachDisabled" | "attachOpen" | "canWrite" | "cancellation" | "composerInputRef" | "composerMirrorRef" | "decisionDraftScope" | "emptySendHint" | "flashEmptySendHint" | "initialChatThreadId" | "inputDraft" | "interjectPending" | "isGuestLocal" | "micDevices" | "onComposerScroll" | "onSelectAgent" | "onSkillMentionMounted" | "orgId" | "projectId" | "recomputeMention" | "runIsRunning" | "selectedAgentId" | "send" | "sendDisabled" | "sendDisabledReason" | "sendWhileRunning" | "serverQueue" | "sessionToken" | "setAttachOpen" | "setEmptySendHint" | "setError" | "setInputDraft" | "setMountedSkillIds" | "setMountedSkillsCount" | "setSkillOpenRequest" | "setSkillTrigger" | "skillMention" | "skillOpenRequest" | "skillTrigger" | "speech" | "threadId" | "voice"> & {
+  readonly starterTemplates?: ReactNode;
+};
 
-export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, agentOptions, archived, attach, attachDisabled, attachOpen, canWrite, cancellation, composerInputRef, composerMirrorRef, decisionDraftScope, emptySendHint, flashEmptySendHint, initialChatThreadId, inputDraft, interjectPending, isGuestLocal, micDevices, onComposerScroll, onSelectAgent, onSkillMentionMounted, orgId, projectId, recomputeMention, runIsRunning, selectedAgentId, send, sendDisabled, sendDisabledReason, sendWhileRunning, serverQueue, sessionToken, setAttachOpen, setEmptySendHint, setError, setInputDraft, setMountedSkillIds, setMountedSkillsCount, setSkillOpenRequest, setSkillTrigger, skillMention, skillOpenRequest, skillTrigger, speech, threadId, voice}: NativeChatComposerProps): JSX.Element {
+export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, agentOptions, archived, attach, attachDisabled, attachOpen, canWrite, cancellation, composerInputRef, composerMirrorRef, decisionDraftScope, emptySendHint, flashEmptySendHint, initialChatThreadId, inputDraft, interjectPending, isGuestLocal, micDevices, onComposerScroll, onSelectAgent, onSkillMentionMounted, orgId, projectId, recomputeMention, runIsRunning, selectedAgentId, send, sendDisabled, sendDisabledReason, sendWhileRunning, serverQueue, sessionToken, setAttachOpen, setEmptySendHint, setError, setInputDraft, setMountedSkillIds, setMountedSkillsCount, setSkillOpenRequest, setSkillTrigger, skillMention, skillOpenRequest, skillTrigger, speech, starterTemplates, threadId, voice}: NativeChatComposerProps): JSX.Element {
   const focusedSkill = useContext(FocusedSkillNameContext);
   const { t } = useI18n();
+  const centered = starterTemplates != null;
+  const mainChat = useChatEntryLayout() !== null || centered;
+  const reference = useContext(OrganizationDecisionReference);
+  const showInlineDecision = mainChat && !reference;
+  const placeholder = mainChat
+    ? t(centered ? "chatEntry.startPlaceholder" : "chatEntry.continuePlaceholder")
+    : t("chatComposer.placeholder");
+  const inputSpacing = mainChat ? "px-1.5 py-0" : "px-0.5 py-0.5";
   const edition = useEdition();
   const dictating = speech.listening || speech.connecting;
   const voiceDraftInProgress = dictating || voice.phase === "stopping" || voice.phase === "paused";
+  const hasDraft = inputDraft.length > 0 || attach.attachments.length > 0;
+  const decisionInToolbar = !centered || hasDraft;
   const effectiveSkillThreadId = initialChatThreadId ?? (isGuestLocal ? threadId : null);
   const effectiveSkillSessionToken = sessionToken ?? (isGuestLocal ? "guest-local-offline" : null);
   const effectiveSkillOrgId = orgId ?? (isGuestLocal ? "guest-local-org" : null);
-return (<div
+  const decision = !projectId && canWrite && !archived ? (
+    <PersonalDecisionDraft
+      key={decisionDraftScope}
+      placement={showInlineDecision ? (decisionInToolbar ? "toolbar" : "shortcut") : "default"}
+      disabled={voiceDraftInProgress || runIsRunning}
+      inputDraft={inputDraft}
+      onDraft={(draft) => {
+        setInputDraft(draft);
+        if (emptySendHint) setEmptySendHint(false);
+      }}
+      onSend={(draft) => {
+        if (emptySendHint) setEmptySendHint(false);
+        void send(draft);
+      }}
+      focusComposer={() => composerInputRef.current?.focus()}
+    />
+  ) : null;
+  const skillPanel = !focusedSkill && effectiveSkillThreadId !== null && effectiveSkillOrgId !== null && effectiveSkillSessionToken !== null ? (
+    <ChatSkillMountPanel
+      variant="composer"
+      aboveInput={mainChat}
+      actingAgentId={actingAgentId}
+      threadId={effectiveSkillThreadId}
+      orgId={effectiveSkillOrgId}
+      bearer={effectiveSkillSessionToken}
+      mentionQuery={skillMention?.query ?? null}
+      /* issue #2046（CK-P2）——v2 轨道触发符 `/`（对齐 Claude Code），旧轨道缺省仍是 `#`。 */
+      mentionTriggerChar="/"
+      onMentionMounted={onSkillMentionMounted}
+      openRequest={skillOpenRequest}
+      onTriggerStateChange={setSkillTrigger}
+      onMountsChange={setMountedSkillsCount}
+      onMountedSkillIdsChange={setMountedSkillIds}
+    />
+  ) : null;
+
+  return (
+    <>
+        <div
           className={cn(
             chatComposerSurface,
             "flex flex-col shadow-md transition-colors duration-fast",
             // 2026-09-08 人类反馈（真栈截图）「选中的时候，不要有新的边框出来，就保持就可以了」——
             // 去掉 `focus-within:border-primary/60`：聚焦前后外框颜色一致，光标本身就是焦点提示。
+            mainChat && "rounded-3xl border-border",
+            centered && "peer/composer",
             archived && "bg-disabled",
           )}
           data-testid="chat-task-workbench-composer"
           data-voice-phase={voice.phase}
         >
-          <div className="flex min-w-0 flex-col gap-4 px-3 pb-3 pt-5 sm:px-5">
+          <div className={cn(
+            "flex min-w-0 flex-col",
+            mainChat
+              ? "gap-2 px-2.5 pb-2.5 pt-3.5 sm:px-4 sm:pb-3"
+              : "gap-4 px-3 pb-3 pt-5 sm:px-5",
+            mainChat && (centered ? "sm:gap-4 sm:pt-5" : "sm:pt-4"),
+          )}>
+            {!showInlineDecision && decision ? <div className="self-start">{decision}</div> : null}
             {/*
               issue #3373 —— 待发附件住进 composer 卡片内部、输入框正上方，视觉上属于
               「我正在写的这条消息」；此前它是浮在卡片上方的一张独立宽卡片，图片没有缩略图、
@@ -61,6 +122,7 @@ return (<div
             {attach.attachments.length > 0 ? (
               <ChatComposerAttachmentStrip
                 ctl={attach}
+                compact={mainChat}
                 canRetry={canWrite && !archived}
                 disabled={archived || agent.isRunning}
                 disabledReason={archived ? t("chatComposer.archivedAttachments") : undefined}
@@ -88,25 +150,9 @@ return (<div
               （深色 = 基线 ⊕ 已落定，浅灰 = 识别中 + 闪烁光标），textarea 自己的文字透明；
               textarea 仍是真实值的唯一载体（e2e 读的是 `inputValue()`），镜像只是颜色。
             */}
-            {!projectId && canWrite && !archived ? (
-              <div className="self-start">
-                <PersonalDecisionDraft
-                  key={decisionDraftScope}
-                  disabled={voiceDraftInProgress || runIsRunning}
-                  inputDraft={inputDraft}
-                  onDraft={(draft) => {
-                    setInputDraft(draft);
-                    if (emptySendHint) setEmptySendHint(false);
-                  }}
-                  onSend={(draft) => {
-                    if (emptySendHint) setEmptySendHint(false);
-                    void send(draft);
-                  }}
-                  focusComposer={() => composerInputRef.current?.focus()}
-                />
-              </div>
-            ) : null}
-            <div className="relative">
+            <div>
+              {mainChat ? skillPanel : null}
+              <div className="relative">
               {dictating ? (() => {
                 const dark = appendTranscript(speech.baseText, speech.committedText);
                 const full = appendTranscript(dark, speech.partialText);
@@ -117,7 +163,7 @@ return (<div
                     data-testid="chat-task-workbench-composer-live-transcript"
                     /* `overflow-hidden` 不给它自己的滚动条（滚动条归 `<textarea>`），
                        但 `scrollTop` 依旧可写——由 `syncComposerMirrorScroll` 跟随输入框。 */
-                    className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-0.5 py-0.5 text-16 leading-relaxed"
+                    className={cn("pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-16 leading-relaxed", inputSpacing)}
                   >
                     <span className="text-card-foreground">{dark}</span>
                     <span className="text-muted-foreground">{full.slice(dark.length)}</span>
@@ -141,7 +187,9 @@ return (<div
                   // 2026-09-08 人类反馈「选中的时候，不要有新的边框出来」——内层
                   // `<textarea>` 聚焦不再画任何 ring（`focus-visible:ring-0`），焦点由
                   // 外层卡片常驻边框 + 光标承载，焦点环的全局 offset 也要一起清除。
-                  "block w-full min-w-0 resize-none overflow-y-auto rounded-md bg-transparent px-0.5 py-0.5 text-16 leading-relaxed transition-colors duration-fast placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 disabled:text-disabled-foreground",
+                  inputSpacing,
+                  mainChat ? (centered ? "min-h-[3.25rem]" : "min-h-11") : "",
+                  "block w-full min-w-0 resize-none overflow-y-auto rounded-md bg-transparent text-16 leading-relaxed transition-colors duration-fast placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 disabled:text-disabled-foreground",
                   dictating ? "text-transparent caret-transparent" : "text-card-foreground",
                 ].join(" ")}
                 disabled={archived}
@@ -154,7 +202,7 @@ return (<div
                       ? ""
                       : runIsRunning
                         ? t("chatComposer.runningPlaceholder")
-                        : t("chatComposer.placeholder")
+                        : placeholder
                 }
                 value={inputDraft}
                 // 录音期镜像层跟着输入框滚（否则透明文字滚了、可见文字不动）。
@@ -183,11 +231,19 @@ return (<div
                 }}
               />
             </div>
-            <div className="flex min-w-0 items-center justify-between gap-2 [container-type:inline-size] sm:gap-3">
-              {/* 左：三颗圆形图标按钮 + 已挂载 skill chip；`relative` 让技能候选浮层从这个角落向上开。 */}
-              <div className="relative flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+            </div>
+            <div className={cn(
+              "flex min-w-0 items-center justify-between gap-2 [container-type:inline-size]",
+              mainChat ? "flex-wrap" : "sm:gap-3",
+            )}>
+              {/* 已挂载技能在主界面显示在输入区上方，嵌入式会话仍在工具行显示。 */}
+              <div className={cn(
+                "relative flex min-w-0 items-center",
+                mainChat ? "max-w-full gap-1" : "gap-1.5 sm:gap-2.5",
+              )}>
                 <span className="shrink-0" data-testid="chat-task-workbench-composer-attach">
                   <ComposerIconButton
+                    subtle={mainChat}
                     label={t("chatComposer.materials")}
                     title={t("chatComposer.materials")}
                     data-testid="chat-attachment-input"
@@ -198,7 +254,7 @@ return (<div
                     badgeTestId="chat-attachment-count"
                     onClick={() => setAttachOpen(true)}
                   >
-                    <Paperclip aria-hidden className="h-4 w-4" />
+                    <Paperclip aria-hidden className={mainChat ? "h-5 w-5" : "h-4 w-4"} />
                   </ComposerIconButton>
                 </span>
                 {/* issue #2130（TW-P0-5②「/技能」入口）—— 触发 `ChatSkillMountPanel` 的候选浮层；
@@ -207,6 +263,7 @@ return (<div
                 {focusedSkill ? <span className="truncate text-12 text-muted-foreground" title={focusedSkill}>{focusedSkill}</span> : <>
                 <span className="shrink-0" data-testid="chat-task-workbench-composer-mention-skill">
                   <ComposerIconButton
+                    subtle={mainChat}
                     label={t("chatComposer.skills")}
                     title={
                       effectiveSkillThreadId === null || effectiveSkillSessionToken === null
@@ -223,7 +280,7 @@ return (<div
                     badge={skillTrigger.mountedCount}
                     onClick={() => setSkillOpenRequest((n) => n + 1)}
                   >
-                    <PenLine aria-hidden className="h-4 w-4" />
+                    {mainChat ? <Sparkles aria-hidden className="h-5 w-5" /> : <PenLine aria-hidden className="h-4 w-4" />}
                   </ComposerIconButton>
                 </span>
                 {/* issue #3440 —— composer 默认开关：打开后 PDF/Word/Excel/PPT 生成全程
@@ -237,8 +294,10 @@ return (<div
                     要求；本次调整是另一轮直接人类指令，覆盖那次取舍，不是随手改动。
                     锚点与行为不变：`chat-task-workbench-composer-mention-agent` 外层
                     testid、`CapabilityPicker` 组件本体、`data-auto-match` 逐字保留。 */}
+                {mainChat ? <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border" /> : null}
                 <span className="min-w-0" data-testid="chat-task-workbench-composer-mention-agent">
                   <CapabilityPicker
+                    compact={mainChat}
                     listings={agentOptions.status === "ready" ? agentOptions.listings : null}
                     status={agentOptions.status === "ready" ? "ready" : agentOptions.status}
                     selectedAgentId={selectedAgentId}
@@ -248,27 +307,15 @@ return (<div
                     disabled={!canWrite || agentOptions.status !== "ready" || archived}
                   />
                 </span>
-                {effectiveSkillThreadId !== null && effectiveSkillOrgId !== null && effectiveSkillSessionToken !== null ? (
-                  <ChatSkillMountPanel
-                    variant="composer"
-                    actingAgentId={actingAgentId}
-                    threadId={effectiveSkillThreadId}
-                    orgId={effectiveSkillOrgId}
-                    bearer={effectiveSkillSessionToken}
-                    mentionQuery={skillMention?.query ?? null}
-                    /* issue #2046（CK-P2）——v2 轨道触发符 `/`（对齐 Claude Code），旧轨道缺省仍是 `#`。 */
-                    mentionTriggerChar="/"
-                    onMentionMounted={onSkillMentionMounted}
-                    openRequest={skillOpenRequest}
-                    onTriggerStateChange={setSkillTrigger}
-                    onMountsChange={setMountedSkillsCount}
-                    onMountedSkillIdsChange={setMountedSkillIds}
-                  />
-                ) : null}
+                {!mainChat ? skillPanel : null}
                 </>}
+                {showInlineDecision && decisionInToolbar ? decision : null}
               </div>
               {/* 右：语音分段胶囊（唯一麦克风入口，设备菜单在它右侧箭头）+ 发送 / 停止。 */}
-              <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
+              <div className={cn(
+                "ml-auto flex shrink-0 items-center gap-1.5",
+                mainChat ? "max-w-full flex-wrap justify-end sm:gap-2" : "sm:gap-3",
+              )}>
                 <LocalVoiceTurnControl
                   enabled={edition === "local"}
                   disabled={!canWrite || archived || runIsRunning || sessionToken === null || attach.attachments.length > 0}
@@ -286,6 +333,7 @@ return (<div
                 />
                 */}
                 <ComposerVoiceControl
+                  compact={mainChat}
                   transport={speech.transport}
                   devices={micDevices.devices}
                   selectedDeviceId={micDevices.selectedDeviceId}
@@ -326,7 +374,12 @@ return (<div
                     title={cancellation.requested ? t("chatComposer.awaitStop") : t("chatComposer.stopGeneration")}
                     onClick={() => void cancellation.cancel()}
                     disabled={cancellation.requested || !cancellation.canCancel}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-pill border border-border bg-panel-alt text-card-foreground transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={cn(
+                      "flex shrink-0 items-center justify-center rounded-pill transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      mainChat
+                        ? "h-9 w-9 bg-primary text-primary-foreground hover:bg-primary-hover disabled:bg-disabled disabled:text-disabled-foreground"
+                        : "h-8 w-8 border border-border bg-panel-alt text-card-foreground hover:bg-muted",
+                    )}
                   >
                     {cancellation.requested ? <Loader2 aria-hidden className="h-3 w-3 animate-spin" /> : <Square aria-hidden className="h-3 w-3 fill-current" />}
                   </button>
@@ -337,13 +390,13 @@ return (<div
                     type="button"
                     size="icon"
                     variant="primary"
-                    className="shrink-0 rounded-pill"
+                    className={cn("shrink-0 rounded-pill", mainChat && "h-9 w-9 shadow-none")}
                     disabled={sendDisabled || interjectPending}
                     title={sendDisabledReason ? t(sendDisabledReason) : t("chatComposer.send")}
                     aria-label={t("chatComposer.send")}
                     onClick={() => void (runIsRunning ? sendWhileRunning() : send())}
                   >
-                    <ArrowUp aria-hidden className="h-4 w-4" />
+                    <ArrowUp aria-hidden className={mainChat ? "h-5 w-5" : "h-4 w-4"} />
                   </Button>
                 )}
               </div>
@@ -360,5 +413,19 @@ return (<div
           ) : null}
           <ChildCancellationNotice text={cancellation.childNotice} />
           <QueuedMessagesPanel {...serverQueue} canWrite={canWrite} />
-        </div>);
+        </div>
+        {centered ? (
+          <div
+            className={cn(
+              "mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 peer-has-[[aria-expanded=true]]/composer:invisible sm:gap-x-4",
+              (hasDraft || voiceDraftInProgress || attachOpen) && "invisible",
+            )}
+            data-testid="chat-starter-actions"
+          >
+            {starterTemplates}
+            {showInlineDecision && !decisionInToolbar ? decision : null}
+          </div>
+        ) : null}
+    </>
+  );
 }

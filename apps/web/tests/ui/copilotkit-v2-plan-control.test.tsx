@@ -33,6 +33,7 @@ const api = vi.hoisted(() => ({
 vi.mock("@/lib/plan-control-api", () => api);
 
 import { CopilotKitV2PlanControl, planSummaryText } from "@/components/chat/copilotkit-v2-plan-control";
+import { ChatEntryContext } from "@/components/chat/chat-entry-layout";
 const PLAN_PHASE_INDICATOR_TESTID = "chat-task-workbench-plan-summary";
 import { PLAN_PANEL_TESTID, PLAN_STEP_TESTID } from "@/components/plan-control/plan-panel-readonly";
 import { PLAN_STEP_DELETE_TESTID, PLAN_STEP_REORDER_TESTID } from "@/components/plan-control/plan-panel-edit";
@@ -179,6 +180,26 @@ describe("CopilotKitV2PlanControl —— 真实读账本 + 真实调用写操作
     expect(screen.getByTestId(PLAN_PANEL_TESTID).getAttribute("data-plan-mode")).toBe("read");
     expect(screen.getAllByTestId(PLAN_STEP_TESTID)).toHaveLength(2);
     expect(screen.getByTestId(PLAN_CONFIRM_RUN_TESTID)).toBeTruthy();
+  });
+
+  it("主界面只有一个调整入口，点按方向按钮能调整计划且不触发确认", async () => {
+    api.fetchPlanLedger.mockResolvedValue(ledgerWithSteps());
+    api.reorderPlanStep.mockResolvedValue({ revision: 4, appliedTo: "ledger-and-engine", auditEventId: "a" });
+    render(
+      <ChatEntryContext.Provider value={{ sidebar: null, title: null, showConversation: vi.fn() }}>
+        <CopilotKitV2PlanControl threadId="t-pointer" preferInlinePlan />
+      </ChatEntryContext.Provider>,
+    );
+    await screen.findByTestId(PLAN_CONFIRM_RUN_TESTID);
+    expect(screen.getAllByTestId(PLAN_CONTROL_EDIT_TOGGLE_TESTID)).toHaveLength(1);
+    expect(screen.queryByTestId("chat-task-workbench-plan-confirm-edit")).toBeNull();
+    fireEvent.click(screen.getByTestId(PLAN_CONTROL_EDIT_TOGGLE_TESTID));
+    expect(screen.queryByRole("button", { name: "上移「调研竞品定价」" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "下移「调研竞品定价」" }));
+    await waitFor(() => expect(api.reorderPlanStep).toHaveBeenCalledWith(
+      "t-pointer", { basedOnRevision: 3, planStepId: "s1", toIndex: 1 }, undefined,
+    ));
+    expect(api.confirmPlan).not.toHaveBeenCalled();
   });
 
   it("点击「确认并执行」真的调用 confirmPlan(threadId, {basedOnRevision: 当前 revision})", async () => {

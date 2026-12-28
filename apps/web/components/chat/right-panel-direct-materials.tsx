@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import {
-  Check, ChevronDown, ChevronUp, Copy, Eye, File as FileIcon, FileImage,
+  Check, ChevronDown, ChevronRight, ChevronUp, Copy, Eye, File as FileIcon, FileImage,
   FileSpreadsheet, FileText, Loader2, Plus, Presentation, ScanText, Trash2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -49,6 +49,47 @@ const TYPE_ICON: Record<AttachmentIconKind, LucideIcon> = {
   text: FileText,
   file: FileIcon,
 };
+
+const FILE_TONE: Record<AttachmentIconKind, string> = {
+  pdf: "bg-destructive/10 text-destructive",
+  doc: "bg-info/10 text-info",
+  sheet: "bg-success/10 text-success",
+  slides: "bg-warning/10 text-warning",
+  image: "bg-primary/10 text-primary",
+  text: "bg-info/10 text-info",
+  file: "bg-muted text-muted-foreground",
+};
+
+/** 产物和来源共用整行预览入口。上传中或上传失败的文件没有可打开的目标。 */
+export function OverviewFileRow({ name, kind, detail, onPreview }: {
+  name: string;
+  kind: AttachmentIconKind;
+  detail: React.ReactNode;
+  onPreview?: (() => void) | undefined;
+}) {
+  const Icon = TYPE_ICON[kind];
+  const { t } = useI18n();
+  const body = (
+    <>
+      <span aria-hidden className={`grid h-10 w-9 shrink-0 place-items-center rounded-container ${FILE_TONE[kind]}`}>
+        <Icon className="h-5 w-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-14 font-medium">{name}</span>
+        {onPreview && <span className="sr-only">{t("chatInspector.previewItem")}</span>}
+        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-12 text-muted-foreground">{detail}</span>
+      </span>
+      {onPreview && <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />}
+    </>
+  );
+  const row = "flex min-w-0 w-full items-center gap-3 rounded-control px-0.5 py-2.5 text-left";
+  return onPreview ? (
+    <button type="button" title={name} onClick={onPreview}
+      className={`${row} transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
+      {body}
+    </button>
+  ) : <div className={row}>{body}</div>;
+}
 
 function storageKey(threadId: string): string {
   return `${STORAGE_PREFIX}${threadId}`;
@@ -354,10 +395,12 @@ export function RightPanelMaterialCard({
   item,
   onPreview,
   onRemove,
+  compact = false,
 }: {
   item: RightPanelMaterialItem;
-  onPreview?: () => void;
+  onPreview?: (() => void) | undefined;
   onRemove?: () => void;
+  compact?: boolean;
 }) {
   const { locale } = useI18n();
   const isZh = locale === "zh-CN";
@@ -415,12 +458,38 @@ export function RightPanelMaterialCard({
     window.setTimeout(() => setCopied(false), 1800);
   };
 
+  const metadata = (
+    <>
+      <span>{formatBytes(item.bytes)}</span>
+      {statusBadge}
+      {item.kgClaimsIngested && item.kgClaimsIngested > 0 ? (
+        <span className="inline-flex items-center rounded-full bg-primary/15 px-2 py-0.5 text-10 font-medium text-primary">
+          {isZh ? `已入图谱 ${item.kgClaimsIngested} 条` : `${item.kgClaimsIngested} in KG`}
+        </span>
+      ) : null}
+    </>
+  );
+  const remove = onRemove && (
+    <button
+      type="button"
+      onClick={onRemove}
+      title={isZh ? "移除" : "Remove"}
+      aria-label={isZh ? "移除" : "Remove"}
+      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Trash2 aria-hidden className="h-3.5 w-3.5" />
+    </button>
+  );
   return (
     <div
-      className="flex flex-col gap-2 rounded-card border border-border-subtle bg-card p-2.5 text-left transition-colors duration-fast hover:border-primary/40"
+      className={compact ? "min-w-0" : "flex flex-col gap-2 rounded-card border border-border-subtle bg-card p-2.5 text-left transition-colors duration-fast hover:border-primary/40"}
       data-testid={`right-panel-material-${item.id}`}
     >
-      <div className="flex items-start gap-2">
+      {compact ? <div className="flex items-center gap-1">
+        <OverviewFileRow name={item.filename} kind={iconKindForMime(item.mime)} detail={metadata}
+          onPreview={item.uploadState === "ready" ? onPreview : undefined} />
+        {remove}
+      </div> : <div className="flex items-start gap-2">
         <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground" aria-hidden>
           <Icon className="h-4 w-4" />
         </span>
@@ -428,15 +497,7 @@ export function RightPanelMaterialCard({
           <p className="truncate text-12 font-medium text-foreground" title={item.filename}>
             {item.filename}
           </p>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <span className="text-10 text-muted-foreground">{formatBytes(item.bytes)}</span>
-            {statusBadge}
-            {item.kgClaimsIngested && item.kgClaimsIngested > 0 ? (
-              <span className="inline-flex items-center rounded-full bg-primary/15 px-2 py-0.5 text-10 font-medium text-primary">
-                {isZh ? `已入图谱 ${item.kgClaimsIngested} 条` : `${item.kgClaimsIngested} in KG`}
-              </span>
-            ) : null}
-          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-10 text-muted-foreground">{metadata}</div>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           {onPreview && item.uploadState === "ready" ? (
@@ -450,30 +511,21 @@ export function RightPanelMaterialCard({
               <Eye aria-hidden className="h-3.5 w-3.5" />
             </button>
           ) : null}
-          {onRemove ? (
-            <button
-              type="button"
-              onClick={onRemove}
-              title={isZh ? "移除" : "Remove"}
-              aria-label={isZh ? "移除" : "Remove"}
-              className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Trash2 aria-hidden className="h-3.5 w-3.5" />
-            </button>
-          ) : null}
+          {remove}
         </div>
-      </div>
+      </div>}
 
       {item.uploadError ? (
         <p className="text-11 text-destructive">{item.uploadError}</p>
       ) : null}
 
       {item.extractedExcerpt ? (
-        <div className="rounded-md border border-border-subtle bg-muted/40 p-2">
+        <div className={compact ? "mb-2 ml-12" : "rounded-md border border-border-subtle bg-muted/40 p-2"}>
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
               className="inline-flex items-center gap-1 text-11 font-medium text-foreground transition-colors duration-fast hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ScanText aria-hidden className="h-3 w-3 text-primary" />
@@ -490,8 +542,9 @@ export function RightPanelMaterialCard({
             </button>
           </div>
           <p
+            hidden={compact && !expanded}
             className={`mt-1.5 whitespace-pre-wrap break-words text-11 leading-relaxed text-muted-foreground ${
-              expanded ? "max-h-64 overflow-y-auto" : "line-clamp-3"
+              expanded ? "max-h-64 overflow-y-auto" : compact ? "hidden" : "line-clamp-3"
             }`}
           >
             {item.extractedExcerpt}

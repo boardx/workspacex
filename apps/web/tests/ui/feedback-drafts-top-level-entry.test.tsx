@@ -21,7 +21,7 @@ describe("反馈草稿个人入口", () => {
     const menu = within(screen.getByTestId("rail-personal-menu"));
     expect(menu.getByRole("menuitem", { name })).toHaveAttribute("href", "/studio/feedback-drafts");
     expect(menu.queryByRole("menuitemradio")).toBeNull();
-    expect(menu.queryByText(/^(语言|Language|简体中文|English)$/)).toBeNull();
+    expect(menu.getByTestId("rail-language-toggle")).toHaveTextContent(locale === "en" ? "中文" : "EN");
   });
 
   it("② StudioFeedbackDraftsScreen 复用平台后台同一个真栈屏组件（不是另起影子实现）", async () => {

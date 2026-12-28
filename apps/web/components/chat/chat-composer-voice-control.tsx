@@ -104,6 +104,7 @@ export function ComposerVoiceControl({
   onAutoPauseChange,
   deviceMenuRequest = 0,
   hideDeviceMenu = false,
+  compact = false,
   inline,
 }: {
   readonly status: AsrDraftStatus;
@@ -126,6 +127,7 @@ export function ComposerVoiceControl({
   /** 外部（状态栏「换麦克风」）请求打开设备菜单的计数。 */
   readonly deviceMenuRequest?: number;
   readonly hideDeviceMenu?: boolean;
+  readonly compact?: boolean;
   readonly inline?: InlineDictation;
 }): JSX.Element {
   const { locale, t } = useI18n();
@@ -216,7 +218,10 @@ export function ComposerVoiceControl({
     });
   }
 
-  const shell = listening
+  const iconOnly = compact && inline && phase === "idle";
+  const shell = iconOnly
+    ? "border-transparent text-card-foreground"
+    : listening
     ? "border-destructive bg-destructive text-destructive-foreground"
     : paused
       ? "border-destructive bg-panel-alt text-destructive"
@@ -311,6 +316,7 @@ export function ComposerVoiceControl({
               }
             }}
             className={`flex items-center text-13 font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground ${hover} ${
+              iconOnly ? "w-8 justify-center rounded-lg" :
               inline ? `justify-center gap-1 ${canStop ? "shrink-0 rounded-pill px-2"
                 : showTimer || done ? "w-7 shrink-0 rounded-pill"
                 : "rounded-pill px-2.5"}`
@@ -324,12 +330,12 @@ export function ComposerVoiceControl({
             ) : inline && paused ? (
               <Play aria-hidden className="h-3.5 w-3.5" />
             ) : (
-              <Mic aria-hidden className="h-4 w-4 shrink-0" />
+              <Mic aria-hidden className={iconOnly ? "h-5 w-5 shrink-0" : "h-4 w-4 shrink-0"} />
             )}
             {(!inline || canStop || (!showTimer && !done)) ? (
               <span
                 data-testid={inline && busy ? (connecting ? "chat-mic-connecting" : "chat-mic-stopping") : undefined}
-                className={inline ? (canStop ? "whitespace-nowrap [@container(max-width:25rem)]:sr-only" : "whitespace-nowrap") : undefined}
+                className={iconOnly ? "sr-only" : inline ? (canStop ? "whitespace-nowrap [@container(max-width:25rem)]:sr-only" : "whitespace-nowrap") : undefined}
               >
                 {mainText}
               </span>
@@ -377,7 +383,7 @@ export function ComposerVoiceControl({
       ) : null}
       {!hideDeviceMenu && (
         <>
-          <span aria-hidden className={`my-1.5 w-px ${divider}`} />
+          {!iconOnly ? <span aria-hidden className={`my-1.5 w-px ${divider}`} /> : null}
           <button
             type="button"
             data-testid="chat-task-workbench-composer-mic-devices"
@@ -387,7 +393,7 @@ export function ComposerVoiceControl({
             title={t("chatComposer.deviceTitle", { device: deviceText })}
             disabled={disabled}
             onClick={() => setMenuOpen((v) => !v)}
-            className={`flex ${inline ? "w-6 shrink-0" : "w-7"} items-center justify-center rounded-r-pill transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground ${hover}`}
+            className={`flex ${inline ? "w-6 shrink-0" : "w-7"} items-center justify-center ${iconOnly ? "rounded-lg text-muted-foreground" : "rounded-r-pill"} transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground ${hover}`}
           >
             <ChevronDown aria-hidden className="h-3.5 w-3.5" />
           </button>

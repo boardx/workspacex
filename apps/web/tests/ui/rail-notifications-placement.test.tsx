@@ -62,7 +62,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("#3246 铃铛在图标导航栏里", () => {
-  it("trigger 落在 rail-bottom 里、在反馈按钮之前，且不在中段滚动区（不会随目的地列表滚走）", async () => {
+  it("trigger 落在 rail-bottom 里、在个人菜单之前，且不在中段滚动区（不会随目的地列表滚走）", async () => {
     serve([notice("1", "Report · 已完成", "thread-1")]);
     renderRail();
     await waitFor(() => expect(trigger()).toBeInTheDocument());
@@ -76,9 +76,11 @@ describe("#3246 铃铛在图标导航栏里", () => {
     expect(scroll.contains(trigger())).toBe(false);
     // 与目的地项之间有分隔（钉底部那一段自己带上边框）。
     expect(bottom.className).toContain("border-t");
-    // 顺序：铃铛在反馈按钮之前（DOM 顺序 = Tab 顺序）。
-    expect(trigger().compareDocumentPosition(screen.getByTestId("rail-feedback")))
+    // 顺序：铃铛在个人菜单之前（DOM 顺序 = Tab 顺序）。
+    expect(trigger().compareDocumentPosition(screen.getByTestId("rail-profile-menu")))
       .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.pointerDown(screen.getByTestId("rail-profile-menu"), { button: 0 });
+    expect(screen.getByTestId("rail-personal-menu")).toContainElement(screen.getByTestId("rail-feedback"));
     // 它是一个动作而不是目的地：不许拿到导航项的 aria-current 高亮语义。
     expect(trigger().getAttribute("aria-current")).toBeNull();
   });

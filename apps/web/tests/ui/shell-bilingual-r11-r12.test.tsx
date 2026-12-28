@@ -184,7 +184,7 @@ describe("R11 & R12 Bilingual Spine and 100% Bilingual AppShell Verification", (
     assertZeroEnglishCjkLeak(enView.container);
   });
 
-  it("R11 & R12: renders IconRail with 1-click rail-language-toggle and zero CJK leaks in English mode", () => {
+  it("R11 & R12: renders IconRail with rail-language-toggle in account menu and zero CJK leaks in English mode", () => {
     const view = render(
       <I18nProvider initialLocale="zh-CN">
         <FeedbackProvider>
@@ -200,11 +200,11 @@ describe("R11 & R12 Bilingual Spine and 100% Bilingual AppShell Verification", (
     );
 
     expect(screen.getByTestId("rail-chat")).toHaveTextContent("对话");
+    fireEvent.pointerDown(screen.getByTestId("rail-profile-menu"), { button: 0 });
     const railToggle = screen.getByTestId("rail-language-toggle");
-    expect(screen.getByTestId("rail-bottom").contains(railToggle)).toBe(true);
+    expect(screen.getByTestId("rail-personal-menu").contains(railToggle)).toBe(true);
     expect(railToggle).toHaveTextContent("EN");
 
-    // 1-click switch to English directly from IconRail
     fireEvent.click(railToggle);
     expect(screen.getByTestId("rail-chat")).toHaveTextContent("Chats");
     expect(screen.getByTestId("rail-home")).toHaveTextContent("Home");

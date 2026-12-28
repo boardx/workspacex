@@ -24,6 +24,8 @@ import { useI18n } from "@/lib/i18n/provider";
 import { translate } from "@/lib/i18n/messages";
 import type { Locale } from "@/lib/i18n/locale";
 import { planControlStatusMessageKey } from "@/lib/plan-control-owned-status";
+import { useChatEntryLayout } from "./chat-entry-layout";
+import { cn } from "@/lib/utils";
 
 /**
  * F972-F978（plan-control 契约束）接入 `copilotkit-v2-panel.tsx` 真实聊天渲染树。
@@ -189,6 +191,7 @@ function PlanControlSession(
   const actionEpoch=React.useRef(0);
   const latestThread=React.useRef(requestScope ?? threadId);latestThread.current=requestScope ?? threadId;
   const { locale, t } = useI18n();
+  const mainChat = useChatEntryLayout() !== null;
   const { ledger, refetch } = usePlanLedgerPolling(threadId, projectId);
   const [editing, setEditing] = React.useState(false);
 
@@ -238,9 +241,9 @@ function PlanControlSession(
   // 只剩只读步骤列表的面板——比原来的"卡片残留"轻，但仍是同一个根因的余震。
   // 改成与确认门渲染条件同源：只有「计划阶段确实要确认」或「失败态确实要处理」
   // 才算需要决策，"done" 不再触发强制展开。
-  const needsDecision = ledger !== null && (
-    ledger.phase === "failed" || ledger.phase === "approving" || ledger.pendingApplyAtNextRun || ledger.orphanedConstraints.length > 0 || (ledger.phase === "planning" && ledger.gate.required)
-  );
+  const awaitingConfirmation = ledger?.phase === "planning" && ledger.gate.required;
+  const hasPlanAction = ledger !== null && (awaitingConfirmation || ledger.pendingApplyAtNextRun || ledger.orphanedConstraints.length > 0);
+  const needsDecision = hasPlanAction || ledger?.phase === "failed" || ledger?.phase === "approving";
   const prevNeedsDecisionRef = React.useRef(needsDecision);
   React.useEffect(() => {
     if (needsDecision && !prevNeedsDecisionRef.current && !(collapseRestoredFailure && ledger?.phase === "failed")) setCollapsed(false);
@@ -298,8 +301,6 @@ function PlanControlSession(
   // #2927 的「run 结束后没有控制操作」与 #2999 的只读账本两条都不变。
   const runControls = deriveRunControls({ runStatus: ledger?.runStatus ?? "idle" });
   const runLive = runControls.canPause || runControls.canResume;
-  const hasPlanAction = ledger !== null && ((ledger.phase === "planning" && ledger.gate.required)
-    || ledger.pendingApplyAtNextRun || ledger.orphanedConstraints.length > 0);
   /*
    * 2026-09-27 计划显示统一 —— 见 `LivePlanContext` 头注。折叠默认值不动（#3214/#3245）。
    * 键按内容序列化：账本每 3 秒轮询一次，同内容不重复上报、不让消息流无谓重渲染。
@@ -462,7 +463,8 @@ function PlanControlSession(
    * 就是用户随时把它调出来的入口。能力面（暂停/继续执行）一个字没动，仍在原处
    * ——#3081/F3 刚把暂停修到第一次真的可点，不许由这次改动带回不可触达。
    */
-  const phaseIndicator = <PlanPhaseIndicator phase={ledger.phase} />;
+  const compactPhase = mainChat || offersStepRecovery;
+  const phaseIndicator = <PlanPhaseIndicator phase={ledger.phase} compactLabel={compactPhase ? displayStateLabel : undefined} />;
   const indicator = surface.pinIndicator ? phaseIndicator : null;
 
   /*
@@ -592,6 +594,22 @@ function PlanControlSession(
    * 读模型已经数过一次，前端不重数）。
    */
   const completed = statusView.progressValue;
+  const showPhase = surface.pinIndicator || !collapsed;
+  const editInFooter = mainChat && awaitingConfirmation;
+  const editToggle = !collapsed && !readOnlyLedger && ledger.phase !== "failed" && ledger.steps.length > 0 ? (
+    <Button
+      size={editInFooter ? "md" : "xs"}
+      disabled={!canOperate || busy}
+      variant={editInFooter ? "ghost" : editing ? "primary" : "outline"}
+      className={editInFooter ? undefined : "ml-auto"}
+      data-testid={PLAN_CONTROL_EDIT_TOGGLE_TESTID}
+      onClick={() => setEditing((v) => !v)}
+    >
+      {!editInFooter ? <Pencil aria-hidden className="h-3 w-3" /> : null}
+      {t(editing ? "chatPlanControl.finishEditing" : "chatPlanControl.editPlan")}
+    </Button>
+  ) : null;
+  const summary = planSummaryText(displayStateLabel, ledger.phase, runLive, completed, ledger.steps.length, locale);
 
   return (
     /*
@@ -600,9 +618,13 @@ function PlanControlSession(
      * 正是栽在这里——DOM 量的是旧线程、账本列读的是新线程，据此写出的结论已作废。
      * 不占用户界面，只让取样指针错位变成一件会红的事。
      */
-    <div data-testid="chat-task-workbench-plan-control" data-thread-id={tid} className={PLAN_CONTROL_SCROLLER_CLASS}>
+    <div data-testid="chat-task-workbench-plan-control" data-thread-id={tid} className={cn(
+      PLAN_CONTROL_SCROLLER_CLASS,
+      mainChat && "max-h-[42dvh] gap-3 rounded-container border border-border bg-card p-3.5 sm:p-4 md:max-h-[min(42dvh,28rem)] [&>*]:shrink-0",
+      mainChat && offersStepRecovery && "border-destructive/30",
+    )}>
       {/* #3208 方案 A —— 常驻四态，或用户展开折叠头时（"收起后仍可触达"那一半）。 */}
-      {!offersStepRecovery && (surface.pinIndicator || !collapsed) ? phaseIndicator : null}
+      {!compactPhase && showPhase ? phaseIndicator : null}
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -610,24 +632,18 @@ function PlanControlSession(
           data-testid={PLAN_CONTROL_COLLAPSE_TOGGLE_TESTID}
           aria-label={t(collapsed ? "chatPlanControl.expand" : "chatPlanControl.collapse")}
           onClick={() => setCollapsed((v) => !v)}
-          className="flex min-w-0 items-center gap-2 rounded-control px-1 py-1 text-13 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            "flex min-w-0 items-center gap-2 rounded-control px-1 py-1 text-13 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            mainChat && "mr-auto text-left text-14 font-semibold text-card-foreground sm:text-16",
+          )}
         >
           {collapsed ? <ChevronRight aria-hidden className="h-4 w-4" /> : <ChevronDown aria-hidden className="h-4 w-4" />}
-          <span data-testid="chat-task-workbench-plan-summary">{planSummaryText(displayStateLabel, ledger.phase, runLive, completed, ledger.steps.length, locale)}</span>
+          <span data-testid="chat-task-workbench-plan-summary">
+            {mainChat && showPhase ? t("chatEntry.planTitle") : summary}
+          </span>
         </button>
-        {!collapsed && !readOnlyLedger && ledger.phase !== "failed" && ledger.steps.length > 0 && (
-          <Button
-            size="xs"
-            disabled={!canOperate}
-            variant={editing ? "primary" : "outline"}
-            className="ml-auto"
-            data-testid={PLAN_CONTROL_EDIT_TOGGLE_TESTID}
-            onClick={() => setEditing((v) => !v)}
-          >
-            <Pencil aria-hidden className="h-3 w-3" />
-            {t(editing ? "chatPlanControl.finishEditing" : "chatPlanControl.editPlan")}
-          </Button>
-        )}
+        {compactPhase && showPhase ? phaseIndicator : null}
+        {!editInFooter ? editToggle : null}
       </div>
 
       {actionErrorCode !== null && (
@@ -646,6 +662,7 @@ function PlanControlSession(
         */}
       {offersStepRecovery && (!collapseRestoredFailure || !collapsed) && (
         <PlanFailureRecovery
+          inline={mainChat}
           busy={busy}
           failedStepIndex={failedStep ? failedStepDisplayIndex : undefined}
           failedStepLabel={failedStep?.content}
@@ -712,6 +729,7 @@ function PlanControlSession(
 
       {listsStepsHere && (editing && canOperate ? (
         <PlanPanelEdit
+          inline={mainChat}
           steps={ledger.steps}
           onReorder={handleReorder}
           onDelete={handleDelete}
@@ -719,7 +737,7 @@ function PlanControlSession(
           onRemoveConstraint={handleRemoveConstraint}
         />
       ) : (
-        <PlanPanelReadOnly steps={ledger.steps} compact executionStopped={ledger.phase === "failed" || ledger.phase === "cancelled"} />
+        <PlanPanelReadOnly steps={ledger.steps} compact inline={mainChat} executionStopped={ledger.phase === "failed" || ledger.phase === "cancelled"} />
       ))}
 
       {ledger.orphanedConstraints.map((c) => (
@@ -752,7 +770,7 @@ function PlanControlSession(
        *
        * 待确认操作独立于详情折叠，避免收起步骤后隐藏处理入口。
        */}
-      {ledger.phase === "planning" && ledger.gate.required && (
+      {awaitingConfirmation && (
         <fieldset disabled={!canWrite || busy} className="min-w-0">
         {/*
           * issue #3132（B7）—— 「提案」标记：这份步骤列表**尚未生效**（引擎账本 revision
@@ -766,6 +784,8 @@ function PlanControlSession(
           </p>
         )}
         <PlanConfirmGate
+          inline={mainChat}
+          editAction={editInFooter ? editToggle : null}
           gate={ledger.gate}
           onConfirmRun={handleConfirm}
           onContinueEditing={() => { if (canWrite) { setCollapsed(false); setEditing(true); } }}

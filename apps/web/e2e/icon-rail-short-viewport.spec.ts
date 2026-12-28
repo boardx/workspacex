@@ -58,7 +58,10 @@ test.describe("IconRail 短视口三段布局", () => {
       inViewport(await page.getByTestId("org-switcher").boundingBox(), height);
       inViewport(await page.getByTestId("rail-profile-menu").boundingBox(), height);
 
-      // 3. 每个一级入口滚到即可见，且滚动只发生在 rail-scroll
+      // 3. 通过「全部」切换到全部常驻后，每个入口均可达。
+      await page.getByTestId("rail-apps").click();
+      inViewport(await page.getByTestId("rail-app-picker").boundingBox(), height);
+      await page.getByTestId("rail-mode-all").click();
       const scroll = page.getByTestId("rail-scroll");
       const links = page.locator('[data-testid="rail-scroll"] a[data-testid^="rail-"]');
       const count = await links.count();
@@ -140,6 +143,11 @@ test.describe("IconRail 短视口三段布局", () => {
       await expect(page.getByTestId("rail-work-skill-catalog")).toHaveCount(0);
       if (height === 900) await page.screenshot({ path: testInfo.outputPath("labeled-navigation.png") });
       await expect(page.getByTestId("rail-feedback-drafts")).toHaveCount(0);
+      await expect(page.getByTestId("rail-survey")).toHaveCount(0);
+      await page.getByTestId("rail-apps").click();
+      await page.getByTestId("rail-pin-survey").click();
+      await page.getByTestId("rail-pin-design-workbench").click();
+      await page.keyboard.press("Escape");
       for (const key of ["whiteboard", "recording", "survey", "design-workbench"]) {
         const link = page.getByTestId(`rail-${key}`);
         await link.scrollIntoViewIfNeeded();
@@ -164,6 +172,9 @@ test.describe("IconRail 短视口三段布局", () => {
     inViewport(await page.getByTestId("rail-profile-menu").boundingBox(), 380);
     await page.addStyleTag({
       content: [
+        // In V2 the middle section also contains the fixed app picker. Undo
+        // both flex constraints to reproduce the old, non-scrolling layout.
+        '[data-testid="shell-rail"] > :has(> [data-testid="rail-scroll"]){flex:none!important;min-height:auto!important}',
         '[data-testid="rail-scroll"]{overflow:visible!important;flex:none!important;min-height:auto!important}',
       ].join("\n"),
     });

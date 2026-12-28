@@ -38,6 +38,15 @@ const inlineDictation = {
 };
 
 describe("ComposerVoiceControl", () => {
+  it("主界面空闲时显示图标，仍可按名称操作录音和设备菜单", () => {
+    const handlers = renderCtl({ compact: true, inline: inlineDictation });
+    const mic = screen.getByTestId("chat-task-workbench-composer-mic");
+    expect(mic).toHaveAccessibleName(/语音输入/);
+    expect(screen.getByText("语音输入", { exact: true })).toHaveClass("sr-only");
+    expect(screen.getByTestId("chat-task-workbench-composer-mic-devices")).toHaveAccessibleName();
+    fireEvent.click(mic);
+    expect(handlers.onStart).toHaveBeenCalledTimes(1);
+  });
   it("idle：语音输入的说明是真 DOM 气泡（焦点触发），不再靠原生 title", async () => {
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     renderCtl({});

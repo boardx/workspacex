@@ -57,6 +57,7 @@ test.describe("反馈草稿端到端：存草稿到提交进收件箱", () => {
        还按旧的单段式（kind 按钮直接在 compose 阶段可点）写，CI 实测三轮排查最后
        定位到：`harness-verify.yml` 用 `refs/pull/<N>/merge` 跑，main 早已带着这次
        重构合并，旧断言在 merge-ref 上必然点不到已经不存在的按钮。 ── */
+    await page.getByTestId("rail-profile-menu").click();
     await page.getByTestId("rail-feedback").click();
     await expect(page.getByTestId("feedback-form")).toBeVisible();
     await expect(page.getByTestId("feedback-dialog-title")).toHaveText("对产品提反馈");

@@ -4,6 +4,7 @@ import * as React from "react";
 import { AlertTriangle, RotateCcw, Pencil } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 /**
  * F978 —— S6 失败态（`ui.md`）。裁决 (c)：只画两个恢复动作
@@ -23,6 +24,7 @@ export const PLAN_FAILURE_EDIT_INPUT_TESTID = "chat-task-workbench-failure-edit-
 export const PLAN_FAILURE_NOTE_TESTID = "chat-task-workbench-failure-note";
 
 export interface PlanFailureRecoveryProps {
+  readonly inline?: boolean;
   readonly failedStepIndex?: number;
   readonly failedStepLabel?: string;
   readonly reason: string;
@@ -38,21 +40,21 @@ export interface PlanFailureRecoveryProps {
 }
 
 export function PlanFailureRecovery(
-  { failedStepIndex, failedStepLabel, reason, busy = false, note = null, onRetryStep, onEditInput }: PlanFailureRecoveryProps,
+  { failedStepIndex, failedStepLabel, reason, busy = false, note = null, onRetryStep, onEditInput, inline = false }: PlanFailureRecoveryProps,
 ): React.JSX.Element {
   const { t } = useI18n();
   return (
-    <Card className="border-destructive/30" aria-busy={busy}>
-      <CardContent className="flex flex-col gap-3 py-3">
+    <Card className={inline ? "border-0" : "border-destructive/30"} aria-busy={busy}>
+      <CardContent className={cn("flex flex-col gap-3 py-3", inline && "p-0")}>
         <div className="flex items-start gap-2">
           <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-          <div className="flex flex-col gap-0.5">
-            <span className="text-13">
+          <div className={cn("flex min-w-0 flex-col gap-0.5 break-words", inline && "gap-1.5")}>
+            <span className={inline ? "text-14 font-semibold" : "text-13"}>
               {failedStepIndex !== undefined && failedStepLabel !== undefined
                 ? t("chatPlanControl.failedStep", { index: failedStepIndex, step: failedStepLabel })
                 : t("chatPlanControl.failedTask")}
             </span>
-            <span className="whitespace-pre-line text-12 text-muted-foreground">{reason}</span>
+            <span className={cn("whitespace-pre-line text-12 text-muted-foreground", inline && "text-14")}>{reason}</span>
             {failedStepIndex !== undefined && (
               <span className="text-12 text-muted-foreground">{t("chatPlanControl.retainedSteps")}</span>
             )}
@@ -63,12 +65,12 @@ export function PlanFailureRecovery(
             )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="primary" data-testid={PLAN_FAILURE_RETRY_STEP_TESTID} onClick={onRetryStep} disabled={busy}>
+        <div className={cn("flex flex-wrap items-center gap-2", inline && "flex-row-reverse border-t border-border-subtle pt-3")}>
+          <Button size={inline ? "md" : "sm"} variant="primary" data-testid={PLAN_FAILURE_RETRY_STEP_TESTID} onClick={onRetryStep} disabled={busy}>
             <RotateCcw aria-hidden className="h-3.5 w-3.5" />
             {busy ? t("chatPlanControl.retrying") : failedStepIndex !== undefined ? t("chatPlanControl.retryStep") : t("chatPlanControl.retryTask")}
           </Button>
-          <Button size="sm" variant="outline" data-testid={PLAN_FAILURE_EDIT_INPUT_TESTID} onClick={onEditInput} disabled={busy}>
+          <Button size={inline ? "md" : "sm"} variant={inline ? "ghost" : "outline"} data-testid={PLAN_FAILURE_EDIT_INPUT_TESTID} onClick={onEditInput} disabled={busy}>
             <Pencil aria-hidden className="h-3.5 w-3.5" /> {t("chatPlanControl.editInput")}
           </Button>
         </div>

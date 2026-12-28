@@ -6,7 +6,8 @@ import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
 import type { agentRole } from "@repo/contracts";
 import type { z } from "zod";
-import { Plus, RefreshCw, Wrench, X } from "lucide-react";
+import { Plus, RefreshCw, Sparkles, Wrench, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   listThreadMounts,
   mountSkills,
@@ -86,6 +87,7 @@ export function ChatSkillMountPanel({
   onMountedSkillIdsChange,
   onMountsSnapshotChange,
   variant = "row",
+  aboveInput = false,
   openRequest = 0,
   onTriggerStateChange,
 }: {
@@ -104,6 +106,8 @@ export function ChatSkillMountPanel({
    *   照旧走 `mentionQuery`。挂载/卸载逻辑与 testid 逐字不变，变的只是触发器住在哪。
    */
   variant?: "row" | "composer";
+  /** In the main chat, mounted skills share the attachment area above the draft. */
+  aboveInput?: boolean;
   /**
    * 单调递增的"请打开候选浮层"信号（仅 `variant="composer"`）。调用方每次点菜单项
    * 就 +1；用计数而不是布尔，是因为"连点两次"必须两次都开得起来。初始值 0 不触发。
@@ -520,11 +524,15 @@ export function ChatSkillMountPanel({
     return (
       <span
         key={entry.mountId}
-        className="inline-flex items-center gap-0.5 rounded-full border border-border bg-muted/40 py-0.5 pl-2 pr-0.5"
+        className={cn(
+          "inline-flex items-center gap-0.5 rounded-full border border-border bg-muted/40 py-0.5 pl-2 pr-0.5",
+          aboveInput && "max-w-full rounded-card bg-muted py-1 pl-3 pr-1",
+        )}
         data-testid={`chat-skill-mounted-${entry.skillId}`}
         title={t("chatSkills.identifier", { id: entry.skillId })}
       >
-        <span className="text-11 text-background-foreground">{named}</span>
+        {aboveInput ? <Sparkles aria-hidden className="mr-1 h-4 w-4 shrink-0 text-muted-foreground" /> : null}
+        <span className={aboveInput ? "truncate text-13 text-card-foreground" : "text-11 text-background-foreground"}>{named}</span>
         {/*
           FB-2 —— 对「这个 skill 本身」提反馈。挂在挂载态的 chip 上而不是选择器里：
           有意见的前提是用过它，而选择器里的那些还没被用过。
@@ -686,7 +694,12 @@ export function ChatSkillMountPanel({
     return (
       <div
         ref={containerRef as unknown as React.RefObject<HTMLDivElement>}
-        className={failure ? "flex w-full min-w-0 flex-wrap items-center gap-1" : "flex min-w-0 flex-wrap items-center gap-1"}
+        className={cn(
+          "flex min-w-0 flex-wrap items-center gap-1",
+          failure && "w-full",
+          aboveInput && "relative",
+          aboveInput && (failure || scopedMounts.some((item) => item.skillId !== hostSkillId)) && "mb-3",
+        )}
         data-testid="chat-skill-mount-panel"
         data-mounted-count={scopedMounts.length}
       >

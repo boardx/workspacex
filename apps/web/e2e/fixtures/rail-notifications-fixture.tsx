@@ -51,8 +51,7 @@ const markup = renderToStaticMarkup(
           ))}
         </div>
       </div>
-      <span data-testid="rail-feedback" className="mt-1.5 flex w-14 flex-col items-center gap-1 rounded-md py-1.5 text-10">反馈</span>
-      <span data-testid="rail-profile-menu" className="mt-1.5 flex h-8 w-8 items-center justify-center rounded-md">U</span>
+      <span data-testid="rail-profile-menu" className="mt-2 flex size-8 items-center justify-center rounded-full">U</span>
     </div>
   </nav>,
 );

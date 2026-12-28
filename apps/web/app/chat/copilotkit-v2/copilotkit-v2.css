@@ -145,3 +145,11 @@
 [data-testid="copilot-user-message"] [data-testid="copilot-user-toolbar"] {
   justify-content: flex-end;
 }
+
+/* Keep the hover toolbar outside the user's bubble. Embedded chats retain their own spacing. */
+.chat-workspace-messages [data-testid="copilot-user-message"] {
+  max-width: 80%;
+  padding: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}

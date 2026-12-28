@@ -24,7 +24,7 @@
  * 因此从「二级组画出它」换成「它的唯一入口在成员配额屏里」——见 §3 最后一条。
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { QueryClientTestWrapper } from "../render-with-query";
 import { ALL_NAV_ITEMS, PERSONAL_BILLING_ENTRY, NAV_SEGMENTS, ADMIN_SECOND_LEVEL, TOP_LEVEL_NAV_ITEMS, type NavSegment } from "@/lib/navigation";
 import { diffNavIa, topLevelKeys, secondLevelKeysOf, segmentLabelOf } from "@/lib/nav-ia";
@@ -175,11 +175,13 @@ describe("§3 渲染层：入口有且只有一处", () => {
         avatarInitial="X"
       />,
     );
+    fireEvent.pointerDown(screen.getByTestId("rail-apps"), { button: 0 });
     for (const key of MUST_BE_UNDER_ADMIN) {
       expect(screen.queryByTestId(`rail-${key}`)).toBeNull();
+      expect(screen.queryByTestId(`rail-catalog-${key}`)).toBeNull();
     }
     // 阳性对照：一级项确实画出来了，否则上面的 queryByTestId 全 null 只是因为没渲染
-    expect(screen.getByTestId("rail-admin")).toBeTruthy();
+    expect(screen.getByTestId("rail-catalog-admin")).toBeTruthy();
     expect(screen.getByTestId("rail-chat")).toBeTruthy();
     expect(TOP_LEVEL_NAV_ITEMS.some((i) => i.key === "admin")).toBe(true);
   });

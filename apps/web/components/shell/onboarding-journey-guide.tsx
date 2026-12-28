@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   CheckCircle2,
   ChevronDown,
@@ -122,6 +123,7 @@ export function OnboardingJourneyGuide({
   showJourneyActions = true,
 }: OnboardingJourneyGuideProps): React.ReactElement | null {
   const { t, locale } = useI18n();
+  const pathname = usePathname();
   const stage: UserLifecycleStage = isGuest ? "guest" : isProPlan ? "pro" : "registered";
   const [completedIds, setCompletedIds] = React.useState<readonly string[]>(["try-guest-workspace"]);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -144,6 +146,11 @@ export function OnboardingJourneyGuide({
   if (collapsed && (isGuest || pendingCount === 0)) {
     return null;
   }
+
+  // Chat places account status in the personal menu. Never hide local
+  // assets waiting to be claimed or the result of an in-flight claim.
+  if (!isGuest && !showJourneyActions && (pathname === "/chat" || pathname?.startsWith("/chat/"))
+    && !pendingCount && !claimNotice && !claiming) return null;
 
   const handleToggleStep = (milestoneId: string) => {
     setCompletedIds(completeJourneyStep(milestoneId));

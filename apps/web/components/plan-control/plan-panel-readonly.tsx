@@ -50,12 +50,13 @@ function StepBadge({ status, index, stopped }: { status: PlanStepStatus; index: 
 
 export interface PlanPanelReadOnlyProps {
   readonly steps: readonly PlanStep[];
+  readonly inline?: boolean;
   readonly compact?: boolean;
   /** Run 已失败/取消时，旧账本的进行中状态仅表示停止前快照。 */
   readonly executionStopped?: boolean;
 }
 
-export function PlanPanelReadOnly({ steps, compact = false, executionStopped = false }: PlanPanelReadOnlyProps): React.JSX.Element {
+export function PlanPanelReadOnly({ steps, compact = false, executionStopped = false, inline = false }: PlanPanelReadOnlyProps): React.JSX.Element {
   const { t } = useI18n();
   return (
     /*
@@ -86,8 +87,8 @@ export function PlanPanelReadOnly({ steps, compact = false, executionStopped = f
         </div>
         <Badge tone="neutral" className="ml-auto text-10">{t("chatPlanControl.steps", { count: steps.length })}</Badge>
       </div>}
-      <CardContent className="flex flex-col gap-2 py-3">
-        <ol className="flex flex-col gap-1.5">
+      <CardContent className={cn("flex flex-col gap-2 py-3", inline && "p-0")}>
+        <ol className={cn("flex flex-col gap-1.5", inline && "gap-2.5")}>
           {steps.map((step, index) => (
             <li
               key={step.planStepId}
@@ -95,13 +96,17 @@ export function PlanPanelReadOnly({ steps, compact = false, executionStopped = f
               data-plan-status={step.status}
               className="flex flex-col gap-1"
             >
-              <div className="flex items-center gap-2 rounded-control px-1 py-0.5">
+              <div className={cn("flex items-center gap-2 rounded-control px-1 py-0.5", inline && "items-start gap-3")}>
                 <StepBadge status={step.status} index={index} stopped={executionStopped} />
-                <span className={cn("text-13", step.status === "completed" && "text-muted-foreground line-through")}>
+                <span className={cn(
+                  "min-w-0 break-words text-13",
+                  inline && "text-14 leading-relaxed sm:text-16",
+                  step.status === "completed" && "text-muted-foreground line-through",
+                )}>
                   {step.content}
                 </span>
                 {/* aria-label 承载状态文案：不是只靠上面那个徽标的形状/颜色。 */}
-                <span aria-label={t(executionStopped && step.status === "in_progress" ? "chatPlanControl.step.stopped" : `chatPlanControl.step.${step.status}`)} className="ml-auto text-10 text-muted-foreground">
+                <span aria-label={t(executionStopped && step.status === "in_progress" ? "chatPlanControl.step.stopped" : `chatPlanControl.step.${step.status}`)} className={cn("ml-auto text-10 text-muted-foreground", inline && step.status === "pending" && "sr-only")}>
                   {t(executionStopped && step.status === "in_progress" ? "chatPlanControl.step.stopped" : `chatPlanControl.step.${step.status}`)}
                 </span>
               </div>

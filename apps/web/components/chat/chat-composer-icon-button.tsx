@@ -13,13 +13,14 @@ export const ComposerIconButton = React.forwardRef<
   HTMLButtonElement,
   React.ButtonHTMLAttributes<HTMLButtonElement> & {
     readonly label: string;
+    readonly subtle?: boolean;
     readonly pressed?: boolean;
     readonly badge?: number;
     readonly badgeTestId?: string;
   }
->(function ComposerIconButton({ label, pressed, badge, badgeTestId, className, children, ...rest }, ref) {
+>(function ComposerIconButton({ label, subtle, pressed, badge, badgeTestId, className, children, ...rest }, ref) {
   return (
-    <span className="relative inline-flex">
+    <span className={subtle ? "relative flex" : "relative inline-flex"}>
       <button
         ref={ref}
         type="button"
@@ -27,10 +28,13 @@ export const ComposerIconButton = React.forwardRef<
         title={rest.title ?? label}
         aria-pressed={pressed}
         className={[
-          "flex h-8 w-8 items-center justify-center rounded-pill border transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:border-transparent disabled:bg-disabled disabled:text-disabled-foreground",
+          "flex h-8 w-8 items-center justify-center border transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:border-transparent disabled:text-disabled-foreground",
+          subtle ? "rounded-lg sm:h-9 sm:w-9" : "rounded-pill disabled:bg-disabled",
           pressed
             ? "border-inverse bg-inverse text-inverse-foreground hover:bg-primary-hover"
-            : "border-border bg-panel-alt text-card-foreground hover:bg-muted",
+            : subtle
+              ? "border-transparent text-card-foreground enabled:hover:bg-muted"
+              : "border-border bg-panel-alt text-card-foreground hover:bg-muted",
           className ?? "",
         ].join(" ")}
         {...rest}

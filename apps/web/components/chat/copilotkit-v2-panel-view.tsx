@@ -36,7 +36,8 @@ import { ProducedFilesCtx } from "@/components/chat/copilotkit-v2-assistant-mess
 // Realtime conversation entry is temporarily hidden.
 // import { ChatRealtimeVoiceEntry } from "@/components/chat/chat-realtime-voice-entry";
 
-import { TaskWorkbenchEmptyState } from "@/components/chat/chat-task-workbench-empty-state";
+import { useChatEntryLayout } from "./chat-entry-layout";
+import { ConversationContext, TaskShortcuts, TaskWorkbenchEmptyState } from "@/components/chat/chat-task-workbench-empty-state";
 import { SessionBriefing } from "@/components/chat/knowledge/session-briefing";
 import { ChatAttachmentDock, ChatAttachmentBanner, ChatFullSurfaceDropOverlay } from "@/components/chat/chat-composer-attachments";
 
@@ -130,6 +131,13 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
     visibleAttachmentOptions,
   } = props;
   const { t, locale } = useI18n();
+  const entryLayout = useChatEntryLayout();
+  const centered = Boolean(entryLayout && isEmptyThread && !historyLoading && isRegisteredAgentReady && !props.workshopGuide && canWrite && !archived);
+  const prefill = (goal: string) => {
+    entryLayout?.showConversation();
+    setInputDraft(props.inputDraft.trim() ? [props.inputDraft, goal].join("\n") : goal);
+    requestAnimationFrame(() => props.composerInputRef.current?.focus());
+  };
   const isCloudWeb = isCloudWebRuntime();
   const [activePolicy, setActivePolicy] = React.useState<ModelRoutingPolicy | null>(null);
   React.useEffect(() => {
@@ -207,7 +215,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
           滚动容器夹在满宽的外层列与被收窄的内容之间，滚动条自然贴到窗口边界，
           与 ChatGPT/Claude.ai 同款布局一致。 */}
       <div
-        className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col gap-3"
+        className={cn("relative flex min-h-0 w-full min-w-0 flex-1 flex-col gap-3", centered && "overflow-y-auto overscroll-contain")}
         data-testid={initialChatThreadId === null ? "chat-task-workbench-preattach-dropzone" : undefined}
         {...(!canWrite || archived ? {} : attach.dragHandlers)}
       >
@@ -235,7 +243,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             上的纯滚动区，不该有第二层"卡片边框"把它和composer/工具栏再框一次
             （气泡本身已经是各自的卡片/气泡，这一层外框纯属多余的视觉噪音）。去掉
             border/圆角/卡片底色，改用页面本底色，只留 `p-3` 内边距不动。 */}
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className={cn("relative flex flex-col", centered ? "mt-auto shrink-0" : "min-h-0 flex-1")}>
         {/*
           2026-09-03 人类反馈（真栈截图）「今天完成什么这部分的内容太上了」—— 空态 JSX
           （`chat-task-workbench-empty-state.tsx`）本来就带 `h-full` + `justify-center`
@@ -280,13 +288,8 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             // 滚到头后接着推整列，composer 被推上去，露出整屏底色；线程越长空白越多屏。
             // 本容器自己成为定位上下文后，绝对定位后代被收进它自己的滚动内容里，外层
             // 再也量不到。FAB 是本容器的兄弟，不受影响（它仍以外层包装为定位层）。
-            "relative flex-1 overflow-y-auto p-3",
-            // 2026-09-03 人类反馈（真栈截图）「今天想完成什么这个 section 不需要
-            // 灰色背景」—— 空态这一支不再画 `bg-background`（应用画布色，与外层
-            // 白底的 composer 卡片并排时会显得像一块灰底方块），改为透明、直接
-            // 露出外层真实背景。有消息时不受影响，仍然保留 `bg-background`
-            // ——那是既有的消息区底色，判据/截图都没有点名要改它。
-            isEmptyThread ? "flex flex-col" : "bg-background",
+            centered ? "relative px-3 py-4" : "relative flex-1 overflow-y-auto p-3",
+            isEmptyThread ? "flex flex-col" : entryLayout ? "bg-card" : "bg-background",
           )}
           data-testid="copilotkit-v2-messages"
         >
@@ -297,6 +300,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             // 外层列（滚动容器的祖先）现在满宽，滚动条贴窗口边界；文字本身仍然
             // 不超过 768px，由这层 `mx-auto max-w-3xl` 单独承担，判据没有放宽。
             "mx-auto w-full max-w-3xl",
+            entryLayout && !isEmptyThread && "chat-workspace-messages",
             isEmptyThread && "flex flex-1 flex-col",
           )}
         >
@@ -313,10 +317,11 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             /* issue #2130（TW-P0-1，回指 #2068）—— 任务型空状态取代此前的会话隐喻
                两行静态文字，见 `chat-task-workbench-empty-state.tsx` 文件头注。 */
             <TaskWorkbenchEmptyState
-              onUseTemplate={(goal) => setInputDraft(goal)}
+              centered={centered}
+              onUseTemplate={prefill}
               materialsCount={pendingMaterialsCount}
               skillsCount={mountedSkillsCount}
-              briefing={projectId === null ? <SessionBriefing onResume={setInputDraft} /> : undefined}
+              briefing={!entryLayout && projectId === null ? <SessionBriefing onResume={setInputDraft} /> : undefined}
               inProject={projectId !== null}
             />
           ) : (
@@ -453,7 +458,13 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             计划面板/错误横幅/追问 chips/附件区/页脚这一整段本来就靠外层列的
             `max-w-3xl` 收窄；外层列让出这条上限之后，这里用同一个 Tailwind
             刻度单独补上，不是新造一条阅读宽度判据，只是换了承担它的容器。 */}
-        <div data-composer-dock className="mx-auto flex w-full min-w-0 max-w-3xl shrink-0 flex-col gap-3 pb-3">
+        <div data-composer-dock className={cn("mx-auto flex w-full min-w-0 max-w-3xl shrink-0 flex-col gap-3 pb-3", centered && "mb-auto md:pb-16")}>
+        {entryLayout && (centered || !isEmptyThread) && (
+          <ConversationContext inHeader inProject={projectId !== null} materialsCount={pendingMaterialsCount} skillsCount={mountedSkillsCount} />
+        )}
+        {entryLayout && !projectId && canWrite && !archived && !props.isGuestLocal && (
+          <SessionBriefing onResume={prefill} sidebar={entryLayout.sidebar} draft={props.inputDraft} />
+        )}
         {/* issue #3416 —— 「确认并执行」/「恢复」/「重试」起的 run 走 queued/tick 通路，
             对 AG-UI 事件流完全不可见（见该组件 `onRunDispatched` 的头注）。把契约回的
             真实 runId 接到 `pendingRunId` 上，交给既有的权威读去判断它现在是什么状态
@@ -638,7 +649,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             if (!props.inputDraft) setInputDraft(entry.text);
           }}
         />
-        <NativeChatComposer {...props} />
+        <NativeChatComposer {...props} starterTemplates={centered ? <TaskShortcuts onUseTemplate={prefill} /> : undefined} />
         <div className={cn("flex min-w-0 items-center justify-between gap-3 text-12 text-muted-foreground", composerFooterVisible ? "mt-2" : "hidden")}>
           {runningReplyAck !== null ? (
             <span data-testid="chat-task-workbench-composer-running-reply-ack">{runningReplyAck}</span>

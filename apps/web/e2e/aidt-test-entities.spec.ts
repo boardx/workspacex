@@ -46,7 +46,8 @@ test("AIDT legacy test groups bind an immutable Design and isolate parallel nati
   await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/home$/);
-  await page.getByTestId("rail-aidt").click();
+  await page.getByTestId("rail-apps").click();
+  await page.getByTestId("rail-catalog-aidt").click();
   await page.getByTestId("aidt-new").click();
   await page.getByTestId("project-new-name").fill(`分组测试隔离 ${randomUUID().slice(0, 8)}`);
   await page.getByTestId("project-new-create").click();

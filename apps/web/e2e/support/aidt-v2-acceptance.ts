@@ -84,7 +84,8 @@ export async function aidtV2Bytes(page: Page, path: string) {
 }
 
 export async function createAidtV2Group(page: Page, scenario: string): Promise<string> {
-  await page.getByTestId("rail-aidt").click();
+  await page.getByTestId("rail-apps").click();
+  await page.getByTestId("rail-catalog-aidt").click();
   await page.getByTestId("aidt-new").click();
   await page.getByTestId("project-new-name").fill(`V2合成课堂验收·${scenario}·${randomUUID().slice(0, 8)}`);
   const created = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/projects") && response.request().method() === "POST");

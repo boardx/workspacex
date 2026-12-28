@@ -177,6 +177,8 @@ function pad(text: string): string {
   return `${text}——${"占位内容用于撑满单条消息的字符预算".repeat(46)}`;
 }
 
+// Skill publication references the platform organization, including on a fresh database.
+await backfillPlatformOrg();
 await resetOrgs(ORG_ID);
 await asOwner(async (client) => {
   await client.query("DELETE FROM credentials WHERE user_id = $1 OR email = $2", [USER_ID, EMAIL]);
@@ -391,8 +393,7 @@ for (let index = 1; index <= 51; index += 1) {
     await client.query(
       `INSERT INTO ai_catalog_publications
          (kind, entity_id, version_id, publisher_org_id, audience, target_org_ids, published_by)
-       SELECT 'skill', $1, $2, $3, 'internal', '{}', $4
-        WHERE EXISTS (SELECT 1 FROM organizations WHERE id = 'org-platform')
+       VALUES ('skill', $1, $2, $3, 'internal', '{}', $4)
        ON CONFLICT DO NOTHING`,
       [MOUNTABLE_SKILL_ID, versionId, ORG_ID, USER_ID],
     );
@@ -408,6 +409,8 @@ try {
 const deepFixturePins = [`${MOUNTABLE_SKILL_ID}-v1`, pdfFixtureVersionId];
 
 await asApp(ORG_ID, async (client) => {
+  // The catalog's tenant policy also checks the creator in each transaction.
+  await client.query("SELECT set_config('app.current_user_id', $1, true)", [USER_ID]);
   await client.query("DELETE FROM chat_wave2_fixture.agent_versions WHERE org_id=$1", [ORG_ID]);
   await client.query("DELETE FROM chat_wave2_fixture.agents WHERE org_id=$1", [ORG_ID]);
   /**
@@ -803,7 +806,6 @@ await asOwner(async (client) => {
   try {
     const identity = new PgIdentityRepository(db);
     const templates = new PgCanvasTemplateRepository(db);
-    await backfillPlatformOrg();
     const deps = { backfill: identity, templates };
     const actor = { userId: SERVICE_ACTOR_ID, orgId: toOrgId(PLATFORM_ORG_ID) };
 
@@ -924,6 +926,8 @@ await asOwner(async (client) => {
     VALUES ($1,$2,'Default resolution E2E',$3,now())`, [defaultFixture.userId, defaultFixture.email, passwordHash]);
 });
 await asApp(defaultFixture.orgId, async (client) => {
+  // The catalog's tenant policy also checks the creator in each transaction.
+  await client.query("SELECT set_config('app.current_user_id', $1, true)", [defaultFixture.userId]);
   // fixture schema 没有 organization 外键；重播只清当前隔离租户，保留共享夹具。
   await client.query("DELETE FROM chat_wave2_fixture.agent_versions WHERE org_id=$1", [defaultFixture.orgId]);
   await client.query("DELETE FROM chat_wave2_fixture.agents WHERE org_id=$1", [defaultFixture.orgId]);

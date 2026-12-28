@@ -3,7 +3,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { displayConversationTitle } from "@/lib/thread-title-display";
 import * as React from "react";
-import { MoreHorizontal, Pencil, Pin, Plus, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Pin, SquarePen, Trash2 } from "lucide-react";
 import { WorkspaceXWordmark } from "@/components/shell/workspacex-logo";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
@@ -32,35 +32,16 @@ export function ThreadListHeader({ title }: { title?: string }) {
   return (
     <div className="flex items-center justify-between gap-2 px-3 pt-3">
       <h2 className="text-14 font-semibold">{title ?? t("chatEntry.conversations")}</h2>
-      <kbd className="rounded-sm border border-border px-1 py-0.5 text-9 text-muted-foreground">⌘K</kbd>
+      <kbd title={t("chatEntry.searchShortcut")} className="rounded-sm border border-border px-1 py-0.5 text-9 text-muted-foreground">⌘K</kbd>
     </div>
   );
 }
 
-/**
- * 宽栏顶部品牌行（2026-09-03 人类直接指令，对照设计参照图）—— 取代
- * `copilotkit-v2-shell.tsx` 原来放在这个位置的 `<ThreadListHeader title="工作" />`。
- *
- * ⚠ **纯展示，不接任何交互**（人类明确要求）：品牌 wordmark 不可点击、不带下拉箭头
- *   （2026-09-03 第二轮人类反馈：此前的装饰性 `▾` 被误读成"这里能切换什么"，而这一行
- *   压根不做任何切换——组织切换已经有唯一入口——图标栏最上方的 `OrgMenu`
- *   （`triggerVariant="grid"`）——这里不做第二个，删掉这颗容易误导的箭头）。
- *   `⌘K` 也只是视觉提示，不是真实快捷键（真实搜索快捷键入口仍是下面的搜索框本身，
- *   这一行不重复造一个）。
- * ⚠ 品牌图形改用真实 WorkspaceX logo（`WorkspaceXWordmark`，人类提供的官方图供描摹），
- *   取代此前占位的 2×2 语义色方块——那是"品牌 logo 还没画"时期的临时替身，不是最终
- *   视觉。
- */
-export function SidebarBrandHeader(): JSX.Element {
-  const { t } = useI18n();
+export function SidebarBrandHeader({ children }: { children?: React.ReactNode }): JSX.Element {
   return (
-    <div className="relative flex items-center justify-center px-3 pt-3" data-testid="chat-sidebar-brand-header">
-      {/* 2026-09-08 人类直接指令：「workspacex 的图标应该居中，放大一点」——logo 独占一行居中，
-          渲染高度从 `h-5` 提到 `h-8`；`⌘K` 徽标绝对定位靠右，不再和 logo 抢同一根 flex 轴
-          （否则 justify-between 会把 logo 挤到左边）。它现在是真快捷键，见
-          `copilotkit-v2-shell.tsx` 的 keydown 监听。 */}
-      <WorkspaceXWordmark className="h-8 w-auto" />
-      <kbd className="absolute right-3 top-3 rounded-sm border border-border px-1 py-0.5 text-9 text-muted-foreground" title={t("chatEntry.searchShortcut")}>⌘K</kbd>
+    <div className="flex h-16 shrink-0 items-center justify-between gap-1 pl-5 pr-3" data-testid="chat-sidebar-brand-header">
+      <WorkspaceXWordmark className="h-12 min-w-0 object-contain" />
+      {children}
     </div>
   );
 }
@@ -321,20 +302,9 @@ export function ThreadCardButton({
         onClick={onSelect}
         onDoubleClick={canMutate ? startEdit : undefined}
         className={[
-          "flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors duration-base hover:bg-muted active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          onTogglePin !== undefined ? "pr-14" : canMutate ? "pr-9" : "",
-          // issue #2476：原来是 `border-primary bg-muted`——跟下面"改标题"表单的
-          // `border-primary bg-muted` 逐字同款，选中态和"正在编辑"这个完全不同的
-          // 动作在视觉上没有区分度，且 `--primary` 近黑 + `--muted` 浅灰在小字号
-          // 下辨识度低，用户反馈"感觉颜色没变"。换成 `--accent`（已经在计划卡头
-          // 用过的同一个浅青绿 token），选中态从此有自己的颜色，不跟其它状态共用。
-          //
-          // 2026-09-03 人类反馈（真栈截图）「选中的 chat session，不需要左边的 solid
-          // border，简化」—— 上一轮改的是颜色，这一轮去掉「左边框」这个形态本身：
-          // `border-l-2` 一直是这一条的选中/未选中都占位的固定几何（未选中态只是把
-          // 颜色改成 transparent），删掉整条 `border-l-*`，选中态单靠 `bg-accent`
-          // 这块底色本身就足够辨识，不需要再用一条竖线重复标一次。
-          selected ? "bg-accent text-accent-foreground" : "",
+          "flex h-9 w-full items-center gap-1.5 rounded-lg px-3 text-left transition-colors duration-base hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          onTogglePin !== undefined ? "group-hover:pr-14 group-focus-within:pr-14" : canMutate ? "group-hover:pr-9 group-focus-within:pr-9" : "",
+          selected ? "bg-muted text-card-foreground" : "text-card-foreground/80",
         ].join(" ")}
       >
         {/* 2026-08-29 Claude Design 重设计稿——会话卡收成**一行**（人类原话「chat
@@ -345,7 +315,7 @@ export function ThreadCardButton({
             （自动命名：线程列表不得一屏全是「新对话」）。锚在标题这一个 span 上，
             不是整张卡：断言读的是标题文本,不会被副行的状态/时间冲淡——副行现在
             整段是 `sr-only`,连视觉上都不会再出现,这条注释的前提更稳固了。 */}
-        <span data-testid="chat-task-workbench-thread-title" className="min-w-0 flex-1 truncate text-12 font-medium">
+        <span data-testid="chat-task-workbench-thread-title" className="min-w-0 flex-1 truncate text-14 font-normal">
           {title}
         </span>
         <ThreadMeta card={card} />
@@ -467,8 +437,8 @@ export function NewThreadButton({
 }) {
   const { t } = useI18n();
   return (
-    <Button className="w-full" size="sm" variant="primary" data-testid="chat-thread-create" disabled={disabled} onClick={onClick}>
-      <Plus aria-hidden className="h-3.5 w-3.5" />{label ?? t("chatEntry.newConversation")}
+    <Button className="h-10 w-full justify-start gap-3 rounded-lg bg-muted px-3 text-14 font-semibold transition-colors duration-fast hover:bg-muted/80" variant="ghost" data-testid="chat-thread-create" disabled={disabled} onClick={onClick}>
+      <SquarePen aria-hidden className="h-4 w-4" />{label ?? t("chatEntry.newConversation")}
     </Button>
   );
 }

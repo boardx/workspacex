@@ -4,7 +4,9 @@ import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
 import type { Locale } from "@/lib/i18n/locale";
 import { failureTraceKey, isSettledFailureTrace } from "@/lib/chat-workbench/failure-trace-visibility";
-import { ChevronRight, Loader2, Check, AlertCircle, Circle, Wrench, Sparkles } from "lucide-react";
+import { ChevronRight, Loader2, Check, CheckCircle2, AlertCircle, Circle, Wrench, Sparkles } from "lucide-react";
+import { useChatEntryLayout } from "@/components/chat/chat-entry-layout";
+import { cn } from "@/lib/utils";
 import { RunProgressButterfly } from "@/components/chat/run-progress-butterfly";
 import type { ExecutionEvent } from "@repo/contracts/execution-journal";
 import { traceEntries, groupTraceRows, type TraceEntry } from "@/lib/chat-workbench/run-trace";
@@ -128,6 +130,7 @@ export function RunTracePanel({ runId, events, running = false, expanded: contro
   hidden?: boolean; onHiddenChange?: (key: string, hidden: boolean) => void; failureScope?: string; onRetryFailure?: () => void; runId: string; events: readonly ExecutionEvent[]; running?: boolean; expanded?: boolean; onExpandedChange?: (expanded: boolean) => void; renderTool?: (entry: TraceEntry) => React.ReactNode;
 }): JSX.Element | null {
   const { locale, t } = useI18n();
+  const mainChat = useChatEntryLayout() !== null;
   const [localExpanded, setLocalExpanded] = React.useState(false);
   const expanded = controlledExpanded ?? localExpanded;
   const setExpanded = onExpandedChange ?? setLocalExpanded;
@@ -198,18 +201,40 @@ export function RunTracePanel({ runId, events, running = false, expanded: contro
   if (showFailureControls && storageKey && (controlledHidden ?? (hiddenKey === storageKey))) return <div data-testid="run-trace-hidden" className="my-1 flex items-center gap-2 text-11 text-muted-foreground">
     <span>{t("chatTrace.hiddenFailure")}</span><button type="button" className="underline" onClick={() => hideFailure(false)}>{t("chatTrace.restoreFailure")}</button>
   </div>;
-  return <section data-testid="run-trace-panel" data-run-id={runId} className={`my-3 min-w-0 text-13 text-muted-foreground ${compact ? "border-b border-border-subtle" : "rounded-card bg-card px-1 py-1 shadow-sm"}`}>
+  // An active plan stays visible. Completed plans remain behind the existing disclosure.
+  const plan = showPlanHere && shownTodos !== null && ((active && !showFailureControls) || expanded) ? (
+    <div className={mainChat ? (active ? "border-b border-border-subtle" : "border-t border-border-subtle") : "mb-1.5"} data-testid="run-trace-plan">
+      <AgentPlanPanel steps={[]} stateSnapshotTodos={shownTodos} inline={mainChat}
+        renderStepDetail={(todo) => <PlanStepActionList todo={todo} actions={stepActions.get(todo.content.trim()) ?? []} openWhenActive={false} />} />
+    </div>
+  ) : null;
+  const compactSummary = [
+    mainChat && compact && planTodos?.length
+      ? t("chatPlanControl.completedProgress", { completed: planTodos.length, total: planTodos.length })
+      : null,
+    t("chatTrace.durationOnly", { elapsed }),
+  ].filter(Boolean).join(" · ");
+  return <section data-testid="run-trace-panel" data-run-id={runId} className={cn(
+    "my-3 min-w-0 text-13 text-muted-foreground",
+    mainChat
+      ? plan && "rounded-container border border-border bg-card"
+      : compact ? "border-b border-border-subtle" : "rounded-card bg-card px-1 py-1 shadow-sm",
+  )}>
+    {mainChat && active ? plan : null}
     <button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}
-      data-testid="run-trace-toggle" className="flex w-full max-w-full items-center gap-2 rounded-control px-2 py-1.5 text-left transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      data-testid="run-trace-toggle" className={cn(
+        "flex w-full max-w-full items-center gap-2 rounded-control px-2 py-1.5 text-left transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        mainChat && (plan ? "rounded-b-container px-4 py-3 sm:px-5" : "w-fit"),
+      )}>
       {/* issue #3320 的活性动画就是这一枚：`active` 期间恒在、恒动（`animate-butterfly-fly`），
           挂在折叠区外面，不吃 `expanded`。它是这一行唯一的活性信号——活性文案此前另起一行、
           另带一枚 `Loader2`，两处讲同一件事，见 `run-trace-live-strip.tsx` 头注。 */}
-      {active ? <RunProgressButterfly /> : null}
+      {active ? <RunProgressButterfly /> : mainChat && compact ? <CheckCircle2 aria-hidden className="h-4 w-4 shrink-0 text-success" /> : null}
       {/* 活性文案与恒定事实是一句话，中间只有一个「 · 」：所以这两段不吃外层的 gap-2，
           自己合成一个不带间距的行内组（分隔符前的空格用 \u00A0，免得被行盒首尾空白折掉）。 */}
       <span className="flex min-w-0 items-center">
         <RunTraceLiveStrip entries={entries} active={active} />
-        <span className="min-w-0">{compact && !expanded ? t("chatTrace.durationOnly", { elapsed }) : head === null ? ` · ${tail}` : `${head} · ${tail}`}</span>
+        <span className="min-w-0">{compact && !expanded ? compactSummary : head === null ? ` · ${tail}` : `${head} · ${tail}`}</span>
       </span>
       <ChevronRight aria-hidden className={`ml-auto h-3.5 w-3.5 shrink-0 transition-transform duration-fast ${expanded ? "rotate-90" : ""}`} />
     </button>
@@ -222,13 +247,7 @@ export function RunTracePanel({ runId, events, running = false, expanded: contro
       改默认展开值的那一版被 `fullstack-smoke` 按设计拦下来了）。展开与否一个字没改；
       这块只在「还活着 + 这一轮还没有任何正文 + 已经 ≥2 个动作」时出现，正文一来就消失。
     */}
-    {/* Live plans stay visible during execution; settled plans follow the disclosure. */}
-    {showPlanHere && shownTodos !== null && ((active && !showFailureControls) || expanded) ? (
-      <div className="mb-1.5" data-testid="run-trace-plan">
-        <AgentPlanPanel steps={[]} stateSnapshotTodos={shownTodos}
-          renderStepDetail={(todo) => <PlanStepActionList todo={todo} actions={stepActions.get(todo.content.trim()) ?? []} openWhenActive={false} />} />
-      </div>
-    ) : null}
+    {!mainChat || !active ? plan : null}
     {!expanded && !showPlanHere && <RunTraceLivePreview entries={entries} active={active} hasAssistantText={hasAssistantText} />}
     <div id={id} hidden={!expanded} role="region" aria-label={t("chatTrace.region")} data-testid="run-trace-body" className="mb-2 ml-4 border-l border-border-subtle pl-4">
       <ol className="space-y-3 py-3">

@@ -59,7 +59,8 @@ for (const scenario of selected.length ? selected : [null]) {
       await expect(page).toHaveURL(/\/home$/, { timeout: 60_000 });
       // Attach only after login. Raw traces and request headers are deliberately not collected.
       await evidence.attach(page);
-      await page.getByTestId("rail-aidt").click();
+      await page.getByTestId("rail-apps").click();
+      await page.getByTestId("rail-catalog-aidt").click();
       await page.getByTestId("aidt-new").click();
       await page.getByTestId("project-new-name").fill(`引导验收·合成练习·${scenario.id}·${Date.now()}`);
       await page.getByTestId("project-new-create").click();

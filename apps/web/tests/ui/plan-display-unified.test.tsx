@@ -21,6 +21,7 @@ const api = vi.hoisted(() => ({ fetchPlanLedger: vi.fn() }));
 vi.mock("@/lib/plan-control-api", () => api);
 
 import { RunTracePanel } from "@/components/chat/workbench/run-trace-panel";
+import { ChatEntryContext } from "@/components/chat/chat-entry-layout";
 import { ChatTaskInspector } from "@/components/chat/chat-task-inspector";
 import { LivePlanContext, type LivePlan } from "@/lib/chat-workbench/live-plan-context";
 import { actionsByPlanStep } from "@/lib/chat-workbench/trace-plan";
@@ -61,6 +62,21 @@ function renderTrace(events: ExecutionEvent[], live: LivePlan) {
 }
 
 describe("① 消息流里的计划卡", () => {
+  it("主界面进度条与执行计划共享当前账本，收起执行记录也能直接读到步骤", () => {
+    render(
+      <ChatEntryContext.Provider value={{ sidebar: null, title: null, showConversation: vi.fn() }}>
+        <LivePlanContext.Provider value={{ todos: LEDGER_TODOS, expanded: false }}>
+          <RunTracePanel runId="run-1" events={staleTraceEvents()} running />
+        </LivePlanContext.Provider>
+      </ChatEntryContext.Provider>,
+    );
+    const meter = screen.getByRole("progressbar", { name: "已完成 2/3 步" });
+    expect(meter).toHaveAttribute("aria-valuenow", "2");
+    expect(meter).toHaveAttribute("aria-valuemax", "3");
+    expect(screen.getByTestId("run-trace-toggle")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("agent-plan-item-2")).toHaveTextContent("生成 PPT");
+  });
+
   it("进行中：读底部那份账本，不再显示执行过程里的陈旧 0/3", () => {
     renderTrace(staleTraceEvents(), { todos: LEDGER_TODOS, expanded: false });
     const card = screen.getByTestId("agent-plan-panel");
@@ -76,6 +92,8 @@ describe("① 消息流里的计划卡", () => {
   it("配对：本轮结束后留本轮自己的计划快照（即使底部展开着也留，那是历史记录）", () => {
     const events = [...staleTraceEvents(), ...writeTodos(["completed", "completed", "completed"]), status("succeeded")];
     renderTrace(events, { todos: LEDGER_TODOS, expanded: true });
+    expect(screen.queryByTestId("agent-plan-panel")).toBeNull();
+    fireEvent.click(screen.getByTestId("run-trace-toggle"));
     expect(screen.getByTestId("agent-plan-panel")).toHaveAttribute("data-plan-done", "3");
   });
 

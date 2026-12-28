@@ -138,7 +138,8 @@ test("AIDT native entity entry and explicit history tools: durable Chat, mobile,
   test.setTimeout(240_000);
   await login(page);
   // AIDT is explicitly selected at creation; ordinary projects remain ordinary.
-  await page.getByTestId("rail-aidt").click();
+  await page.getByTestId("rail-apps").click();
+  await page.getByTestId("rail-catalog-aidt").click();
   await expect(page).toHaveURL(/\/aidt$/);
   await page.getByTestId("aidt-new").click();
   await page.getByTestId("project-new-name").fill(`食堂体验探索 ${randomUUID().slice(0, 8)}`);
@@ -163,7 +164,8 @@ test("AIDT native entity entry and explicit history tools: durable Chat, mobile,
   await page.goto("/projects");
   await expect(page.getByTestId(`projects-card-${FULLSTACK_E2E.projectId}`)).toBeVisible();
   await expect(page.getByTestId(`projects-card-${projectId}`)).toHaveCount(0);
-  await page.getByTestId("rail-aidt").click();
+  await page.getByTestId("rail-apps").click();
+  await page.getByTestId("rail-catalog-aidt").click();
   await page.screenshot({ path: test.info().outputPath("aidt-home.png"), fullPage: true });
   await page.getByTestId(`aidt-project-${projectId}`).click();
   await expect(page).toHaveURL(new RegExp(`/aidt/${projectId}$`));
@@ -582,7 +584,8 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
   test.skip(!isAidtModuleEnabled(), "Run with the explicit AIDT full-stack configuration.");
   test.setTimeout(210_000);
   await login(page);
-  await page.getByTestId("rail-aidt").click();
+  await page.getByTestId("rail-apps").click();
+  await page.getByTestId("rail-catalog-aidt").click();
   await expect(page.getByRole("heading", { name: "小组与项目工作台" })).toBeVisible();
   const logo = page.getByAltText("中国传媒大学设计思维学院");
   await expect(logo).toBeVisible();
@@ -769,7 +772,8 @@ test("AIDT Step 7 opens after six confirmed stages and persists the reviewed Mar
   test.skip(!isAidtModuleEnabled(), "Run with the explicit AIDT full-stack configuration.");
   test.setTimeout(120_000);
   await login(page);
-  await page.getByTestId("rail-aidt").click();
+  await page.getByTestId("rail-apps").click();
+  await page.getByTestId("rail-catalog-aidt").click();
   await page.getByTestId("aidt-new").click();
   await page.getByTestId("project-new-name").fill(`七步报告验收 ${randomUUID().slice(0, 8)}`);
   await page.getByTestId("project-new-create").click();

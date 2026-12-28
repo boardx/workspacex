@@ -8,10 +8,12 @@ import { OrganizationDecisionReference } from "./organization-decision-reference
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useI18n } from "@/lib/i18n/provider";
+import { cn } from "@/lib/utils";
 
 export function PersonalDecisionDraft({
-  disabled, inputDraft, onDraft, onSend, focusComposer,
+  disabled, inputDraft, onDraft, onSend, focusComposer, placement = "default",
 }: {
+  placement?: "default" | "shortcut" | "toolbar";
   disabled: boolean;
   inputDraft: string;
   onDraft: (draft: string) => void;
@@ -96,14 +98,20 @@ export function PersonalDecisionDraft({
         <DialogTrigger asChild>
           <Button
             type="button"
-            size="sm"
+            size={placement === "toolbar" ? "icon" : "sm"}
             variant="ghost"
+            title={placement === "toolbar" ? t("chatDecision.start") : undefined}
             disabled={disabled}
             data-testid="chat-decision-trigger"
-            className="gap-1.5 text-muted-foreground transition-colors duration-fast hover:text-foreground"
+            className={cn(
+              "gap-1.5 text-muted-foreground transition-colors duration-fast hover:text-card-foreground",
+              placement === "shortcut" && "h-9 rounded-lg px-2 text-13 font-normal",
+            )}
           >
-            <Scale aria-hidden className="h-3.5 w-3.5" />
-            <span>{t("chatDecision.start")}</span>
+            <Scale aria-hidden className={placement === "default" ? "h-3.5 w-3.5" : "h-4 w-4"} />
+            <span className={placement === "toolbar" ? "sr-only" : undefined}>
+              {t(placement === "shortcut" ? "chatEntry.decision.short" : "chatDecision.start")}
+            </span>
           </Button>
         </DialogTrigger>
         <DialogContent

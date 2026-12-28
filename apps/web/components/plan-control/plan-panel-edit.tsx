@@ -1,7 +1,7 @@
 "use client";
 import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
-import { CheckCircle2, CircleDot, Circle, GripVertical, X, Plus, RotateCcw, Info, Unlink } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, CircleDot, Circle, GripVertical, Trash2, X, Plus, RotateCcw, Info, Unlink } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -45,6 +45,7 @@ export interface RemovedStepNotice {
 
 export interface PlanPanelEditProps {
   readonly steps: readonly PlanStep[];
+  readonly inline?: boolean;
   /** 越界钳制由服务端做（UC-3），前端只把原始 index 报上去。 */
   readonly onReorder?: (planStepId: string, toIndex: number) => void;
   readonly onDelete?: (planStepId: string) => void;
@@ -56,17 +57,17 @@ export interface PlanPanelEditProps {
 }
 
 export function PlanPanelEdit(
-  { steps, onReorder, onDelete, onAddConstraint, onRemoveConstraint, justRemoved, onUndoRemove }: PlanPanelEditProps,
+  { steps, onReorder, onDelete, onAddConstraint, onRemoveConstraint, justRemoved, onUndoRemove, inline = false }: PlanPanelEditProps,
 ): React.JSX.Element {
   const { t } = useI18n();
   const [addingConstraintFor, setAddingConstraintFor] = React.useState<string | null>(null);
   const [draftText, setDraftText] = React.useState("");
 
   return (
-    <div className="flex flex-col gap-2">
-      <Card data-testid={PLAN_PANEL_EDIT_TESTID} data-plan-mode="edit" className="w-full">
-        <CardContent className="flex flex-col gap-2 py-3">
-          <div className="flex items-center gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
+      <Card data-testid={PLAN_PANEL_EDIT_TESTID} data-plan-mode="edit" className={cn("w-full", inline && "border-0")}>
+        <CardContent className={cn("flex flex-col gap-2 py-3", inline && "p-0")}>
+          <div className={inline ? "sr-only" : "flex items-center gap-2"}>
             <span className="text-13 font-semibold">{t("chatPlanControl.currentPlan")}</span>
             <Badge tone="neutral" className="text-10">{t("chatPlanControl.steps", { count: steps.length })}</Badge>
           </div>
@@ -88,25 +89,46 @@ export function PlanPanelEdit(
                       if (e.key === "ArrowUp" && e.altKey) onReorder?.(step.planStepId, i - 1);
                       if (e.key === "ArrowDown" && e.altKey) onReorder?.(step.planStepId, i + 1);
                     }}
-                    className="cursor-grab rounded-control p-0.5 text-muted-foreground transition-colors duration-base hover:bg-muted hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={cn(
+                      "cursor-grab rounded-control p-0.5 text-muted-foreground transition-colors duration-base hover:bg-muted hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      inline && "sr-only focus:not-sr-only",
+                    )}
                   >
                     <GripVertical aria-hidden className="h-4 w-4" />
                   </span>
                   <StepStatusIcon status={step.status} />
-                  <span className="text-13">{step.content}</span>
-                  <span aria-label={t(`chatPlanControl.step.${step.status}`)} className="ml-1 text-10 text-muted-foreground">
+                  <span className={cn("min-w-0 break-words text-13", inline && "flex-1 text-14")}>{step.content}</span>
+                  <span aria-label={t(`chatPlanControl.step.${step.status}`)} className={inline ? "sr-only" : "ml-1 text-10 text-muted-foreground"}>
                     {i + 1}/{steps.length}
                   </span>
+                  {inline && onReorder ? (
+                    <div className="ml-auto flex shrink-0 gap-1">
+                      {i > 0 ? (
+                        <Button size="icon" variant="ghost" title={t("chatEntry.moveStepUp", { step: step.content })}
+                          aria-label={t("chatEntry.moveStepUp", { step: step.content })}
+                          onClick={() => onReorder(step.planStepId, i - 1)}>
+                          <ArrowUp aria-hidden className="h-4 w-4" />
+                        </Button>
+                      ) : null}
+                      {i < steps.length - 1 ? (
+                        <Button size="icon" variant="ghost" title={t("chatEntry.moveStepDown", { step: step.content })}
+                          aria-label={t("chatEntry.moveStepDown", { step: step.content })}
+                          onClick={() => onReorder(step.planStepId, i + 1)}>
+                          <ArrowDown aria-hidden className="h-4 w-4" />
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <Button
-                    size="xs"
+                    size={inline ? "icon" : "xs"}
                     variant="ghost"
-                    className="ml-auto text-muted-foreground transition-colors duration-fast hover:text-destructive"
+                    className={cn("text-muted-foreground transition-colors duration-fast hover:text-destructive", inline ? "shrink-0" : "ml-auto")}
                     data-testid={PLAN_STEP_DELETE_TESTID}
                     aria-label={t("chatPlanControl.removeStep", { step: step.content })}
                     // 无二次确认弹窗——直接触发删除，撤销靠下方的 toast，不是 window.confirm。
                     onClick={() => onDelete?.(step.planStepId)}
                   >
-                    {t("chatPlanControl.remove")}
+                    {inline ? <Trash2 aria-hidden className="h-4 w-4" /> : t("chatPlanControl.remove")}
                   </Button>
                 </div>
                 {step.constraints.map((c) => (

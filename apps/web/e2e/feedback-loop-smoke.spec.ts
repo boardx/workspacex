@@ -175,6 +175,7 @@ test.describe("反馈端到端：不同种类从前端提交，后台真的看�
 
   test("① 产品级 · 缺陷 —— 引导师，图标栏入口", async ({ page }) => {
     await login(page, FULLSTACK_E2E.email, FULLSTACK_E2E.password);
+    await page.getByTestId("rail-profile-menu").click();
     await page.getByTestId("rail-feedback").click();
     await expect(page.getByTestId("feedback-dialog-title")).toHaveText("对产品提反馈");
     await submitOpenFeedback(page, {
@@ -186,6 +187,7 @@ test.describe("反馈端到端：不同种类从前端提交，后台真的看�
 
   test("② 产品级 · 需求 —— 非管理员成员，图标栏入口", async ({ page }) => {
     await login(page, FULLSTACK_E2E.memberEmail, FULLSTACK_E2E.memberPassword);
+    await page.getByTestId("rail-profile-menu").click();
     await page.getByTestId("rail-feedback").click();
     await submitOpenFeedback(page, {
       kind: "需求",
@@ -196,6 +198,7 @@ test.describe("反馈端到端：不同种类从前端提交，后台真的看�
 
   test("管理员产品原入口仍切到我提过的", async ({ page }) => {
     await login(page, FULLSTACK_E2E.adminEmail, FULLSTACK_E2E.adminPassword);
+    await page.getByTestId("rail-profile-menu").click();
     await page.getByTestId("rail-feedback").click();
     await submitOpenFeedback(page, { kind: "需求", title: TITLES.adminProductReq, detail: "原入口默认去向保持不变。" });
   });

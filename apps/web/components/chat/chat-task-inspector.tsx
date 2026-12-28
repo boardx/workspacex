@@ -5,9 +5,11 @@ import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n/provider";
 import type { chatInspectorZhCN } from "@/lib/i18n/namespaces/chat-inspector";
 import type { ChatHostPanel } from "./chat-host-panel";
-import { NotebookPen, ListChecks, FolderOpen, Mic, Package, Settings2, Users, Brain, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { Bot, NotebookPen, ListChecks, FolderOpen, Mic, Package, Settings2, Users, Brain, PanelRightClose, PanelRightOpen, ChevronLeft, ChevronRight, History, Link2, type LucideIcon } from "lucide-react";
 import { PanelResizeHandle } from "@/components/shell/panel-resize-handle";
-import { PANEL_WIDTH_DEFAULT, readPanelWidth, writePanelWidth } from "@/lib/chat-workbench/panel-width";
+import { PANEL_WIDTH_DEFAULT, clampPanelWidth, panelWidthStorageKey, readPanelWidth, writePanelWidth } from "@/lib/chat-workbench/panel-width";
+import { stripCanvasFenceIdentity } from "@/lib/canvas/canvas-fence-identity";
+import { formatBytes } from "@/lib/chat-attachment-format";
 import { cn } from "@/lib/utils";
 import { ChatArtifactsPanel } from "@/components/chat/chat-artifacts-panel";
 import { ChatMaterialsPanel } from "@/components/chat/chat-materials-panel";
@@ -16,6 +18,7 @@ import {
   ChatMaterialsDropOverlay, useFileDropSurface, type ChatMaterialsUploadPort,
 } from "@/components/chat/chat-composer-attachments";
 import {
+  OverviewFileRow,
   RightPanelDirectUploadButton,
   RightPanelMaterialCard,
   useRightPanelDirectMaterials,
@@ -50,17 +53,19 @@ import { ArrowLeft, Check, Copy, CornerUpLeft, Download, Maximize2, Minimize2, X
 import { scrollToAnchor } from "@/lib/chat-workbench/scroll-to-anchor";
 
 const mobileQuery = "(max-width: 767px)";
+const overviewOverlayQuery = "(max-width: 1030px)";
+const OVERVIEW_WIDTH = 380;
+const PREVIEW_WIDTH = 540;
 /** 持久化用的面板 id。每条侧栏一把 key，右栏与将来的左栏不共用一个宽度。 */
 const INSPECTOR_PANEL_ID = "chat-inspector";
-function subscribeViewport(notify: () => void): () => void {
-  const query = window.matchMedia?.(mobileQuery);
-  query?.addEventListener("change", notify);
-  return () => query?.removeEventListener("change", notify);
+function useCompactInspector(query: string): boolean {
+  const subscribe = React.useCallback((notify: () => void) => {
+    const media = window.matchMedia?.(query);
+    media?.addEventListener("change", notify);
+    return () => media?.removeEventListener("change", notify);
+  }, [query]);
+  return React.useSyncExternalStore(subscribe, () => window.matchMedia?.(query).matches ?? false, () => false);
 }
-function mobileSnapshot(): boolean {
-  return window.matchMedia?.(mobileQuery).matches ?? false;
-}
-function desktopSnapshot(): boolean { return false; }
 
 /**
  * issue #2068（TW-P0-4）—— 右栏动态 Inspector。
@@ -111,6 +116,8 @@ export interface ChatTaskInspectorProps {
   readonly sessionOverview?: boolean;
   readonly dockedOverview?: boolean;
   readonly overviewTriggerTarget?: HTMLElement | null;
+  /** 实际占用内容区的宽度。收起及窄屏覆盖态均为 0。 */
+  readonly onDockedWidthChange?: (width: number) => void;
   readonly citedMessages?: readonly {
     id: string;
     citations: readonly { citationId: string; sourceFullName: string }[];
@@ -187,27 +194,27 @@ const TAB_META: Record<InspectorTab, { labelKey: keyof typeof chatInspectorZhCN;
   "run-details": { labelKey: "chatInspector.run-details", Icon: Settings2 },
 };
 
-function OverviewRow({ label, detail, onClick }: {
+function OverviewRow({ label, detail, Icon, onClick }: {
   label: string;
   detail?: string | undefined;
+  Icon?: LucideIcon;
   onClick: () => void;
 }) {
   return (
-    <button type="button" onClick={onClick} title={label}
-      className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <button type="button" onClick={onClick} title={label} aria-label={detail ? `${label} ${detail}` : label}
+      className="flex min-h-11 w-full items-center gap-2.5 rounded-control px-0.5 py-2 text-left text-14 transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      {Icon && <Icon aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {detail && <span className="shrink-0 text-12 text-muted-foreground">{detail}</span>}
-      <span aria-hidden className="text-muted-foreground">›</span>
+      {detail && <span className="max-w-[50%] truncate text-13 text-muted-foreground">{detail}</span>}
+      <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
     </button>
   );
 }
 
 export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
-  const { t, locale } = useI18n();
-  const isZh = locale === "zh-CN";
-  const mobile = React.useSyncExternalStore(subscribeViewport, mobileSnapshot, desktopSnapshot);
+  const { t } = useI18n();
   const {
-    hasSelection, threadId, artifacts, materials, loading, hostPanel,
+    hasSelection, threadId, artifacts, materials, loading, hostPanel, onDockedWidthChange,
     artifactsError, materialsError, onRetry, onOpenArtifact, pendingMaterialsCount,
     uploadingMaterialsCount = 0,
     planTodos, isRunning, runPhaseLabel, runPhaseLabelOwned, runStartedAt, roster,
@@ -215,6 +222,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
   } = props;
 
   const useOverview = props.sessionOverview === true && !hostPanel;
+  const mobile = useCompactInspector(useOverview ? overviewOverlayQuery : mobileQuery);
 
   /** ⚠ 计时器只在真的有一轮在跑时才起（同 `copilotkit-v2-run-progress.ts` 的纪律）：
    *  常驻 `setInterval` 会让完全空闲的页面每秒重渲染一次右栏。 */
@@ -260,6 +268,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
    * 返回只是把列表铺回来，开着的那几份仍然开着，随时能切回去。
    */
   const [artifactListMode, setArtifactListMode] = React.useState(true);
+  const [generatedPreview, setGeneratedPreview] = React.useState(false);
   const [enlargedFile, setEnlargedFile] = React.useState<{ threadId: string; attachment: ChatAttachment } | null>(null);
   React.useEffect(() => { setEnlargedFile(null); }, [threadId]);
   /*
@@ -499,7 +508,17 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     enabled: true,
     onFiles: (files) => {
       if (!canUpload) { showMaterials(uploadDisabledReason !== null ? { text: uploadDisabledReason } : { key: "chatInspector.drop.unavailable" }); return; }
-      setUploadNotice(null);
+      // 传统材料页签与输入框共用附件队列。概览的“来源”直接上传，不生成待发送附件。
+      if (!useOverview && attachUploadPort) {
+        showMaterials(null);
+        attachUploadPort.pickFiles(files);
+        return;
+      }
+      if (useOverview) {
+        setUploadNotice(null);
+        setOverview(true);
+        setOverride("expanded");
+      } else showMaterials(null);
       void rightPanelMaterials.uploadFiles(files);
     },
     onNonFile: () => showMaterials({ key: "chatInspector.drop.nonFile" }),
@@ -516,44 +535,75 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
    *   否则 hydration 警告（同 `app-shell.tsx` 折叠态的做法，把读取放进 effect）。
    *   折叠态与移动态照旧用类名，宽度只作用于「桌面 + 展开」这一档。
    */
-  const widthKey = hostPanel?.layout === "workshop" ? "workshop-artifacts" : INSPECTOR_PANEL_ID;
-  const [width, setWidth] = React.useState(() => Math.max(PANEL_WIDTH_DEFAULT, 380));
-  const [hasCustomWidth, setHasCustomWidth] = React.useState(false);
+  // 预览与概览独立记宽。自动加宽不会覆盖用户在概览里手动拖出的宽度。
+  const preview = useOverview && !overview && activeTab === "artifacts";
+  const widthKey = hostPanel?.layout === "workshop" ? "workshop-artifacts"
+    : preview ? "chat-inspector-preview" : INSPECTOR_PANEL_ID;
+  const [width, setWidth] = React.useState<number | null>(null);
+  const [viewport, setViewport] = React.useState<number>();
   React.useEffect(() => {
     const restore = () => {
-      const stored = readPanelWidth(widthKey, window.localStorage, window.innerWidth);
-      const hasStored = (() => {
-        try { return window.localStorage.getItem(`shell.panelWidth.${widthKey}`) !== null; } catch { return false; }
-      })();
-      setHasCustomWidth(hasStored);
-      setWidth(hasStored ? stored : Math.max(stored, 380));
+      setViewport(window.innerWidth);
+      try {
+        const storage = window.localStorage;
+        const stored = storage.getItem(panelWidthStorageKey(widthKey));
+        setWidth(useOverview && stored === null ? null : readPanelWidth(widthKey, storage, window.innerWidth));
+      } catch {
+        setWidth(useOverview ? null : readPanelWidth(widthKey, null, window.innerWidth));
+      }
     };
     restore();
     window.addEventListener("resize", restore);
     return () => window.removeEventListener("resize", restore);
-  }, [widthKey]);
+  }, [widthKey, useOverview]);
   const applyWidth = React.useCallback((next: number) => {
-    setHasCustomWidth(true);
-    setWidth(next);
-    writePanelWidth(widthKey, next, typeof window === "undefined" ? null : window.localStorage);
+    const adjusted = clampPanelWidth(next, window.innerWidth);
+    setWidth(adjusted);
+    try { writePanelWidth(widthKey, adjusted, window.localStorage); } catch { /* 无本地存储时仍能调宽 */ }
   }, [widthKey]);
   const docked = useOverview && props.dockedOverview === true && !mobile;
   const sizable = !mobile && !collapsed;
   const floating = useOverview && sizable && !docked;
-  const effectiveWidth = hasCustomWidth ? width : Math.max(width, 380);
-  const isWidePanel = effectiveWidth >= 480;
+  const previewWidth = viewport ? Math.min(PREVIEW_WIDTH, Math.round(viewport * 0.43)) : PREVIEW_WIDTH;
+  const effectiveWidth = width ?? (preview ? previewWidth : useOverview ? OVERVIEW_WIDTH : PANEL_WIDTH_DEFAULT);
+  const isWidePanel = effectiveWidth >= Math.min(480, previewWidth);
+  const dockedWidth = docked && !collapsed ? effectiveWidth : 0;
+  React.useEffect(() => { onDockedWidthChange?.(dockedWidth); }, [dockedWidth, onDockedWidthChange]);
+  React.useEffect(() => () => { onDockedWidthChange?.(0); }, [onDockedWidthChange]);
+
   const showOverview = useOverview && overview && !collapsed;
-  const headerTrigger = docked ? props.overviewTriggerTarget : null;
+  const headerTrigger = useOverview && props.dockedOverview ? props.overviewTriggerTarget : null;
+  const toggleRef = React.useRef<HTMLButtonElement>(null);
+  const restoreToggleFocus = React.useRef(false);
+  React.useEffect(() => {
+    if (!docked || !restoreToggleFocus.current) return;
+    toggleRef.current?.focus({ preventScroll: true });
+    if (collapsed) restoreToggleFocus.current = false;
+  }, [collapsed, docked]);
   const overviewToggle = (
-          <button type="button" aria-label={t(collapsed ? "chatInspector.expand" : "chatInspector.collapse")}
-            data-testid={collapsed ? "chat-task-workbench-inspector-expand" : "chat-task-workbench-inspector-collapse"}
-            aria-expanded={!collapsed} onClick={() => {
-              if (collapsed) setOverride("expanded");
-              else closeInspector();
-            }} className="flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground transition-colors duration-fast hover:bg-muted">
-            {collapsed ? <PanelRightOpen aria-hidden className="h-4 w-4" /> : <PanelRightClose aria-hidden className="h-4 w-4" />}
-          </button>
+    <button type="button" ref={toggleRef}
+      aria-label={t(collapsed ? "chatInspector.overview" : "chatInspector.collapse")}
+      title={t(collapsed ? "chatInspector.overview" : "chatInspector.collapse")}
+      data-testid={collapsed ? "chat-task-workbench-inspector-expand" : "chat-task-workbench-inspector-collapse"}
+      aria-expanded={!collapsed} onClick={() => {
+        if (collapsed) {
+          restoreToggleFocus.current = true;
+          setOverride("expanded");
+        } else closeInspector();
+      }} className={cn("flex h-8 items-center justify-center gap-2 rounded-control text-14 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        collapsed && headerTrigger ? "px-2" : "w-8")}>
+      {collapsed ? <>
+        <PanelRightOpen aria-hidden className="h-[18px] w-[18px]" />
+        {headerTrigger && <span>{t("chatInspector.overview")}</span>}
+      </> : <X aria-hidden className="h-[18px] w-[18px]" />}
+    </button>
   );
+  const threadMaterials = showOverview ? materials?.items.filter((item) =>
+    !rightPanelMaterials.items.some((direct) => direct.id === item.id)) ?? [] : [];
+  const citations = showOverview ? props.citedMessages?.slice().reverse().flatMap((message) =>
+    message.citations.map((citation) => ({ ...citation, messageId: message.id }))) ?? [] : [];
+  const sourceCount = threadMaterials.length + rightPanelMaterials.items.length + citations.length;
+  const totalArtifacts = artifactsCount + generated.artifacts.length;
 
   const inspector = (
     <aside
@@ -567,10 +617,10 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
         event.preventDefault();
         closeInspector();
       }}
-      style={sizable ? { width: `${String(effectiveWidth)}px`, minWidth: "320px" } : undefined}
+      style={sizable ? { width: `${String(effectiveWidth)}px` } : undefined}
       className={cn(
         "relative flex min-h-0 min-w-0 shrink-0 flex-col border-l border-border-subtle bg-panel-alt",
-        docked && !collapsed && "my-2 mr-2 h-[calc(100%_-_1rem)] self-stretch rounded-card border border-border-subtle bg-card shadow-md",
+        docked && !collapsed && "h-full self-stretch bg-muted/25",
         docked && collapsed && "absolute right-2 top-2 z-20 border-0 bg-transparent",
         floating && "my-3 mr-3 h-[calc(100%_-_1.5rem)] self-stretch rounded-card border bg-card shadow-md",
         mobile ? "min-h-0 flex-1 w-full border-l-0" : collapsed ? "w-10" : undefined,
@@ -579,7 +629,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       data-collapsed={collapsed ? "true" : "false"}
       data-active-tab={hostOpen ? "host" : activeTab}
       data-drop-active={dropActive ? "true" : "false"}
-      aria-label={t("chatInspector.label")}
+      aria-label={t(useOverview ? "chatInspector.overview" : "chatInspector.label")}
     >
       {/* 遮罩是 `pointer-events-none` 的纯视觉层，drag 事件继续落在挂了 handlers 的
           这个 `aside` 上（同 `ChatFullSurfaceDropOverlay` 的做法）。`relative` 在
@@ -597,24 +647,26 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       )}
       <ChatMaterialsDropOverlay active={dropActive} />
       {useOverview ? (
-        <div className={cn("flex shrink-0 items-center justify-between gap-2 p-3", collapsed && "justify-center px-0")}>
+        <div className={cn("flex shrink-0 items-center justify-between gap-2", collapsed ? "justify-center" : "min-h-16 pl-5 pr-4")}>
           {!collapsed && (showOverview
-            ? <h2 className="text-13 font-semibold">{t("chatInspector.overview")}</h2>
-            : <button type="button" className="text-13 text-muted-foreground transition-colors duration-fast hover:text-card-foreground" onClick={() => setOverview(true)}>‹ {t("chatInspector.overview")}</button>)}
+            ? <h2 className="text-16 font-semibold">{t("chatInspector.overview")}</h2>
+            : <button type="button" className="-ml-2 flex items-center gap-1 rounded-control p-1 text-14 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setOverview(true)}>
+              <ChevronLeft aria-hidden className="h-4 w-4" />{t("chatInspector.overview")}
+            </button>)}
           <div className="flex items-center gap-1">
             {!collapsed && !mobile ? (
               <button
                 type="button"
                 data-testid="chat-inspector-toggle-wide"
-                aria-label={isWidePanel ? (isZh ? "还原面板宽度" : "Restore panel width") : (isZh ? "加宽面板" : "Widen panel")}
-                title={isWidePanel ? (isZh ? "还原面板宽度" : "Restore panel width") : (isZh ? "加宽面板" : "Widen panel")}
-                onClick={() => applyWidth(isWidePanel ? 380 : 540)}
+                aria-label={t(isWidePanel ? "chatInspector.overview.restore" : "chatInspector.overview.widen")}
+                title={t(isWidePanel ? "chatInspector.overview.restore" : "chatInspector.overview.widen")}
+                onClick={() => applyWidth(isWidePanel ? OVERVIEW_WIDTH : previewWidth)}
                 className="flex h-7 w-7 items-center justify-center rounded-control text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {isWidePanel ? <Minimize2 aria-hidden className="h-3.5 w-3.5" /> : <Maximize2 aria-hidden className="h-3.5 w-3.5" />}
               </button>
             ) : null}
-            {headerTrigger ? null : overviewToggle}
+            {overviewToggle}
           </div>
         </div>
       ) : <div
@@ -714,50 +766,70 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       </div>}
 
       {showOverview && (
-        <div className="min-h-0 overflow-y-auto overscroll-contain border-t border-border-subtle px-3 text-13" data-testid="chat-session-overview">
-          <section className="space-y-2 py-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-semibold">{t("chatInspector.resources")}</h3>
-              <RightPanelDirectUploadButton
-                onUploadFiles={(files) => void rightPanelMaterials.uploadFiles(files)}
-                disabled={!canUpload}
-              />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 text-13" data-testid="chat-session-overview">
+          <section className="border-t border-border-subtle py-4">
+            <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-14 font-semibold">
+                {t("chatInspector.artifacts")}
+                {totalArtifacts > 0 && !loading && !artifactsError && generated.count !== null &&
+                  <span className="text-13 font-normal text-muted-foreground"> {totalArtifacts}</span>}
+              </h3>
+              {hasSelection && <button type="button" title={t("chatInspector.artifacts.viewAll")}
+                aria-label={t("chatInspector.artifacts.viewAll")}
+                className="grid h-7 w-7 place-items-center rounded-control text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => { setGeneratedPreview(false); setArtifactListMode(true); selectTab("artifacts"); }}>
+                <History aria-hidden className="h-4 w-4" />
+              </button>}
             </div>
-            <h4 className="px-2 text-12 font-medium">{t(TAB_META.artifacts.labelKey)}</h4>
-            {!loading && !artifactsError && artifacts !== null && artifactsCount === 0 && generated.count === 0 && (
-              <p className="px-2 text-12 text-muted-foreground">{t("chatInspector.artifacts.empty")}</p>
+            {!loading && !artifactsError && totalArtifacts === 0 && (!threadId || generated.count === 0) && (
+              <p className="pb-2 leading-relaxed text-muted-foreground">{t("chatInspector.overview.artifactsEmpty")}</p>
             )}
             {artifacts?.items.map((item) => (
-              <OverviewRow key={item.artifactId} label={item.title} detail={t("chatInspector.previewItem")} onClick={() => {
-                selectTab("artifacts");
-                openArtifactInPanel(item);
-              }} />
+              <OverviewFileRow key={item.artifactId} name={stripCanvasFenceIdentity(item.title)} kind="text"
+                detail={<>{t(`chatInspector.artifacts.mode.${item.mode}`)}
+                  {item.version !== null && t("chatInspector.artifacts.version", { version: item.version })}</>}
+                onPreview={() => { selectTab("artifacts"); openArtifactInPanel(item); }} />
             ))}
-            {generated.artifacts.map((artifact) => (
-              <OverviewRow key={artifact.artifactId} label={artifact.name} detail={t("chatInspector.previewItem")} onClick={() => {
-                generated.selectArtifact(artifact.artifactId);
-                setArtifactListMode(true);
-                selectTab("artifacts");
-              }} />
-            ))}
-            {generated.loading && generated.count === null && !loading && (
-              <p role="status" className="px-2 text-12 text-muted-foreground">{t("artifactVersions.loading")}</p>
+            {generated.artifacts.map((artifact) => {
+              const latest = artifact.versions.at(-1);
+              const kind = artifact.kind === "docx" ? "doc" : artifact.kind === "png" ? "image" : artifact.kind === "pdf" ? "pdf" : "file";
+              return <OverviewFileRow key={artifact.artifactId} name={artifact.name} kind={kind}
+                detail={[artifact.kind === "other" ? null : artifact.kind.toUpperCase(),
+                  latest && formatBytes(latest.sizeBytes),
+                  latest && t("artifactVersions.version", { version: latest.version }),
+                ].filter(Boolean).join(" · ") || t("chatInspector.previewItem")}
+                onPreview={() => {
+                  generated.selectArtifact(artifact.artifactId);
+                  setGeneratedPreview(true);
+                  setArtifactListMode(true);
+                  selectTab("artifacts");
+                }} />;
+            })}
+            {(loading || (generated.loading && generated.count === null)) && (
+              <p role="status" className="text-muted-foreground">{t("artifactVersions.loading")}</p>
             )}
             {generated.loadFailed && (
-              <div className="px-2 text-12 text-muted-foreground" role="alert">
+              <div className="text-muted-foreground" role="alert">
                 <p>{t("artifactVersions.loadFailed")}</p>
                 <OverviewRow label={t("ui.retry")} onClick={generated.refreshList} />
               </div>
             )}
-            <OverviewRow label={t("chatInspector.artifacts.viewAll")} onClick={() => {
-              setArtifactListMode(true);
-              selectTab("artifacts");
-            }} />
-            <h4 className="px-2 text-12 font-medium">{t("chatInspector.sources")}</h4>
+            {artifactsError && <OverviewRow label={t("ui.retry")} onClick={onRetry} />}
+          </section>
+          <section className="border-t border-border-subtle py-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-14 font-semibold">
+                {t("chatInspector.sources")}
+                {sourceCount > 0 && !loading && !materialsError &&
+                  <span className="text-13 font-normal text-muted-foreground"> {sourceCount}</span>}
+              </h3>
+              <RightPanelDirectUploadButton onUploadFiles={(files) => void rightPanelMaterials.uploadFiles(files)}
+                disabled={!canUpload} />
+            </div>
             {rightPanelMaterials.items.length > 0 && (
-              <div className="space-y-2" data-testid="chat-overview-direct-materials">
+              <div data-testid="chat-overview-direct-materials">
                 {rightPanelMaterials.items.map((item) => (
-                  <RightPanelMaterialCard
+                  <RightPanelMaterialCard compact
                     key={item.id}
                     item={item}
                     onPreview={threadId ? () => {
@@ -769,48 +841,47 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
                 ))}
               </div>
             )}
-            {!loading && !materialsError && !materials?.items.length && rightPanelMaterials.items.length === 0 && !props.citedMessages?.some((message) => message.citations.length > 0) && (
-              <p className="px-2 text-12 text-muted-foreground">{t("chatInspector.materials.empty")}</p>
+            {!loading && !materialsError && sourceCount === 0 && (
+              <p className="pb-2 leading-relaxed text-muted-foreground">
+                {uploadDisabledReason ?? t("chatInspector.overview.sourcesEmpty")}
+              </p>
             )}
-            {materials?.items
-              .filter((item) => !rightPanelMaterials.items.some((direct) => direct.id === item.id))
-              .map((item) => (
-                <RightPanelMaterialCard
-                  key={item.id}
-                  item={{
-                    id: item.id,
-                    filename: item.filename,
-                    mime: item.mime,
-                    bytes: item.bytes,
-                    createdAt: item.createdAt,
-                    uploadState: "ready",
-                    extractionStatus: item.extractionStatus,
-                    extractionError: item.extractionError,
-                    extractedExcerpt: (item as ChatAttachment & { extractedExcerpt?: string | null }).extractedExcerpt ?? null,
-                  }}
-                  onPreview={threadId ? () => {
-                    selectTab("artifacts");
-                    openInPanelTab({ kind: "file", id: `material:${item.id}`, title: item.filename, threadId, attachmentId: item.id, mime: item.mime });
-                  } : undefined}
-                />
-              ))}
-            {props.citedMessages?.slice().reverse().flatMap((message) => message.citations.map((citation) => ({
-              ...citation, messageId: message.id,
-            }))).map((citation) => (
-              <OverviewRow key={`${citation.messageId}:${citation.citationId}`} label={citation.sourceFullName}
+            {threadMaterials.map((item) => (
+              <RightPanelMaterialCard compact
+                key={item.id}
+                item={{
+                  id: item.id,
+                  filename: item.filename,
+                  mime: item.mime,
+                  bytes: item.bytes,
+                  createdAt: item.createdAt,
+                  uploadState: "ready",
+                  extractionStatus: item.extractionStatus,
+                  extractionError: item.extractionError,
+                  extractedExcerpt: (item as ChatAttachment & { extractedExcerpt?: string | null }).extractedExcerpt ?? null,
+                }}
+                onPreview={threadId ? () => {
+                  selectTab("artifacts");
+                  openInPanelTab({ kind: "file", id: `material:${item.id}`, title: item.filename, threadId, attachmentId: item.id, mime: item.mime });
+                } : undefined}
+              />
+            ))}
+            {citations.map((citation) => (
+              <OverviewRow key={`${citation.messageId}:${citation.citationId}`} label={citation.sourceFullName} Icon={Link2}
                 detail={t("chatInspector.locateCitation")} onClick={() => {
                   if (mobile) closeInspector();
                   requestAnimationFrame(() => highlightChatMessage(citation.messageId));
                 }} />
             ))}
-            {loading && <p className="px-2 text-12 text-muted-foreground">{t("ui.loading")}</p>}
-            {(materialsError || artifactsError) && <OverviewRow label={t("ui.retry")} onClick={onRetry} />}
+            {loading && <p role="status" className="text-muted-foreground">{t("chatInspector.materials.loading")}</p>}
+            {materialsError && <OverviewRow label={t("ui.retry")} onClick={onRetry} />}
           </section>
-          {roster !== undefined && <section className="border-t border-border-subtle py-2">
-            <OverviewRow label={t("chatInspector.assistants")} detail={roster.roster?.agents[0]?.name} onClick={() => selectTab("roster")} />
-          </section>}
-          {showKnowledge && <section className="border-t border-border-subtle py-2">
-            <OverviewRow label={t("chatInspector.memory")} detail={knowledgeCount === null ? undefined : String(knowledgeCount)} onClick={() => selectTab("memory")} />
+          {hasSelection && (roster !== undefined || showKnowledge) && <section className="border-t border-border-subtle py-4">
+            {roster !== undefined && <OverviewRow Icon={Bot} label={t("chatInspector.assistants")}
+              detail={roster.roster?.agents[0]?.name} onClick={() => selectTab("roster")} />}
+            {showKnowledge && <OverviewRow Icon={Brain} label={t("chatInspector.memory")}
+              detail={knowledgeCount === null ? undefined : t("chatInspector.memoryCount", { count: knowledgeCount })}
+              onClick={() => selectTab("memory")} />}
           </section>}
         </div>
       )}
@@ -859,13 +930,16 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
               uploadingCount={uploadingMaterialsCount}
               dropActive={dropActive}
               directItems={rightPanelMaterials.items}
-              onDirectUpload={(files) => void rightPanelMaterials.uploadFiles(files)}
+              {...(useOverview || !attachUploadPort ? {
+                onDirectUpload: (files: FileList | null) => void rightPanelMaterials.uploadFiles(files),
+              } : {})}
               onRemoveDirect={(id) => rightPanelMaterials.removeItem(id)}
             /></>
           ) : activeTab === "artifacts" && hostPanel?.hostArtifactsOnly ? hostPanel.content : activeTab === "artifacts" ? (
             <>
             {openInPanel && threadId ? (
               <ArtifactDetail
+                overview={useOverview}
                 tabs={artifactTabs}
                 onActivate={(id) => { setArtifactTabs((prev) => activateTab(prev, id)); }}
                 onClose={(id) => { setArtifactTabs((prev) => closeTab(prev, id)); }}
@@ -873,13 +947,17 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
                 projectId={props.projectId ?? null}
                 bearer={props.bearer}
                 tab={openInPanel}
-                onBack={() => { setArtifactListMode(true); }}
+                onBack={() => { setGeneratedPreview(false); setArtifactListMode(true); }}
                 onEnlarge={onOpenArtifact !== undefined && openInPanel.kind === "artifact"
                   ? () => { onOpenArtifact(openInPanel.item); }
                   : openFile && threadId
                     ? () => { setEnlargedFile({ threadId, attachment: openFile }); }
                   : undefined}
               />
+            ) : preview && generatedPreview && generated.artifact ? (
+              <div className="mx-5 min-w-0 border-t border-border-subtle pb-5 pt-3">
+                <AgentArtifactVersionsView embedded documentPreview state={generated} />
+              </div>
             ) : (
             <ChatArtifactsPanel
               hasSelection={hasSelection}
@@ -942,7 +1020,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       {inspector}
     </div>
   </>;
-  if (!mobile) return headerTrigger ? <>{createPortal(overviewToggle, headerTrigger)}{!collapsed && inspector}</> : inspector;
+  if (!mobile) return headerTrigger && collapsed ? createPortal(overviewToggle, headerTrigger) : inspector;
   // Host workspaces share the Inspector content without a document-level Escape
   // interceptor: the independent member-chat plugin must keep its own keyboard focus.
   if (hostPanel) return <>
@@ -953,24 +1031,27 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     </button>
     {!collapsed && <div role="dialog" aria-modal={false} aria-label={t("chatInspector.mobileTitle")} className="fixed inset-y-0 right-0 z-30 flex h-dvh max-h-dvh w-[min(92vw,24rem)] min-w-0 flex-col border-l border-border-subtle bg-panel-alt shadow-lg">{inspector}</div>}
   </>;
+  const openMobile = (
+    <DialogTrigger asChild>
+      <button type="button" data-testid="chat-task-workbench-mobile-open"
+        aria-label={t(useOverview ? "chatInspector.overview" : "chatInspector.openMobile")}
+        title={t(useOverview ? "chatInspector.overview" : "chatInspector.openMobile")}
+        className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-container px-2 text-14 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <PanelRightOpen aria-hidden className="h-[18px] w-[18px]" />
+        {headerTrigger && <span className="hidden sm:inline">{t("chatInspector.overview")}</span>}
+      </button>
+    </DialogTrigger>
+  );
   return (
     <Dialog open={!collapsed} onOpenChange={(open) => { if (open) setOverride("expanded"); else closeInspector(); }}>
-      <DialogTrigger asChild>
-        <button
-          type="button"
-          data-testid="chat-task-workbench-mobile-open"
-          aria-label={t("chatInspector.openMobile")}
-          className="flex h-10 w-10 shrink-0 items-center justify-center self-start rounded-container text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <PanelRightOpen aria-hidden className="h-4 w-4" />
-        </button>
-      </DialogTrigger>
+      {headerTrigger ? createPortal(openMobile, headerTrigger) : openMobile}
       <DialogContent
         hideClose
         aria-describedby={undefined}
-        className="left-auto right-0 top-0 h-dvh max-h-dvh w-[min(92vw,24rem)] max-w-none translate-x-0 translate-y-0 gap-0 rounded-none p-0"
+        className={cn("left-auto right-0 top-0 flex h-dvh max-h-dvh max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0",
+          useOverview ? preview ? "w-[min(100%,540px)]" : "w-[min(100%,420px)]" : "w-[min(92vw,24rem)]")}
       >
-        <DialogTitle className="sr-only">{t("chatInspector.mobileTitle")}</DialogTitle>
+        <DialogTitle className="sr-only">{t(useOverview ? "chatInspector.overview" : "chatInspector.mobileTitle")}</DialogTitle>
         {inspector}
       </DialogContent>
     </Dialog>
@@ -1033,8 +1114,9 @@ function RunDetailsTab({
  * 而不是画一颗点了没反应的——同 `ChatArtifactsPanel` 的 `onOpen` 可选约定（#2099）。
  */
 function ArtifactDetail({
-  threadId, projectId, bearer, tab, onBack, onEnlarge, tabs, onActivate, onClose,
+  threadId, projectId, bearer, tab, onBack, onEnlarge, tabs, onActivate, onClose, overview,
 }: {
+  readonly overview: boolean;
   readonly threadId: string;
   readonly projectId: string | null;
   readonly bearer: string | undefined;
@@ -1052,6 +1134,7 @@ function ArtifactDetail({
   /** 工具结果的正文一送进来就在手上；产物要等取源回来（`onLoaded`）。 */
   const { t: translate } = useI18n();
   const [loaded, setLoaded] = React.useState<LoadedArtifact | null>(null);
+  const [fileBlob, setFileBlob] = React.useState<{ tab: ArtifactTab; url: string } | null>(null);
   const doc: LoadedArtifact | null = tab.kind === "result"
     ? { markdown: tab.text, version: null, savedAt: "" }
     // 文件是二进制，「复制全文」「下载 .md」两个动作对它没有意义——禁用而不是画一个
@@ -1092,8 +1175,8 @@ function ArtifactDetail({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="chat-inspector-artifact-detail">
-      <div className="flex items-center gap-1 border-b border-border px-2 py-1.5">
-        <button
+      <div className={cn("flex items-center gap-1", overview ? "mx-5 border-t border-border-subtle py-3" : "border-b border-border px-2 py-1.5")}>
+        {!overview && <button
           type="button"
           onClick={onBack}
           data-testid="chat-inspector-artifact-back"
@@ -1101,10 +1184,18 @@ function ArtifactDetail({
         >
           <ArrowLeft className="size-3.5" aria-hidden />
           {translate("chatInspector.artifacts")}
-        </button>
-        <span className="min-w-0 flex-1 truncate text-12 font-medium text-card-foreground" title={tab.title}>
-          {tab.title}
+        </button>}
+        <span className={cn("min-w-0 flex-1 truncate font-medium text-card-foreground", overview ? "text-14" : "text-12")}
+          title={tab.kind === "artifact" ? stripCanvasFenceIdentity(tab.title) : tab.title}>
+          {tab.kind === "artifact" ? stripCanvasFenceIdentity(tab.title) : tab.title}
         </span>
+        {tab.kind === "file" && overview ? fileBlob?.tab === tab && (
+          <a href={fileBlob.url} download={tab.title} className={actionClass}
+            aria-label={translate("chatAttachments.download")} title={translate("chatAttachments.download")}
+            data-testid="chat-inspector-file-download">
+            <Download aria-hidden className="size-4" />
+          </a>
+        ) : <>
         <button
           type="button" onClick={copy} disabled={doc === null}
           data-testid="chat-inspector-artifact-copy"
@@ -1122,6 +1213,7 @@ function ArtifactDetail({
         >
           <Download className="size-3.5" aria-hidden />
         </button>
+        </>}
         {onEnlarge ? (
           <button
             type="button"
@@ -1176,20 +1268,21 @@ function ArtifactDetail({
       ) : null}
       {tab.kind === "artifact" ? <ArtifactSourceLine item={tab.item} />
         : tab.kind === "result" ? <ResultSourceLine url={tab.url} />
-        : <p className="border-b border-border-subtle px-3 py-1 text-10 text-muted-foreground">{tab.mime}</p>}
+        : !overview && <p className="border-b border-border-subtle px-3 py-1 text-10 text-muted-foreground">{tab.mime}</p>}
       {tab.kind === "file" ? (
         /*
          * E4 —— 文件在右栏里直接预览（图片 / PDF / pptx / 文本原样渲染，其余诚实说
          * 「不支持预览，请下载」）。渲染与模态**共用同一份** `ChatAttachmentView`，
          * 同一个文件在两处长得逐字一样。
          */
-        <div className="min-h-0 flex-1 overflow-auto p-2" data-testid="chat-inspector-file-view">
+        <div className={cn("min-h-0 flex-1 overflow-auto", overview ? "mx-5 mb-5 [&_pre]:max-h-full [&_pre]:bg-card [&_pre]:p-5 [&_pre]:text-14 [&_pre]:leading-relaxed" : "p-2")} data-testid="chat-inspector-file-view">
           <ChatAttachmentView
             key={tab.id}
             threadId={tab.threadId}
             attachmentId={tab.attachmentId}
             filename={tab.title}
             mime={tab.mime}
+            onState={({ src, failed }) => setFileBlob(src && !failed ? { tab, url: src } : null)}
             compact
           />
         </div>
@@ -1211,7 +1304,8 @@ function ArtifactDetail({
          * 把整条右栏撑出横向滚动条（连标题栏一起歪掉）。给它们各自的横向滚动，
          * 正文本身仍然在栏宽内重排。
          */
-        className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-13 [&_pre]:overflow-x-auto [&_table]:block [&_table]:overflow-x-auto"
+        className={cn("min-h-0 flex-1 overflow-y-auto [&_pre]:overflow-x-auto [&_table]:block [&_table]:overflow-x-auto",
+          overview ? "mx-5 mb-5 mt-3 rounded-card border border-border-subtle bg-card p-5 text-14 leading-relaxed shadow-sm" : "px-3 py-2 text-13")}
         key={tab.id}
         threadId={threadId}
         projectId={projectId}

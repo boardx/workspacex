@@ -1,8 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
-import { CHAT_READ_E2E } from "./chat-read-fixture";
 import { SESSION_TOKEN_STORAGE_KEY } from "../lib/api-client";
 import { PDFDocument } from "pdf-lib";
-import { openFreshThread } from "./chat-task-workbench-fixture";
+import { openChatEmptyState, openFreshThread } from "./chat-task-workbench-fixture";
 
 /**
  * issue #2046（CK-P1 + CK-P2，人类 2026-08-25 点名）—— `/chat`（#2044 路由原生化后）右栏
@@ -27,36 +26,6 @@ import { openFreshThread } from "./chat-task-workbench-fixture";
 
 test.setTimeout(180_000);
 
-async function login(page: Page): Promise<void> {
-  await page.goto("/login");
-  await page.getByTestId("login-email").fill(CHAT_READ_E2E.email);
-  await page.getByTestId("login-password").fill(CHAT_READ_E2E.password);
-  await page.getByTestId("login-submit").click();
-  await page.waitForURL(/\/home$/);
-}
-
-/** 同 `copilotkit-v2-attachments.spec.ts`：先把 CopilotRuntime 路由焐热。 */
-async function warmUpCopilotRuntimeRoute(page: Page): Promise<void> {
-  await expect
-    .poll(
-      async () => (await page.request.get("/api/copilotkit/info")).status(),
-      { timeout: 60_000, intervals: [500, 1_000, 2_000] },
-    )
-    .toBe(200);
-}
-
-/**
- * `/chat/[threadId]` 动态路由的编译焐热——逐字同 `copilotkit-v2-skill-mount.spec.ts`
- * 的 `warmUpThreadRoute`（该文件头注记录了实测根因：本套件里以客户端导航首次进入
- * 这个动态段时，Next dev 按需编译期间导航不提交，`waitForURL` 被编译时间挤爆）。
- * 本 spec 第 4 轮实测踩到同一个坑（`chat-thread-create` 点击后 60s 不落地，错误
- * 上下文快照显示线程其实已经建出来了），因此照抄这条既有对策，不是新发明。
- */
-async function warmUpThreadRoute(page: Page): Promise<void> {
-  await page.goto("/chat/warmup-route-compile-only");
-  await expect(page.getByTestId("copilotkit-v2-input")).toBeVisible({ timeout: 120_000 });
-}
-
 /** 直连 API 的鉴权头（同 `blueprint-contract-gap-audit.spec.ts` 的既有规矩）。 */
 async function authHeaders(page: Page): Promise<Record<string, string>> {
   const token = await page.evaluate((key) => window.localStorage.getItem(key), SESSION_TOKEN_STORAGE_KEY);
@@ -76,10 +45,8 @@ const FILE_CONTENT = "issue #2046 右栏材料取证附件。";
 const ARTIFACT_TITLE = `右栏产物取证-${Date.now().toString(36)}`;
 
 test("issue #2046：上传附件随消息发出后右栏「材料」出现；@ 弹出候选并插入引用；落地产物后右栏「产物」读到", async ({ page }) => {
-  await warmUpCopilotRuntimeRoute(page);
-  await login(page);
-  await warmUpThreadRoute(page);
-  await page.goto("/chat");
+  // The global setup compiles the dynamic route. A nonexistent thread has no composer.
+  await openChatEmptyState(page);
 
   /* ═══════════ ① 建一条持久化线程，右栏从首帧就在（空态如实） ═══════════ */
   await page.getByTestId("chat-thread-create").click();
@@ -87,19 +54,14 @@ test("issue #2046：上传附件随消息发出后右栏「材料」出现；@ �
   const threadId = /\/chat\/([^/?#]+)/.exec(page.url())?.[1];
   expect(threadId).toBeTruthy();
 
-  /* issue #2068（TW-P0-4）—— 右栏从「产物 + 材料」固定两段堆叠换成了四页签
-     Inspector（`chat-task-inspector.tsx`），空态默认折叠成 40px 图标栏。本 spec 的
-     每一条**实质**断言（上传落在本线程 / 材料栏读到文件 / 产物栏读到落地产物 /
-     `@` 引用同一份材料数据）一条未删、一条未放宽——变的只是"先点到那个页签"。
-     ⚠ 这是跟着一次**有意的重设计**走，不是把用例改松去迁就实现：旧锚点
-     `copilotkit-v2-right-panel` 已经不存在，留着它只会红成"元素找不到"，
-     掩盖掉后面那些真正在验证读写链路的断言。 */
+  // V2 收起时不占内容宽度，用户主动打开后，产物和来源在同一概览中可见。
   const inspector = page.getByTestId("chat-task-workbench-inspector");
-  await expect(inspector).toBeVisible();
-  await page.getByTestId("chat-task-workbench-inspector-tab-artifacts").click();
-  await expect(page.getByTestId("chat-artifacts-empty")).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId("chat-task-workbench-inspector-tab-materials").click();
-  await expect(page.getByTestId("chat-materials-empty")).toBeVisible();
+  const open = page.getByTestId("chat-task-workbench-inspector-expand");
+  const overview = page.getByTestId("chat-session-overview");
+  await expect(inspector).toBeHidden();
+  await open.click();
+  await expect(overview.getByText(/生成的文件会出现在这里|Generated files will appear here/)).toBeVisible({ timeout: 30_000 });
+  await expect(overview.getByText(/可上传文件或拖入材料|Upload files or drop them here/)).toBeVisible();
 
   /* ═══════════ ② 上传附件 → 随消息发出 → 材料列表出现该文件 ═══════════ */
   const attachButton = page.getByTestId("chat-attachment-input");
@@ -129,9 +91,7 @@ test("issue #2046：上传附件随消息发出后右栏「材料」出现；@ �
   await page.getByTestId("copilotkit-v2-input").fill("请看这份材料");
   await page.getByTestId("copilotkit-v2-send").click();
   // run settle → onMessageSent → 右栏刷新：材料列表出现该文件（不刷新页面）。
-  // 发消息会让 Inspector 自动切到「进度」（TW-P0-4②），这里显式点回「材料」。
-  await page.getByTestId("chat-task-workbench-inspector-tab-materials").click();
-  await expect(page.getByTestId("chat-materials-panel")).toContainText(FILE_NAME, { timeout: 60_000 });
+  await expect(overview).toContainText(FILE_NAME, { timeout: 60_000 });
 
   /* ═══════════ ③ `@` 引用：候选来自同一份材料数据，点击即插入 ═══════════ */
   const input = page.getByTestId("copilotkit-v2-input");
@@ -171,11 +131,13 @@ test("issue #2046：上传附件随消息发出后右栏「材料」出现；@ �
   // 落地发生在面板刷新时机之外（直连 API），刷新页面走 shell 的首载读取——
   // 断言的是「产物栏接的是真实 listThreadArtifacts 读路径」。
   await page.reload();
-  await page.getByTestId("chat-task-workbench-inspector-tab-artifacts").click();
+  await open.click();
+  await expect(overview).toContainText(ARTIFACT_TITLE, { timeout: 30_000 });
+  await overview.getByRole("button", { name: /查看产物与版本|View artifacts and versions/ }).click();
   await expect(page.getByTestId("chat-artifacts-panel")).toContainText(ARTIFACT_TITLE, { timeout: 30_000 });
 });
 
-test("chat panel geometry stays stable as the user resizes, collapses and opens a generated PDF", async ({ page }, testInfo) => {
+test("chat panel temporarily reclaims history space for a PDF and preserves saved history width", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1366, height: 850 });
   const threadId = await openFreshThread(page);
   const fileName = `综合测试报告-${"very-long-unbroken-report-name-".repeat(9)}.pdf`;
@@ -201,6 +163,7 @@ test("chat panel geometry stays stable as the user resizes, collapses and opens 
   const toggle = page.getByTestId("chat-session-list-toggle");
   const inspector = page.getByTestId("chat-task-workbench-inspector");
   const open = page.getByTestId("chat-task-workbench-inspector-expand");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "18");
   const initialWidth = (await sidebar.boundingBox())!.width;
   const handle = (await splitter.boundingBox())!;
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
@@ -231,9 +194,10 @@ test("chat panel geometry stays stable as the user resizes, collapses and opens 
   await expect(inspector.locator("iframe")).toBeVisible();
   const preview = (await inspector.boundingBox())!;
   const conversation = (await center.boundingBox())!;
-  expect(preview.width).toBe(overview.width);
+  expect(overview.width).toBe(380);
+  expect(preview.width).toBe(540);
   expect(conversation.x + conversation.width).toBeLessThanOrEqual(preview.x);
-  expect((await sidebar.boundingBox())!.width).toBe(restored);
+  await expect(sidebar).toBeHidden();
   await expect.poll(() => inspector.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
   await picker.click();
   const menu = (await page.getByRole("menu").boundingBox())!;
@@ -257,10 +221,14 @@ test("chat panel geometry stays stable as the user resizes, collapses and opens 
   await expect(enlarge).toBeFocused();
   await page.getByTestId("chat-task-workbench-inspector-collapse").click();
   await expect(inspector).toBeHidden();
+  await expect(sidebar).toBeVisible();
+  expect((await sidebar.boundingBox())!.width).toBe(restored);
   await open.click();
   await expect(versionPicker).toHaveAccessibleName(versionName);
 
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("dialog").filter({ has: versionPicker })).toBeVisible();
+  await page.getByTestId("chat-task-workbench-inspector-collapse").click();
   await expect(splitter).toBeHidden();
   await expect(toggle).toBeHidden();
   await expect(page.getByTestId("copilotkit-v2-mobile-list-toggle")).toBeVisible();

@@ -91,14 +91,18 @@ describe("§2 IconRail：不够格的查看者，锚点压根不渲染", () => {
     renderRail("consultant", false);
     expect(screen.queryByTestId("rail-admin")).toBeNull();
     expect(screen.queryByTestId("rail-platform-admin")).toBeNull();
+    fireEvent.pointerDown(screen.getByTestId("rail-apps"), { button: 0 });
+    expect(screen.queryByTestId("rail-catalog-admin")).toBeNull();
+    expect(screen.queryByTestId("rail-catalog-platform-admin")).toBeNull();
     // 阳性对照：栏本身渲染了
     expect(screen.getByTestId("rail-chat")).toBeTruthy();
   });
 
   it("§4 反证 —— 同一处换成够格的查看者，两个锚点都出现", () => {
     renderRail("admin", true);
-    expect(screen.getByTestId("rail-admin")).toBeTruthy();
-    expect(screen.getByTestId("rail-platform-admin")).toBeTruthy();
+    fireEvent.pointerDown(screen.getByTestId("rail-apps"), { button: 0 });
+    expect(screen.getByTestId("rail-catalog-admin")).toBeTruthy();
+    expect(screen.getByTestId("rail-catalog-platform-admin")).toBeTruthy();
   });
 });
 

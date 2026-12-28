@@ -95,9 +95,10 @@ test("TW-P0-1②：4 个真实任务模板齐全，且点击后真的把目标�
   ).not.toHaveValue("", { timeout: 10_000 });
 });
 
-test("TW-P0-1③：输入框上方显示已挂载上下文标签（项目 / 材料 N / 技能 N / 记忆范围）", async ({ page }) => {
+test("TW-P0-1③：从会话标题打开已挂载上下文（项目 / 材料 N / 技能 N / 记忆范围）", async ({ page }) => {
   await openChatEmptyState(page);
 
+  await page.getByTestId("chat-context-toggle").click();
   const chips = [
     { id: "chat-task-workbench-context-chip-project", what: "「项目」上下文标签" },
     { id: "chat-task-workbench-context-chip-materials", what: "「材料 N」上下文标签" },
@@ -106,7 +107,7 @@ test("TW-P0-1③：输入框上方显示已挂载上下文标签（项目 / 材�
   ];
 
   for (const chip of chips) {
-    await expectAnchor(page, chip.id, "TW-P0-1③", `输入框上方缺少${chip.what}`, 20_000);
+    await expectAnchor(page, chip.id, "TW-P0-1③", `对话上下文缺少${chip.what}`, 20_000);
   }
 
   // 反伪造条款：材料/技能的数字必须来自真实后端读取，不得写死。这里断言标签
@@ -119,47 +120,30 @@ test("TW-P0-1③：输入框上方显示已挂载上下文标签（项目 / 材�
   }
 });
 
-/**
- * 2026-09-03 人类反馈（真栈截图）「今天完成什么这部分的内容太上了」+ exact-SHA
- * 复核（PR #2616）—— 空态曾经贴着滚动区顶部出现（`h-full`/`justify-center` 挂在
- * 一个没有真实高度的块级祖先上，从未生效），下方留一大截死白。
- *
- * 修法两版：① 只给 `copilotkit-v2-messages` 开 `flex flex-col` 不够——column flex
- * 下 `align-items: stretch` 拉伸的是交叉轴（宽度），不是主轴（高度）；
- * ② 补上 `messagesContentRef` 自己的 `flex-1`，才真的参与主轴分配。
- *
- * 这条测试断言的是「真实 `/chat` 页面」（真实登录 + 真实 DOM + 真实浏览器布局引擎）
- * 里空态容器的几何中心与滚动区中心足够接近——不是复述实现细节（不断言用了哪个
- * flex 属性），只断言最终能观察到的结果：这不是本文件其余 TW-P0-1 用例覆盖的
- * 「锚点存在」，是专门盯着「这个锚点在哪」的回归测试，防止这个 bug 静默复发。
- */
-test("TW-P0-1④：空状态在滚动区内垂直居中，不贴着顶部留一截死白", async ({ page }) => {
+test("TW-P0-1④：桌面和手机的标题、输入框、模板作为一组居中，窄屏可直接输入", async ({ page }) => {
   await openChatEmptyState(page);
-
-  const container = page.getByTestId("copilotkit-v2-messages");
+  const column = page.getByTestId("chat-task-workbench-preattach-dropzone");
   const empty = page.getByTestId("copilotkit-v2-empty");
-  const containerBox = await container.boundingBox();
-  const emptyBox = await empty.boundingBox();
-  if (containerBox === null || emptyBox === null) {
-    throw new Error("TW-P0-1④：滚动区或空状态未能取到 bounding box，无法判定是否居中");
+  const composer = page.getByTestId("chat-task-workbench-composer");
+  const shortcuts = page.locator('[data-testid^="chat-task-workbench-template-"]');
+  await expect(shortcuts).toHaveCount(4);
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+    await page.setViewportSize(viewport);
+    await expect(composer).toBeInViewport({ ratio: 1 });
+    const frame = (await column.boundingBox())!;
+    const start = (await empty.boundingBox())!;
+    const input = (await composer.boundingBox())!;
+    const first = (await shortcuts.first().boundingBox())!;
+    const last = (await shortcuts.last().boundingBox())!;
+    expect(start.y).toBeGreaterThanOrEqual(frame.y);
+    expect(start.y + start.height).toBeLessThanOrEqual(input.y);
+    expect(input.y + input.height).toBeLessThanOrEqual(first.y);
+    expect(last.y + last.height).toBeLessThanOrEqual(frame.y + frame.height);
+    const center = (start.y + last.y + last.height) / 2;
+    expect(Math.abs(center - frame.y - frame.height / 2)).toBeLessThan(frame.height * 0.12);
+    expect(Math.abs(input.x + input.width / 2 - frame.x - frame.width / 2)).toBeLessThan(2);
+    expect(await column.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }
-
-  const containerCenterY = containerBox.y + containerBox.height / 2;
-  const emptyCenterY = emptyBox.y + emptyBox.height / 2;
-  const delta = Math.abs(containerCenterY - emptyCenterY);
-  // 容差给到滚动区高度的 20%——不要求像素级重合（内容本身有高度，两者中心不可能
-  // 严丝合缝），但足以把"贴顶"这类量级的回归（此前实测 delta 高达容器高度的一半）
-  // 挡下来。
-  const tolerance = containerBox.height * 0.2;
-  expect(
-    delta,
-    gapMessage(
-      "TW-P0-1④",
-      "copilotkit-v2-empty",
-      `空状态未在滚动区内垂直居中：容器中心 y=${containerCenterY}，空状态中心 y=${emptyCenterY}，`
-      + `偏差 ${delta}px 超过容差 ${tolerance}px（贴顶/贴底的回归）`,
-    ),
-  ).toBeLessThanOrEqual(tolerance);
 });
 
 // Local React/browser proof of the captured 375px failure height chain.

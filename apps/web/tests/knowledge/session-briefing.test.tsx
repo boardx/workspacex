@@ -70,6 +70,33 @@ afterEach(() => {
 });
 
 describe("开场简报（issue #4362）", () => {
+  it("侧栏按需展开，关闭弹层不更改偏好，采纳后在草稿附近显示引用", async () => {
+    stubNetwork(serve(BRIEFING));
+    const sidebar = document.createElement("div");
+    document.body.append(sidebar);
+    try {
+      const onResume = vi.fn();
+      const view = render(<SessionBriefing sidebar={sidebar} onResume={onResume} />);
+      const trigger = await within(sidebar).findByTestId("session-briefing-trigger");
+      expect(trigger.textContent).toContain(String(BRIEFING.items.length));
+      expect(screen.queryByTestId("session-briefing")).toBeNull();
+      expect(events()).toEqual([]);
+      fireEvent.click(trigger);
+      fireEvent.click(within(sidebar).getByRole("button", { name: "关闭" }));
+      expect(screen.queryByTestId("session-briefing")).toBeNull();
+      fireEvent.click(trigger);
+      fireEvent.click(within(sidebar).getAllByTestId("session-briefing-resume")[0]!);
+      expect(onResume).toHaveBeenCalledWith(BRIEFING.items[0]!.resumePrompt);
+      expect(within(sidebar).queryByTestId("session-briefing")).toBeNull();
+      expect(within(view.container).getByTestId("session-briefing-cited")).toBeTruthy();
+      expect(events().map((event) => event.event)).toEqual(["shown", "accepted"]);
+      view.rerender(<SessionBriefing sidebar={sidebar} onResume={onResume} draft="" />);
+      expect(within(view.container).queryByTestId("session-briefing-cited")).toBeNull();
+    } finally {
+      sidebar.remove();
+    }
+  });
+
   it("没有记忆 ⇒ 什么都不显示，也不记「展示」", async () => {
     stubNetwork(serve({ dismissed: false, items: [] }));
     const { container } = render(<SessionBriefing onResume={() => undefined} />);

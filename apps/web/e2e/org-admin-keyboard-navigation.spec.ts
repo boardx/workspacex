@@ -45,7 +45,9 @@ test.describe("keyboard org-admin：org-admin 核心任务全键盘可达", () =
        里有「组织后台」。反面（consultant 两者都看不见）在 `fullstack-smoke.spec.ts`。
        ⚠ 「平台后台」这里**不断言**：平台运营准入与组织角色无关，这个账号不在
          `PLATFORM_SUPERUSER_EMAILS` 里，它看不见平台入口是对的。 */
-    await expect(page.getByTestId("rail-admin")).toHaveAttribute("href", "/org-admin");
+    await page.getByTestId("rail-apps").click();
+    await expect(page.getByTestId("rail-catalog-admin")).toHaveAttribute("href", "/org-admin");
+    await page.keyboard.press("Escape");
     await page.getByTestId("org-switcher").click();
     await expect(page.getByTestId("org-admin-entry")).toHaveAttribute("href", "/org-admin");
     await page.keyboard.press("Escape");

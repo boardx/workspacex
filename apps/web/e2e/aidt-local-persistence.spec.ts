@@ -608,7 +608,8 @@ test("native local start/save/stop/restart preserves AIDT and human text without
       if (response.url().startsWith(origin) && (response.request().method() !== "GET" || response.status() >= 400)) phase(`http ${response.request().method()} ${path} ${response.status()}`);
     });
     phase("logged-in-private-post-login-trace-started");
-    await page.getByTestId("rail-aidt").click();
+    await page.getByTestId("rail-apps").click();
+    await page.getByTestId("rail-catalog-aidt").click();
     await page.getByTestId("aidt-new").click();
     await page.getByTestId("project-new-name").fill(`本地持久验收 ${randomUUID().slice(0, 8)}`);
     const createStarted = Date.now();

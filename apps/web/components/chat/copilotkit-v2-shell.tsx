@@ -4,6 +4,8 @@ import { useBrowserTitle } from "@/components/system/browser-title";
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { useChatPrivacyEpoch } from "@/lib/chat/use-history-privacy";
+import { ChatEntryContext } from "./chat-entry-layout";
+import { useChatSessionPane } from "./use-chat-session-pane";
 import { ChatShareButton } from "./chat-share-button";
 import { ChatHandoffStream } from "@/components/chat/chat-handoff-panel";
 import { handoffDraftText, type HandoffView } from "@/lib/agent-handoff";
@@ -13,7 +15,7 @@ import { useOptionalCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent
 import { ThreadCitationsProvider } from "@/components/chat/message-citations";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Lock, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { AlertTriangle, Lock, PanelLeft, Search } from "lucide-react";
 import { CopilotKitV2Panel } from "@/components/chat/copilotkit-v2-panel";
 import type { ChatMaterialsUploadPort } from "@/components/chat/chat-composer-attachments";
 import {
@@ -983,6 +985,7 @@ export function CopilotKitV2Shell({
     }, 4_000);
   }, [cancelPendingFallback, router, threadHref]);
 
+  const [mobileListOpen, setMobileListOpen] = React.useState(false);
   /**
    * 点击列表项——见组件顶部头注：切换到哪条线程只由这次点击本身、同步决定，
    * 不再经过防抖、不再等 `router.push` 结算之后再回读。round 2（150ms 防抖）、
@@ -994,6 +997,7 @@ export function CopilotKitV2Shell({
    * 覆盖——没有"迟到结算"这个概念了，因为显示状态压根不读结算结果。
    */
   const selectThread = React.useCallback((threadId: string | null) => {
+    setMobileListOpen(false);
     if (threadId === selectedThreadIdRef.current) return;
     applyThreadSelection(threadId);
     pushThreadRoute(threadId);
@@ -1328,32 +1332,30 @@ export function CopilotKitV2Shell({
    */
   useIntervalFocusRefresh(session && !isGuestLocal ? reloadThreads : undefined);
 
-  const [mobileListOpen, setMobileListOpen] = React.useState(false);
-  const [sessionListCollapsed, setSessionListCollapsed] = React.useState(false);
   const [searchRequest, requestSearchFocus] = React.useReducer((count: number) => count + 1, 0);
   const searchRef = React.useRef<HTMLInputElement>(null);
   const layoutRef = React.useRef<HTMLDivElement>(null);
   const sessionPaneId = React.useId();
   const [sessionWidth, setSessionWidth] = React.useState<number>(CHAT_SESSION_WIDTH.reset);
   const splitLayout = !singleConversation && !hostPanel;
+  const { sessionListCollapsed, updateSessionListCollapsed, setInspectorWidth } = useChatSessionPane(layoutRef, splitLayout);
+  const [sidebar, setSidebar] = React.useState<HTMLDivElement | null>(null);
+  const [titleTarget, setTitleTarget] = React.useState<HTMLDivElement | null>(null);
+  const entryLayout = React.useMemo(() => splitLayout ? {
+    sidebar, title: titleTarget, showConversation: () => setMobileListOpen(false),
+  } : null, [sidebar, titleTarget, splitLayout]);
   const [overviewTriggerTarget, setOverviewTriggerTarget] = React.useState<HTMLSpanElement | null>(null);
 
   React.useEffect(() => {
     if (!splitLayout) return;
     try {
       setSessionWidth(readChatSessionWidth(window.localStorage));
-      setSessionListCollapsed(window.localStorage.getItem("chat.sessionListCollapsed") === "1");
     } catch { /* The layout remains usable without browser storage. */ }
   }, [splitLayout]);
   const updateSessionWidth = (width: number) => {
     setSessionWidth(width);
     try { writePanelWidth(CHAT_SESSION_WIDTH.id, width, window.localStorage); } catch { /* Browser storage is optional. */ }
   };
-  const updateSessionListCollapsed = React.useCallback((collapsed: boolean) => {
-    setSessionListCollapsed(collapsed);
-    try { window.localStorage.setItem("chat.sessionListCollapsed", collapsed ? "1" : "0"); } catch { /* Browser storage is optional. */ }
-  }, []);
-
   React.useEffect(() => {
     if (singleConversation) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1377,25 +1379,46 @@ export function CopilotKitV2Shell({
   }, [searchRequest]);
 
   const sessionToggleLabel = t(sessionListCollapsed ? "chatEntry.expandConversationList" : "chatEntry.collapseConversationList");
+  const sessionToggle = splitLayout && (
+    <button type="button"
+      className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex"
+      data-testid="chat-session-list-toggle"
+      aria-label={sessionToggleLabel}
+      title={sessionToggleLabel}
+      aria-controls={sessionPaneId}
+      aria-expanded={!sessionListCollapsed}
+      onClick={() => updateSessionListCollapsed(!sessionListCollapsed)}
+    >
+      <PanelLeft aria-hidden className="h-4 w-4" />
+    </button>
+  );
   const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.thread.createdBy === session?.userId && <ChatShareButton key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} />;
   return (
+    <ChatEntryContext.Provider value={entryLayout}>
     <div ref={layoutRef}
       className="relative flex h-full min-h-0 w-full min-w-0 flex-col md:flex-row">
-      {!singleConversation && <><div className="flex items-center gap-2 border-b border-border px-3 py-2 md:hidden">
+      {!singleConversation && <>
+      <div className={cn("flex items-center md:hidden", splitLayout && !mobileListOpen
+        ? "absolute left-1 top-2 z-10"
+        : "border-b border-border-subtle px-3 py-2")}>
         <Button
           size="xs"
-          variant="outline"
+          variant="ghost"
+          className="h-10 min-w-10"
           data-testid="copilotkit-v2-mobile-list-toggle"
+          aria-controls={sessionPaneId}
+          aria-label={mobileListOpen ? t("chatEntry.backToConversation") : t("chatEntry.conversationList")}
           aria-expanded={mobileListOpen}
           onClick={() => setMobileListOpen((v) => !v)}
         >
-          {mobileListOpen ? t("chatEntry.backToConversation") : t("chatEntry.conversationList")}
+          <PanelLeft aria-hidden className="h-4 w-4" />
+          {mobileListOpen ? t("chatEntry.backToConversation") : !splitLayout && t("chatEntry.conversationList")}
         </Button>
       </div>
       <aside
         className={cn(
-          "relative min-h-0 w-full min-w-0 flex-1 flex-col gap-2 border-r border-border py-2 md:flex-none",
-          splitLayout ? "md:w-[var(--chat-session-width)]" : "md:w-64",
+          "relative min-h-0 w-full min-w-0 flex-1 flex-col gap-2 border-r border-border-subtle bg-panel pb-2 md:flex-none",
+          splitLayout ? "md:w-[var(--chat-session-width)] md:min-w-40" : "md:w-64",
           mobileListOpen ? "flex" : "hidden",
           splitLayout && sessionListCollapsed ? "md:hidden" : "md:flex",
         )}
@@ -1403,13 +1426,7 @@ export function CopilotKitV2Shell({
         id={sessionPaneId}
         data-testid="copilotkit-v2-thread-sidebar"
       >
-        {/* 2026-09-03 人类直接指令（对照设计参照图）——这个位置从
-            `<ThreadListHeader title="工作" />`（纯文字标题 + ⌘K）换成宽栏顶部
-            品牌行（图标 + WorkspaceX + 装饰性 ▾ + ⌘K），见 `SidebarBrandHeader`
-            头注。旧轨道两屏（`chat-read-screen.tsx`/`personal-chat-screen.tsx`）
-            仍用 `ThreadListHeader`，不跟着这里改——那是另一个决定，本次没有被
-            要求覆盖它们。 */}
-        <SidebarBrandHeader />
+        <SidebarBrandHeader>{!sessionListCollapsed && sessionToggle}</SidebarBrandHeader>
         {splitLayout && <PanelResizeHandle
           edge="right"
           width={sessionWidth}
@@ -1424,7 +1441,7 @@ export function CopilotKitV2Shell({
             issue #3246（2026-09-10 人类原话「这个 notification icon 放在左边的 navbar 吧」）
             起，铃铛不在这里了——它挂在全局图标导航栏底部（`components/shell/rail-notifications.tsx`）。
             铃铛顺带承担的「对话列表保鲜」那半边留在本文件：它属于聊天外壳，不该跟着搬走。 */}
-        <div className="flex flex-col gap-1.5 px-3">
+        <div className="flex shrink-0 flex-col gap-0.5 px-3">
           <NewThreadButton onClick={() => void handleCreate()} disabled={!bearer || createPending} label={t("chatEntry.newConversation")} />
           {/* 2026-08-31 补：新建失败此前无声无息（见上面 `createFailure` 头注）——
               现在与 `mutateFailure`（改名/删除失败）同一套呈现纪律，就地印一行红字。 */}
@@ -1434,17 +1451,21 @@ export function CopilotKitV2Shell({
           {/* issue #2039（第 3 轮 gap #2，fidelity P2）——个人对话上下文如实说明，
               与旧轨道 `personal-chat-screen.tsx` 同一句文案，不画假项目名填空。 */}
           {projectId ? <p className="text-10 text-muted-foreground">{t("chatEntry.projectHint")}</p> : null}
-          {/* issue #2075（TW-P2-6）—— 搜索。纯前端过滤已经在手的这份列表，
-              理由见上面 `query` 声明处（契约里没有服务端查询参数）。 */}
-          <Input
-            ref={searchRef}
-            type="search"
-            data-testid="chat-task-workbench-thread-search"
-            aria-label={t("chatEntry.search")}
-            placeholder={t("chatEntry.searchPlaceholder")}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
+          <div className="relative">
+            <Search aria-hidden className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-card-foreground/80" />
+            <Input
+              className="peer h-10 rounded-lg border-transparent bg-transparent pl-10 text-14 placeholder:text-card-foreground/90 transition-colors duration-fast hover:bg-muted focus:bg-card focus:placeholder:text-muted-foreground"
+              ref={searchRef}
+              type="search"
+              data-testid="chat-task-workbench-thread-search"
+              aria-label={t("chatEntry.search")}
+              placeholder={t("chatEntry.searchPlaceholder")}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {!query && <kbd aria-hidden title={t("chatEntry.searchShortcut")} className="pointer-events-none absolute right-3 top-3 hidden font-sans text-12 text-muted-foreground peer-focus:hidden xl:block">⌘ K</kbd>}
+          </div>
+          {splitLayout && !projectId && <div ref={setSidebar} className="empty:hidden" />}
         </div>
         {listError ? (
           <p className="px-3 text-11 text-destructive" data-testid="copilotkit-v2-thread-list-error">{listError}</p>
@@ -1463,7 +1484,7 @@ export function CopilotKitV2Shell({
             `copilotkit-v2-roster-landing.spec.ts`（CK-P7 e2e 验收）同步改成先点开
             「编制」页签，不再断言左栏常驻可见。 */}
         <div
-          className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-2"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3"
           data-testid="copilotkit-v2-thread-list"
           /* 见 `listInteractingRef` 头注——点击这条锁只在真的按下时才生效，不影响
              hover/滚动；`pointercancel`/`pointerleave` 兜底松开，避免手指划出列表
@@ -1510,7 +1531,7 @@ export function CopilotKitV2Shell({
           ) : (
             renderGroups.map((group) => (
               <React.Fragment key={group.label}>
-                <p className="px-1 pb-0.5 pt-2 text-10 font-medium text-muted-foreground">{THREAD_GROUP_MESSAGES[group.label] ? t(THREAD_GROUP_MESSAGES[group.label]!) : group.label}</p>
+                <p className="px-3 pb-1 pt-5 text-12 font-medium text-muted-foreground">{THREAD_GROUP_MESSAGES[group.label] ? t(THREAD_GROUP_MESSAGES[group.label]!) : group.label}</p>
                 {group.cards.map((card) => (
                   <ThreadCardButton
                     key={card.id}
@@ -1541,8 +1562,8 @@ export function CopilotKitV2Shell({
             <div className="px-1 pb-2 pt-1">
               <Button
                 size="xs"
-                variant="outline"
-                className="w-full"
+                variant="ghost"
+                className="text-13 text-muted-foreground"
                 data-testid="chat-thread-list-load-more"
                 disabled={loadMorePending}
                 onClick={() => void loadMore()}
@@ -1571,41 +1592,30 @@ export function CopilotKitV2Shell({
             或还没建线程时不渲染标题、只显示隐私提示，不编一个假标题。
         */}
         {threadShareTarget === undefined ? <div
-          className="flex min-h-0 shrink-0 items-center justify-between gap-2 border-b border-border-subtle px-6 py-3"
+          className={cn("flex h-14 shrink-0 items-center justify-between gap-2 px-3 md:h-16 md:px-6", splitLayout && "max-md:pl-12")}
           data-testid="copilotkit-v2-thread-topbar"
         >
           <div className="flex min-w-0 items-center gap-2">
-            {splitLayout && (
-              <button type="button"
-                className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex"
-                data-testid="chat-session-list-toggle"
-                aria-label={sessionToggleLabel}
-                title={sessionToggleLabel}
-                aria-controls={sessionPaneId}
-                aria-expanded={!sessionListCollapsed}
-                onClick={() => updateSessionListCollapsed(!sessionListCollapsed)}
-              >
-                {sessionListCollapsed ? <PanelLeftOpen aria-hidden className="h-4 w-4" /> : <PanelLeftClose aria-hidden className="h-4 w-4" />}
-              </button>
-            )}
+            {sessionListCollapsed && sessionToggle}
             <span
-              className="min-w-0 truncate text-16 font-semibold text-card-foreground"
+              className="min-w-0 truncate text-14 font-semibold text-card-foreground md:text-16"
               data-testid="copilotkit-v2-thread-topbar-title"
               title={conversationTitle ?? undefined}
             >
               {conversationTitle}
             </span>
+            {splitLayout && <div ref={setTitleTarget} className="relative shrink-0 empty:hidden" />}
           </div>
           <div className="flex shrink-0 items-center gap-2">
           <span
-            className="flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-10 text-muted-foreground"
+            className="flex shrink-0 items-center gap-1.5 text-12 text-muted-foreground md:text-13"
             data-testid="copilotkit-v2-thread-topbar-visibility"
           >
-            <Lock aria-hidden className="h-2.5 w-2.5" />
+            <Lock aria-hidden className="h-3.5 w-3.5" />
             {projectId ? t("chatEntry.projectVisibility") : t("chatEntry.privateVisibility")}
           </span>
           {threadShareButton}
-          {splitLayout && showTaskInspector && <span className="hidden items-center md:flex" ref={setOverviewTriggerTarget} />}
+          {splitLayout && showTaskInspector && <span className="flex items-center empty:hidden md:border-l md:border-border-subtle md:pl-2" ref={setOverviewTriggerTarget} />}
           </div>
         </div> : threadShareTarget && threadShareButton ? createPortal(threadShareButton, threadShareTarget) : null}
         {cloudPresetNeedsSignIn ? (
@@ -1728,6 +1738,7 @@ export function CopilotKitV2Shell({
       {showTaskInspector && <ChatTaskInspector
         sessionOverview
         dockedOverview={splitLayout}
+        onDockedWidthChange={setInspectorWidth}
         overviewTriggerTarget={overviewTriggerTarget}
         citedMessages={threadDetail?.messages}
         hostPanel={hostPanel}
@@ -1807,5 +1818,6 @@ export function CopilotKitV2Shell({
         />
       ) : null}
     </div>
+    </ChatEntryContext.Provider>
   );
 }
