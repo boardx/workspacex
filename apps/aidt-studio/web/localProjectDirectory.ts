@@ -6,38 +6,52 @@ interface Directory {
   members: { userId: string; displayName: string; email: string }[];
 }
 
-// The embedding shell owns the current organization and session. Don't put
-// either in the request, or cache the returned directory across projects.
-function requestDirectory(): Promise<Directory | null> {
+// The embedding shell owns the current organization and session. The actor request
+// echoes the expected scope, and neither request carries credentials.
+function requestHost<T>(message: { type: string; orgId?: string }, parse: (value: Record<string, unknown>) => T | null): Promise<T | null> {
   if (window.parent === window || typeof MessageChannel === 'undefined') return Promise.resolve(null);
   return new Promise(resolve => {
     const { port1, port2 } = new MessageChannel();
-    const finish = (directory: Directory | null) => {
+    const finish = (directory: T | null) => {
       clearTimeout(timer);
       port1.close();
       resolve(directory);
     };
     const timer = setTimeout(() => finish(null), 10000);
     port1.onmessageerror = () => finish(null);
-    port1.onmessage = ({ data }) => {
-      const valid = !data?.error && typeof data?.orgName === 'string' && Array.isArray(data.members)
-        && data.members.every((m: Directory['members'][number]) =>
-          typeof m?.userId === 'string' && m.userId && typeof m.displayName === 'string' && typeof m.email === 'string');
-      finish(valid ? data : null);
-    };
+    port1.onmessage = ({ data }) => finish(!data || typeof data !== 'object' || data.error ? null : parse(data));
     try {
-      window.parent.postMessage({ type: 'wsx:aidt-org-members' }, window.location.origin, [port2]);
+      window.parent.postMessage(message, window.location.origin, [port2]);
     } catch {
       finish(null);
     }
   });
 }
 
+export interface LocalActor { key: string; name: string }
+
+export function requestLocalActor(orgId: string): Promise<LocalActor | null> {
+  return requestHost({ type: 'wsx:aidt-local-actor', orgId }, data => {
+    if (data.orgId !== orgId || typeof data.key !== 'string' || !/^[0-9a-f]{64}$/.test(data.key)
+      || typeof data.name !== 'string') return null;
+    // A profile may use an email address as its display name. Never save that address.
+    return { key: data.key, name: clean(data.name.split('@')[0]) };
+  });
+}
+
+export function requestDirectory(): Promise<Directory | null> {
+  return requestHost({ type: 'wsx:aidt-org-members' }, data =>
+    typeof data.orgName === 'string' && Array.isArray(data.members)
+    && data.members.every((m: Directory['members'][number]) =>
+      typeof m?.userId === 'string' && m.userId && typeof m.displayName === 'string' && typeof m.email === 'string')
+      ? { orgName: data.orgName, members: data.members } : null);
+}
+
 const clean = (name: string) => name.replace(/[,，、;；\n\r\t]+/g, ' ').trim();
 
 // Local rosters and group assignments are keyed by name. Show the exact
 // proposed name and let the user distinguish collisions before saving.
-function choices(directory: Directory) {
+export function choices(directory: Directory) {
   const counts = new Map<string, number>();
   const members = directory.members.map(({ userId, displayName, email }) => {
     const local = clean((email || (displayName.includes('@') ? displayName : '')).split('@')[0]);
@@ -54,6 +68,7 @@ function choices(directory: Directory) {
 
 export function renderOrganizationDirectory(
   box: HTMLElement, existing: ReadonlySet<string>, selected: Map<string, string>, changed: () => void,
+  linked: ReadonlySet<string> = new Set(),
 ) {
   let ready = false;
   const title = t('从当前组织中选择', 'Select from your organization');
@@ -78,7 +93,7 @@ export function renderOrganizationDirectory(
     }
     // If names collide, a saved name cannot identify which account was
     // selected. Keep the options available with editable local names.
-    const rows = choices(directory).filter(m => m.duplicate || !existing.has(m.alias));
+    const rows = choices(directory).filter(m => !linked.has(m.userId) && (m.duplicate || !existing.has(m.alias)));
     const available = new Set(rows.map(m => m.userId));
     const hadSelections = selected.size > 0;
     for (const id of selected.keys()) if (!available.has(id)) selected.delete(id);

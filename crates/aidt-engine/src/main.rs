@@ -1073,6 +1073,9 @@ async fn api_delete_workshop(
     AxumPath(id): AxumPath<String>,
 ) -> impl IntoResponse {
     let _guard = state.store.local_projects_lock.lock().unwrap_or_else(|e| e.into_inner());
+    if let Err(resp) = local_projects::check_legacy_delete(&state.store, &id) {
+        return resp;
+    }
     if let Err(e) = state.store.delete_workshop(&id) {
         return json_err(StatusCode::INTERNAL_SERVER_ERROR, e);
     }

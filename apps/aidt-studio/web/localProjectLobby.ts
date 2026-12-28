@@ -5,6 +5,8 @@ import { openLocalProjectEditor, type EditorValues } from './localProjectEditor'
 import { resolveApiUrl } from './runtimeConfig';
 import type { Workshop, WorkshopSummary } from './types';
 import { showConfirmDialog, showToast } from './ui';
+import { requestLocalActor, type LocalActor } from './localProjectDirectory';
+import { projectAccess, type ProjectRoles } from './localProjectRoles';
 import { icon } from './localProjectIcons';
 import { defaultCoverDataUri, renderHexProgressHtml } from './groupArtwork';
 import { projectArtwork } from './localProjectArtwork';
@@ -15,6 +17,7 @@ interface Project {
   orgId?: string;
   title: string;
   members: string[];
+  roles?: ProjectRoles;
   courseTag?: string;
   tags: string[];
   coverUrl: string;
@@ -70,13 +73,14 @@ function tagsHtml(tags: string[] = []) {
   return tags.map(tag => `<button type="button" data-tag-pick="${esc(tag)}">#${esc(tag)}</button>`).join('');
 }
 
-function projectCard(project: Project) {
+function projectCard(project: Project, actor?: LocalActor) {
   const { title, members, courseTag } = project;
+  const access = projectAccess(project.roles, actor);
   const id = esc(project.id);
   const name = esc(title);
   const open = t('进入项目', 'Open project');
   const edit = t('编辑项目', 'Edit project');
-  const manage = t('成员与邀请', 'Members & Invite');
+  const manage = access.manage ? t('成员与邀请', 'Members & Invite') : t('项目成员', 'Project members');
   const names = esc(members.join(t('、', ', ')));
   const avatars = members.slice(0, 3).map(member => {
     const initials = Array.from(member.trim()).slice(0, /^[a-z]/i.test(member) ? 2 : 1).join('').toUpperCase();
@@ -88,7 +92,7 @@ function projectCard(project: Project) {
       <span class="lp-title-row"><strong title="${name}">${name}</strong><span>${open} ${icon('enter')}</span></span>
       ${courseTag ? `<span class="lp-course">${esc(courseTag)}</span>` : ''}
     </button>
-    <button type="button" data-edit="${id}" aria-label="${edit} · ${name}">${icon('edit', 14)}${edit}</button>
+    ${access.editProject ? `<button type="button" data-edit="${id}" aria-label="${edit} · ${name}">${icon('edit', 14)}${edit}</button>` : ''}
     <button type="button" class="lp-manage" data-project-members="${id}" aria-label="${manage} · ${name}">
       ${avatars ? `<span class="lp-avatars" aria-hidden="true">${avatars}</span>` : ''}
       <span class="lp-summary">
@@ -100,7 +104,9 @@ function projectCard(project: Project) {
   </article>`;
 }
 
-function groupCard(group: Group, project: Project, active?: string) {
+function groupCard(group: Group, project: Project, active?: string, actor?: LocalActor) {
+  const access = projectAccess(project.roles, actor);
+  const canEdit = access.manage || (access.viewer && group.memberNames.includes(access.viewer));
   const name = groupName(group);
   const details = group.localGroupDetails;
   const id = esc(group.id);
@@ -131,8 +137,8 @@ function groupCard(group: Group, project: Project, active?: string) {
       </div>
       <footer>
         <button type="button" class="lp-primary" data-enter-ws="${id}" aria-label="${label} · ${esc(name)}">${label}</button>
-        <button type="button" data-edit="${id}" aria-label="${t('编辑小组', 'Edit group')} · ${esc(name)}">${icon('edit', 14)}${t('编辑', 'Edit')}</button>
-        <button type="button" data-remove="${id}" aria-label="${t('删除', 'Delete')} · ${esc(name)}">${t('删除', 'Delete')}</button>
+        ${canEdit ? `<button type="button" data-edit="${id}" aria-label="${t('编辑小组', 'Edit group')} · ${esc(name)}">${icon('edit', 14)}${t('编辑', 'Edit')}</button>` : ''}
+        ${access.canDeleteGroup(names) ? `<button type="button" data-remove="${id}" aria-label="${t('删除', 'Delete')} · ${esc(name)}">${t('删除', 'Delete')}</button>` : ''}
       </footer>
     </div>
   </article>`;
@@ -155,6 +161,7 @@ export function createLocalProjectLobby(host: Host) {
   const useOrgMembers = orgId !== null && params.get('localRoster') !== '1';
   const lastGroupKey = orgId === null ? 'aidt-local-group' : 'aidt-local-group:' + orgId;
   const orgLabel = () => window.frameElement?.getAttribute('data-organization-name') || t('当前组织', 'Current organization');
+  let actor: LocalActor | undefined;
   let catalog: Catalog = { projects: [], workshops: [] };
   let selected = '';
   let membersTab = false;
@@ -210,6 +217,9 @@ export function createLocalProjectLobby(host: Host) {
   // Every mutation returns a fresh directory, so scope and check those responses too.
   async function directory<T extends Catalog = Catalog>(path: string, init?: RequestInit): Promise<T> {
     const url = orgId === null ? path : path + '?orgId=' + encodeURIComponent(orgId);
+    if (init && actor) {
+      init = { ...init, headers: { 'Content-Type': 'application/json', 'x-aidt-local-actor': actor.key } };
+    }
     const data = await (init ? api<T>(url, init) : api<T>(url));
     if (!Array.isArray(data.projects) || !Array.isArray(data.workshops) ||
         (data.orgId ?? null) !== orgId || data.projects.some(p => (p.orgId ?? null) !== orgId)) {
@@ -234,6 +244,14 @@ export function createLocalProjectLobby(host: Host) {
   async function refresh(initial = false) {
     const seq = ++request;
     try {
+      // Account bindings never come from the URL, roster order or the organization role.
+      if (useOrgMembers && embedded) {
+        const identity = await requestLocalActor(orgId);
+        if (seq !== request) return;
+        if (!identity) throw new Error(t('无法确认当前组织账号，请重试。', 'Cannot verify your organization account. Try again.'));
+        if (identity.key !== actor?.key) memberDrafts.clear();
+        actor = identity;
+      } else if (!useOrgMembers) actor = { key: 'device', name: '' };
       const result = await directory<Catalog & { active: Workshop | null }>(base);
       if (request !== seq) return;
       apply(result);
@@ -272,7 +290,7 @@ export function createLocalProjectLobby(host: Host) {
     if (seq !== request || project.id !== selected || !membersTab || !app.classList.contains('lp')) return;
     const updated = latest.projects.find(p => p.id === project.id);
     if (latest.skippedCount || !updated || JSON.stringify(updated.members) !== JSON.stringify(project.members) ||
-        expected !== memberships(latest)) {
+        JSON.stringify(updated.roles) !== JSON.stringify(project.roles) || expected !== memberships(latest)) {
       throw new Error(t('无法核对最新分组或名单有变动，请刷新后重新确认移除。',
         'Membership changed or could not be verified. Refresh and confirm removal again.'));
     }
@@ -306,6 +324,7 @@ export function createLocalProjectLobby(host: Host) {
     openLocalProjectEditor({
       kind, existing, roster: project?.members, projectName: project?.title, suggestions,
       assignedElsewhere: assignedElsewhere(memberGroups(), item?.id),
+      lockedMembers: project && projectAccess(project.roles, actor).locked(project.members),
       courseTags: courseTags(),
       defaultCover: group ? groupArtwork : projectArtwork, apiWithJobPoll: host.apiWithJobPoll, imageSettings: host.imageSettings(),
       async onSave({ name, members, ...values }: EditorValues) {
@@ -313,8 +332,11 @@ export function createLocalProjectLobby(host: Host) {
           ? item ? groupPath(project!.id, item.id) : groupsPath(project!.id)
           : item ? projectPath(item.id) : base;
         const body = group
-          ? { ...values, members, teamName: name, ...(item ? { previousMembers: existing!.members } : { engine: host.engine() }) }
-          : { ...values, title: name };
+          ? { ...values, teamName: name,
+              ...(item ? { previousMembers: existing!.members } : { engine: host.engine() }),
+              ...(projectAccess(project?.roles, actor).manage ? { members } : {}) }
+          : { ...values, title: name, ...(!item && actor && actor.key !== 'device'
+            ? { founder: actor.name || t('本机用户', 'Local user') } : {}) };
         const result = await directory<Catalog & { project?: Project; workshop?: Workshop }>(path, {
           method: item ? 'PATCH' : 'POST', body: JSON.stringify(body),
         });
@@ -426,7 +448,8 @@ export function createLocalProjectLobby(host: Host) {
     const hash = route();
     if (location.hash !== hash) location.hash = hash;
     const newLabel = project ? t('新建小组', 'New group') : t('新建项目', 'New project');
-    const newButton = `<button type="button" class="lp-primary" id="btn-lobby-new">${icon('plus', 17)}${newLabel}</button>`;
+    const access = projectAccess(project?.roles, actor);
+    const newButton = !access.manage ? '' : `<button type="button" class="lp-primary" id="btn-lobby-new">${icon('plus', 17)}${newLabel}</button>`;
     const warning = catalog.skippedCount
       ? `<p role="alert" class="lp-warning">${t('部分本机记录无法读取，原文件已保留。', 'Some local records could not be read. Their files are unchanged.')}
           <button type="button" data-retry>${t('重试', 'Retry')}</button></p>` : '';
@@ -474,6 +497,7 @@ export function createLocalProjectLobby(host: Host) {
       renderLocalProjectMembers(content, {
         draft,
         members: project.members,
+        roles: project.roles, actor,
         groups: memberGroups(),
         organization: useOrgMembers,
         contacts: useOrgMembers ? [] : catalog.projects.flatMap(p => p.members),
@@ -490,8 +514,8 @@ export function createLocalProjectLobby(host: Host) {
       content.innerHTML = project
         ? `<div class="lp-empty">${icon('groups', 32)}<h2>${t('项目里还没有小组', 'No groups yet')}</h2>
           <p>${t('新建小组后就可以进入 AIDT 工作坊。', 'Create a group to start a workshop.')}</p>
-          <button type="button" data-tab="members">${icon('users')}${t('添加项目成员', 'Add project members')}</button></div>
-          <button type="button" class="lp-delete-empty" data-remove-project>${t('删除空项目', 'Delete empty project')}</button>`
+          ${access.manage ? `<button type="button" data-tab="members">${icon('users')}${t('添加项目成员', 'Add project members')}</button>` : ''}</div>
+          ${access.editProject ? `<button type="button" class="lp-delete-empty" data-remove-project>${t('删除空项目', 'Delete empty project')}</button>` : ''}`
         : `<div class="lp-empty"><p>${t('还没有项目。先创建项目，再在项目里添加小组。', 'Create a project, then add groups to it.')}</p>
           <button type="button" data-new>${newLabel}</button></div>`;
       return;
@@ -532,7 +556,7 @@ export function createLocalProjectLobby(host: Host) {
             ...children.flatMap(g => [groupName(g), ...g.memberNames, ...(g.tags || []), ...Object.values(g.localGroupDetails || {})])];
           if (!terms.some(term => term.toLowerCase().includes(q))) return '';
         }
-        return group ? groupCard(item, project!, host.active()?.id) : projectCard(item);
+        return group ? groupCard(item, project!, host.active()?.id, actor) : projectCard(item, actor);
       }).join('');
       const count = grid.childElementCount;
       const filtered = !!(q || filter.tag || filter.course || filter.status !== 'all');
