@@ -553,7 +553,7 @@ describe("CopilotKitV2Shell — explicit new conversation isolation", () => {
     const toggle = screen.getByTestId("copilotkit-v2-mobile-list-toggle");
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByTestId("chat-task-workbench-thread-search").parentElement?.querySelector("kbd")).toHaveTextContent(/⌘\s*K/);
+    expect(screen.getByTestId("chat-task-workbench-thread-search").parentElement?.querySelector("kbd")).toHaveTextContent(/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K");
     const button = screen.getByTestId("chat-thread-create");
     fireEvent.click(button);
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/chat/${EMPTY_TOP.id}`));

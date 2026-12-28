@@ -1,0 +1,81 @@
+import { expect, test } from "@playwright/test";
+import { openFreshThread } from "./chat-task-workbench-fixture";
+
+test("find, rename, pin and safely cancel deletion of a real conversation", async ({ page }, info) => {
+  test.setTimeout(220_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const id = await openFreshThread(page);
+  const byId = (key: string) => page.getByTestId(key);
+  const current = byId(`chat-thread-${id}`);
+  const actions = byId("chat-thread-selection-actions").filter({ has: current });
+  const search = byId("chat-task-workbench-thread-search");
+  const menu = actions.getByTestId("chat-thread-card-menu-trigger");
+  const pin = actions.getByTestId("chat-task-workbench-thread-pin");
+  const title = "春季校际足球联赛 " + Date.now();
+  const edit = byId("chat-thread-title-input");
+  await expect(current).toHaveAttribute("aria-current", "page");
+  await expect(search).toHaveAttribute("aria-keyshortcuts", "Meta+K Control+K");
+  await page.keyboard.press("Control+Shift+k");
+  await expect(search).not.toBeFocused();
+  await page.keyboard.press("Control+k");
+  await expect(search).toBeFocused();
+  const requests: string[] = [];
+  page.on("request", req => {
+    const url = new URL(req.url());
+    if (url.pathname === "/chat/threads") requests.push(url.searchParams.get("q") ?? "");
+  });
+  await search.dispatchEvent("compositionstart");
+  await search.fill("chunji");
+  // Pause longer than the search debounce, as a user selecting an IME candidate would.
+  await page.waitForTimeout(500);
+  expect(requests).not.toContain("chunji");
+  await search.fill("");
+  await search.dispatchEvent("compositionend");
+  await current.dblclick();
+  await edit.fill(title);
+  await page.keyboard.press("Enter");
+  await expect(current).toContainText(title);
+  await expect(current).toBeFocused();
+  await expect(menu).toHaveAccessibleName(new RegExp(title));
+  await expect(pin).toHaveAttribute("title", "置顶");
+  await search.fill("不会命中" + Date.now());
+  await expect(byId("chat-task-workbench-thread-search-empty")).toBeVisible();
+  await expect(byId("chat-context-toggle")).toContainText(title);
+  await page.getByRole("button", { name: "清除搜索" }).click();
+  await expect(current).toBeVisible();
+  await expect(search).toBeFocused();
+
+  // Inject a rejected write, then repeat through the real API.
+  await page.route("**/chat/threads/mutate", route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await current.hover();
+  await pin.click();
+  await expect(page.getByText("置顶状态未更新，请重试。")).toBeVisible();
+  await expect(pin).toHaveAttribute("aria-pressed", "false");
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(pin).toHaveAttribute("title", "取消置顶");
+  await current.hover();
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "false");
+  await menu.click();
+  await byId("chat-thread-delete").click();
+  await expect(byId("chat-thread-delete-confirm")).toContainText(title);
+  await page.screenshot({ path: info.outputPath("delete-confirmation.png") });
+  await page.keyboard.press("Escape");
+  await expect(current).toBeFocused();
+  await current.dblclick();
+  await edit.fill("草稿");
+  await page.keyboard.press("Escape");
+  await expect(current).toContainText(title);
+  await expect(current).toBeFocused();
+
+  await search.fill(title);
+  await expect.poll(() => requests.includes(title)).toBe(true);
+  await current.dblclick();
+  await edit.fill("已归档的联赛筹备记录");
+  await edit.press("Enter");
+  await expect(byId("chat-task-workbench-thread-search-empty")).toBeVisible();
+  await page.getByRole("button", { name: "清除搜索" }).click();
+  await expect(current).toContainText("已归档的联赛筹备记录");
+});

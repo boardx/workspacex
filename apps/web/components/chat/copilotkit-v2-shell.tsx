@@ -300,13 +300,16 @@ export function CopilotKitV2Shell({
    * 请求，且列表在打字过程中不停闪。
    */
   const [query, setQuery] = React.useState("");
+  const [composingSearch, setComposingSearch] = React.useState(false);
+  const [macShortcut, setMacShortcut] = React.useState(false);
+  React.useEffect(() => setMacShortcut(/Mac|iPhone|iPad/.test(navigator.platform)), []);
   const [appliedQuery, setAppliedQuery] = React.useState("");
   React.useEffect(() => {
     const trimmed = query.trim();
-    if (trimmed === appliedQuery) return;
+    if (composingSearch || trimmed === appliedQuery) return;
     const timer = window.setTimeout(() => setAppliedQuery(trimmed), 300);
     return () => window.clearTimeout(timer);
-  }, [query, appliedQuery]);
+  }, [query, appliedQuery, composingSearch]);
 
   /**
    * 缓存身份。#3356 起把**当前搜索词**也算进去：一份列表是"这个人、这个作用域、
@@ -630,29 +633,38 @@ export function CopilotKitV2Shell({
   const [loadMorePending, setLoadMorePending] = React.useState(false);
   const [loadMoreErrorNotice, setLoadMoreError] = React.useState<{ cause: unknown } | null>(null);
   const loadMoreError = loadMoreErrorNotice ? (loadMoreErrorNotice.cause instanceof Error ? loadMoreErrorNotice.cause.message : t("chatErrors.more")) : null;
+  const pageRequest = React.useRef<AbortController | null>(null);
+  React.useLayoutEffect(() => {
+    setLoadMorePending(false);
+    setLoadMoreError(null);
+    pendingThreadsRef.current = null;
+    return () => { pageRequest.current?.abort(); pageRequest.current = null; };
+  }, [sourceKey]);
   const loadMore = React.useCallback(async () => {
     const cursor = threads?.nextCursor ?? null;
     if (!bearer || isGuestLocal || cursor === null || loadMorePending) return;
+    const controller = new AbortController();
+    pageRequest.current = controller;
     setLoadMorePending(true);
     setLoadMoreError(null);
     try {
       // ⚠ 不共用 `fetchThreadList` 的 `listAbortRef`：那个 controller 属于"从头刷新"
       //   这条流，翻页与它同时在飞是正常的，互相 abort 会让用户点了「加载更多」
       //   之后恰好撞上一次 10 秒保鲜就静默没反应——正是本仓刚修过的那类「点了没反应」。
-      const page = await listWorkbenchThreads(projectId, bearer, undefined, {
+      const page = await listWorkbenchThreads(projectId, bearer, controller.signal, {
         limit: THREAD_PAGE_SIZE,
         cursor,
         q: appliedQuery === "" ? null : appliedQuery,
       });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || controller.signal.aborted) return;
       const merged = patchThreadListCache(sourceKey!, (list) => appendThreadPage(list, page))
         ?? appendThreadPage(threads!, page);
       setThreads(merged);
     } catch (failure) {
       if (!mountedRef.current || (failure instanceof DOMException && failure.name === "AbortError")) return;
-      setLoadMoreError({ cause: failure });
+      if (!controller.signal.aborted) setLoadMoreError({ cause: failure });
     } finally {
-      if (mountedRef.current) setLoadMorePending(false);
+      if (mountedRef.current && !controller.signal.aborted) setLoadMorePending(false);
     }
   }, [appliedQuery, bearer, isGuestLocal, loadMorePending, projectId, sourceKey, threads]);
 
@@ -1118,7 +1130,16 @@ export function CopilotKitV2Shell({
   }, [reloadThreads, threadHref]);
 
   const cards = threads?.groups.flatMap((group) => group.cards) ?? [];
-  const conversationTitle = displayConversationTitle(cards.find(card => card.id === selectedThreadId)?.title, t("chatEntry.untitled"))
+  // Filtering the sidebar must not change the name of the open conversation.
+  const selectedCard = cards.find(card => card.id === selectedThreadId);
+  const lastVisible = React.useRef<{ bearer: typeof bearer; projectId: typeof projectId; card: ThreadCard }>();
+  React.useLayoutEffect(() => {
+    if (selectedCard) lastVisible.current = { bearer, projectId, card: selectedCard };
+    else if (lastVisible.current?.card.id !== selectedThreadId || lastVisible.current?.bearer !== bearer || lastVisible.current?.projectId !== projectId) lastVisible.current = undefined;
+  }, [bearer, projectId, selectedCard, selectedThreadId]);
+  const last = lastVisible.current;
+  const currentCard = selectedCard ?? (last && last.bearer === bearer && last.projectId === projectId && last.card.id === selectedThreadId ? last.card : undefined);
+  const conversationTitle = displayConversationTitle(currentCard?.title, t("chatEntry.untitled"))
     ?? (projectId ? t("chatEntry.projectConversation") : t("chatEntry.personalConversation"));
   useBrowserTitle(conversationTitle);
   const canCreate = threads?.capabilities.includes("thread.mutate") ?? false;
@@ -1167,7 +1188,9 @@ export function CopilotKitV2Shell({
       const optimistic = patchThreadListCache(sourceKey!, (list) => renameCardInThreadList(list, threadId, title));
       if (optimistic) {
         setThreads(optimistic);
-        void fetchThreadList().catch(() => undefined); // 后台补一次服务端权威数据，失败不影响上面已生效的修补
+        // Renaming can remove a result from the active search.
+        if (appliedQuery) void reloadThreads();
+        else void fetchThreadList().catch(() => undefined);
       } else {
         await reloadThreads();
       }
@@ -1179,7 +1202,7 @@ export function CopilotKitV2Shell({
     } finally {
       if (mountedRef.current) setMutatePending(null);
     }
-  }, [bearer, fetchThreadList, isGuestLocal, loadRightPanel, reloadThreads, selectedThreadId, projectId, sourceKey]);
+  }, [appliedQuery, bearer, fetchThreadList, isGuestLocal, loadRightPanel, reloadThreads, selectedThreadId, projectId, sourceKey]);
 
   const handleDelete = React.useCallback(async (threadId: string) => {
     if (!bearer) return;
@@ -1239,6 +1262,7 @@ export function CopilotKitV2Shell({
    * localStorage 方案（那份实现原样留在 git 历史里，不在这里删掉引用之外的东西）。
    */
   const [pinPending, setPinPending] = React.useState<string | null>(null);
+  const [pinFailed, setPinFailed] = React.useState(false);
   const togglePin = React.useCallback(async (card: ThreadCard) => {
     if (isGuestLocal) {
       setGuestThreadPinned(card.id, !card.pinned);
@@ -1247,7 +1271,8 @@ export function CopilotKitV2Shell({
     }
     // 防抖：同一条卡片的置顶请求还没落地时再点一次，忽略而不是并发发第二个请求
     // （并发的两次 `pin`/`unpin` 谁先谁后到达服务端不确定，版本号也可能已经过期）。
-    if (!bearer || pinPending === card.id) return;
+    if (!bearer || pinPending) return;
+    setPinFailed(false);
     setPinPending(card.id);
     try {
       // `ThreadCard`（列表投影）没有 `version` 字段——与 `handleRename`/`handleDelete`
@@ -1257,8 +1282,7 @@ export function CopilotKitV2Shell({
       await setThreadPinned(card.id, projectId, !card.pinned, target.thread.version);
       await reloadThreads();
     } catch {
-      // 置顶不是关键路径操作：失败时不额外弹错误提示，让用户再点一次即可——
-      // 与「改名/删除」这类有专门失败呈现的写操作故意不同一个等级。
+      if (mountedRef.current) setPinFailed(true);
     } finally {
       if (mountedRef.current) setPinPending(null);
     }
@@ -1362,7 +1386,7 @@ export function CopilotKitV2Shell({
   React.useEffect(() => {
     if (singleConversation) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat || event.shiftKey || event.altKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
       event.preventDefault();
       // Hidden on mobile or when collapsed on desktop. Focus after React reveals it.
       if (overviewPage) requestClose();
@@ -1450,7 +1474,7 @@ export function CopilotKitV2Shell({
             起，铃铛不在这里了——它挂在全局图标导航栏底部（`components/shell/rail-notifications.tsx`）。
             铃铛顺带承担的「对话列表保鲜」那半边留在本文件：它属于聊天外壳，不该跟着搬走。 */}
         <div className="flex shrink-0 flex-col gap-0.5 px-3">
-          <NewThreadButton onClick={() => void handleCreate()} disabled={!bearer || createPending} label={t("chatEntry.newConversation")} />
+          <NewThreadButton onClick={() => void handleCreate()} disabled={!bearer || createPending} busy={createPending} label={t(createPending ? "chatEntry.creating" : "chatEntry.newConversation")} />
           {/* 2026-08-31 补：新建失败此前无声无息（见上面 `createFailure` 头注）——
               现在与 `mutateFailure`（改名/删除失败）同一套呈现纪律，就地印一行红字。 */}
           {createFailure ? (
@@ -1468,20 +1492,29 @@ export function CopilotKitV2Shell({
               data-testid="chat-task-workbench-thread-search"
               aria-label={t("chatEntry.search")}
               placeholder={t("chatEntry.searchPlaceholder")}
+              aria-keyshortcuts="Meta+K Control+K"
+              onCompositionStart={() => setComposingSearch(true)}
+              onCompositionEnd={() => setComposingSearch(false)}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
-            {!query && <kbd aria-hidden title={t("chatEntry.searchShortcut")} className="pointer-events-none absolute right-3 top-3 hidden font-sans text-12 text-muted-foreground peer-focus:hidden xl:block">⌘ K</kbd>}
+            {!query && <kbd aria-hidden title={t("chatEntry.searchShortcut")} className="pointer-events-none absolute right-3 top-3 hidden font-sans text-12 text-muted-foreground peer-focus:hidden xl:block">{macShortcut ? "⌘ K" : "Ctrl K"}</kbd>}
           </div>
           {splitLayout && !projectId && <div ref={setSidebar} className="empty:hidden" />}
         </div>
         {listError ? (
-          <p className="px-3 text-11 text-destructive" data-testid="copilotkit-v2-thread-list-error">{listError}</p>
+          <div className="flex items-center gap-1 px-3 text-12 text-destructive">
+            <span role="alert" data-testid="copilotkit-v2-thread-list-error" className="min-w-0 flex-1 break-words">{listError}</span>
+            <Button size="xs" variant="outline" onClick={() => void reloadThreads()}>{t("ui.retry")}</Button>
+          </div>
         ) : null}
         {/* ⚠ 改名/删除的失败信息**只**在卡片自己的表单里显示（`ThreadCardButton` 的
             `failure` prop，锚点 `chat-thread-mutate-error`）——在侧栏再印一份，就是同一件事
             声明在两处，且用户会看到两条一模一样的红字。 */}
-        {!canCreate ? null : null}
+        {pinFailed && <div role="alert" className="flex items-center justify-between px-3 text-12 text-destructive">
+          {t("chatEntry.pinFailed")}
+          <Button size="xs" variant="ghost" onClick={() => setPinFailed(false)}>{t("common.close")}</Button>
+        </div>}
         {/* 2026-08-29 Claude Design 重设计稿——左栏不再画「本线程的 AI 团队」编制卡
             （人类原话「去掉本线程的AI团队 当前编制为空,从agent市场加入 这一块」）。
             issue #2052（CK-P7）的编制读写能力「没有被移除，换了入口」：`roster`/
@@ -1514,7 +1547,7 @@ export function CopilotKitV2Shell({
               <div className="h-12 rounded-md bg-muted" />
               <div className="h-12 rounded-md bg-muted" />
             </div>
-          ) : visibleCardCount === 0 && appliedQuery !== "" ? (
+          ) : listError && visibleCardCount === 0 ? null : visibleCardCount === 0 && appliedQuery !== "" ? (
             /* issue #2075（TW-P2-6）——"搜了但没搜到"必须与"一条对话都没有"分开说：
                前者要告诉用户是「这个词」没匹配上，不是他的对话丢了。
                ⚠ #3356：这一档必须排在「一条对话都没有」前面。搜索改成服务端查询之后，
@@ -1547,6 +1580,7 @@ export function CopilotKitV2Shell({
                     selected={card.id === selectedThreadId}
                     onSelect={() => selectThread(card.id)}
                     pinned={card.pinned}
+                    pinBusy={pinPending !== null}
                     onTogglePin={() => void togglePin(card)}
                     onRename={canCreate ? (title) => void handleRename(card.id, title) : undefined}
                     onDelete={canCreate ? () => void handleDelete(card.id) : undefined}

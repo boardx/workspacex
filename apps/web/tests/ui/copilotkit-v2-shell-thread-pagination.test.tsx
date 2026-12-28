@@ -184,3 +184,29 @@ describe("CopilotKitV2Shell — issue #3356 对话列表分页", () => {
     expect(await screen.findByText("t-00")).toBeVisible();
   });
 });
+
+it("does not let late pagination overwrite a new search", async () => {
+  render(<CopilotKitV2Shell initialThreadId={null} />);
+  let resolveOld!: (value: ReturnType<typeof page>) => void;
+  const next = await screen.findByTestId("chat-thread-list-load-more");
+  listPersonalThreads.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }));
+  fireEvent.click(next);
+  const signal = listPersonalThreads.mock.calls.at(-1)?.[2] as AbortSignal;
+  listPersonalThreads.mockResolvedValue(page("更早", ["new-query"], null));
+  fireEvent.change(screen.getByTestId("chat-task-workbench-thread-search"), { target: { value: "新查询" } });
+  expect(await screen.findByText("new-query")).toBeVisible();
+  resolveOld(page("今天", ["stale-page"], null));
+  expect(signal.aborted).toBe(true);
+  await waitFor(() => expect(screen.queryByText("stale-page")).toBeNull());
+});
+
+it("offers a retry instead of claiming the user's conversation list is empty", async () => {
+  listPersonalThreads.mockRejectedValueOnce(new Error("暂时离线"));
+  render(<CopilotKitV2Shell initialThreadId={null} />);
+  const error = await screen.findByTestId("copilotkit-v2-thread-list-error");
+  expect(error).toHaveAttribute("role", "alert");
+  expect(screen.queryByText(/还没有对话，点上面/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  expect(await screen.findByText("t-00")).toBeVisible();
+  expect(screen.queryByTestId("copilotkit-v2-thread-list-error")).toBeNull();
+});
