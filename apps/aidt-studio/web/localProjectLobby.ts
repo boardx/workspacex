@@ -9,6 +9,7 @@ import './localProjectLobby.css';
 
 interface Project {
   id: string;
+  orgId?: string;
   title: string;
   members: string[];
   courseTag?: string;
@@ -24,6 +25,8 @@ interface Group extends WorkshopSummary {
 }
 
 interface Catalog {
+  orgId?: string;
+  hasUnscoped?: boolean;
   projects: Project[];
   workshops: Group[];
   skippedCount?: number;
@@ -142,6 +145,11 @@ export function showDirectoryRetry(app: HTMLElement, retry: () => Promise<void>)
 
 export function createLocalProjectLobby(host: Host) {
   const { app, api } = host;
+  const params = new URLSearchParams(location.search);
+  const orgId = params.get('orgId');
+  const useOrgMembers = orgId !== null && params.get('localRoster') !== '1';
+  const lastGroupKey = orgId === null ? 'aidt-local-group' : 'aidt-local-group:' + orgId;
+  const orgLabel = () => window.frameElement?.getAttribute('data-organization-name') || t('当前组织', 'Current organization');
   let catalog: Catalog = { projects: [], workshops: [] };
   let selected = '';
   let membersTab = false;
@@ -162,10 +170,22 @@ export function createLocalProjectLobby(host: Host) {
     app.scrollTop = 0;
   }
 
-  function apply(data: Catalog) {
-    if (!Array.isArray(data.projects) || !Array.isArray(data.workshops)) {
+  // Every mutation returns a fresh directory, so scope and check those responses too.
+  async function directory<T extends Catalog = Catalog>(path: string, init?: RequestInit): Promise<T> {
+    const url = orgId === null ? path : path + '?orgId=' + encodeURIComponent(orgId);
+    const data = await (init ? api<T>(url, init) : api<T>(url));
+    if (!Array.isArray(data.projects) || !Array.isArray(data.workshops) ||
+        (data.orgId ?? null) !== orgId || data.projects.some(p => (p.orgId ?? null) !== orgId)) {
       throw new Error(t('无法读取本地项目列表', 'Could not read local projects'));
     }
+    const ids = new Set(data.projects.map(p => p.id));
+    if (data.workshops.some(g => !ids.has(g.localProjectId))) {
+      throw new Error(t('小组与项目不匹配，请刷新后重试。', 'Group and project do not match. Refresh and try again.'));
+    }
+    return data;
+  }
+
+  function apply(data: Catalog) {
     catalog = data;
     for (const id of memberDrafts.keys()) {
       if (!catalog.projects.some(project => project.id === id)) memberDrafts.delete(id);
@@ -177,14 +197,14 @@ export function createLocalProjectLobby(host: Host) {
   async function refresh(initial = false) {
     const seq = ++request;
     try {
-      const result = await api<Catalog & { active: Workshop | null }>(base);
+      const result = await directory<Catalog & { active: Workshop | null }>(base);
       if (request !== seq) return;
       apply(result);
       if (initial) {
-        let active = result.active;
+        let active = catalog.workshops.some(g => g.id === result.active?.id) ? result.active : null;
         if (/^#(overview|step-|review)/.test(location.hash)) {
           let last: string | null = null;
-          try { last = sessionStorage.getItem('aidt-local-group'); } catch {}
+          try { last = sessionStorage.getItem(lastGroupKey); } catch {}
           if (last && last !== active?.id) {
             active = catalog.workshops.some(g => g.id === last)
               ? (await api<{ workshop: Workshop }>('/api/workshops/' + encodeURIComponent(last))).workshop : null;
@@ -213,7 +233,7 @@ export function createLocalProjectLobby(host: Host) {
       .sort().join('\n');
     const expected = memberships(catalog);
     const seq = request;
-    const latest = await api<Catalog>(base);
+    const latest = await directory(base);
     if (seq !== request || project.id !== selected || !membersTab || !app.classList.contains('lp')) return;
     const updated = latest.projects.find(p => p.id === project.id);
     if (latest.skippedCount || !updated || JSON.stringify(updated.members) !== JSON.stringify(project.members) ||
@@ -226,7 +246,7 @@ export function createLocalProjectLobby(host: Host) {
 
   async function changeMembers(path: string, body: object) {
     const seq = ++request;
-    const result = await api<Catalog>(path, { method: 'PATCH', body: JSON.stringify(body) });
+    const result = await directory(path, { method: 'PATCH', body: JSON.stringify(body) });
     if (seq !== request) return;
     apply(result);
     const active = host.active();
@@ -260,7 +280,7 @@ export function createLocalProjectLobby(host: Host) {
         const body = group
           ? { ...values, members, teamName: name, ...(item ? { previousMembers: existing!.members } : { engine: host.engine() }) }
           : { ...values, title: name };
-        const result = await api<Catalog & { project?: Project; workshop?: Workshop }>(path, {
+        const result = await directory<Catalog & { project?: Project; workshop?: Workshop }>(path, {
           method: item ? 'PATCH' : 'POST', body: JSON.stringify(body),
         });
         ++request;
@@ -290,10 +310,43 @@ export function createLocalProjectLobby(host: Host) {
       : t(`确定删除空项目「${name}」吗？`, `Delete the empty project “${name}”?`);
     if (!await showConfirmDialog(group ? t('删除小组', 'Delete group') : t('删除项目', 'Delete project'), text, t('删除', 'Delete'), true)) return;
     const path = group ? groupPath(item.localProjectId, item.id) : projectPath(item.id);
-    const result = await api<Catalog>(path, { method: 'DELETE' });
+    const result = await directory(path, { method: 'DELETE' });
     ++request;
     apply(result);
     if (group && host.active()?.id === item.id) host.setActive(null);
+    host.render();
+  }
+
+  // Old device records have no trustworthy organization. Only inspect them on
+  // demand, outside the searchable catalog, and never claim them on sign-in.
+  async function listUnassigned(panel: HTMLDetailsElement) {
+    const list = panel.querySelector('div')!;
+    list.textContent = t('正在读取本机项目…', 'Loading device projects…');
+    try {
+      const data = await api<Catalog>(base);
+      if (data.orgId != null || data.projects.some(p => p.orgId != null)) throw new Error();
+      list.innerHTML = data.projects.length ? data.projects.map(p => {
+        const teams = data.workshops.filter(g => g.localProjectId === p.id).map(groupName);
+        const label = [p.title, teams.join('、'), p.updatedAt?.slice(0, 10)].filter(Boolean).join(' · ');
+        return `<div><span>${esc(label)}</span><button type="button" data-assign-project="${esc(p.id)}">${t('归入当前组织', 'Assign to this organization')}</button></div>`;
+      }).join('') : t('没有未归属的项目。', 'No unassigned projects.');
+    } catch {
+      list.textContent = t('读取失败，请收起后重新展开。', 'Could not load projects. Close and reopen to retry.');
+    }
+  }
+
+  async function assignProject(id: string, button: HTMLButtonElement) {
+    const name = button.previousElementSibling?.textContent;
+    const org = orgLabel();
+    const message = t(`将「${name}」及其小组归入「${org}」后，只会在该组织的本机项目中显示。资料不会上传到云端。`,
+      `“${name}” and its groups will only appear in local projects for “${org}”. Nothing will be uploaded.`);
+    if (!await showConfirmDialog(t('确认项目归属', 'Confirm organization'), message, t('确认归入', 'Assign'))) return;
+    if (!button.isConnected || !orgId || selected) return;
+    const seq = ++request;
+    const data = await directory(projectPath(id), { method: 'PATCH', body: JSON.stringify({ assignUnscoped: true }) });
+    if (seq !== request || !app.classList.contains('lp')) return;
+    apply(data);
+    if (data.projects.some(p => p.id === id)) select(id);
     host.render();
   }
 
@@ -324,7 +377,7 @@ export function createLocalProjectLobby(host: Host) {
         <div class="lp-heading">
           <h1>${project ? esc(project.title) : t('我的项目', 'My projects')}</h1>
           ${project ? `<div class="lp-members">${roster(project.members)}</div>` :
-            `<p>${t(`共 ${list.length} 个项目`, `${list.length} projects`)} · ${t('选择项目，管理小组与成员', 'Select a project to manage groups and members')}</p>`}
+            `<p>${orgId ? esc(orgLabel()) + ' · ' : ''}${t(`共 ${list.length} 个项目`, `${list.length} projects`)} · ${t('选择项目，管理小组与成员', 'Select a project to manage groups and members')}</p>`}
           ${project && labels(project).length ? `<div class="lp-tags">${labels(project).map(tag => `<span>#${esc(tag)}</span>`).join('')}</div>` : ''}
         </div>
         <div class="lp-actions">
@@ -332,11 +385,20 @@ export function createLocalProjectLobby(host: Host) {
           <button type="button" class="lp-primary" id="btn-lobby-new"><span aria-hidden="true">＋</span> ${newLabel}</button>
         </div>
       </header>
+      ${!project && orgId && catalog.hasUnscoped ? `<details class="lp-unassigned">
+        <summary>${t('未归属的本机项目', 'Unassigned projects on this device')}</summary>
+        <div aria-live="polite"></div>
+      </details>` : ''}
       ${project ? `<nav class="lp-tabs">
         <button type="button" data-tab="groups" aria-pressed="${!membersTab}">${t('项目小组', 'Groups')} (${groups.length})</button>
         <button type="button" data-tab="members" aria-pressed="${membersTab}">${t('项目成员', 'Members')} (${project.members.length})</button>
       </nav>` : ''}
       <section id="lobby-teams-list"></section>`;
+    const unassigned = app.querySelector<HTMLDetailsElement>('.lp-unassigned');
+    if (unassigned) unassigned.ontoggle = () => {
+      if (unassigned.open) void listUnassigned(unassigned);
+      else unassigned.querySelector('div')!.replaceChildren();
+    };
     const content = app.querySelector<HTMLElement>('#lobby-teams-list')!;
     if (project && membersTab) {
       const draft = memberDrafts.get(project.id) ?? { names: [], contacts: [], text: '' };
@@ -345,7 +407,8 @@ export function createLocalProjectLobby(host: Host) {
         draft,
         members: project.members,
         groups: memberGroups(),
-        contacts: catalog.projects.flatMap(p => p.members),
+        organization: useOrgMembers,
+        contacts: useOrgMembers ? [] : catalog.projects.flatMap(p => p.members),
         refresh: async () => { await refresh(); if (app.classList.contains('lp')) host.render(); },
         update: body => 'removeMember' in body
           ? removeCheckedMember(project, body.removeMember)
@@ -400,6 +463,7 @@ export function createLocalProjectLobby(host: Host) {
   async function handle(btn: HTMLButtonElement) {
     const d = btn.dataset;
     if ('retry' in d) { await refresh(Boolean(failure) && !selected); host.render(); return; }
+    if (d.assignProject) return assignProject(d.assignProject, btn);
     if (btn.id === 'lobby-open-academy') { ++request; return host.academy(); }
     if ('projects' in d) select('');
     else if (d.enterProject) select(d.enterProject);
@@ -410,7 +474,7 @@ export function createLocalProjectLobby(host: Host) {
       const result = await api<{workshop: Workshop}>(`/api/workshops/${encodeURIComponent(group.id)}`);
       if (seq !== request || selected !== group.localProjectId || !app.classList.contains('lp')) return;
       if (result.workshop?.id !== group.id) throw new Error(t('无法读取小组工作坊', 'Could not load this group'));
-      try { sessionStorage.setItem('aidt-local-group', group.id); } catch {}
+      try { sessionStorage.setItem(lastGroupKey, group.id); } catch {}
       host.setActive(result.workshop);
       await host.enter();
       return;

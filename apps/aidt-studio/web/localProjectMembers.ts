@@ -1,5 +1,6 @@
 import { escHtml as esc } from './activity';
 import { t } from './i18n';
+import { renderOrganizationDirectory } from './localProjectDirectory';
 import { chipField, rosterChoices, selectedMembers } from './localProjectEditor';
 import './localProjectMembers.css';
 
@@ -12,6 +13,8 @@ interface Group {
 export interface MemberDraft {
   names: string[];
   contacts: string[];
+  /** In-memory selection only. Only the local names go to roster.update. */
+  organizationNames?: Map<string, string>;
   text: string;
   pending?: Promise<void>;
 }
@@ -21,6 +24,7 @@ interface Roster {
   members: string[];
   groups: Group[];
   contacts: string[];
+  organization?: boolean;
   refresh: () => Promise<void>;
   update: (body: { members: string[] } | { removeMember: string }) => Promise<void>;
   assign: (group: Group, members: string[]) => Promise<void>;
@@ -158,7 +162,9 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
   const existing = new Set(members);
   const teams = members.map(name => groups.filter(group => group.members.includes(name)));
   const unassigned = teams.filter(list => !list.length).length;
-  const candidates = [...new Set(roster.contacts)].filter(name => !existing.has(name));
+  const candidates = roster.organization ? [] : [...new Set(roster.contacts)].filter(name => !existing.has(name));
+  const organizationNames = roster.organization ? (draft.organizationNames ??= new Map<string, string>()) : undefined;
+  organizationNames?.forEach((name, key) => { if (existing.has(name)) organizationNames.delete(key); });
   const lookup = t('搜索成员姓名或小组', 'Search members or groups');
   const search = t('搜索姓名或邮箱', 'Search by name or email');
   content.innerHTML = `<fieldset class="lp-roster">
@@ -196,6 +202,7 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
           <input id="pm-members" aria-label="${t('成员姓名', 'Member names')}" placeholder="${t('输入姓名后回车，或用逗号分隔', 'Press Enter or separate names with commas')}">
         </div>
         <p id="member-pending" role="status"></p>
+        ${roster.organization ? '<div class="lp-directory"></div>' : ''}
         ${candidates.length ? `<label>${t('从本机项目中选择', 'Select from local projects')}
           <input type="search" aria-label="${search}" placeholder="${search}">
         </label>
@@ -241,12 +248,15 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
   const message = panel.querySelector<HTMLElement>('[role=alert]')!;
   const formError = form.querySelector<HTMLElement>('[role=alert]')!;
   const pending = form.querySelector<HTMLElement>('#member-pending')!;
+  const selections = () => organizationNames ? [...organizationNames.values()] : selectedMembers(form, candidates);
   function preview(names: Set<string>, skipped = 0) {
     draft.names = [...names];
     draft.text = field.value;
-    draft.contacts = selectedMembers(form, candidates);
-    const count = new Set([...names, ...draft.contacts]).size;
-    const duplicates = skipped + names.size + draft.contacts.length - count;
+    const selected = selections();
+    if (!organizationNames) draft.contacts = selected;
+    // Org choices need a distinct local name each. Never count them as silently skipped.
+    const count = organizationNames ? names.size + selected.length : new Set([...names, ...selected]).size;
+    const duplicates = skipped + names.size + selected.length - count;
     pending.textContent = count || duplicates
       ? t(`待添加 ${count} 人`, `${count} to add`) +
         (duplicates ? t(` · 跳过 ${duplicates} 个重复姓名`, ` · Duplicates skipped: ${duplicates}`) : '')
@@ -267,6 +277,9 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
     rows.forEach((row, i) => { row.hidden = !candidates[i].toLowerCase().includes(term); });
     form.querySelector<HTMLElement>('.lp-contacts p')!.hidden = rows.some(row => !row.hidden);
   };
+  const validateDirectory = organizationNames && renderOrganizationDirectory(
+    form.querySelector<HTMLElement>('.lp-directory')!, existing, organizationNames, () => preview(chips.values),
+  );
   // The roster can be remounted while a request is in flight. Every new
   // panel for this project must stay locked and show the eventual error.
   async function watch(request: Promise<void>, error: HTMLElement) {
@@ -290,7 +303,12 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
   form.onsubmit = event => {
     event.preventDefault();
     chips.commit();
-    const next = new Set([...members, ...chips.values, ...selectedMembers(form, candidates)]);
+    const invalid = validateDirectory?.(chips.values);
+    if (invalid) {
+      formError.textContent = invalid;
+      return;
+    }
+    const next = new Set([...members, ...chips.values, ...selections()]);
     if (next.size === members.length) {
       formError.textContent = t('请输入或选择尚未加入项目的成员。', 'Enter or select new members.');
       return;

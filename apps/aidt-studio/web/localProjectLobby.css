@@ -30,6 +30,12 @@
 .lp-heading h1 { margin: 0 0 8px; font-size: clamp(26px, 3vw, 34px); line-height: 1.28; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .lp-heading p, .lp-muted, .lp-person span { color: var(--lp-gray); margin: 0; }
 .lp-actions { flex-wrap: wrap; }
+.lp-unassigned { margin-bottom: 16px; color: var(--lp-gray); }
+.lp-unassigned summary { cursor: pointer; width: fit-content; }
+.lp-unassigned > div { max-height: 240px; overflow-y: auto; padding-top: 8px; }
+.lp-unassigned > div > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--lp-line); }
+.lp-unassigned span { overflow-wrap: anywhere; }
+.lp-unassigned button { flex-shrink: 0; color: var(--lp-text); }
 .lp button.lp-back, .lp-tabs button, .lp-card footer button {
   background: transparent;
   border-color: transparent;

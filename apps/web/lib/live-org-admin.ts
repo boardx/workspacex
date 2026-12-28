@@ -23,7 +23,7 @@
 import { identity, orgAdmin, planPermissions } from "@repo/contracts";
 import { knowledgeGraph } from "@repo/contracts/chat-knowledge-graph";
 import type { z } from "zod";
-import { apiRequest, apiUrl, ApiError, extractReasonCode, getStoredSessionToken } from "./api-client";
+import { apiRequest, apiUrl, ApiError, extractReasonCode, getStoredSessionToken, type ApiRequestOptions } from "./api-client";
 
 export type InviteOrgMemberOut = z.infer<typeof orgAdmin.operations.inviteOrgMember.out>;
 export type ReviewAdminInviteOut = z.infer<typeof orgAdmin.operations.reviewAdminInvite.out>;
@@ -102,8 +102,13 @@ export async function setOrgMemberRole(
 export type ListOrgMembersOut = z.infer<typeof orgAdmin.operations.listOrgMembers.out>;
 
 /** 任何组织成员可读（delta §2）。`GET /organizations/:orgId/members`。 */
-export async function listOrgMembers(orgId: string): Promise<ListOrgMembersOut> {
-  return apiRequest<ListOrgMembersOut>(path(orgAdmin.operations.listOrgMembers.path, { orgId }), { method: "GET" });
+export async function listOrgMembers(
+  orgId: string,
+  { sessionToken, signal }: Pick<ApiRequestOptions, "sessionToken" | "signal"> = {},
+): Promise<ListOrgMembersOut> {
+  return apiRequest<ListOrgMembersOut>(path(orgAdmin.operations.listOrgMembers.path, { orgId }), {
+    method: "GET", sessionToken, signal,
+  });
 }
 
 export type ListOrgInvitesOut = z.infer<typeof orgAdmin.operations.listOrgInvites.out>;

@@ -86,6 +86,21 @@ it("allows offline Studio access in the isolated preview", async () => {
   expect(api.replace).not.toHaveBeenCalled();
 });
 
+it.each(["academy", "models"])("returns from %s to the current organization's local projects", async view => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/_core/mode") return Response.json({ ok: true, mode: "local-only", cloud_region_selectable: true });
+    if (url === "/_aidt/api/local-projects?orgId=org") return Response.json({ orgId: "org", projects: [] });
+    throw new Error(`Unexpected desktop request ${url}`);
+  }));
+  restoreOrganization();
+  history.replaceState(null, "", "/aidt/studio?view=" + view);
+  renderDesktop(await AidtStudioPage({ searchParams: { view } }));
+  const frame = await screen.findByTestId("aidt-studio-iframe");
+  expect(frame).toHaveAttribute("src", "/_aidt/index.html?orgId=org&view=" + view);
+  fireEvent.click(screen.getByTestId("aidt-studio-tab-workshop"));
+  expect(frame).toHaveAttribute("src", "/_aidt/index.html?orgId=org&view=workshop");
+});
+
 it("keeps the explicit personal Studio deep link available after sign-in", async () => {
   restoreOrganization();
   history.replaceState(null, "", "/aidt/studio?personal=1");

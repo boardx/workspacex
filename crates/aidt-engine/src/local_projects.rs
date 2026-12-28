@@ -12,7 +12,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::PathBuf,
     sync::Arc,
@@ -64,10 +64,35 @@ fn project_id(ws: &Value) -> String {
     }
 }
 
+// A local partition, not cloud authorization. Only omission selects the
+// device-only directory. Reject ambiguous queries and invalid saved scopes.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProjectScope {
+    #[serde(default, deserialize_with = "org_id")]
+    org_id: Option<String>,
+}
+
+fn org_id<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<String>, D::Error> {
+    let id = String::deserialize(deserializer)?;
+    if !valid_id(&id) {
+        return Err(serde::de::Error::custom("组织编号无效"));
+    }
+    Ok(Some(id))
+}
+
 #[derive(Deserialize, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct Project {
     id: String,
+    #[serde(
+        default,
+        deserialize_with = "org_id",
+        skip_serializing_if = "Option::is_none"
+    )]
+    org_id: Option<String>,
     title: String,
     members: Vec<String>,
     // Existing free-form tags are not course names. Preserve them on edits.
@@ -79,9 +104,10 @@ struct Project {
 }
 
 impl Project {
-    fn new(id: String) -> Self {
+    fn new(id: String, org_id: Option<String>) -> Self {
         Self {
             id,
+            org_id,
             title: String::new(),
             members: Vec::new(),
             course_tag: String::new(),
@@ -220,7 +246,8 @@ pub(crate) fn validate_bound_members(
     if let Some(project) = bound_project(store, ws)? {
         let roster = names(ws, raw);
         project.check_roster(&roster)?;
-        let catalog = Catalog::read(store).map_err(|_| "无法读取项目小组".to_string())?;
+        let catalog = Catalog::read(store, project.org_id.clone())
+            .map_err(|_| "无法读取项目小组".to_string())?;
         project.check_assignment(
             &catalog.groups,
             ws["id"].as_str().unwrap_or_default(),
@@ -352,14 +379,17 @@ pub(crate) fn save_workshop(store: &Store, ws: &mut Value, raw: Option<&str>) ->
 }
 
 struct Catalog {
+    org_id: Option<String>,
+    has_unscoped: bool,
     projects: BTreeMap<String, Project>,
+    missing_parents: HashSet<String>,
     groups: Vec<Value>,
     skipped_count: usize,
     unreadable_groups: usize,
 }
 
 impl Catalog {
-    fn read(store: &Store) -> Result<Self> {
+    fn read(store: &Store, org_id: Option<String>) -> Result<Self> {
         let dir = directory(store);
         let mut projects = BTreeMap::new();
         let mut skipped_count = 0;
@@ -382,6 +412,7 @@ impl Catalog {
         let (workshops, unreadable_groups) = store.workshop_inventory();
         skipped_count += unreadable_groups;
         let mut groups = Vec::new();
+        let mut missing_parents = HashSet::new();
         for mut ws in workshops {
             let id = project_id(&ws);
             // Never fabricate an editable replacement for a corrupt parent.
@@ -394,12 +425,16 @@ impl Catalog {
                             .try_exists()
                             .unwrap_or(true)))
             {
+                // Reusing this ID for an import would silently adopt the
+                // orphaned group's contents into the importing organization.
+                missing_parents.insert(id);
                 skipped_count += 1;
                 continue;
             }
             let roster = names(&ws, ws["members"].as_str().unwrap_or_default());
             let parent = projects.entry(id.clone()).or_insert_with(|| Project {
                 id: id.clone(),
+                org_id: None,
                 title: ws["title"].as_str().unwrap_or_default().to_string(),
                 members: roster.clone(),
                 course_tag: String::new(),
@@ -410,13 +445,23 @@ impl Catalog {
                 cover_url: ws["coverUrl"].as_str().unwrap_or_default().to_string(),
                 updated_at: ws["updatedAt"].as_str().unwrap_or_default().to_string(),
             });
+            if parent.org_id != org_id {
+                continue;
+            }
             ws["title"] = json!(parent.title);
             ws["localProjectId"] = json!(id);
             ws["memberNames"] = json!(roster);
             groups.push(ws);
         }
+        // Resolve virtual parents before filtering. A saved legacy project
+        // in another organization must never reappear as an unassigned one.
+        let has_unscoped = org_id.is_some() && projects.values().any(|p| p.org_id.is_none());
+        projects.retain(|_, p| p.org_id == org_id);
         Ok(Self {
+            org_id,
+            has_unscoped,
             projects,
+            missing_parents,
             groups,
             skipped_count,
             unreadable_groups,
@@ -445,6 +490,12 @@ impl Catalog {
         let mut projects = self.projects.into_values().collect::<Vec<_>>();
         projects.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
         let mut out = json!({"projects":projects, "workshops":self.groups});
+        if let Some(id) = self.org_id {
+            out["orgId"] = json!(id);
+        }
+        if self.has_unscoped {
+            out["hasUnscoped"] = json!(true);
+        }
         if self.skipped_count > 0 {
             out["skippedCount"] = json!(self.skipped_count);
         }
@@ -454,13 +505,17 @@ impl Catalog {
 
 // Serialize reads and mutations for membership checks and project deletion.
 // All storage is local and no lock is held across an await.
-fn with_catalog(state: &AppState, action: impl FnOnce(&Store, Catalog) -> ApiResult) -> ApiResult {
+fn with_catalog(
+    state: &AppState,
+    org_id: Option<String>,
+    action: impl FnOnce(&Store, Catalog) -> ApiResult,
+) -> ApiResult {
     let store = &state.store;
     let _guard = store
         .local_projects_lock
         .lock()
         .map_err(|_| storage("项目暂时不可用"))?;
-    action(store, Catalog::read(store)?)
+    action(store, Catalog::read(store, org_id)?)
 }
 
 fn active_workshop(store: &Store, groups: &[Value]) -> Option<Value> {
@@ -489,8 +544,8 @@ pub(crate) async fn list_workshops(
     Json(json!({ "workshops": store.list_workshops(), "active": active }))
 }
 
-async fn list(State(state): State<Arc<AppState>>) -> ApiResult {
-    with_catalog(&state, |store, catalog| {
+async fn list(State(state): State<Arc<AppState>>, Query(scope): Query<ProjectScope>) -> ApiResult {
+    with_catalog(&state, scope.org_id, |store, catalog| {
         let active = active_workshop(store, &catalog.groups);
         let mut out = catalog.response();
         out["active"] = json!(active);
@@ -498,22 +553,41 @@ async fn list(State(state): State<Arc<AppState>>) -> ApiResult {
     })
 }
 
-async fn create(State(state): State<Arc<AppState>>, Json(body): Json<Value>) -> ApiResult {
-    save_project(&state, None, body)
+async fn create(
+    State(state): State<Arc<AppState>>,
+    Query(scope): Query<ProjectScope>,
+    Json(body): Json<Value>,
+) -> ApiResult {
+    save_project(&state, scope, None, body)
 }
 
 async fn edit(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
+    Query(scope): Query<ProjectScope>,
     Json(body): Json<Value>,
 ) -> ApiResult {
+    if body.get("assignUnscoped").is_some() {
+        if scope.org_id.is_none() || body != json!({"assignUnscoped":true}) {
+            return Err(invalid("请单独确认将本机项目归入当前组织"));
+        }
+        // Look up only unassigned records, then persist and reload the target
+        // directory under the same lock. Workshop IDs and contents stay intact.
+        return with_catalog(&state, None, |store, catalog| {
+            let mut project = catalog.project(&id)?;
+            project.org_id = scope.org_id.clone();
+            project.updated_at = Utc::now().to_rfc3339();
+            project.save(store, None)?;
+            project_response(Catalog::read(store, scope.org_id)?, project)
+        });
+    }
     if let Some(member) = body.get("removeMember") {
         let name = member.as_str().ok_or_else(|| invalid("请指定项目成员"))?;
-        return with_catalog(&state, |store, catalog| {
+        return with_catalog(&state, scope.org_id, |store, catalog| {
             remove_member(store, catalog, &id, name, &body)
         });
     }
-    save_project(&state, Some(id), body)
+    save_project(&state, scope, Some(id), body)
 }
 
 fn check_previous(body: &Value, roster: &[String]) -> Result<()> {
@@ -582,7 +656,7 @@ fn remove_member(store: &Store, catalog: Catalog, id: &str, name: &str, body: &V
         }
         return Err(error);
     }
-    project_response(Catalog::read(store)?, project)
+    project_response(Catalog::read(store, catalog.org_id)?, project)
 }
 
 // Only SQLite project IDs are accepted for explicit desktop recovery.
@@ -606,8 +680,13 @@ fn project_response(catalog: Catalog, project: Project) -> ApiResult {
     Ok(Json(out))
 }
 
-fn save_project(state: &AppState, id: Option<String>, body: Value) -> ApiResult {
-    with_catalog(state, |store, catalog| {
+fn save_project(
+    state: &AppState,
+    scope: ProjectScope,
+    id: Option<String>,
+    body: Value,
+) -> ApiResult {
+    with_catalog(state, scope.org_id, |store, catalog| {
         let mut p = match (id, body.get("importId")) {
             (Some(id), _) => catalog.project(&id)?,
             (None, Some(value)) => {
@@ -615,19 +694,23 @@ fn save_project(state: &AppState, id: Option<String>, body: Value) -> ApiResult 
                 if let Some(existing) = catalog.projects.get(id).cloned() {
                     return project_response(catalog, existing);
                 }
-                if directory(store)
-                    .join(format!("{id}.json"))
-                    .try_exists()
-                    .map_err(storage)?
+                if catalog.missing_parents.contains(id)
+                    || directory(store)
+                        .join(format!("{id}.json"))
+                        .try_exists()
+                        .map_err(storage)?
                 {
                     return Err(json_err(
                         StatusCode::CONFLICT,
-                        "原项目无法读取，已保留本机数据",
+                        "原项目无法读取或不属于当前目录，已保留本机数据",
                     ));
                 }
-                Project::new(id.to_string())
+                Project::new(id.to_string(), catalog.org_id.clone())
             }
-            (None, None) => Project::new(format!("project-{}", Uuid::new_v4().simple())),
+            (None, None) => Project::new(
+                format!("project-{}", Uuid::new_v4().simple()),
+                catalog.org_id.clone(),
+            ),
         };
         p.title = field(&body, "title", &p.title, "请填写项目名称")?;
         if let Some(value) = body.get("courseTag") {
@@ -669,12 +752,16 @@ fn save_project(state: &AppState, id: Option<String>, body: Value) -> ApiResult 
         }
         p.updated_at = Utc::now().to_rfc3339();
         p.save(store, cover_image(&body)?)?;
-        project_response(Catalog::read(store)?, p)
+        project_response(Catalog::read(store, catalog.org_id)?, p)
     })
 }
 
-async fn remove(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult {
-    with_catalog(&state, |store, catalog| {
+async fn remove(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Query(scope): Query<ProjectScope>,
+) -> ApiResult {
+    with_catalog(&state, scope.org_id, |store, catalog| {
         let p = catalog.project(&id)?;
         if catalog.unreadable_groups > 0 {
             return Err(json_err(
@@ -687,28 +774,36 @@ async fn remove(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> A
         }
         fs::remove_file(p.path(store)).map_err(storage)?;
         store.remove_cover(&id);
-        Ok(Json(Catalog::read(store)?.response()))
+        Ok(Json(Catalog::read(store, catalog.org_id)?.response()))
     })
 }
 
 async fn create_group(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
+    Query(scope): Query<ProjectScope>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    save_group(&state, id, None, body)
+    save_group(&state, scope, id, None, body)
 }
 
 async fn edit_group(
     State(state): State<Arc<AppState>>,
     Path((pid, wid)): Path<(String, String)>,
+    Query(scope): Query<ProjectScope>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    save_group(&state, pid, Some(wid), body)
+    save_group(&state, scope, pid, Some(wid), body)
 }
 
-fn save_group(state: &AppState, pid: String, wid: Option<String>, body: Value) -> ApiResult {
-    with_catalog(state, |store, catalog| {
+fn save_group(
+    state: &AppState,
+    scope: ProjectScope,
+    pid: String,
+    wid: Option<String>,
+    body: Value,
+) -> ApiResult {
+    with_catalog(state, scope.org_id, |store, catalog| {
         let mut project = catalog.project(&pid)?;
         let mut ws = if let Some(id) = wid {
             catalog.group(&pid, &id)?;
@@ -777,7 +872,7 @@ fn save_group(state: &AppState, pid: String, wid: Option<String>, body: Value) -
             ws["tags"] = json!(normalize_tags(tags));
         }
         save_workshop(store, &mut ws, cover_image(&body)?)?;
-        let mut out = Catalog::read(store)?.response();
+        let mut out = Catalog::read(store, catalog.org_id)?.response();
         out["workshop"] = ws;
         Ok(Json(out))
     })
@@ -786,12 +881,13 @@ fn save_group(state: &AppState, pid: String, wid: Option<String>, body: Value) -
 async fn remove_group(
     State(state): State<Arc<AppState>>,
     Path((pid, wid)): Path<(String, String)>,
+    Query(scope): Query<ProjectScope>,
 ) -> ApiResult {
-    with_catalog(&state, |store, catalog| {
+    with_catalog(&state, scope.org_id, |store, catalog| {
         catalog.group(&pid, &wid)?;
         catalog.project(&pid)?.materialize(store)?;
         store.delete_workshop(&wid).map_err(storage)?;
-        Ok(Json(Catalog::read(store)?.response()))
+        Ok(Json(Catalog::read(store, catalog.org_id)?.response()))
     })
 }
 
