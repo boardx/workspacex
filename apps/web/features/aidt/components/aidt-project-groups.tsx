@@ -38,10 +38,11 @@ type Props = {
   readOnly: boolean;
   readOnlyLabel?: string;
   onRefreshProject?: () => void;
+  refreshing?: boolean;
   hasGroupEngine?: boolean;
 };
 
-export function AidtProjectGroups({ projectId, projectName, projectTags, projectMembers, onProjectMembersChange, orgId, userId, sessionToken, owner, admin, readOnly, readOnlyLabel, onRefreshProject, hasGroupEngine }: Props) {
+export function AidtProjectGroups({ projectId, projectName, projectTags, projectMembers, onProjectMembersChange, orgId, userId, sessionToken, owner, admin, readOnly, readOnlyLabel, onRefreshProject, refreshing, hasGroupEngine }: Props) {
   const { locale } = useI18n();
   const en = locale === "en";
   const search = useSearchParams();
@@ -145,6 +146,7 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
         <Link href={url + "?members=1"} aria-current={membersTab ? "page" : undefined}><UsersRound size={17} />{en ? "Project members" : "项目成员"}</Link>
       </nav>
       {membersTab ? <AidtProjectMembers projectId={projectId} orgId={orgId} userId={userId} canManage={canManage} owner={owner}
+        projectMembers={projectMembers} refreshing={refreshing}
         readOnlyLabel={restriction} onRefreshProject={onRefreshProject} sessionToken={sessionToken} onChanged={reload} onProjectMembersChange={onProjectMembersChange} />
         : failed ? <div role="alert" className={styles.notice}>
           {en ? "Could not load groups." : "暂时无法加载小组。"}
@@ -185,7 +187,7 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
             <h2>{en ? "No groups yet" : "项目里还没有小组"}</h2>
             {!readOnly && <p>{en ? "Create a group to start a workshop." : "新建小组后就可以进入 AIDT 工作坊。"}</p>}
           </div>}
-          {error && !editor && <div role="alert" className={styles.notice}>{error}<button onClick={reload}>{en ? "Refresh" : "刷新"}</button></div>}
+          {error && !editor && <div role="alert" className={styles.notice}>{error}<button onClick={onRefreshProject ?? reload}>{en ? "Refresh" : "刷新"}</button></div>}
           {!!groups.length && <div className={formStyles.filters}>
             <Input type="search" value={query} aria-label={searchLabel} placeholder={searchLabel} onChange={event => setQuery(event.target.value)} />
             <div>
@@ -219,7 +221,7 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
             saving={saving} membersById={membersById} onProjectMembersChange={onProjectMembersChange}
             onCancel={closeEditor} onSave={body => void save(existing ? "edit" : "create", existing?.id ?? "", body)}>
             {error && <div role="alert" className={`${styles.notice} ${formStyles.feedback}`}>{error}
-              <button type="button" className={styles.secondary} onClick={() => { closeEditor(); clearFilters(); reload(); }}>{en ? "Refresh list" : "刷新列表"}</button>
+              <button type="button" className={styles.secondary} onClick={() => { closeEditor(); clearFilters(); (onRefreshProject ?? reload)(); }}>{en ? "Refresh list" : "刷新列表"}</button>
             </div>}
           </AidtGroupForm>
         </AidtFormDialogContent>

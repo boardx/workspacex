@@ -211,7 +211,13 @@ it("refreshes cloud invitations and group editing after project promotion withou
     if (path === "/_core/mode") return Response.json({ ok: true, mode: state.mode });
     if (path.endsWith("/collaborators")) return Response.json({ members: roster() });
     if (path.endsWith("/invitations")) return Response.json({ invitations: [] });
-    if (path.endsWith("/organizations/o1/members")) return Response.json({ members: [] });
+    if (path.endsWith("/organizations/o1/members")) return Response.json({ members: [
+      { userId: "new", displayName: "新同学", status: "active", email: "new@example.test" },
+    ] });
+    if (path.endsWith("/invitations/link")) return Response.json({
+      invitationId: "link-1", inviteUrl: "https://example.test/projects/join?invite=example",
+      expiresAt: "2099-01-20T12:00:00Z", replacedInvitationId: null,
+    });
     if (path.endsWith("/aidt-groups")) return Response.json({ groups: [{
       id: "ws-a", name: "一组", memberIds: ["teacher"], creatorId: "teacher", revision: 0, canOpen: false,
       updatedAt: "2026-12-26T00:00:00.000Z", completedSteps: 0, reported: false,
@@ -227,6 +233,13 @@ it("refreshes cloud invitations and group editing after project promotion withou
   expect(await screen.findByTestId("aidt-invite-from-org")).toBeVisible();
   expect(screen.getByTestId("aidt-invite-by-link")).toBeVisible();
   expect(screen.getByRole("button", { name: "分配组员" })).toBeEnabled();
+  fireEvent.click(await screen.findByRole("checkbox", { name: /新同学/ }));
+  fireEvent.click(screen.getByTestId("project-invite-url-generate"));
+  const issued = await screen.findByTestId("project-invite-url-value");
+  fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+  await waitFor(() => expect(state.overview).toHaveBeenCalledTimes(3));
+  expect(screen.getByTestId("project-invite-url-value")).toBe(issued);
+  expect(screen.getByRole("checkbox", { name: /新同学/ })).toBeChecked();
   state.search = "";
   rerender(local(<AidtProjectWorkspace projectId={projectId} />));
   expect(await screen.findByRole("button", { name: "编辑小组 一组" })).toBeEnabled();

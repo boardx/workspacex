@@ -23,6 +23,8 @@ type Props = {
   userId: string;
   readOnlyLabel?: string;
   onRefreshProject?: () => void;
+  projectMembers?: readonly NonWorkshopMemberEntry[];
+  refreshing?: boolean;
   canManage: boolean;
   owner: boolean;
   sessionToken: string;
@@ -35,7 +37,7 @@ export function AidtProjectMembers(props: Props) {
   return <ProjectRoster key={JSON.stringify([props.orgId, props.projectId, props.userId, props.canManage, props.owner])} {...props} />;
 }
 
-function ProjectRoster({ projectId, orgId, userId, readOnlyLabel, canManage, owner, sessionToken, onChanged, onProjectMembersChange, onRefreshProject }: Props) {
+function ProjectRoster({ projectId, orgId, userId, readOnlyLabel, canManage, owner, sessionToken, onChanged, onProjectMembersChange, onRefreshProject, projectMembers, refreshing }: Props) {
   const [assigning, setAssigning] = React.useState(false);
   const [updatedGroup, setUpdatedGroup] = React.useState("");
   const { locale } = useI18n();
@@ -47,8 +49,10 @@ function ProjectRoster({ projectId, orgId, userId, readOnlyLabel, canManage, own
   const [removing, setRemoving] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<unknown>(null);
-  const members = roster.value?.members ?? [];
-  const disabled = busy || roster.loading || roster.error != null;
+  // The workspace reconciles roster mutations and explicit access checks into this same list.
+  const members = roster.value ? projectMembers ?? roster.value.members : [];
+  const loading = roster.loading || !!refreshing;
+  const disabled = busy || loading || roster.error != null;
 
   async function change(userId: string, aidtAdmin?: boolean) {
     if (disabled) return;
@@ -75,7 +79,11 @@ function ProjectRoster({ projectId, orgId, userId, readOnlyLabel, canManage, own
           {canManage && <Button size="sm" variant="outline" disabled={disabled} onClick={() => { setRemoving(null); setUpdatedGroup(""); setAssigning(true); }}>
             {en ? "Assign groups" : "分配组员"}
           </Button>}
-          <Button size="sm" variant="ghost" disabled={busy || roster.loading} onClick={() => { setRemoving(null); (onRefreshProject ?? roster.reload)(); }}>
+          <Button size="sm" variant="ghost" disabled={busy || loading} onClick={() => {
+            setRemoving(null);
+            if (onRefreshProject && roster.error == null) onRefreshProject();
+            else roster.reload();
+          }}>
             <RefreshCw size={14} aria-hidden />{en ? "Refresh" : "刷新"}
           </Button>
         </div>
@@ -91,7 +99,7 @@ function ProjectRoster({ projectId, orgId, userId, readOnlyLabel, canManage, own
       {updatedGroup && <p role="status" className="break-words text-13 text-muted-foreground">
         {en ? `Updated the members of “${updatedGroup}”.` : `已更新「${updatedGroup}」的组员。`}
       </p>}
-      {(busy || roster.loading) && <p role="status" className="text-13 text-muted-foreground">{en ? "Updating members…" : "正在更新成员…"}</p>}
+      {(busy || loading) && <p role="status" className="text-13 text-muted-foreground">{en ? "Updating members…" : "正在更新成员…"}</p>}
       {roster.error != null && <MemberLoadFailure error={roster.error} retry={roster.reload} />}
       {error != null && <p role="alert" className="text-13 text-destructive">
         {describeInvitationFailure(error, locale)}
