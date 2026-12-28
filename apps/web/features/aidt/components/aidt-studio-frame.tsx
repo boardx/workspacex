@@ -826,8 +826,10 @@ export function AidtStudioFrame({
       detach?.();
       const view = frame.contentDocument?.defaultView;
       if (!view) return onListChange(false);
-      const update = () => onListChange(selectedView === "workshop" &&
-        (!view.location.hash || view.location.hash === "#lobby"));
+      // Studio can return from the academy or model manager inside the same
+      // iframe. Its local route then takes precedence over the initial view.
+      const update = () => onListChange(view.location.hash === "#lobby" ||
+        (selectedView === "workshop" && !view.location.hash));
       update();
       view.addEventListener("hashchange", update);
       detach = () => view.removeEventListener("hashchange", update);
@@ -857,7 +859,7 @@ export function AidtStudioFrame({
 
   return (
     <section
-      className="flex h-full min-h-0 flex-1 flex-col bg-background"
+      className="flex h-full min-h-0 flex-1 flex-col bg-background [&:has(>iframe[data-local-lobby])>header]:hidden"
       data-testid="aidt-studio-frame"
     >
       <header
@@ -1041,6 +1043,7 @@ export function AidtStudioFrame({
           postCloudPolicyToIframe();
         }}
         data-testid="aidt-studio-iframe"
+        data-local-directory={localDirectory ? "true" : undefined}
         data-organization-name={orgName || undefined}
         data-workspace-prototypes={webGroup ? "true" : undefined}
         title={workbenchTitle}

@@ -294,6 +294,22 @@ it("cancels an in-flight confirmation when switching organizations", async () =>
   expect(screen.queryByText(project.name)).toBeNull();
 });
 
+it("allows import after returning from the academy inside the local frame", async () => {
+  state.search = "view=academy";
+  render(local(<AidtHome />));
+  const frame = await screen.findByTestId("aidt-studio-iframe") as HTMLIFrameElement;
+  expect(frame).toHaveAttribute("data-local-directory", "true");
+  expect(frame.getAttribute("src")).toContain("view=academy");
+  await requestImport();
+  expect(requests.mock.calls.filter(([url]) => url === legacyProjects)).toHaveLength(0);
+  act(() => {
+    frame.contentWindow!.location.hash = "#lobby";
+    frame.contentWindow!.dispatchEvent(new Event("hashchange"));
+  });
+  await requestImport();
+  expect(await screen.findByText(project.name)).toBeVisible();
+});
+
 it("keeps other old projects available after recovering one from the list", async () => {
   another = true;
   render(local(<AidtHome />));

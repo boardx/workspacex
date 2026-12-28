@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { AidtCoverPicker, AidtCoverPreview } from "@/features/aidt/components/aidt-cover-picker";
 import { EditionProvider } from "@/lib/edition";
 import { fileToImageSrc } from "@/lib/prototype-image-upload";
+import { projectArtwork } from "../../../aidt-studio/web/localProjectArtwork";
 
 vi.mock("@/lib/prototype-image-upload", () => ({ fileToImageSrc: vi.fn() }));
 const jpeg = "data:image/jpeg;base64," + btoa("\xff\xd8\xff\xe0\x00\xff\xd9");
@@ -26,6 +27,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.clearAllMocks();
+});
+
+it.each(["第二组", "  小组一  ", "A&B <访谈> 🌅"])("matches the offline Studio project cover for %s", name => {
+  const { container } = render(<AidtCoverPreview name={name} value="" variant="project" />);
+  const web = container.querySelector("svg")!;
+  const url = projectArtwork(name);
+  expect(url).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
+  const svg = decodeURIComponent(url.slice(url.indexOf(",") + 1));
+  const local = new DOMParser().parseFromString(svg.replace(/>\s+</g, "><"), "image/svg+xml").documentElement;
+  expect(local.getAttribute("viewBox")).toBe(web.getAttribute("viewBox"));
+  expect(local.querySelectorAll("circle")).toHaveLength(1);
+  expect(local.querySelectorAll("path")).toHaveLength(17);
+  expect(local.lastElementChild?.isEqualNode(web.lastElementChild)).toBe(true);
+  expect(local.firstElementChild?.isEqualNode(web.firstElementChild)).toBe(true);
 });
 
 it("retains the group number and never renders an untrusted remote URL as a preview", () => {
