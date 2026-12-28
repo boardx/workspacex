@@ -2,6 +2,7 @@ import * as React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auth } from "@repo/contracts";
+import { WORKSPACEX_UPDATE_MANIFEST_URL } from "@/lib/desktop-update";
 
 /**
  * F21 找回密码第一步的接线证据（issue #469 的后半边；前半边"创建组织"随 #427 完成）。
@@ -24,7 +25,11 @@ beforeEach(() => {
   window.localStorage.clear();
   fetchMock.mockReset();
   fetchMock.mockResolvedValue(okSent());
-  vi.stubGlobal("fetch", fetchMock);
+  // The web login footer also requests the installer manifest on mount.
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    input === WORKSPACEX_UPDATE_MANIFEST_URL && !init?.method
+      ? Promise.resolve(Response.json({}))
+      : fetchMock(input, init));
 });
 
 afterEach(() => {

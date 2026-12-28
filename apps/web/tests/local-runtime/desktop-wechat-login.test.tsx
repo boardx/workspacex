@@ -87,7 +87,7 @@ it.each([["/aidt", "/aidt"], ["//outside.example", "/home"]])("exchanges a CN co
   await waitFor(() => expect(navigate).toHaveBeenCalledWith(target));
   expect(auth.request).toHaveBeenCalledTimes(1);
   expect(auth.request).toHaveBeenCalledWith("/auth/wechat/login", {
-    method: "POST", body: { code: "authorized" }, sessionToken: null,
+    method: "POST", body: { code: "authorized" }, sessionToken: null, expectedAccountOrigin: regions.cn,
   });
   expect(auth.startSession).toHaveBeenCalledWith(login, { expectedToken: null });
   expect(readLoginAccountHint()).toMatchObject({ userId: login.userId, method: "wechat", email: null });

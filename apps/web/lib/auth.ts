@@ -19,8 +19,9 @@ export type RequestPasswordResetOut = z.infer<typeof auth.operations.requestPass
 export type CompletePasswordResetOut = z.infer<typeof auth.operations.completePasswordReset.out>;
 export type InspectPasswordResetThrottleOut = z.infer<typeof auth.operations.inspectPasswordResetThrottle.out>;
 
-export async function login(email: string, password: string): Promise<LoginOut> {
+export async function login(email: string, password: string, expectedAccountOrigin?: string): Promise<LoginOut> {
   return apiRequest<LoginOut>(auth.operations.login.path, {
+    expectedAccountOrigin,
     method: "POST",
     body: { email, password },
     sessionToken: null, // 登录本身不带 token
@@ -54,8 +55,9 @@ export async function registerNewAccount(input: RegisterNewAccountIn): Promise<R
  * 任何 reject 都只可能来自传输层（网络断了 / 5xx），与"这个邮箱是谁"无关，
  * 所以调用方对失败只能给一条固定的、可重试的文案，不许按 `reasonCode` 分叉。
  */
-export async function requestPasswordReset(email: string): Promise<RequestPasswordResetOut> {
+export async function requestPasswordReset(email: string, expectedAccountOrigin?: string): Promise<RequestPasswordResetOut> {
   return apiRequest<RequestPasswordResetOut>(auth.operations.requestPasswordReset.path, {
+    expectedAccountOrigin,
     method: "POST",
     body: { email },
     sessionToken: null,

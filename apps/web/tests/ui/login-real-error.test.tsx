@@ -85,7 +85,7 @@ it("keeps SSR login controls disabled until hydration, then submits the entered 
   fireEvent.click(submit);
   await waitFor(() => {
     expect(login).toHaveBeenCalledTimes(1);
-    expect(login).toHaveBeenCalledWith("lead@example.com", "entered-password");
+    expect(login).toHaveBeenCalledWith("lead@example.com", "entered-password", undefined);
   });
   await waitFor(() => expect(screen.getByTestId("login-error")).toBeInTheDocument());
   mounted.unmount();

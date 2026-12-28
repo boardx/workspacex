@@ -139,6 +139,23 @@ fn persist(state: &GatewayState, next: &RuntimeModeState) -> io::Result<()> {
     Ok(())
 }
 
+fn is_loopback_origin(origin: &str) -> bool {
+    reqwest::Url::parse(origin).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && matches!(url.host_str(), Some("127.0.0.1" | "[::1]" | "localhost"))
+            && url.origin().ascii_serialization() == origin
+    })
+}
+
+// A test server can outlive its process in runtime-mode.json. Offer an explicit
+// region choice without redirecting credentials or replacing a fixed deployment.
+fn is_temporary_loopback(origin: &str, deployment: Option<&str>) -> bool {
+    is_loopback_origin(origin)
+        && !deployment
+            .and_then(|value| reqwest::Url::parse(value.trim()).ok())
+            .is_some_and(|url| url.origin().ascii_serialization() == origin)
+}
+
 pub(super) async fn core_get_mode(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
     let current = state.runtime_mode.read().await;
     let available = regions();
@@ -146,6 +163,12 @@ pub(super) async fn core_get_mode(State(state): State<Arc<GatewayState>>) -> imp
         && state.config.api_upstream.trim().is_empty()
         && available.get(current.cloud_region.as_str()).copied()
             == Some(current.cloud_origin.as_str());
+    let desktop = state.requires_cloud_account();
+    let recoverable = desktop
+        && is_temporary_loopback(
+            &current.cloud_origin,
+            std::env::var("WORKSPACEX_CLOUD_URL").ok().as_deref(),
+        );
     Json(json!({
         "ok": true,
         "mode": current.mode,
@@ -153,7 +176,8 @@ pub(super) async fn core_get_mode(State(state): State<Arc<GatewayState>>) -> imp
         "cloud_origin": current.cloud_origin,
         "regions": available,
         "cloud_region_selectable": selectable,
-        "aidt_legacy_import": state.requires_cloud_account() && current.mode == "local-only",
+        "cloud_region_recoverable": recoverable,
+        "aidt_legacy_import": desktop && current.mode == "local-only",
     }))
 }
 
@@ -186,12 +210,7 @@ pub(super) async fn core_set_mode(
         let trimmed = origin.trim().trim_end_matches('/');
         // Public service changes only take a region. Retain the explicit loopback
         // test server and deployment-configured origin, never a form-supplied remote host.
-        let local = reqwest::Url::parse(trimmed).is_ok_and(|url| {
-            matches!(url.scheme(), "http" | "https")
-                && matches!(url.host_str(), Some("127.0.0.1" | "[::1]" | "localhost"))
-                && url.origin().ascii_serialization() == trimmed
-        });
-        if !local && trimmed != next.cloud_origin {
+        if !is_loopback_origin(trimmed) && trimmed != next.cloud_origin {
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({"ok": false, "error": "INVALID_CLOUD_ORIGIN"})),
@@ -288,7 +307,25 @@ pub(super) async fn proxy_cloud_api_request(
     api_subpath: &str,
     api_subpath_with_query: &str,
 ) -> Response {
+    const EXPECTED_ACCOUNT_ORIGIN: &str = "x-wsx-expected-account-origin";
     let cloud_origin = &mode.cloud_origin;
+    // Another window may switch regions after the form's last check. Compare
+    // against the routing snapshot only. The header never chooses the target.
+    if req
+        .headers()
+        .get_all(EXPECTED_ACCOUNT_ORIGIN)
+        .iter()
+        .any(|value| value.as_bytes() != cloud_origin.as_bytes())
+    {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "error": "ACCOUNT_SERVICE_CHANGED",
+                "reasonCode": "ACCOUNT_SERVICE_CHANGED",
+            })),
+        )
+            .into_response();
+    }
     let method = req.method().clone();
     let bind_session = mode.session_digests.is_some()
         && method == axum::http::Method::POST
@@ -314,7 +351,8 @@ pub(super) async fn proxy_cloud_api_request(
         &target_url,
     );
     for (name, value) in req.headers() {
-        if !is_hop_by_hop(name.as_str())
+        if name != EXPECTED_ACCOUNT_ORIGIN
+            && !is_hop_by_hop(name.as_str())
             && !(bind_session && name == axum::http::header::ACCEPT_ENCODING)
         {
             builder = builder.header(name.as_str(), value.as_bytes());
@@ -412,6 +450,23 @@ mod startup_tests {
             HeaderValue::from_static("Bearer old-token"),
         );
         headers
+    }
+
+    #[test]
+    fn desktop_login_service_preserves_explicit_loopback_deployments() {
+        let origin = "http://localhost:42187";
+        assert!(!is_temporary_loopback(origin, Some(origin)));
+        assert!(!is_temporary_loopback(
+            origin,
+            Some(" http://LOCALHOST:42187/ ")
+        ));
+        assert!(is_temporary_loopback(
+            origin,
+            Some("http://localhost:42188")
+        ));
+        assert!(is_temporary_loopback("https://[::1]:42187", None));
+        assert!(!is_temporary_loopback("http://localhost:42187/path", None));
+        assert!(!is_temporary_loopback("https://custom.example", None));
     }
 
     #[test]

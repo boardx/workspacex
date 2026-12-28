@@ -154,6 +154,8 @@ export class ApiError extends Error {
 }
 
 export interface ApiRequestOptions {
+  /** Desktop gateway precondition only. Never used to choose a destination. */
+  readonly expectedAccountOrigin?: string;
   readonly notifyCredit?: boolean;
   /** Optional local response-contract check; does not change the request. */
   readonly expectedStatus?: number;
@@ -239,6 +241,7 @@ export async function apiRequest<T>(path: string, opts: ApiRequestOptions = {}):
     });
   }
   const headers: Record<string, string> = { Accept: "application/json" };
+  if (opts.expectedAccountOrigin) headers["X-WSX-Expected-Account-Origin"] = opts.expectedAccountOrigin;
   if (token) headers.Authorization = `Bearer ${token}`;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
 
