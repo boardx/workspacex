@@ -170,7 +170,7 @@ const THREAD_BADGE_TEXT: Record<ThreadCard["badges"][number], MessageKey> = {
  * （`open={mode === "menu"}` 跟随状态机，不需要额外收口逻辑）。
  */
 export function ThreadCardButton({
-  card, selected, onSelect, onRename, onDelete, pending, failure, pinned, onTogglePin,
+  card, selected, onSelect, onRename, onDelete, pending, failure, pinned, onTogglePin, pinBusy,
 }: {
   card: ThreadCard;
   selected: boolean;
@@ -187,11 +187,15 @@ export function ThreadCardButton({
    * `pin`/`unpin` 落库，取代此前 `lib/chat-pinned-threads.ts` 的 localStorage 方案。
    */
   pinned?: boolean;
+  pinBusy?: boolean;
   onTogglePin?: () => void;
 }) {
   const { t } = useI18n();
   const canMutate = onRename !== undefined && onDelete !== undefined;
   const [mode, setMode] = React.useState<"view" | "menu" | "editing" | "deleting">("view");
+  const title = displayConversationTitle(card.title, t("chatEntry.untitled")) ?? t("chatEntry.untitled");
+  const selectRef = React.useRef<HTMLButtonElement>(null);
+  const editingRef = React.useRef(false);
   const [titleDraft, setTitleDraft] = React.useState(card.title);
   const busy = pending !== undefined && pending !== null;
 
@@ -200,8 +204,12 @@ export function ThreadCardButton({
     if (!canMutate) setMode("view");
   }, [canMutate]);
   React.useEffect(() => {
-    setTitleDraft(card.title);
-  }, [card.title]);
+    if (mode !== "editing") setTitleDraft(card.title);
+    if (mode === "view" && editingRef.current && document.activeElement === document.body) {
+      selectRef.current?.focus({ preventScroll: true });
+    }
+    editingRef.current = mode === "editing" || mode === "deleting";
+  }, [card.title, mode]);
 
   /**
    * 提交后**不**立刻收起表单——那样一旦服务端拒绝（`failure` 变化），表单和它携带的
@@ -227,7 +235,7 @@ export function ThreadCardButton({
   function submitRename(event: React.FormEvent): void {
     event.preventDefault();
     const title = titleDraft.trim();
-    if (!title || onRename === undefined) return;
+    if (busy || !title || onRename === undefined) return;
     onRename(title); // 表单何时收起交给上面的 pending/failure 下降沿 effect 判断
   }
   function submitDelete(event: React.FormEvent): void {
@@ -247,10 +255,11 @@ export function ThreadCardButton({
           aria-label={t("chatEntry.titleInput")}
           data-testid="chat-thread-title-input"
           className="rounded-md border border-border-subtle px-2 py-1 text-12 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          readOnly={busy}
           value={titleDraft}
           onChange={(event) => setTitleDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") setMode("view");
+            if (!busy && !event.nativeEvent.isComposing && event.key === "Escape") setMode("view");
           }}
         />
         <div className="flex gap-1">
@@ -269,11 +278,14 @@ export function ThreadCardButton({
     return (
       <form
         data-testid="chat-thread-delete-confirm"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !busy && !event.nativeEvent.isComposing) setMode("view");
+        }}
         onSubmit={submitDelete}
-        onKeyDown={(event) => { if (event.key === "Escape" && !busy) setMode("view"); }}
         className="flex flex-col gap-1 rounded-md border-l-2 border-destructive/60 bg-muted px-2 py-2"
       >
-        <p className="text-11 text-muted-foreground">{t("chatEntry.deleteHint")}</p>
+        <p className="break-words text-13 font-medium">{title}</p>
+        <p className="text-12 text-muted-foreground">{t("chatEntry.deleteHint")}</p>
         <div className="flex gap-1">
           <Button size="xs" variant="destructive" type="submit" data-testid="chat-thread-delete-submit" disabled={busy}>
             {t("chatEntry.confirmDelete")}
@@ -286,11 +298,12 @@ export function ThreadCardButton({
     );
   }
 
-  const title = displayConversationTitle(card.title, t("chatEntry.untitled")) ?? t("chatEntry.untitled");
+
   return (
     <div className="group relative" data-testid={canMutate ? "chat-thread-selection-actions" : undefined}>
       <button
         type="button"
+        ref={selectRef}
         data-testid={`chat-thread-${card.id}`}
         title={title}
         aria-current={selected ? "page" : undefined}
@@ -341,6 +354,7 @@ export function ThreadCardButton({
           type="button"
           aria-label={t(pinned ? "chatEntry.unpinTitle" : "chatEntry.pinTitle", { title: displayConversationTitle(card.title, t("chatEntry.untitled")) ?? t("chatEntry.untitled") })}
           title={t(pinned ? "chatEntry.unpinBrowser" : "chatEntry.pinBrowser")}
+          disabled={pinBusy}
           aria-pressed={pinned === true}
           data-testid="chat-task-workbench-thread-pin"
           data-thread-id={card.id}
@@ -361,7 +375,7 @@ export function ThreadCardButton({
           <MenuTrigger asChild>
             <button
               type="button"
-              aria-label={t("chatEntry.more")}
+              aria-label={t("chatEntry.moreFor", { title })}
               data-testid="chat-thread-card-menu-trigger"
               onClick={(event) => event.stopPropagation()}
               /* issue #2075（TW-A11Y-2）—— `p-1` 时整个按钮只有 14+8=22px，低于 24×24
@@ -423,10 +437,11 @@ export function shortTime(iso: string): string {
  *   点不动的按钮（rev-uiux 第 3/4 轮各抓到一次）。两个问题根子相同：没有共用这个组件。
  */
 export function NewThreadButton({
-  onClick, disabled, label,
+  onClick, disabled, label, busy,
 }: {
   onClick: () => void;
   disabled: boolean;
+  busy?: boolean;
   /**
    * 2026-08-29 Claude Design 重设计稿（copilotkit-v2 左栏）——该屏的语境是"把一件事
    * 交给 AI"，不只是"开一条新对话"，文案跟着换成「交一件事给 AI」。默认值不变：
@@ -437,7 +452,7 @@ export function NewThreadButton({
 }) {
   const { t } = useI18n();
   return (
-    <Button className="h-10 w-full justify-start gap-3 rounded-lg bg-muted px-3 text-14 font-semibold transition-colors duration-fast hover:bg-muted/80" variant="ghost" data-testid="chat-thread-create" disabled={disabled} onClick={onClick}>
+    <Button className="h-10 w-full justify-start gap-3 rounded-lg bg-muted px-3 text-14 font-semibold transition-colors duration-fast hover:bg-muted/80" variant="ghost" data-testid="chat-thread-create" aria-busy={busy} disabled={disabled} onClick={onClick}>
       <SquarePen aria-hidden className="h-4 w-4" />{label ?? t("chatEntry.newConversation")}
     </Button>
   );

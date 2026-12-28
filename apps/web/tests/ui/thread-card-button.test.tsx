@@ -117,3 +117,20 @@ describe("ThreadCardButton", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 });
+
+it("keeps an in-progress edit across refresh and prevents changes while saving", () => {
+  const props = { selected: true, onSelect: vi.fn(), onRename: vi.fn(), onDelete: vi.fn() };
+  const { rerender } = render(<ThreadCardButton {...props} card={CARD} />);
+  fireEvent.doubleClick(screen.getByTestId("chat-thread-thr-a"));
+  const input = screen.getByTestId("chat-thread-title-input");
+  fireEvent.change(input, { target: { value: "本地草稿" } });
+  rerender(<ThreadCardButton {...props} card={{ ...CARD, title: "刷新后" }} />);
+  expect(input).toHaveValue("本地草稿");
+  fireEvent.submit(screen.getByTestId("chat-thread-rename-form"));
+  rerender(<ThreadCardButton {...props} card={CARD} pending="rename" />);
+  expect(input).toHaveAttribute("readonly");
+  fireEvent.keyDown(input, { key: "Escape" });
+  fireEvent.submit(screen.getByTestId("chat-thread-rename-form"));
+  expect(props.onRename).toHaveBeenCalledTimes(1);
+  expect(input).toHaveValue("本地草稿");
+});
