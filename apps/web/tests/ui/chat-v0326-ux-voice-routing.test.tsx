@@ -128,6 +128,7 @@ function createMinimalComposerProps(
     handleMessagesScroll: noop,
     handleUserScrollIntent: noop,
     historyError: null,
+    retryHistory: vi.fn(),
     historyLoading: false,
     hostRunPresent: false,
     initialChatThreadId: null,
