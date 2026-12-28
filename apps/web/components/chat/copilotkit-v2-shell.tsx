@@ -5,6 +5,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { useChatPrivacyEpoch } from "@/lib/chat/use-history-privacy";
 import { ChatEntryContext } from "./chat-entry-layout";
+import { ChatConversationHeader } from "./chat-conversation-header";
 import { useChatSessionPane } from "./use-chat-session-pane";
 import { ChatShareButton } from "./chat-share-button";
 import { ChatHandoffStream } from "@/components/chat/chat-handoff-panel";
@@ -1338,7 +1339,9 @@ export function CopilotKitV2Shell({
   const sessionPaneId = React.useId();
   const [sessionWidth, setSessionWidth] = React.useState<number>(CHAT_SESSION_WIDTH.reset);
   const splitLayout = !singleConversation && !hostPanel;
-  const { sessionListCollapsed, updateSessionListCollapsed, setInspectorWidth } = useChatSessionPane(layoutRef, splitLayout);
+  const {
+    sessionListCollapsed, updateSessionListCollapsed, setInspectorWidth, overviewPage, closeRequest, requestClose,
+  } = useChatSessionPane(layoutRef, splitLayout);
   const [sidebar, setSidebar] = React.useState<HTMLDivElement | null>(null);
   const [titleTarget, setTitleTarget] = React.useState<HTMLDivElement | null>(null);
   const entryLayout = React.useMemo(() => splitLayout ? {
@@ -1362,6 +1365,7 @@ export function CopilotKitV2Shell({
       if (event.defaultPrevented || event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
       event.preventDefault();
       // Hidden on mobile or when collapsed on desktop. Focus after React reveals it.
+      if (overviewPage) requestClose();
       if (searchRef.current?.getClientRects().length === 0) {
         const layout = layoutRef.current;
         if (layout && getComputedStyle(layout).flexDirection === "column") setMobileListOpen(true);
@@ -1371,11 +1375,15 @@ export function CopilotKitV2Shell({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [singleConversation, splitLayout, updateSessionListCollapsed]);
+  }, [singleConversation, splitLayout, updateSessionListCollapsed, overviewPage, requestClose]);
   React.useEffect(() => {
     if (searchRequest === 0) return;
-    searchRef.current?.focus();
-    searchRef.current?.select();
+    // Allow the inspector to yield its space before focusing the search field.
+    const frame = window.requestAnimationFrame(() => {
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [searchRequest]);
 
   const sessionToggleLabel = t(sessionListCollapsed ? "chatEntry.expandConversationList" : "chatEntry.collapseConversationList");
@@ -1392,14 +1400,14 @@ export function CopilotKitV2Shell({
       <PanelLeft aria-hidden className="h-4 w-4" />
     </button>
   );
-  const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.thread.createdBy === session?.userId && <ChatShareButton key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} />;
+  const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.thread.createdBy === session?.userId && <ChatShareButton key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} compact={splitLayout && threadShareTarget === undefined} />;
   return (
     <ChatEntryContext.Provider value={entryLayout}>
-    <div ref={layoutRef}
+    <div ref={layoutRef} data-chat-layout={splitLayout || undefined}
       className="relative flex h-full min-h-0 w-full min-w-0 flex-col md:flex-row">
       {!singleConversation && <>
-      <div className={cn("flex items-center md:hidden", splitLayout && !mobileListOpen
-        ? "absolute left-1 top-2 z-10"
+      <div data-chat-list-control className={cn("flex items-center md:hidden", splitLayout && !mobileListOpen
+        ? "absolute left-1 top-2 z-20 rounded-xl bg-card/90 backdrop-blur-md"
         : "border-b border-border-subtle px-3 py-2")}>
         <Button
           size="xs"
@@ -1579,45 +1587,8 @@ export function CopilotKitV2Shell({
           ) : null}
         </div>
       </aside></>}
-      <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !singleConversation && mobileListOpen ? "hidden md:flex" : "flex")}>
+      <div data-chat-center={splitLayout || undefined} className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !singleConversation && mobileListOpen ? "hidden md:flex" : "flex")}>
         {projectId && !singleConversation ? <ProjectChatContextBar projectId={projectId} orgId={currentOrgId} bearer={bearer} returnHref={projectReturnHref} /> : null}
-        {/*
-          2026-09-03（对照设计参照图补的缺口）—— 轻量顶部信息条：当前会话标题 +
-          「仅自己可见」隐私提示。此前 `/chat` v2 整条路由 `hideTopBar`，用户切换
-          会话后无法在任何常驻位置确认"我现在在哪个会话里"（rev-uiux 差距分析点名）。
-          ⚠ 这不是恢复全局 `TopBar`（那个组件带组织切换/顶栏导航，与这里语境不同，
-            见 `components/shell/top-bar.tsx`）——只是这一屏自己的一行，只读，不重复
-            左栏已有的可写操作（改名走线程卡「…」菜单，这里没有第二个改名入口，
-            避免同一个动作两处可做）。标题取自 `cards`（左栏同一份数据源），未选中
-            或还没建线程时不渲染标题、只显示隐私提示，不编一个假标题。
-        */}
-        {threadShareTarget === undefined ? <div
-          className={cn("flex h-14 shrink-0 items-center justify-between gap-2 px-3 md:h-16 md:px-6", splitLayout && "max-md:pl-12")}
-          data-testid="copilotkit-v2-thread-topbar"
-        >
-          <div className="flex min-w-0 items-center gap-2">
-            {sessionListCollapsed && sessionToggle}
-            <span
-              className="min-w-0 truncate text-14 font-semibold text-card-foreground md:text-16"
-              data-testid="copilotkit-v2-thread-topbar-title"
-              title={conversationTitle ?? undefined}
-            >
-              {conversationTitle}
-            </span>
-            {splitLayout && <div ref={setTitleTarget} className="relative shrink-0 empty:hidden" />}
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-          <span
-            className="flex shrink-0 items-center gap-1.5 text-12 text-muted-foreground md:text-13"
-            data-testid="copilotkit-v2-thread-topbar-visibility"
-          >
-            <Lock aria-hidden className="h-3.5 w-3.5" />
-            {projectId ? t("chatEntry.projectVisibility") : t("chatEntry.privateVisibility")}
-          </span>
-          {threadShareButton}
-          {splitLayout && showTaskInspector && <span className="flex items-center empty:hidden md:border-l md:border-border-subtle md:pl-2" ref={setOverviewTriggerTarget} />}
-          </div>
-        </div> : threadShareTarget && threadShareButton ? createPortal(threadShareButton, threadShareTarget) : null}
         {cloudPresetNeedsSignIn ? (
           <div
             data-testid="chat-cloud-auth-banner"
@@ -1669,9 +1640,30 @@ export function CopilotKitV2Shell({
           SSE 流）——`applyThreadSelection` 才会同时改 `panelMountKey`，
           `handleThreadResolved` 自己不调它，正是靠这一点维持这条例外。
         */}
-        {/* 外层刚从整块 `flex-1` 改成 `flex-col`（给上面新加的顶部信息条腾一行）——
-            这层补 `min-h-0 flex-1` 让面板继续占满剩余高度，不然 flex-col 默认按
-            内容撑高，消息区会失去可滚动的固定高度。 */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+        {threadShareTarget !== undefined ? (threadShareTarget && threadShareButton ? createPortal(threadShareButton, threadShareTarget) : null)
+          : splitLayout ? (
+            <ChatConversationHeader
+              key={selectedThreadId}
+              title={conversationTitle}
+              project={!!projectId}
+              sidebarToggle={sessionListCollapsed && sessionToggle}
+              share={threadShareButton}
+              contextTarget={setTitleTarget}
+              overviewTarget={showTaskInspector ? setOverviewTriggerTarget : undefined}
+            />
+          ) : (
+            <div className="flex h-14 shrink-0 items-center gap-2 px-3 md:h-16 md:px-6" data-testid="copilotkit-v2-thread-topbar">
+              <span className="mr-auto truncate text-14 font-semibold text-card-foreground md:text-16" data-testid="copilotkit-v2-thread-topbar-title" title={conversationTitle}>
+                {conversationTitle}
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5 text-12 text-muted-foreground md:text-13" data-testid="copilotkit-v2-thread-topbar-visibility">
+                <Lock aria-hidden className="h-3.5 w-3.5" />
+                {t(projectId ? "chatEntry.projectVisibility" : "chatEntry.privateVisibility")}
+              </span>
+              {threadShareButton}
+            </div>
+          )}
         <div className="min-h-0 flex-1">
         {/* AG07 handoff 卡片经 context 进消息流（Agent 的一条消息），不再钉在线程头下（UIUX r1 屏 4 P0-1）。 */}
         <ChatHandoffStream
@@ -1726,6 +1718,7 @@ export function CopilotKitV2Shell({
         </ThreadCitationsProvider>
         </ChatHandoffStream>
         </div>
+        </div>
       </div>
       {/* issue #2068（TW-P0-4）—— 右栏从「产物 + 材料」固定两段堆叠换成四页签动态
           Inspector（进度 / 材料 / 产物 / 运行详情），按真实信号自动切换、无内容折叠成
@@ -1738,6 +1731,8 @@ export function CopilotKitV2Shell({
       {showTaskInspector && <ChatTaskInspector
         sessionOverview
         dockedOverview={splitLayout}
+        overviewPage={overviewPage}
+        closeRequest={closeRequest}
         onDockedWidthChange={setInspectorWidth}
         overviewTriggerTarget={overviewTriggerTarget}
         citedMessages={threadDetail?.messages}

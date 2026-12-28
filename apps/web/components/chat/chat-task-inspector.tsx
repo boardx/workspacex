@@ -7,7 +7,10 @@ import type { chatInspectorZhCN } from "@/lib/i18n/namespaces/chat-inspector";
 import type { ChatHostPanel } from "./chat-host-panel";
 import { Bot, NotebookPen, ListChecks, FolderOpen, Mic, Package, Settings2, Users, Brain, PanelRightClose, PanelRightOpen, ChevronLeft, ChevronRight, History, Link2, type LucideIcon } from "lucide-react";
 import { PanelResizeHandle } from "@/components/shell/panel-resize-handle";
-import { PANEL_WIDTH_DEFAULT, clampPanelWidth, panelWidthStorageKey, readPanelWidth, writePanelWidth } from "@/lib/chat-workbench/panel-width";
+import {
+  CHAT_OVERVIEW_WIDTH, PANEL_WIDTH_DEFAULT, chatOverviewRange, clampPanelWidth,
+  panelWidthStorageKey, readPanelWidth, writePanelWidth,
+} from "@/lib/chat-workbench/panel-width";
 import { stripCanvasFenceIdentity } from "@/lib/canvas/canvas-fence-identity";
 import { formatBytes } from "@/lib/chat-attachment-format";
 import { cn } from "@/lib/utils";
@@ -67,6 +70,28 @@ function useCompactInspector(query: string): boolean {
   return React.useSyncExternalStore(subscribe, () => window.matchMedia?.(query).matches ?? false, () => false);
 }
 
+/** Recalculate when the session list changes size, even if the viewport stays put. */
+function useOverviewRange(ref: React.RefObject<HTMLElement>, enabled: boolean) {
+  const [available, setAvailable] = React.useState<number>();
+  React.useLayoutEffect(() => {
+    if (!enabled) return;
+    const panel = ref.current;
+    const center = panel?.parentElement?.querySelector<HTMLElement>(":scope > [data-chat-center]");
+    if (!center || !panel) return;
+    const measure = () => {
+      const width = center.getBoundingClientRect().width + panel.getBoundingClientRect().width;
+      if (width > 0) setAvailable(width);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(center);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [enabled, ref]);
+  return chatOverviewRange(available);
+}
+
 /**
  * issue #2068（TW-P0-4）—— 右栏动态 Inspector。
  *
@@ -115,8 +140,11 @@ export interface ChatTaskInspectorProps {
   readonly hostPanel?: ChatHostPanel;
   readonly sessionOverview?: boolean;
   readonly dockedOverview?: boolean;
+  /** Narrow /chat layouts switch between the conversation and an independent overview page. */
+  readonly overviewPage?: boolean;
+  readonly closeRequest?: number;
   readonly overviewTriggerTarget?: HTMLElement | null;
-  /** 实际占用内容区的宽度。收起及窄屏覆盖态均为 0。 */
+  /** 实际占用内容区的宽度。收起及窄屏独立页均为 0。 */
   readonly onDockedWidthChange?: (width: number) => void;
   readonly citedMessages?: readonly {
     id: string;
@@ -222,7 +250,9 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
   } = props;
 
   const useOverview = props.sessionOverview === true && !hostPanel;
-  const mobile = useCompactInspector(useOverview ? overviewOverlayQuery : mobileQuery);
+  const docked = useOverview && props.dockedOverview === true;
+  const compact = useCompactInspector(useOverview ? overviewOverlayQuery : mobileQuery);
+  const mobile = docked ? props.overviewPage === true : compact;
 
   /** ⚠ 计时器只在真的有一轮在跑时才起（同 `copilotkit-v2-run-progress.ts` 的纪律）：
    *  常驻 `setInterval` 会让完全空闲的页面每秒重渲染一次右栏。 */
@@ -535,13 +565,19 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
    *   否则 hydration 警告（同 `app-shell.tsx` 折叠态的做法，把读取放进 effect）。
    *   折叠态与移动态照旧用类名，宽度只作用于「桌面 + 展开」这一档。
    */
-  // 预览与概览独立记宽。自动加宽不会覆盖用户在概览里手动拖出的宽度。
+  // The docked overview and its previews keep one preferred width. Embedded hosts
+  // still store separate preview widths and apply their own viewport limits.
   const preview = useOverview && !overview && activeTab === "artifacts";
-  const widthKey = hostPanel?.layout === "workshop" ? "workshop-artifacts"
+  const widthKey = docked ? CHAT_OVERVIEW_WIDTH.id : hostPanel?.layout === "workshop" ? "workshop-artifacts"
     : preview ? "chat-inspector-preview" : INSPECTOR_PANEL_ID;
   const [width, setWidth] = React.useState<number | null>(null);
   const [viewport, setViewport] = React.useState<number>();
   React.useEffect(() => {
+    if (docked) {
+      try { setWidth(readPanelWidth(widthKey, window.localStorage)); }
+      catch { setWidth(null); }
+      return;
+    }
     const restore = () => {
       setViewport(window.innerWidth);
       try {
@@ -555,47 +591,72 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     restore();
     window.addEventListener("resize", restore);
     return () => window.removeEventListener("resize", restore);
-  }, [widthKey, useOverview]);
+  }, [widthKey, useOverview, docked]);
   const applyWidth = React.useCallback((next: number) => {
-    const adjusted = clampPanelWidth(next, window.innerWidth);
+    // Persist the preference, never a temporary limit caused by a narrower window.
+    const adjusted = clampPanelWidth(next, window.innerWidth, docked ? CHAT_OVERVIEW_WIDTH : undefined);
     setWidth(adjusted);
     try { writePanelWidth(widthKey, adjusted, window.localStorage); } catch { /* 无本地存储时仍能调宽 */ }
-  }, [widthKey]);
-  const docked = useOverview && props.dockedOverview === true && !mobile;
+  }, [widthKey, docked]);
   const sizable = !mobile && !collapsed;
+  const overviewRange = useOverviewRange(inspectorRef, docked && sizable);
+  const overviewId = React.useId();
   const floating = useOverview && sizable && !docked;
   const previewWidth = viewport ? Math.min(PREVIEW_WIDTH, Math.round(viewport * 0.43)) : PREVIEW_WIDTH;
-  const effectiveWidth = width ?? (preview ? previewWidth : useOverview ? OVERVIEW_WIDTH : PANEL_WIDTH_DEFAULT);
+  const effectiveWidth = docked
+    ? clampPanelWidth(width ?? overviewRange.reset, undefined, overviewRange)
+    : width ?? (preview ? previewWidth : useOverview ? OVERVIEW_WIDTH : PANEL_WIDTH_DEFAULT);
   const isWidePanel = effectiveWidth >= Math.min(480, previewWidth);
-  const dockedWidth = docked && !collapsed ? effectiveWidth : 0;
+  const dockedWidth = docked && sizable ? effectiveWidth : 0;
   React.useEffect(() => { onDockedWidthChange?.(dockedWidth); }, [dockedWidth, onDockedWidthChange]);
   React.useEffect(() => () => { onDockedWidthChange?.(0); }, [onDockedWidthChange]);
 
   const showOverview = useOverview && overview && !collapsed;
-  const headerTrigger = useOverview && props.dockedOverview ? props.overviewTriggerTarget : null;
+  const headerTrigger = docked ? props.overviewTriggerTarget : null;
   const toggleRef = React.useRef<HTMLButtonElement>(null);
+  const backRef = React.useRef<HTMLButtonElement>(null);
   const restoreToggleFocus = React.useRef(false);
+  const lastCloseRequest = React.useRef(props.closeRequest);
+  React.useLayoutEffect(() => {
+    if (lastCloseRequest.current === props.closeRequest) return;
+    lastCloseRequest.current = props.closeRequest;
+    if (!docked) return;
+    restoreToggleFocus.current = false;
+    setOverride("collapsed");
+  }, [docked, props.closeRequest]);
   React.useEffect(() => {
-    if (!docked || !restoreToggleFocus.current) return;
+    if (!docked) return;
+    if (mobile && !collapsed && !inspectorRef.current?.contains(document.activeElement)) {
+      restoreToggleFocus.current = true;
+    }
+    if (!restoreToggleFocus.current) return;
     toggleRef.current?.focus({ preventScroll: true });
     if (collapsed) restoreToggleFocus.current = false;
-  }, [collapsed, docked]);
+  }, [collapsed, docked, mobile]);
+  // Opening a detail or going back unmounts the focused row. Keep Escape
+  // available in the pane without stealing focus from the chat or a dialog.
+  React.useEffect(() => {
+    if (!docked || collapsed || document.activeElement !== document.body) return;
+    (showOverview ? toggleRef : backRef).current?.focus({ preventScroll: true });
+  }, [collapsed, docked, showOverview]);
+  const toggleLabel = t(collapsed ? "chatInspector.overview" : !docked ? "chatInspector.collapse"
+    : mobile ? "chatEntry.backToConversation" : "chatInspector.overview.close");
   const overviewToggle = (
     <button type="button" ref={toggleRef}
-      aria-label={t(collapsed ? "chatInspector.overview" : "chatInspector.collapse")}
-      title={t(collapsed ? "chatInspector.overview" : "chatInspector.collapse")}
-      data-testid={collapsed ? "chat-task-workbench-inspector-expand" : "chat-task-workbench-inspector-collapse"}
+      aria-label={toggleLabel}
+      title={toggleLabel}
+      data-testid={!collapsed ? "chat-task-workbench-inspector-collapse"
+        : mobile && docked ? "chat-task-workbench-mobile-open" : "chat-task-workbench-inspector-expand"}
       aria-expanded={!collapsed} onClick={() => {
         if (collapsed) {
           restoreToggleFocus.current = true;
           setOverride("expanded");
         } else closeInspector();
       }} className={cn("flex h-8 items-center justify-center gap-2 rounded-control text-14 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        collapsed && headerTrigger ? "px-2" : "w-8")}>
-      {collapsed ? <>
-        <PanelRightOpen aria-hidden className="h-[18px] w-[18px]" />
-        {headerTrigger && <span>{t("chatInspector.overview")}</span>}
-      </> : <X aria-hidden className="h-[18px] w-[18px]" />}
+        mobile && docked ? "h-10 w-10" : "w-8")}>
+      {collapsed ? <PanelRightOpen aria-hidden className="h-[18px] w-[18px]" />
+        : docked && !mobile ? <PanelRightClose aria-hidden className="h-[18px] w-[18px]" />
+        : <X aria-hidden className="h-[18px] w-[18px]" />}
     </button>
   );
   const threadMaterials = showOverview ? materials?.items.filter((item) =>
@@ -604,10 +665,26 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     message.citations.map((citation) => ({ ...citation, messageId: message.id }))) ?? [] : [];
   const sourceCount = threadMaterials.length + rightPanelMaterials.items.length + citations.length;
   const totalArtifacts = artifactsCount + generated.artifacts.length;
+  const overviewSection = docked ? "mb-7" : "border-t border-border-subtle py-4";
+  const overviewHeading = cn("flex items-center gap-2",
+    docked ? "text-13 font-medium text-muted-foreground" : "text-14 font-semibold");
+  const [missingSource, setMissingSource] = React.useState(false);
+  React.useEffect(() => { setMissingSource(false); }, [threadId, showOverview]);
+  const locateMessage = (messageId: string) => {
+    const found = highlightChatMessage(messageId);
+    setMissingSource(!found);
+    if (mobile && found) {
+      closeInspector();
+      // The transcript regains layout when the compact overview page closes.
+      requestAnimationFrame(() => highlightChatMessage(messageId));
+    }
+  };
 
   const inspector = (
     <aside
       ref={inspectorRef}
+      id={docked ? overviewId : undefined}
+      data-overview-page={docked && mobile && !collapsed ? "true" : undefined}
       {...dragHandlers}
       onKeyDown={(event) => {
         if (!hostPanel && !docked) return;
@@ -620,10 +697,10 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       style={sizable ? { width: `${String(effectiveWidth)}px` } : undefined}
       className={cn(
         "relative flex min-h-0 min-w-0 shrink-0 flex-col border-l border-border-subtle bg-panel-alt",
-        docked && !collapsed && "h-full self-stretch bg-muted/25",
+        docked && !collapsed && "h-full self-stretch bg-muted/20",
         docked && collapsed && "absolute right-2 top-2 z-20 border-0 bg-transparent",
         floating && "my-3 mr-3 h-[calc(100%_-_1.5rem)] self-stretch rounded-card border bg-card shadow-md",
-        mobile ? "min-h-0 flex-1 w-full border-l-0" : collapsed ? "w-10" : undefined,
+        mobile && !(docked && collapsed) ? "min-h-0 flex-1 w-full border-l-0" : collapsed ? "w-10" : undefined,
       )}
       data-testid="chat-task-workbench-inspector"
       data-collapsed={collapsed ? "true" : "false"}
@@ -641,20 +718,35 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
           edge="left"
           width={effectiveWidth}
           onWidthChange={applyWidth}
-          label={t("chatInspector.resize")}
+          label={t(docked ? "chatInspector.overview.resize" : "chatInspector.resize")}
+          {...(docked && {
+            hint: t("chatInspector.overview.resizeHint"),
+            pixels: overviewRange,
+            controls: overviewId,
+            className: "-left-1.5 w-3",
+          })}
           testId="chat-task-workbench-inspector-resize"
         />
       )}
       <ChatMaterialsDropOverlay active={dropActive} />
       {useOverview ? (
-        <div className={cn("flex shrink-0 items-center justify-between gap-2", collapsed ? "justify-center" : "min-h-16 pl-5 pr-4")}>
-          {!collapsed && (showOverview
-            ? <h2 className="text-16 font-semibold">{t("chatInspector.overview")}</h2>
+        <div className={cn("flex shrink-0 items-center justify-between gap-2",
+          collapsed ? "justify-center" : docked ? "h-12 pl-5 pr-3" : "min-h-16 pl-5 pr-4")}>
+          {!collapsed && (docked || showOverview
+            ? <div className="flex min-w-0 items-center gap-1">
+              {!showOverview && <button type="button" ref={backRef} aria-label={t("chatInspector.overview.back")} title={t("chatInspector.overview.back")}
+                className="-ml-2 grid h-8 w-8 shrink-0 place-items-center rounded-control transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => setOverview(true)}>
+                <ArrowLeft aria-hidden className="h-4 w-4" />
+              </button>}
+              <h2 className="truncate text-16 font-semibold">{t(showOverview ? "chatInspector.overview"
+                : preview && (openInPanel || generatedPreview) ? "chatInspector.overview.preview" : TAB_META[activeTab].labelKey)}</h2>
+            </div>
             : <button type="button" className="-ml-2 flex items-center gap-1 rounded-control p-1 text-14 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setOverview(true)}>
               <ChevronLeft aria-hidden className="h-4 w-4" />{t("chatInspector.overview")}
             </button>)}
           <div className="flex items-center gap-1">
-            {!collapsed && !mobile ? (
+            {!collapsed && !mobile && !docked ? (
               <button
                 type="button"
                 data-testid="chat-inspector-toggle-wide"
@@ -766,10 +858,11 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       </div>}
 
       {showOverview && (
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 text-13" data-testid="chat-session-overview">
-          <section className="border-t border-border-subtle py-4">
+        <div className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 text-13", docked && "pt-3")}
+          data-testid="chat-session-overview">
+          <section className={overviewSection}>
             <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
-              <h3 className="flex items-center gap-2 text-14 font-semibold">
+              <h3 className={overviewHeading}>
                 {t("chatInspector.artifacts")}
                 {totalArtifacts > 0 && !loading && !artifactsError && generated.count !== null &&
                   <span className="text-13 font-normal text-muted-foreground"> {totalArtifacts}</span>}
@@ -785,7 +878,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
               <p className="pb-2 leading-relaxed text-muted-foreground">{t("chatInspector.overview.artifactsEmpty")}</p>
             )}
             {artifacts?.items.map((item) => (
-              <OverviewFileRow key={item.artifactId} name={stripCanvasFenceIdentity(item.title)} kind="text"
+              <OverviewFileRow key={item.artifactId} name={stripCanvasFenceIdentity(item.title)} kind="text" wrapName={docked}
                 detail={<>{t(`chatInspector.artifacts.mode.${item.mode}`)}
                   {item.version !== null && t("chatInspector.artifacts.version", { version: item.version })}</>}
                 onPreview={() => { selectTab("artifacts"); openArtifactInPanel(item); }} />
@@ -793,7 +886,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
             {generated.artifacts.map((artifact) => {
               const latest = artifact.versions.at(-1);
               const kind = artifact.kind === "docx" ? "doc" : artifact.kind === "png" ? "image" : artifact.kind === "pdf" ? "pdf" : "file";
-              return <OverviewFileRow key={artifact.artifactId} name={artifact.name} kind={kind}
+              return <OverviewFileRow key={artifact.artifactId} name={artifact.name} kind={kind} wrapName={docked}
                 detail={[artifact.kind === "other" ? null : artifact.kind.toUpperCase(),
                   latest && formatBytes(latest.sizeBytes),
                   latest && t("artifactVersions.version", { version: latest.version }),
@@ -816,9 +909,9 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
             )}
             {artifactsError && <OverviewRow label={t("ui.retry")} onClick={onRetry} />}
           </section>
-          <section className="border-t border-border-subtle py-4">
+          <section className={overviewSection}>
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="flex items-center gap-2 text-14 font-semibold">
+              <h3 className={overviewHeading}>
                 {t("chatInspector.sources")}
                 {sourceCount > 0 && !loading && !materialsError &&
                   <span className="text-13 font-normal text-muted-foreground"> {sourceCount}</span>}
@@ -849,6 +942,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
             {threadMaterials.map((item) => (
               <RightPanelMaterialCard compact
                 key={item.id}
+                onLocate={docked && item.messageId ? () => locateMessage(item.messageId) : undefined}
                 item={{
                   id: item.id,
                   filename: item.filename,
@@ -868,15 +962,13 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
             ))}
             {citations.map((citation) => (
               <OverviewRow key={`${citation.messageId}:${citation.citationId}`} label={citation.sourceFullName} Icon={Link2}
-                detail={t("chatInspector.locateCitation")} onClick={() => {
-                  if (mobile) closeInspector();
-                  requestAnimationFrame(() => highlightChatMessage(citation.messageId));
-                }} />
+                detail={t("chatInspector.locateCitation")} onClick={() => locateMessage(citation.messageId)} />
             ))}
+            {missingSource && <p role="status" className="text-12 text-muted-foreground">{t("chatInspector.missingSource")}</p>}
             {loading && <p role="status" className="text-muted-foreground">{t("chatInspector.materials.loading")}</p>}
             {materialsError && <OverviewRow label={t("ui.retry")} onClick={onRetry} />}
           </section>
-          {hasSelection && (roster !== undefined || showKnowledge) && <section className="border-t border-border-subtle py-4">
+          {hasSelection && (roster !== undefined || showKnowledge) && <section className={overviewSection}>
             {roster !== undefined && <OverviewRow Icon={Bot} label={t("chatInspector.assistants")}
               detail={roster.roster?.agents[0]?.name} onClick={() => selectTab("roster")} />}
             {showKnowledge && <OverviewRow Icon={Brain} label={t("chatInspector.memory")}
@@ -940,6 +1032,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
             {openInPanel && threadId ? (
               <ArtifactDetail
                 overview={useOverview}
+                docked={docked}
                 tabs={artifactTabs}
                 onActivate={(id) => { setArtifactTabs((prev) => activateTab(prev, id)); }}
                 onClose={(id) => { setArtifactTabs((prev) => closeTab(prev, id)); }}
@@ -950,13 +1043,13 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
                 onBack={() => { setGeneratedPreview(false); setArtifactListMode(true); }}
                 onEnlarge={onOpenArtifact !== undefined && openInPanel.kind === "artifact"
                   ? () => { onOpenArtifact(openInPanel.item); }
-                  : openFile && threadId
+                  : openFile && threadId && !(docked && /\.docx$/i.test(openFile.filename))
                     ? () => { setEnlargedFile({ threadId, attachment: openFile }); }
                   : undefined}
               />
             ) : preview && generatedPreview && generated.artifact ? (
-              <div className="mx-5 min-w-0 border-t border-border-subtle pb-5 pt-3">
-                <AgentArtifactVersionsView embedded documentPreview state={generated} />
+              <div className={cn("mx-5 min-w-0 pb-5 pt-3", !docked && "border-t border-border-subtle")}>
+                <AgentArtifactVersionsView embedded documentPreview wordExcerpt={docked} state={generated} />
               </div>
             ) : (
             <ChatArtifactsPanel
@@ -1020,7 +1113,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       {inspector}
     </div>
   </>;
-  if (!mobile) return headerTrigger && collapsed ? createPortal(overviewToggle, headerTrigger) : inspector;
+  if (!mobile || docked) return headerTrigger && collapsed ? createPortal(overviewToggle, headerTrigger) : inspector;
   // Host workspaces share the Inspector content without a document-level Escape
   // interceptor: the independent member-chat plugin must keep its own keyboard focus.
   if (hostPanel) return <>
@@ -1038,13 +1131,12 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
         title={t(useOverview ? "chatInspector.overview" : "chatInspector.openMobile")}
         className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-container px-2 text-14 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <PanelRightOpen aria-hidden className="h-[18px] w-[18px]" />
-        {headerTrigger && <span className="hidden sm:inline">{t("chatInspector.overview")}</span>}
       </button>
     </DialogTrigger>
   );
   return (
     <Dialog open={!collapsed} onOpenChange={(open) => { if (open) setOverride("expanded"); else closeInspector(); }}>
-      {headerTrigger ? createPortal(openMobile, headerTrigger) : openMobile}
+      {openMobile}
       <DialogContent
         hideClose
         aria-describedby={undefined}
@@ -1114,9 +1206,10 @@ function RunDetailsTab({
  * 而不是画一颗点了没反应的——同 `ChatArtifactsPanel` 的 `onOpen` 可选约定（#2099）。
  */
 function ArtifactDetail({
-  threadId, projectId, bearer, tab, onBack, onEnlarge, tabs, onActivate, onClose, overview,
+  threadId, projectId, bearer, tab, onBack, onEnlarge, tabs, onActivate, onClose, overview, docked,
 }: {
   readonly overview: boolean;
+  readonly docked: boolean;
   readonly threadId: string;
   readonly projectId: string | null;
   readonly bearer: string | undefined;
@@ -1175,7 +1268,8 @@ function ArtifactDetail({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="chat-inspector-artifact-detail">
-      <div className={cn("flex items-center gap-1", overview ? "mx-5 border-t border-border-subtle py-3" : "border-b border-border px-2 py-1.5")}>
+      <div className={cn("flex items-center gap-1", overview ? "mx-5 py-3" : "border-b border-border px-2 py-1.5",
+        overview && !docked && "border-t border-border-subtle")}>
         {!overview && <button
           type="button"
           onClick={onBack}
@@ -1275,13 +1369,16 @@ function ArtifactDetail({
          * 「不支持预览，请下载」）。渲染与模态**共用同一份** `ChatAttachmentView`，
          * 同一个文件在两处长得逐字一样。
          */
-        <div className={cn("min-h-0 flex-1 overflow-auto", overview ? "mx-5 mb-5 [&_pre]:max-h-full [&_pre]:bg-card [&_pre]:p-5 [&_pre]:text-14 [&_pre]:leading-relaxed" : "p-2")} data-testid="chat-inspector-file-view">
+        <div className={cn("min-h-0 flex-1 overflow-auto", overview ? "mx-5 mb-5 [&_pre]:max-h-full [&_pre]:text-14 [&_pre]:leading-relaxed" : "p-2",
+          overview && (docked ? "[&_pre]:border-0 [&_pre]:bg-transparent [&_pre]:p-0" : "[&_pre]:bg-card [&_pre]:p-5"))}
+          data-testid="chat-inspector-file-view">
           <ChatAttachmentView
             key={tab.id}
             threadId={tab.threadId}
             attachmentId={tab.attachmentId}
             filename={tab.title}
             mime={tab.mime}
+            wordExcerpt={docked}
             onState={({ src, failed }) => setFileBlob(src && !failed ? { tab, url: src } : null)}
             compact
           />
@@ -1305,7 +1402,8 @@ function ArtifactDetail({
          * 正文本身仍然在栏宽内重排。
          */
         className={cn("min-h-0 flex-1 overflow-y-auto [&_pre]:overflow-x-auto [&_table]:block [&_table]:overflow-x-auto",
-          overview ? "mx-5 mb-5 mt-3 rounded-card border border-border-subtle bg-card p-5 text-14 leading-relaxed shadow-sm" : "px-3 py-2 text-13")}
+          overview ? "mx-5 mb-5 mt-3 text-14 leading-relaxed" : "px-3 py-2 text-13",
+          overview && !docked && "rounded-card border border-border-subtle bg-card p-5 shadow-sm")}
         key={tab.id}
         threadId={threadId}
         projectId={projectId}

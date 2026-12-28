@@ -6,6 +6,8 @@ const cssPath = vi.hoisted(() => require.resolve("@copilotkit/react-core/v2/styl
 vi.mock(cssPath, () => ({}));
 import { CopilotKit, useRenderTool } from "@copilotkit/react-core/v2";
 import { TaskTimeline, resolveTraceAnchors } from "@/components/chat/workbench/task-timeline";
+import { ChatEntryContext } from "@/components/chat/chat-entry-layout";
+import { FocusedSkillNameContext } from "@/components/chat/copilotkit-v2-agent-identity";
 import { CopilotKitV2ToolRenderers } from "@/components/chat/copilotkit-v2-tool-renderers";
 import type { ExecutionEvent } from "@repo/contracts/execution-journal";
 const base = { runId: "run-a", emittedAt: "2026-09-07T00:00:00Z" };
@@ -21,6 +23,35 @@ function DecisionRenderer() {
   return null;
 }
 describe("framework task timeline", () => {
+  it("shares one author and elapsed-time row across the main chat's progress and final message", () => {
+    const trace: ExecutionEvent[] = [
+      ...events,
+      { ...base, seq: 5, kind: "status", status: "succeeded", emittedAt: "2026-09-07T00:00:16Z" },
+    ];
+    render(<ChatEntryContext.Provider value={{ sidebar: null, title: null, showConversation: vi.fn() }}>
+      <FocusedSkillNameContext.Provider value="资料整理">
+        <CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}>
+          <TaskTimeline messages={[
+            { id: "user", role: "user", content: "开始" },
+            { id: "progress", role: "assistant", content: "先列出资料" },
+            { id: "answer", role: "assistant", content: "最终结论" },
+          ]} messageRuns={{ progress: "run-a", answer: "run-a" }} events={{ "run-a": trace }} isRunning={false} />
+        </CopilotKit>
+      </FocusedSkillNameContext.Provider>
+    </ChatEntryContext.Provider>);
+    const identity = screen.getByTestId("chat-v2-agent-identity");
+    expect(identity).toHaveTextContent("资料整理");
+    const toggle = screen.getByTestId("run-trace-toggle");
+    expect(identity.parentElement).toBe(toggle.parentElement);
+    expect(toggle).toHaveTextContent("用时 16秒");
+    expect(toggle).not.toHaveTextContent("工具");
+    expect(screen.getByText("最终结论").closest("[data-chat-latest]")).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("run-trace-body")).toBeVisible();
+    expect(toggle).toHaveTextContent("工具 1 次");
+    expect(screen.getByTestId("chat-v2-agent-identity")).toBe(identity);
+    expect(screen.getByText("最终结论")).toBeVisible();
+  });
   it("hides every failed-run assistant bubble, keeps the user and other runs, and restores after remount", () => {
     localStorage.clear();
     const longFailure = "这次图片生成未完成。".repeat(80);

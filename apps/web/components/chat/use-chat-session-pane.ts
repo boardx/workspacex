@@ -1,14 +1,19 @@
 "use client";
 
 import * as React from "react";
+import { CHAT_OVERVIEW_WIDTH } from "@/lib/chat-workbench/panel-width";
 
 /** Preview can borrow the sidebar's space without overwriting the user's saved layout. */
 export function useChatSessionPane(layoutRef: React.RefObject<HTMLElement>, enabled: boolean) {
   const [width, setInspectorWidth] = React.useState(0);
-  const [narrow, setNarrow] = React.useState(false);
+  const [available, setAvailable] = React.useState<number>();
   const [collapsed, setCollapsed] = React.useState(false);
-  const [override, setOverride] = React.useState(false);
-  const compact = enabled && (width >= 480 || (width > 0 && narrow));
+  const [closeRequest, requestClose] = React.useReducer((n: number) => n + 1, 0);
+  // Base breakpoints on the space left by the global app rail. Dragging the
+  // divider must not toggle the list or move the divider out from under the pointer.
+  const overviewPage = enabled && available !== undefined &&
+    available < Math.max(768, CHAT_OVERVIEW_WIDTH.centerMin + CHAT_OVERVIEW_WIDTH.min);
+  const compact = enabled && width > 0 && available !== undefined && available < 1100;
   React.useEffect(() => {
     if (!enabled) return;
     try {
@@ -17,20 +22,22 @@ export function useChatSessionPane(layoutRef: React.RefObject<HTMLElement>, enab
     const container = layoutRef.current;
     if (!container || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setNarrow(entry.contentRect.width < 1300);
+      if (entry) setAvailable(entry.contentRect.width);
     });
     observer.observe(container);
     return () => observer.disconnect();
   }, [enabled, layoutRef]);
-  React.useEffect(() => { setOverride(false); }, [compact]);
   const updateSessionListCollapsed = React.useCallback((next: boolean) => {
-    setOverride(compact && !next);
+    if (!next && compact) requestClose();
     setCollapsed(next);
     try { window.localStorage.setItem("chat.sessionListCollapsed", next ? "1" : "0"); } catch { /* Browser storage is optional. */ }
   }, [compact]);
   return {
-    sessionListCollapsed: collapsed || (compact && !override),
+    sessionListCollapsed: collapsed || compact,
+    closeRequest,
+    requestClose,
     updateSessionListCollapsed,
+    overviewPage,
     setInspectorWidth,
   };
 }

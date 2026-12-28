@@ -3,7 +3,7 @@ import { useChatPrivacyEpoch } from "@/lib/chat/use-history-privacy";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
-import { Share2 } from "lucide-react";
+import { Share, Share2 } from "lucide-react";
 import type { chatShare } from "@repo/contracts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -21,14 +21,15 @@ function errorCopy(error: unknown): MessageKey {
   return "chatShare.failed";
 }
 
-export function ChatShareButton({ threadId, bearer }: { threadId: string; bearer: string }) {
+export function ChatShareButton({ threadId, bearer, compact }: { threadId: string; bearer: string; compact?: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
   const epoch = useChatPrivacyEpoch(threadId, bearer);
   if (epoch !== undefined) return null;
   return <Dialog open={open} onOpenChange={setOpen}>
-    <Button variant="ghost" size="xs" onClick={() => setOpen(true)} data-testid="chat-share-open">
-      <Share2 aria-hidden className="h-3.5 w-3.5" />{t("chatShare.share")}
+    <Button variant="ghost" size="xs" className={compact ? "h-9 w-9 rounded-xl p-0" : undefined} title={t("chatShare.share")} onClick={() => setOpen(true)} data-testid="chat-share-open">
+      {compact ? <Share aria-hidden className="h-4 w-4" /> : <Share2 aria-hidden className="h-3.5 w-3.5" />}
+      <span className={compact ? "sr-only" : undefined}>{t("chatShare.share")}</span>
     </Button>
     {open && <ShareDialog key={threadId + bearer} threadId={threadId} bearer={bearer} />}
   </Dialog>;

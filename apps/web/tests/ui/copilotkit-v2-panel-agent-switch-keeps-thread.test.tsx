@@ -17,7 +17,7 @@
  * 反证（实测记录在 PR 正文）：把 `key={selectedAgentId ?? "__server_default__"}`
  * 加回 `CopilotKitV2PanelBody`，本用例如实回红。
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const copilotkitV2CssPath = vi.hoisted(() => require.resolve("@copilotkit/react-core/v2/styles.css"));
@@ -113,7 +113,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   diagramMountCount.current = 0;
   window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "b");
+  // History is hydrated only after the SDK registers the runtime's default agent.
+  const originalFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith("/api/copilotkit/info")) {
+      return Response.json({ version: "0.3.28", agents: { default: { description: "Chat agent" } } });
+    }
+    return originalFetch(input, init);
+  });
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("copilotkit-v2-panel 在既有对话里换 agent（issue #3028）", () => {
   it.each([false, true])("保留历史与草稿，允许更换当前 Agent（步骤默认 %s）", async workshop => {
@@ -141,10 +152,15 @@ describe("copilotkit-v2-panel 在既有对话里换 agent（issue #3028）", () 
       expect(diagramMountCount.current).toBe(1);
       expect(screen.getByTestId("copilotkit-v2-messages")).toHaveTextContent("HISTORY-3028-SENTINEL");
 
-      await waitFor(() => expect(error.mock.calls.length).toBeGreaterThan(0));
+      // The registered agent must have loaded this conversation. A successful
+      // runtime handshake does not emit an error to use as a readiness signal.
+      await waitFor(() => expect(listMessages).toHaveBeenCalledWith(
+        workshop ? "thr-aidt" : "thr-3028", expect.anything(), "b",
+      ));
       const diagnostics = [...warn.mock.calls, ...error.mock.calls]
         .map((args) => args.map(String).join(" "));
       expect(diagnostics.some((line) => line.includes("Agent default not found"))).toBe(false);
+      expect(diagnostics.some((line) => line.includes("runtime_info_fetch_failed"))).toBe(false);
     } finally {
       warn.mockRestore();
       error.mockRestore();

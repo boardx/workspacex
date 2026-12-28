@@ -15,7 +15,7 @@
  * 不能随每次按键增长。若 `markdownRenderer`/`copyButton` 退回未 `useCallback` 的
  * 内联箭头函数，这个断言会失败（每次按键 +1）——这正是本测试要防住的回归。
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const copilotkitV2CssPath = vi.hoisted(() => require.resolve("@copilotkit/react-core/v2/styles.css"));
@@ -94,7 +94,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   diagramMountCount.current = 0;
   window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "b");
+  // History is hydrated only after the SDK registers the runtime's default agent.
+  const originalFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith("/api/copilotkit/info")) {
+      return Response.json({ version: "0.3.28", agents: { default: { description: "Chat agent" } } });
+    }
+    return originalFetch(input, init);
+  });
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("copilotkit-v2-panel 打字时消息里的画布不被重新挂载（issue #2132）", () => {
   it("敲 5 个字符后，画布探针的真实挂载次数仍是 1（不是随按键次数增长）", async () => {

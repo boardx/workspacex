@@ -9,8 +9,35 @@ import { describe, expect, it } from "vitest";
 import {
   PANEL_WIDTH_DEFAULT, PANEL_WIDTH_KEY_STEP, PANEL_WIDTH_KEY_STEP_LARGE,
   PANEL_WIDTH_MAX, PANEL_WIDTH_MIN, clampPanelWidth, panelWidthStorageKey,
-  readPanelWidth, widthFromDrag, widthFromKey, writePanelWidth,
+  chatOverviewRange, readPanelWidth, widthFromDrag, widthFromKey, writePanelWidth,
 } from "@/lib/chat-workbench/panel-width";
+
+describe("chat overview splitter", () => {
+  it("uses the actual space beside the transcript, reserving 480px after the session list", () => {
+    expect(chatOverviewRange(1250).max).toBe(640);
+    expect(chatOverviewRange(844.5).max).toBe(364);
+    expect(chatOverviewRange(760).max).toBe(280);
+    expect(chatOverviewRange(700).max).toBe(280);
+    expect(chatOverviewRange().max).toBe(640);
+  });
+
+  it("matches pointer movement and clamps to the live bounds", () => {
+    const range = chatOverviewRange(1040);
+    expect(widthFromDrag("left", 340, 800, 710, 1040, range)).toBe(430);
+    expect(widthFromDrag("left", 340, 800, 100, 1040, range)).toBe(560);
+    expect(widthFromDrag("left", 340, 800, 910, 1040, range)).toBe(280);
+  });
+
+  it("uses small and large steps, absolute Home/End and the preferred reset value", () => {
+    const key = (name: string, shift = false) => widthFromKey("left", 400, name, shift, 950, chatOverviewRange(950));
+    expect(key("ArrowLeft")).toBe(410);
+    expect(key("ArrowRight", true)).toBe(360);
+    expect(key("Home")).toBe(280);
+    expect(key("End")).toBe(470);
+    expect(key("Enter")).toBe(340);
+    expect(key("Tab")).toBeNull();
+  });
+});
 
 describe("clampPanelWidth", () => {
   it("夹到绝对上下限", () => {

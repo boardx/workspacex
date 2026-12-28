@@ -128,6 +128,7 @@ test.describe("Round E18: Real Browser Zero-Login 10-Module Core E2E", () => {
       expect(chatBody).not.toContain("/wx_local_ocr");
       expect(chatBody).not.toContain("/wx_local_knowledge_search");
 
+      await page.getByTestId("chat-composer-tools").click();
       const skillMountBtn = page.getByTestId("chat-skill-mount").first();
       await expect(skillMountBtn).toBeVisible();
       await skillMountBtn.click();

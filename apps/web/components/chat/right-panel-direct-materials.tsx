@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import {
-  Check, ChevronDown, ChevronRight, ChevronUp, Copy, Eye, File as FileIcon, FileImage,
+  Check, ChevronDown, ChevronRight, ChevronUp, Copy, CornerUpLeft, Eye, File as FileIcon, FileImage,
   FileSpreadsheet, FileText, Loader2, Plus, Presentation, ScanText, Trash2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -61,11 +61,12 @@ const FILE_TONE: Record<AttachmentIconKind, string> = {
 };
 
 /** 产物和来源共用整行预览入口。上传中或上传失败的文件没有可打开的目标。 */
-export function OverviewFileRow({ name, kind, detail, onPreview }: {
+export function OverviewFileRow({ name, kind, detail, onPreview, wrapName = false }: {
   name: string;
   kind: AttachmentIconKind;
   detail: React.ReactNode;
   onPreview?: (() => void) | undefined;
+  wrapName?: boolean;
 }) {
   const Icon = TYPE_ICON[kind];
   const { t } = useI18n();
@@ -75,7 +76,7 @@ export function OverviewFileRow({ name, kind, detail, onPreview }: {
         <Icon className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-14 font-medium">{name}</span>
+        <span className={wrapName ? "line-clamp-2 text-14 font-medium [overflow-wrap:anywhere]" : "block truncate text-14 font-medium"}>{name}</span>
         {onPreview && <span className="sr-only">{t("chatInspector.previewItem")}</span>}
         <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-12 text-muted-foreground">{detail}</span>
       </span>
@@ -394,15 +395,17 @@ export function RightPanelDirectUploadButton({
 export function RightPanelMaterialCard({
   item,
   onPreview,
+  onLocate,
   onRemove,
   compact = false,
 }: {
   item: RightPanelMaterialItem;
   onPreview?: (() => void) | undefined;
+  onLocate?: (() => void) | undefined;
   onRemove?: () => void;
   compact?: boolean;
 }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const isZh = locale === "zh-CN";
   const [expanded, setExpanded] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
@@ -488,6 +491,11 @@ export function RightPanelMaterialCard({
       {compact ? <div className="flex items-center gap-1">
         <OverviewFileRow name={item.filename} kind={iconKindForMime(item.mime)} detail={metadata}
           onPreview={item.uploadState === "ready" ? onPreview : undefined} />
+        {onLocate && <button type="button" onClick={onLocate} title={t("chatInspector.jumpSource")}
+          aria-label={t("chatInspector.jumpSource")}
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-control text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <CornerUpLeft aria-hidden className="h-4 w-4" />
+        </button>}
         {remove}
       </div> : <div className="flex items-start gap-2">
         <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground" aria-hidden>

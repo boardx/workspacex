@@ -75,6 +75,7 @@ test(
     /* ═══════════ ① 真实浏览器选文件 → 真实 multipart 上传 → 201 ═══════════ */
 
     // 「加材料进这一轮」面板：点 📎 打开，再点「从本机文件选择」触发隐藏 input。
+    await page.getByTestId("chat-composer-tools").click();
     await page.getByTestId("chat-attachment-input").click();
     await expect(page.getByTestId("chat-attach-material-portal")).toBeVisible();
 
@@ -237,6 +238,7 @@ test.fixme("F153 附件在消息气泡里只读展示且不谎称已读取内容
   await login(page);
   await page.goto(`/chat?projectId=${CHAT_READ_E2E.restructureProjectId}&thread=${CHAT_READ_E2E.imageVisionThreadId}`);
 
+  await page.getByTestId("chat-composer-tools").click();
   await page.getByTestId("chat-attachment-input").click();
   await expect(page.getByTestId("chat-attach-material-portal")).toBeVisible();
   const uploadResponsePromise = page.waitForResponse((response) => (

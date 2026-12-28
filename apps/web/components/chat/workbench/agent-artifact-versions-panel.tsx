@@ -27,8 +27,9 @@ export function AgentArtifactVersionsPanel({ embedded, onCountChange, ...options
   return <AgentArtifactVersionsView embedded={embedded} state={state} />;
 }
 
-export function AgentArtifactVersionsView({ state, embedded = false, documentPreview = false }: {
+export function AgentArtifactVersionsView({ state, embedded = false, documentPreview = false, wordExcerpt = false }: {
   documentPreview?: boolean;
+  wordExcerpt?: boolean;
   state: AgentArtifactVersionState;
   embedded?: boolean;
 }) {
@@ -82,7 +83,7 @@ export function AgentArtifactVersionsView({ state, embedded = false, documentPre
     {artifact && selected && <>
       {!documentPreview && selectors}
       <AgentArtifactPreview key={state.draftKey} artifact={artifact} selected={selected}
-        sessionToken={state.sessionToken} toolbar={documentPreview ? selectors : null} />
+        sessionToken={state.sessionToken} toolbar={documentPreview ? selectors : null} wordExcerpt={wordExcerpt} />
       {selected.changeNote.trim() && <details key={`note:${state.draftKey}`} className="rounded-control text-12 text-muted-foreground">
         <summary className="cursor-pointer rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("artifactVersions.changeNote")}</summary>
         <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{selected.changeNote}</p>

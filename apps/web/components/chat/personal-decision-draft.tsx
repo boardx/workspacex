@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 export function PersonalDecisionDraft({
   disabled, inputDraft, onDraft, onSend, focusComposer, placement = "default",
 }: {
-  placement?: "default" | "shortcut" | "toolbar";
+  placement?: "default" | "shortcut" | "toolbar" | "menu";
   disabled: boolean;
   inputDraft: string;
   onDraft: (draft: string) => void;
@@ -106,6 +106,7 @@ export function PersonalDecisionDraft({
             className={cn(
               "gap-1.5 text-muted-foreground transition-colors duration-fast hover:text-card-foreground",
               placement === "shortcut" && "h-9 rounded-lg px-2 text-13 font-normal",
+              placement === "menu" && "h-9 w-full justify-start gap-2.5 rounded-lg px-2.5 text-14 font-normal text-card-foreground",
             )}
           >
             <Scale aria-hidden className={placement === "default" ? "h-3.5 w-3.5" : "h-4 w-4"} />
@@ -118,7 +119,7 @@ export function PersonalDecisionDraft({
           className="max-w-lg overflow-y-auto"
           data-testid="chat-decision-dialog"
           onCloseAutoFocus={(event) => {
-            if (!returnToComposer.current) return;
+            if (!returnToComposer.current && placement !== "menu") return;
             event.preventDefault();
             returnToComposer.current = false;
             focusComposer();

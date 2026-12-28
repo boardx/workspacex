@@ -141,6 +141,7 @@ test("TW-P1-2：材料预加载——选线程之前就能加材料", async ({ p
   );
 
   // Opening the real dialog proves React handlers are ready before touching its hidden input.
+  await page.getByTestId("chat-composer-tools").click();
   await page.getByTestId("chat-attachment-input").click();
   await expect(page.getByTestId("chat-attach-material-portal")).toBeVisible();
   const uploaded = page.waitForResponse(response =>

@@ -1092,12 +1092,27 @@ function useCopilotKitV2PanelController({
   const voiceActive = speech.listening || speech.connecting;
   // 默认 1 行（`rows={1}`），内容变多时按 scrollHeight 长高、封顶后内部滚动。
   // 先把 height 归零再量 scrollHeight，删行时才会缩回去。
-  React.useEffect(() => {
+  const fitComposer = React.useCallback(() => {
     const ta = composerInputRef.current;
-    if (!ta) return;
+    if (!ta?.clientWidth) return;
     ta.style.height = "auto";
     ta.style.height = `${Math.min(ta.scrollHeight, COMPOSER_MAX_HEIGHT_PX)}px`;
-  }, [inputDraft, voiceActive, speech.baseText, speech.committedText, speech.partialText]);
+  }, []);
+  React.useLayoutEffect(fitComposer, [fitComposer, inputDraft, voiceActive, speech.baseText, speech.committedText, speech.partialText]);
+  // A divider drag can rewrap the same draft. Ignore our own height changes.
+  React.useEffect(() => {
+    const ta = composerInputRef.current;
+    if (!ta || typeof ResizeObserver === "undefined") return;
+    let width = ta.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (ta.clientWidth === width) return;
+      width = ta.clientWidth;
+      fitComposer();
+      syncComposerMirrorScroll();
+    });
+    observer.observe(ta);
+    return () => observer.disconnect();
+  }, [fitComposer, syncComposerMirrorScroll]);
   // 每次开录都重新跟随（上一段录音里用户往上翻过，不该影响下一段）。
   React.useEffect(() => {
     if (voiceActive) voiceFollowRef.current = true;

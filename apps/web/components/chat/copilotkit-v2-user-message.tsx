@@ -120,7 +120,7 @@ function V2UserMessageRenderer({
   return (
     <div className="flex flex-col gap-1" {...(messageId === null ? {} : { [MESSAGE_ANCHOR_ATTR]: messageId })}>
       <div data-testid="chat-user-message-text" className={entryLayout
-        ? "self-end whitespace-pre-wrap break-words rounded-2xl bg-secondary px-4 py-3 text-14 leading-relaxed text-secondary-foreground md:text-16"
+        ? "max-w-full self-end whitespace-pre-wrap rounded-2xl bg-secondary px-4 py-2 text-14 text-secondary-foreground [overflow-wrap:anywhere] md:text-16"
         : "whitespace-pre-wrap text-13 text-secondary-foreground"}>
         {typeof content === "string" ? stripControlMarkersForDisplay(content) : content}
       </div>

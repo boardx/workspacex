@@ -32,11 +32,12 @@ export async function capturePaperMatrix(page: Page, label: string, anchor: stri
       await page.evaluate(() => document.fonts.ready);
       if (label === "chat-empty") {
         // Visibility alone accepts partially clipped headings. Require the
-        // whole opening prompt and every real template inside the message pane.
-        const pane = page.getByTestId("copilotkit-v2-messages");
+        // prompt and the shortcuts below the composer in the same visible column.
+        const pane = page.getByTestId("chat-task-workbench-preattach-dropzone");
         const targets = page.locator('[data-testid="chat-task-workbench-goal-headline"], [data-testid^="chat-task-workbench-template-"]');
         await expect(targets).toHaveCount(5);
         for (const target of await targets.all()) {
+          await expect(target).toBeInViewport({ ratio: 1 });
           await expect.poll(async () => {
             const frame = await pane.boundingBox();
             const box = await target.boundingBox();

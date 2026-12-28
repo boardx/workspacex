@@ -17,6 +17,7 @@ import type { ActiveFile } from "@/lib/agui-file-events";
  * 不存在资源的请求。
  */
 export function useProducedFileDownload(file: ActiveFile, threadId: string | null): {
+  readonly attachmentId: string | null;
   readonly src: string | null;
   readonly failed: boolean;
   readonly iconKind: AttachmentIconKind;
@@ -28,5 +29,5 @@ export function useProducedFileDownload(file: ActiveFile, threadId: string | nul
     : null;
   const { src, failed } = useAuthedImageSrc(downloadUrl);
   const iconKind: AttachmentIconKind = file.mime !== null ? iconKindForMime(file.mime) : "file";
-  return { src, failed, iconKind };
+  return { attachmentId, src, failed, iconKind };
 }

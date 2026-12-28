@@ -23,6 +23,7 @@ import { knowledgeGraph, KG_TRI_STATE_LABEL_ZH, type KgRecalledMemory } from "@r
 import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 import type { ClaimSources, ThreadKnowledge, TurnMemory } from "@/lib/knowledge-graph-api";
 import { AnswerKnowledgeFooter } from "@/components/chat/knowledge/answer-knowledge-footer";
+import { ChatEntryContext } from "@/components/chat/chat-entry-layout";
 import { KnowledgePanel } from "@/components/chat/knowledge/knowledge-panel";
 import { TurnMemoryLine } from "@/components/chat/knowledge/turn-memory-line";
 import { OPEN_CLAIM_SOURCES_EVENT, takePendingClaimSources } from "@/lib/knowledge-graph-events";
@@ -81,6 +82,41 @@ function localMonthDay(iso: string): string {
 /* ── footer 本身 ─────────────────────────────────────────────────── */
 
 describe("AnswerKnowledgeFooter：引用 chip", () => {
+  it("主聊天折叠引用说明，保留真实编号、来源入口和检索异常", () => {
+    const onOpenSource = vi.fn();
+    render(<ChatEntryContext.Provider value={{ sidebar: null, title: null, showConversation: vi.fn() }}>
+      <AnswerKnowledgeFooter recalled={[TODO, RISK]} cited={[RISK.claimId]} onOpenSource={onOpenSource}
+        recallDegraded degradedChannels={["graph"]} />
+    </ChatEntryContext.Provider>);
+    const toggle = screen.getByTestId("kg-why-recall-toggle");
+    const citation = screen.getByTestId("kg-citation-c-risk");
+    expect(citation).toHaveTextContent("[2]");
+    expect(citation).not.toHaveTextContent(RISK.statement);
+    expect(citation).toHaveAccessibleName(expect.stringContaining(RISK.statement));
+    expect(screen.getByTestId("kg-recall-degraded")).toBeVisible();
+    expect(screen.getByTestId("kg-citation-conflict-c-risk")).toBeVisible();
+    expect(screen.queryByTestId("kg-citation-c-todo")).toBeNull();
+    fireEvent.click(citation);
+    expect(onOpenSource).toHaveBeenCalledWith(RISK.claimId);
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("kg-recall-reason-c-risk")).toHaveTextContent(RISK.statement);
+    expect(screen.getByTestId("kg-recall-reason-c-todo")).toHaveTextContent("未引用");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("kg-recall-degraded")).toBeVisible();
+  });
+  it("主聊天区分未引用和旧会话未记录引用情况", () => {
+    const view = (cited?: string[]) => <ChatEntryContext.Provider value={{ sidebar: null, title: null, showConversation: vi.fn() }}>
+      <AnswerKnowledgeFooter recalled={[DECIDE]} {...(cited && { cited })} />
+    </ChatEntryContext.Provider>;
+    const { rerender } = render(view([]));
+    expect(screen.getByTestId("kg-why-recall-toggle")).toHaveTextContent("未引用记忆");
+    expect(screen.queryByTestId("kg-citation-c-decide")).toBeNull();
+    rerender(view());
+    expect(screen.getByTestId("kg-citation-chips")).toHaveTextContent("检索到的记忆");
+    expect(screen.getByTestId("kg-citation-chips")).not.toHaveTextContent("本轮引用");
+  });
   it("chip 按 recalled 名次编号，只画 recalled 里的条目；长句截断但 title 保留全文", () => {
     render(<AnswerKnowledgeFooter recalled={[DECIDE, TODO]} onOpenSource={() => {}} />);
     const chips = screen.getByTestId("kg-citation-chips");

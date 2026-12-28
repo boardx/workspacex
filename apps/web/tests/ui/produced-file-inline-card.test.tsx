@@ -2,6 +2,8 @@ import * as React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProducedFileInlineCard } from "@/components/chat/produced-file-inline-card";
+import { ChatEntryContext } from "@/components/chat/chat-entry-layout";
+import { onOpenFileInRightPanel } from "@/lib/chat-workbench/panel-document";
 import type { ActiveFile } from "@/lib/agui-file-events";
 
 const useProducedFileDownloadMock = vi.fn();
@@ -28,6 +30,34 @@ describe("ProducedFileInlineCard", () => {
     useProducedFileDownloadMock.mockReset();
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "file"],
+    ["report.pdf", "application/pdf", "pdf"],
+    ["preview.png", "image/png", "image"],
+  ])("opens %s from the main chat in the attachment tab and keeps the download available", (name, mime, iconKind) => {
+    const onOpen = vi.fn();
+    const unsubscribe = onOpenFileInRightPanel(onOpen);
+    useProducedFileDownloadMock.mockReturnValue({
+      attachmentId: "attachment-1", src: "blob:output", failed: false, iconKind,
+    });
+    try {
+      render(<ChatEntryContext.Provider value={{ sidebar: null, title: null, showConversation: vi.fn() }}>
+        <ProducedFileInlineCard file={makeFile({ name, mime })} threadId="thread-1" />
+      </ChatEntryContext.Provider>);
+      fireEvent.click(screen.getByRole("button", { name: `预览 ${name}` }));
+      expect(onOpen).toHaveBeenCalledWith({
+        id: "material:attachment-1", attachmentId: "attachment-1", threadId: "thread-1", title: name, mime,
+      });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      const download = screen.getByTestId("chat-produced-file-inline-download");
+      expect(download).toHaveAttribute("download", name);
+      expect(download).toHaveAttribute("href", "blob:output");
+      expect(download).toHaveAccessibleName("下载");
+    } finally {
+      unsubscribe();
+    }
+  });
 
   it("renders a generated image inline and opens the same bytes in an enlarged preview", () => {
     useProducedFileDownloadMock.mockReturnValue({ src: "blob:gov-homepage", failed: false, iconKind: "image" });

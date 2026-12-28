@@ -31,7 +31,7 @@
  * ⚠ 自增高（issue #3022 ①）已由 PR #3045 落地（`rows={1}` + `syncComposerHeight`），
  *   不在本文件范围内。
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ChatEntryContext } from "@/components/chat/chat-entry-layout";
 
@@ -102,19 +102,34 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
   window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "b");
+  // 主会话加载空历史前需先完成 SDK 默认助手注册。
+  const originalFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith("/api/copilotkit/info")) {
+      return Response.json({ version: "0.3.28", agents: { default: { description: "Chat agent" } } });
+    }
+    return originalFetch(input, init);
+  });
 });
+
+afterEach(() => vi.unstubAllGlobals());
+
+function mountMainChat() {
+  return render(
+    <ChatEntryContext.Provider value={{ sidebar: null, title: null, showConversation: vi.fn() }}>
+      <CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}>
+        <CopilotKitV2AgentSelectionProvider>
+          <CopilotKitV2Panel chatThreadId="thr-empty" archived={false} canGeneratePersona={false} />
+        </CopilotKitV2AgentSelectionProvider>
+      </CopilotKit>
+    </ChatEntryContext.Provider>,
+  );
+}
 
 describe("v2 composer 的可及名（issue #3022 ②）", () => {
   it("主界面空态在输入框下提供模板和决策，输入时收起，清空后恢复", async () => {
-    render(
-      <ChatEntryContext.Provider value={{ sidebar: null, title: null, showConversation: vi.fn() }}>
-        <CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}>
-          <CopilotKitV2AgentSelectionProvider>
-            <CopilotKitV2Panel chatThreadId="thr-empty" archived={false} canGeneratePersona={false} />
-          </CopilotKitV2AgentSelectionProvider>
-        </CopilotKit>
-      </ChatEntryContext.Provider>,
-    );
+    mountMainChat();
     const actions = await screen.findByTestId("chat-starter-actions");
     const input = screen.getByRole("textbox", { name: COMPOSER_ACCESSIBLE_NAME });
     expect(input).toHaveAttribute("placeholder", "输入问题，或拖入文件…");
@@ -123,11 +138,56 @@ describe("v2 composer 的可及名（issue #3022 ②）", () => {
     expect(screen.getByTestId("chat-task-workbench-capability-picker-name")).toHaveTextContent("自动匹配");
     fireEvent.change(input, { target: { value: "明天的安排" } });
     expect(actions).toHaveClass("invisible");
+    const tools = screen.getByTestId("chat-composer-tools");
+    fireEvent.click(tools);
     expect(within(screen.getByTestId("chat-task-workbench-composer")).getByTestId("chat-decision-trigger")).toHaveAccessibleName("帮我做决策");
     expect(screen.getAllByTestId("chat-decision-trigger")).toHaveLength(1);
+    fireEvent.click(screen.getByTestId("chat-decision-trigger"));
+    const dialog = await screen.findByTestId("chat-decision-dialog");
+    expect(dialog).toBeVisible();
+    expect(tools).toHaveAttribute("aria-expanded", "false");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(input).toHaveValue("明天的安排");
     fireEvent.change(input, { target: { value: "" } });
     expect(actions).not.toHaveClass("invisible");
     expect(within(actions).getByTestId("chat-decision-trigger")).toBeEnabled();
+  });
+
+  it("主会话保留单行输入和语音入口，＋可切换附件与输入设备并交还焦点", async () => {
+    mountMainChat();
+    await screen.findByTestId("chat-starter-actions");
+    const input = screen.getByRole("textbox", { name: COMPOSER_ACCESSIBLE_NAME });
+    const tools = screen.getByRole("button", { name: "添加附件、技能或更多工具" });
+    expect(input).toHaveAttribute("rows", "1");
+    expect(screen.getByTestId("chat-task-workbench-composer-mic")).toBeVisible();
+    expect(screen.getByTestId("chat-attachment-input")).not.toBeVisible();
+    fireEvent.click(tools);
+    const attach = screen.getByRole("button", { name: "添加文件" });
+    expect(attach).toHaveFocus();
+    expect(screen.getByRole("button", { name: "选择技能" })).toBeVisible();
+    fireEvent.keyDown(attach, { key: "Escape" });
+    expect(tools).toHaveFocus();
+    expect(tools).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(tools);
+    fireEvent.click(screen.getByRole("button", { name: "输入设备" }));
+    expect(tools).toHaveAttribute("aria-expanded", "false");
+    const device = await screen.findByRole("menuitemradio");
+    expect(device).toHaveFocus();
+    fireEvent.keyDown(device, { key: "Escape" });
+    expect(tools).toHaveFocus();
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    fireEvent.click(tools);
+    fireEvent.click(attach);
+    expect(await screen.findByTestId("chat-attach-material")).toBeVisible();
+    expect(tools).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByTestId("chat-attach-material-cancel"));
+    await waitFor(() => expect(tools).toHaveFocus());
+    fireEvent.click(tools);
+    fireEvent.pointerDown(input);
+    expect(tools).toHaveAttribute("aria-expanded", "false");
   });
 
   it("①常态：按可及名「消息内容」取得到 composer，且就是 `copilotkit-v2-input` 本体", async () => {

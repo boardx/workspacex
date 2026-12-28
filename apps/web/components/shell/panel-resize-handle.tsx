@@ -18,18 +18,20 @@
  */
 import * as React from "react";
 import {
-  PANEL_WIDTH_MAX, PANEL_WIDTH_MIN, widthFromDrag, widthFromKey,
+  PANEL_WIDTH_MAX, PANEL_WIDTH_MIN, widthFromDrag, widthFromKey, type PanelPixelRange,
 } from "@/lib/chat-workbench/panel-width";
 import { cn } from "@/lib/utils";
 
 export function PanelResizeHandle({
-  edge, width, onWidthChange, label, className, controls, percentage, testId = "panel-resize-handle",
+  edge, width, onWidthChange, label, hint, className, controls, pixels, percentage, testId = "panel-resize-handle",
 }: {
   /** 把手贴在面板的哪条边上。右栏是 `left`（往左拖变宽）。 */
   readonly edge: "left" | "right";
   readonly width: number;
   readonly onWidthChange: (width: number) => void;
   readonly label: string;
+  readonly hint?: string;
+  readonly pixels?: PanelPixelRange;
   readonly className?: string;
   readonly controls?: string;
   readonly testId?: string;
@@ -41,6 +43,7 @@ export function PanelResizeHandle({
   };
 }): React.JSX.Element {
   const dragRef = React.useRef<{ pointerId: number; startX: number; startWidth: number; containerWidth: number } | null>(null);
+  const [dragging, setDragging] = React.useState(false);
   const viewport = (): number | undefined => (typeof window === "undefined" ? undefined : window.innerWidth);
 
   const clampPercentage = (value: number) => percentage
@@ -53,6 +56,7 @@ export function PanelResizeHandle({
     dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: width, containerWidth: percentage?.containerWidth() ?? 0 };
     // 捕获指针：拖到面板外面、拖过其它元素都继续算这次拖拽
     event.currentTarget.setPointerCapture(event.pointerId);
+    if (pixels) setDragging(true);
     event.preventDefault();
   };
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>): void => {
@@ -64,17 +68,18 @@ export function PanelResizeHandle({
       onWidthChange(clampPercentage(drag.startWidth + 100 * delta / drag.containerWidth));
       return;
     }
-    onWidthChange(widthFromDrag(edge, drag.startWidth, drag.startX, event.clientX, viewport()));
+    onWidthChange(widthFromDrag(edge, drag.startWidth, drag.startX, event.clientX, viewport(), pixels));
   };
   const endDrag = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (dragRef.current?.pointerId !== event.pointerId) return;
     dragRef.current = null;
+    if (pixels) setDragging(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
   };
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
-    let next = widthFromKey(edge, width, event.key, event.shiftKey, viewport());
+    let next = widthFromKey(edge, width, event.key, event.shiftKey, viewport(), pixels);
     if (percentage) {
       const direction = edge === "right" ? 1 : -1;
       switch (event.key) {
@@ -99,11 +104,11 @@ export function PanelResizeHandle({
       aria-orientation="vertical"
       aria-label={label}
       aria-controls={controls}
-      title={label}
+      title={hint ?? label}
       aria-valuenow={Math.round(width)}
-      aria-valuemin={percentage?.min ?? PANEL_WIDTH_MIN}
-      aria-valuemax={percentage?.max ?? PANEL_WIDTH_MAX}
-      aria-valuetext={percentage ? `${Math.round(width)}%` : undefined}
+      aria-valuemin={percentage?.min ?? pixels?.min ?? PANEL_WIDTH_MIN}
+      aria-valuemax={percentage?.max ?? pixels?.max ?? PANEL_WIDTH_MAX}
+      aria-valuetext={percentage ? `${Math.round(width)}%` : pixels ? `${Math.round(width)} px` : undefined}
       data-testid={testId}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -112,7 +117,7 @@ export function PanelResizeHandle({
       onLostPointerCapture={endDrag}
       onKeyDown={onKeyDown}
       // 双击回默认宽度——和键盘的 Enter/Space 同一个动作，鼠标用户也该有
-      onDoubleClick={() => { onWidthChange(percentage?.reset ?? widthFromKey(edge, width, "Enter", false, viewport()) ?? width); }}
+      onDoubleClick={() => { onWidthChange(percentage?.reset ?? widthFromKey(edge, width, "Enter", false, viewport(), pixels) ?? width); }}
       className={cn(
         // The hit area extends beyond the visible edge.
         "group absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none",
@@ -125,7 +130,16 @@ export function PanelResizeHandle({
         aria-hidden
         className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-transparent transition-colors duration-fast group-hover:bg-ring group-focus-visible:bg-ring"
       />
-      {controls && <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-6 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border transition-colors duration-fast group-hover:bg-ring group-focus-visible:bg-ring" />}
+      {controls && <span aria-hidden className={cn(
+        "pointer-events-none absolute left-1/2 top-1/2 h-6 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border transition-colors duration-fast group-hover:bg-ring group-focus-visible:bg-ring",
+        pixels && "h-8 group-hover:h-10 group-focus-visible:h-10",
+        dragging && "h-10 bg-ring",
+      )} />}
+      {pixels && <span aria-hidden className={cn(
+        "pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-control bg-foreground px-2 py-1 text-12 tabular-nums text-background",
+        edge === "left" ? "right-4" : "left-4",
+        !dragging && "hidden group-focus-visible:block",
+      )}>{Math.round(width)} px</span>}
     </div>
   );
 }

@@ -61,6 +61,7 @@ test(
 
     /* ═══════════ ① 📎 入口从零到有——先前差距清单第 2 项的核心断言 ═══════════ */
 
+    await page.getByTestId("chat-composer-tools").click();
     const attachButton = page.getByTestId("chat-attachment-input");
     await expect(attachButton).toBeVisible();
     // 附件专用线程是挂载后异步创建的（issue #2022 文件头"上传要有一个真实的

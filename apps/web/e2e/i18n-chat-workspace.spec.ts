@@ -187,6 +187,7 @@ test("material upload, inline preview and enlarged download retain original byte
     page.on("request", request => {
       if (request.method() === "POST" && new URL(request.url()).pathname === `/chat/threads/${threadId}/attachments`) uploads++;
     });
+    await page.getByTestId("chat-composer-tools").click();
     await page.getByTestId("chat-attachment-input").click();
     const uploaded = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === `/chat/threads/${threadId}/attachments`);
     await page.getByTestId("chat-attachment-file-input").setInputFiles({ name: filename, mimeType: "text/plain", buffer: bytes });

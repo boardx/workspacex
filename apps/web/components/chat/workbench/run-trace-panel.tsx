@@ -6,6 +6,7 @@ import type { Locale } from "@/lib/i18n/locale";
 import { failureTraceKey, isSettledFailureTrace } from "@/lib/chat-workbench/failure-trace-visibility";
 import { ChevronRight, Loader2, Check, CheckCircle2, AlertCircle, Circle, Wrench, Sparkles } from "lucide-react";
 import { useChatEntryLayout } from "@/components/chat/chat-entry-layout";
+import { formatElapsed } from "@/components/plan-control/plan-run-progress";
 import { cn } from "@/lib/utils";
 import { RunProgressButterfly } from "@/components/chat/run-progress-butterfly";
 import type { ExecutionEvent } from "@repo/contracts/execution-journal";
@@ -126,7 +127,8 @@ function SourceUrlLine({ args }: { readonly args: unknown }): React.JSX.Element 
  */
 const RESULT_PANEL_MIN_CHARS = 200;
 
-export function RunTracePanel({ runId, events, running = false, expanded: controlledExpanded, onExpandedChange, renderTool, failureScope, onRetryFailure, hidden: controlledHidden, onHiddenChange }: {
+export function RunTracePanel({ runId, author, events, running = false, expanded: controlledExpanded, onExpandedChange, renderTool, failureScope, onRetryFailure, hidden: controlledHidden, onHiddenChange }: {
+  author?: React.ReactNode;
   hidden?: boolean; onHiddenChange?: (key: string, hidden: boolean) => void; failureScope?: string; onRetryFailure?: () => void; runId: string; events: readonly ExecutionEvent[]; running?: boolean; expanded?: boolean; onExpandedChange?: (expanded: boolean) => void; renderTool?: (entry: TraceEntry) => React.ReactNode;
 }): JSX.Element | null {
   const { locale, t } = useI18n();
@@ -212,24 +214,20 @@ export function RunTracePanel({ runId, events, running = false, expanded: contro
     mainChat && compact && planTodos?.length
       ? t("chatPlanControl.completedProgress", { completed: planTodos.length, total: planTodos.length })
       : null,
-    t("chatTrace.durationOnly", { elapsed }),
+    t("chatTrace.durationOnly", { elapsed: mainChat ? formatElapsed(seconds * 1000, locale) : elapsed }),
   ].filter(Boolean).join(" · ");
-  return <section data-testid="run-trace-panel" data-run-id={runId} className={cn(
-    "my-3 min-w-0 text-13 text-muted-foreground",
-    mainChat
-      ? plan && "rounded-container border border-border bg-card"
-      : compact ? "border-b border-border-subtle" : "rounded-card bg-card px-1 py-1 shadow-sm",
-  )}>
-    {mainChat && active ? plan : null}
-    <button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}
+  const disclosure = (
+    <button type="button" title={t("chatTrace.region")} aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}
       data-testid="run-trace-toggle" className={cn(
         "flex w-full max-w-full items-center gap-2 rounded-control px-2 py-1.5 text-left transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        mainChat && (plan ? "rounded-b-container px-4 py-3 sm:px-5" : "w-fit"),
+        mainChat && "min-h-7 w-fit gap-1 px-1 py-1",
       )}>
       {/* issue #3320 的活性动画就是这一枚：`active` 期间恒在、恒动（`animate-butterfly-fly`），
           挂在折叠区外面，不吃 `expanded`。它是这一行唯一的活性信号——活性文案此前另起一行、
           另带一枚 `Loader2`，两处讲同一件事，见 `run-trace-live-strip.tsx` 头注。 */}
-      {active ? <RunProgressButterfly /> : mainChat && compact ? <CheckCircle2 aria-hidden className="h-4 w-4 shrink-0 text-success" /> : null}
+      {active ? <RunProgressButterfly /> : mainChat && compact && author ? (
+        <span aria-hidden className="mr-1 h-1 w-1 shrink-0 rounded-full bg-border" />
+      ) : mainChat && compact ? <CheckCircle2 aria-hidden className="h-4 w-4 shrink-0 text-success" /> : null}
       {/* 活性文案与恒定事实是一句话，中间只有一个「 · 」：所以这两段不吃外层的 gap-2，
           自己合成一个不带间距的行内组（分隔符前的空格用 \u00A0，免得被行盒首尾空白折掉）。 */}
       <span className="flex min-w-0 items-center">
@@ -238,6 +236,20 @@ export function RunTracePanel({ runId, events, running = false, expanded: contro
       </span>
       <ChevronRight aria-hidden className={`ml-auto h-3.5 w-3.5 shrink-0 transition-transform duration-fast ${expanded ? "rotate-90" : ""}`} />
     </button>
+  );
+  return <section data-testid="run-trace-panel" data-run-id={runId} className={cn(
+    "min-w-0 text-muted-foreground",
+    mainChat
+      ? ["mb-2 mt-3 text-12 tabular-nums", plan && "rounded-container border border-border bg-card"]
+      : ["my-3 text-13", compact ? "border-b border-border-subtle" : "rounded-card bg-card px-1 py-1 shadow-sm"],
+  )}>
+    {mainChat && active ? plan : null}
+    {mainChat ? (
+      <div className={cn("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1", plan && "px-3 py-2")}>
+        {author}
+        {disclosure}
+      </div>
+    ) : disclosure}
     {showFailureControls ? <div className="flex items-center gap-3 px-2 text-11">
       {runFailed && onRetryFailure ? <button type="button" className="underline" onClick={onRetryFailure}>{t("ui.retry")}</button> : null}
       {storageKey ? <button type="button" className="underline" title={t("chatTrace.hideFailureHint")} onClick={() => hideFailure(true)}>{t("chatTrace.hideFailure")}</button> : null}

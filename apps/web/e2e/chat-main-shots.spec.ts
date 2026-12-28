@@ -82,6 +82,7 @@ test("capture chat main screen — project conversation", async ({ page }) => {
 
   // The current Inspector uses tabs. Capture real uploaded material in that tab,
   // rather than waiting for the retired stacked artifacts/materials sidebar.
+  await page.getByTestId("chat-composer-tools").click();
   await page.getByTestId("chat-attachment-input").click();
   await expect(page.getByTestId("chat-attach-material-portal")).toBeVisible();
   await page.getByTestId("chat-attachment-file-input").setInputFiles({
@@ -96,6 +97,7 @@ test("capture chat main screen — project conversation", async ({ page }) => {
   await expect(page.locator('[data-testid^="chat-material-"]').first()).toBeVisible();
   await shoot(page, "chat-main-project-right-panel.png", "chat-materials-panel");
 
+  await page.getByTestId("chat-composer-tools").click();
   await page.getByTestId("chat-skill-mount").click();
   await page.getByTestId(`chat-skill-mount-option-${CHAT_READ_E2E.mountableSkillId}`).click();
   await expect(page.getByTestId(`chat-skill-mounted-${CHAT_READ_E2E.mountableSkillId}`)).toBeVisible();

@@ -64,6 +64,7 @@ test("issue #2046：上传附件随消息发出后右栏「材料」出现；@ �
   await expect(overview.getByText(/可上传文件或拖入材料|Upload files or drop them here/)).toBeVisible();
 
   /* ═══════════ ② 上传附件 → 随消息发出 → 材料列表出现该文件 ═══════════ */
+  await page.getByTestId("chat-composer-tools").click();
   const attachButton = page.getByTestId("chat-attachment-input");
   // issue #2046 连带修复的直接断言面：`[threadId]` 页上不再另建附件线程，上传
   // 直接落本线程——按钮从首帧就可用（不再等待第二条线程异步创建）。
@@ -137,7 +138,7 @@ test("issue #2046：上传附件随消息发出后右栏「材料」出现；@ �
   await expect(page.getByTestId("chat-artifacts-panel")).toContainText(ARTIFACT_TITLE, { timeout: 30_000 });
 });
 
-test("chat panel temporarily reclaims history space for a PDF and preserves saved history width", async ({ page }, testInfo) => {
+test("chat overview resizes alongside the draft and keeps its width for PDF preview and reload", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1366, height: 850 });
   const threadId = await openFreshThread(page);
   const fileName = `综合测试报告-${"very-long-unbroken-report-name-".repeat(9)}.pdf`;
@@ -186,18 +187,42 @@ test("chat panel temporarily reclaims history space for a PDF and preserves save
   await expect(page.getByTestId("chat-task-workbench-thread-search")).toBeFocused();
   await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(restored);
 
+  const draft = page.getByTestId("copilotkit-v2-input");
+  const text = "需要逐项核对本学期试点安排和报名情况。".repeat(4);
+  await draft.fill(text);
+  const initialHeight = (await draft.boundingBox())!.height;
   await open.click();
+  const divider = page.getByTestId("chat-task-workbench-inspector-resize");
+  await expect(divider).toHaveAttribute("aria-valuenow", "340");
+  const bar = (await divider.boundingBox())!;
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bar.x - 100, bar.y + bar.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const resized = (await inspector.boundingBox())!.width;
+  expect(resized).toBeGreaterThan(425);
+  await divider.press("ArrowLeft");
+  await expect.poll(async () => (await inspector.boundingBox())!.width).toBe(resized + 10);
+  await expect.poll(async () => (await draft.boundingBox())!.height).toBeGreaterThan(initialHeight);
+  await expect(draft).toHaveValue(text);
   const overview = (await inspector.boundingBox())!;
+  const composer = (await page.getByTestId("chat-task-workbench-composer").boundingBox())!;
+  expect(composer.x + composer.width).toBeLessThan(overview.x);
+  await page.getByTestId("chat-task-workbench-inspector-collapse").click();
+  await expect.poll(async () => (await draft.boundingBox())!.height).toBe(initialHeight);
+  await page.reload();
+  await open.click();
+  await expect(divider).toHaveAttribute("aria-valuenow", String(overview.width));
   await page.getByTestId("chat-session-overview").getByRole("button", { name: /综合测试报告/ }).click();
   const picker = page.getByTestId("artifact-picker");
   await expect(picker).toBeVisible();
   await expect(inspector.locator("iframe")).toBeVisible();
   const preview = (await inspector.boundingBox())!;
   const conversation = (await center.boundingBox())!;
-  expect(overview.width).toBe(380);
-  expect(preview.width).toBe(540);
+  expect(preview.width).toBe(overview.width);
+  expect(conversation.width).toBeGreaterThanOrEqual(480);
   expect(conversation.x + conversation.width).toBeLessThanOrEqual(preview.x);
-  await expect(sidebar).toBeHidden();
+  await expect(sidebar).toBeVisible();
   await expect.poll(() => inspector.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
   await picker.click();
   const menu = (await page.getByRole("menu").boundingBox())!;
@@ -226,8 +251,17 @@ test("chat panel temporarily reclaims history space for a PDF and preserves save
   await open.click();
   await expect(versionPicker).toHaveAccessibleName(versionName);
 
+  await divider.dblclick();
+  await expect(divider).toHaveAttribute("aria-valuenow", "340");
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(sidebar).toBeHidden();
+  await expect(center).toBeVisible();
+  await expect(divider).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("dialog").filter({ has: versionPicker })).toBeVisible();
+  await expect(inspector).toHaveAttribute("data-overview-page", "true");
+  await expect(versionPicker).toBeVisible();
+  await expect(center).toBeHidden();
+  await expect(divider).toBeHidden();
   await page.getByTestId("chat-task-workbench-inspector-collapse").click();
   await expect(splitter).toBeHidden();
   await expect(toggle).toBeHidden();

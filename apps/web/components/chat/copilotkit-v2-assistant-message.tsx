@@ -1,5 +1,7 @@
 "use client";
 import { MESSAGE_ANCHOR_ATTR } from "@/lib/chat-message-focus";
+import { useChatEntryLayout } from "./chat-entry-layout";
+import { cn } from "@/lib/utils";
 import type { ChatOwnedMessage } from "@/lib/chat-runtime-display";
 
 import { AgentIdentityRow, AssistantIdentityDrawnContext, shouldShowAssistantIdentity } from "./copilotkit-v2-agent-identity";
@@ -233,9 +235,9 @@ export const ProducedFilesCtx = React.createContext<{
  * slot，于是（读框架实现：`(onThumbsUp || thumbsUpButton) && ...`）根本不渲染，
  * 不会出现两套 👍/👎 并排。
  */
-function V2AssistantMessageImpl(
-  props: React.ComponentProps<typeof CopilotChatAssistantMessage>,
-): JSX.Element {
+function V2AssistantMessageImpl({
+  identityInTrace = false, ...props
+}: React.ComponentProps<typeof CopilotChatAssistantMessage> & { identityInTrace?: boolean }): JSX.Element {
   const messageId = props.message.id;
   // issue #2070 —— 见上方"messageId 为什么要经 identity.resolve"一段。`actionsCtx` 在
   // 生产路径下恒非 null（渲染点始终包在 `CopilotKitV2MessageActionsProvider` 里）；
@@ -391,9 +393,10 @@ function V2AssistantMessageImpl(
     // issue #4244：已落库回答的引用（`ThreadCitationsProvider`，来自 `getThread`）——正文 `[n]`
     // 可点 + 气泡下方紧凑列表；流式中/无引用时不建作用域，渲染不变。
     <PersistedMessageCitationScope messageId={persistedMessageId}>
-    <AssistantIdentityDrawnContext.Provider value={identityShown}>
-    <div className="flex flex-col gap-1" {...{ [MESSAGE_ANCHOR_ATTR]: persistedMessageId ?? undefined }}>
-      {identityShown ? <AgentIdentityRow agentId={actionsCtx?.agentId} runId={runId} /> : null}
+    <AssistantIdentityDrawnContext.Provider value={identityInTrace || identityShown}>
+    <div className="flex min-w-0 flex-col gap-1" {...{ [MESSAGE_ANCHOR_ATTR]: persistedMessageId ?? undefined }}
+      data-chat-latest={liveMessages.at(-1)?.id === messageId || undefined}>
+      {identityShown && !identityInTrace ? <AgentIdentityRow agentId={actionsCtx?.agentId} runId={runId} /> : null}
       {runId && identityShown ? <RunEscalationRecords runId={runId} /> : null}
       <CopilotChatAssistantMessage
         {...props}
@@ -490,7 +493,7 @@ export function isProcessNarration(
 export const V2AssistantMessage = Object.assign(
   V2AssistantMessageImpl,
   CopilotChatAssistantMessage,
-) as typeof CopilotChatAssistantMessage;
+);
 
 /** A contextual chip with a caller-owned action, such as generating a persona summary. */
 export interface LocalSuggestionChip {
@@ -525,6 +528,10 @@ export function FollowUpSuggestions({
   localSuggestions?: readonly LocalSuggestionChip[];
 }): JSX.Element | null {
   const { t } = useI18n();
+  const mainChat = useChatEntryLayout() !== null;
+  const suggestionStyle = mainChat
+    ? "rounded-control bg-muted text-13 text-secondary-foreground hover:bg-accent hover:text-accent-foreground"
+    : "rounded-full border border-border-subtle bg-card text-12 text-background-foreground shadow-sm";
 
   if (suggestions.length === 0 && !isLoading && localSuggestions.length === 0) return null;
 
@@ -544,12 +551,12 @@ export function FollowUpSuggestions({
         // 并列包在一个 `inline-flex` 容器里，**不**把关闭按钮嵌进 `chip.onSelect`
         // 那个 `<button>` 内部——`<button>` 套 `<button>` 是无效 HTML（浏览器会把
         // 内层拆出去，点击区域行为不可预期），关闭按钮必须是外层同级的兄弟节点。
-        <span key={chip.id} className="inline-flex items-stretch overflow-hidden rounded-full border border-border-subtle bg-card shadow-sm">
+        <span key={chip.id} className={cn("inline-flex items-stretch overflow-hidden", suggestionStyle)}>
           <button
             type="button"
             data-testid={chip.id}
             disabled={disabled || chip.disabled}
-            className="px-3 py-1 text-12 text-background-foreground transition-colors duration-fast hover:bg-muted active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:bg-disabled disabled:text-disabled-foreground"
+            className={cn("px-3 text-left transition-colors duration-fast active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:bg-disabled disabled:text-disabled-foreground", mainChat ? "py-1.5" : "py-1 hover:bg-muted")}
             onClick={chip.onSelect}
           >
             {chip.labelMessage ? t(chip.labelMessage.key, chip.labelMessage.params) : chip.label}
@@ -574,7 +581,7 @@ export function FollowUpSuggestions({
           type="button"
           data-testid={`copilotkit-v2-suggestion-${i}`}
           disabled={disabled}
-          className="rounded-full border border-border-subtle bg-card px-3 py-1 text-12 shadow-sm text-background-foreground transition-colors duration-fast hover:bg-muted active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:bg-disabled disabled:text-disabled-foreground"
+          className={cn("max-w-full px-3 text-left transition-colors duration-fast active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:bg-disabled disabled:text-disabled-foreground", suggestionStyle, mainChat ? "py-1.5" : "py-1 hover:bg-muted")}
           onClick={() => onSelect(s)}
         >
           {s}

@@ -228,6 +228,7 @@ export function useTimelineScroll(messages: unknown, followContent = true) {
       el.scrollTo({ top: el.scrollHeight, behavior: "auto" });
     });
     ro.observe(content);
+    ro.observe(el); // The composer can grow even when no new messages arrive.
     return () => ro.disconnect();
   }, [isAtBottom, setProgrammaticScroll, followContent]);
 

@@ -67,6 +67,7 @@ test("TW-P0-4②：材料与产物自动切换，运行开始保留用户所选�
 
   /* ── 上传材料 → 自动开「材料」 ── */
   await page.getByTestId("chat-task-workbench-inspector-tab-artifacts").click();
+  await page.getByTestId("chat-composer-tools").click();
   const attachButton = page.getByTestId("chat-attachment-input");
   await expect.poll(async () => attachButton.isDisabled(), { timeout: 20_000 }).toBe(false);
   await attachButton.click();

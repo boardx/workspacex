@@ -27,6 +27,7 @@ import * as React from "react";
  *    「同一时刻只开一个浮层」的既有纪律，不新开一套互斥逻辑。
  */
 export type ChatPopoverId =
+  | "chat-composer-tools"
   | "chat-agent-picker"
   | "chat-skill-mount"
   | "chat-capability-picker"
