@@ -8,6 +8,8 @@ import { MessageAttachments } from "@/components/chat/chat-composer-attachments"
 import type { ChatAttachment } from "@/lib/live-chat";
 import {
   useCopilotKitV2MessageActions,
+  CopilotKitV2CopyButton,
+  useMessageToolbar,
   CopilotKitV2RememberMessageButton,
 } from "@/components/chat/copilotkit-v2-message-actions";
 import { MESSAGE_ANCHOR_ATTR } from "@/lib/chat-message-focus";
@@ -48,8 +50,8 @@ import { ExtractionFeedbackChip } from "@/components/chat/knowledge/extraction-f
  * `components/ui/button.tsx` 的 `secondary` 变体同一组语义 token 配对，不是
  * 新造一组）。
  *
- * 不重写整个 `CopilotChatUserMessage`：复制/编辑/分支切换等其余部分继续用
- * 框架自带实现，本组件只换 `messageRenderer` 这一个子 slot——与
+ * 不重写整个 `CopilotChatUserMessage`：复制动作/编辑/分支切换等其余部分继续用
+ * 框架自带实现，本组件定制正文、复制反馈和操作组的键盘行为——与
  * `V2AssistantMessage` 只换 `markdownRenderer`/`copyButton`/`toolCallsView`
  * 等指定子 slot、不另起一套气泡外壳，是同一条纪律。
  */
@@ -117,13 +119,16 @@ function V2UserMessageRenderer({
   const attachments = React.useContext(CurrentUserMessageAttachmentsCtx);
   const messageId = React.useContext(CurrentUserMessageIdCtx);
   const extraction = React.useContext(CurrentUserMessageExtractionCtx);
+  const display = typeof content === "string" ? stripControlMarkersForDisplay(content) : content;
   return (
     <div className="flex flex-col gap-1" {...(messageId === null ? {} : { [MESSAGE_ANCHOR_ATTR]: messageId })}>
-      <div data-testid="chat-user-message-text" className={entryLayout
-        ? "max-w-full self-end whitespace-pre-wrap rounded-2xl bg-secondary px-4 py-2 text-14 text-secondary-foreground [overflow-wrap:anywhere] md:text-16"
-        : "whitespace-pre-wrap text-13 text-secondary-foreground"}>
-        {typeof content === "string" ? stripControlMarkersForDisplay(content) : content}
-      </div>
+      {typeof display === "string" && !display.trim() && attachments?.items.length ? null : (
+        <div dir="auto" data-testid="chat-user-message-text" className={entryLayout
+          ? "max-w-full self-end whitespace-pre-wrap rounded-2xl bg-secondary px-4 py-2 text-14 text-secondary-foreground [overflow-wrap:anywhere] md:text-16"
+          : "whitespace-pre-wrap text-13 text-secondary-foreground"}>
+          {display}
+        </div>
+      )}
       {attachments !== null && attachments.items.length > 0 ? (
         <MessageAttachments attachments={attachments.items} threadId={attachments.threadId} />
       ) : null}
@@ -142,6 +147,17 @@ function V2UserMessageRenderer({
 function V2UserMessageImpl(
   props: React.ComponentProps<typeof CopilotChatUserMessage>,
 ): JSX.Element {
+  const toolbar = useMessageToolbar("user");
+  const messageId = props.message.id;
+  const content = props.message.content;
+  const hasText = typeof content === "string" ? Boolean(content.trim())
+    : content?.some((part) => part.type === "text" && typeof part.text === "string" && Boolean(part.text.trim()));
+  const copyButton = React.useCallback(
+    (button: React.ComponentProps<typeof CopilotChatUserMessage.CopyButton>) => hasText
+      ? <CopilotKitV2CopyButton user onClick={button.onClick} messageId={messageId} />
+      : null,
+    [hasText, messageId],
+  );
   const ctx = React.useContext(UserMessageAttachmentsCtx);
   const items = ctx?.byMessageId.get(props.message.id);
   const actions = useCopilotKitV2MessageActions();
@@ -177,6 +193,8 @@ function V2UserMessageImpl(
           <CopilotChatUserMessage
             {...props}
             messageRenderer={V2UserMessageRenderer}
+            toolbar={toolbar}
+            copyButton={copyButton}
             additionalToolbarItems={<CopilotKitV2RememberMessageButton text={text} />}
           />
         </CurrentUserMessageAttachmentsCtx.Provider>

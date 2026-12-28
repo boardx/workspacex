@@ -22,6 +22,7 @@ import { hasCompletedCanvas } from "@/lib/chat-workbench/streamed-canvas";
 import { MarkdownMessage } from "@/components/chat/markdown-message";
 import {
   CopilotKitV2CopyButton,
+  useMessageToolbar,
   CopilotKitV2ReadAloudButton,
   CopilotKitV2MessageExtraActions,
   useCopilotKitV2MessageActions,
@@ -243,6 +244,7 @@ function V2AssistantMessageImpl({
   // 生产路径下恒非 null（渲染点始终包在 `CopilotKitV2MessageActionsProvider` 里）；
   // 组件测试直接渲染这个 slot、不包那层 provider 时 `useCopilotKitV2MessageActions()`
   // 按其自身既有约定返回 null，这里同样如实退回"落不了地"，不是另造一条兜底路径。
+  const toolbar = useMessageToolbar("assistant");
   const actionsCtx = useCopilotKitV2MessageActions();
   // 2026-09-02 —— 改用 `resolvePersisted`，不再是 `resolve`：这个 id 的下游是
   // `landAsArtifact`（图表/画布 modal 的「保存」+ G1 读回），服务端只要求消息真实
@@ -407,6 +409,7 @@ function V2AssistantMessageImpl({
         isRunning={effectiveIsRunning}
         markdownRenderer={markdownRenderer}
         copyButton={copyButton}
+        toolbar={toolbar}
         toolCallsView={V2ToolCallsView}
         additionalToolbarItems={
           <>

@@ -2,7 +2,7 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { Locale } from "@/lib/i18n/locale";
-import { Copy, Check, Sparkles, Volume2, Square } from "lucide-react";
+import { Copy, Check, CircleAlert, Sparkles, Volume2, Square } from "lucide-react";
 import { stripThinkTags } from "@/lib/guest-chat-store";
 import { MessageRating } from "@/components/chat/message-rating";
 import { PersistedAgentFeedback } from "@/components/chat/workbench/persisted-agent-feedback";
@@ -95,92 +95,203 @@ export function useCopilotKitV2MessageActions(): CopilotKitV2MessageActionsConte
   return React.useContext(Ctx);
 }
 
-/**
- * `copyButton` slot 的替换实现。`onClick` 由框架绑定好传进来（内容真的进剪贴板），
- * 这里只负责外观与 `chat-message-copy` 锚点，以及"复制成功后 2 秒显对勾"这条与旧轨道
- * 一致的反馈。
- *
- * ⚠ 框架的 `copyToClipboard` 返回 `Promise<boolean>`——失败时**不**显示对勾。
- *   显示一个假的"已复制"，用户会以为剪贴板里有东西，粘出来却是上一次的内容。
- */
+/** Keep native Tab order. Only focused action buttons opt into moving between turns. */
+export function useMessageToolbar(author: "user" | "assistant"): React.HTMLAttributes<HTMLDivElement> {
+  const { t } = useI18n();
+  return {
+    role: "group",
+    "aria-label": t(author === "user" ? "chatInteractions.userActions" : "chatInteractions.assistantActions"),
+    "aria-keyshortcuts": "Alt+ArrowUp Alt+ArrowDown",
+    "aria-description": t("chatInteractions.moveMessage"),
+    onKeyDown(event) {
+      if (event.defaultPrevented || !event.altKey || event.metaKey || event.ctrlKey || event.shiftKey ||
+          event.nativeEvent.isComposing || !(event.target instanceof HTMLButtonElement) ||
+          !event.currentTarget.contains(event.target)) return;
+      const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+      const list = event.currentTarget.closest(".chat-workspace-messages");
+      if (!step || !list) return;
+      const groups = Array.from(list.querySelectorAll('[data-testid="copilot-assistant-toolbar"], [data-testid="copilot-user-toolbar"]'));
+      for (let i = groups.indexOf(event.currentTarget) + step; i >= 0 && i < groups.length; i += step) {
+        const target = groups[i]?.querySelector<HTMLButtonElement>(
+          '[data-testid="chat-message-copy"], [data-testid="copilot-user-copy-button"]',
+        );
+        if (!target || !target.getClientRects().length) continue;
+        event.preventDefault();
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "center", inline: "nearest" });
+        break;
+      }
+    },
+  };
+}
+
+function ActionStatus({ message, user = false }: { message: string; user?: boolean }) {
+  return (
+    <span role="status" data-action-status aria-atomic="true" className={message
+      ? `pointer-events-none absolute bottom-full z-10 mb-1 w-max max-w-48 rounded-md border border-border-subtle bg-popover px-2 py-1 text-12 text-popover-foreground shadow-sm ${user ? "right-0" : "left-0"}`
+      : "sr-only"}>
+      {message}
+    </span>
+  );
+}
+
+/** Both SDK slots supply a Promise<boolean> at runtime despite the public void handler type. */
 export function CopilotKitV2CopyButton({
   onClick,
   messageId,
+  user = false,
 }: {
-  /**
-   * 框架绑好的复制动作。⚠ 返回类型写成 `unknown` 是**故意**的：框架 slot 的静态类型是
-   * `React.MouseEventHandler`（返回 `void`），而它实际返回的是
-   * `copyToClipboard(...)` 的 `Promise<boolean>`。写死成 `Promise<boolean>` 接不上
-   * 那个签名，写成 `void` 又会把"复制是否真的成功"这个真实存在的信息类型层面抹掉。
-   */
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => unknown;
   messageId?: string;
+  user?: boolean;
 }): JSX.Element {
   const { t } = useI18n();
-  const [copied, setCopied] = React.useState(false);
-  const timerRef = React.useRef<number | null>(null);
-  React.useEffect(
-    () => () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    },
-    [],
-  );
+  const [state, setState] = React.useState<"idle" | "busy" | "copied" | "failed">("idle");
+  const busy = React.useRef(false);
+  React.useEffect(() => {
+    if (state !== "copied" && state !== "failed") return;
+    const timer = window.setTimeout(() => setState("idle"), state === "copied" ? 2000 : 4000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
 
+  const result = state === "copied" ? t("chatInteractions.copyDone")
+    : state === "failed" ? t("chatInteractions.copyFailed") : "";
   return (
-    <button
-      type="button"
-      data-testid="chat-message-copy"
-      data-message-id={messageId}
-      aria-label={t("chatInteractions.copyMessage")}
-      title={t("chatInteractions.copyMessage")}
-      onClick={(event) => {
-        void (async () => {
-          const ok = await onClick?.(event);
-          if (ok === false) return;
-          setCopied(true);
-          if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-          timerRef.current = window.setTimeout(() => setCopied(false), 2_000);
-        })();
-      }}
-      className="inline-grid h-5 w-5 place-items-center rounded text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      {copied ? (
-        <Check aria-hidden className="h-3 w-3 text-primary" />
-      ) : (
-        <Copy aria-hidden className="h-3 w-3" />
-      )}
-    </button>
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        data-testid={user ? "copilot-user-copy-button" : "chat-message-copy"}
+        data-message-id={messageId}
+        aria-label={t("chatInteractions.copyMessage")}
+        aria-busy={state === "busy"}
+        title={result || t("chatInteractions.copyMessage")}
+        onClick={async (event) => {
+          if (busy.current) return;
+          busy.current = true;
+          setState("busy");
+          try {
+            const copied = await onClick?.(event);
+            setState(copied === true ? "copied" : "failed");
+          } catch {
+            setState("failed");
+          } finally {
+            busy.current = false;
+          }
+        }}
+        className="inline-grid h-5 w-5 place-items-center rounded text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {state === "copied" ? <Check aria-hidden className="h-3 w-3 text-primary" />
+          : state === "failed" ? <CircleAlert aria-hidden className="h-3 w-3 text-warning" />
+          : <Copy aria-hidden className="h-3 w-3" />}
+      </button>
+      <ActionStatus message={result} user={user} />
+    </span>
   );
 }
 
-let activeReadAloudMessageId: string | null = null;
-const readAloudListeners = new Set<() => void>();
+type ReadState = "idle" | "preparing" | "playing" | "failed";
+// Ownership is per playback, not per message. Replaying the same answer creates a new request.
+let activeReading: AbortController | null = null;
 
-function setActiveReadAloudMessageId(nextId: string | null): void {
-  activeReadAloudMessageId = nextId;
-  for (const listener of readAloudListeners) listener();
+function cancelSpeech() {
+  try {
+    window.speechSynthesis?.cancel();
+  } catch {
+    // The browser may expose an unusable speech service. Local playback can still work.
+  }
 }
 
-let activeReadAloudAudio: HTMLAudioElement | null = null;
-let activeReadAloudObjectUrl: string | null = null;
+/** The local voice endpoint limits a single request. Continue at a sentence or code point boundary. */
+function nextSegment(text: string) {
+  if (text.length <= 1200) return text;
+  const prefix = text.slice(0, 1200);
+  const stop = Math.max(...["。", "！", "？", "\n", ". "].map((p) => prefix.lastIndexOf(p)));
+  if (stop >= 600) return prefix.slice(0, stop + 1);
+  return prefix.replace(/[\uD800-\uDBFF]$/, "");
+}
 
-function stopActiveReadAloudAudio(): void {
-  if (activeReadAloudAudio) {
+function readMessage(text: string, request: AbortController, update: (state: ReadState) => void) {
+  const { signal } = request;
+  let releaseAudio: (() => void) | undefined;
+  const finish = (state: "failed" | "idle") => {
+    if (activeReading !== request) return;
+    activeReading = null;
+    releaseAudio?.();
+    update(state);
+  };
+  signal.addEventListener("abort", () => {
+    finish("idle");
+    cancelSpeech();
+  }, { once: true });
+
+  function speak(remaining: string) {
+    if (signal.aborted || activeReading !== request) return;
+    if (!remaining) return finish("idle");
+    const part = nextSegment(remaining);
     try {
-      activeReadAloudAudio.pause();
-      activeReadAloudAudio.src = "";
+      const utterance = new SpeechSynthesisUtterance(part);
+      utterance.lang = /[\u4e00-\u9fa5]/.test(part) ? "zh-CN" : "en-US";
+      utterance.onend = () => speak(remaining.slice(part.length));
+      utterance.onerror = () => finish("failed");
+      update("playing");
+      window.speechSynthesis.speak(utterance);
     } catch {
-      /* ignore */
+      finish("failed");
     }
-    activeReadAloudAudio = null;
   }
-  if (activeReadAloudObjectUrl) {
+
+  async function local(remaining: string): Promise<void> {
+    if (signal.aborted) return;
+    if (!remaining) return finish("idle");
+    update("preparing");
+    const part = nextSegment(remaining);
+    let settled = false;
+    const fallback = () => {
+      if (signal.aborted || settled) return;
+      settled = true;
+      releaseAudio?.();
+      speak(remaining);
+    };
     try {
-      URL.revokeObjectURL(activeReadAloudObjectUrl);
+      const response = await fetch("/_core/audio/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: part }),
+        signal,
+      });
+      if (signal.aborted) return;
+      if (!response.ok || !response.headers.get("content-type")?.startsWith("audio/")) return fallback();
+      const blob = await response.blob();
+      if (signal.aborted) return;
+      if (blob.size < 64) return fallback();
+      const audio = new Audio();
+      const url = URL.createObjectURL(blob);
+      releaseAudio = () => {
+        releaseAudio = undefined;
+        audio.onended = audio.onerror = null;
+        audio.pause();
+        audio.removeAttribute("src");
+        URL.revokeObjectURL(url);
+      };
+      audio.onended = () => {
+        if (settled || signal.aborted) return;
+        settled = true;
+        releaseAudio?.();
+        void local(remaining.slice(part.length));
+      };
+      audio.onerror = fallback;
+      audio.src = url;
+      await audio.play();
+      if (!signal.aborted && !settled) update("playing");
     } catch {
-      /* ignore */
+      fallback();
     }
-    activeReadAloudObjectUrl = null;
+  }
+
+  if (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") {
+    void local(text);
+  } else {
+    speak(text);
   }
 }
 
@@ -192,143 +303,51 @@ export function CopilotKitV2ReadAloudButton({
   readonly text: string;
 }): JSX.Element | null {
   const { t } = useI18n();
-  const [speaking, setSpeaking] = React.useState(
-    () => activeReadAloudMessageId === messageId,
-  );
-
-  React.useEffect(() => {
-    const sync = () => setSpeaking(activeReadAloudMessageId === messageId);
-    readAloudListeners.add(sync);
-    return () => {
-      readAloudListeners.delete(sync);
-      if (activeReadAloudMessageId === messageId) {
-        stopActiveReadAloudAudio();
-        if (typeof window !== "undefined" && "speechSynthesis" in window) {
-          try {
-            window.speechSynthesis.cancel();
-          } catch {
-            /* ignore */
-          }
-        }
-        setActiveReadAloudMessageId(null);
-      }
-    };
+  const [state, setState] = React.useState<ReadState>("idle");
+  const owner = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => {
+    if (activeReading === owner.current) owner.current?.abort();
   }, [messageId]);
+  React.useEffect(() => {
+    if (state !== "failed") return;
+    const timer = window.setTimeout(() => setState("idle"), 4000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
 
   const cleaned = stripThinkTags(text);
   if (cleaned === "") return null;
-
-  const speakWithWebSpeechFallback = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setActiveReadAloudMessageId(null);
-      return;
-    }
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(cleaned);
-      utterance.lang = /[\u4e00-\u9fa5]/.test(cleaned) ? "zh-CN" : "en-US";
-      utterance.onend = () => {
-        if (activeReadAloudMessageId === messageId) setActiveReadAloudMessageId(null);
-      };
-      utterance.onerror = () => {
-        if (activeReadAloudMessageId === messageId) setActiveReadAloudMessageId(null);
-      };
-      setActiveReadAloudMessageId(messageId);
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      setActiveReadAloudMessageId(null);
-    }
-  };
-
-  const handleToggle = () => {
-    if (typeof window === "undefined") return;
-    if (activeReadAloudMessageId === messageId) {
-      stopActiveReadAloudAudio();
-      if ("speechSynthesis" in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          /* ignore */
-        }
-      }
-      setActiveReadAloudMessageId(null);
-      return;
-    }
-    stopActiveReadAloudAudio();
-    if ("speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        /* ignore */
-      }
-    }
-    const isLocalHost =
-      window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost";
-    if (isLocalHost) {
-      setActiveReadAloudMessageId(messageId);
-      void fetch("/_core/audio/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: cleaned.slice(0, 1200) }),
-      })
-        .then(async (res) => {
-          if (activeReadAloudMessageId !== messageId) return;
-          const ct = res.headers.get("content-type") ?? "";
-          if (!res.ok || !ct.startsWith("audio/")) {
-            speakWithWebSpeechFallback();
-            return;
-          }
-          const blob = await res.blob();
-          if (activeReadAloudMessageId !== messageId || blob.size < 64) {
-            speakWithWebSpeechFallback();
-            return;
-          }
-          const url = URL.createObjectURL(blob);
-          const audio = new Audio(url);
-          activeReadAloudObjectUrl = url;
-          activeReadAloudAudio = audio;
-          audio.onended = () => {
-            stopActiveReadAloudAudio();
-            if (activeReadAloudMessageId === messageId) setActiveReadAloudMessageId(null);
-          };
-          audio.onerror = () => {
-            stopActiveReadAloudAudio();
-            if (activeReadAloudMessageId === messageId) speakWithWebSpeechFallback();
-          };
-          await audio.play().catch(() => {
-            stopActiveReadAloudAudio();
-            speakWithWebSpeechFallback();
-          });
-        })
-        .catch(() => {
-          if (activeReadAloudMessageId === messageId) speakWithWebSpeechFallback();
-        });
-      return;
-    }
-    speakWithWebSpeechFallback();
-  };
-
+  const speaking = state === "preparing" || state === "playing";
   const label = speaking
     ? t("bilingualR13R14.chat.ux.stopReadAloud")
     : t("bilingualR13R14.chat.ux.readAloud");
-
   return (
-    <button
-      type="button"
-      data-testid="assistant-read-aloud-btn"
-      data-message-id={messageId}
-      data-speaking={speaking ? "true" : "false"}
-      aria-label={label}
-      title={label}
-      onClick={handleToggle}
-      className="inline-grid h-5 w-5 place-items-center rounded text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      {speaking ? (
-        <Square aria-hidden className="h-3 w-3 fill-current text-primary" />
-      ) : (
-        <Volume2 aria-hidden className="h-3 w-3" />
-      )}
-    </button>
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        data-testid="assistant-read-aloud-btn"
+        data-message-id={messageId}
+        data-speaking={speaking ? "true" : "false"}
+        aria-label={label}
+        aria-pressed={speaking}
+        aria-busy={state === "preparing"}
+        title={label}
+        onClick={() => {
+          const stopping = activeReading !== null && activeReading === owner.current;
+          if (activeReading) activeReading.abort();
+          else cancelSpeech();
+          if (stopping) return;
+          const request = new AbortController();
+          activeReading = owner.current = request;
+          readMessage(cleaned, request, setState);
+        }}
+        className="inline-grid h-5 w-5 place-items-center rounded text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {speaking ? <Square aria-hidden className="h-3 w-3 fill-current text-primary" />
+          : <Volume2 aria-hidden className="h-3 w-3" />}
+      </button>
+      <ActionStatus message={state === "preparing" ? t("chatInteractions.readPreparing")
+        : state === "failed" ? t("chatInteractions.readFailed") : ""} />
+    </span>
   );
 }
 
