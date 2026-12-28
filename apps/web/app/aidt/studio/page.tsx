@@ -9,14 +9,13 @@ export default async function AidtStudioPage({
   searchParams?: { view?: string | string[]; personal?: string };
 }) {
   if (!isAidtModuleEnabled()) notFound();
-  const { AidtStudioFrame } = await import("@/features/aidt/components/aidt-studio-frame");
   const rawView = Array.isArray(searchParams?.view) ? searchParams?.view[0] : searchParams?.view;
-  const { AidtHome } = await import("@/features/aidt/entry/home");
+  const { AidtHome, AidtStudioLaunch } = await import("@/features/aidt/entry/home");
   return (
     <AppShell previewRole={null} fullscreen>
       <Suspense fallback={null}>
         {rawView === "academy" || rawView === "models" || searchParams?.personal === "1"
-          ? <AidtStudioFrame initialView={rawView} /> : <AidtHome />}
+          ? <AidtStudioLaunch view={rawView} personal={searchParams?.personal === "1"} /> : <AidtHome />}
       </Suspense>
     </AppShell>
   );

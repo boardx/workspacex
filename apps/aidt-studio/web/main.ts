@@ -9,6 +9,8 @@ import { createDrawingSetup, prototypeTasks } from './prototypeRuntime';
 import { createWorkspacePrototypes, hasWorkspacePrototypes, openWorkspaceModel } from './workspacePrototypes';
 import { printWorkshop } from './browserPrint';
 import './style.css';
+import { defaultCoverDataUri, renderHexProgressHtml } from './groupArtwork';
+import { DT_STEP_COLORS, hashString } from './localProjectArtwork';
 import { createLocalProjectLobby, showDirectoryRetry } from './localProjectLobby';
 import './composerToolbar.css';
 import { bindComposerToolbar, composerToolbar, MAX_COMPOSER_IMAGES } from './composerToolbar';
@@ -2409,6 +2411,7 @@ function renderTopbar() {
     </div>
   `;
 
+  if (page === -2) localLobby?.renderNavigation();
   const moreMenu = topbarEl.querySelector('#topbar-more-menu') as HTMLElement | null;
   const closeMore = () => {
     if (moreMenu) moreMenu.hidden = true;
@@ -3548,49 +3551,6 @@ function formatUpdatedDate(iso: string): string {
 let lobbyFilter: 'all' | 'active' | 'done' = 'all';
 
 let lobbyTagFilter = '';
-
-const DT_STEP_COLORS: Array<[string, string]> = [
-  ['#4f46e5', '#6366f1'],
-  ['#2563eb', '#60a5fa'],
-  ['#16a34a', '#22c55e'],
-  ['#ea580c', '#f59e0b'],
-  ['#e11d48', '#f97316'],
-  ['#991b1b', '#dc2626'],
-];
-
-function hashString(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-/** Deterministic, on-brand default project cover (6-step palette + hexagon motif). */
-function defaultCoverDataUri(seed: string, label: string): string {
-  const h = hashString(seed || label || 'aidt');
-  const [c1, c2] = DT_STEP_COLORS[h % DT_STEP_COLORS.length];
-  const glyph = escapeHtml((label || 'A').trim().charAt(0) || 'A');
-  const hex = (cx: number, cy: number, r: number, op: number) => {
-    const pts = Array.from({ length: 6 }, (_, k) => {
-      const a = (Math.PI / 3) * k + Math.PI / 6;
-      return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`;
-    }).join(' ');
-    return `<polygon points="${pts}" fill="#ffffff" fill-opacity="${op}"/>`;
-  };
-  const ox = (h >> 4) % 120;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="640" height="360" fill="url(#g)"/>${hex(470 + ox / 3, 90, 120, 0.12)}${hex(560, 260, 80, 0.1)}${hex(120 - ox / 4, 300, 90, 0.08)}${hex(330, 40, 46, 0.1)}<text x="54" y="226" font-family="PingFang SC, -apple-system, sans-serif" font-size="150" font-weight="800" fill="#ffffff" fill-opacity="0.92">${glyph}</text></svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
-function renderHexProgressHtml(done: number, total = 6): string {
-  const items = Array.from({ length: total }, (_, i) => {
-    const on = i < done;
-    return `<svg class="hexp-cell ${on ? 'is-on' : ''}" viewBox="0 0 24 26" aria-hidden="true"><polygon points="12,1 23,7 23,19 12,25 1,19 1,7"/>${on ? '<path d="M7.5 13.2l3 3 6-6.4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' : `<text x="12" y="16.6" text-anchor="middle">${i + 1}</text>`}</svg>`;
-  }).join('');
-  return `<div class="hexp" title="${t(`已完成 ${done} / ${total} 步`, `${done} / ${total} steps done`)}">${items}<span class="hexp-label tabular-nums">${done}/${total}</span></div>`;
-}
 
 function splitMembers(raw?: string): string[] {
   return (raw || '')
@@ -10019,6 +9979,9 @@ function render() {
   releaseComposer?.();
   releaseComposer = undefined;
   const prevRenderedPage = renderedPage;
+  // Only the local project directory supplies its own WorkspaceX navigation.
+  // The iframe can switch to the academy without changing the host route.
+  window.frameElement?.toggleAttribute('data-local-lobby', !!localLobby?.embedded && page === -2);
   document.body.dataset.dtStep = page >= 0 && page <= 5 ? String(page) : page === 7 ? 'report' : 'global';
 
   // Capture focus & unsent input drafts BEFORE replacing appEl DOM
@@ -10251,6 +10214,8 @@ async function init() {
 }
 
 async function loadDirectory() {
+  // An iframe reload keeps the parent element even if the engine is now offline.
+  window.frameElement?.removeAttribute('data-local-lobby');
   const health = await api<{ version?: string; localProjects?: boolean }>('/api/health').catch(() => null);
   if (!projectGroup && !health) return showDirectoryRetry(appEl, loadDirectory);
   if (health?.version) appVersion = health.version;

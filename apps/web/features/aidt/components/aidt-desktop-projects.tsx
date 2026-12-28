@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { useIsLocalEdition } from "@/lib/edition";
 import { GUEST_LOCAL_OFFLINE_TOKEN, GUEST_LOCAL_ORG_ID } from "@/lib/guest-workspace-store";
+import { isLocalAccountToken } from "@/lib/local-account";
 import { useI18n } from "@/lib/i18n/provider";
 import type { ProjectListItem } from "@/lib/live-projects";
 import { subscribeModelPolicyChange } from "@/lib/model-routing-policy";
@@ -16,7 +17,7 @@ import { AIDT_PROJECT_TAG, isAidtProject } from "../lib/project-aidt";
 import { AidtStudioFrame } from "./aidt-studio-frame";
 
 type Props = { projectId?: string; children: React.ReactNode };
-const directory = "/_aidt/api/local-projects";
+const directory = (orgId: string) => "/_aidt/api/local-projects?orgId=" + encodeURIComponent(orgId);
 const sqliteId = /^proj-[0-9a-f]{32}$/;
 
 // Only the Core local-only import endpoint gets an explicit bearer. Never send
@@ -60,13 +61,14 @@ export function AidtDesktopProjects({ projectId, children }: Props) {
       !session.sessionToken || session.sessionToken === GUEST_LOCAL_OFFLINE_TOKEN) return <>{children}</>;
   const orgId = session.currentOrgId;
   // The old SQLite API treats guest-local-org (and an empty filter) as ALL organizations.
-  const canRecover = context?.status === "authenticated" && orgId.trim() === orgId &&
+  const hasOrg = context?.status === "authenticated" && orgId.trim() === orgId &&
+    !isLocalAccountToken(session.sessionToken) && !["guest-local-user", "local-guest-user"].includes(session.userId) &&
     orgId !== GUEST_LOCAL_ORG_ID && session.orgIds?.includes(orgId);
-  return <DesktopSource key={JSON.stringify([session.userId, orgId, generation, canRecover, projectId])}
-    recoveryOrg={canRecover ? orgId : null} projectId={projectId}>{children}</DesktopSource>;
+  return <DesktopSource key={JSON.stringify([session.userId, orgId, generation, hasOrg, projectId])}
+    orgId={hasOrg ? orgId : null} projectId={projectId}>{children}</DesktopSource>;
 }
 
-function DesktopSource({ recoveryOrg, projectId, children }: Props & { recoveryOrg: string | null }) {
+function DesktopSource({ orgId, projectId, children }: Props & { orgId: string | null }) {
   const { locale, t } = useI18n();
   const [source, setSource] = React.useState<"checking" | "local" | "local-changed" | "host" | "host-changed" | "failed">("checking");
   const [canImport, setCanImport] = React.useState(false);
@@ -116,7 +118,9 @@ function DesktopSource({ recoveryOrg, projectId, children }: Props & { recoveryO
       {locale === "en" ? "Mode changed. Save your work and finish recording before leaving." : "模式已切换。离开本机工作坊前，请先保存内容并结束录音。"}
       <Button size="sm" onClick={() => setSource("host")}>{locale === "en" ? "Switch workspace" : "切换工作区"}</Button>
     </div>}
-    {source === "host" || source === "host-changed" ? children : <LocalDirectory recoveryOrg={canImport ? recoveryOrg : null} projectId={projectId} />}
+    {source === "host" || source === "host-changed" ? children : orgId
+      ? <LocalDirectory orgId={orgId} canImport={canImport} projectId={projectId} />
+      : <UnavailableLink />}
   </div>;
 }
 
@@ -142,11 +146,11 @@ async function readPreviousProjects(orgId: string, token: string, signal: AbortS
   return { projects, incomplete };
 }
 
-function LocalDirectory({ recoveryOrg, projectId }: { recoveryOrg: string | null; projectId?: string }) {
+function LocalDirectory({ orgId, canImport, projectId }: { orgId: string; canImport: boolean; projectId?: string }) {
   const { t, locale } = useI18n();
   const en = locale === "en";
   const query = useSearchParams();
-  const unsupported = projectId !== undefined && (!recoveryOrg || !sqliteId.test(projectId) ||
+  const unsupported = projectId !== undefined && (!canImport || !sqliteId.test(projectId) ||
     ["group", "members", "step", "entity", "entityRevision"].some(key => query.has(key)));
   const [revision, retry] = React.useReducer(n => n + 1, 0);
   const [existing, setExisting] = React.useState<Set<string> | null>();
@@ -169,14 +173,16 @@ function LocalDirectory({ recoveryOrg, projectId }: { recoveryOrg: string | null
     const controller = new AbortController();
     const { signal } = controller;
     setExisting(undefined);
-    void fetch(directory, { ...localRequest, signal }).then(async result => {
+    void fetch(directory(orgId), { ...localRequest, signal }).then(async result => {
       if (!result.ok) throw new Error("ENGINE_UNAVAILABLE");
       const catalog = await result.json();
-      if (!Array.isArray(catalog?.projects)) throw new Error("ENGINE_UNAVAILABLE");
+      // Older engines ignore the scope and return every device project.
+      if (catalog?.orgId !== orgId || !Array.isArray(catalog.projects) ||
+          catalog.projects.some((row: { orgId?: string }) => row.orgId !== orgId)) throw new Error("ENGINE_UNAVAILABLE");
       if (!signal.aborted) setExisting(new Set(catalog.projects.map((item: { id: string }) => item.id)));
     }).catch(() => { if (!signal.aborted) setExisting(null); });
     return () => controller.abort();
-  }, [unsupported, revision]);
+  }, [orgId, unsupported, revision]);
 
   if (unsupported) return <UnavailableLink />;
   if (existing === null) return <div role="alert" className="space-y-3 p-4">
@@ -187,11 +193,11 @@ function LocalDirectory({ recoveryOrg, projectId }: { recoveryOrg: string | null
   // Only an explicit import or a legacy deep link needs the previous SQLite directory.
   // Keep the iframe URL stable when entering a group or dismissing the import panel.
   return <>
-    {recoveryOrg && (projectId ? !opened : view === "import") && <PreviousProjects
-      orgId={recoveryOrg} projectId={projectId} existing={existing} onOpen={onOpen} onClose={() => setView("list")} />}
+    {canImport && (projectId ? !opened : view === "import") && <PreviousProjects
+      orgId={orgId} projectId={projectId} existing={existing} onOpen={onOpen} onClose={() => setView("list")} />}
     {(!projectId || opened) && <AidtStudioFrame key={opened} localDirectory={{
-      projectId: opened, onListChange: projectId ? undefined : onListChange,
-      onImportPrevious: !projectId && recoveryOrg ? onImportPrevious : undefined,
+      orgId, projectId: opened, onListChange: projectId ? undefined : onListChange,
+      onImportPrevious: !projectId && canImport ? onImportPrevious : undefined,
     }} />}
   </>;
 }
@@ -214,7 +220,7 @@ function PreviousProjects({ orgId, projectId, existing, onOpen, onClose }: {
   const [pending, setPending] = React.useState<ProjectListItem[]>();
   const [incomplete, setIncomplete] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
-  const [failed, setFailed] = React.useState(false);
+  const [failure, setFailure] = React.useState<"conflict" | "failed" | null>(null);
   const write = React.useRef<AbortController>();
 
   React.useEffect(() => {
@@ -239,17 +245,22 @@ function PreviousProjects({ orgId, projectId, existing, onOpen, onClose }: {
     write.current = controller;
     const { signal } = controller;
     setSaving(true);
-    setFailed(false);
+    setFailure(null);
     try {
       if (!(await localProjectAccess(signal))?.canImport) throw new Error("MODE_CHANGED");
       if (signal.aborted) return;
-      const result = await fetch(directory, {
+      const result = await fetch(directory(orgId), {
         ...localRequest, signal, method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ importId: row.id, title: row.name, tags: row.tags.filter(tag => tag !== AIDT_PROJECT_TAG), members: [] }),
       });
-      if (!result.ok || (await result.json())?.project?.id !== row.id) throw new Error("IMPORT_FAILED");
+      if (result.status === 409) {
+        if (!signal.aborted) setFailure("conflict");
+        return;
+      }
+      const receipt = result.ok && await result.json();
+      if (receipt?.orgId !== orgId || receipt.project?.orgId !== orgId || receipt.project.id !== row.id) throw new Error("IMPORT_FAILED");
       if (!signal.aborted) onOpen(row.id);
-    } catch { if (!signal.aborted) setFailed(true); }
+    } catch { if (!signal.aborted) setFailure("failed"); }
     finally {
       write.current = undefined;
       if (!signal.aborted) setSaving(false);
@@ -270,12 +281,16 @@ function PreviousProjects({ orgId, projectId, existing, onOpen, onClose }: {
         : (en ? "Cannot load the previous project list. Check your login and local mode." : "无法读取旧项目列表，请检查登录状态和本机模式。")}</p>
       <Button disabled={saving} size="sm" variant="outline" onClick={retry}>{t("aidtHost.home.retry")}</Button>
     </div>}
-    {pending && pending.length > 0 && <p className="text-muted-foreground">{en ? "Opening copies the project title and tags to the local workspace. All cloud accounts using the same OS user on this device can see these projects, even after switching accounts." : "打开后，旧项目名称和标签会复制到本机工作坊。本机工作坊由这台电脑的同一系统用户共享，切换云账号后仍可见。"}</p>}
+    {pending && pending.length > 0 && <p className="text-muted-foreground">{en ? "Opening copies the title and tags to this organization’s local projects on this device." : "打开后，旧项目名称和标签会复制到当前组织在本机的项目列表中。"}</p>}
     {pending?.map(row => <div key={row.id} className="flex items-center gap-3">
       <strong className="truncate">{row.name}</strong>
       <Button size="sm" disabled={saving} onClick={() => void open(row)}>{en ? "Open in local workshop" : "在本机工作坊打开"}</Button>
     </div>)}
-    {failed && <p role="alert">{en ? "Unable to open. Retry to continue." : "打开失败，请重试。"}</p>}
+    {failure === "failed" && <p role="alert">{en ? "Unable to open. Retry to continue." : "打开失败，请重试。"}</p>}
+    {failure === "conflict" && <p role="alert">
+      {en ? "This device already has data for this project. Check Unassigned projects or switch to the original organization."
+        : "本机已有此项目的数据。请在项目列表中查看「未归属的本机项目」，或切换回原组织。"}
+    </p>}
     {projectId && <Link href="/aidt" className="underline">{t("aidtHost.home.navLobby")}</Link>}
   </section>;
 }

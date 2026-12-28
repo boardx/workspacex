@@ -19,7 +19,9 @@ import { ModelRoutingPolicyPanel } from "@/components/shell/model-routing-policy
 import { AidtDictationBridge } from "./aidt-dictation-bridge";
 import { AidtDesktopSync } from "./aidt-desktop-sync";
 import { listenForManagedAidtRequests } from "../lib/aidt-managed-model";
+import { listenForAidtOrgMembers } from "../lib/aidt-org-members";
 import { useOptionalSession } from "@/components/session/session-provider";
+import { isLocalOrg } from "@/lib/identity";
 import { apiBaseUrl } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n/provider";
 import {
@@ -80,6 +82,7 @@ type PendingAidtConflict = ClaimLocalBundleResponseValue["conflicts"][number] & 
 
 export interface AidtStudioFrameProps {
   readonly localDirectory?: {
+    readonly orgId: string;
     readonly projectId?: string;
     readonly onListChange?: (visible: boolean) => void;
     readonly onImportPrevious?: () => void;
@@ -244,7 +247,9 @@ export function AidtStudioFrame({
   const prevLocaleRef = React.useRef(locale);
 
   const searchParams = useSearchParams();
-  const routeView = localDirectory ? "workshop" : searchParams?.get("view") ?? initialView ?? null;
+  const requestedView = searchParams?.get("view") ?? initialView ?? null;
+  const routeView = localDirectory && (localDirectory.projectId || (requestedView !== "academy" && requestedView !== "models"))
+    ? "workshop" : requestedView;
   const [selectedView, setSelectedView] = React.useState<string | null>(routeView);
   const sessionCtx = useOptionalSession();
   const [groupFailure, setGroupFailure] = React.useState<number | null>(null);
@@ -785,10 +790,28 @@ export function AidtStudioFrame({
     return () => window.removeEventListener("message", handleBridgeMessages);
   }, [postCloudPolicyToIframe, postModelPolicySyncToIframe, locale, setLocale, onImportPrevious]);
 
+  const directoryOrg = localDirectory?.orgId;
+  const organization = sessionCtx?.identity?.org;
+  const selectedOrg = organization?.id === directoryOrg ? organization : null;
+  const personal = !!selectedOrg && isLocalOrg(selectedOrg);
+  const orgName = selectedOrg?.name ?? "";
+  // Isolate local view changes. A late hash write from a booting Studio
+  // document can otherwise cancel the next navigation in WebKit.
+  const localViewKey = directoryOrg ? selectedView : undefined;
+  React.useLayoutEffect(() => {
+    const frame = iframeRef.current;
+    if (!frame || !directoryOrg || directoryOrg !== orgId || !sessionToken || !sessionUserId || personal) return;
+    return listenForAidtOrgMembers(frame, directoryOrg, sessionToken, orgName);
+  }, [directoryOrg, orgId, sessionToken, sessionUserId, personal, orgName, localViewKey]);
+
   // Never include sessionToken or auth credentials in the iframe URL or DOM attributes.
+  const localParams = new URLSearchParams();
+  if (directoryOrg) localParams.set("orgId", directoryOrg);
+  if (personal) localParams.set("localRoster", "1");
+  if (onImportPrevious) localParams.set("legacyImport", "1");
   const iframeSrc = resolveAidtStudioUrl(
     selectedView,
-    localDirectory ? (onImportPrevious ? "/_aidt/index.html?legacyImport=1" : "/_aidt/index.html")
+    localDirectory ? `/_aidt/index.html?${localParams}`
       : groupId ? `/_aidt/index.html?groupId=${encodeURIComponent(groupId)}${webGroup ? "&imageService=workspace" : ""}`
       : process.env.NEXT_PUBLIC_AIDT_STUDIO_URL,
     initialLangRef.current,
@@ -806,8 +829,10 @@ export function AidtStudioFrame({
       detach?.();
       const view = frame.contentDocument?.defaultView;
       if (!view) return onListChange(false);
-      const update = () => onListChange(selectedView === "workshop" &&
-        (!view.location.hash || view.location.hash === "#lobby"));
+      // Studio can return from the academy or model manager inside the same
+      // iframe. Its local route then takes precedence over the initial view.
+      const update = () => onListChange(view.location.hash === "#lobby" ||
+        (selectedView === "workshop" && !view.location.hash));
       update();
       view.addEventListener("hashchange", update);
       detach = () => view.removeEventListener("hashchange", update);
@@ -837,7 +862,7 @@ export function AidtStudioFrame({
 
   return (
     <section
-      className="flex h-full min-h-0 flex-1 flex-col bg-background"
+      className="flex h-full min-h-0 flex-1 flex-col bg-background [&:has(>iframe[data-local-lobby])>header]:hidden"
       data-testid="aidt-studio-frame"
     >
       <header
@@ -1015,12 +1040,15 @@ export function AidtStudioFrame({
       </div>}
       <AidtDictationBridge key={iframeSrc} frame={iframeRef} sessionToken={rawSessionToken ?? ""} locale={locale} />
       <iframe
+        key={localViewKey}
         ref={iframeRef}
         onLoad={() => {
           postModelPolicySyncToIframe();
           postCloudPolicyToIframe();
         }}
         data-testid="aidt-studio-iframe"
+        data-local-directory={localDirectory ? "true" : undefined}
+        data-organization-name={orgName || undefined}
         data-workspace-prototypes={webGroup ? "true" : undefined}
         title={workbenchTitle}
         src={iframeSrc}

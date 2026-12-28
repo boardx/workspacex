@@ -33,9 +33,75 @@ beforeEach(() => {
 });
 afterEach(() => {
   document.body.replaceChildren();
-  location.hash = '';
+  history.replaceState(null, '', location.pathname);
   sessionStorage.clear();
   vi.unstubAllGlobals();
+});
+
+test('the organization scopes reads and writes, including creation, without local contact suggestions', async () => {
+  history.replaceState(null, '', '?orgId=school');
+  const view = setup();
+  const created = { ...p, orgId: 'school', members: [] };
+  const school = { ...empty, orgId: 'school', projects: [created, { ...created, id: 'q', members: ['Other roster'] }] };
+  view.api.mockResolvedValueOnce({ ...empty, orgId: 'school' })
+    .mockResolvedValueOnce({ ...school, project: created })
+    .mockResolvedValueOnce(school);
+  await view.refresh(true);
+  view.render();
+  by('#btn-lobby-new').click();
+  input('#pm-title', p.title);
+  input('#pm-course', '农业');
+  by('#pm-submit').click();
+  await vi.waitFor(() => expect(by('[data-tab=members]')).toBeTruthy());
+  by('[data-tab=members]').click();
+  expect(by('.lp-directory')).toBeTruthy();
+  expect(by('form').textContent).not.toContain('Other roster');
+  input('#pm-members', '林晓');
+  by('form .primary').click();
+  expect(view.api.mock.calls.map(([path]) => path)).toEqual([
+    '/api/local-projects?orgId=school', '/api/local-projects?orgId=school', '/api/local-projects/p?orgId=school',
+  ]);
+});
+
+test('unassigned records require explicit inspection and confirmation before assignment', async () => {
+  history.replaceState(null, '', '?orgId=school');
+  const view = setup();
+  view.api.mockResolvedValueOnce({ ...empty, orgId: 'school', hasUnscoped: true })
+    .mockResolvedValueOnce({ ...empty, projects: [p], workshops: [group] })
+    .mockResolvedValueOnce({ ...empty, orgId: 'school', projects: [{ ...p, orgId: 'school' }], workshops: [group] });
+  await view.refresh(true);
+  view.render();
+  expect(by('main').textContent).not.toContain(p.title);
+  expect(view.api).toHaveBeenCalledTimes(1);
+  by('.lp-unassigned summary').click();
+  await vi.waitFor(() => expect(by('[data-assign-project]')).toBeTruthy());
+  expect(by('.lp-unassigned span').textContent).toBe('果农 · 走访 · 2026-12-26');
+  by('[data-assign-project]').click();
+  by('[data-cancel]').click();
+  await vi.waitFor(() => expect(by('[data-assign-project]').disabled).toBe(false));
+  expect(view.api).toHaveBeenCalledTimes(2);
+  by('[data-assign-project]').click();
+  by('[data-ok]').click();
+  await vi.waitFor(() => expect(by('[data-enter-ws]')).toBeTruthy());
+  expect(view.api.mock.calls[2]).toEqual(['/api/local-projects/p?orgId=school', {
+    method: 'PATCH', body: JSON.stringify({ assignUnscoped: true }),
+  }]);
+  expect(by('.lp-unassigned')).toBeNull();
+});
+
+test('restoring a group ignores a different organization’s last workshop and rejects a mixed refresh', async () => {
+  history.replaceState(null, '', '?orgId=school#overview');
+  sessionStorage.setItem('aidt-local-group:elsewhere', 'w');
+  const view = setup();
+  view.api.mockResolvedValueOnce({ ...empty, orgId: 'school', active: group })
+    .mockResolvedValueOnce({ ...empty, orgId: 'school', projects: [{ ...p, orgId: 'elsewhere' }] });
+  await view.refresh(true);
+  expect(view.active()).toBeNull();
+  await view.refresh();
+  view.render();
+  expect(by('[role=alert]').textContent).toContain('无法读取');
+  expect(by('main').textContent).not.toContain(p.title);
+  expect(view.api).toHaveBeenCalledTimes(2);
 });
 
 test('empty catalog creates a project before any workshop and reconciles the returned list without re-fetching', async () => {
@@ -59,13 +125,14 @@ test('empty catalog creates a project before any workshop and reconciles the ret
   expect(view.api).toHaveBeenCalledTimes(2);
   expect(view.api.mock.calls[1][0]).toBe('/api/local-projects');
   expect(JSON.parse(view.api.mock.calls[1][1].body)).toEqual({ title: p.title, tags: [], courseTag: '农业' });
-  expect(by('.lp-heading .lp-tags').textContent).toContain('#农业');
+  expect(by('.lp-header h1').textContent).toBe(p.title);
   by('[data-tab=members]').click();
   expect(by('.lp-roster').textContent).toContain('不会发送邮件邀请');
   input('#pm-members', p.members.join('，'));
   by('.lp-roster [type=submit]').click();
   await vi.waitFor(() => expect(document.querySelectorAll('.lp-person')).toHaveLength(2));
   expect(JSON.parse(view.api.mock.calls[2][1].body)).toEqual({ members: p.members, previousMembers: [] });
+  by('[data-tab=groups]').click();
   by('#btn-lobby-new').click();
   input('#pm-title', group.teamName);
   by('[name=member][value="1"]').click();
@@ -74,19 +141,74 @@ test('empty catalog creates a project before any workshop and reconciles the ret
   await vi.waitFor(() => expect(by('[data-enter-ws]')).toBeTruthy());
   expect(view.api.mock.calls[3][0]).toBe('/api/local-projects/p/groups');
   expect(JSON.parse(view.api.mock.calls[3][1].body)).toMatchObject({ teamName: '走访', members: ['Chris Wu'], tags: ['访谈'] });
-  expect(by('.lp-card').textContent).toContain('2 / 7');
+  expect(by('.lp-card .hexp-label').textContent).toBe('2/6');
   expect(view.active()).toBeNull();
   by('[data-projects]').click();
   input('#lobby-search', '走访');
-  expect(by('.lp-results [role=status]').textContent).toContain('1');
+  expect(by('.lp-results').textContent).toBe('共 1 个项目');
   expect(by('[data-edit]').getAttribute('aria-label')).toContain(p.title);
-  expect(by('.lp-card').textContent).toContain('1 个小组');
+  expect(by('.lp-card [data-project-members]').textContent).toContain('2 位成员');
   expect(by('[data-remove]')).toBeNull();
   input('#lobby-search', '不存在');
   expect(by('.lp-card')).toBeNull();
   by('[data-clear]').click();
   expect(document.activeElement).toBe(by('#lobby-search'));
   expect(by('.lp-card')).toBeTruthy();
+});
+
+test('filters project cards by course, member and untagged status without mixing in other tags', async () => {
+  const view = setup();
+  const project = { ...p, courseTag: '设计 <B>' };
+  const other = { ...p, id: 'q', title: '未分类', tags: [project.courseTag], members: [] };
+  view.api.mockResolvedValueOnce({ ...empty, projects: [project, other], workshops: [group] });
+  await view.refresh();
+  view.render();
+  const course = document.querySelector<HTMLSelectElement>('#lp-course')!;
+  const filter = (value: string) => {
+    course.value = value;
+    course.dispatchEvent(new Event('change'));
+  };
+  expect([...course.options].map(option => option.text)).toEqual(['全部课程', '未设置课程', project.courseTag]);
+  expect(by('.lp-course').textContent).toBe(project.courseTag);
+  expect(by('.lp-results').textContent).toBe('共 2 个项目');
+  filter('untagged');
+  expect(by('[data-enter-project=p]')).toBeNull();
+  expect(by('[data-enter-project=q]')).toBeTruthy();
+  input('#lobby-search', 'Chris');
+  expect(by('.lp-card')).toBeNull();
+  filter('tag:' + project.courseTag);
+  expect(by('.lp-results').textContent).toBe('共 1 个项目');
+  by('[data-clear]').click();
+  expect(by('.lp-results').textContent).toBe('共 2 个项目');
+  expect(by('#lp-course').value).toBe('');
+  expect(view.api).toHaveBeenCalledTimes(1);
+});
+
+test('member footer opens the correct roster, survives reload and stays independent of edit and open', async () => {
+  const view = setup();
+  const catalog = { ...empty, projects: [p], workshops: [group] };
+  view.api.mockResolvedValueOnce(catalog);
+  await view.refresh();
+  view.render();
+  by('[data-edit=p]').click();
+  expect(by('#pm-title').value).toBe(p.title);
+  expect(location.hash).toBe('#lobby');
+  by('[data-pm-close]').click();
+  by('[data-project-members=p]').click();
+  expect(by('[data-tab=members]').getAttribute('aria-pressed')).toBe('true');
+  expect(by('.lp-roster').textContent).toContain('Chris Wu');
+  expect(location.hash).toBe('#project-p?members=1');
+  document.body.innerHTML = '<main></main>';
+  const reopened = setup();
+  reopened.api.mockResolvedValueOnce(catalog);
+  await reopened.refresh(true);
+  reopened.render();
+  expect(by('.lp-roster').textContent).toContain('Chris Wu');
+  by('[data-projects]').click();
+  by('[data-enter-project=p]').click();
+  expect(by('.lp-roster')).toBeNull();
+  expect(by('[data-enter-ws=w]')).toBeTruthy();
+  expect(location.hash).toBe('#project-p');
 });
 
 test('retry of a failed local read restores the requested empty project using only GET', async () => {
@@ -235,6 +357,37 @@ test('a pasted name column stays separate from both sides of an uncommitted name
   }));
   by('form .primary').click();
   expect(JSON.parse(api.mock.calls[1][1].body).members).toEqual([...p.members, '张三', '李四', '王五', '陈六']);
+});
+
+test('history navigation switches between members, groups and the scoped list without reloading', async () => {
+  const { api } = await openRoster();
+  const move = (hash: string) => {
+    history.replaceState(null, '', hash);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  };
+  move('#project-p');
+  expect(by('[data-tab=groups]').getAttribute('aria-pressed')).toBe('true');
+  move('#lobby');
+  expect(by('.lp-results').textContent).toBe('共 2 个项目');
+  move('#project-q?members=1');
+  expect(by('.lp-person').textContent).toContain('Alice');
+  move('#project-unknown?members=1');
+  expect(location.hash).toBe('#project-q?members=1');
+  expect(api).toHaveBeenCalledTimes(1);
+});
+
+test('returning while a save is pending cannot leave a stale member count on the card', async () => {
+  const { api, catalog } = await openRoster();
+  let finish!: (value: typeof catalog) => void;
+  api.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  input('#pm-members', '王敏');
+  by('form .primary').click();
+  by('[data-projects]').click();
+  expect(by('.lp-roster')).toBeTruthy();
+  finish({ ...catalog, projects: [{ ...p, members: [...p.members, '王敏'] }] });
+  await vi.waitFor(() => expect(by('.lp-receipt').textContent).toContain('王敏'));
+  by('[data-projects]').click();
+  expect(by('.lp-summary').textContent).toContain('3 位成员');
 });
 
 test('remounting a roster cannot repeat a pending addition and keeps the draft after failure', async () => {

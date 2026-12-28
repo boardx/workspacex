@@ -68,6 +68,27 @@ impl Fixture {
         self.request(Method::GET, "", Value::Null, 200).await
     }
 
+    async fn scoped(&self, org: &str, method: Method, path: &str, body: Value) -> Value {
+        let out = self
+            .request(method, &format!("{path}?orgId={org}"), body, 200)
+            .await;
+        assert_eq!(out["orgId"], org);
+        let projects = out["projects"].as_array().unwrap();
+        for project in projects.iter().chain(out.get("project")) {
+            assert_eq!(project["orgId"], org);
+        }
+        let groups = out["workshops"].as_array().unwrap();
+        for group in groups {
+            assert!(projects.iter().any(|p| p["id"] == group["localProjectId"]));
+        }
+        for key in ["workshop", "active"] {
+            if !out[key].is_null() {
+                assert!(groups.iter().any(|g| g["id"] == out[key]["id"]));
+            }
+        }
+        out
+    }
+
     async fn create(&self, body: Value) -> String {
         let out = self.request(Method::POST, "", body, 200).await;
         out["project"]["id"].as_str().unwrap().to_owned()
@@ -94,6 +115,168 @@ impl Drop for Fixture {
 
 const PROJECT: &str = "data:image/png;base64,YWJj";
 const GROUP: &str = "data:image/jpeg;base64,ZGVm";
+
+#[tokio::test]
+async fn organizations_isolate_project_and_group_reads_writes_and_import_retries() {
+    let mut app = Fixture::start().await;
+    let id = "proj-0123456789abcdef0123456789abcdef";
+    let source = json!({"importId":id,"title":"甲项目","members":["小张"]});
+    let team = json!({"teamName":"第一组","members":["小张"]});
+    let path = format!("/{id}");
+    let groups = format!("{path}/groups");
+    app.scoped("a", Method::POST, "", source.clone()).await;
+    let first = app.scoped("a", Method::POST, &groups, team.clone()).await;
+    let wid = first["workshop"]["id"].as_str().unwrap();
+    let group = format!("{groups}/{wid}");
+    let second = app
+        .scoped(
+            "b",
+            Method::POST,
+            "",
+            json!({"title":"乙项目","members":["小张"]}),
+        )
+        .await;
+    let other = second["project"]["id"].as_str().unwrap();
+    assert_eq!(second["projects"].as_array().unwrap().len(), 1);
+    assert_eq!(second["workshops"], json!([]));
+    let second = app
+        .scoped("b", Method::POST, &format!("/{other}/groups"), team)
+        .await;
+    app.restart().await;
+    let a = app.scoped("a", Method::GET, "", Value::Null).await;
+    let b = app.scoped("b", Method::GET, "", Value::Null).await;
+    assert_eq!(a["active"]["id"], wid);
+    assert_eq!(b["active"]["id"], second["workshop"]["id"]);
+    assert_eq!(a["projects"].as_array().unwrap().len(), 1);
+    assert_eq!(b["projects"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        app.list().await,
+        json!({"projects":[],"workshops":[],"active":null})
+    );
+
+    for suffix in ["?orgId=b", ""] {
+        for (method, target, body) in [
+            (Method::PATCH, &path, json!({"title":"改名","orgId":"a"})),
+            (Method::PATCH, &path, json!({"removeMember":"小张"})),
+            (Method::DELETE, &path, Value::Null),
+            (Method::POST, &groups, json!({"teamName":"新增"})),
+            (Method::PATCH, &group, json!({"teamName":"改组"})),
+            (Method::DELETE, &group, Value::Null),
+        ] {
+            app.request(method, &format!("{target}{suffix}"), body, 404)
+                .await;
+        }
+        app.request(Method::POST, suffix, source.clone(), 409).await;
+    }
+    assert_eq!(app.scoped("a", Method::GET, "", Value::Null).await, a);
+    app.scoped("a", Method::PATCH, &group, json!({"teamName":"新名称"}))
+        .await;
+    app.scoped("a", Method::PATCH, &path, json!({"removeMember":"小张"}))
+        .await;
+    let edited = app
+        .scoped("a", Method::PATCH, &path, json!({"title":"新标题"}))
+        .await;
+    assert_eq!(app.scoped("a", Method::POST, "", source).await, edited);
+    app.scoped("a", Method::DELETE, &group, Value::Null).await;
+    app.scoped("a", Method::DELETE, &path, Value::Null).await;
+    let empty = app.scoped("a", Method::GET, "", Value::Null).await;
+    assert_eq!(
+        empty,
+        json!({"orgId":"a","projects":[],"workshops":[],"active":null})
+    );
+    assert_eq!(app.scoped("b", Method::GET, "", Value::Null).await, b);
+}
+
+#[tokio::test]
+async fn only_explicit_assignment_moves_unassigned_and_virtual_projects_with_their_groups() {
+    let mut app = Fixture::start().await;
+    let id = app.create(json!({"title":"本机项目"})).await;
+    let store = &app.state.store;
+    let mut ws = store.create_empty_workshop("旧工作坊", "第一组", "李四");
+    ws["steps"][2]["confirmed"] = json!(true);
+    store.save_workshop(&mut ws).unwrap();
+    let legacy = project_id(&ws);
+    let unassigned = app.list().await;
+    let a = app.scoped("a", Method::GET, "", Value::Null).await;
+    assert_eq!(
+        a,
+        json!({"orgId":"a","projects":[],"workshops":[],"active":null,"hasUnscoped":true})
+    );
+    let assign = json!({"assignUnscoped":true});
+    let target = format!("/{legacy}?orgId=a");
+    app.request(Method::PATCH, &format!("/{legacy}"), assign.clone(), 400)
+        .await;
+    app.request(Method::PATCH, &target, json!({"title":"改名"}), 404)
+        .await;
+    app.request(Method::PATCH, &target, json!({"assignUnscoped":false}), 400)
+        .await;
+    app.request(
+        Method::PATCH,
+        &target,
+        json!({"assignUnscoped":true,"title":"改名"}),
+        400,
+    )
+    .await;
+    assert_eq!(app.list().await, unassigned);
+
+    let moved = app
+        .scoped("a", Method::PATCH, &format!("/{legacy}"), assign.clone())
+        .await;
+    assert_eq!(moved["project"]["id"], legacy);
+    assert_eq!(moved["hasUnscoped"], true);
+    assert_eq!(moved["workshops"], unassigned["workshops"]);
+    app.request(
+        Method::PATCH,
+        &format!("/{legacy}?orgId=b"),
+        assign.clone(),
+        404,
+    )
+    .await;
+    let b = app
+        .scoped("b", Method::PATCH, &format!("/{id}"), assign)
+        .await;
+    assert_eq!(b["project"]["id"], id);
+    assert!(b.get("hasUnscoped").is_none());
+    app.restart().await;
+    assert_eq!(
+        app.list().await,
+        json!({"projects":[],"workshops":[],"active":null})
+    );
+    assert_eq!(
+        app.scoped("a", Method::GET, "", Value::Null).await["active"],
+        ws
+    );
+    assert_eq!(
+        app.scoped("b", Method::GET, "", Value::Null).await["active"],
+        Value::Null
+    );
+}
+
+#[tokio::test]
+async fn malformed_scope_never_falls_back_to_device_only_projects() {
+    let app = Fixture::start().await;
+    let id = app.create(json!({"title":"本机项目"})).await;
+    let original = app.list().await;
+    for query in [
+        "orgId=",
+        "orgId=%20",
+        "orgId=%20a",
+        "orgId=a&orgId=b",
+        "orgID=a",
+    ] {
+        let url = app.url(&format!("/api/local-projects/{id}?{query}"));
+        let response = app.client.delete(url).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{query}");
+    }
+    assert_eq!(app.list().await, original);
+    let mut bad = original["projects"][0].clone();
+    bad["orgId"] = json!("");
+    let path = directory(&app.state.store).join(format!("{id}.json"));
+    fs::write(path, bad.to_string()).unwrap();
+    assert_eq!(app.list().await["projects"], json!([]));
+    let out = app.scoped("a", Method::GET, "", Value::Null).await;
+    assert!(out.get("hasUnscoped").is_none());
+}
 
 #[tokio::test]
 async fn empty_project_survives_restart_and_never_creates_an_implicit_group() {
@@ -393,7 +576,7 @@ async fn sync_inventory_is_read_only_and_legacy_list_still_creates_a_default() {
 async fn failed_json_writes_restore_covers_and_failed_delete_keeps_group_assets() {
     let app = Fixture::start().await;
     let store = &app.state.store;
-    let mut project = Project::new("project-rollback".into());
+    let mut project = Project::new("project-rollback".into(), None);
     let mut group = store.create_empty_workshop("项目", "小组", "");
     let wid = group["id"].as_str().unwrap().to_owned();
     // A directory at each JSON target reliably rejects the final rename,
@@ -473,6 +656,28 @@ async fn legacy_chinese_spaces_are_split_but_selected_names_and_group_language_s
         409,
     )
     .await;
+}
+
+#[tokio::test]
+async fn reimport_cannot_adopt_another_organizations_orphaned_groups() {
+    let app = Fixture::start().await;
+    let id = "proj-0123456789abcdef0123456789abcdef";
+    let source = json!({"importId":id,"title":"原项目"});
+    app.scoped("a", Method::POST, "", source.clone()).await;
+    app.scoped(
+        "a",
+        Method::POST,
+        &format!("/{id}/groups"),
+        json!({"teamName":"保留小组"}),
+    )
+    .await;
+    let file = directory(&app.state.store).join(format!("{id}.json"));
+    fs::remove_file(&file).unwrap();
+    app.request(Method::POST, "?orgId=b", source, 409).await;
+    assert!(!file.exists());
+    let other = app.scoped("b", Method::GET, "", Value::Null).await;
+    assert_eq!(other["workshops"], json!([]));
+    assert_eq!(other["skippedCount"], 1);
 }
 
 #[tokio::test]

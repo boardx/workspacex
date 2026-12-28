@@ -15,7 +15,7 @@ vi.mock("@/components/session/session-provider", () => ({
   useOptionalSession: () => ({
     status: "authenticated",
     session: { userId: "u", sessionToken: "synthetic-token", orgIds: [state.org], currentOrgId: state.org },
-    identity: { orgRole: "lead" },
+    identity: { orgRole: "lead", org: { id: state.org, name: "School " + state.org, kind: "organization" } },
   }),
 }));
 vi.mock("@/features/aidt/lib/aidt-module-config", () => ({ isAidtModuleEnabled: () => true }));
@@ -30,9 +30,9 @@ const project = {
   members: [{ userId: "local-guest-user", displayName: "本地访客", avatarArtifactId: null }],
   tags: [AIDT_PROJECT_TAG, "课程：设计", "校园"],
 };
-const localProjects = "/_aidt/api/local-projects";
+const localProjects = "/_aidt/api/local-projects?orgId=o1";
 const legacyProjects = "/_core/aidt/legacy-projects?orgId=o1";
-const lobbySrc = "/_aidt/index.html?legacyImport=1&view=workshop";
+const lobbySrc = "/_aidt/index.html?orgId=o1&legacyImport=1&view=workshop";
 const requests = vi.fn<typeof fetch>();
 const local = (child: React.ReactNode) => <EditionProvider edition="local">{child}</EditionProvider>;
 const writes = () => requests.mock.calls.filter(([, init]) => init?.method === "POST");
@@ -68,12 +68,14 @@ beforeEach(() => {
       { ...project, name: "普通", id: "proj-" + "b".repeat(32), tags: [] },
       { ...project, name: "归档", id: "proj-" + "c".repeat(32), status: "archived" },
     ]);
-    if (url === localProjects) {
+    if (url === "/_aidt/api/local-projects?orgId=" + state.org) {
       if (oldEngine) return new Response(null, { status: 404 });
-      if (init?.method === "POST") return Response.json({ project: { id: wrongReceipt ? "wrong" : projectId, title: project.name } });
-      return Response.json({ projects: existing });
+      if (init?.method === "POST") return Response.json({ orgId: state.org, project: {
+        orgId: state.org, id: wrongReceipt ? "wrong" : projectId, title: project.name,
+      } });
+      return Response.json({ orgId: state.org, projects: existing.map(row => ({ ...row, orgId: state.org })) });
     }
-    if (String(url).endsWith("/aidt-groups")) return Response.json({ groups: state.search === "group=ws-a" ? [{
+    if (String(url).endsWith("/aidt-groups?includeCreator=1")) return Response.json({ groups: state.search === "group=ws-a" ? [{
       id: "ws-a", name: "一组", memberIds: ["u"], revision: 0, canOpen: true,
       updatedAt: "2026-12-26T00:00:00.000Z", completedSteps: 0, reported: false,
     }] : [] });
@@ -103,7 +105,7 @@ it("keeps the current directory without an import action on older gateways", asy
   requests.mockResolvedValueOnce(Response.json({ ok: true, mode: "local-only", cloud_region_selectable: true }));
   render(local(<AidtHome />));
   const frame = await screen.findByTestId("aidt-studio-iframe");
-  expect(frame).toHaveAttribute("src", "/_aidt/index.html?view=workshop");
+  expect(frame).toHaveAttribute("src", "/_aidt/index.html?orgId=o1&view=workshop");
   await requestImport();
   expect(requests.mock.calls.map(([url]) => url)).toEqual(["/_core/mode", localProjects]);
   expect(screen.queryByRole("alert")).toBeNull();
@@ -124,7 +126,7 @@ it("uses the desktop engine for signed-in local-only users and imports only afte
   await requestImport();
   const open = await screen.findByRole("button", { name: "在本机工作坊打开" });
   expect(screen.getByText(project.name)).toBeVisible();
-  expect(screen.getByText(/切换云账号后仍可见/)).toBeVisible();
+  expect(screen.getByText(/当前组织在本机的项目列表/)).toBeVisible();
   expect(screen.queryByText("云端")).toBeNull();
   expect(screen.queryByText("普通")).toBeNull();
   expect(screen.queryByText("归档")).toBeNull();
@@ -152,17 +154,29 @@ it("recovers a stuck project link, rejects wrong receipts, and retries with the 
   expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
   wrongReceipt = false;
   fireEvent.click(screen.getByRole("button", { name: "在本机工作坊打开" }));
-  expect(await screen.findByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?view=workshop#project-" + projectId);
+  expect(await screen.findByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?orgId=o1&view=workshop#project-" + projectId);
   expect(writes()).toHaveLength(2);
   expect(writes()[0]?.[1]?.body).toEqual(writes()[1]?.[1]?.body);
   expect(state.membership).not.toHaveBeenCalled();
   expect(state.find).not.toHaveBeenCalled();
 });
 
+it("directs users to check unassigned data when a previous import conflicts", async () => {
+  render(local(<AidtProjectWorkspace projectId={projectId} />));
+  const open = await screen.findByRole("button", { name: "在本机工作坊打开" });
+  requests.mockResolvedValueOnce(Response.json({ ok: true, mode: "local-only", aidt_legacy_import: true }))
+    .mockResolvedValueOnce(new Response(null, { status: 409 }));
+  fireEvent.click(open);
+  expect(await screen.findByRole("alert")).toHaveTextContent("未归属的本机项目");
+  expect(screen.getByRole("link")).toHaveAttribute("href", "/aidt");
+  expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
+  expect(writes()).toHaveLength(1);
+});
+
 it("reopens an already imported link without another write", async () => {
   existing = [{ id: projectId }];
   render(local(<AidtProjectWorkspace projectId={projectId} />));
-  expect(await screen.findByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?view=workshop#project-" + projectId);
+  expect(await screen.findByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html?orgId=o1&view=workshop#project-" + projectId);
   expect(writes()).toHaveLength(0);
 });
 
@@ -174,6 +188,32 @@ it("never probes the unscoped default org or falls back to a different project",
   expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
   expect(writes()).toHaveLength(0);
 });
+
+it("remounts the local studio and reads only the new organization's catalog on switch", async () => {
+  const { rerender } = render(local(<AidtHome />));
+  const first = await screen.findByTestId("aidt-studio-iframe");
+  expect(first).toHaveAttribute("data-organization-name", "School o1");
+  state.org = "o2";
+  rerender(local(<AidtHome />));
+  const second = await screen.findByTestId("aidt-studio-iframe");
+  expect(second).not.toBe(first);
+  expect(second).toHaveAttribute("src", lobbySrc.replace("o1", "o2"));
+  expect(second).toHaveAttribute("data-organization-name", "School o2");
+  expect(requests.mock.calls.map(([url]) => url)).toEqual([
+    "/_core/mode", localProjects, "/_core/mode", "/_aidt/api/local-projects?orgId=o2",
+  ]);
+});
+
+it.each([{ projects: [] }, { orgId: "o1", projects: [{ id: projectId, orgId: "o2" }] }])(
+  "does not open an unscoped or mixed catalog (%j)", async catalog => {
+    requests.mockResolvedValueOnce(Response.json({ ok: true, mode: "local-only", aidt_legacy_import: true }))
+      .mockResolvedValueOnce(Response.json(catalog));
+    render(local(<AidtHome />));
+    expect(await screen.findByRole("alert")).toHaveTextContent("更新客户端");
+    expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
+    expect(writes()).toHaveLength(0);
+  },
+);
 
 it("reports a missing desktop engine and retries without creating projects", async () => {
   oldEngine = true;
@@ -252,6 +292,22 @@ it("cancels an in-flight confirmation when switching organizations", async () =>
   await act(async () => { finish(Response.json({ ok: true, mode: "local-only", cloud_region_selectable: true, aidt_legacy_import: true })); });
   expect(writes()).toHaveLength(0);
   expect(screen.queryByText(project.name)).toBeNull();
+});
+
+it("allows import after returning from the academy inside the local frame", async () => {
+  state.search = "view=academy";
+  render(local(<AidtHome />));
+  const frame = await screen.findByTestId("aidt-studio-iframe") as HTMLIFrameElement;
+  expect(frame).toHaveAttribute("data-local-directory", "true");
+  expect(frame.getAttribute("src")).toContain("view=academy");
+  await requestImport();
+  expect(requests.mock.calls.filter(([url]) => url === legacyProjects)).toHaveLength(0);
+  act(() => {
+    frame.contentWindow!.location.hash = "#lobby";
+    frame.contentWindow!.dispatchEvent(new Event("hashchange"));
+  });
+  await requestImport();
+  expect(await screen.findByText(project.name)).toBeVisible();
 });
 
 it("keeps other old projects available after recovering one from the list", async () => {
