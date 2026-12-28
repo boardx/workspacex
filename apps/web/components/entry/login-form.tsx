@@ -53,7 +53,8 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
   const session = useSession();
   const formNavigating = React.useContext(LoginDocumentNavigation);
   const account = useDesktopAccountService();
-  const loginBlocked = account.pending || account.failed || Boolean(account.service && session.status !== "anonymous");
+  const loginBlocked = account.pending || account.failed || account.needsSelection ||
+    (account.hasGateway && session.status !== "anonymous");
   // SSR controls must not accept edits before React can preserve their values.
   const [hydrated, setHydrated] = React.useState(false);
   const emailField = React.useRef<HTMLInputElement>(null);
@@ -104,6 +105,16 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
   // Intentionally boolean rather than string | null so transport errors cannot
   // branch per email and re-open an account enumeration channel.
   const [resetFailed, setResetFailed] = React.useState(false);
+  function clearServiceCredentials() {
+    // WebKit may have autofilled the DOM without updating React state.
+    if (passwordField.current) passwordField.current.value = "";
+    setPassword("");
+    setShowPwd(false);
+    setLoginError(null);
+    setSessionFailure(null);
+    setVerificationNeeded(false);
+    setResendStatus(null);
+  }
   if (forgot) {
     return (
       <div className="flex flex-col gap-4" data-testid="login-forgot-panel">
@@ -139,13 +150,16 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
             className="flex flex-col gap-3"
             onSubmit={async (e) => {
               e.preventDefault();
-              if (resetSubmitting) return;
+              if (resetSubmitting || loginBlocked) return;
               setResetSubmitting(true);
               setResetFailed(false);
               try {
-                await requestPasswordReset(resetEmail);
-                // Always enter the sent state on resolve regardless of whether the email exists.
-                setResetSent(true);
+                const sent = await account.withVerifiedService(async expectedAccountOrigin => {
+                  await requestPasswordReset(resetEmail, expectedAccountOrigin);
+                  // Always enter the sent state on resolve regardless of whether the email exists.
+                  setResetSent(true);
+                });
+                if (!sent) setForgot(false);
               } catch {
                 // Do not inspect error status or reasonCode to avoid enumeration side channels.
                 setResetFailed(true);
@@ -169,7 +183,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
               type="submit"
               variant="primary"
               size="lg"
-              disabled={resetSubmitting}
+              disabled={resetSubmitting || loginBlocked}
               data-testid="login-forgot-submit"
             >
               {resetSubmitting ? t("ui.sending") : t("ui.sendResetLink")}
@@ -195,6 +209,10 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
     // visible fields before an async service check re-renders the controls.
     const address = wechat ? "" : (emailField.current?.value ?? email).trim();
     const secret = wechat ? "" : passwordField.current?.value ?? password;
+    if (!wechat) {
+      setEmail(address);
+      setPassword(secret);
+    }
     let installingSession = false;
     setSigningIn(method);
     setSessionFailure(null);
@@ -202,17 +220,19 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
     setVerificationNeeded(false);
     setResendStatus(null);
     try {
-      // Keep the service lock free while the user scans. signIn rechecks the
+      // Keep the service lock free while the user scans. Recheck the
       // region and the current session before redeeming the one-use code.
       const code = wechat ? await account.scanWechat?.() : null;
       if (wechat && (!code || !emailField.current)) return;
-      await account.signIn(async () => {
-        const out = code ? await exchangeWechatCode(code) : await login(address, secret);
+      await account.withVerifiedService(async expectedAccountOrigin => {
+        const out = code
+          ? await exchangeWechatCode(code, expectedAccountOrigin)
+          : await login(address, secret, expectedAccountOrigin);
         // Other gateway origins don't share this page's Web Locks.
-        if (wechat && (!(await account.stillSignedOutHere()) || !emailField.current)) return;
+        if (account.hasGateway && (!(await account.stillSignedOutHere()) || !emailField.current)) return;
         installingSession = true;
         if (formNavigating) formNavigating.current = true;
-        if (wechat) {
+        if (wechat || (account.hasGateway && typeof navigator.locks?.request === "function")) {
           await session.startSession(out, { expectedToken: null });
           if (getStoredSessionToken() !== out.sessionToken) throw new Error("Session changed");
         } else {
@@ -260,36 +280,45 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         void handleLoginSubmit();
       }}
     >
-      {account.service && (
+      {(account.regions || account.failed) && (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="login-cloud-service">{t("shell.cloudAccount.label")}</Label>
           <select
             id="login-cloud-service"
             data-testid="login-cloud-service"
             className="h-9 w-full rounded-control border border-border bg-background px-3 text-13"
-            disabled={submitting || resending || account.pending || session.status !== "anonymous"}
-            value={account.service.region}
+            disabled={!account.regions || submitting || resending || account.pending || session.status !== "anonymous"}
+            value={account.service?.region ?? ""}
             onChange={event => {
-              setPassword("");
-              setLoginError(null);
-              setVerificationNeeded(false);
-              setResendStatus(null);
+              clearServiceCredentials();
               void account.select(event.currentTarget.value);
             }}
           >
-            {account.choices.map(key => (
+            {!account.service && <option value="" disabled>{t("shell.cloudAccount.choose")}</option>}
+            {account.regions && account.choices.map(key => (
               <option key={key} value={key}>
-                {t(`shell.cloudAccount.${key}`)} · {new URL(account.service!.regions[key]).host}
+                {t(`shell.cloudAccount.${key}`)} · {new URL(account.regions![key]).host}
               </option>
             ))}
           </select>
-          <p className="text-11 text-muted-foreground">{t("shell.cloudAccount.loginHint")}</p>
+          <p className="text-11 text-muted-foreground">
+            {t(account.needsSelection ? "shell.cloudAccount.reselect" : "shell.cloudAccount.loginHint")}
+          </p>
         </div>
       )}
       {account.failed && (
         <div role="alert" className="text-12 text-destructive">
           {t("shell.cloudAccount.failed")}{" "}
-          <button type="button" className="underline" onClick={() => window.location.reload()}>{t("common.refresh")}</button>
+          <button type="button" className="underline" disabled={account.pending || submitting || resending}
+            onClick={() => void account.refresh(clearServiceCredentials)}>{t("common.refresh")}</button>
+          {account.sessionChanged && session.status === "anonymous" && (
+            <button type="button" className="ml-3 underline" disabled={account.pending}
+              onClick={async () => {
+                clearServiceCredentials();
+                await session.logout();
+                await account.refresh(clearServiceCredentials);
+              }}>{t("shell.cloudAccount.signOut")}</button>
+          )}
         </div>
       )}
       {edition === "local" && session.status === "dependency-failed" && (
@@ -385,17 +414,19 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
 
       {verificationNeeded && (
         <div className="flex flex-col gap-2">
-          <Button type="button" variant="primary" data-testid="login-verification-resend" disabled={submitting || resending || resendCooling}
+          <Button type="button" variant="primary" data-testid="login-verification-resend" disabled={loginBlocked || submitting || resending || resendCooling}
             onClick={async () => {
-              if (resending || resendCooling) return;
+              if (loginBlocked || resending || resendCooling) return;
               setResending(true);
               setResendStatus(null);
               try {
-                await apiRequest(AuthContract.operations.resendEmailVerification.path, {
-                  method: "POST", sessionToken: null, body: { email, password },
+                await account.withVerifiedService(async expectedAccountOrigin => {
+                  await apiRequest(AuthContract.operations.resendEmailVerification.path, {
+                    method: "POST", sessionToken: null, body: { email, password }, expectedAccountOrigin,
+                  });
+                  setResendCooling(true);
+                  setResendStatus("ui.requestSubmittedCheckYourInboxForTheVerificationEmailOrTryAgainLater");
                 });
-                setResendCooling(true);
-                setResendStatus("ui.requestSubmittedCheckYourInboxForTheVerificationEmailOrTryAgainLater");
               } catch (error) {
                 setResendStatus(isAccountLocked(error) ? "ui.tooManyAttemptsPleaseTryAgainLater" : isLoginRejected(error) ? "ui.incorrectEmailOrPasswordCheckYourDetailsAndTryAgain" : "ui.couldNotSendTheVerificationEmailPleaseTryAgainLater");
               } finally { setResending(false); }

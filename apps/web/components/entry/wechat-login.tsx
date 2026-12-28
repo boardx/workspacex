@@ -79,9 +79,9 @@ export function WechatLoginButton({ onClick, disabled, testId, label }: {
   );
 }
 
-export async function exchangeWechatCode(code: string) {
+export async function exchangeWechatCode(code: string, expectedAccountOrigin?: string) {
   const login = await apiRequest<LoginOut>("/auth/wechat/login", {
-    method: "POST", body: { code }, sessionToken: null,
+    method: "POST", body: { code }, sessionToken: null, expectedAccountOrigin,
   });
   if (!login.sessionToken || !login.userId) throw new Error("Incomplete login");
   return login;

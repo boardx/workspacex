@@ -969,6 +969,81 @@ async fn aidt_legacy_projects_require_a_bound_local_session_and_one_specific_org
 }
 
 #[tokio::test]
+async fn desktop_login_service_checks_the_expected_origin_before_forwarding() {
+    const EXPECTED: &str = "X-WSX-Expected-Account-Origin";
+    let calls = Arc::new(AtomicUsize::new(0));
+    let received = calls.clone();
+    let router = Router::new().route(
+        "/api/auth/{*action}",
+        post(move |headers: HeaderMap| async move {
+            received.fetch_add(1, Ordering::SeqCst);
+            assert!(!headers.contains_key(EXPECTED));
+            Json(json!({ "sessionToken": "issued-token" }))
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let ws = TempWorkspace::new("login-origin");
+    let mut config = ws.base_config(None);
+    config.web_upstream = Some("http://127.0.0.1:3100".to_owned());
+    let gw = start_gateway(config).await.unwrap();
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    client
+        .post(format!("{}/_core/mode", gw.url))
+        .json(&json!({ "cloud_origin": origin }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+
+    let request = |path: &str| {
+        client
+            .post(format!("{}/api/auth/{path}", gw.url))
+            .json(&json!({}))
+    };
+    for path in [
+        "login",
+        "email-verifications/resend",
+        "password-reset/request",
+    ] {
+        let response = request(path)
+            .header(EXPECTED, "https://app.workspacex.cn")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            response.json::<Value>().await.unwrap(),
+            json!({
+                "error": "ACCOUNT_SERVICE_CHANGED",
+                "reasonCode": "ACCOUNT_SERVICE_CHANGED",
+            })
+        );
+    }
+    let duplicate = request("login")
+        .header(EXPECTED, &origin)
+        .header(EXPECTED, format!("{origin}/"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(duplicate.status(), StatusCode::CONFLICT);
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    for login in [request("login").header(EXPECTED, &origin), request("login")] {
+        let response = login.send().await.unwrap().error_for_status().unwrap();
+        assert_eq!(
+            response.json::<Value>().await.unwrap()["sessionToken"],
+            "issued-token"
+        );
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    gw.shutdown().await;
+    task.abort();
+}
+
+#[tokio::test]
 async fn desktop_runs_local_chat_only_with_a_session_from_the_active_service() {
     let ws = TempWorkspace::new("login-local-chat");
     let router = Router::new()
@@ -1092,6 +1167,56 @@ async fn desktop_login_service_selection_persists_and_rejects_unknown_regions() 
 }
 
 #[tokio::test]
+async fn desktop_login_service_recovers_a_saved_loopback_only_after_explicit_selection() {
+    let ws = TempWorkspace::new("login-recover");
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let mut config = ws.base_config(None);
+    config.web_upstream = Some("http://127.0.0.1:3100".to_owned());
+    let gw = start_gateway(config.clone()).await.unwrap();
+    let temporary = "http://127.0.0.1:42187";
+    client
+        .post(format!("{}/_core/mode", gw.url))
+        .json(&json!({ "mode": "local-only", "cloud_origin": temporary }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    gw.shutdown().await;
+
+    let gw = start_gateway(config.clone()).await.unwrap();
+    let url = format!("{}/_core/mode", gw.url);
+    let restored: Value = client.get(&url).send().await.unwrap().json().await.unwrap();
+    assert_eq!(restored["cloud_origin"], temporary);
+    assert_eq!(restored["cloud_region_selectable"], false);
+    assert_eq!(restored["cloud_region_recoverable"], true);
+    client
+        .post(&url)
+        .json(&json!({ "cloud_region": "cn" }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    gw.shutdown().await;
+
+    let gw = start_gateway(config).await.unwrap();
+    let recovered: Value = client
+        .get(format!("{}/_core/mode", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(recovered["cloud_region_selectable"], true);
+    assert_eq!(recovered["cloud_region_recoverable"], false);
+    assert_eq!(recovered["cloud_origin"], recovered["regions"]["cn"]);
+    assert_eq!(recovered["mode"], "local-only");
+    gw.shutdown().await;
+}
+
+#[tokio::test]
 async fn failed_mode_save_does_not_activate_or_persist_plan_b() {
     let ws = TempWorkspace::new("mode-failure");
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -1190,6 +1315,7 @@ async fn plan_b_reuses_the_signed_in_cloud_wallet_after_restart() {
     assert_eq!(restored["cloud_origin"], origin);
     assert_eq!(restored["mode"], "cloud-online", "B must survive a restart after A");
     assert_eq!(restored["cloud_region_selectable"], false, "preserve custom servers");
+    assert_eq!(restored["cloud_region_recoverable"], false, "not a desktop gateway");
     research(&gw.url, "guest-local-offline", "guest").send().await.unwrap();
     assert!(calls.lock().unwrap().is_empty(), "guest research must stay local");
 

@@ -6,7 +6,7 @@ import { LoginForm } from "@/components/entry/login-form";
 import { ModelRoutingPolicyPanel } from "@/components/shell/model-routing-policy-panel";
 import { CreditFailureDetails } from "@/components/billing/credit-consumption-notice";
 import { EditionProvider } from "@/lib/edition";
-import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
+import { ApiError, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 import { createDefaultPolicyForPreset, readCachedModelRoutingPolicy } from "@/lib/model-routing-policy";
 
 const login = vi.hoisted(() => vi.fn());
@@ -66,7 +66,7 @@ it("switches the signed-out desktop to the billing service before accepting new 
   fireEvent.change(screen.getByTestId("login-email"), { target: { value: "test@example.com" } });
   fireEvent.change(password, { target: { value: "new" } });
   fireEvent.click(screen.getByTestId("login-submit"));
-  await waitFor(() => expect(login).toHaveBeenCalledWith("test@example.com", "new"));
+  await waitFor(() => expect(login).toHaveBeenCalledWith("test@example.com", "new", regions.devapp));
   expect(current).toBe("devapp");
 });
 
@@ -76,7 +76,7 @@ it("submits the desktop WebView's autofilled values even without input events", 
   (screen.getByTestId("login-email") as HTMLInputElement).value = "test@example.com";
   (screen.getByTestId("login-password") as HTMLInputElement).value = "autofill-test";
   fireEvent.submit(screen.getByTestId("login-form"));
-  await waitFor(() => expect(login).toHaveBeenCalledWith("test@example.com", "autofill-test"));
+  await waitFor(() => expect(login).toHaveBeenCalledWith("test@example.com", "autofill-test", regions.cn));
 });
 
 it("distinguishes missing organization access from a credential failure", async () => {
@@ -142,4 +142,175 @@ it("does not probe or switch desktop services on the website", () => {
   render(<SessionProvider><LoginForm state="default" /></SessionProvider>);
   expect(screen.queryByTestId("login-cloud-service")).toBeNull();
   expect(api.mock.calls.some(([input]) => input === "/_core/mode")).toBe(false);
+});
+
+const temporary = () => Response.json({
+  ok: true, cloud_region: "cn", cloud_origin: "http://127.0.0.1:43111", regions,
+  cloud_region_selectable: false, cloud_region_recoverable: true,
+});
+
+async function fillLogin() {
+  renderLocal(<LoginForm state="default" />);
+  await waitFor(() => expect(screen.getByTestId("login-submit")).toBeEnabled());
+  fireEvent.change(screen.getByTestId("login-email"), { target: { value: "test@example.com" } });
+  fireEvent.change(screen.getByTestId("login-password"), { target: { value: "secret" } });
+}
+
+it("recovers a displaced gateway on the same page without posting to the temporary address", async () => {
+  await fillLogin();
+  api.mockResolvedValueOnce(temporary()).mockResolvedValueOnce(temporary());
+  fireEvent.click(screen.getByTestId("login-submit"));
+  fireEvent.click(await screen.findByRole("button", { name: "刷新" }));
+  const picker = screen.getByTestId("login-cloud-service");
+  await waitFor(() => expect(picker).toHaveValue(""));
+  expect(screen.getByTestId("login-submit")).toBeDisabled();
+  expect(screen.getByTestId("login-email")).toHaveValue("test@example.com");
+  expect(screen.getByTestId("login-password")).toHaveValue("");
+  expect(login).not.toHaveBeenCalled();
+  fireEvent.change(picker, { target: { value: "cn" } });
+  await waitFor(() => expect(screen.getByTestId("login-submit")).toBeEnabled());
+  expect(picker).toHaveValue("cn");
+  expect(api).toHaveBeenCalledWith("/_core/mode", expect.objectContaining({
+    method: "POST", body: JSON.stringify({ cloud_region: "cn" }),
+  }));
+  expect(login).not.toHaveBeenCalled();
+});
+
+it("offers a real choice after a full reload on a temporary service, without assuming CN", async () => {
+  api.mockResolvedValueOnce(temporary());
+  renderLocal(<LoginForm state="default" />);
+  const picker = await screen.findByTestId("login-cloud-service");
+  await waitFor(() => expect(picker).toBeEnabled());
+  expect(picker).toHaveValue("");
+  expect(screen.getByTestId("login-submit")).toBeDisabled();
+  fireEvent.change(picker, { target: { value: "us" } });
+  await waitFor(() => expect(screen.getByTestId("login-submit")).toBeEnabled());
+  expect(picker).toHaveValue("us");
+});
+
+it.each(["cn", "us"] as const)("keeps the last selection on repeated errors and verifies %s before retrying", async region => {
+  await fillLogin();
+  api.mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }));
+  fireEvent.click(screen.getByTestId("login-submit"));
+  const refresh = await screen.findByRole("button", { name: "刷新" });
+  fireEvent.click(refresh);
+  await waitFor(() => expect(refresh).toBeEnabled());
+  expect(screen.getByTestId("login-cloud-service")).toHaveValue("cn");
+  expect(screen.getByTestId("login-submit")).toBeDisabled();
+  current = region;
+  fireEvent.click(refresh);
+  await waitFor(() => expect(screen.getByTestId("login-submit")).toBeEnabled());
+  expect(screen.getByTestId("login-cloud-service")).toHaveValue(region);
+  expect(screen.getByTestId("login-password")).toHaveValue(region === "cn" ? "secret" : "");
+  expect(login).not.toHaveBeenCalled();
+  if (region === "cn") {
+    fireEvent.click(screen.getByTestId("login-submit"));
+    await waitFor(() => expect(login).toHaveBeenCalledTimes(1));
+  }
+});
+
+it.each([404, 200])("does not turn a missing desktop gateway contract (%s) into unchecked login", async status => {
+  vi.stubGlobal("__TAURI__", { core: {} });
+  api.mockResolvedValueOnce(Response.json({ ok: true }, { status }));
+  renderLocal(<LoginForm state="default" />);
+  const refresh = await screen.findByRole("button", { name: "刷新" });
+  expect(screen.getByTestId("login-cloud-service")).toBeDisabled();
+  expect(screen.getByTestId("login-submit")).toBeDisabled();
+  fireEvent.click(refresh);
+  await waitFor(() => expect(screen.getByTestId("login-submit")).toBeEnabled());
+  expect(screen.getByTestId("login-cloud-service")).toHaveValue("cn");
+});
+
+it("respects an explicitly fixed gateway and checks that it stays fixed", async () => {
+  const fixed = () => Response.json({
+    ok: true, cloud_region_selectable: false, cloud_region_recoverable: false,
+    cloud_origin: "https://accounts.example.test",
+  });
+  api.mockResolvedValueOnce(fixed()).mockResolvedValueOnce(fixed());
+  await fillLogin();
+  expect(screen.queryByTestId("login-cloud-service")).toBeNull();
+  fireEvent.click(screen.getByTestId("login-submit"));
+  await waitFor(() => expect(login).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByTestId("login-submit"));
+  expect(await screen.findByText(/无法确认账号服务/)).toBeVisible();
+  expect(login).toHaveBeenCalledTimes(1);
+});
+
+it("returns from password reset to a usable picker when the gateway changes", async () => {
+  await fillLogin();
+  fireEvent.click(screen.getByTestId("login-forgot-link"));
+  fireEvent.change(screen.getByTestId("login-forgot-email"), { target: { value: "test@example.com" } });
+  api.mockResolvedValueOnce(temporary()).mockResolvedValueOnce(temporary());
+  fireEvent.click(screen.getByTestId("login-forgot-submit"));
+  fireEvent.click(await screen.findByRole("button", { name: "刷新" }));
+  await waitFor(() => expect(screen.getByTestId("login-cloud-service")).toHaveValue(""));
+  expect(screen.queryByTestId("login-forgot-panel")).toBeNull();
+  expect(api.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+});
+
+it("does not resend the password after a service change", async () => {
+  login.mockRejectedValueOnce(new ApiError(403, "EMAIL_NOT_VERIFIED", null));
+  await fillLogin();
+  fireEvent.click(screen.getByTestId("login-submit"));
+  const resend = await screen.findByTestId("login-verification-resend");
+  current = "us";
+  fireEvent.click(resend);
+  expect(await screen.findByText(/无法确认账号服务/)).toBeVisible();
+  expect(resend).toBeDisabled();
+  expect(api.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+});
+
+it("does not install a late fixed-service session after the gateway changed", async () => {
+  const fixed = () => Response.json({ ok: true, cloud_region_selectable: false, cloud_origin: "https://fixed.example" });
+  api.mockResolvedValueOnce(fixed()).mockResolvedValueOnce(fixed());
+  login.mockResolvedValueOnce({ sessionToken: "stale", orgs: ["org"], userId: "user" });
+  await fillLogin();
+  fireEvent.click(screen.getByTestId("login-submit"));
+  expect(await screen.findByText(/无法确认账号服务/)).toBeVisible();
+  expect(window.localStorage.getItem(SESSION_TOKEN_STORAGE_KEY)).toBeNull();
+});
+
+it("keeps WebView autofill on the same verified service without automatically resubmitting", async () => {
+  renderLocal(<LoginForm state="default" />);
+  await waitFor(() => expect(screen.getByTestId("login-submit")).toBeEnabled());
+  const email = screen.getByTestId("login-email") as HTMLInputElement;
+  const password = screen.getByTestId("login-password") as HTMLInputElement;
+  email.value = "test@example.com";
+  password.value = "autofill";
+  api.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  fireEvent.submit(screen.getByTestId("login-form"));
+  fireEvent.click(await screen.findByRole("button", { name: "刷新" }));
+  await waitFor(() => expect(screen.getByTestId("login-submit")).toBeEnabled());
+  expect(email).toHaveValue("test@example.com");
+  expect(password).toHaveValue("autofill");
+  expect(login).not.toHaveBeenCalled();
+});
+
+it("does not clear a newer session on refresh or submit credentials over it", async () => {
+  await fillLogin();
+  window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "other-session");
+  fireEvent.click(screen.getByTestId("login-submit"));
+  const refresh = await screen.findByRole("button", { name: "刷新" });
+  fireEvent.click(refresh);
+  await waitFor(() => expect(refresh).toBeEnabled());
+  expect(window.localStorage.getItem(SESSION_TOKEN_STORAGE_KEY)).toBe("other-session");
+  expect(screen.getByTestId("login-submit")).toBeDisabled();
+  expect(login).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "退出并选择服务" }));
+  await waitFor(() => expect(screen.getByTestId("login-submit")).toBeEnabled());
+  expect(screen.getByTestId("login-password")).toHaveValue("");
+});
+
+it("asks for confirmation if the gateway changed between verification and credential dispatch", async () => {
+  login.mockRejectedValueOnce(new ApiError(409, "ACCOUNT_SERVICE_CHANGED", null));
+  await fillLogin();
+  fireEvent.click(screen.getByTestId("login-submit"));
+  const refresh = await screen.findByRole("button", { name: "刷新" });
+  expect(screen.getByTestId("login-submit")).toBeDisabled();
+  current = "us";
+  fireEvent.click(refresh);
+  await waitFor(() => expect(screen.getByTestId("login-cloud-service")).toHaveValue("us"));
+  expect(screen.getByTestId("login-password")).toHaveValue("");
+  expect(login).toHaveBeenCalledTimes(1);
 });
