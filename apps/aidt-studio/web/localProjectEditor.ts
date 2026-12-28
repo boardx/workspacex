@@ -1,5 +1,6 @@
 import { compressImageFileToDataUrl, escHtml } from './activity';
 import { t } from './i18n';
+import { icon as projectIcon } from './localProjectIcons';
 import { resolveApiUrl } from './runtimeConfig';
 import './localProjectEditor.css';
 
@@ -113,7 +114,7 @@ export function rosterChoices(roster: string[], initial: string[], assigned?: Re
   return roster.map((name, i) => {
     const checked = initial.includes(name);
     const other = !checked && assigned?.get(name);
-    return `<label><input type="checkbox" name="member" value="${i}" ${checked ? 'checked' : ''} ${other ? 'disabled' : ''}>
+    return `<label data-initial="${escHtml(Array.from(name)[0] ?? '')}"><input type="checkbox" name="member" value="${i}" ${checked ? 'checked' : ''} ${other ? 'disabled' : ''}>
       ${escHtml(name)}${other ? `<small>${escHtml(other)}</small>` : ''}</label>`;
   }).join('');
 }
@@ -139,74 +140,89 @@ export function openLocalProjectEditor(options: EditorOptions) {
   dialog.id = 'project-modal';
   dialog.className = group ? 'pm-dialog' : 'pm-dialog pm-project';
   dialog.setAttribute('aria-labelledby', 'pm-heading');
+  const coverPanel = `
+    <div class="pm-cover">
+      ${group ? '' : `<h3>${t('项目封面', 'Project cover')}</h3>`}
+      <div class="pm-cover-frame">
+        <img id="pm-cover-img" alt="${t('封面预览', 'Cover preview')}" />
+        <div id="pm-cover-loading" role="status" class="pm-cover-loading" hidden>
+          <span class="pm-spinner"></span><em id="pm-cover-loading-text"></em>
+        </div>
+      </div>
+      <div class="pm-cover-tools">
+        <div class="pm-cover-actions">
+          <button type="button" class="primary" id="pm-gen">${icon('M10 3l2.5 7 7 2.5-7 2.5L10 22l-2.5-7L1 12.5 7.5 10ZM19 2v6m-3-3h6')}${t('AI 生成封面', 'Generate with AI')}</button>
+          <button type="button" class="${group ? 'ghost' : ''}" id="pm-upload">${icon('M12 3v12m-5-7 5-5 5 5M4 15v5h16v-5')}${t('上传图片', 'Upload image')}</button>
+          <button type="button" class="ghost" id="pm-reset">${icon('M3 4v6h6M4 9a8.5 8.5 0 1 1 0 6')}${t('默认封面', 'Use default')}</button>
+          <button type="button" class="ghost" id="pm-restore" hidden>${t('恢复原封面', 'Restore original')}</button>
+          <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="${t('封面图片', 'Cover image')}" id="pm-file" hidden />
+        </div>
+        <p class="pm-hint">${group ? t('AI 将根据名称和标签生成封面。', 'AI uses the name and tags to create a cover.') : t('AI 根据项目名称生成封面。', 'AI uses the project name to create a cover.')}</p>
+        <p class="pm-hint">${t('也可拖入 JPG、PNG 或 WebP 图片，最大 20 MB。', 'Or drop a JPG, PNG or WebP image up to 20 MB.')}</p>
+      </div>
+    </div>`;
+  const directory = group ? `
+    <div class="pm-directory">
+      <div class="pm-roster-head">
+        <span id="pm-member-label">${t('小组成员', 'Group members')}</span>
+        <span id="pm-count" aria-live="polite"></span>
+      </div>
+      ${roster.length ? `<label class="pm-search">${projectIcon('search')}
+        <input type="search" id="pm-search" placeholder="${search}" aria-label="${search}">
+      </label>` : ''}
+      ${roster.length > 1 ? '<button type="button" class="ghost" id="pm-select-visible"></button>' : ''}
+      <div class="pm-roster" role="group" aria-labelledby="pm-member-label">
+        <p role="status" class="pm-hint" hidden>${t('没有匹配的成员', 'No matching members')}</p>
+        ${roster.length ? rosterChoices(roster, existing?.members ?? [], options.assignedElsewhere) :
+          `<p class="pm-hint">${t('请先在「项目成员」中添加成员。', 'Add people under Project members first.')}</p>`}
+      </div>
+      ${roster.length ? `<p class="pm-hint">${t('分组只保存在本机。可在「项目成员」中调整分组。', 'Groups are saved on this device. Change assignments in Project members.')}</p>` : ''}
+    </div>` : '';
   dialog.innerHTML = `
     <div class="pm-head">
+      <span class="pm-mark">${projectIcon(group ? 'groups' : 'folder', 22)}</span>
       <div>
         <h2 id="pm-heading">${heading}</h2>
         ${group && projectName ? `<p class="pm-hint">${escHtml(projectName)}</p>` : ''}
+        ${!group && existing ? `<p class="pm-hint">${escHtml(existing.name)}</p>` : ''}
         ${!group && !existing ? `<p class="pm-hint">${t('创建项目后可以添加成员，每个小组独立开展 AIDT 工作坊。', 'Add members after creation. Each group gets its own AIDT workshop.')}</p>` : ''}
       </div>
       <button type="button" class="ghost pm-close" data-pm-close aria-label="${t('关闭', 'Close')}">×</button>
     </div>
     <form>
       <div class="pm-scroll"><fieldset class="pm-body">
-        <div class="pm-fields">
+        <div class="pm-info">
           <label class="pm-field">
-            <span>${nameLabel}${group ? ' <em>*</em>' : ''}</span>
+            <span>${nameLabel} <em aria-hidden="true">*</em></span>
             <input id="pm-title" autofocus required maxlength="${group ? 120 : Math.max(60, existing?.name.length ?? 0)}" value="${escHtml(existing?.name)}"
               placeholder="${group ? t('例如，第 1 组', 'e.g. Group 1') : t('例如，校园服务设计', 'e.g. Campus service design')}">
             <small id="pm-name-count" aria-live="polite"></small>
           </label>
-          ${group ? `<div class="pm-field">
-            <div class="pm-roster-head">
-              <span id="pm-member-label">${t('小组成员', 'Group members')} <span id="pm-count" aria-live="polite"></span></span>
-              ${roster.length > 1 ? '<button type="button" class="ghost" id="pm-select-visible"></button>' : ''}
-            </div>
-            ${roster.length > 1 ? `<input type="search" id="pm-search" placeholder="${search}" aria-label="${search}">` : ''}
-            <div class="pm-roster" role="group" aria-labelledby="pm-member-label">
-              <p role="status" class="pm-hint" hidden>${t('没有匹配的成员', 'No matching members')}</p>
-              ${roster.length ? rosterChoices(roster, existing?.members ?? [], options.assignedElsewhere) :
-                `<p class="pm-hint">${t('请先在「项目成员」中添加成员。', 'Add people under Project members first.')}</p>`}
-            </div>
-          </div>` : `<label class="pm-field">
+          ${group ? coverPanel : `<label class="pm-field">
             <span>${t('课程标签（可选）', 'Course tag (optional)')}</span>
             <input id="pm-course" list="pm-course-tags" maxlength="37" value="${escHtml(existing?.courseTag)}"
               placeholder="${t('选择或输入课程名称', 'Select or enter a course name')}">
             <datalist id="pm-course-tags">${(options.courseTags ?? []).map(tag => `<option value="${escHtml(tag)}"></option>`).join('')}</datalist>
           </label>`}
-          ${showTags ? `<div class="pm-field">
-            <label for="pm-tag-input">${t('标签', 'Tags')}</label>
-            <div class="pm-tags">
-              <input id="pm-tag-input" placeholder="${t('输入标签后回车', 'Type a tag and press Enter')}">
+          ${showTags ? `<div class="pm-fields">
+            <div class="pm-field">
+              <label for="pm-tag-input">${t('标签', 'Tags')}</label>
+              <div class="pm-tags">
+                <input id="pm-tag-input" placeholder="${t('输入标签后回车', 'Type a tag and press Enter')}">
+              </div>
+              <div class="pm-tag-suggest">${options.suggestions.slice(0, 8).map((tag) =>
+                `<button type="button" class="pm-tag-sug" data-sug="${escHtml(tag)}">#${escHtml(tag)}</button>`).join('')}</div>
             </div>
-            <div class="pm-tag-suggest">${options.suggestions.slice(0, 8).map((tag) =>
-              `<button type="button" class="pm-tag-sug" data-sug="${escHtml(tag)}">#${escHtml(tag)}</button>`).join('')}</div>
+            ${group ? `<label class="pm-field">${t('小组描述', 'Description')}
+              <textarea name="description" rows="2" maxlength="500" placeholder="${t('简单介绍小组的目标和分工', 'What will this group work on?')}">${escHtml(details?.description)}</textarea>
+            </label>` : ''}
           </div>` : ''}
-          ${group ? `<label class="pm-field">${t('小组描述', 'Description')}
-            <textarea name="description" rows="2" maxlength="500" placeholder="${t('简单介绍小组的目标和分工', 'What will this group work on?')}">${escHtml(details?.description)}</textarea>
-          </label>` : ''}
         </div>
-        <div class="pm-cover">
-          <div class="pm-cover-frame">
-            <img id="pm-cover-img" alt="${t('封面预览', 'Cover preview')}" />
-            <div id="pm-cover-loading" role="status" class="pm-cover-loading" hidden>
-              <span class="pm-spinner"></span><em id="pm-cover-loading-text"></em>
-            </div>
-          </div>
-          <div class="pm-cover-actions">
-            <button type="button" class="primary" id="pm-gen">${icon('M10 3l2.5 7 7 2.5-7 2.5L10 22l-2.5-7L1 12.5 7.5 10ZM19 2v6m-3-3h6')}${t('AI 生成封面', 'Generate with AI')}</button>
-            <button type="button" class="${group ? 'ghost' : ''}" id="pm-upload">${icon('M12 3v12m-5-7 5-5 5 5M4 15v5h16v-5')}${t('上传图片', 'Upload image')}</button>
-            <button type="button" class="ghost" id="pm-reset">${icon('M3 4v6h6M4 9a8.5 8.5 0 1 1 0 6')}${t('默认封面', 'Use default')}</button>
-            <button type="button" class="ghost" id="pm-restore" hidden>${t('恢复原封面', 'Restore original')}</button>
-            <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="${t('封面图片', 'Cover image')}" id="pm-file" hidden />
-          </div>
-          <p class="pm-hint">${group ? t('AI 将根据名称和标签生成封面。', 'AI uses the name and tags to create a cover.') : t('AI 根据项目名称生成封面。', 'AI uses the project name to create a cover.')}</p>
-          <p class="pm-hint">${t('也可拖入 JPG、PNG 或 WebP 图片，最大 20 MB。', 'Or drop a JPG, PNG or WebP image up to 20 MB.')}</p>
-        </div>
+        ${group ? directory : coverPanel}
       </fieldset></div>
       <div class="pm-foot">
         <span id="pm-error" role="alert"></span>
-        <button type="button" class="ghost" data-pm-close>${t('取消', 'Cancel')}</button>
+        <button type="button" data-pm-close>${t('取消', 'Cancel')}</button>
         <button type="submit" class="primary" id="pm-submit">${existing ? t('保存', 'Save') : group ? t('创建小组', 'Create group') : t('创建项目', 'Create project')}</button>
       </div>
       <div class="pm-foot" id="pm-discard" hidden>

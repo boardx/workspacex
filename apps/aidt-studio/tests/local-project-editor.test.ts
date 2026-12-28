@@ -29,7 +29,7 @@ afterEach(() => {
 
 test('project creation offers the web name, optional course and cover, adding people only after creation', () => {
   const { onSave } = open({ courseTags: ['实地调研', '"><img src=x>'] });
-  expect(document.querySelector('#pm-team, #pm-members, #pm-tag-input, [name=description], datalist img')).toBeNull();
+  expect(document.querySelector('#pm-team, #pm-members, #pm-search, #pm-tag-input, [name=description], datalist img')).toBeNull();
   expect(document.querySelectorAll('datalist option')).toHaveLength(2);
   expect(document.activeElement).toBe(input('title'));
   expect(input('title').maxLength).toBe(60);
@@ -43,7 +43,8 @@ test('project creation offers the web name, optional course and cover, adding pe
 });
 
 test('keeps legacy tags separate from the course tag, blocking overflow until corrected', () => {
-  const { onSave } = open({ existing: { name: '校园', members: ['李四'], tags: ['农业'], courseTag: '课程' } });
+  const { onSave } = open({ roster: ['李四'], existing: { name: '校园', members: ['李四'], tags: ['农业'], courseTag: '课程' } });
+  expect(input('search')).toBeNull();
   const tag = input('tag-input');
   for (const invalid of ['1,2,3,4,5,6,7,8,9,10', '长'.repeat(33)]) {
     tag.value = invalid;
@@ -83,6 +84,29 @@ test('clearing the last group detail explicitly saves an empty object', () => {
   expect(onSave).toHaveBeenCalledWith({ name: '走访组', members: [], tags: [], localGroupDetails: {} });
 });
 
+test('a single member can be searched and stays selected when clearing the search, without a bulk action', () => {
+  const { onSave } = open({ kind: 'group', roster: ['林晓'], existing: { name: '访谈', members: [], tags: [] } });
+  const search = input('search');
+  expect(search).not.toBeNull();
+  expect(search.getAttribute('aria-label')).toMatch(/搜索.*成员/);
+  expect(input('select-visible')).toBeNull();
+  const member = document.querySelector<HTMLInputElement>('[name=member]')!;
+  member.click();
+  search.value = '王五';
+  search.dispatchEvent(new Event('input'));
+  expect(member.closest('[hidden]')).not.toBeNull();
+  expect(document.querySelector('.pm-roster [role=status]:not([hidden])')).not.toBeNull();
+  expect(input('count').textContent).toBe('1 / 1');
+  expect(press('search')).toBe(false);
+  expect(onSave).not.toHaveBeenCalled();
+  press('search', 'Escape');
+  expect(search.value).toBe('');
+  expect(member.closest('[hidden]')).toBeNull();
+  expect(member.checked).toBe(true);
+  input('submit').click();
+  expect(onSave).toHaveBeenCalledWith({ name: '访谈', members: ['林晓'], tags: [] });
+});
+
 test('assigned people cannot be added elsewhere but old assignments remain editable', () => {
   const { onSave } = open({
     kind: 'group', roster: ['王五', '林晓'], existing: { name: '调研', members: ['王五'], tags: [] },
@@ -93,6 +117,8 @@ test('assigned people cannot be added elsewhere but old assignments remain edita
   expect(boxes[0].checked).toBe(true);
   expect(boxes[0].disabled).toBe(false);
   expect(boxes[1].disabled).toBe(true);
+  boxes[1].click();
+  expect(boxes[1].checked).toBe(false);
   expect(document.querySelector('.pm-roster img')).toBeNull();
   input('submit').click();
   expect(onSave).toHaveBeenCalledWith({ name: '调研', members: ['王五'], tags: [] });
