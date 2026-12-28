@@ -2,7 +2,7 @@
 
 /** Shared canonical composer surface. Controllers keep all transport, voice, permission and queue state. */
 import { chatComposerSurface } from "@/components/chat/chat-composer-style";
-import { useContext, useRef, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import { useChatEntryLayout } from "./chat-entry-layout";
 import { OrganizationDecisionReference } from "./organization-decision-reference";
 import { cn } from "@/lib/utils";
@@ -36,6 +36,7 @@ export type NativeChatComposerProps = Pick<CopilotKitV2PanelViewProps, "EMPTY_IN
 export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, agentOptions, archived, attach, attachDisabled, attachOpen, canWrite, cancellation, composerInputRef, composerMirrorRef, decisionDraftScope, emptySendHint, flashEmptySendHint, initialChatThreadId, inputDraft, interjectPending, isGuestLocal, micDevices, onComposerScroll, onSelectAgent, onSkillMentionMounted, orgId, projectId, recomputeMention, runIsRunning, selectedAgentId, send, sendDisabled, sendDisabledReason, sendWhileRunning, serverQueue, sessionToken, setAttachOpen, setEmptySendHint, setError, setInputDraft, setMountedSkillIds, setMountedSkillsCount, setSkillOpenRequest, setSkillTrigger, skillMention, skillOpenRequest, skillTrigger, speech, starterTemplates, threadId, voice}: NativeChatComposerProps): JSX.Element {
   const focusedSkill = useContext(FocusedSkillNameContext);
   const { t, locale } = useI18n();
+  const [pasteBlocked, setPasteBlocked] = useState(false);
   const centered = starterTemplates != null;
   const mainChat = useChatEntryLayout() !== null || centered;
   const reference = useContext(OrganizationDecisionReference);
@@ -129,6 +130,17 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
         // 读到的控件名会跟着状态变。名字与旧屏 `chat-live-message-panel.tsx` 逐字相同，
         // 迁移过来的 e2e 可以直接用回 `getByRole("textbox", { name: "消息内容" })`。
         aria-label={t("chatComposer.messageContent")}
+        aria-description={mainChat && !archived ? t("chatComposer.shortcuts") : undefined}
+        aria-keyshortcuts={mainChat && !archived ? "Enter Shift+Enter" : undefined}
+        onPaste={(event) => {
+          // Snapshot before the browser clears clipboardData. Text-only paste stays native.
+          if (!mainChat || !event.clipboardData.files.length) return;
+          setPasteBlocked(attachDisabled);
+          if (attachDisabled) return;
+          const files = Array.from(event.clipboardData.files);
+          if (!event.clipboardData.getData("text/plain")) event.preventDefault();
+          attach.pickFiles(files);
+        }}
         // 2026-09-08 人类反馈「这个框的高度，默认有一行就可以了」——默认 1 行，
         // 内容变多时由 `syncComposerHeight` 按 scrollHeight 自动长高（封顶
         // `COMPOSER_MAX_HEIGHT_PX`，超出后内部滚动）。
@@ -169,8 +181,11 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
         onKeyDown={(e) => {
           // issue #2130（TW-P0-5①）—— 纯 Enter 发送，Shift+Enter 换行；输入法拼字中的
           // Enter（`isComposing`）是在确认候选词，不是要发送。
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+          if (e.key === "Enter" && !e.shiftKey) {
+            // WebKit can clear isComposing before the IME confirmation keyup.
+            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
             e.preventDefault();
+            if (e.repeat || interjectPending) return;
             // 空输入按 Enter = 用户在试图发送：这一刻才把禁用理由亮出来（见 `emptySendHint`）。
             if (sendDisabledReason === EMPTY_INPUT_REASON) { flashEmptySendHint(); return; }
             // 其余禁用理由（录音中 / 归档 / 上传中 / 无写权限）：Enter 与发送按钮一致，一律不发。
@@ -219,7 +234,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
             data-placeholder-reason={
               effectiveSkillSessionToken === null ? "login" : effectiveSkillThreadId === null ? "no-thread" : undefined
             }
-            aria-haspopup="listbox"
+            aria-haspopup="dialog"
             disabled={!canWrite || archived || effectiveSkillThreadId === null || effectiveSkillSessionToken === null || !skillTrigger.canOpen}
             badge={skillTrigger.mountedCount}
             onClick={() => setSkillOpenRequest((n) => n + 1)}
@@ -265,6 +280,13 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
           )}
           data-testid="chat-task-workbench-composer"
           data-voice-phase={voice.phase}
+          onClick={(event) => {
+            const target = event.target;
+            if (!mainChat || !(target instanceof HTMLElement) || target.tagName !== "DIV") return;
+            // Only unused space in the composer, never a child control or a portalled dialog.
+            if (target !== event.currentTarget && target.parentElement !== event.currentTarget) return;
+            if (window.getSelection()?.isCollapsed !== false) composerInputRef.current?.focus();
+          }}
         >
           <div className={cn(
             "flex min-w-0 flex-col",
@@ -272,6 +294,12 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
               ? "gap-2 px-2 py-2 sm:px-2.5"
               : "gap-4 px-3 pb-3 pt-5 sm:px-5",
           )}>
+            {pasteBlocked && attach.attachments.length === 0 && (
+              <div role="status" data-testid="chat-paste-blocked" className="flex items-center gap-2 px-2 text-12 text-muted-foreground">
+                <span className="flex-1">{t("chatComposer.pasteUnavailable")}</span>
+                <button type="button" className="rounded-control p-1 transition-colors duration-fast hover:bg-muted" onClick={() => setPasteBlocked(false)}>{t("common.close")}</button>
+              </div>
+            )}
             {!showInlineDecision && decision ? <div className="self-start">{decision}</div> : null}
             {/*
               issue #3373 —— 待发附件住进 composer 卡片内部、输入框正上方，视觉上属于
@@ -287,6 +315,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
               <ChatComposerAttachmentStrip
                 ctl={attach}
                 compact={mainChat}
+                onRemoved={mainChat ? () => composerInputRef.current?.focus() : undefined}
                 canRetry={canWrite && !archived}
                 disabled={archived || agent.isRunning}
                 disabledReason={archived ? t("chatComposer.archivedAttachments") : undefined}
@@ -343,6 +372,8 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
                       <ComposerIconButton
                         menuItem
                         label={t("chatComposer.inputDevice")}
+                        aria-label={t("chatComposer.inputDevice")}
+                        detail={describeVoiceDevice(micDevices.devices, micDevices.selectedDeviceId, locale)}
                         title={t("chatComposer.deviceTitle", { device: describeVoiceDevice(micDevices.devices, micDevices.selectedDeviceId, locale) })}
                         data-testid="chat-task-workbench-composer-mic-devices"
                         aria-haspopup="menu"
