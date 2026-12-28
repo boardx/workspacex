@@ -999,6 +999,17 @@ export function CopilotKitV2Shell({
   }, [cancelPendingFallback, router, threadHref]);
 
   const [mobileListOpen, setMobileListOpen] = React.useState(false);
+  const mobileToggle = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    if (!mobileListOpen || !window.matchMedia) return;
+    const desktop = window.matchMedia("(min-width: 768px)");
+    function onResize() {
+      // The desktop sidebar is independent. Do not resurrect a mobile page on rotation.
+      if (desktop.matches) setMobileListOpen(false);
+    }
+    desktop.addEventListener("change", onResize);
+    return () => desktop.removeEventListener("change", onResize);
+  }, [mobileListOpen]);
   /**
    * 点击列表项——见组件顶部头注：切换到哪条线程只由这次点击本身、同步决定，
    * 不再经过防抖、不再等 `router.push` 结算之后再回读。round 2（150ms 防抖）、
@@ -1436,12 +1447,17 @@ export function CopilotKitV2Shell({
         <Button
           size="xs"
           variant="ghost"
+          ref={mobileToggle}
           className="h-10 min-w-10"
           data-testid="copilotkit-v2-mobile-list-toggle"
           aria-controls={sessionPaneId}
           aria-label={mobileListOpen ? t("chatEntry.backToConversation") : t("chatEntry.conversationList")}
           aria-expanded={mobileListOpen}
-          onClick={() => setMobileListOpen((v) => !v)}
+          onClick={(event) => {
+            // Touch users opening the list to browse should not get a soft keyboard.
+            if (!mobileListOpen && event.detail === 0) requestSearchFocus();
+            setMobileListOpen(!mobileListOpen);
+          }}
         >
           <PanelLeft aria-hidden className="h-4 w-4" />
           {mobileListOpen ? t("chatEntry.backToConversation") : !splitLayout && t("chatEntry.conversationList")}
@@ -1456,6 +1472,20 @@ export function CopilotKitV2Shell({
         )}
         style={splitLayout ? { "--chat-session-width": `${sessionWidth}%` } as React.CSSProperties : undefined}
         id={sessionPaneId}
+        aria-label={t("chatEntry.conversationList")}
+        onKeyDown={event => {
+          if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing ||
+              event.keyCode === 229 || event.repeat || !event.currentTarget.contains(event.target as Node) ||
+              (event.target as Element).closest("form") || composingSearch) return;
+          if (event.target === searchRef.current && query) {
+            event.preventDefault();
+            setQuery("");
+          } else if (mobileListOpen) {
+            event.preventDefault();
+            setMobileListOpen(false);
+            mobileToggle.current?.focus({ preventScroll: true });
+          }
+        }}
         data-testid="copilotkit-v2-thread-sidebar"
       >
         <SidebarBrandHeader>{!sessionListCollapsed && sessionToggle}</SidebarBrandHeader>

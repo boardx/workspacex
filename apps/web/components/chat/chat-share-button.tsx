@@ -27,7 +27,7 @@ export function ChatShareButton({ threadId, bearer, compact }: { threadId: strin
   const epoch = useChatPrivacyEpoch(threadId, bearer);
   if (epoch !== undefined) return null;
   return <Dialog open={open} onOpenChange={setOpen}>
-    <Button variant="ghost" size="xs" className={compact ? "h-9 w-9 rounded-xl p-0" : undefined} title={t("chatShare.share")} onClick={() => setOpen(true)} data-testid="chat-share-open">
+    <Button variant="ghost" size="xs" className={compact ? "h-10 w-10 rounded-xl p-0 md:h-9 md:w-9" : undefined} title={t("chatShare.share")} onClick={() => setOpen(true)} data-testid="chat-share-open">
       {compact ? <Share aria-hidden className="h-4 w-4" /> : <Share2 aria-hidden className="h-3.5 w-3.5" />}
       <span className={compact ? "sr-only" : undefined}>{t("chatShare.share")}</span>
     </Button>

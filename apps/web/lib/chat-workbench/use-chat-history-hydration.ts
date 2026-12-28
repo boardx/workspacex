@@ -21,6 +21,7 @@ type HistoryHydrationOptions = {
   resolvedDuringThisSessionRef: React.RefObject<boolean>;
   restoreAgentRef: React.RefObject<((agentId: string | null) => void) | undefined>;
   registerHydrated: ReturnType<typeof useChatMessageIdentity>["registerHydrated"];
+  resolvePersisted: ReturnType<typeof useChatMessageIdentity>["index"]["resolvePersisted"];
   hydrateActiveFiles: ReturnType<typeof useAguiFileEvents>["hydrate"];
   hydrateRunTrace: ReturnType<typeof useRunTrace>["hydrate"];
   resetRunTrace: () => void;
@@ -48,11 +49,22 @@ const MAX_HISTORY_SNAPSHOTS = 8;
  */
 export function useChatHistoryHydration({
   agent, initialChatThreadId, isRegisteredAgentReady, projectId, draftSession,
-  resolvedDuringThisSessionRef, restoreAgentRef, registerHydrated, hydrateActiveFiles, hydrateRunTrace,
+  resolvedDuringThisSessionRef, restoreAgentRef, registerHydrated, resolvePersisted, hydrateActiveFiles, hydrateRunTrace,
   resetRunTrace, setError, setPendingRunId, setUserMessageAttachments,
 }: HistoryHydrationOptions) {
   const [historyError, setHistoryError] = React.useState<{ cause: unknown } | null>(null);
   const hydratedRef = React.useRef(false);
+  // New stream identities must not restart an in-flight history request.
+  const resolvePersistedRef = React.useRef(resolvePersisted);
+  resolvePersistedRef.current = resolvePersisted;
+  const [attempt, retry] = React.useReducer((current: number) => current + 1, 0);
+  const retryHistory = () => {
+    if (historyLoading || !historyError || agent.isRunning || resolvedDuringThisSessionRef.current) return;
+    setHistoryLoading(true);
+    setHistoryError(null);
+    hydratedRef.current = false;
+    retry();
+  };
   const [historyLoading, setHistoryLoading] = React.useState(initialChatThreadId !== null);
   // Shared project history goes through a fresh permission check before paint.
   const historySnapshotScope = draftSession
@@ -154,6 +166,13 @@ export function useChatHistoryHydration({
         agent.setMessages(framed);
       } else {
         const liveIds = new Set(live.map((m) => m.id));
+        // A reply completed after a failed history read keeps its streaming ID.
+        // Prepending its stored alias would place the reply before its live question.
+        for (const message of live) {
+          if (message.role !== "assistant") continue;
+          const storedId = resolvePersistedRef.current(message.id);
+          if (storedId !== null) liveIds.add(storedId);
+        }
         // 重复用户气泡修复——见 `PersistedMessage.clientMessageId` 头注：乐观插入
         // 的用户消息在 `live` 里的 id 是 `clientMessageId`，`collected` 读回来的
         // 同一条消息 id 是服务端真实主键，两者不相等。只按 `m.id` 去重认不出这是
@@ -273,6 +292,7 @@ export function useChatHistoryHydration({
           return null;
         });
         if (cancelled) return;
+        setHistoryError(null);
         if (!unchanged) applyHistory(messages, attachments, pending, cached);
 
         const settledRuns = new Set(events?.filter(event => event.kind === "status" &&
@@ -308,7 +328,7 @@ export function useChatHistoryHydration({
     return () => {
       cancelled = true;
     };
-  }, [agent, isRegisteredAgentReady, initialChatThreadId, registerHydrated, hydrateActiveFiles, hydrateRunTrace, projectId, draftSession?.sessionToken, historySnapshotKey, historySnapshotScope, resetRunTrace, resolvedDuringThisSessionRef, restoreAgentRef, setError, setPendingRunId, setUserMessageAttachments]);
+  }, [attempt, agent, isRegisteredAgentReady, initialChatThreadId, registerHydrated, hydrateActiveFiles, hydrateRunTrace, projectId, draftSession?.sessionToken, historySnapshotKey, historySnapshotScope, resetRunTrace, resolvedDuringThisSessionRef, restoreAgentRef, setError, setPendingRunId, setUserMessageAttachments]);
 
-  return { historyError, historyLoading, hydratedEvidence };
+  return { historyError, historyLoading, hydratedEvidence, retryHistory };
 }

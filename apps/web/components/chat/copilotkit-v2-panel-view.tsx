@@ -132,7 +132,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
   } = props;
   const { t, locale } = useI18n();
   const entryLayout = useChatEntryLayout();
-  const centered = Boolean(entryLayout && isEmptyThread && !historyLoading && isRegisteredAgentReady && !props.workshopGuide && !archived);
+  const centered = Boolean(entryLayout && isEmptyThread && !historyError && !historyLoading && isRegisteredAgentReady && !props.workshopGuide && !archived);
   const prefill = (goal: string) => {
     entryLayout?.showConversation();
     setInputDraft(props.inputDraft.trim() ? [props.inputDraft, goal].join("\n") : goal);
@@ -166,8 +166,8 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
   if (historyCause instanceof ApiError && (historyCause.status === 403 || historyCause.status === 404)) {
     return (
       <section role="status" data-testid="copilotkit-v2-history-error"
-        className="grid min-h-0 flex-1 place-items-center px-6 py-8 text-center">
-        <div className="flex max-w-sm flex-col items-center gap-3">
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pb-6 pt-14 text-center">
+        <div className="m-auto flex max-w-sm flex-col items-center gap-3">
           <AlertTriangle aria-hidden className="h-5 w-5 text-muted-foreground" />
           <h2 className="text-16 font-semibold">{t("chatComposer.unavailableTitle")}</h2>
           <p className="text-13 text-muted-foreground">{t("chatComposer.unavailableDescription")}</p>
@@ -249,6 +249,9 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
         */}
         <div
           ref={messagesContainerRef}
+          role="region"
+          aria-label={t("chatEntry.messages")}
+          aria-busy={historyLoading || !isRegisteredAgentReady}
           onScroll={handleMessagesScroll}
           tabIndex={0}
           onWheel={handleUserScrollIntent}
@@ -273,7 +276,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             // 滚到头后接着推整列，composer 被推上去，露出整屏底色；线程越长空白越多屏。
             // 本容器自己成为定位上下文后，绝对定位后代被收进它自己的滚动内容里，外层
             // 再也量不到。FAB 是本容器的兄弟，不受影响（它仍以外层包装为定位层）。
-            centered ? "relative px-3 py-4" : "relative flex-1 overflow-y-auto",
+            centered ? "relative px-3 py-4 [@media(max-height:520px)]:invisible [@media(max-height:520px)]:h-14 [@media(max-height:520px)]:overflow-hidden" : "relative flex-1 overflow-y-auto",
             !centered && (entryLayout ? "scroll-pt-14 overscroll-contain pb-1 pt-14" : "p-3"),
             isEmptyThread ? "flex flex-col" : entryLayout ? "bg-card" : "bg-background",
           )}
@@ -291,12 +294,12 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
               历史回读中 = 骨架屏；无消息 = 引导空态（此前是一整片空白）；
               有消息 = 框架消息列表。空态只在真的没有任何消息时出现，不伪装历史。 */}
           {historyLoading || !isRegisteredAgentReady ? (
-            props.workshopGuide || <div data-testid="loading" className="flex animate-pulse flex-col gap-3" aria-hidden>
+            props.workshopGuide || <div data-testid="loading" className="flex animate-pulse flex-col gap-3 motion-reduce:animate-none" aria-hidden>
               <div className="h-10 w-2/3 rounded-lg bg-muted" />
               <div className="ml-auto h-8 w-1/2 rounded-lg bg-muted" />
               <div className="h-14 w-3/4 rounded-lg bg-muted" />
             </div>
-          ) : isEmptyThread ? (
+          ) : isEmptyThread && historyError ? null : isEmptyThread ? (
             /* issue #2130（TW-P0-1，回指 #2068）—— 任务型空状态取代此前的会话隐喻
                两行静态文字，见 `chat-task-workbench-empty-state.tsx` 文件头注。 */
             <TaskWorkbenchEmptyState
@@ -355,7 +358,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
                           const last = lastSentRef.current;
                           if (last && !sendIsBlocked) void send(last.text, { clientMessageId: last.clientMessageId, attachments: last.attachments, hostContext: last.hostContext, retry: true });
                         } : undefined}
-                        onResendInterjection={resendInterjection}
+                        onResendInterjection={sendDisabledReason === "chatEntry.offline" ? undefined : resendInterjection}
                         events={runTrace.events}
                         messageRuns={runTrace.messageRuns}
                         toolCallMessageIds={runTrace.toolCallMessageIds}
@@ -421,8 +424,11 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
               data-testid="copilotkit-v2-scroll-to-bottom"
               title={t("chatComposer.latestTitle")}
               aria-label={t("chatComposer.latest")}
-              onClick={() => scrollMessagesToBottom(prefersReducedMotion() ? "auto" : "smooth")}
-              className="absolute bottom-3 left-1/2 z-10 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border border-border-subtle bg-card text-background-foreground shadow-md transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => {
+                messagesContainerRef.current?.focus({ preventScroll: true });
+                scrollMessagesToBottom(prefersReducedMotion() ? "auto" : "smooth");
+              }}
+              className="absolute bottom-3 left-1/2 z-10 flex h-11 w-11 -translate-x-1/2 md:h-9 md:w-9 items-center justify-center rounded-full border border-border-subtle bg-card text-background-foreground shadow-md transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ArrowDown className="h-4 w-4" aria-hidden />
             </button>
@@ -521,10 +527,19 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-12 text-destructive"
           >
             <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span className="min-w-0 flex-1">{historyError.cause instanceof ApiError
+            <span className="min-w-0 flex-1 break-words">{historyError.cause instanceof ApiError
               ? describeMessageFailure(historyError.cause, t("chatComposer.readHistory"), locale)
-              : t("chatComposer.historyPrefix") + (historyError.cause instanceof Error
-                ? historyError.cause.message : t("chatComposer.historyGeneric"))}</span>
+              : t("chatComposer.historyGeneric")}</span>
+            {props.retryHistory && !runIsRunning && !(historyCause instanceof ApiError && historyCause.status === 401) && (
+              <button type="button" data-testid="chat-history-retry"
+                className="shrink-0 rounded-control px-2 py-1 font-medium underline underline-offset-2 transition-colors duration-fast hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => {
+                  props.retryHistory();
+                  props.composerInputRef.current?.focus({ preventScroll: true });
+                }}>
+                {t("chatEntry.retryHistory")}
+              </button>
+            )}
           </div>
         ) : null}
         {/* issue #2053（CK-P8）—— 归档线程不给追问建议：每一条 chip 点下去都是一次
@@ -536,7 +551,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
           <FollowUpSuggestions
             suggestions={followUpSuggestions.texts}
             isLoading={followUpSuggestions.loading}
-            disabled={agent.isRunning}
+            disabled={sendIsBlocked || agent.isRunning}
             onSelect={(text) => void send(text)}
             localSuggestions={templateSuggestions}
           />
@@ -640,7 +655,11 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             && sendDisabledReason !== RECORDING_SEND_REASON
             && (sendDisabledReason !== EMPTY_INPUT_REASON || emptySendHint)
             && !attach.hasUploading ? (
-            <span data-testid="chat-task-workbench-composer-send-disabled-reason">{t(sendDisabledReason)}</span>
+            <span data-testid="chat-task-workbench-composer-send-disabled-reason">
+              {sendDisabledReason === "chatEntry.offline"
+                ? <span role="status" data-testid="chat-offline-notice">{t(sendDisabledReason)}</span>
+                : t(sendDisabledReason)}
+            </span>
           ) : null}
         </div>
         <ChatAttachmentDock ctl={attach} open={attachOpen} disabled={attachDisabled} onClose={() => setAttachOpen(false)} />

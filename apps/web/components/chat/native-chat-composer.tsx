@@ -64,6 +64,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
       key={decisionDraftScope}
       placement={showInlineDecision ? (decisionInTools ? "menu" : "shortcut") : "default"}
       disabled={voiceDraftInProgress || runIsRunning}
+      sendBlockedReason={sendDisabledReason && sendDisabledReason !== EMPTY_INPUT_REASON ? t(sendDisabledReason) : undefined}
       inputDraft={inputDraft}
       onDraft={(draft) => {
         setInputDraft(draft);
@@ -495,13 +496,17 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
             />
           ) : null}
           <ChildCancellationNotice text={cancellation.childNotice} />
-          <QueuedMessagesPanel {...serverQueue} canWrite={canWrite} />
+          <QueuedMessagesPanel
+            {...serverQueue}
+            error={sendDisabledReason === "chatEntry.offline" ? null : serverQueue.error}
+            canWrite={canWrite && sendDisabledReason !== "chatEntry.offline"}
+          />
         </div>
         {centered ? (
           <div
             className={cn(
               "mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 peer-has-[[aria-expanded=true]]/composer:invisible sm:gap-x-4",
-              (hasDraft || voiceDraftInProgress || attachOpen) && "invisible",
+              (hasDraft || voiceDraftInProgress || attachOpen) && "invisible [@media(max-height:520px)]:hidden",
             )}
             data-testid="chat-starter-actions"
           >
