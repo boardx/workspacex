@@ -795,14 +795,19 @@ export function AidtStudioFrame({
   const selectedOrg = organization?.id === directoryOrg ? organization : null;
   const personal = !!selectedOrg && isLocalOrg(selectedOrg);
   const orgName = selectedOrg?.name ?? "";
+  const session = sessionCtx?.session;
+  const directoryUserId = isAuthStatus && directoryOrg && session?.currentOrgId === directoryOrg &&
+    session.orgIds.includes(directoryOrg) && (!organization || selectedOrg) ? session.userId : "";
+  const directoryUserName = sessionCtx?.identity?.displayName ?? "";
   // Isolate local view changes. A late hash write from a booting Studio
   // document can otherwise cancel the next navigation in WebKit.
-  const localViewKey = directoryOrg ? selectedView : undefined;
+  const localViewKey = directoryOrg ? JSON.stringify([selectedView, directoryOrg, directoryUserId]) : undefined;
   React.useLayoutEffect(() => {
     const frame = iframeRef.current;
-    if (!frame || !directoryOrg || directoryOrg !== orgId || !sessionToken || !sessionUserId || personal) return;
-    return listenForAidtOrgMembers(frame, directoryOrg, sessionToken, orgName);
-  }, [directoryOrg, orgId, sessionToken, sessionUserId, personal, orgName, localViewKey]);
+    if (!frame || !directoryOrg || personal) return;
+    return listenForAidtOrgMembers(frame, directoryOrg, sessionToken ?? "", orgName,
+      directoryUserId ? { userId: directoryUserId, name: directoryUserName } : null);
+  }, [directoryOrg, sessionToken, directoryUserId, directoryUserName, personal, orgName, localViewKey]);
 
   // Never include sessionToken or auth credentials in the iframe URL or DOM attributes.
   const localParams = new URLSearchParams();
