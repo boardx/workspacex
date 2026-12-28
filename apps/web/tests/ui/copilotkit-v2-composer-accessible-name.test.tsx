@@ -32,7 +32,8 @@
  *   不在本文件范围内。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ChatEntryContext } from "@/components/chat/chat-entry-layout";
 
 /** 见 `copilotkit-v2-composer-recording-scroll.test.tsx` 同一段头注：vitest 管线不吃框架的 CSS 副作用导入。 */
 const copilotkitV2CssPath = vi.hoisted(() => require.resolve("@copilotkit/react-core/v2/styles.css"));
@@ -104,6 +105,31 @@ beforeEach(() => {
 });
 
 describe("v2 composer 的可及名（issue #3022 ②）", () => {
+  it("主界面空态在输入框下提供模板和决策，输入时收起，清空后恢复", async () => {
+    render(
+      <ChatEntryContext.Provider value={{ sidebar: null, title: null, showConversation: vi.fn() }}>
+        <CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}>
+          <CopilotKitV2AgentSelectionProvider>
+            <CopilotKitV2Panel chatThreadId="thr-empty" archived={false} canGeneratePersona={false} />
+          </CopilotKitV2AgentSelectionProvider>
+        </CopilotKit>
+      </ChatEntryContext.Provider>,
+    );
+    const actions = await screen.findByTestId("chat-starter-actions");
+    const input = screen.getByRole("textbox", { name: COMPOSER_ACCESSIBLE_NAME });
+    expect(input).toHaveAttribute("placeholder", "输入问题，或拖入文件…");
+    expect(within(actions).getByTestId("chat-decision-trigger")).toHaveAccessibleName("帮我决策");
+    expect(within(actions).getAllByRole("button")).toHaveLength(5);
+    expect(screen.getByTestId("chat-task-workbench-capability-picker-name")).toHaveTextContent("自动匹配");
+    fireEvent.change(input, { target: { value: "明天的安排" } });
+    expect(actions).toHaveClass("invisible");
+    expect(within(screen.getByTestId("chat-task-workbench-composer")).getByTestId("chat-decision-trigger")).toHaveAccessibleName("帮我做决策");
+    expect(screen.getAllByTestId("chat-decision-trigger")).toHaveLength(1);
+    fireEvent.change(input, { target: { value: "" } });
+    expect(actions).not.toHaveClass("invisible");
+    expect(within(actions).getByTestId("chat-decision-trigger")).toBeEnabled();
+  });
+
   it("①常态：按可及名「消息内容」取得到 composer，且就是 `copilotkit-v2-input` 本体", async () => {
     mount();
     const input = await waitFor(() => screen.getByTestId("copilotkit-v2-input"));

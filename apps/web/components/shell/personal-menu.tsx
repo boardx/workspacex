@@ -4,7 +4,8 @@ import { navigationLabel } from "@/lib/i18n/navigation";
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, BarChart3, BrainCircuit, FlaskConical, FolderKanban, LogOut, MessageSquare, SlidersHorizontal, User } from "lucide-react";
+import { Activity, BarChart3, BrainCircuit, FlaskConical, FolderKanban, Languages, LogOut, MessageSquare, MessageSquarePlus, SlidersHorizontal, User } from "lucide-react";
+import { useOptionalFeedback } from "@/components/feedback/feedback-provider";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { useIsLocalEdition } from "@/lib/edition";
 import { isGuestLocalSession } from "@/lib/guest-chat-store";
@@ -35,13 +36,16 @@ import { LocalModelManagerDialog } from "./local-model-manager-button";
 export function PersonalMenu({
   avatarInitial, onLogout, testIdSuffix = "",
 }: { avatarInitial: string; onLogout?: () => void; testIdSuffix?: string }) {
-  const { t, locale } = useI18n();
+  const { t, locale, setLocale } = useI18n();
+  const feedback = useOptionalFeedback();
+  const mobile = testIdSuffix === "-mobile";
   const session = useOptionalSession();
   const local = useIsLocalEdition();
   const [modelsOpen, setModelsOpen] = React.useState(false);
   const signedIn = session?.status === "authenticated" && session.session && !isGuestLocalSession(session.session.sessionToken);
   const drafts = PERSONAL_FEEDBACK_DRAFTS_ENTRY;
-  const draftsActive = usePathname() === drafts.href;
+  const pathname = usePathname();
+  const draftsActive = pathname === drafts.href;
   const [open, setOpen] = React.useState(false);
   return (
     <Menu open={open} onOpenChange={setOpen}>
@@ -50,7 +54,7 @@ export function PersonalMenu({
           type="button"
           data-testid={`rail-profile-menu${testIdSuffix}`}
           aria-label={t("ui.accountMenu")}
-          className="mt-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-11 font-medium text-accent-foreground transition-all duration-base hover:bg-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-2 flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-11 font-medium text-accent-foreground transition-all duration-base hover:bg-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span data-testid={`rail-avatar${testIdSuffix}`} aria-hidden>{avatarInitial}</span>
         </button>
@@ -61,8 +65,13 @@ export function PersonalMenu({
         sideOffset={8}
         aria-label={t("ui.accountMenu")}
         data-testid={`rail-personal-menu${testIdSuffix}`}
-        className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-48 overflow-y-auto"
+        className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 overflow-y-auto"
       >
+        {signedIn && (pathname === "/chat" || pathname?.startsWith("/chat/")) && (
+          <MenuLabel className="text-12 text-muted-foreground" data-testid="personal-menu-status">
+            {t("shell.onboarding.stage.registered")}
+          </MenuLabel>
+        )}
         <MenuItem asChild data-testid="personal-menu-profile-item">
           <Link href="/profile" data-testid="personal-menu-profile" className="gap-2">
             <User aria-hidden className="h-3.5 w-3.5" />
@@ -96,6 +105,15 @@ export function PersonalMenu({
             {t("ui.creditsAndSubscription")}
           </Link>
         </MenuItem>
+        {!mobile && feedback && (
+          <MenuItem
+            data-testid="rail-feedback"
+            onSelect={() => feedback.openFeedback({ target: { kind: "product" }, targetLabel: null })}
+          >
+            <MessageSquarePlus aria-hidden className="size-3.5" />
+            {t("ui.sendFeedback")}
+          </MenuItem>
+        )}
         <MenuItem asChild>
           <Link
             href={drafts.href}
@@ -125,6 +143,21 @@ export function PersonalMenu({
           </Link>
         </MenuItem>
         <MenuSeparator />
+        {!mobile && (
+          <MenuItem
+            data-testid="rail-language-toggle"
+            aria-label={t("shell.languageToggle.ariaLabel")}
+            lang={locale === "en" ? "zh-CN" : "en"}
+            onSelect={(event) => {
+              event.preventDefault();
+              setLocale(locale === "en" ? "zh-CN" : "en");
+            }}
+          >
+            <Languages aria-hidden className="size-3.5" />
+            {t("common.language")}
+            <span className="ml-auto text-12 text-muted-foreground">{locale === "en" ? "中文" : "EN"}</span>
+          </MenuItem>
+        )}
         <MenuItem asChild onSelect={(e) => e.preventDefault()}>
           <ThemeToggle testId="personal-menu-theme" className="rounded-md" />
         </MenuItem>

@@ -49,6 +49,7 @@ import { apiUrl } from "@/lib/api-client";
 import { useAuthedImageSrc } from "@/lib/use-authed-image-src";
 
 import { useI18n } from "@/lib/i18n/provider";
+import { cn } from "@/lib/utils";
 import { translate, type MessageKey, type MessageParams } from "@/lib/i18n/messages";
 
 interface AttachmentCopy { readonly key: MessageKey; readonly params?: MessageParams }
@@ -1219,12 +1220,13 @@ export function ChatDraftAttachmentPreview({
  * 一次；宽卡片那份二次确认（`ChatAttachmentList`）原样保留，两处各自成立。
  */
 export function ChatComposerAttachmentStrip({
-  ctl, disabled, canRetry = true, disabledReason,
+  ctl, disabled, canRetry = true, disabledReason, compact,
   testId = "chat-attachment-list", idPrefix = "chat-attachment",
 }: {
   ctl: ChatAttachmentsController;
   disabled?: boolean;
   canRetry?: boolean;
+  compact?: boolean;
   /** #3347 约定：只读/归档时入口仍渲染，但禁用并**写出理由**，不静默消失。 */
   disabledReason?: string;
   testId?: string;
@@ -1241,13 +1243,14 @@ export function ChatComposerAttachmentStrip({
   return (
     <>
       <ul
-        className="flex flex-wrap items-start gap-2 pb-1"
+        className={cn("flex flex-wrap items-start gap-2", compact ? "px-1" : "pb-1")}
         data-testid={testId}
         data-disabled={disabled ? "true" : "false"}
       >
         {ctl.attachments.map((att) => (
           <ComposerAttachmentChip
             key={att.localId}
+            compact={compact}
             att={canRetry ? att : { ...att, retryable: false }}
             idPrefix={idPrefix}
             disabled={disabled}
@@ -1270,9 +1273,10 @@ export function ChatComposerAttachmentStrip({
 }
 
 function ComposerAttachmentChip({
-  att, idPrefix, disabled, onOpen, onRemove, onRetry,
+  att, idPrefix, disabled, onOpen, onRemove, onRetry, compact,
 }: {
   att: LiveAttachment;
+  compact?: boolean;
   idPrefix: string;
   disabled?: boolean;
   onOpen: () => void;
@@ -1293,6 +1297,9 @@ function ComposerAttachmentChip({
     att.status === "uploaded" &&
     !att.isScannedPdf &&
     ((att.extractedChars ?? 0) > 0 || att.remote?.extractionStatus === "extracted");
+  // Keep thumbnails, upload feedback and recovery controls fully visible.
+  const fileChip = compact && !thumbUrl && !isError && !isUploading;
+  const showMetadata = !fileChip || hasParsedText || att.isScannedPdf;
   const parsedBadgeLabel =
     locale === "en"
       ? att.isScannedPdf
@@ -1304,7 +1311,7 @@ function ComposerAttachmentChip({
 
   return (
     <li
-      className="relative"
+      className={cn("relative", fileChip && "flex max-w-full flex-wrap items-center rounded-card border border-border-subtle bg-card pr-1")}
       data-testid={`${idPrefix}-chip-${att.localId}`}
       data-status={att.status}
       data-kind={thumbUrl ? "image" : kind}
@@ -1315,12 +1322,14 @@ function ComposerAttachmentChip({
         title={`${att.filename} · ${formatBytes(att.bytes)} · ${statusWord}`}
         aria-label={t("chatAttachments.previewAria", { name: att.filename, status: statusWord })}
         data-testid={`${idPrefix}-open-${att.localId}`}
-        className={[
+        className={cn(
           "group relative flex items-center overflow-hidden rounded-lg border bg-panel text-left transition-colors duration-fast",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:bg-muted/60",
           thumbUrl ? "h-16 w-16" : "h-16 max-w-[13rem] gap-2 px-2",
           isError ? "border-destructive/60" : "border-border-subtle",
-        ].join(" ")}
+          fileChip && "min-w-0 max-w-[min(22rem,calc(100%-1.5rem))] border-0 bg-transparent",
+          fileChip && (showMetadata ? "h-11" : "h-9"),
+        )}
       >
         {thumbUrl ? (
           <>
@@ -1346,16 +1355,18 @@ function ComposerAttachmentChip({
         ) : (
           <>
             <span
-              className={`grid h-8 w-8 shrink-0 place-items-center rounded-md ${
-                isError ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground"
-              }`}
+              className={cn(
+                "grid shrink-0 place-items-center rounded-md",
+                fileChip ? "h-5 w-5" : "h-8 w-8 bg-muted",
+                isError ? "bg-destructive/10 text-destructive" : "text-muted-foreground",
+              )}
               aria-hidden
             >
               {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
             </span>
             <span className="flex min-w-0 flex-col">
-              <span className="truncate text-11 font-medium text-card-foreground">{att.filename}</span>
-              <span className={`truncate text-9 ${isError ? "text-destructive" : "text-muted-foreground"}`}>
+              <span className={cn("truncate text-11 font-medium text-card-foreground", fileChip && "text-13 font-normal")}>{att.filename}</span>
+              <span className={cn("truncate text-9", isError ? "text-destructive" : "text-muted-foreground", fileChip && "text-11", !showMetadata && "sr-only")}>
                 {isError ? errorText : isUploading ? t("chatAttachments.uploading", { percent }) : (
                   <>
                     {formatBytes(att.bytes)}
@@ -1388,7 +1399,7 @@ function ComposerAttachmentChip({
         ) : null}
       </button>
 
-      <span className="absolute -right-1.5 -top-1.5 flex items-center gap-0.5">
+      <span className={cn("flex items-center gap-0.5", fileChip ? "shrink-0" : "absolute -right-1.5 -top-1.5")}>
         {isError && att.retryable ? (
           <button
             type="button"
@@ -1409,7 +1420,10 @@ function ComposerAttachmentChip({
           aria-label={t("chatAttachments.removeAria", { name: att.filename })}
           title={removalText ?? t("chatAttachments.remove")}
           data-testid={`${idPrefix}-remove-${att.localId}`}
-          className="grid h-5 w-5 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors duration-fast hover:bg-destructive/10 hover:text-destructive disabled:bg-disabled disabled:text-disabled-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            "grid h-5 w-5 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors duration-fast hover:bg-destructive/10 hover:text-destructive disabled:bg-disabled disabled:text-disabled-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            fileChip && "h-6 w-6 rounded-control border-0 shadow-none",
+          )}
         >
           <X aria-hidden className="h-3 w-3" />
         </button>

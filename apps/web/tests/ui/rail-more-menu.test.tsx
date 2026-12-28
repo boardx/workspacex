@@ -1,8 +1,12 @@
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within, fireEvent } from "@testing-library/react";
 
 let mockPath = "/chat";
+let userId = "user-a";
+vi.mock("@/components/session/session-provider", () => ({
+  useOptionalSession: () => ({ status: "authenticated", session: { userId } }),
+}));
 vi.mock("next/navigation", () => ({
   usePathname: () => mockPath,
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {}, back: () => {}, forward: () => {} }),
@@ -16,16 +20,81 @@ const IDENTITY = { ...mockIdentity("org-yuanyang", null), orgRole: "admin" as co
 const ORGS = MOCK_ORGS.map((o) => ({ id: o.id, label: o.name }));
 const OVERFLOW_KEYS = ["whiteboard", "recording", "survey", "design-workbench"];
 
-function renderRail() {
+function renderRail(orgId = IDENTITY.org.id) {
   return render(
-    <IconRail identity={IDENTITY} organizations={ORGS} onSwitchOrganization={() => undefined} avatarInitial="X" />,
+    <IconRail identity={{ ...IDENTITY, org: { ...IDENTITY.org, id: orgId } }} organizations={ORGS} onSwitchOrganization={() => undefined} avatarInitial="X" />,
   );
 }
 describe("IconRail 带名称的应用导航", () => {
-  afterEach(() => { cleanup(); mockPath = "/chat"; });
+  afterEach(() => { cleanup(); mockPath = "/chat"; userId = "user-a"; window.localStorage.clear(); });
+
+  const openApps = () => fireEvent.pointerDown(screen.getByTestId("rail-apps"), { button: 0 });
+
+  it("只显示高频应用，固定与取消固定即时生效，切换组织或账号不串用", () => {
+    renderRail();
+    const shortcuts = screen.getByTestId("rail-scroll").querySelectorAll("a");
+    expect(Array.from(shortcuts, (node) => node.dataset.testid)).toEqual([
+      "rail-home", "rail-chat", "rail-whiteboard", "rail-research", "rail-interview", "rail-recording",
+    ]);
+    openApps();
+    expect(screen.getByTestId("rail-catalog-survey")).toHaveAttribute("href", "/studio/survey");
+    expect(screen.queryByTestId("rail-pin-home")).toBeNull();
+    fireEvent.click(screen.getByTestId("rail-pin-survey"));
+    expect(screen.getByTestId("rail-pin-survey")).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByTestId("rail-pin-recording"));
+    expect(screen.getByTestId("rail-survey")).toBeVisible();
+    expect(screen.queryByTestId("rail-recording")).toBeNull();
+    cleanup();
+    renderRail("another-org");
+    expect(screen.queryByTestId("rail-survey")).toBeNull();
+    cleanup();
+    userId = "user-b";
+    renderRail();
+    expect(screen.queryByTestId("rail-survey")).toBeNull();
+    cleanup();
+    userId = "user-a";
+    renderRail();
+    expect(screen.getByTestId("rail-survey")).toBeVisible();
+    expect(screen.queryByTestId("rail-recording")).toBeNull();
+  });
+
+  it("失去管理权限后，之前固定的入口也不可见", () => {
+    renderRail();
+    openApps();
+    fireEvent.click(screen.getByTestId("rail-pin-admin"));
+    expect(screen.getByTestId("rail-admin")).toBeVisible();
+    cleanup();
+    render(<IconRail identity={{ ...IDENTITY, orgRole: "consultant" }} organizations={ORGS}
+      onSwitchOrganization={() => undefined} avatarInitial="X" />);
+    expect(screen.queryByTestId("rail-admin")).toBeNull();
+    openApps();
+    expect(screen.queryByTestId("rail-catalog-admin")).toBeNull();
+  });
+
+  it("注册用户可在个人菜单查看聊天页收起的账号状态", () => {
+    renderRail();
+    fireEvent.pointerDown(screen.getByTestId("rail-profile-menu"), { button: 0 });
+    expect(screen.getByTestId("personal-menu-status")).toHaveTextContent("注册用户");
+  });
+
+  it("全部常驻可记忆，切回常用模式仍保留图钉", () => {
+    renderRail();
+    openApps();
+    fireEvent.click(screen.getByTestId("rail-pin-survey"));
+    fireEvent.click(screen.getByTestId("rail-mode-all"));
+    cleanup();
+    renderRail();
+    expect(screen.getByTestId("rail-aidt")).toBeVisible();
+    openApps();
+    fireEvent.click(screen.getByTestId("rail-mode-favorites"));
+    expect(screen.queryByTestId("rail-aidt")).toBeNull();
+    expect(screen.getByTestId("rail-survey")).toBeVisible();
+  });
 
   it("全部有权一级入口直接唯一显示，可见名称与可访问名称一致", () => {
     renderRail();
+    openApps();
+    fireEvent.click(screen.getByTestId("rail-mode-all"));
     const rail = screen.getByTestId("rail-scroll");
     const items = navSegmentsForViewer({ orgName: "x", orgRole: "admin", platformOperator: false }).flatMap(s => s.items);
     for (const item of items) {

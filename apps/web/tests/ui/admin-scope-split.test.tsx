@@ -4,14 +4,14 @@
  * 组织的管理和平台的管理是不同的」。
  *
  * 断言的是**关系**，不是数量：
- *   §1 一级导航「治理」段里两个入口都画出来（rail-admin / rail-platform-admin），href 不同。
+ *   §1 一级导航「治理」段里两个入口都画出来（rail-catalog-admin / rail-catalog-platform-admin），href 不同。
  *   §2 `ADMIN_NAV` 每一组都归属且只归属一个面；两面都非空（空集会让下面的差集平凡为真）。
  *   §3 `AdminNav` 按面渲染：组织面画不出平台面的项，反之亦然——同一入口不许在两面都出现。
  *   §4 平台面左栏每一项的 href 都有路由落点（`PLATFORM_ADMIN_ROUTES`）——只补左栏不给落点 = 404。
  *   §5 反证：把一组的 scope 改错，§3 的判定必须红且点名。
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { QueryClientTestWrapper } from "../render-with-query";
 import { NAV_SEGMENTS } from "@/lib/navigation";
 import {
@@ -49,7 +49,7 @@ function foreignKeys(scope: AdminScope): string[] {
 }
 
 describe("§1 一级导航：治理段有两个入口", () => {
-  it("IconRail 同时画出 rail-admin 与 rail-platform-admin，且 href 不同", async () => {
+  it("IconRail 同时画出 rail-catalog-admin 与 rail-catalog-platform-admin，且 href 不同", async () => {
     const { IconRail } = await import("@/components/shell/icon-rail");
     const { mockIdentity, MOCK_ORGS } = await import("@/lib/identity");
     render(
@@ -60,8 +60,9 @@ describe("§1 一级导航：治理段有两个入口", () => {
         avatarInitial="X"
       />,
     );
-    const org = screen.getByTestId("rail-admin");
-    const platform = screen.getByTestId("rail-platform-admin");
+    fireEvent.pointerDown(screen.getByTestId("rail-apps"), { button: 0 });
+    const org = screen.getByTestId("rail-catalog-admin");
+    const platform = screen.getByTestId("rail-catalog-platform-admin");
     expect(org.getAttribute("href")).toBe("/org-admin");
     expect(platform.getAttribute("href")).toBe("/platform-admin");
     expect(org).toHaveAccessibleName("组织后台");

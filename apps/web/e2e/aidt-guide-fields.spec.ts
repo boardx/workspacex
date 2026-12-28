@@ -99,7 +99,8 @@ for (const [stageId, label, answer] of cases) {
     await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
     await page.getByTestId("login-submit").click();
     await expect(page).toHaveURL(/\/home$/);
-    await page.getByTestId("rail-aidt").click();
+    await page.getByTestId("rail-apps").click();
+    await page.getByTestId("rail-catalog-aidt").click();
     if (stageId === 2) {
       await expect(page.getByTestId("aidt-step-7")).toBeVisible();
       await page.screenshot({ path: test.info().outputPath("workshop-catalog.png"), fullPage: true });

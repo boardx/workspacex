@@ -21,7 +21,8 @@ type Comparison = { status: "idle" | "loading" | "failed" } | {
   status: "ready"; result: ReturnType<typeof diffArtifactLines>;
 };
 
-export function AgentArtifactPreview({ artifact, selected, sessionToken }: {
+export function AgentArtifactPreview({ artifact, selected, sessionToken, toolbar }: {
+  toolbar?: React.ReactNode;
   artifact: AgentArtifact;
   selected: AgentArtifactVersion;
   sessionToken?: string;
@@ -100,16 +101,19 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken }: {
     setRetry((count) => count + 1);
   };
   if (preview.status !== "ready") {
-    return preview.status === "loading"
+    return <>
+      {toolbar && <div className="mb-3 flex min-w-0 items-center gap-2">{toolbar}</div>}
+      {preview.status === "loading"
       ? <p role="status" className="text-13 text-muted-foreground">{t("artifactVersions.loadingVersion")}</p>
       : <div role="alert" className="text-13">{t("artifactVersions.previewFailed")}
         <Button variant="ghost" size="sm" onClick={retryPreview}>{t("artifactVersions.retryPreview")}</Button>
-      </div>;
+      </div>}
+    </>;
   }
 
   const canEnlarge = preview.text !== null || kind === "pdf" || kind === "png";
   const mediaTitle = t("artifactVersions.mediaTitle", { name, version });
-  const scrollHeight = expanded ? "max-h-[70dvh]" : "max-h-64";
+  const scrollHeight = expanded ? "max-h-[70dvh]" : toolbar ? "max-h-[60dvh]" : "max-h-64";
   const isComparing = comparison.status === "loading";
   const compare = showComparison && comparison.status === "ready" ? comparison.result : null;
   const download = () => {
@@ -129,11 +133,12 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken }: {
       {compare.truncated && <p className="font-sans text-muted-foreground">{t("artifactVersions.comparisonLimit", { lines: ARTIFACT_DIFF_LINE_LIMIT, kib: PREVIEW_BYTES / 1024 })}</p>}
     </div>;
   } else if (preview.text !== null) {
-    content = <pre className={cn("overflow-auto whitespace-pre-wrap rounded-container border border-border p-3 text-11 [overflow-wrap:anywhere]", scrollHeight)}>{preview.text}</pre>;
+    content = <pre className={cn("overflow-auto whitespace-pre-wrap rounded-container border border-border p-3 text-11 [overflow-wrap:anywhere]", scrollHeight,
+      toolbar && "bg-card p-5 text-14 leading-relaxed shadow-sm")}>{preview.text}</pre>;
   } else if (kind === "png") {
     content = <Image unoptimized src={preview.url} width={1024} height={768} alt={mediaTitle} className={cn("w-full rounded-container object-contain", scrollHeight)} />;
   } else if (kind === "pdf") {
-    content = <iframe src={preview.url} title={mediaTitle} className={cn("w-full rounded-container border border-border", expanded ? "h-[70dvh]" : "h-64")} />;
+    content = <iframe src={preview.url} title={mediaTitle} className={cn("w-full rounded-container border border-border", expanded ? "h-[70dvh]" : toolbar ? "h-[60dvh]" : "h-64")} />;
   } else {
     content = <p className="rounded-container border border-border p-3 text-13" role={preview.textFailed ? "alert" : undefined}>
       {t(preview.textFailed ? "artifactVersions.textPreviewFailed" : "artifactVersions.unsupported")}
@@ -145,22 +150,27 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken }: {
 
   return <Dialog open={expanded} onOpenChange={setExpanded}>
     <div className="min-w-0 space-y-2">
-      <div className="flex flex-wrap gap-2">
-        <Button data-testid="chat-task-workbench-artifact-export" variant="outline" size="sm" onClick={download}>
-          <Download aria-hidden className="h-4 w-4" />{t("artifactVersions.download")}
+      <div className={cn("flex items-center gap-2", toolbar ? "min-w-0" : "flex-wrap")}>
+        {toolbar}
+        <Button data-testid="chat-task-workbench-artifact-export" variant={toolbar ? "ghost" : "outline"} size="sm"
+          className={toolbar ? "h-8 w-8 shrink-0 px-0" : undefined} title={t("artifactVersions.download")} onClick={download}>
+          <Download aria-hidden className="h-4 w-4" />
+          <span className={toolbar ? "sr-only" : undefined}>{t("artifactVersions.download")}</span>
         </Button>
         {canEnlarge && <DialogTrigger asChild>
-          <Button variant="ghost" size="sm" data-testid="artifact-version-enlarge">
-            <Maximize2 aria-hidden className="h-4 w-4" />{t("artifactVersions.enlarge")}
+          <Button variant="ghost" size="sm" data-testid="artifact-version-enlarge"
+            className={toolbar ? "h-8 w-8 shrink-0 px-0" : undefined} title={t("artifactVersions.enlarge")}>
+            <Maximize2 aria-hidden className="h-4 w-4" />
+            <span className={toolbar ? "sr-only" : undefined}>{t("artifactVersions.enlarge")}</span>
           </Button>
         </DialogTrigger>}
-        {preview.text !== null && base !== undefined && (
-          <Button variant="ghost" size="sm" disabled={isComparing} onClick={() => void toggleComparison()}>
-            <span aria-live="polite">{isComparing ? t("artifactVersions.comparing")
-              : showComparison ? t("artifactVersions.showVersion") : t("artifactVersions.compare", { version: base })}</span>
-          </Button>
-        )}
       </div>
+      {preview.text !== null && base !== undefined && (
+        <Button variant="ghost" size="sm" disabled={isComparing} onClick={() => void toggleComparison()}>
+          <span aria-live="polite">{isComparing ? t("artifactVersions.comparing")
+            : showComparison ? t("artifactVersions.showVersion") : t("artifactVersions.compare", { version: base })}</span>
+        </Button>
+      )}
       {comparison.status === "failed" && <p role="alert" className="text-12 text-destructive">{t("artifactVersions.compareFailed")}</p>}
       {preview.textFailed && <Button variant="ghost" size="sm" onClick={retryPreview}>{t("artifactVersions.retryPreview")}</Button>}
       {!expanded && <>{content}{previewLimit}</>}

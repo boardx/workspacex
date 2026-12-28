@@ -38,7 +38,8 @@ test("fresh native teaching audit and bounded loopback session", async ({ page }
   await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/home$/);
-  await page.getByTestId("rail-aidt").click();
+  await page.getByTestId("rail-apps").click();
+  await page.getByTestId("rail-catalog-aidt").click();
   await page.getByTestId("aidt-new").click();
   await page.getByTestId("project-new-name").fill("反馈闭环 · 本机界面体验（非研究证据）");
   await page.getByTestId("project-new-create").click();

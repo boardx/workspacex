@@ -66,13 +66,13 @@ function pdf(name: string): File {
 type Ctl = ReturnType<typeof useChatAttachments>;
 let ctl: Ctl;
 
-function Harness({ disabled, disabledReason, canRetry }: {
-  disabled?: boolean; disabledReason?: string; canRetry?: boolean;
+function Harness({ disabled, disabledReason, canRetry, compact }: {
+  disabled?: boolean; disabledReason?: string; canRetry?: boolean; compact?: boolean;
 }) {
   ctl = useChatAttachments({ threadId: "thread-1", canWrite: true });
   return (
     <ChatComposerAttachmentStrip
-      ctl={ctl} disabled={disabled} disabledReason={disabledReason} canRetry={canRetry}
+      ctl={ctl} disabled={disabled} disabledReason={disabledReason} canRetry={canRetry} compact={compact}
     />
   );
 }
@@ -86,10 +86,10 @@ const uploaded = (id: string, f: File) => ({
 });
 
 describe("composer 内联附件条（#3373）", () => {
-  it("图片出真实缩略图、且每张缩略图指向的是它自己那个文件；非图片退回类型图标+文件名", async () => {
+  it.each([false, true])("紧凑模式 %s 下图片各有对应缩略图，文档展示类型图标与文件名", async (compact) => {
     const a = png("a.png"); const b = png("b.png"); const doc = pdf("brief.pdf");
     upload.mockImplementation((_t: string, f: File) => Promise.resolve(uploaded(`srv-${f.name}`, f)));
-    render(<Harness />);
+    render(<Harness compact={compact} />);
     await pick([a, b, doc]);
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(3));
 

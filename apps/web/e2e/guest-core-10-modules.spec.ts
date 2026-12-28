@@ -341,12 +341,13 @@ test.describe("Round E18: Real Browser Zero-Login 10-Module Core E2E", () => {
     const telemetry = attachTelemetry(page);
 
     try {
-      await gotoAndWaitForTestId(page, "/chat?guest=1", "rail-language-toggle");
+      await gotoAndWaitForTestId(page, "/chat?guest=1", "rail-profile-menu");
+      await page.getByTestId("rail-profile-menu").click();
       const langToggle = page.getByTestId("rail-language-toggle");
-      await expect(langToggle).toHaveText("EN");
+      await expect(langToggle).toContainText("EN");
 
       await langToggle.click();
-      await expect(langToggle).toHaveText("中文");
+      await expect(langToggle).toContainText("中文");
       await expect(page.getByTestId("shell-rail")).toHaveAttribute(
         "aria-label",
         "Main navigation",

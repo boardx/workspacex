@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useChatEntryLayout } from "./chat-entry-layout";
 import { CopilotChatUserMessage } from "@copilotkit/react-core/v2";
 import { stripControlMarkersForDisplay } from "@/lib/chat-control-markers";
 import { MessageAttachments } from "@/components/chat/chat-composer-attachments";
@@ -112,12 +113,15 @@ const CurrentUserMessageExtractionCtx =
 function V2UserMessageRenderer({
   content,
 }: React.ComponentProps<typeof CopilotChatUserMessage.MessageRenderer>): JSX.Element {
+  const entryLayout = useChatEntryLayout();
   const attachments = React.useContext(CurrentUserMessageAttachmentsCtx);
   const messageId = React.useContext(CurrentUserMessageIdCtx);
   const extraction = React.useContext(CurrentUserMessageExtractionCtx);
   return (
     <div className="flex flex-col gap-1" {...(messageId === null ? {} : { [MESSAGE_ANCHOR_ATTR]: messageId })}>
-      <div data-testid="chat-user-message-text" className="whitespace-pre-wrap text-13 text-secondary-foreground">
+      <div data-testid="chat-user-message-text" className={entryLayout
+        ? "self-end whitespace-pre-wrap break-words rounded-2xl bg-secondary px-4 py-3 text-14 leading-relaxed text-secondary-foreground md:text-16"
+        : "whitespace-pre-wrap text-13 text-secondary-foreground"}>
         {typeof content === "string" ? stripControlMarkersForDisplay(content) : content}
       </div>
       {attachments !== null && attachments.items.length > 0 ? (

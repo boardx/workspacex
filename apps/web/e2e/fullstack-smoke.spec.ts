@@ -110,6 +110,11 @@ test("real login reaches the PG-seeded sentinel through project and Files produc
   await expect(page.getByTestId("rail-platform-admin")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("org-menu")).toHaveCount(0);
+  await page.getByTestId("rail-apps").click();
+  await expect(page.getByTestId("rail-app-picker")).toBeVisible();
+  await expect(page.getByTestId("rail-catalog-admin")).toHaveCount(0);
+  await expect(page.getByTestId("rail-catalog-platform-admin")).toHaveCount(0);
+  await page.keyboard.press("Escape");
   // 退出已从顶栏挪进左下角个人菜单（2026-08-09 信息架构调整）——先展开菜单再断言。
   await page.getByTestId("rail-profile-menu").click();
   await expect(page.getByTestId("personal-menu-logout")).toBeVisible();

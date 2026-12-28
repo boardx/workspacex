@@ -4,9 +4,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+let pathname = "/chat";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  usePathname: () => "/chat",
+  usePathname: () => pathname,
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@/lib/api-client", async (orig) => ({
@@ -17,6 +18,7 @@ vi.mock("@/lib/api-client", async (orig) => ({
 import { AppShell } from "@/components/shell/app-shell";
 import { MOCK_ORGS, type Identity } from "@/lib/identity";
 import { GUEST_LOCAL_IDENTITY } from "@/lib/onboarding/user-journey";
+import { enqueueLocalSyncOp } from "@/lib/workspace-messaging/local-sync-outbox";
 import { requestShellRightPanelToggle } from "@/lib/shell-panel-events";
 
 const identity: Identity = {
@@ -37,12 +39,27 @@ function shell(currentIdentity = identity) {
   );
 }
 
-beforeEach(() => window.localStorage.clear());
+beforeEach(() => {
+  pathname = "/chat";
+  window.localStorage.clear();
+});
+
+it("注册用户打开对话时隐藏常驻身份条", () => {
+  shell();
+  expect(screen.queryByTestId("onboarding-journey-guide")).toBeNull();
+});
+
+it("有待认领的本地内容时仍保留云端认领入口", () => {
+  enqueueLocalSyncOp({ entityKind: "chat_message", entityId: "draft", operation: "append", payload: {} });
+  shell();
+  expect(screen.getByTestId("claim-local-bundle-btn")).toBeVisible();
+});
 
 it.each([
   ["registered", identity],
   ["guest", GUEST_LOCAL_IDENTITY],
 ] as const)("工作区顶栏（%s）保留身份和关闭按钮，隐藏升级与上手清单", (stage, currentIdentity) => {
+  if (stage === "registered") pathname = "/home";
   shell(currentIdentity);
   expect(screen.getByTestId("onboarding-journey-guide")).toHaveAttribute("data-stage", stage);
   expect(screen.getByTestId("onboarding-stage-label")).toBeVisible();

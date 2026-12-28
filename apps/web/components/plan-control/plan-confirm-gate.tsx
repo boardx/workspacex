@@ -155,8 +155,10 @@ const HIGH_RISK_REASONS: ReadonlySet<PlanGateReasonWithRisk> = new Set(["multi-s
 
 function PendingConfirmPlanCard(
   {
-    gate, steps, externalStepIds, onConfirmRun, onContinueEditing, onAdjustStep, onRejectStep,
+    gate, steps, externalStepIds, onConfirmRun, onContinueEditing, onAdjustStep, onRejectStep, inline, editAction,
   }: {
+    readonly inline?: boolean;
+    readonly editAction?: React.ReactNode;
     readonly gate: PlanGateDecisionWithRisk;
     readonly steps: readonly PlanStep[];
     readonly externalStepIds?: ReadonlySet<string>;
@@ -177,12 +179,13 @@ function PendingConfirmPlanCard(
   const hasExternalHints = externalStepIds !== undefined && externalStepIds.size > 0;
 
   return (
-    // issue #2476：`--warning-tint` 底色横幅（既有既有实现，本次未改动这块视觉基调）。
-    <Card data-testid={PLAN_CONFIRM_GATE_TESTID} className="overflow-hidden border-warning/30 bg-warning-tint">
-      <CardContent className="flex flex-col gap-2 py-3">
+    <Card data-testid={PLAN_CONFIRM_GATE_TESTID} className={inline
+      ? "rounded-none border-x-0 border-b-0 border-t border-border-subtle"
+      : "overflow-hidden border-warning/30 bg-warning-tint"}>
+      <CardContent className={cn("flex flex-col gap-2 py-3", inline && "p-0 pt-3")}>
         <div className="flex items-center gap-2">
-          <Badge tone="warning" className="text-10">{t("chatPlanControl.confirmBadge")}</Badge>
-          <span className="text-13 font-semibold text-warning-tint-foreground">
+          {!inline ? <Badge tone="warning" className="text-10">{t("chatPlanControl.confirmBadge")}</Badge> : null}
+          <span className={cn("text-13 font-semibold text-warning-tint-foreground", inline && !isHighRisk && "sr-only")}>
             {t(isHighRisk ? "chatPlanControl.confirmExternalTitle" : "chatPlanControl.confirmTitle")}
           </span>
         </div>
@@ -192,11 +195,11 @@ function PendingConfirmPlanCard(
           一句人话）。不在本组件里现造文案，也不把 `gate.reason` 原样渲染——
           它是 UC-8 的判定码（字面 `multi-step` 之类），不是给用户看的文本。
         */}
-        <p data-testid={PLAN_CONFIRM_REASON_TESTID} className="text-12 text-warning-tint-foreground/80">
+        <p data-testid={PLAN_CONFIRM_REASON_TESTID} className={inline ? "text-13 text-muted-foreground" : "text-12 text-warning-tint-foreground/80"}>
           {planControlGateReason(gate.reason, locale)}
         </p>
         {isHighRisk && (
-          <p className="flex items-center gap-1.5 text-11 text-warning-tint-foreground/80">
+          <p className={cn("flex items-center gap-1.5 text-11 text-warning-tint-foreground/80", inline && "text-12 text-warning-tint-foreground")}>
             <ShieldAlert aria-hidden className="h-3 w-3 shrink-0" />
             {hasExternalHints
               ? t("chatPlanControl.externalHint")
@@ -252,15 +255,17 @@ function PendingConfirmPlanCard(
             })}
           </ol>
         )}
-        <div className="flex items-center gap-2">
+        <div className={cn("flex items-center gap-2", inline && "mt-1 flex-row-reverse flex-wrap justify-start")}>
           {/* 等待态：按钮文案 + `aria-live` 状态行，明确这是"正等着你" 而不是普通操作项。 */}
-          <Button size="sm" variant="primary" data-testid={PLAN_CONFIRM_RUN_TESTID} onClick={onConfirmRun}>
+          <Button size={inline ? "md" : "sm"} variant="primary" data-testid={PLAN_CONFIRM_RUN_TESTID} onClick={onConfirmRun}>
             {t("chatPlanControl.confirmRun")}
           </Button>
-          <Button size="sm" variant="outline" data-testid={PLAN_CONFIRM_EDIT_TESTID} onClick={onContinueEditing}>
-            {t("chatPlanControl.continueEditing")}
-          </Button>
-          <span role="status" className="ml-auto text-10 text-warning-tint-foreground/70">{t("chatPlanControl.awaitingConfirm")}</span>
+          {editAction ?? (
+            <Button size={inline ? "md" : "sm"} variant={inline ? "ghost" : "outline"} data-testid={PLAN_CONFIRM_EDIT_TESTID} onClick={onContinueEditing}>
+              {t(inline ? "chatPlanControl.editPlan" : "chatPlanControl.continueEditing")}
+            </Button>
+          )}
+          <span role="status" className={inline ? "sr-only" : "ml-auto text-10 text-warning-tint-foreground/70"}>{t("chatPlanControl.awaitingConfirm")}</span>
         </div>
       </CardContent>
     </Card>
@@ -272,6 +277,8 @@ function PendingConfirmPlanCard(
  * ────────────────────────────────────────────────────────────────────── */
 
 export interface PlanConfirmGateProps {
+  readonly inline?: boolean;
+  readonly editAction?: React.ReactNode;
   /** 扩展后的判定结构（见文件头注）；`main` 上现存调用方传入的既有 `PlanGateDecision`
    *  值（四个旧 `reason`、无 `deliverPlan`）是这个类型的子集，天然兼容。 */
   readonly gate: PlanGateDecisionWithRisk;
@@ -313,13 +320,15 @@ export interface PlanConfirmGateProps {
  */
 export function PlanConfirmGate(
   {
-    gate, steps = [], externalStepIds, onConfirmRun, onContinueEditing, onPauseOrAdjust,
+    gate, steps = [], externalStepIds, onConfirmRun, onContinueEditing, onPauseOrAdjust, inline, editAction,
     onAdjustStep, onRejectStep,
   }: PlanConfirmGateProps,
 ): React.JSX.Element | null {
   if (gate.required) {
     return (
       <PendingConfirmPlanCard
+        inline={inline}
+        editAction={editAction}
         gate={gate}
         steps={steps}
         externalStepIds={externalStepIds}

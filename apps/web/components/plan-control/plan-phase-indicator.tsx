@@ -31,10 +31,28 @@ export const PLAN_PHASE_INDICATOR_TESTID = "chat-task-workbench-phase-indicator"
 
 export interface PlanPhaseIndicatorProps {
   readonly phase: PlanPhase;
+  /** The chat disclosure already names the plan. Announce only its current state. */
+  readonly compactLabel?: string;
 }
 
-export function PlanPhaseIndicator({ phase }: PlanPhaseIndicatorProps): React.JSX.Element {
+export function PlanPhaseIndicator({ phase, compactLabel }: PlanPhaseIndicatorProps): React.JSX.Element {
   const { t } = useI18n();
+  if (compactLabel) {
+    return (
+      <span
+        data-testid={PLAN_PHASE_INDICATOR_TESTID}
+        data-phase={phase}
+        role="status"
+        className={cn(
+          "ml-auto inline-flex items-center gap-1.5 text-13 font-medium text-muted-foreground",
+          phase === "failed" && "text-destructive",
+          phase === "planning" && "text-accent-foreground",
+        )}
+      >
+        <span aria-current="step">{compactLabel}</span>
+      </span>
+    );
+  }
   if (phase === "cancelled") return <div data-testid={PLAN_PHASE_INDICATOR_TESTID} data-phase="cancelled" role="status" className="text-13 text-muted-foreground">{t("chatPlanControl.phase.cancelled")}</div>;
   if (phase === "failed") {
     return (

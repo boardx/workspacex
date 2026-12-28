@@ -110,6 +110,17 @@ describe("文件在右栏打开", () => {
     expect(screen.getByTestId("chat-inspector-artifact-download")).toBeDisabled();
   });
 
+  it("会话概览按当前页签下载预览中的原文件，不提供 Markdown 操作", () => {
+    render(<ChatTaskInspector {...props()} sessionOverview dockedOverview />);
+    act(() => { requestOpenFileInRightPanel(file()); });
+    expect(screen.queryByTestId("chat-inspector-artifact-copy")).toBeNull();
+    expect(screen.queryByTestId("chat-inspector-artifact-download")).toBeNull();
+    expect(screen.getByTestId("chat-inspector-file-download")).toHaveAttribute("href", "blob:fake");
+    expect(screen.getByTestId("chat-inspector-file-download")).toHaveAttribute("download", "季度报告.pdf");
+    act(() => { requestOpenFileInRightPanel(file({ id: "material:a2", attachmentId: "a2", title: "附件.pdf" })); });
+    expect(screen.getByTestId("chat-inspector-file-download")).toHaveAttribute("download", "附件.pdf");
+  });
+
   it("文件与结果共用同一条页签，不另起一排", () => {
     render(<ChatTaskInspector {...props()} />);
     act(() => { requestOpenFileInRightPanel(file({ id: "f1", title: "甲.pdf" })); });

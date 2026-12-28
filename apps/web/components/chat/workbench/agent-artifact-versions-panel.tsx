@@ -11,6 +11,7 @@ import {
   useAgentArtifactVersions, type AgentArtifactVersionOptions, type AgentArtifactVersionState,
 } from "@/lib/chat-workbench/use-agent-artifact-versions";
 import { useI18n } from "@/lib/i18n/provider";
+import { cn } from "@/lib/utils";
 
 export interface AgentArtifactVersionsPanelProps extends AgentArtifactVersionOptions {
   readonly threadId: string;
@@ -26,7 +27,8 @@ export function AgentArtifactVersionsPanel({ embedded, onCountChange, ...options
   return <AgentArtifactVersionsView embedded={embedded} state={state} />;
 }
 
-export function AgentArtifactVersionsView({ state, embedded = false }: {
+export function AgentArtifactVersionsView({ state, embedded = false, documentPreview = false }: {
+  documentPreview?: boolean;
   state: AgentArtifactVersionState;
   embedded?: boolean;
 }) {
@@ -35,6 +37,30 @@ export function AgentArtifactVersionsView({ state, embedded = false }: {
   const { artifact, selected, artifacts, loading, loadFailed, revision, notice } = state;
   if (embedded && !loading && !loadFailed && artifacts.length === 0 && !notice) return null;
 
+  const selectors = artifact && selected && <>
+    <Select
+      data-testid="artifact-picker" className={documentPreview ? "min-w-0 flex-1 border-0 bg-transparent px-1 text-14 font-medium" : "w-full min-w-0"}
+      aria-label={t("artifactVersions.chooseArtifact", { name: artifact.name })}
+      options={artifacts.map((item) => ({ value: item.artifactId, label: item.name }))}
+      value={artifact.artifactId} onValueChange={state.selectArtifact}
+    />
+    <div className={cn("flex min-w-0 items-center gap-2", documentPreview && "max-w-[36%]")}>
+      {!documentPreview && <FileText aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />}
+      <span className="flex min-w-0 flex-1" data-testid="chat-task-workbench-artifact-versions">
+        <Select
+          data-testid="artifact-version-picker" className={cn("min-w-0 flex-1", documentPreview && "border-0 bg-transparent px-1 text-muted-foreground")}
+          aria-label={t("artifactVersions.chooseVersion", { version: selected.version })}
+          options={[...artifact.versions].reverse().map((item) => ({
+            value: String(item.version),
+            label: item.basedOnVersion
+              ? t("artifactVersions.basedVersion", { version: item.version, base: item.basedOnVersion })
+              : t("artifactVersions.version", { version: item.version }),
+          }))}
+          value={String(selected.version)} onValueChange={(value) => state.selectVersion(Number(value))}
+        />
+      </span>
+    </div>
+  </>;
   return <section className="min-w-0 space-y-3" aria-label={t("artifactVersions.title")} data-testid="agent-artifact-versions-panel">
     {!embedded && <div className="flex items-center justify-between gap-2">
       <h3 className="text-13 font-medium">{t("artifactVersions.title")}</h3>
@@ -54,29 +80,9 @@ export function AgentArtifactVersionsView({ state, embedded = false }: {
       {t("artifactVersions.empty")}
     </p>}
     {artifact && selected && <>
-      <Select
-        data-testid="artifact-picker" className="w-full min-w-0"
-        aria-label={t("artifactVersions.chooseArtifact", { name: artifact.name })}
-        options={artifacts.map((item) => ({ value: item.artifactId, label: item.name }))}
-        value={artifact.artifactId} onValueChange={state.selectArtifact}
-      />
-      <div className="flex min-w-0 items-center gap-2">
-        <FileText aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <span className="flex min-w-0 flex-1" data-testid="chat-task-workbench-artifact-versions">
-          <Select
-            data-testid="artifact-version-picker" className="min-w-0 flex-1"
-            aria-label={t("artifactVersions.chooseVersion", { version: selected.version })}
-            options={[...artifact.versions].reverse().map((item) => ({
-              value: String(item.version),
-              label: item.basedOnVersion
-                ? t("artifactVersions.basedVersion", { version: item.version, base: item.basedOnVersion })
-                : t("artifactVersions.version", { version: item.version }),
-            }))}
-            value={String(selected.version)} onValueChange={(value) => state.selectVersion(Number(value))}
-          />
-        </span>
-      </div>
-      <AgentArtifactPreview key={state.draftKey} artifact={artifact} selected={selected} sessionToken={state.sessionToken} />
+      {!documentPreview && selectors}
+      <AgentArtifactPreview key={state.draftKey} artifact={artifact} selected={selected}
+        sessionToken={state.sessionToken} toolbar={documentPreview ? selectors : null} />
       {selected.changeNote.trim() && <details key={`note:${state.draftKey}`} className="rounded-control text-12 text-muted-foreground">
         <summary className="cursor-pointer rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("artifactVersions.changeNote")}</summary>
         <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{selected.changeNote}</p>

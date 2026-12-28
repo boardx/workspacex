@@ -316,7 +316,8 @@ test("AIDT Step 4 resumes Crazy 8s, records SCAMPER and confirms one illustrated
   await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/home$/);
-  await page.getByTestId("rail-aidt").click();
+  await page.getByTestId("rail-apps").click();
+  await page.getByTestId("rail-catalog-aidt").click();
   await page.getByTestId("aidt-new").click();
   await page.getByTestId("project-new-name").fill(`疯狂八分钟 ${randomUUID().slice(0, 8)}`);
   await page.getByTestId("project-new-create").click();
@@ -624,7 +625,8 @@ test("six brainstorm methods keep their explicit method, frozen HMW and independ
   await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/home$/);
-  await page.getByTestId("rail-aidt").click();
+  await page.getByTestId("rail-apps").click();
+  await page.getByTestId("rail-catalog-aidt").click();
   await page.getByTestId("aidt-new").click();
   await page.getByTestId("project-new-name").fill("六种发散方法 " + randomUUID().slice(0, 8));
   await page.getByTestId("project-new-create").click();
@@ -755,7 +757,8 @@ test("directory creation saves named problems, findings, ideas and native Design
   await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/home$/);
-  await page.getByTestId("rail-aidt").click();
+  await page.getByTestId("rail-apps").click();
+  await page.getByTestId("rail-catalog-aidt").click();
   await page.getByTestId("aidt-new").click();
   await page.getByTestId("project-new-name").fill("建卡持久化 " + randomUUID().slice(0, 8));
   await page.getByTestId("project-new-create").click();

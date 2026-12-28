@@ -60,7 +60,15 @@ export async function createChatWave2FixtureSchema(client: FixtureClient): Promi
     -- here must also be added to whatever already exists.
     ALTER TABLE chat_wave2_fixture.agent_versions ADD COLUMN IF NOT EXISTS instructions text NOT NULL DEFAULT '';
     ALTER TABLE chat_wave2_fixture.agents ADD COLUMN IF NOT EXISTS stable_name text NULL;
+    -- The catalog reader uses the agent's visibility when there is no listing scope.
+    ALTER TABLE chat_wave2_fixture.agents ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT '全组织可用';
     ALTER TABLE chat_wave2_fixture.agents ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+    -- Skill pins live in the actual test tenant. Check them with the caller's RLS policies.
+    CREATE OR REPLACE VIEW chat_wave2_fixture.skills WITH (security_invoker = true)
+      AS SELECT id FROM public.skills;
+    CREATE OR REPLACE VIEW chat_wave2_fixture.skill_versions WITH (security_invoker = true)
+      AS SELECT id, skill_id FROM public.skill_versions;
+    GRANT SELECT ON chat_wave2_fixture.skills, chat_wave2_fixture.skill_versions TO app_rw;
     DO $$
     DECLARE t text;
     BEGIN

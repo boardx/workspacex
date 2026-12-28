@@ -3,6 +3,8 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import { translate } from "@/lib/i18n/messages";
+import Image from "next/image";
+import { useChatEntryLayout } from "./chat-entry-layout";
 import { Avatar } from "@/components/ui/avatar";
 import { agentDisplayName, type AgentDirectoryCard } from "@/lib/agent-directory";
 import { useAgentDirectoryMap } from "@/lib/use-agent-directory-map";
@@ -44,6 +46,7 @@ export function AgentIdentityRow({
   fetchRun?: Parameters<typeof useAgentRunView>[2];
 }): JSX.Element | null {
   const { t, locale } = useI18n();
+  const entryLayout = useChatEntryLayout();
   const host = React.useContext(InterruptRenderContext);
   const focusedSkill = React.useContext(FocusedSkillNameContext);
   const run = useAgentRunView(runId, host.bearer, fetchRun);
@@ -55,20 +58,23 @@ export function AgentIdentityRow({
   // 目录还没读回来时先不画，避免「通用助手 → 数字人」闪一下。
   if (!focusedSkill && agentId && !card && map.size === 0) return null;
   // uiux-r2 #5：普通线程（没选数字人 / 数字人没有插画头像）也要有作者身份，用通用助手身份。
-  const name = focusedSkill ?? (card ? agentDisplayName(card, locale) : t("chatInteractions.aiAssistant"));
+  const branded = entryLayout && !focusedSkill && !card;
+  const name = branded ? "WorkspaceX" : focusedSkill ?? (card ? agentDisplayName(card, locale) : t("chatInteractions.aiAssistant"));
   const initials = focusedSkill ? "AI" : card?.initials ?? "AI";
   const avatarKey = focusedSkill ? null : card?.avatar?.key ?? null;
   return (
-    <div data-testid="chat-v2-agent-identity" className="mb-0.5 flex items-center gap-2">
-      <Avatar
+    <div data-testid="chat-v2-agent-identity" className={entryLayout ? "mb-2 flex items-center gap-2" : "mb-0.5 flex items-center gap-2"}>
+      {branded ? (
+        <Image src="/apple-icon.png" alt="" data-testid="chat-v2-agent-portrait" width={26} height={26} unoptimized />
+      ) : <Avatar
         data-testid="chat-v2-agent-portrait"
         initials={initials}
         avatarKey={avatarKey}
         tone="ai"
         size="md"
         aria-hidden
-      />
-      <span className="text-12 font-medium text-background-foreground">{name}</span>
+      />}
+      <span className={entryLayout ? "text-14 font-semibold text-card-foreground" : "text-12 font-medium text-background-foreground"}>{name}</span>
     </div>
   );
 }

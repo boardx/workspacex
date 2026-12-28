@@ -104,30 +104,42 @@ it("StrictMode \u4e0b\u91cd\u8dd1 effect\uff0c\u5bbd\u5ea6\u4ecd\u7136\u662f\u5b
   expect(aside().style.width).toBe("420px");
 });
 
-it("reclaims the closed space and keeps a single docked width across inspector views", () => {
+it("reports occupied width, makes room for documents and restores the overview width", () => {
+  vi.stubGlobal("innerWidth", 1440);
+  const onDockedWidthChange = vi.fn();
   render(<ChatTaskInspector {...props({
-    sessionOverview: true, dockedOverview: true,
+    sessionOverview: true, dockedOverview: true, onDockedWidthChange,
     materials: { items: ["one", "two", "three"].map((id) => ({
       id, filename: `${id}.pdf`, mime: "application/pdf", bytes: 100, messageId: "m1",
     })) } as ChatTaskInspectorProps["materials"],
   })} />);
   expect(aside()).toHaveClass("absolute");
+  expect(onDockedWidthChange).toHaveBeenLastCalledWith(0);
   expand();
   expect(aside()).not.toHaveClass("absolute");
+  expect(aside().style.width).toBe("380px");
+  expect(onDockedWidthChange).toHaveBeenLastCalledWith(380);
+  expect(screen.getByRole("heading", { name: /来源\s*3/ })).toBeVisible();
+  fireEvent.keyDown(screen.getByTestId("chat-task-workbench-inspector-resize"), { key: "ArrowLeft" });
+  expect(onDockedWidthChange).toHaveBeenLastCalledWith(396);
   const dockedClasses = aside().className;
   expect(screen.getByTestId("chat-session-overview")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: /three.pdf/ }));
   expect(screen.queryByTestId("chat-session-overview")).toBeNull();
   expect(aside().className).toBe(dockedClasses);
-  expect(aside().style.width).toBe("");
-  expect(screen.queryByTestId("chat-task-workbench-inspector-resize")).toBeNull();
+  expect(aside().style.width).toBe("540px");
+  expect(onDockedWidthChange).toHaveBeenLastCalledWith(540);
+  expect(screen.getByTestId("chat-task-workbench-inspector-resize")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: /会话概览/ }));
   expect(screen.getByTestId("chat-session-overview")).toBeVisible();
+  expect(aside().style.width).toBe("396px");
+  expect(onDockedWidthChange).toHaveBeenLastCalledWith(396);
   fireEvent.click(screen.getByTestId("chat-task-workbench-inspector-collapse"));
+  expect(onDockedWidthChange).toHaveBeenLastCalledWith(0);
   expect(aside()).toHaveClass("absolute");
 });
 
-it("keeps the drawer toggle inside the header action group in both states", () => {
+it("moves the close action into the overview and returns focus to its header trigger", () => {
   const actions = document.createElement("div");
   document.body.append(actions);
   try {
@@ -136,10 +148,39 @@ it("keeps the drawer toggle inside the header action group in both states", () =
     })} />);
     const toggle = screen.getByTestId("chat-task-workbench-inspector-expand");
     expect(toggle.parentElement).toBe(actions);
+    expect(toggle).toHaveTextContent("会话概览");
     fireEvent.click(toggle);
-    expect(screen.getByTestId("chat-task-workbench-inspector-collapse")).toBe(toggle);
-    expect(toggle.parentElement).toBe(actions);
+    const close = screen.getByTestId("chat-task-workbench-inspector-collapse");
+    expect(aside()).toContainElement(close);
+    expect(actions).toBeEmptyDOMElement();
+    expect(close).toHaveFocus();
     expect(screen.getByTestId("chat-session-overview")).toBeVisible();
+    fireEvent.keyDown(close, { key: "Escape" });
+    expect(screen.getByTestId("chat-task-workbench-inspector-expand")).toHaveFocus();
+  } finally {
+    actions.remove();
+  }
+});
+
+it("opens as an overlay from the mobile header, without reserving any docked width", () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true, addEventListener() {}, removeEventListener() {},
+  }));
+  const actions = document.createElement("div");
+  const onDockedWidthChange = vi.fn();
+  document.body.append(actions);
+  try {
+    render(<ChatTaskInspector {...props({
+      sessionOverview: true, dockedOverview: true, overviewTriggerTarget: actions, onDockedWidthChange,
+    })} />);
+    const trigger = screen.getByTestId("chat-task-workbench-mobile-open");
+    expect(actions).toContainElement(trigger);
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog")).toContainElement(screen.getByTestId("chat-session-overview"));
+    expect(screen.queryByTestId("chat-task-workbench-inspector-resize")).toBeNull();
+    expect(onDockedWidthChange).toHaveBeenLastCalledWith(0);
+    fireEvent.click(screen.getByTestId("chat-task-workbench-inspector-collapse"));
+    expect(screen.queryByRole("dialog")).toBeNull();
   } finally {
     actions.remove();
   }
@@ -164,9 +205,13 @@ it("opens a generated file from the overview and keeps its draft through closing
   try {
     expand();
     const row = await screen.findByRole("button", { name: /Generated report.pdf/ });
-    expect(screen.queryByText("还没有产物")).toBeNull();
+    expect(row).toHaveTextContent("PDF · 48 B · 版本 1");
+    expect(screen.getByRole("heading", { name: /产物\s*1/ })).toBeVisible();
+    expect(screen.queryByText("生成的文件会出现在这里")).toBeNull();
     fireEvent.click(row);
     const editor = await screen.findByTestId("artifact-edit-instruction");
+    expect(screen.queryByTestId("chat-artifacts-panel")).toBeNull();
+    expect(await screen.findByTestId("chat-task-workbench-artifact-export")).toBeEnabled();
     fireEvent.change(editor, { target: { value: "Shorten the report" } });
     fireEvent.click(screen.getByTestId("chat-task-workbench-inspector-collapse"));
     expect(screen.queryByTestId("artifact-edit-instruction")).toBeNull();

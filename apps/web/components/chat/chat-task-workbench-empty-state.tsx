@@ -1,6 +1,11 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
+import { createPortal } from "react-dom";
+import * as Dialog from "@radix-ui/react-dialog";
+import { BookOpenText, ChartColumn, ChevronDown, Globe, ListChecks } from "lucide-react";
+import { useChatEntryLayout } from "./chat-entry-layout";
 import { cn } from "@/lib/utils";
 
 /**
@@ -39,13 +44,96 @@ const BADGE_TONE_CLASSES: Record<TaskTemplate["badgeTone"], string> = {
   "ai-tint": "bg-ai-tint text-ai-tint-foreground",
 };
 
+const shortcuts = [
+  [Globe, "chatEntry.research.short"],
+  [BookOpenText, "chatEntry.reading.short"],
+  [ListChecks, "chatEntry.planning.short"],
+  [ChartColumn, "chatEntry.analysis.short"],
+] as const;
+
+export function TaskShortcuts({ onUseTemplate }: { onUseTemplate: (goal: string) => void }) {
+  const { locale, t } = useI18n();
+  return <>{localizedTaskTemplates(locale).map((template, index) => {
+    const [Icon, label] = shortcuts[index]!;
+    return (
+      <button
+        key={template.id}
+        type="button"
+        title={template.label}
+        aria-label={template.label}
+        data-testid={template.id}
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-13 font-normal text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={() => onUseTemplate(template.goal)}
+      >
+        <Icon aria-hidden className="h-4 w-4" />
+        {t(label)}
+      </button>
+    );
+  })}</>;
+}
+
+export function ConversationContext({ inProject, materialsCount, skillsCount, inHeader = false }: {
+  inProject: boolean;
+  materialsCount: number;
+  skillsCount: number;
+  inHeader?: boolean;
+}) {
+  const { t } = useI18n();
+  const layout = useChatEntryLayout();
+  const context = (
+    <div className="flex flex-wrap items-center justify-center gap-1.5">
+        <span
+          className="rounded-pill border border-border-subtle bg-card px-2.5 py-1 text-12 text-muted-foreground"
+          data-testid="chat-task-workbench-context-chip-project"
+        >
+          {t(inProject ? "chatEntry.project" : "chatEntry.personal")}
+        </span>
+        <span
+          className="rounded-pill border border-border-subtle bg-card px-2.5 py-1 text-12 text-muted-foreground"
+          data-testid="chat-task-workbench-context-chip-materials"
+          data-source="live"
+        >
+          {t("chatEntry.materials", { count: materialsCount })}
+        </span>
+        <span
+          className="rounded-pill border border-border-subtle bg-card px-2.5 py-1 text-12 text-muted-foreground"
+          data-testid="chat-task-workbench-context-chip-skills"
+          data-source="live"
+        >
+          {t("chatEntry.skills", { count: skillsCount })}
+        </span>
+        <span
+          className="rounded-pill border border-border-subtle bg-card px-2.5 py-1 text-12 text-muted-foreground"
+          data-testid="chat-task-workbench-context-chip-memory"
+        >
+          {t("chatEntry.memory")}
+        </span>
+      </div>
+  );
+  if (!inHeader) return context;
+  if (!layout?.title) return null;
+  return createPortal(
+    <Dialog.Root modal={false}>
+      <Dialog.Trigger aria-label={t("chatEntry.context")} data-testid="chat-context-toggle"
+        className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+        <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+      </Dialog.Trigger>
+      <Dialog.Content aria-describedby={undefined} className="absolute left-0 top-full z-40 mt-1 w-60 rounded-xl border border-border-subtle bg-card p-4 shadow-lg max-md:fixed max-md:inset-x-3 max-md:top-28 max-md:w-auto">
+        <Dialog.Title className="mb-3 text-14 font-medium">{t("chatEntry.context")}</Dialog.Title>
+        {context}
+      </Dialog.Content>
+    </Dialog.Root>, layout.title);
+}
+
 export function TaskWorkbenchEmptyState({
+  centered = false,
   onUseTemplate,
   materialsCount,
   skillsCount,
   briefing,
   inProject = false,
 }: {
+  centered?: boolean;
   onUseTemplate: (goal: string) => void;
   materialsCount: number;
   skillsCount: number;
@@ -58,6 +146,18 @@ export function TaskWorkbenchEmptyState({
   inProject?: boolean;
 }): JSX.Element {
   const { locale, t } = useI18n();
+  if (centered) {
+    return (
+      <div data-testid="copilotkit-v2-empty" className="flex flex-col items-center px-2 text-center">
+        <Image src="/apple-icon.png" alt="" width={56} height={56} className="mb-4" unoptimized />
+        <div className="flex flex-col items-center gap-2" data-testid="chat-task-workbench-goal-headline">
+          <h1 className="text-24 font-semibold tracking-tight text-card-foreground sm:text-30">{t("chatEntry.startTitle")}</h1>
+          <p className="text-14 leading-relaxed text-muted-foreground">{t("chatEntry.startHint")}</p>
+        </div>
+
+      </div>
+    );
+  }
   return (
     <div
       data-testid="copilotkit-v2-empty"
@@ -99,34 +199,7 @@ export function TaskWorkbenchEmptyState({
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-1.5">
-        <span
-          className="rounded-pill border border-border-subtle bg-card px-2.5 py-1 text-10 text-muted-foreground"
-          data-testid="chat-task-workbench-context-chip-project"
-        >
-          {t(inProject ? "chatEntry.project" : "chatEntry.personal")}
-        </span>
-        <span
-          className="rounded-pill border border-border-subtle bg-card px-2.5 py-1 text-10 text-muted-foreground"
-          data-testid="chat-task-workbench-context-chip-materials"
-          data-source="live"
-        >
-          {t("chatEntry.materials", { count: materialsCount })}
-        </span>
-        <span
-          className="rounded-pill border border-border-subtle bg-card px-2.5 py-1 text-10 text-muted-foreground"
-          data-testid="chat-task-workbench-context-chip-skills"
-          data-source="live"
-        >
-          {t("chatEntry.skills", { count: skillsCount })}
-        </span>
-        <span
-          className="rounded-pill border border-border-subtle bg-card px-2.5 py-1 text-10 text-muted-foreground"
-          data-testid="chat-task-workbench-context-chip-memory"
-        >
-          {t("chatEntry.memory")}
-        </span>
-      </div>
+      <ConversationContext inProject={inProject} materialsCount={materialsCount} skillsCount={skillsCount} />
     </div>
   );
 }

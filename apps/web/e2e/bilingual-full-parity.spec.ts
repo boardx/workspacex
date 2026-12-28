@@ -65,11 +65,9 @@ const BILINGUAL_ROUTE_CASES: readonly BilingualRouteCase[] = [
         timeout: 150_000,
       });
       await expect(page.getByTestId("onboarding-stage-label")).toContainText("访客");
-      await expect(page.getByTestId("rail-language-toggle")).toHaveText("EN");
     },
     assertEn: async (page) => {
       await expect(page.getByTestId("shell-rail")).toHaveAttribute("aria-label", "Main navigation");
-      await expect(page.getByTestId("rail-language-toggle")).toHaveText("中文");
       await expect(page.getByTestId("guest-register-claim-cta")).toContainText(/Register|Sync|Cloud/i);
     },
   },
@@ -158,7 +156,7 @@ const BILINGUAL_ROUTE_CASES: readonly BilingualRouteCase[] = [
 
 test.describe("R20 Bilingual Full Parity E2E Gate", () => {
   for (const routeCase of BILINGUAL_ROUTE_CASES) {
-    test(`1-click zh-CN <-> en toggle, cookie persistence, and zero raw keys on ${routeCase.route}`, async ({
+    test(`zh-CN <-> en toggle, cookie persistence, and zero raw keys on ${routeCase.route}`, async ({
       page,
       context,
       baseURL,
@@ -173,9 +171,13 @@ test.describe("R20 Bilingual Full Parity E2E Gate", () => {
       await assertZeroRawI18nKeys(page, `${routeCase.slug} (zh-CN)`);
       await page.screenshot({ path: shotPath(`r20-${routeCase.slug}-zh.png`) });
 
+      const accountMenu = routeCase.toggleTestId === "rail-language-toggle";
+      if (accountMenu) await page.getByTestId("rail-profile-menu").click();
       const toggle = page.getByTestId(routeCase.toggleTestId);
+      if (accountMenu) await expect(toggle).toContainText("EN");
       await expect(toggle).toBeVisible();
       await toggle.click();
+      if (accountMenu) await page.keyboard.press("Escape");
 
       await expect(page.locator("html")).toHaveAttribute("lang", "en");
       expect(await getLocaleCookie(context)).toBe("en");
@@ -189,7 +191,12 @@ test.describe("R20 Bilingual Full Parity E2E Gate", () => {
       await routeCase.assertEn(page);
       await assertZeroRawI18nKeys(page, `${routeCase.slug} (en after reload)`);
 
-      await page.getByTestId(routeCase.toggleTestId).click();
+      if (accountMenu) {
+        await page.getByTestId("rail-profile-menu").click();
+        await expect(toggle).toContainText("中文");
+      }
+      await toggle.click();
+      if (accountMenu) await page.keyboard.press("Escape");
       await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
       expect(await getLocaleCookie(context)).toBe("zh-CN");
       await routeCase.assertZh(page);
