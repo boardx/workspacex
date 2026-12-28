@@ -464,22 +464,17 @@ export function createLocalProjectLobby(host: Host) {
             <h1>${t('我的项目', 'My projects')}</h1>
             <p>${t('选择项目，进入小组工作坊或管理项目成员。', 'Choose a project to open a group workshop or manage members.')}</p>`}
         </div>
-        ${project ? '' : `<div class="lp-actions">
+        ${project ? (membersTab ? '' : newButton) : `<div class="lp-actions">
           <button type="button" id="lobby-open-academy">${icon('book')}${t('学习中心', 'Learning hub')}</button>
           ${newButton}
         </div>`}
       </header>
       ${project ? `<nav class="lp-tabs" aria-label="${t('项目', 'Project')}">
-        <button type="button" data-tab="groups" aria-pressed="${!membersTab}">${icon('groups', 17)}${t('项目小组', 'Groups')}</button>
+        <button type="button" data-tab="groups" aria-pressed="${!membersTab}"
+          title="${t('各组独立完成六个设计步骤，在第七步确认报告。资料和进度按组保存。',
+            'Each group completes six design steps and confirms its report in step seven. Materials and progress are saved separately.')}">${icon('groups', 17)}${t('项目小组', 'Groups')}</button>
         <button type="button" data-tab="members" aria-pressed="${membersTab}">${icon('users', 17)}${t('项目成员', 'Project members')}</button>
       </nav>` : ''}
-      ${project && !membersTab ? `<div class="lp-header">
-        <div class="lp-heading">
-          <h2>${t(`共 ${groups.length} 个小组`, `${groups.length} groups`)}</h2>
-          <p>${t('各组独立完成六个设计步骤，在第七步确认报告。资料和进度按组保存。',
-            'Each group completes six design steps and confirms its report in step seven. Materials and progress are saved separately.')}</p>
-        </div>${newButton}
-      </div>` : ''}
       <section id="lobby-teams-list"></section>
       ${!project && orgId && catalog.hasUnscoped ? `<details class="lp-unassigned">
         <summary>${t('未归属的本机项目', 'Unassigned projects on this device')}</summary>
@@ -526,7 +521,7 @@ export function createLocalProjectLobby(host: Host) {
     const courseOptions = courseTags();
     if (filter.course.startsWith('tag:') && !courseOptions.includes(filter.course.slice(4))) filter.course = '';
     content.innerHTML = `<div class="lp-toolbar">
-      <label class="lp-search">${project ? '' : icon('search')}
+      <label class="lp-search">${icon('search')}
         <input type="search" id="lobby-search" aria-label="${searchLabel}" placeholder="${searchLabel}" value="${esc(filter.q)}">
       </label>
       ${project ? `<div class="lp-filters">${[['all', t('全部','All')], ['active', t('进行中','In progress')], ['done', t('已完成','Completed')]]
@@ -564,7 +559,7 @@ export function createLocalProjectLobby(host: Host) {
       content.querySelector<HTMLElement>('.lp-results')!.textContent = !count
         ? t('没有符合条件的结果', 'No matching results')
         : !project ? t(`共 ${count} 个项目`, `${count} project${count === 1 ? '' : 's'}`)
-        : filtered ? t(`找到 ${count} 个小组`, `${count} groups`) : '';
+        : t(filtered ? `找到 ${count} 个小组` : `共 ${count} 个小组`, `${count} group${count === 1 ? '' : 's'}`);
     };
     content.querySelectorAll<HTMLButtonElement>('.lp-tag-filter button').forEach(btn =>
       btn.setAttribute('aria-pressed', String(btn.dataset.tagPick === filter.tag)));

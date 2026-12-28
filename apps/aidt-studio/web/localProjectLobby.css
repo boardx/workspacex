@@ -35,7 +35,6 @@ body:has(#app.lp) .partner-lockup img { width: 92px; height: auto; }
   font: 14px/1.5 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   padding: clamp(24px, 3vw, 48px) max(5%, calc((100% - 1160px) / 2)) 56px;
 }
-.lobby-wrap.lp-detail { padding-top: clamp(32px, 5vw, 72px); }
 .lp button {
   color: inherit;
   border: 1px solid var(--lp-line);
@@ -62,13 +61,15 @@ body:has(#app.lp) .partner-lockup img { width: 92px; height: auto; }
   gap: 8px;
 }
 .lp-header { gap: 16px; margin-bottom: 24px; flex-wrap: wrap; justify-content: space-between; }
+.lp-detail .lp-header { margin-bottom: 0; flex-wrap: nowrap; }
+.lp-detail .lp-header button { flex-shrink: 0; }
 .lp-heading { min-width: 0; overflow-wrap: anywhere; }
 .lp-heading h1 { margin: 9px 0 0; font-size: clamp(28px, 3vw, 38.4px); line-height: 1.25; font-weight: 700; }
-.lp-heading h2, .lp-empty h2 { margin: 0; font-size: 19px; font-weight: 650; line-height: 1.5; }
+.lp-empty h2 { margin: 0; font-size: 19px; font-weight: 650; line-height: 1.5; }
 .lp-heading p, .lp-muted, .lp-person span { color: var(--lp-gray); margin: 0; }
 .lp-heading p:first-child { font-weight: 500; }
-.lp-heading p.lp-kicker { color: var(--lp-accent); font-weight: 600; font-size: 13px; }
-.lp-heading :is(h1, h2) + p { margin-top: 6px; }
+.lp-heading p.lp-kicker { color: var(--lp-accent); font-weight: 600; }
+.lp-heading h1 + p { margin-top: 6px; }
 .lp-actions { flex-wrap: wrap; gap: 9px; }
 .lp .lp-header button { min-height: 44px; padding: 9px 16px; justify-content: center; }
 .lp .lp-actions .lp-primary { background: black; }
@@ -79,8 +80,9 @@ body:has(#app.lp) .partner-lockup img { width: 92px; height: auto; }
 .lp-unassigned > div > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--lp-line); }
 .lp-unassigned span { overflow-wrap: anywhere; }
 .lp-unassigned button { flex-shrink: 0; color: var(--lp-text); }
-.lp-tabs { border-bottom: 1px solid var(--lp-line); gap: 29px; margin-bottom: 28px; }
-.lp-tabs button { padding: 14px 2px; font-size: 15px; line-height: 1.5; color: var(--lp-gray); border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
+/* The tabs occupy the same space below the title as the project list subtitle. */
+.lp-tabs { border-bottom: 1px solid var(--lp-line); gap: 29px; margin-bottom: 12px; }
+.lp-tabs button { padding: 8px 2px; font-size: 15px; line-height: 20px; color: var(--lp-gray); border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
 .lp .lp-tabs button:is([aria-pressed=true],:hover) { color: var(--lp-accent); background: transparent; }
 .lp-tabs button[aria-pressed=true] { border-bottom-color: currentColor; font-weight: 600; }
 .lp-toolbar { gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
@@ -89,7 +91,6 @@ body:has(#app.lp) .partner-lockup img { width: 92px; height: auto; }
 .lp #lobby-search, .lp #lp-course { border: 1px solid var(--lp-line); border-radius: 8px; height: 40px; padding: 0 12px; background: #fff; }
 .lp #lobby-search { width: 100%; padding-left: 36px; }
 .lp #lobby-search::placeholder { color: var(--lp-gray); }
-.lp-detail #lobby-search { padding-left: 12px; height: 36px; font-size: 13px; }
 .lp #lp-course { max-width: 100%; cursor: pointer; }
 .lp .lp-toolbar [data-clear], .lp button.lp-delete-empty { color: var(--lp-gray); border: 0; font-size: 13px; }
 .lp button.lp-delete-empty { margin: 16px 0 0 auto; display: block; }

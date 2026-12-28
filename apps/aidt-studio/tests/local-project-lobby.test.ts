@@ -184,6 +184,23 @@ test('filters project cards by course, member and untagged status without mixing
   expect(view.api).toHaveBeenCalledTimes(1);
 });
 
+test('groups share one project header and report the visible count in the filter toolbar', async () => {
+  const view = setup();
+  view.api.mockResolvedValueOnce({ ...empty, projects: [p], workshops: [group, { ...group, id: 'w2', teamName: '采摘' }] });
+  await view.refresh();
+  view.render();
+  by('[data-enter-project=p]').click();
+  expect(document.querySelectorAll('.lp-header')).toHaveLength(1);
+  expect(by('.lp-header #btn-lobby-new').textContent).toContain('新建小组');
+  expect(by('.lp-toolbar [role=status]').textContent).toBe('共 2 个小组');
+  input('#lobby-search', '采摘');
+  expect(by('.lp-results').textContent).toBe('找到 1 个小组');
+  by('[data-clear]').click();
+  expect(by('.lp-results').textContent).toBe('共 2 个小组');
+  by('[data-tab=members]').click();
+  expect(by('#btn-lobby-new')).toBeNull();
+});
+
 test('member footer opens the correct roster, survives reload and stays independent of edit and open', async () => {
   const view = setup();
   const catalog = { ...empty, projects: [p], workshops: [group] };
