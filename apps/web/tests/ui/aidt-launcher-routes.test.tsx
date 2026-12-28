@@ -98,7 +98,13 @@ it.each(["academy", "models"])("returns from %s to the current organization's lo
   const frame = await screen.findByTestId("aidt-studio-iframe");
   expect(frame).toHaveAttribute("src", "/_aidt/index.html?orgId=org&view=" + view);
   fireEvent.click(screen.getByTestId("aidt-studio-tab-workshop"));
-  expect(frame).toHaveAttribute("src", "/_aidt/index.html?orgId=org&view=workshop");
+  // An old view that is still starting can write its own hash and cancel a
+  // pending iframe navigation in WebKit. It must no longer own this window.
+  expect(frame).not.toBeInTheDocument();
+  const workshop = screen.getByTestId("aidt-studio-iframe");
+  expect(workshop).toHaveAttribute("src", "/_aidt/index.html?orgId=org&view=workshop");
+  fireEvent.click(screen.getByTestId("aidt-studio-tab-workshop"));
+  expect(screen.getByTestId("aidt-studio-iframe")).toBe(workshop);
 });
 
 it("keeps the explicit personal Studio deep link available after sign-in", async () => {

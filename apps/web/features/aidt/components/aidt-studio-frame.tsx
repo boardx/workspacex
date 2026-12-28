@@ -795,11 +795,14 @@ export function AidtStudioFrame({
   const selectedOrg = organization?.id === directoryOrg ? organization : null;
   const personal = !!selectedOrg && isLocalOrg(selectedOrg);
   const orgName = selectedOrg?.name ?? "";
+  // Isolate local view changes. A late hash write from a booting Studio
+  // document can otherwise cancel the next navigation in WebKit.
+  const localViewKey = directoryOrg ? selectedView : undefined;
   React.useLayoutEffect(() => {
     const frame = iframeRef.current;
     if (!frame || !directoryOrg || directoryOrg !== orgId || !sessionToken || !sessionUserId || personal) return;
     return listenForAidtOrgMembers(frame, directoryOrg, sessionToken, orgName);
-  }, [directoryOrg, orgId, sessionToken, sessionUserId, personal, orgName]);
+  }, [directoryOrg, orgId, sessionToken, sessionUserId, personal, orgName, localViewKey]);
 
   // Never include sessionToken or auth credentials in the iframe URL or DOM attributes.
   const localParams = new URLSearchParams();
@@ -1037,6 +1040,7 @@ export function AidtStudioFrame({
       </div>}
       <AidtDictationBridge key={iframeSrc} frame={iframeRef} sessionToken={rawSessionToken ?? ""} locale={locale} />
       <iframe
+        key={localViewKey}
         ref={iframeRef}
         onLoad={() => {
           postModelPolicySyncToIframe();
