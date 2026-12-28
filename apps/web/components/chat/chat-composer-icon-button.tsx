@@ -17,11 +17,12 @@ export const ComposerIconButton = React.forwardRef<
     readonly label: string;
     readonly subtle?: boolean;
     readonly menuItem?: boolean;
+    readonly detail?: string;
     readonly pressed?: boolean;
     readonly badge?: number;
     readonly badgeTestId?: string;
   }
->(function ComposerIconButton({ label, subtle, menuItem, pressed, badge, badgeTestId, className, children, ...rest }, ref) {
+>(function ComposerIconButton({ label, subtle, menuItem, detail, pressed, badge, badgeTestId, className, children, ...rest }, ref) {
   if (menuItem) {
     return (
       <button
@@ -29,13 +30,16 @@ export const ComposerIconButton = React.forwardRef<
         ref={ref}
         title={rest.title ?? label}
         className={cn(
-          "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-14 text-card-foreground transition-colors duration-fast enabled:hover:bg-muted focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-disabled-foreground",
+          "flex min-h-11 w-full items-center py-1.5 sm:min-h-9 gap-2.5 rounded-lg px-2.5 text-left text-14 text-card-foreground transition-colors duration-fast enabled:hover:bg-muted focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-disabled-foreground",
           className,
         )}
         {...rest}
       >
         {children}
-        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{label}</span>
+          {detail && <span className="block truncate text-12 text-muted-foreground">{detail}</span>}
+        </span>
         {badge ? <span className="text-12 tabular-nums text-muted-foreground" data-testid={badgeTestId}>{badge}</span> : null}
         {rest["aria-haspopup"] && rest["aria-haspopup"] !== "dialog"
           ? <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : null}

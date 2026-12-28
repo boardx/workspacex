@@ -1,5 +1,7 @@
 "use client";
 
+import { navigateComposerOptions } from "./chat-composer-tools";
+
 import { HostMountedSkillIdContext } from "@/lib/chat/host-run-context";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
@@ -264,6 +266,7 @@ export function ChatSkillMountPanel({
    */
   const containerRef = React.useRef<HTMLElement>(null);
   const pickerRef = React.useRef<HTMLDivElement>(null);
+  const searchRef = React.useRef<HTMLInputElement>(null);
   const [pickerMaxHeight, setPickerMaxHeight] = React.useState(320);
   React.useLayoutEffect(() => {
     if (!picking || variant !== "composer") return;
@@ -586,11 +589,14 @@ export function ChatSkillMountPanel({
       ref={pickerRef}
       style={headless ? { maxHeight: pickerMaxHeight } : undefined}
       data-testid="chat-skill-mount-picker"
+      role="dialog"
+      aria-label={t("chatSkills.search")}
+      onKeyDown={(event) => navigateComposerOptions(event, 'input[type="search"],button[data-testid^="chat-skill-mount-option-"]:enabled')}
     >
       {mentionQuery == null ? <div className="flex w-full shrink-0 items-center gap-1">
-        <Input type="search" autoFocus value={search} aria-label={t("chatSkills.search")}
+        <Input ref={searchRef} type="search" autoFocus value={search} aria-label={t("chatSkills.search")}
           placeholder={t("chatSkills.search")} onChange={(event) => setSearch(event.target.value)} />
-        {search ? <Button size="icon" variant="ghost" aria-label={t("chatSkills.clearSearch")} onClick={() => setSearch("")}><X aria-hidden className="h-3 w-3" /></Button> : null}
+        {search ? <Button size="icon" variant="ghost" aria-label={t("chatSkills.clearSearch")} onClick={() => { setSearch(""); searchRef.current?.focus(); }}><X aria-hidden className="h-3 w-3" /></Button> : null}
       </div> : null}
       {actingAgentId && roleScope?.key === roleScopeKey ? (
         <span className="px-1.5 py-1 text-10 text-muted-foreground" data-testid="chat-skill-role-counts" data-available-count={currentPool.length} data-pending-count={rolePending.length}>
@@ -598,7 +604,7 @@ export function ChatSkillMountPanel({
         </span>
       ) : null}
       {mentionQuery ? (
-        <span className="px-1.5 text-9 text-muted-foreground" data-testid="chat-skill-mount-mention-hint">
+        <span className="line-clamp-2 px-1.5 text-11 text-muted-foreground [overflow-wrap:anywhere]" data-testid="chat-skill-mount-mention-hint">
           {mentionTriggerChar} {mentionQuery}
         </span>
       ) : null}
@@ -607,7 +613,7 @@ export function ChatSkillMountPanel({
           {actingAgentId ? t("chatSkills.roleEmpty") : t("chatSkills.poolEmpty")}
         </span>
       ) : visiblePool.length === 0 ? (
-        <span className="px-1.5 py-1 text-11 text-muted-foreground" data-testid="chat-skill-mount-mention-no-match">
+        <span role="status" className="line-clamp-2 px-1.5 py-1 text-12 text-muted-foreground [overflow-wrap:anywhere]" data-testid="chat-skill-mount-mention-no-match">
           {t("chatSkills.noMatch", { query: mentionQuery ?? search })}
         </span>
       ) : headless ? (

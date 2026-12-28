@@ -1135,6 +1135,8 @@ function isThumbnailable(att: LiveAttachment): boolean {
  * `data-preview-local-id` / `alt` 是判据锚点：预览打开的**是哪一张**必须可断言——
  * 「点了第 2 张却打开第 1 张」是这类实现最典型的失效形状，只判「预览容器存在」抓不到它。
  */
+const DRAFT_EXCERPT_BYTES = 8192;
+
 export function ChatDraftAttachmentPreview({
   attachment, onClose,
 }: { attachment: LiveAttachment; onClose: () => void }) {
@@ -1142,6 +1144,21 @@ export function ChatDraftAttachmentPreview({
   const [mounted, setMounted] = React.useState(false);
   React.useEffect(() => setMounted(true), []);
   const src = useLocalFileUrl(attachment.file);
+  const isText = /^(text\/(plain|markdown))(;|$)/i.test(attachment.mime) || /\.(md|txt)$/i.test(attachment.filename);
+  const [excerpt, setExcerpt] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    const file = attachment.file;
+    if (!isText || !file) return;
+    let active = true;
+    // Read a bounded local excerpt. Never interpret a draft as Markdown or HTML.
+    const fragment = file.slice(0, DRAFT_EXCERPT_BYTES);
+    if (typeof fragment.text !== "function") { setExcerpt(""); return; }
+    void fragment.text().then(
+      (text) => { if (active) setExcerpt(text); },
+      () => { if (active) setExcerpt(""); },
+    );
+    return () => { active = false; };
+  }, [attachment.file, isText]);
   const isImage = iconKindForMime(attachment.mime) === "image";
   const Icon = TYPE_ICON[iconKindForMime(attachment.mime)];
   if (!mounted) return null;
@@ -1167,7 +1184,7 @@ export function ChatDraftAttachmentPreview({
         }
       >
         <div
-          className="grid min-h-[240px] place-items-center"
+          className="grid min-h-[240px] min-w-0 grid-cols-1 place-items-center"
           data-preview-local-id={attachment.localId}
           data-preview-filename={attachment.filename}
           data-testid="chat-attachment-draft-preview-body"
@@ -1181,8 +1198,12 @@ export function ChatDraftAttachmentPreview({
               data-local-id={attachment.localId}
               className="max-h-[60vh] max-w-full rounded-md object-contain"
             />
+          ) : isText && attachment.file && excerpt !== "" ? (
+            <div className="w-full min-w-0 self-start">
+              <pre className="max-h-[45dvh] overflow-auto whitespace-pre-wrap text-13 [overflow-wrap:anywhere]" data-testid="chat-attachment-draft-preview-text">{excerpt ?? t("chatComposer.previewingText")}</pre>
+              {attachment.bytes > DRAFT_EXCERPT_BYTES ? <p className="mt-2 text-12 text-muted-foreground">{t("chatComposer.excerptLimit")}</p> : null}
+            </div>
           ) : (
-            // 非图片：不假装能预览。给类型图标 + 文件名 + 一句实话。
             <div className="flex flex-col items-center gap-2 text-muted-foreground" data-testid="chat-attachment-draft-preview-unsupported">
               <Icon aria-hidden className="h-10 w-10" />
               <p className="text-13">{attachment.filename}</p>
@@ -1220,13 +1241,14 @@ export function ChatDraftAttachmentPreview({
  * 一次；宽卡片那份二次确认（`ChatAttachmentList`）原样保留，两处各自成立。
  */
 export function ChatComposerAttachmentStrip({
-  ctl, disabled, canRetry = true, disabledReason, compact,
+  ctl, disabled, canRetry = true, disabledReason, compact, onRemoved,
   testId = "chat-attachment-list", idPrefix = "chat-attachment",
 }: {
   ctl: ChatAttachmentsController;
   disabled?: boolean;
   canRetry?: boolean;
   compact?: boolean;
+  onRemoved?: () => void;
   /** #3347 约定：只读/归档时入口仍渲染，但禁用并**写出理由**，不静默消失。 */
   disabledReason?: string;
   testId?: string;
@@ -1243,7 +1265,9 @@ export function ChatComposerAttachmentStrip({
   return (
     <>
       <ul
-        className={cn("flex flex-wrap items-start gap-2", compact ? "px-1" : "pb-1")}
+        className={cn("flex flex-wrap items-start gap-2", compact ? "px-1" : "pb-1",
+          compact && ctl.attachments.length > 1 && "max-h-[min(10rem,24dvh)] overflow-y-auto overscroll-contain p-2",
+        )}
         data-testid={testId}
         data-disabled={disabled ? "true" : "false"}
       >
@@ -1255,7 +1279,7 @@ export function ChatComposerAttachmentStrip({
             idPrefix={idPrefix}
             disabled={disabled}
             onOpen={() => setPreviewId(att.localId)}
-            onRemove={() => ctl.removeAttachment(att.localId)}
+            onRemove={() => { void ctl.removeAttachment(att.localId); onRemoved?.(); }}
             onRetry={() => ctl.retry(att.localId)}
           />
         ))}
@@ -1266,7 +1290,7 @@ export function ChatComposerAttachmentStrip({
         </p>
       ) : null}
       {previewing ? (
-        <ChatDraftAttachmentPreview attachment={previewing} onClose={() => setPreviewId(null)} />
+        <ChatDraftAttachmentPreview key={previewing.localId} attachment={previewing} onClose={() => setPreviewId(null)} />
       ) : null}
     </>
   );
@@ -1299,6 +1323,8 @@ function ComposerAttachmentChip({
     ((att.extractedChars ?? 0) > 0 || att.remote?.extractionStatus === "extracted");
   // Keep thumbnails, upload feedback and recovery controls fully visible.
   const fileChip = compact && !thumbUrl && !isError && !isUploading;
+  const dot = att.filename.lastIndexOf(".");
+  const extension = compact && att.filename.length > 12 && dot > 0 && att.filename.length - dot <= 10 ? att.filename.slice(dot) : "";
   const showMetadata = !fileChip || hasParsedText || att.isScannedPdf;
   const parsedBadgeLabel =
     locale === "en"
@@ -1365,7 +1391,10 @@ function ComposerAttachmentChip({
               {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
             </span>
             <span className="flex min-w-0 flex-col">
-              <span className={cn("truncate text-11 font-medium text-card-foreground", fileChip && "text-13 font-normal")}>{att.filename}</span>
+              <span className={cn("flex min-w-0 text-11 font-medium text-card-foreground", fileChip && "text-13 font-normal")}>
+                <span className="truncate">{extension ? att.filename.slice(0, dot) : att.filename}</span>
+                {extension ? <span className="shrink-0" data-testid="chat-attachment-extension">{extension}</span> : null}
+              </span>
               <span className={cn("truncate text-9", isError ? "text-destructive" : "text-muted-foreground", fileChip && "text-11", !showMetadata && "sr-only")}>
                 {isError ? errorText : isUploading ? t("chatAttachments.uploading", { percent }) : (
                   <>

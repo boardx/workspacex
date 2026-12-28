@@ -1,4 +1,6 @@
 "use client";
+
+import { navigateComposerOptions } from "./chat-composer-tools";
 import { useI18n } from "@/lib/i18n/provider";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
 import { translate, type MessageKey } from "@/lib/i18n/messages";
@@ -448,6 +450,10 @@ export function ComposerVoiceControl({
       {!hideDeviceMenu && menuOpen ? (
         <div
           role="menu"
+          onKeyDown={(event) => navigateComposerOptions(event)}
+          onBlur={(event) => {
+            if (toolsRef && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+          }}
           tabIndex={-1}
           aria-label={t("chatComposer.deviceMenu")}
           data-testid="chat-task-workbench-composer-mic-devices-listbox"
