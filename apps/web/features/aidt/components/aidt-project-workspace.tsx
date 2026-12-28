@@ -45,7 +45,7 @@ function AidtHostedWorkspace({ projectId, hasGroupEngine, scope: key, session }:
   const enabled = isAidtModuleEnabled();
   const hasIdentity = Boolean(orgId && userId && bearer);
   const [guideSnapshots] = React.useState<GuideSnapshots>(() => new Map());
-  const [load, setLoad] = React.useState<{ key: string; membership?: AidtProjectMembership | null; project: ProjectListItem | null; overview: ProjectOverview | null; error: "denied" | "failed" | null } | null>(null);
+  const [load, setLoad] = React.useState<{ key: string; membership?: AidtProjectMembership | null; project: ProjectListItem | null; overview: ProjectOverview | null; error: "denied" | "failed" | null; refreshing?: boolean } | null>(null);
   const onProjectMembersChange = React.useCallback((members: AidtProjectMembership["members"]) => {
     if (!userId) return;
     setLoad(previous => {
@@ -60,11 +60,18 @@ function AidtHostedWorkspace({ projectId, hasGroupEngine, scope: key, session }:
     });
   }, [key, userId]);
   const [revision, setRevision] = React.useState(0);
+  function refreshProject() {
+    // Only an explicit roster refresh may keep the one-time invite link mounted.
+    // Identity and project changes replace the keyed workspace entirely.
+    const keepRoster = search.get("members") === "1";
+    setLoad(previous => keepRoster && previous?.key === key && !previous.error ? { ...previous, refreshing: true } : null);
+    setRevision(n => n + 1);
+  }
   React.useEffect(() => {
     if (!enabled || !hasIdentity || !orgId || !userId || !bearer) return;
     let active = true;
     const cancellation = new AbortController();
-    setLoad(null);
+    setLoad(previous => previous?.refreshing && previous.key === key ? previous : null);
     // Overview is the existing membership guard; a list entry alone never grants access.
     void Promise.all([findProject(orgId, projectId), getProjectOverview(projectId)]).then(async ([project, overview]) => {
       if (!active) return;
@@ -101,12 +108,16 @@ function AidtHostedWorkspace({ projectId, hasGroupEngine, scope: key, session }:
   }
   if (!step && !["overview", "review"].includes(search.get("view") ?? "") &&
       current?.project && isAidtProject(current.project) && current.overview && orgId && userId && bearer) {
+    const readOnlyLabel = current.project.readOnlyReason === "org-disabled" ? t("aidtHost.courseEntry.orgDisabledReadOnly")
+      : current.overview.status === "archived" || current.project.status === "archived" || current.project.readOnlyReason === "archived"
+        ? t("aidtHost.courseEntry.archivedReadOnly") : undefined;
     return <AidtProjectGroups hasGroupEngine={hasGroupEngine} key={JSON.stringify([key, current.membership?.role, search.get("group"), search.get("members")])} projectId={projectId} projectName={current.project.name}
       projectTags={project.readAidtCourseTags(current.project.tags)}
       projectMembers={current.membership?.members ?? []} onProjectMembersChange={onProjectMembersChange}
       orgId={orgId} userId={userId} sessionToken={bearer}
       owner={current.membership?.role === "owner"} admin={current.membership?.role === "admin"}
-      readOnly={current.overview.status !== "active" || current.project.readOnlyReason !== null} />;
+      onRefreshProject={refreshProject} refreshing={current.refreshing} readOnlyLabel={readOnlyLabel}
+      readOnly={current.overview.status !== "active" || current.project.status !== "active" || current.project.readOnlyReason !== null} />;
   }
   return <div className="flex h-full min-h-0 flex-col bg-card" data-testid="aidt-project-workspace">
     {(!step || !current?.project || !isAidtProject(current.project)) && <header className={`${styles["stage-header"]} justify-between`}>
