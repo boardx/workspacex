@@ -233,3 +233,71 @@
     text-wrap: balance;
   }
 }
+
+/* Keep long identifiers in the reading column. Preserve scrollable, preformatted code. */
+.chat-workspace-messages .chat-markdown :is(p, li, blockquote, h1, h2, h3, h4, h5, h6) {
+  overflow-wrap: anywhere;
+}
+.chat-workspace-messages :is([data-testid="copilot-assistant-toolbar"], [data-testid="copilot-user-toolbar"]) > div {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.chat-workspace-messages [data-testid="copilot-assistant-toolbar"]:has([aria-pressed="true"]),
+.chat-workspace-messages :is([data-testid="copilot-assistant-toolbar"], [data-testid="copilot-user-toolbar"]):has([data-action-status]:not(:empty)) {
+  opacity: 1;
+}
+.chat-workspace-messages [data-testid="assistant-read-aloud-btn"][aria-pressed="true"] {
+  background: hsl(var(--muted));
+}
+@media (pointer: coarse) {
+  .chat-workspace-messages :is([data-testid="copilot-assistant-toolbar"], [data-testid="copilot-user-toolbar"]) button {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+  .chat-workspace-messages :is([data-testid="copilot-assistant-toolbar"], [data-testid="copilot-user-toolbar"]) button svg {
+    width: 1rem;
+    height: 1rem;
+  }
+  .chat-workspace-messages [data-testid="kg-answer-footer"] :is(button, a) {
+    min-height: 2.25rem;
+    min-width: 2.25rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-workspace-messages :is([data-testid="copilot-assistant-toolbar"], [data-testid="copilot-user-toolbar"]),
+  .chat-workspace-messages :is([data-testid="copilot-assistant-toolbar"], [data-testid="copilot-user-toolbar"]) button,
+  .chat-workspace-messages [data-testid="kg-why-recall-toggle"] svg {
+    transition: none;
+  }
+  .chat-workspace-messages [data-testid="chat-streaming-cursor"] {
+    animation: none;
+  }
+}
+
+/* The inline rating editor contains a text submit button, unlike adjacent icon actions. */
+.chat-workspace-messages [data-testid="copilot-assistant-toolbar"]:has([data-testid="chat-message-rating-reason"], [data-testid="chat-message-rating-error"]) {
+  opacity: 1;
+}
+.chat-workspace-messages [data-testid="copilot-assistant-toolbar"] [data-testid="chat-message-rating-reason-submit"] {
+  width: auto;
+  min-height: 2rem;
+  flex: none;
+  padding-inline: 0.625rem;
+  background: hsl(var(--secondary));
+  color: hsl(var(--secondary-foreground));
+  font-size: 0.8125rem;
+}
+.chat-workspace-messages [data-testid="chat-message-rating-reason-input"] {
+  min-height: 2rem;
+  font-size: 0.875rem;
+}
+@media (pointer: coarse) {
+  .chat-workspace-messages [data-testid="copilot-assistant-toolbar"] [data-testid="chat-message-rating-reason-submit"],
+  .chat-workspace-messages [data-testid="chat-message-rating-reason-input"] {
+    min-height: 2.25rem;
+  }
+  .chat-workspace-messages [data-testid="chat-message-rating-reason-input"] {
+    font-size: 1rem;
+  }
+}

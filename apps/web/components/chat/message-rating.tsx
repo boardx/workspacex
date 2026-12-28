@@ -66,7 +66,17 @@ export function MessageRating({
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const editor = React.useRef<HTMLInputElement>(null);
+  const reasonId = React.useId();
+  const inFlight = React.useRef(false);
+  React.useEffect(() => {
+    if (pendingDown) editor.current?.focus();
+  }, [pendingDown]);
+
   const send = async (verdict: RatingVerdict, withReason: string | null) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -76,6 +86,7 @@ export function MessageRating({
     } catch (err) {
       setError(err instanceof ApiError ? (err.reasonCode ?? `http_${err.status}`) : String(err));
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   };
@@ -83,7 +94,7 @@ export function MessageRating({
   if (submitted) {
     return (
       <div className="flex flex-wrap items-center gap-1.5 text-10 text-muted-foreground"
-           data-testid="chat-message-rating-done" data-message-id={messageId}>
+           role="status" data-testid="chat-message-rating-done" data-message-id={messageId}>
         <Check aria-hidden className="h-3 w-3 text-primary" />
         <span>{submitted.verdict === "up" ? t("chatInteractions.ratingUpRecorded") : t("chatInteractions.ratingDownRecorded")}</span>
         {!submitted.attributedToSkill && (
@@ -97,7 +108,7 @@ export function MessageRating({
   }
 
   return (
-    <div className="flex flex-col gap-1" data-testid="chat-message-rating" data-message-id={messageId}>
+    <div className="flex min-w-0 flex-col gap-1" aria-busy={busy} data-testid="chat-message-rating" data-message-id={messageId}>
       <div className="flex items-center gap-1">
         <button
           type="button"
@@ -113,7 +124,10 @@ export function MessageRating({
         <button
           type="button"
           disabled={busy}
-          onClick={() => setPendingDown(true)}
+          ref={trigger}
+          aria-expanded={pendingDown}
+          aria-controls={pendingDown ? reasonId : undefined}
+          onClick={() => setPendingDown((open) => !open)}
           data-testid="chat-message-rating-down"
           aria-label={t("chatInteractions.ratingImprove")}
           title={t("chatInteractions.ratingImproveTitle")}
@@ -124,9 +138,28 @@ export function MessageRating({
       </div>
 
       {pendingDown && (
-        <div className="flex flex-wrap items-center gap-1.5" data-testid="chat-message-rating-reason">
+        <div
+          id={reasonId}
+          className="flex min-w-0 flex-wrap items-center gap-1.5"
+          data-testid="chat-message-rating-reason"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || busy || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setPendingDown(false);
+            trigger.current?.focus();
+          }}
+        >
           <input
+            ref={editor}
+            readOnly={busy}
             value={reason}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+              event.preventDefault();
+              event.stopPropagation();
+              if (!busy && !event.repeat) void send("down", reason.trim() || null);
+            }}
             onChange={(e) => setReason(e.target.value)}
             placeholder={t("chatInteractions.ratingPlaceholder")}
             aria-label={t("chatInteractions.ratingReason")}
@@ -146,7 +179,7 @@ export function MessageRating({
       )}
 
       {error && (
-        <span className="text-10 text-muted-foreground" data-testid="chat-message-rating-error">
+        <span role="alert" className="text-10 text-muted-foreground" data-testid="chat-message-rating-error">
           {t("chatInteractions.ratingFailed", { error })}
         </span>
       )}

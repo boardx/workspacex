@@ -53,6 +53,7 @@ export function AnswerKnowledgeFooter({
   const mainChat = useChatEntryLayout() !== null;
   const [expanded, setExpanded] = React.useState(false);
   const [open, setOpen] = React.useState<string | null>(null);
+  const whyButton = React.useRef<HTMLButtonElement>(null);
   const whyId = React.useId();
   const detailId = React.useId();
   if (recalled.length === 0 && !recallDegraded) return null;
@@ -71,7 +72,19 @@ export function AnswerKnowledgeFooter({
   return (
     <div className={mainChat
       ? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
-      : "mt-2 flex flex-col gap-2 border-t border-border-subtle pt-2"} data-testid="kg-answer-footer">
+      : "mt-2 flex flex-col gap-2 border-t border-border-subtle pt-2"} data-testid="kg-answer-footer"
+      onKeyDown={(event) => {
+        if (!expanded || event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+        const target = event.target;
+        if (!(target instanceof HTMLElement) || (target !== whyButton.current &&
+            !document.getElementById(whyId)?.contains(target))) return;
+        // Let the source drawer and inline correction editor handle their own Escape.
+        event.stopPropagation();
+        event.preventDefault();
+        setExpanded(false);
+        whyButton.current?.focus();
+      }}
+    >
       {recallDegraded ? (
         <p role="status" className={mainChat ? "inline-flex items-center gap-1 text-12 text-warning" : "text-11 text-muted-foreground"} data-testid="kg-recall-degraded">
           {mainChat ? <AlertCircle aria-hidden className="h-3.5 w-3.5 shrink-0" /> : null}
@@ -97,7 +110,7 @@ export function AnswerKnowledgeFooter({
                 const chipProps = {
                   title: m.statement,
                   "data-testid": `kg-citation-${m.claimId}`,
-                  "aria-label": compact ? `${originOf(m)} · ${graphTriStateLabel(m.triState, locale)} · ${m.statement}` : undefined,
+                  "aria-label": compact ? `[${rankById.get(m.claimId)}] ${originOf(m)} · ${graphTriStateLabel(m.triState, locale)} · ${m.statement}` : undefined,
                 };
                 const label = (
                   <>
@@ -110,6 +123,9 @@ export function AnswerKnowledgeFooter({
                         </span>
                         <span className="min-w-0 truncate">{truncateStatement(m.statement)}</span>
                       </>
+                    ) : null}
+                    {m.triState === "pending" ? (
+                      <Badge tone="warning" data-testid={`kg-citation-pending-${m.claimId}`}>{graphTriStateLabel("pending", locale)}</Badge>
                     ) : null}
                     {m.triState === "conflict" ? (
                       <Badge tone="danger" data-testid={`kg-citation-conflict-${m.claimId}`}>{graphTriStateLabel("conflict", locale)}</Badge>
@@ -144,9 +160,6 @@ export function AnswerKnowledgeFooter({
                     className={chipStyle}
                   >
                     {label}
-                    {!compact && m.triState === "pending" ? (
-                      <Badge tone="warning" data-testid={`kg-citation-pending-${m.claimId}`}>{graphTriStateLabel("pending", locale)}</Badge>
-                    ) : null}
                     {!compact && origin !== null ? (
                       <Badge tone="ai" data-testid={`kg-from-personal-${m.claimId}`}>
                         <Clock aria-hidden className="h-2.5 w-2.5" />
@@ -187,6 +200,7 @@ export function AnswerKnowledgeFooter({
             className={mainChat ? "gap-1 px-1 text-12 text-muted-foreground" : "self-start"}
             title={t("chatKnowledge.recall.why")}
             aria-expanded={expanded}
+            ref={whyButton}
             aria-controls={whyId}
             data-testid="kg-why-recall-toggle"
             onClick={() => setExpanded((v) => !v)}
@@ -203,7 +217,7 @@ export function AnswerKnowledgeFooter({
                   return (
                     <div key={m.claimId} className="flex flex-col gap-1" data-testid={`kg-recall-reason-${m.claimId}`}>
                       <div className="flex flex-wrap items-start justify-between gap-1.5">
-                        <p className="min-w-0 grow break-words text-11 text-background-foreground">
+                        <p className="min-w-0 grow [overflow-wrap:anywhere] text-11 text-background-foreground">
                           [{i + 1}] {m.statement}
                         </p>
                         {m.scope === "org" ? (
