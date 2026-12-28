@@ -38,11 +38,12 @@ export function AgentArtifactVersionsView({ state, embedded = false, documentPre
   const { artifact, selected, artifacts, loading, loadFailed, revision, notice } = state;
   if (embedded && !loading && !loadFailed && artifacts.length === 0 && !notice) return null;
 
+  const latest = artifact?.versions.at(-1);
   const selectors = artifact && selected && <>
     <Select
       data-testid="artifact-picker" className={documentPreview ? "min-w-0 flex-1 border-0 bg-transparent px-1 text-14 font-medium" : "w-full min-w-0"}
       aria-label={t("artifactVersions.chooseArtifact", { name: artifact.name })}
-      options={artifacts.map((item) => ({ value: item.artifactId, label: item.name }))}
+      options={artifacts.filter((item) => item.versions.length > 0).map((item) => ({ value: item.artifactId, label: item.name }))}
       value={artifact.artifactId} onValueChange={state.selectArtifact}
     />
     <div className={cn("flex min-w-0 items-center gap-2", documentPreview && "max-w-[36%]")}>
@@ -82,6 +83,14 @@ export function AgentArtifactVersionsView({ state, embedded = false, documentPre
     </p>}
     {artifact && selected && <>
       {!documentPreview && selectors}
+      {documentPreview && latest && latest.version > selected.version && (
+        <div data-testid="chat-preview-older" className="flex flex-wrap items-center justify-between gap-1 rounded-control bg-muted px-2 py-1 text-12">
+          <span>{t("chatInspector.overview.older", { version: selected.version })}</span>
+          <Button variant="ghost" size="sm" data-testid="chat-preview-latest" onClick={() => state.selectVersion(latest.version)}>
+            {t("chatInspector.overview.latest", { version: latest.version })}
+          </Button>
+        </div>
+      )}
       <AgentArtifactPreview key={state.draftKey} artifact={artifact} selected={selected}
         sessionToken={state.sessionToken} toolbar={documentPreview ? selectors : null} wordExcerpt={wordExcerpt} />
       {selected.changeNote.trim() && <details key={`note:${state.draftKey}`} className="rounded-control text-12 text-muted-foreground">
