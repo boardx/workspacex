@@ -9,6 +9,7 @@
  * 渲染判据本身在 `chat-attachment-preview-modal` 那几条既有用例里。
  */
 import * as React from "react";
+import { strToU8, zipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { ChatTaskInspector, type ChatTaskInspectorProps } from "@/components/chat/chat-task-inspector";
@@ -119,6 +120,32 @@ describe("文件在右栏打开", () => {
     expect(screen.getByTestId("chat-inspector-file-download")).toHaveAttribute("download", "季度报告.pdf");
     act(() => { requestOpenFileInRightPanel(file({ id: "material:a2", attachmentId: "a2", title: "附件.pdf" })); });
     expect(screen.getByTestId("chat-inspector-file-download")).toHaveAttribute("download", "附件.pdf");
+  });
+
+  it("reads a Word excerpt from the authorized blob and preserves download for invalid documents", async () => {
+    const bytes = zipSync({
+      "word/document.xml": strToU8(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:body><w:p><w:r><w:t>Report &lt;iframe&gt;</w:t></w:r></w:p></w:body>
+      </w:document>`),
+    });
+    let payload = bytes;
+    const fetch = vi.fn(async (url: string) => url === "blob:fake"
+      ? new Response(new Uint8Array(payload)) : new Response(null, { status: 404 }));
+    vi.stubGlobal("fetch", fetch);
+    const word = { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", title: "report.docx" };
+    const item = { id: "a1", messageId: "m1", filename: word.title, mime: word.mime, bytes: bytes.length, createdAt: "2026-01-01T00:00:00.000Z" };
+    render(<ChatTaskInspector {...props()} sessionOverview dockedOverview materials={{ items: [item] }} />);
+    act(() => { requestOpenFileInRightPanel(file(word)); });
+    const excerpt = await screen.findByTestId("chat-word-excerpt");
+    expect(excerpt).toHaveTextContent("Report <iframe>");
+    expect(excerpt.querySelector("iframe")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "放大查看" })).toBeNull();
+    expect(screen.getByTestId("chat-inspector-file-download")).toHaveAttribute("href", "blob:fake");
+    payload = strToU8("broken office archive");
+    act(() => { requestOpenFileInRightPanel(file({ ...word, id: "material:a2", attachmentId: "a2", title: "broken.docx" })); });
+    expect(await screen.findByText("无法预览此文档，请下载原文件查看。")).toBeVisible();
+    expect(screen.getByTestId("chat-inspector-file-download")).toHaveAttribute("download", "broken.docx");
   });
 
   it("文件与结果共用同一条页签，不另起一排", () => {

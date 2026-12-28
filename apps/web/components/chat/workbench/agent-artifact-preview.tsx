@@ -4,6 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import { Download, Maximize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ChatWordExcerpt } from "@/components/chat/chat-word-excerpt";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   ARTIFACT_DIFF_LINE_LIMIT, diffArtifactLines, fetchArtifactContent, isTextArtifact,
@@ -21,8 +22,9 @@ type Comparison = { status: "idle" | "loading" | "failed" } | {
   status: "ready"; result: ReturnType<typeof diffArtifactLines>;
 };
 
-export function AgentArtifactPreview({ artifact, selected, sessionToken, toolbar }: {
+export function AgentArtifactPreview({ artifact, selected, sessionToken, toolbar, wordExcerpt = false }: {
   toolbar?: React.ReactNode;
+  wordExcerpt?: boolean;
   artifact: AgentArtifact;
   selected: AgentArtifactVersion;
   sessionToken?: string;
@@ -139,6 +141,8 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken, toolbar
     content = <Image unoptimized src={preview.url} width={1024} height={768} alt={mediaTitle} className={cn("w-full rounded-container object-contain", scrollHeight)} />;
   } else if (kind === "pdf") {
     content = <iframe src={preview.url} title={mediaTitle} className={cn("w-full rounded-container border border-border", expanded ? "h-[70dvh]" : toolbar ? "h-[60dvh]" : "h-64")} />;
+  } else if (wordExcerpt && kind === "docx") {
+    content = <ChatWordExcerpt src={preview.url} />;
   } else {
     content = <p className="rounded-container border border-border p-3 text-13" role={preview.textFailed ? "alert" : undefined}>
       {t(preview.textFailed ? "artifactVersions.textPreviewFailed" : "artifactVersions.unsupported")}

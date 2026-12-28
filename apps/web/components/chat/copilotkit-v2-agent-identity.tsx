@@ -63,7 +63,7 @@ export function AgentIdentityRow({
   const initials = focusedSkill ? "AI" : card?.initials ?? "AI";
   const avatarKey = focusedSkill ? null : card?.avatar?.key ?? null;
   return (
-    <div data-testid="chat-v2-agent-identity" className={entryLayout ? "mb-2 flex items-center gap-2" : "mb-0.5 flex items-center gap-2"}>
+    <div data-testid="chat-v2-agent-identity" className={entryLayout ? "flex min-w-0 items-center gap-2" : "mb-0.5 flex items-center gap-2"}>
       {branded ? (
         <Image src="/apple-icon.png" alt="" data-testid="chat-v2-agent-portrait" width={26} height={26} unoptimized />
       ) : <Avatar
@@ -74,7 +74,7 @@ export function AgentIdentityRow({
         size="md"
         aria-hidden
       />}
-      <span className={entryLayout ? "text-14 font-semibold text-card-foreground" : "text-12 font-medium text-background-foreground"}>{name}</span>
+      <span className={entryLayout ? "truncate text-14 font-semibold text-card-foreground" : "text-12 font-medium text-background-foreground"}>{name}</span>
     </div>
   );
 }

@@ -80,6 +80,7 @@ async function mountSkillViaPanel(page: Page, threadId: string): Promise<void> {
   ));
   // 「加 skill」在乐观锁版本号读到之前是禁用的（拒绝盲写），等它可点而不是硬点。
   await expect(page.getByTestId("chat-skill-mount")).toBeEnabled();
+  await page.getByTestId("chat-composer-tools").click();
   await page.getByTestId("chat-skill-mount").click();
   await expect(page.getByTestId("chat-skill-mount-picker")).toBeVisible();
   await page.getByTestId(`chat-skill-mount-option-${CHAT_READ_E2E.mountableSkillId}`).click();

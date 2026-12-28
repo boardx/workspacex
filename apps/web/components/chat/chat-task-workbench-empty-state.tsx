@@ -3,8 +3,7 @@
 import * as React from "react";
 import Image from "next/image";
 import { createPortal } from "react-dom";
-import * as Dialog from "@radix-ui/react-dialog";
-import { BookOpenText, ChartColumn, ChevronDown, Globe, ListChecks } from "lucide-react";
+import { BookOpenText, ChartColumn, Globe, ListChecks } from "lucide-react";
 import { useChatEntryLayout } from "./chat-entry-layout";
 import { cn } from "@/lib/utils";
 
@@ -51,7 +50,7 @@ const shortcuts = [
   [ChartColumn, "chatEntry.analysis.short"],
 ] as const;
 
-export function TaskShortcuts({ onUseTemplate }: { onUseTemplate: (goal: string) => void }) {
+export function TaskShortcuts({ onUseTemplate, disabled }: { onUseTemplate: (goal: string) => void; disabled?: boolean }) {
   const { locale, t } = useI18n();
   return <>{localizedTaskTemplates(locale).map((template, index) => {
     const [Icon, label] = shortcuts[index]!;
@@ -60,6 +59,7 @@ export function TaskShortcuts({ onUseTemplate }: { onUseTemplate: (goal: string)
         key={template.id}
         type="button"
         title={template.label}
+        disabled={disabled}
         aria-label={template.label}
         data-testid={template.id}
         className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-13 font-normal text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -81,7 +81,7 @@ export function ConversationContext({ inProject, materialsCount, skillsCount, in
   const { t } = useI18n();
   const layout = useChatEntryLayout();
   const context = (
-    <div className="flex flex-wrap items-center justify-center gap-1.5">
+    <div className={cn("flex flex-wrap items-center gap-1.5", !inHeader && "justify-center")}>
         <span
           className="rounded-pill border border-border-subtle bg-card px-2.5 py-1 text-12 text-muted-foreground"
           data-testid="chat-task-workbench-context-chip-project"
@@ -111,18 +111,7 @@ export function ConversationContext({ inProject, materialsCount, skillsCount, in
       </div>
   );
   if (!inHeader) return context;
-  if (!layout?.title) return null;
-  return createPortal(
-    <Dialog.Root modal={false}>
-      <Dialog.Trigger aria-label={t("chatEntry.context")} data-testid="chat-context-toggle"
-        className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
-        <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-      </Dialog.Trigger>
-      <Dialog.Content aria-describedby={undefined} className="absolute left-0 top-full z-40 mt-1 w-60 rounded-xl border border-border-subtle bg-card p-4 shadow-lg max-md:fixed max-md:inset-x-3 max-md:top-28 max-md:w-auto">
-        <Dialog.Title className="mb-3 text-14 font-medium">{t("chatEntry.context")}</Dialog.Title>
-        {context}
-      </Dialog.Content>
-    </Dialog.Root>, layout.title);
+  return layout?.title ? createPortal(context, layout.title) : null;
 }
 
 export function TaskWorkbenchEmptyState({

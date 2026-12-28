@@ -4,24 +4,7 @@ import { ACCEPTANCE_DOC, CHAT_READ_E2E, expectAnchor, gapMessage, openFreshThrea
 /**
  * issue #2068 —— **TW-P0-5 统一 Composer**（判据见 `${ACCEPTANCE_DOC}`）。
  *
- * 人类 2026-08-26 审计原话：
- * > 第一行多行任务输入；第二行左＝附件/材料/@Agent//技能/任务模式，右＝语音状态+
- * > 发送或停止；输入后显示附件卡片、上下文范围、权限提示；Agent 未就绪时禁用发送
- * > 并说明原因；**删除重复的麦克风入口**（当前有两个），设备选择降为语音按钮的
- * > 二级菜单，录音时显示计时/音量/取消/确认。
- *
- * ## 当前实现（2026-08-26 勘探，已证实审计说的「两个麦克风」）
- * - `chat-mic-button`（`copilotkit-v2-panel.tsx:1617`）＝真正的录音开关，`Mic` 图标。
- * - `chat-mic-device-select`（`chat-composer-pickers.tsx:162`，由 panel:1610 渲染）
- *   ＝设备选择器，**也**带 `Mic` 图标 + 文字标签，与上者同处一个 flex 行。
- * 两者并排，视觉上确实读成两个麦克风入口——审计属实。判据要求设备选择降级为
- * 语音按钮的**二级菜单**，即 composer 顶层只留一个麦克风语义入口。
- *
- * ## 2026-09-02 composer 重设计（人类交付的状态预览稿；本 spec 随之改法，判据不变）
- * 工具行左 = 材料 / 技能两颗 32px 圆形图标按钮 + 「能力：自动匹配」选择器（issue #2770：
- * 原第三颗「任务模式」与「每次都先计划」两个手动开关已删，要不要先计划由内核自动判）；
- * 右 = 一个分段语音胶囊承载全部语音状态（语音 → 连接中 → 停止+音量条+计时 → 继续），
- * 设备列表与静音自动暂停开关收进它右侧的小箭头菜单；录音操作与提示在工具行内切换。
+ * V5 保留多行输入，默认收成一行。附件、技能和麦克风设置由「＋」打开。
  *
  * ## 边界（不重复声明）
  * 「语音转录必须经服务端代理」「转录是否实时可编辑」属于
@@ -49,7 +32,7 @@ async function composerScope(page: import("@playwright/test").Page) {
   return page.locator("main").first();
 }
 
-test("TW-P0-5①②：Composer 是统一的两行结构，第一行为多行任务输入", async ({ page }) => {
+test("TW-P0-5①②：单行输入随草稿增高，工具收在加号内", async ({ page }) => {
   await openFreshThread(page);
 
   await expectAnchor(
@@ -67,7 +50,9 @@ test("TW-P0-5①②：Composer 是统一的两行结构，第一行为多行任�
     gapMessage("TW-P0-5①", "copilotkit-v2-input", "任务输入不是多行 textarea"),
   ).toBe("textarea");
 
-  // 材料 / 技能是工具行的两颗圆形图标按钮，「能力：自动匹配」选择器与之同排。
+  const tools = page.getByTestId("chat-composer-tools");
+  await expect(page.getByTestId("chat-attachment-input")).toBeHidden();
+  await tools.click();
   for (const [suffix, what] of [
     ["attach", "附件/材料入口"],
     ["mention-agent", "选择能力入口"],
@@ -75,6 +60,8 @@ test("TW-P0-5①②：Composer 是统一的两行结构，第一行为多行任�
   ] as const) {
     await expectAnchor(page, `chat-task-workbench-composer-${suffix}`, "TW-P0-5②", `Composer 缺少${what}`, 15_000);
   }
+  await page.keyboard.press("Escape");
+  await expect(tools).toBeFocused();
   const input = page.getByTestId("copilotkit-v2-input");
   await input.focus();
   expect(await input.evaluate((node) => {
@@ -82,12 +69,18 @@ test("TW-P0-5①②：Composer 是统一的两行结构，第一行为多行任�
     return node.matches(":focus-visible") && style.getPropertyValue("--tw-ring-offset-width").trim() === "0px";
   })).toBe(true);
 
-  const draft = (await page.getByTestId("copilotkit-v2-input").boundingBox())!;
-  const materials = (await page.getByTestId("chat-attachment-input").boundingBox())!;
-  const send = (await page.getByTestId("copilotkit-v2-send").boundingBox())!;
-  expect(draft.y + draft.height).toBeLessThan(materials.y);
-  expect(Math.abs(materials.y - send.y)).toBeLessThan(4);
-  expect(draft.width).toBeGreaterThanOrEqual(send.x + send.width - materials.x - 1);
+  const composer = page.getByTestId("chat-task-workbench-composer");
+  const initialHeight = (await composer.boundingBox())!.height;
+  expect(initialHeight).toBeLessThanOrEqual(60);
+  const draft = (await input.boundingBox())!;
+  for (const button of [tools, page.getByTestId("copilotkit-v2-send")]) {
+    const rect = (await button.boundingBox())!;
+    expect(Math.abs(draft.y + draft.height / 2 - rect.y - rect.height / 2)).toBeLessThan(4);
+  }
+  await input.fill("第一行\n第二行\n第三行");
+  await expect.poll(async () => (await composer.boundingBox())!.height).toBeGreaterThan(initialHeight + 32);
+  await input.fill("");
+  await expect.poll(async () => (await composer.boundingBox())!.height).toBe(initialHeight);
 
   // issue #2770 —— 「任务模式」「每次都先计划」两个手动开关不得再出现：要不要先计划
   // 由内核 `TaskClassifierMiddleware` 自动判（Phase 14 F02），不是用户点开关。
@@ -109,7 +102,7 @@ test("TW-P0-5⑤：麦克风入口全局唯一（审计实测当前有两个）"
     const hits: string[] = [];
     const seen = new Set<Element>();
     const record = (el: Element, why: string) => {
-      if (seen.has(el)) return;
+      if (seen.has(el) || !el.getClientRects().length) return;
       seen.add(el);
       const testId = el.getAttribute("data-testid") ?? "(no testid)";
       hits.push(`${testId} [${why}]`);
@@ -156,11 +149,12 @@ test("TW-P0-5⑥：直接用默认设备录音，录音时显示计时/音量/�
   );
 
   const devices = page.getByTestId("chat-task-workbench-composer-mic-devices");
+  await page.getByTestId("chat-composer-tools").click();
   await devices.click();
   const menu = page.getByTestId("chat-task-workbench-composer-mic-devices-listbox");
   await expect(menu.getByRole("menuitemradio", { name: /系统默认麦克风/ })).toBeChecked();
   await expect(menu.getByText(/云端实时转录/)).toBeVisible();
-  await devices.click();
+  await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   const composer = page.getByTestId("chat-task-workbench-composer");
   const composerChromeHeight = () => composer.evaluate((card) => {

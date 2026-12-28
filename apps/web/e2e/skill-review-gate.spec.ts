@@ -296,6 +296,7 @@ test.describe.serial("#552 双重门禁：用户自己造出一个「已启用�
 
     /* 挂载：POST 必须 201。⚠ URL 带 `?projectId=…`，不要用 `$` 收尾（8a 踩过）。 */
     await expect(page.getByTestId("chat-skill-mount")).toBeEnabled();
+    await page.getByTestId("chat-composer-tools").click();
     await page.getByTestId("chat-skill-mount").click();
     const mountResponse = page.waitForResponse(
       (r) => r.request().method() === "POST" && /\/threads\/[^/]+\/skill-mounts(\?|$)/.test(r.url()),

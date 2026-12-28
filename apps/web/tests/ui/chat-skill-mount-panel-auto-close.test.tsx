@@ -208,6 +208,32 @@ describe("ChatSkillMountPanel（variant=\"composer\"）—— v2 composer：触�
     expect(await screen.findByTestId("chat-skill-mount-option-sk_aaa")).toBeInTheDocument();
   });
 
+  it("从工具菜单打开技能时可按 Esc 返回 ＋，斜杠触发时保留输入框焦点", async () => {
+    const tools = React.createRef<HTMLButtonElement>();
+    const view = (openRequest: number, mentionQuery: string | null) => (
+      <>
+        <button ref={tools}>+</button>
+        <input aria-label="消息内容" />
+        <ChatSkillMountPanel
+          variant="composer" threadId="thr-1" orgId="org-1" bearer="bearer-1"
+          mentionTriggerChar="/" openRequest={openRequest} mentionQuery={mentionQuery} toolsRef={tools}
+        />
+      </>
+    );
+    const { rerender } = render(view(0, null));
+    rerender(view(1, null));
+    const search = await screen.findByRole("searchbox");
+    expect(search).toHaveFocus();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(tools.current).toHaveFocus();
+    const input = screen.getByRole("textbox", { name: "消息内容" });
+    input.focus();
+    rerender(view(1, "pp"));
+    await screen.findByTestId("chat-skill-mount-picker");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input).toHaveFocus();
+  });
+
   it("`/` mention 照旧：mentionQuery 打开并过滤；归 null ⇒ 自动收起；Escape 同样关闭", async () => {
     const { rerender } = renderComposer({ mentionQuery: "pp" });
     await screen.findByTestId("chat-skill-mount-picker");

@@ -6,6 +6,8 @@ import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "@/lib/chat-attachment-format";
 import { useProducedFileDownload } from "@/lib/use-produced-file-download";
+import { requestOpenFileInRightPanel } from "@/lib/chat-workbench/panel-document";
+import { useChatEntryLayout } from "./chat-entry-layout";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/files/overlay";
 import { ProducedFilePdfPreview } from "@/components/chat/produced-file-pdf-preview";
@@ -26,17 +28,28 @@ import type { ActiveFile } from "@/lib/agui-file-events";
  */
 export function ProducedFileInlineCard({ file, threadId }: { file: ActiveFile; threadId: string | null }): JSX.Element {
   const { t } = useI18n();
-  const { src, failed, iconKind } = useProducedFileDownload(file, threadId);
+  const mainChat = useChatEntryLayout() !== null;
+  const { attachmentId, src, failed, iconKind } = useProducedFileDownload(file, threadId);
   const [previewOpen, setPreviewOpen] = React.useState(false);
   const canPreviewImage = iconKind === "image" && src !== null && !failed;
   const isSkillDraft = isSkillDraftFile(file.name, file.mime);
+  // The overview and message share a tab for the same attachment. Keep the
+  // dedicated draft viewer and embedded hosts' local previews intact.
+  const openInPanel = mainChat && threadId && attachmentId && !isSkillDraft && !failed
+    ? () => requestOpenFileInRightPanel({
+      id: `material:${attachmentId}`, title: file.name, threadId, attachmentId,
+      mime: file.mime ?? "application/octet-stream",
+    })
+    : undefined;
+  const previewLabel = `${t("chatInspector.file.preview")} ${file.name}`;
 
   return (
     <>
       <div
         data-testid="chat-produced-file-inline-card"
         className={cn(
-          "flex w-fit max-w-full gap-3 rounded-container border border-border-subtle bg-card p-3 shadow-md",
+          "flex w-fit max-w-full gap-3 rounded-container border bg-card p-3",
+          mainChat ? "border-border" : "border-border-subtle shadow-md",
           canPreviewImage ? "flex-col" : "items-center px-4",
         )}
       >
@@ -45,8 +58,8 @@ export function ProducedFileInlineCard({ file, threadId }: { file: ActiveFile; t
             type="button"
             className="group relative overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             data-testid="chat-produced-file-inline-preview-trigger"
-            aria-label={t("chatInspector.file.previewNamed", { name: file.name })}
-            onClick={() => setPreviewOpen(true)}
+            aria-label={openInPanel ? previewLabel : t("chatInspector.file.previewNamed", { name: file.name })}
+            onClick={openInPanel ?? (() => setPreviewOpen(true))}
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- authenticated blob URL cannot use next/image */}
             <img
@@ -65,7 +78,13 @@ export function ProducedFileInlineCard({ file, threadId }: { file: ActiveFile; t
         <div className="flex min-w-0 items-center gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1.5">
-              <p className="truncate text-13 font-semibold text-card-foreground">{file.name}</p>
+              {openInPanel && !canPreviewImage ? (
+                <button type="button" title={file.name} aria-label={previewLabel}
+                  data-testid="chat-produced-file-open-panel" onClick={openInPanel}
+                  className="truncate rounded-sm text-left text-13 font-semibold text-card-foreground transition-colors duration-fast hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {file.name}
+                </button>
+              ) : <p className="truncate text-13 font-semibold text-card-foreground">{file.name}</p>}
               {isSkillDraft ? (
                 <Badge className="shrink-0" tone="outline" data-testid="chat-produced-file-skill-draft-badge">{t("chatInspector.file.skill")}</Badge>
               ) : null}
@@ -78,7 +97,7 @@ export function ProducedFileInlineCard({ file, threadId }: { file: ActiveFile; t
             <span className="shrink-0 text-11 text-destructive" data-testid="chat-produced-file-inline-failed">{t("chatInspector.file.failed")}</span>
           ) : (
             <div className="flex shrink-0 items-center gap-1.5">
-              {iconKind === "pdf" && src !== null ? <ProducedFilePdfPreview file={file} src={src} /> : null}
+              {iconKind === "pdf" && src !== null && !openInPanel ? <ProducedFilePdfPreview file={file} src={src} /> : null}
               {isSkillDraft && src !== null ? (
                 <Button
                   type="button"
@@ -90,14 +109,17 @@ export function ProducedFileInlineCard({ file, threadId }: { file: ActiveFile; t
                 >
                   <Eye aria-hidden className="h-3.5 w-3.5" />{t("chatInspector.file.open")}</Button>
               ) : null}
-              <Button asChild size="xs" variant="outline" disabled={src === null} className="shrink-0">
+              <Button asChild size="xs" variant={mainChat ? "ghost" : "outline"} disabled={src === null} className={mainChat ? "h-8 w-8 shrink-0 p-0" : "shrink-0"}>
                 <a
                   href={src ?? undefined}
                   download={file.name}
                   data-testid="chat-produced-file-inline-download"
+                  title={t("chatInspector.download")}
                   aria-disabled={src === null}
                 >
-                  <Download aria-hidden className="h-3.5 w-3.5" />{t("chatInspector.download")}</a>
+                  <Download aria-hidden className={mainChat ? "h-4 w-4" : "h-3.5 w-3.5"} />
+                  <span className={mainChat ? "sr-only" : undefined}>{t("chatInspector.download")}</span>
+                </a>
               </Button>
             </div>
           )}

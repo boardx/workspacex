@@ -86,6 +86,7 @@ async function uploadAndSend(
     }
   });
 
+  await page.getByTestId("chat-composer-tools").click();
   await page.getByTestId("chat-attachment-input").click();
   await expect(page.getByTestId("chat-attach-material-portal")).toBeVisible();
 

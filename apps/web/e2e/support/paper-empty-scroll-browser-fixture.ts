@@ -25,7 +25,8 @@ const s=useTimelineScroll(messages,messages.length>0);return <><div className="f
 <div ref={s.messagesContentRef} className="mx-auto w-full max-w-3xl flex flex-1 flex-col">{messages.length===0?<TaskWorkbenchEmptyState onUseTemplate={()=>{}} materialsCount={0} skillsCount={0} briefing={brief?<div style={{height:100,flexShrink:0}}>新增会话简报</div>:undefined}/>:<div style={{height,flexShrink:0}}><p id="reading-anchor">真实 hook 的长内容阅读锚点</p></div>}</div></div></>}
 function App(){const [thread,setThread]=React.useState(0);return <><button id="new" style={{position:'fixed',top:35,left:0}} onClick={()=>setThread(t=>t+1)}>new thread</button><div className="relative flex min-h-0 flex-col" style={{position:'absolute',left:16,top:106,width:343,height:366}}><Timeline key={thread}/></div></>}
 createRoot(document.getElementById('root')).render(<App/>);`;
-    const result = await build({ stdin: { contents: source, resolveDir: webRoot, loader: "tsx" }, bundle: true, write: false, platform: "browser", alias: { "@": webRoot }, define: { "process.env.NODE_ENV": '"production"' } });
+    // This standalone browser bundle has no Next compiler to supply next/image's environment.
+    const result = await build({ stdin: { contents: source, resolveDir: webRoot, loader: "tsx" }, bundle: true, write: false, platform: "browser", alias: { "@": webRoot }, define: { "process.env.NODE_ENV": '"production"', "process.env": "{}" } });
     const loadConfig = require("tailwindcss/loadConfig");
     const config = loadConfig(path.join(webRoot, "tailwind.config.ts"));
     const css = await require("postcss")([require("tailwindcss")({ ...config, content: [{ raw: source, extension: "tsx" }, path.join(webRoot, "components/chat/chat-task-workbench-empty-state.tsx")] })])

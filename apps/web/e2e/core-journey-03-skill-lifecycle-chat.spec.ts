@@ -134,6 +134,7 @@ test("旅程③：管理员从 GitHub 导入 skill（=立即上线）→ 挂进 
   const threadId = await createNamedWorkbenchThread(page, title, FULLSTACK_E2E.projectId, { forceFresh: true });
   await expect(page.getByTestId("chat-skill-mount")).toBeEnabled();
   await expect(page.getByTestId("chat-skill-mount-panel")).toHaveAttribute("data-mounted-count", "0");
+  await page.getByTestId("chat-composer-tools").click();
   await page.getByTestId("chat-skill-mount").click();
   const mountResponse = page.waitForResponse(
     (r) => r.request().method() === "POST" && /\/threads\/[^/]+\/skill-mounts(\?|$)/.test(r.url()),

@@ -132,7 +132,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
   } = props;
   const { t, locale } = useI18n();
   const entryLayout = useChatEntryLayout();
-  const centered = Boolean(entryLayout && isEmptyThread && !historyLoading && isRegisteredAgentReady && !props.workshopGuide && canWrite && !archived);
+  const centered = Boolean(entryLayout && isEmptyThread && !historyLoading && isRegisteredAgentReady && !props.workshopGuide && !archived);
   const prefill = (goal: string) => {
     entryLayout?.showConversation();
     setInputDraft(props.inputDraft.trim() ? [props.inputDraft, goal].join("\n") : goal);
@@ -198,24 +198,9 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
       {/* issue #2053（CK-P8）—— 归档线程不接受拖拽上传：落区与提示都不挂，
           与旧轨道 `chat-live-message-panel.tsx` 的 `{...(!canWrite || archived ? {} : attach.dragHandlers)}`
           逐字同套。留着落区而在提交时报错，才是骗人的那一种。 */}
-      {/* issue #2075（TW-P2-1）—— 阅读宽度约束提到**整条中央列**上。
-          此前 `max-w-3xl` 只包着消息列表内部，composer / 追问 chips / 附件区 / 运行状态条
-          仍然横贯全屏：1920px 视口下输入框实测 1006px（验收线 720–880）。行长过宽让
-          回扫困难，也让工作台看起来像一个没有布局的容器。
-          `max-w-3xl` = 48rem = 768px，落在 720–880 区间内，且用的是 Tailwind 既有刻度，
-          不是为过门控现编的 `max-w-[880px]`（那正是 TW-P2-5 要拦的"页面自创值"）。
-          窄屏无影响：`max-w` 只封上限。
-          2026-09-06 人类反馈（真栈截图）「滚动条贴着消息文字，应该贴到窗口右边」——
-          此前 `max-w-3xl` 直接扣在这一层最外层列上，而消息滚动容器
-          （`copilotkit-v2-messages`，`overflow-y-auto`）就是这一层的直接子孙，宽度
-          被同一个上限收窄，滚动条因此出现在 768px 列的右边缘、离窗口右边界还有一大截
-          空白，看起来像贴在文字旁边。阅读宽度约束本身没有错（TW-P2-1 判据不变），
-          错的是"扣在哪一层"：外层列现在改回满宽，`max-w-3xl` 挪到内部两处真正持有
-          文字/控件的容器上（消息内容 `messagesContentRef` 与下方 composer 分组），
-          滚动容器夹在满宽的外层列与被收窄的内容之间，滚动条自然贴到窗口边界，
-          与 ChatGPT/Claude.ai 同款布局一致。 */}
+      {/* Only the content column is constrained. Keep the scroll bar at the edge of the pane. */}
       <div
-        className={cn("relative flex min-h-0 w-full min-w-0 flex-1 flex-col gap-3", centered && "overflow-y-auto overscroll-contain")}
+        className={cn("relative flex min-h-0 w-full min-w-0 flex-1 flex-col", entryLayout ? "chat-reading-surface gap-2" : "gap-3", centered && "overflow-y-auto overscroll-contain pt-14")}
         data-testid={initialChatThreadId === null ? "chat-task-workbench-preattach-dropzone" : undefined}
         {...(!canWrite || archived ? {} : attach.dragHandlers)}
       >
@@ -288,7 +273,8 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             // 滚到头后接着推整列，composer 被推上去，露出整屏底色；线程越长空白越多屏。
             // 本容器自己成为定位上下文后，绝对定位后代被收进它自己的滚动内容里，外层
             // 再也量不到。FAB 是本容器的兄弟，不受影响（它仍以外层包装为定位层）。
-            centered ? "relative px-3 py-4" : "relative flex-1 overflow-y-auto p-3",
+            centered ? "relative px-3 py-4" : "relative flex-1 overflow-y-auto",
+            !centered && (entryLayout ? "scroll-pt-14 overscroll-contain pb-1 pt-14" : "p-3"),
             isEmptyThread ? "flex flex-col" : entryLayout ? "bg-card" : "bg-background",
           )}
           data-testid="copilotkit-v2-messages"
@@ -296,11 +282,8 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
         <div
           ref={messagesContentRef}
           className={cn(
-            // 2026-09-06 —— 阅读宽度约束（issue #2075 TW-P2-1）从外层列搬到这里：
-            // 外层列（滚动容器的祖先）现在满宽，滚动条贴窗口边界；文字本身仍然
-            // 不超过 768px，由这层 `mx-auto max-w-3xl` 单独承担，判据没有放宽。
-            "mx-auto w-full max-w-3xl",
-            entryLayout && !isEmptyThread && "chat-workspace-messages",
+            "mx-auto w-full",
+            entryLayout && !centered ? "chat-reading-column chat-workspace-messages" : "max-w-3xl",
             isEmptyThread && "flex flex-1 flex-col",
           )}
         >
@@ -454,11 +437,11 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             `threadId={null}` 时（新对话尚未发出第一条消息）组件自己返回 `null`，
             不占位——与 `resolvedChatThreadId` state 的既有语义一致（issue #2052）。
             `refetchSignal={planLedgerRefetchTick}`：issue #2451，见上面该 state 头注。 */}
-        {/* 2026-09-06 —— 外层列已改回满宽（见上方头注），composer 及其上下的
-            计划面板/错误横幅/追问 chips/附件区/页脚这一整段本来就靠外层列的
-            `max-w-3xl` 收窄；外层列让出这条上限之后，这里用同一个 Tailwind
-            刻度单独补上，不是新造一条阅读宽度判据，只是换了承担它的容器。 */}
-        <div data-composer-dock className={cn("mx-auto flex w-full min-w-0 max-w-3xl shrink-0 flex-col gap-3 pb-3", centered && "mb-auto md:pb-16")}>
+        <div data-composer-dock className={cn(
+          "mx-auto flex w-full min-w-0 shrink-0 flex-col",
+          entryLayout ? "chat-reading-column gap-2 pb-4" : "max-w-3xl gap-3 pb-3",
+          centered && "mb-auto md:pb-16",
+        )}>
         {entryLayout && (centered || !isEmptyThread) && (
           <ConversationContext inHeader inProject={projectId !== null} materialsCount={pendingMaterialsCount} skillsCount={mountedSkillsCount} />
         )}
@@ -649,7 +632,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             if (!props.inputDraft) setInputDraft(entry.text);
           }}
         />
-        <NativeChatComposer {...props} starterTemplates={centered ? <TaskShortcuts onUseTemplate={prefill} /> : undefined} />
+        <NativeChatComposer {...props} starterTemplates={centered ? <TaskShortcuts disabled={!canWrite} onUseTemplate={prefill} /> : undefined} />
         <div className={cn("flex min-w-0 items-center justify-between gap-3 text-12 text-muted-foreground", composerFooterVisible ? "mt-2" : "hidden")}>
           {runningReplyAck !== null ? (
             <span data-testid="chat-task-workbench-composer-running-reply-ack">{runningReplyAck}</span>

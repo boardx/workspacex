@@ -43,8 +43,8 @@ test("TW-P0-2①：入口是「选择能力」且默认自动匹配、可展开"
     30_000,
   );
 
-  const label = (await picker.innerText()).trim();
-  expect(label, gapMessage("TW-P0-2①", "chat-task-workbench-capability-picker", "入口文案仍是 Agent 术语，未换成用户语言「能力」")).toContain("能力");
+  await expect(picker).toHaveText("自动匹配");
+  await expect(picker).toHaveAccessibleName("选择数字人（当前自动匹配）");
 
   // 「默认自动匹配」是一个可机械判定的状态：未手选时入口须自陈处于自动匹配态。
   await expect(

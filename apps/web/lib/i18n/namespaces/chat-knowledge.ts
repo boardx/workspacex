@@ -4,6 +4,8 @@ import { sharedFromPersonalLabelZh, KG_OBJECT_KIND_LABEL_ZH, KG_VISIBILITY_LABEL
 export const chatKnowledgeZhCN = {
   "chatKnowledge.turn.undone": "已撤销这一轮的记录",
   "chatKnowledge.recall.why": "查看记忆检索详情",
+  "chatKnowledge.recall.details": "记忆详情",
+  "chatKnowledge.recall.noneCitedShort": "未引用记忆",
   "chatKnowledge.recall.cited": "本轮引用",
   "chatKnowledge.recall.citedThis": "已引用",
   "chatKnowledge.recall.notCited": "未引用",
@@ -288,6 +290,8 @@ export const chatKnowledgeZhCN = {
 export const chatKnowledgeEn: Record<keyof typeof chatKnowledgeZhCN, string> = {
   "chatKnowledge.turn.undone": "Undid this turn's saved memories",
   "chatKnowledge.recall.why": "View memory retrieval details",
+  "chatKnowledge.recall.details": "Memory details",
+  "chatKnowledge.recall.noneCitedShort": "No memories cited",
   "chatKnowledge.recall.cited": "Cited in this answer",
   "chatKnowledge.recall.citedThis": "Cited",
   "chatKnowledge.recall.notCited": "Not cited",

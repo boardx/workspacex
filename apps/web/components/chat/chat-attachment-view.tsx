@@ -25,6 +25,7 @@ import { useAuthedImageSrc } from "@/lib/use-authed-image-src";
 import { getLocalAttachmentFile, isLocalAttachmentId } from "@/lib/chat-attachment-local-store";
 import { iconKindForMime, type AttachmentIconKind } from "@/lib/chat-attachment-format";
 import { ChatAttachmentSlidesPreview } from "./chat-attachment-slides-preview";
+import { ChatWordExcerpt } from "./chat-word-excerpt";
 
 /** 五种渲染态：内联图片 / PDF / pptx / UTF-8 文本 / 无法内联。 */
 export function previewMode(
@@ -71,13 +72,14 @@ export interface AttachmentViewHandle {
  * @param compact 右栏比模态窄得多：图片/PDF 的高度按容器走，不用 60vh 的固定值。
  */
 export function ChatAttachmentView({
-  threadId, attachmentId, filename, mime, compact = false, onState,
+  threadId, attachmentId, filename, mime, compact = false, onState, wordExcerpt = false,
 }: {
   readonly threadId: string;
   readonly attachmentId: string;
   readonly filename: string;
   readonly mime: string;
   readonly compact?: boolean;
+  readonly wordExcerpt?: boolean;
   readonly onState?: (state: AttachmentViewHandle) => void;
 }): React.JSX.Element {
   const { t } = useI18n();
@@ -128,6 +130,7 @@ export function ChatAttachmentView({
   if (mode === "text") {
     return <TextAttachmentPreview src={src} />;
   }
+  if (wordExcerpt && /\.docx$/i.test(filename)) return <ChatWordExcerpt src={src} />;
   return (
     <p className="text-13 text-muted-foreground" data-testid="chat-attachment-preview-unsupported">
       {t("chatAttachments.previewUnsupported")}

@@ -10,7 +10,7 @@
  */
 import * as React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ChatTaskInspector, type ChatTaskInspectorProps } from "@/components/chat/chat-task-inspector";
 import { fetchArtifactContent, listAgentArtifacts } from "@/lib/chat-workbench/agent-artifacts";
 
@@ -20,10 +20,11 @@ vi.mock("@/lib/chat-workbench/agent-artifacts", async (original) => ({
   fetchArtifactContent: vi.fn(),
 }));
 import {
-  PANEL_WIDTH_DEFAULT, PANEL_WIDTH_KEY_STEP, panelWidthStorageKey,
+  CHAT_OVERVIEW_WIDTH, PANEL_WIDTH_DEFAULT, PANEL_WIDTH_KEY_STEP, panelWidthStorageKey,
 } from "@/lib/chat-workbench/panel-width";
 
 const KEY = panelWidthStorageKey("chat-inspector");
+const OVERVIEW_KEY = panelWidthStorageKey(CHAT_OVERVIEW_WIDTH.id);
 
 function props(overrides: Partial<ChatTaskInspectorProps> = {}): ChatTaskInspectorProps {
   return {
@@ -104,7 +105,7 @@ it("StrictMode \u4e0b\u91cd\u8dd1 effect\uff0c\u5bbd\u5ea6\u4ecd\u7136\u662f\u5b
   expect(aside().style.width).toBe("420px");
 });
 
-it("reports occupied width, makes room for documents and restores the overview width", () => {
+it("keeps overview and document previews docked at the same width", () => {
   vi.stubGlobal("innerWidth", 1440);
   const onDockedWidthChange = vi.fn();
   render(<ChatTaskInspector {...props({
@@ -117,26 +118,112 @@ it("reports occupied width, makes room for documents and restores the overview w
   expect(onDockedWidthChange).toHaveBeenLastCalledWith(0);
   expand();
   expect(aside()).not.toHaveClass("absolute");
-  expect(aside().style.width).toBe("380px");
-  expect(onDockedWidthChange).toHaveBeenLastCalledWith(380);
+  expect(aside().style.width).toBe("340px");
+  expect(onDockedWidthChange).toHaveBeenLastCalledWith(340);
   expect(screen.getByRole("heading", { name: /来源\s*3/ })).toBeVisible();
   fireEvent.keyDown(screen.getByTestId("chat-task-workbench-inspector-resize"), { key: "ArrowLeft" });
-  expect(onDockedWidthChange).toHaveBeenLastCalledWith(396);
+  expect(onDockedWidthChange).toHaveBeenLastCalledWith(350);
   const dockedClasses = aside().className;
   expect(screen.getByTestId("chat-session-overview")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: /three.pdf/ }));
+  const row = screen.getByRole("button", { name: /three.pdf/ });
+  row.focus();
+  fireEvent.click(row);
+  expect(screen.getByRole("button", { name: "返回会话概览" })).toHaveFocus();
   expect(screen.queryByTestId("chat-session-overview")).toBeNull();
   expect(aside().className).toBe(dockedClasses);
-  expect(aside().style.width).toBe("540px");
-  expect(onDockedWidthChange).toHaveBeenLastCalledWith(540);
+  expect(aside().style.width).toBe("350px");
+  expect(onDockedWidthChange).toHaveBeenLastCalledWith(350);
   expect(screen.getByTestId("chat-task-workbench-inspector-resize")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: /会话概览/ }));
+  fireEvent.click(screen.getByRole("button", { name: "返回会话概览" }));
+  expect(screen.getByTestId("chat-task-workbench-inspector-collapse")).toHaveFocus();
   expect(screen.getByTestId("chat-session-overview")).toBeVisible();
-  expect(aside().style.width).toBe("396px");
-  expect(onDockedWidthChange).toHaveBeenLastCalledWith(396);
+  expect(aside().style.width).toBe("350px");
+  expect(onDockedWidthChange).toHaveBeenLastCalledWith(350);
   fireEvent.click(screen.getByTestId("chat-task-workbench-inspector-collapse"));
   expect(onDockedWidthChange).toHaveBeenLastCalledWith(0);
   expect(aside()).toHaveClass("absolute");
+});
+
+it("resets with double click or Enter and remembers manual changes independently of embedded hosts", () => {
+  const input = props({ sessionOverview: true, dockedOverview: true });
+  const view = render(<ChatTaskInspector {...input} />);
+  expand();
+  const handle = screen.getByRole("separator", { name: "调整会话概览宽度" });
+  expect(handle).toHaveAttribute("aria-controls", aside().id);
+  expect(handle).toHaveAttribute("aria-valuemin", "280");
+  expect(handle).toHaveAttribute("aria-valuemax", "640");
+  fireEvent.keyDown(handle, { key: "End" });
+  expect(aside().style.width).toBe("640px");
+  fireEvent.doubleClick(handle);
+  expect(aside().style.width).toBe("340px");
+  fireEvent.keyDown(handle, { key: "Home" });
+  expect(aside().style.width).toBe("280px");
+  fireEvent.keyDown(handle, { key: "Enter" });
+  expect(aside().style.width).toBe("340px");
+  fireEvent.keyDown(handle, { key: "ArrowLeft", shiftKey: true });
+  expect(window.localStorage.getItem(OVERVIEW_KEY)).toBe("380");
+  expect(window.localStorage.getItem(KEY)).toBeNull();
+  view.unmount();
+  render(<ChatTaskInspector {...input} />);
+  expand();
+  expect(aside().style.width).toBe("380px");
+});
+
+it("clamps the displayed width when less space is available and restores the saved preference", () => {
+  window.localStorage.setItem(OVERVIEW_KEY, "530");
+  let resize = () => {};
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resize = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  render(<div><div data-chat-center data-testid="center" />
+    <ChatTaskInspector {...props({ sessionOverview: true, dockedOverview: true })} /></div>);
+  const center = screen.getByTestId("center");
+  let available = 800;
+  vi.spyOn(center, "getBoundingClientRect").mockImplementation(() =>
+    new DOMRect(0, 0, available - Number.parseInt(aside().style.width, 10), 600));
+  vi.spyOn(aside(), "getBoundingClientRect").mockImplementation(() =>
+    new DOMRect(0, 0, Number.parseInt(aside().style.width, 10), 600));
+  expand();
+  expect(aside().style.width).toBe("320px");
+  expect(screen.getByRole("separator")).toHaveAttribute("aria-valuemax", "320");
+  expect(window.localStorage.getItem(OVERVIEW_KEY)).toBe("530");
+  available = 1200;
+  act(() => resize());
+  expect(aside().style.width).toBe("530px");
+});
+
+it("closes on a new list request without stealing focus from the search field", () => {
+  const shell = (closeRequest: number) => <div>
+    <input aria-label="search" />
+    <ChatTaskInspector {...props({ sessionOverview: true, dockedOverview: true, closeRequest })} />
+  </div>;
+  const view = render(shell(0));
+  expand();
+  const input = screen.getByLabelText("search");
+  input.focus();
+  view.rerender(shell(1));
+  expect(input).toHaveFocus();
+  expect(aside()).toHaveAttribute("data-collapsed", "true");
+  expand();
+  view.rerender(shell(1));
+  expect(aside()).toHaveAttribute("data-collapsed", "false");
+});
+
+it("locates a source attachment in the conversation, leaving the desktop overview open", () => {
+  const item = {
+    id: "a1", messageId: "m1", filename: "report.txt", mime: "text/plain",
+    bytes: 128, createdAt: "2026-01-01T00:00:00.000Z",
+  };
+  render(<div>
+    <div data-testid="message" data-kg-message-id="m1" />
+    <ChatTaskInspector {...props({ sessionOverview: true, dockedOverview: true, materials: { items: [item] } })} />
+  </div>);
+  expand();
+  fireEvent.click(screen.getByRole("button", { name: "跳到原消息" }));
+  expect(screen.getByTestId("message")).toHaveAttribute("data-kg-source-highlight", "true");
+  expect(aside()).toHaveAttribute("data-collapsed", "false");
 });
 
 it("moves the close action into the overview and returns focus to its header trigger", () => {
@@ -148,7 +235,7 @@ it("moves the close action into the overview and returns focus to its header tri
     })} />);
     const toggle = screen.getByTestId("chat-task-workbench-inspector-expand");
     expect(toggle.parentElement).toBe(actions);
-    expect(toggle).toHaveTextContent("会话概览");
+    expect(toggle).toHaveAccessibleName("会话概览");
     fireEvent.click(toggle);
     const close = screen.getByTestId("chat-task-workbench-inspector-collapse");
     expect(aside()).toContainElement(close);
@@ -162,7 +249,7 @@ it("moves the close action into the overview and returns focus to its header tri
   }
 });
 
-it("opens as an overlay from the mobile header, without reserving any docked width", () => {
+it("opens an independent page from the mobile header without a dialog or splitter", () => {
   vi.stubGlobal("matchMedia", () => ({
     matches: true, addEventListener() {}, removeEventListener() {},
   }));
@@ -171,16 +258,19 @@ it("opens as an overlay from the mobile header, without reserving any docked wid
   document.body.append(actions);
   try {
     render(<ChatTaskInspector {...props({
-      sessionOverview: true, dockedOverview: true, overviewTriggerTarget: actions, onDockedWidthChange,
+      sessionOverview: true, dockedOverview: true, overviewPage: true, overviewTriggerTarget: actions, onDockedWidthChange,
     })} />);
     const trigger = screen.getByTestId("chat-task-workbench-mobile-open");
     expect(actions).toContainElement(trigger);
     fireEvent.click(trigger);
-    expect(screen.getByRole("dialog")).toContainElement(screen.getByTestId("chat-session-overview"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(aside()).toHaveAttribute("data-overview-page", "true");
+    expect(aside()).toContainElement(screen.getByTestId("chat-session-overview"));
+    expect(screen.getByRole("button", { name: "返回当前对话" })).toHaveFocus();
     expect(screen.queryByTestId("chat-task-workbench-inspector-resize")).toBeNull();
     expect(onDockedWidthChange).toHaveBeenLastCalledWith(0);
     fireEvent.click(screen.getByTestId("chat-task-workbench-inspector-collapse"));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTestId("chat-task-workbench-mobile-open")).toHaveFocus();
   } finally {
     actions.remove();
   }

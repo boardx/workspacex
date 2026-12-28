@@ -7,6 +7,9 @@ import { MessageRunContext } from "@/lib/chat-workbench/trace-context";
 import { CopilotChatMessageView, CopilotChatAssistantMessage, useRenderToolCall } from "@copilotkit/react-core/v2";
 import { progressMessageIds, type TraceStore, type TraceEntry } from "@/lib/chat-workbench/run-trace";
 import { V2AssistantMessage } from "@/components/chat/copilotkit-v2-assistant-message";
+import { AgentIdentityRow } from "@/components/chat/copilotkit-v2-agent-identity";
+import { useCopilotKitV2MessageActions } from "@/components/chat/copilotkit-v2-message-actions";
+import { useChatEntryLayout } from "@/components/chat/chat-entry-layout";
 import { RunInterjections } from "./run-interjections";
 import { RunTracePanel } from "./run-trace-panel";
 import { RunTraceCoveredContext, isDecisionTool, isInlineNoticeTool } from "@/lib/chat-workbench/trace-context";
@@ -84,6 +87,11 @@ function isSubstantiveStreamedContent(content: unknown): boolean {
   return false;
 }
 
+function TraceAuthor({ runId }: { runId: string }) {
+  const actions = useCopilotKitV2MessageActions();
+  return <AgentIdentityRow agentId={actions?.agentId} runId={runId} />;
+}
+
 function TraceAssistant(props: React.ComponentProps<typeof CopilotChatAssistantMessage>): JSX.Element {
   const { hiddenFailureKeys, setFailureHidden, failureScope, retryFailureRunId, onRetryFailure, events, messageRuns, anchors, expanded, toggle, onResendInterjection, resolvePersistedMessageId, isSettledMessageId, paintedBodiesRef } = React.useContext(TraceContext);
   const runId = messageRuns[props.message.id];
@@ -101,6 +109,10 @@ function TraceAssistant(props: React.ComponentProps<typeof CopilotChatAssistantM
   const bodyKey = JSON.stringify([runId, props.message.id]);
   const wasPainted = paintedBodiesRef?.current.has(bodyKey) || localPaintedBody.current === bodyKey;
   const hasFinalMessage = Boolean(trace?.some((event) => event.kind === "final_message"));
+  // 同一轮的轨迹锚点和终稿可能是两条不同的消息。用 run 的公开正文事件判定，
+  // 让这两条消息共同使用一个身份头，工具确认卡没有正文时仍按原来的规则显示。
+  const identityInTrace = useChatEntryLayout() !== null && Boolean(runId && anchors?.[runId]
+    && (hasFinalMessage || trace?.some((event) => event.kind === "text_delta" && event.delta.trim())));
   const awaitingFinalIdentity = props.isRunning && !hasFinalMessage;
   const liveMessages = useLiveMessages(props.messages);
   const progress = trace && progressMessageIds(trace, resolvePersistedMessageId).has(props.message.id);
@@ -120,9 +132,14 @@ function TraceAssistant(props: React.ComponentProps<typeof CopilotChatAssistantM
     }
   }, [bodyKey, hideProgress, paintedBodiesRef, props.message.content]);
   return <>
-    {runId && trace?.length && isAnchor ? <RunTracePanel hidden={hiddenFailure} onHiddenChange={setFailureHidden} failureScope={failureScope} onRetryFailure={retryFailureRunId === runId ? onRetryFailure : undefined} runId={runId} events={trace} renderTool={renderExecutionTool} running={props.isRunning && !trace.some((event) => event.kind === "final_message")} expanded={expanded?.[runId] ?? false} onExpandedChange={(value) => toggle?.(runId, value)} /> : null}
+    {runId && trace?.length && isAnchor ? <RunTracePanel
+      author={identityInTrace ? <TraceAuthor runId={runId} /> : null}
+      hidden={hiddenFailure} onHiddenChange={setFailureHidden} failureScope={failureScope}
+      onRetryFailure={retryFailureRunId === runId ? onRetryFailure : undefined}
+      runId={runId} events={trace} renderTool={renderExecutionTool} running={props.isRunning && !hasFinalMessage}
+      expanded={expanded?.[runId] ?? false} onExpandedChange={(value) => toggle?.(runId, value)} /> : null}
     {trace && isAnchor && !hiddenFailure ? <RunInterjections events={trace} readHistory={runId ? expanded?.[runId] : false} onResend={onResendInterjection} /> : null}
-    {!hiddenFailure ? <MessageRunContext.Provider value={runId ?? null}><RunTraceCoveredContext.Provider value={Boolean(trace?.length)}><V2AssistantMessage {...props} message={
+    {!hiddenFailure ? <MessageRunContext.Provider value={runId ?? null}><RunTraceCoveredContext.Provider value={Boolean(trace?.length)}><V2AssistantMessage {...props} identityInTrace={identityInTrace} message={
       hideProgress
         ? { ...props.message, content: "" }
         : props.message

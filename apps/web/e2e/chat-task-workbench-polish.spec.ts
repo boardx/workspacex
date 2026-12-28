@@ -30,7 +30,7 @@ test("TW-P2-1：中央内容最大宽度落在 720–880px（输入框不得横�
   await page.setViewportSize({ width: 1920, height: 1080 });
   await openFreshThread(page);
 
-  const box = await page.getByTestId("copilotkit-v2-input").boundingBox();
+  const box = await page.getByTestId("chat-task-workbench-composer").boundingBox();
   expect(box, "输入框应可测量").toBeTruthy();
   const width = (box as { width: number }).width;
 

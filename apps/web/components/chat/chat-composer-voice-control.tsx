@@ -15,7 +15,7 @@ import type { AsrDraftStatus, UseAsrDraftOptions } from "@/lib/use-asr-draft";
 /**
  * 2026-09-02 composer 重设计——**一个按钮承载全部语音状态**的分段胶囊：
  *   语音（描边）→ 连接中（旋转）→ 停止（赭红实底：■ + 音量条 + 计时）→ 继续（赭红描边）
- *   → 出错时「重试」。主按钮直接开始采音，右侧箭头选择设备。
+ *   → 出错时「重试」。主按钮直接开始采音。主会话从 ＋ 选择设备，嵌入式会话保留右侧箭头。
  *
  * 唯一麦克风入口（TW-P0-5⑤）仍是 `chat-task-workbench-composer-mic`；
  * `data-mic-status` 透传采音 hook 的真实状态，`aria-label` 与状态一一对应（TW-A11Y-6）。
@@ -104,6 +104,7 @@ export function ComposerVoiceControl({
   onAutoPauseChange,
   deviceMenuRequest = 0,
   hideDeviceMenu = false,
+  toolsRef,
   compact = false,
   inline,
 }: {
@@ -127,6 +128,7 @@ export function ComposerVoiceControl({
   /** 外部（状态栏「换麦克风」）请求打开设备菜单的计数。 */
   readonly deviceMenuRequest?: number;
   readonly hideDeviceMenu?: boolean;
+  readonly toolsRef?: React.RefObject<HTMLButtonElement>;
   readonly compact?: boolean;
   readonly inline?: InlineDictation;
 }): JSX.Element {
@@ -146,11 +148,19 @@ export function ComposerVoiceControl({
   }, [deviceMenuRequest, setMenuOpen]);
   React.useEffect(() => {
     if (!menuOpen) return;
+    if (toolsRef) {
+      const menu = containerRef.current?.querySelector<HTMLElement>('[role="menu"]');
+      const selected = menu?.querySelector<HTMLButtonElement>('button[aria-checked="true"]:enabled');
+      (selected ?? menu?.querySelector<HTMLButtonElement>("button:enabled") ?? menu)?.focus();
+    }
     function onPointerDown(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) setMenuOpen(false);
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        toolsRef?.current?.focus();
+      }
     }
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -158,7 +168,7 @@ export function ComposerVoiceControl({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [menuOpen, setMenuOpen]);
+  }, [menuOpen, setMenuOpen, toolsRef]);
 
   const listening = phase === "listening";
   const paused = phase === "paused";
@@ -381,7 +391,7 @@ export function ComposerVoiceControl({
           <Undo2 aria-hidden className="h-3.5 w-3.5" />
         </button>
       ) : null}
-      {!hideDeviceMenu && (
+      {!hideDeviceMenu && !toolsRef && (
         <>
           {!iconOnly ? <span aria-hidden className={`my-1.5 w-px ${divider}`} /> : null}
           <button
@@ -438,6 +448,7 @@ export function ComposerVoiceControl({
       {!hideDeviceMenu && menuOpen ? (
         <div
           role="menu"
+          tabIndex={-1}
           aria-label={t("chatComposer.deviceMenu")}
           data-testid="chat-task-workbench-composer-mic-devices-listbox"
           className="absolute bottom-full right-0 z-20 mb-1.5 max-h-64 w-64 max-w-[calc(100vw-5rem)] overflow-y-auto rounded-lg border border-border bg-popover p-1 text-card-foreground shadow-md"
@@ -450,7 +461,7 @@ export function ComposerVoiceControl({
             role="menuitemradio"
             aria-checked={selectedDeviceId === null}
             disabled={deviceLocked}
-            onClick={() => { onSelectDevice?.(null); setMenuOpen(false); }}
+            onClick={() => { onSelectDevice?.(null); setMenuOpen(false); toolsRef?.current?.focus(); }}
             className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-fast hover:bg-muted disabled:text-disabled-foreground"
           >
             <Check aria-hidden className={`h-3 w-3 shrink-0 ${selectedDeviceId === null ? "" : "invisible"}`} />
@@ -469,7 +480,7 @@ export function ComposerVoiceControl({
               role="menuitemradio"
               aria-checked={device.deviceId === selectedDeviceId}
               disabled={deviceLocked}
-              onClick={() => { onSelectDevice?.(device.deviceId); setMenuOpen(false); }}
+              onClick={() => { onSelectDevice?.(device.deviceId); setMenuOpen(false); toolsRef?.current?.focus(); }}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-fast hover:bg-muted disabled:text-disabled-foreground"
             >
               <Check aria-hidden className={`h-3 w-3 shrink-0 ${device.deviceId === selectedDeviceId ? "" : "invisible"}`} />

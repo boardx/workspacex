@@ -683,6 +683,7 @@ test.describe("核心闭环八步", () => {
 
     /* ── 挂载：POST 必须 201，且界面出现该 skill 的角标 ── */
     await expect(page.getByTestId("chat-skill-mount")).toBeEnabled();
+    await page.getByTestId("chat-composer-tools").click();
     await page.getByTestId("chat-skill-mount").click();
     const mountResponse = page.waitForResponse((response) => (
       // ⚠ 不要用 `$` 收尾：挂载的 URL 带 `?projectId=…`（角色解析走 query，

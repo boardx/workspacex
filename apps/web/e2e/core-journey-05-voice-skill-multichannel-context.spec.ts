@@ -130,6 +130,7 @@ test("旅程⑤：转写内录音落库并挂入项目 → 项目线程里挂 sk
   const mountPanel = page.getByTestId("chat-skill-mount-panel");
   await expect(mountPanel).toBeAttached();
   if (await mountPanel.getAttribute("data-mounted-count") === "0") {
+    await page.getByTestId("chat-composer-tools").click();
     await page.getByTestId("chat-skill-mount").click();
     const mountResponse = page.waitForResponse((r) => (
       r.request().method() === "POST" && /\/threads\/[^/]+\/skill-mounts(\?|$)/.test(r.url())

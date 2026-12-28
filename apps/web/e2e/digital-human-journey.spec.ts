@@ -276,6 +276,7 @@ test("official roles: administrator enables dependencies; member checks seven ro
         await expect(member.getByTestId("chat-task-workbench-capability-picker-name")).toContainText(role.name);
         const memberScope = await roleSkillScope(member, card!.agentId);
         expect(memberScope).toEqual(scopesByRole.get(role.ref));
+        await member.getByTestId("chat-composer-tools").click();
         await member.getByTestId("chat-skill-mount").click();
         await expect(member.getByTestId("chat-skill-mount-picker")).toBeVisible();
         await expectRoleSkillOptions(member, memberScope);
@@ -325,6 +326,7 @@ test("official roles: administrator enables dependencies; member checks seven ro
       await expect(member.getByTestId("copilotkit-v2-input")).toBeVisible();
       await member.getByTestId("chat-task-workbench-capability-picker").click();
       await member.getByTestId("chat-task-workbench-capability-auto").click();
+      await member.getByTestId("chat-composer-tools").click();
       await member.getByTestId("chat-skill-mount").click();
       await expect(member.getByTestId(`chat-skill-mount-option-${incompatible}`)).toBeEnabled();
       const mounted = member.waitForResponse(response => response.request().method() === "POST" && /\/threads\/[^/]+\/skill-mounts(?:\?|$)/.test(response.url()));
@@ -342,6 +344,7 @@ test("official roles: administrator enables dependencies; member checks seven ro
       expect((await deleted).ok()).toBe(true);
       const after = skills.operations.listThreadDeviations.out.parse(await readApi(member, deviationsPath));
       expect(after.temporary.some(mount => mount.skillId === incompatible)).toBe(false);
+      await member.getByTestId("chat-composer-tools").click();
       await member.getByTestId("chat-skill-mount").click();
       await expectRoleSkillOptions(member, productScope);
       await screenshot(member, info, "10-role-switch-clears-incompatible-skill");

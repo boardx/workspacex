@@ -89,7 +89,11 @@ it("shows canonical English shell chrome and retains search value/node without r
   render(<I18nProvider initialLocale="en"><SwitchLanguage /><CopilotKitV2Shell initialThreadId={null} /></I18nProvider>);
   const search = await screen.findByRole("searchbox", { name: "Search conversation titles" });
   expect(screen.getByTestId("copilotkit-v2-thread-topbar-title").textContent).toBe("Personal conversation");
+  const title = screen.getByTestId("chat-context-toggle");
+  expect(screen.queryByTestId("copilotkit-v2-thread-topbar-visibility")).toBeNull();
+  fireEvent.click(title);
   expect(screen.getByTestId("copilotkit-v2-thread-topbar-visibility").textContent).toBe("Visible only to you");
+  fireEvent.click(title);
   expect(screen.queryByTestId("local-model-manager-btn")).toBeNull();
   expect(screen.getByRole("button", { name: "New conversation" })).toBeTruthy();
   fireEvent.change(search, { target: { value: "原文 search 🌍" } });

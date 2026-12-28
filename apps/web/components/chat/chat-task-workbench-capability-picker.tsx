@@ -763,6 +763,7 @@ interface PopoverProps {
   readonly official?: OfficialOfferState;
   /** 定位锚点（触发器）；缺省时贴视口左下角。 */
   readonly anchorRef?: React.RefObject<HTMLElement>;
+  readonly toolsRef?: React.RefObject<HTMLButtonElement>;
   readonly onRetry?: () => void;
 }
 
@@ -802,13 +803,19 @@ function computePlacement(anchor: DOMRect | null, frame: DOMRect | null, width: 
 const COMPOSER_FRAME_SELECTOR = '[data-testid="chat-task-workbench-composer"]';
 
 /** 浮层壳：portal + fixed 定位；outside-click（锚点除外）/ Escape 关闭。 */
-export function CapabilityPopover({ listings, status, selectedAgentId, onSelect, acting = null, directory, official, anchorRef, onRetry }: PopoverProps): JSX.Element | null {
+export function CapabilityPopover({ listings, status, selectedAgentId, onSelect, acting = null, directory, official, anchorRef, toolsRef, onRetry }: PopoverProps): JSX.Element | null {
   const { t } = useI18n();
   const [open, setOpen] = useCapabilityPopoverSlot();
   const containerRef = React.useRef<HTMLDivElement>(null);
   const ownDirectory = useDigitalHumanDirectory(open && directory === undefined);
   const ownOfficial = useOfficialRoleOffer(open && official === undefined);
   const [placement, setPlacement] = React.useState<Placement | null>(null);
+
+  // 分栏后助手入口可能已收进 ＋。定位和关闭时均以可见入口为准。
+  const trigger = React.useCallback(() => {
+    const button = anchorRef?.current;
+    return toolsRef && !button?.offsetWidth ? toolsRef.current : button;
+  }, [anchorRef, toolsRef]);
 
   React.useLayoutEffect(() => {
     if (!open) return;
@@ -819,7 +826,7 @@ export function CapabilityPopover({ listings, status, selectedAgentId, onSelect,
         return;
       }
       const width = Math.min(640, window.innerWidth - 2 * EDGE);
-      const anchor = anchorRef?.current ?? null;
+      const anchor = trigger() ?? null;
       const frame = anchor?.closest(COMPOSER_FRAME_SELECTOR) ?? null;
       setPlacement(computePlacement(anchor?.getBoundingClientRect() ?? null, frame?.getBoundingClientRect() ?? null, width));
     };
@@ -827,25 +834,27 @@ export function CapabilityPopover({ listings, status, selectedAgentId, onSelect,
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
     return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
-  }, [open, anchorRef]);
+  }, [open, trigger]);
 
   React.useEffect(() => {
     if (!open) return;
     function onPointerDown(e: MouseEvent) {
       const t = e.target as Node;
-      if (containerRef.current?.contains(t) || anchorRef?.current?.contains(t)) return;
+      if (containerRef.current?.contains(t) || trigger()?.contains(t)) return;
       setOpen(false);
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") { setOpen(false); anchorRef?.current?.focus(); }
+      if (e.key === "Escape") { setOpen(false); trigger()?.focus(); }
     }
+    document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, setOpen, anchorRef]);
+  }, [open, setOpen, trigger]);
 
   if (!open || typeof document === "undefined") return null;
   const style: React.CSSProperties = placement ? { left: placement.left, top: placement.top, bottom: placement.bottom } : { left: EDGE, bottom: EDGE };
@@ -870,11 +879,11 @@ export function CapabilityPopover({ listings, status, selectedAgentId, onSelect,
         maxListHeight={placement?.listMax}
         sheet={placement?.sheet === true}
         autoFocusSearch
-        onSelect={(agentId) => { onSelect(agentId); setOpen(false); anchorRef?.current?.focus(); }}
+        onSelect={(agentId) => { onSelect(agentId); setOpen(false); trigger()?.focus(); }}
       />
     );
   }
-  const close = () => { setOpen(false); anchorRef?.current?.focus(); };
+  const close = () => { setOpen(false); trigger()?.focus(); };
   if (placement?.sheet) {
     return createPortal(
       <>
@@ -934,6 +943,7 @@ export function CapabilityPicker({
   onSelect,
   disabled,
   compact = false,
+  toolsRef,
   acting = null,
   onListingsChanged,
   autoEnableOfficial = false,
@@ -944,6 +954,7 @@ export function CapabilityPicker({
   readonly onSelect: (agentId: string | null) => void;
   readonly disabled: boolean;
   readonly compact?: boolean;
+  readonly toolsRef?: React.RefObject<HTMLButtonElement>;
   readonly acting?: CapabilityCardActingState | null;
   /** 管理员一键启用官方数字人后，让父组件重读 `listCapabilities`。 */
   readonly onListingsChanged?: () => void;
@@ -987,11 +998,11 @@ export function CapabilityPicker({
       >
         {selected ? <Avatar initials={selectedCard?.initials || abbrFor(selected)} avatarKey={selectedCard?.avatar?.key ?? null} tone="ai" size="xs" /> : null}
         {/* 复审 r1：芯片只放肖像 + 名字，能力清单移进 title 提示，不再两段截断。 */}
-        <span data-testid="chat-task-workbench-capability-picker-name" className="truncate">
+        <span data-testid="chat-task-workbench-capability-picker-name" className={cn("truncate", compact && selected && "[@container(max-width:28rem)]:sr-only")}>
           {selected ? selected.name : t(compact ? "chatPicker.auto" : "chatPicker.autoTrigger")}
         </span>
         {compact
-          ? <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+          ? <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground [@container(max-width:28rem)]:hidden" />
           : <span aria-hidden className="shrink-0 text-9">▾</span>}
       </button>
       <CapabilityPopover
@@ -1003,6 +1014,7 @@ export function CapabilityPicker({
         directory={directory}
         official={official}
         anchorRef={anchorRef}
+        toolsRef={toolsRef}
       />
     </div>
   );

@@ -88,6 +88,7 @@ export function ChatSkillMountPanel({
   onMountsSnapshotChange,
   variant = "row",
   aboveInput = false,
+  toolsRef,
   openRequest = 0,
   onTriggerStateChange,
 }: {
@@ -108,6 +109,8 @@ export function ChatSkillMountPanel({
   variant?: "row" | "composer";
   /** In the main chat, mounted skills share the attachment area above the draft. */
   aboveInput?: boolean;
+  /** Restore the visible trigger on dismissal without interrupting slash mentions. */
+  toolsRef?: React.RefObject<HTMLButtonElement>;
   /**
    * 单调递增的"请打开候选浮层"信号（仅 `variant="composer"`）。调用方每次点菜单项
    * 就 +1；用计数而不是布尔，是因为"连点两次"必须两次都开得起来。初始值 0 不触发。
@@ -286,13 +289,17 @@ export function ChatSkillMountPanel({
       observer?.disconnect();
     };
   }, [picking, variant]);
+  const closePicker = React.useCallback(() => {
+    setPicking(false);
+    if (!mentionOpenedRef.current) toolsRef?.current?.focus();
+  }, [setPicking, toolsRef]);
   React.useEffect(() => {
     if (!picking) return;
     function onPointerDown(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) setPicking(false);
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setPicking(false);
+      if (e.key === "Escape") closePicker();
     }
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -300,7 +307,7 @@ export function ChatSkillMountPanel({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [picking, setPicking]);
+  }, [picking, setPicking, closePicker]);
 
   const reload = React.useCallback(async () => {
     const requestGeneration = ++generation.current;
@@ -433,7 +440,7 @@ export function ChatSkillMountPanel({
     if (isGuestLocal) {
       if (!item || pending || cleaning) return;
       const viaMention = mentionOpenedRef.current;
-      setPicking(false);
+      closePicker();
       const nextMounts = mountGuestThreadSkill(threadId, item);
       setMounts(nextMounts);
       mentionOpenedRef.current = false;
@@ -443,7 +450,7 @@ export function ChatSkillMountPanel({
     if (version === null || pending || cleaning || (actingAgentId && (!item || !roleScope?.versions.get(skillId)?.has(item.currentVersionId ?? "")))) return;
     const key = roleScopeKey;
     const viaMention = mentionOpenedRef.current;
-    setPicking(false);
+    closePicker();
     setPending(true);
     setFailure(null);
     try {
@@ -664,7 +671,7 @@ export function ChatSkillMountPanel({
         variant="ghost"
         className="shrink-0"
         data-testid="chat-skill-mount-cancel"
-        onClick={() => setPicking(false)}
+        onClick={closePicker}
       >
         {t("common.cancel")}
       </Button>
