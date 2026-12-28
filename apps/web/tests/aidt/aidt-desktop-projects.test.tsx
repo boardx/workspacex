@@ -1,3 +1,4 @@
+import { createHash, webcrypto } from "node:crypto";
 import * as React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -8,14 +9,14 @@ import { AidtHome } from "@/features/aidt/entry/home";
 import { AidtProjectWorkspace } from "@/features/aidt/entry/workspace";
 
 const state = vi.hoisted(() => ({
-  org: "o1", search: "", mode: "local-only", groups: vi.fn(), find: vi.fn(), overview: vi.fn(), membership: vi.fn(),
+  org: "o1", userId: "u", search: "", mode: "local-only", groups: vi.fn(), find: vi.fn(), overview: vi.fn(), membership: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(state.search) }));
 vi.mock("@/components/session/session-provider", () => ({
   useOptionalSession: () => ({
     status: "authenticated",
-    session: { userId: "u", sessionToken: "synthetic-token", orgIds: [state.org], currentOrgId: state.org },
-    identity: { orgRole: "lead", org: { id: state.org, name: "School " + state.org, kind: "organization" } },
+    session: { userId: state.userId, sessionToken: "synthetic-token", orgIds: [state.org], currentOrgId: state.org },
+    identity: { displayName: "小林", orgRole: "lead", org: { id: state.org, name: "School " + state.org, kind: "organization" } },
   }),
 }));
 vi.mock("@/features/aidt/lib/aidt-module-config", () => ({ isAidtModuleEnabled: () => true }));
@@ -51,7 +52,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("NEXT_PUBLIC_EDITION", "local");
   vi.stubEnv("NEXT_PUBLIC_AIDT_STUDIO_URL", "https://studio.invalid/");
-  state.org = "o1"; state.search = ""; state.mode = "local-only";
+  state.org = "o1"; state.userId = "u"; state.search = ""; state.mode = "local-only";
   existing = []; another = false; oldEngine = false; wrongReceipt = false; legacyResult = "ok";
   state.groups.mockResolvedValue([]);
   state.find.mockResolvedValue(project);
@@ -84,6 +85,38 @@ beforeEach(() => {
   vi.stubGlobal("fetch", requests);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+it("replaces the local iframe when switching accounts or organizations, even for identical display names", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  state.userId = "user-one";
+  const page = () => local(<AidtHome />);
+  const { rerender } = render(page());
+  async function checkActor() {
+    const frame = await screen.findByTestId("aidt-studio-iframe") as HTMLIFrameElement;
+    const port = { postMessage: vi.fn(), close: vi.fn() };
+    fireEvent(window, new MessageEvent("message", {
+      data: { type: "wsx:aidt-local-actor", orgId: state.org },
+      source: frame.contentWindow, origin: window.location.origin, ports: [port as unknown as MessagePort],
+    }));
+    await waitFor(() => expect(port.close).toHaveBeenCalledOnce());
+    expect(port.postMessage.mock.calls).toEqual([[{
+      orgId: state.org, name: "小林",
+      key: createHash("sha256").update(JSON.stringify([state.org, state.userId])).digest("hex"),
+    }]]);
+    expect(frame.outerHTML).not.toContain(state.userId);
+    expect(frame.outerHTML).not.toContain("synthetic-token");
+    return frame;
+  }
+  const first = await checkActor();
+  state.userId = "user-two";
+  rerender(page());
+  const second = await checkActor();
+  expect(second).not.toBe(first);
+  state.org = "o2";
+  rerender(page());
+  expect(await checkActor()).not.toBe(second);
+  expect(requests.mock.calls.some(([url]) => String(url).includes("/organizations/"))).toBe(false);
+});
 
 it("opens the lobby without scanning old projects and ignores untrusted import messages", async () => {
   legacyResult = "broken";

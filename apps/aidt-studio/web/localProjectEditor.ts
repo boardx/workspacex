@@ -19,6 +19,7 @@ interface EditorOptions {
   existing?: Omit<EditorValues, 'coverImage'> & { coverUrl?: string };
   projectName?: string;
   roster?: string[];
+  lockedMembers?: ReadonlySet<string>;
   assignedElsewhere?: ReadonlyMap<string, string>;
   courseTags?: string[];
   suggestions: string[];
@@ -110,11 +111,11 @@ export function chipField(input: HTMLInputElement, initial: string[], isTag: boo
 }
 
 /** The project members tab and the group editor enforce the same assignments. */
-export function rosterChoices(roster: string[], initial: string[], assigned?: ReadonlyMap<string, string>) {
+export function rosterChoices(roster: string[], initial: string[], assigned?: ReadonlyMap<string, string>, locked?: ReadonlySet<string>) {
   return roster.map((name, i) => {
     const checked = initial.includes(name);
     const other = !checked && assigned?.get(name);
-    return `<label data-initial="${escHtml(Array.from(name)[0] ?? '')}"><input type="checkbox" name="member" value="${i}" ${checked ? 'checked' : ''} ${other ? 'disabled' : ''}>
+    return `<label data-initial="${escHtml(Array.from(name)[0] ?? '')}"><input type="checkbox" name="member" value="${i}" ${checked ? 'checked' : ''} ${other || locked?.has(name) ? 'disabled' : ''}>
       ${escHtml(name)}${other ? `<small>${escHtml(other)}</small>` : ''}</label>`;
   }).join('');
 }
@@ -173,7 +174,7 @@ export function openLocalProjectEditor(options: EditorOptions) {
       ${roster.length > 1 ? '<button type="button" class="ghost" id="pm-select-visible"></button>' : ''}
       <div class="pm-roster" role="group" aria-labelledby="pm-member-label">
         <p role="status" class="pm-hint" hidden>${t('没有匹配的成员', 'No matching members')}</p>
-        ${roster.length ? rosterChoices(roster, existing?.members ?? [], options.assignedElsewhere) :
+        ${roster.length ? rosterChoices(roster, existing?.members ?? [], options.assignedElsewhere, options.lockedMembers) :
           `<p class="pm-hint">${t('请先在「项目成员」中添加成员。', 'Add people under Project members first.')}</p>`}
       </div>
       ${roster.length ? `<p class="pm-hint">${t('分组只保存在本机。可在「项目成员」中调整分组。', 'Groups are saved on this device. Change assignments in Project members.')}</p>` : ''}

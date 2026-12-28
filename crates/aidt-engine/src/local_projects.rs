@@ -3,7 +3,7 @@
 use crate::{json_err, persist_workshop, store::CoverChange, AppState, Store};
 use axum::{
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::Response,
     routing::{get, patch, post},
     Json, Router,
@@ -18,6 +18,9 @@ use std::{
     sync::Arc,
 };
 use uuid::Uuid;
+
+mod roles;
+use roles::Roles;
 
 type Result<T> = std::result::Result<T, Response>;
 type ApiResult = Result<Json<Value>>;
@@ -95,6 +98,8 @@ struct Project {
     org_id: Option<String>,
     title: String,
     members: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    roles: Option<Roles>,
     // Existing free-form tags are not course names. Preserve them on edits.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     course_tag: String,
@@ -110,6 +115,7 @@ impl Project {
             org_id,
             title: String::new(),
             members: Vec::new(),
+            roles: None,
             course_tag: String::new(),
             tags: Vec::new(),
             cover_url: String::new(),
@@ -248,11 +254,37 @@ pub(crate) fn validate_bound_members(
         project.check_roster(&roster)?;
         let catalog = Catalog::read(store, project.org_id.clone())
             .map_err(|_| "无法读取项目小组".to_string())?;
+        // Hydration has already applied the incoming names to ws. Compare the
+        // on-disk group, not the proposed document, before allowing a replay.
+        if project.roles.is_some()
+            && !catalog.groups.iter().any(|g| {
+                g["id"] == ws["id"]
+                    && g["localProjectId"] == project.id
+                    && g["memberNames"] == json!(roster)
+            })
+        {
+            return Err("请在「项目成员」中分配组员".to_string());
+        }
         project.check_assignment(
             &catalog.groups,
             ws["id"].as_str().unwrap_or_default(),
             &roster,
         )?;
+    }
+    Ok(())
+}
+
+pub(crate) fn check_legacy_delete(store: &Store, id: &str) -> Result<()> {
+    if let Some(ws) = store.load_workshop(id) {
+        if bound_project(store, &ws)
+            .map_err(storage)?
+            .is_some_and(|p| p.roles.is_some())
+        {
+            return Err(json_err(
+                StatusCode::FORBIDDEN,
+                "请在「项目小组」中删除小组",
+            ));
+        }
     }
     Ok(())
 }
@@ -437,6 +469,7 @@ impl Catalog {
                 org_id: None,
                 title: ws["title"].as_str().unwrap_or_default().to_string(),
                 members: roster.clone(),
+                roles: None,
                 course_tag: String::new(),
                 tags: ws["tags"]
                     .as_array()
@@ -556,15 +589,17 @@ async fn list(State(state): State<Arc<AppState>>, Query(scope): Query<ProjectSco
 async fn create(
     State(state): State<Arc<AppState>>,
     Query(scope): Query<ProjectScope>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    save_project(&state, scope, None, body)
+    save_project(&state, scope, None, &headers, body)
 }
 
 async fn edit(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
     Query(scope): Query<ProjectScope>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> ApiResult {
     if body.get("assignUnscoped").is_some() {
@@ -575,19 +610,31 @@ async fn edit(
         // directory under the same lock. Workshop IDs and contents stay intact.
         return with_catalog(&state, None, |store, catalog| {
             let mut project = catalog.project(&id)?;
+            if let Some(roles) = &mut project.roles {
+                roles.assign_to_org(&headers)?;
+            }
             project.org_id = scope.org_id.clone();
             project.updated_at = Utc::now().to_rfc3339();
             project.save(store, None)?;
             project_response(Catalog::read(store, scope.org_id)?, project)
         });
     }
+    if body.get("founder").is_some() || body.get("roleChange").is_some() {
+        return with_catalog(&state, scope.org_id, |store, catalog| {
+            let mut project = catalog.project(&id)?;
+            project.edit_roles(&headers, &body)?;
+            project.updated_at = Utc::now().to_rfc3339();
+            project.save(store, None)?;
+            project_response(Catalog::read(store, catalog.org_id)?, project)
+        });
+    }
     if let Some(member) = body.get("removeMember") {
         let name = member.as_str().ok_or_else(|| invalid("请指定项目成员"))?;
         return with_catalog(&state, scope.org_id, |store, catalog| {
-            remove_member(store, catalog, &id, name, &body)
+            remove_member(store, catalog, &id, name, &headers, &body)
         });
     }
-    save_project(&state, scope, Some(id), body)
+    save_project(&state, scope, Some(id), &headers, body)
 }
 
 fn check_previous(body: &Value, roster: &[String]) -> Result<()> {
@@ -605,7 +652,14 @@ fn check_previous(body: &Value, roster: &[String]) -> Result<()> {
 
 // Only explicit, separately confirmed removals unassign a member. A regular
 // project PATCH still rejects dropping assigned members from a stale roster.
-fn remove_member(store: &Store, catalog: Catalog, id: &str, name: &str, body: &Value) -> ApiResult {
+fn remove_member(
+    store: &Store,
+    catalog: Catalog,
+    id: &str,
+    name: &str,
+    headers: &HeaderMap,
+    body: &Value,
+) -> ApiResult {
     let mut project = catalog.project(id)?;
     check_previous(body, &project.members)?;
     if !project.members.iter().any(|m| m == name) {
@@ -619,6 +673,9 @@ fn remove_member(store: &Store, catalog: Catalog, id: &str, name: &str, body: &V
             StatusCode::CONFLICT,
             "暂时无法确认小组归属，请先恢复无法读取的工作坊",
         ));
+    }
+    if let Some(roles) = &mut project.roles {
+        roles.remove(headers, name)?;
     }
     project.materialize(store)?;
     project.members.retain(|m| m != name);
@@ -684,8 +741,12 @@ fn save_project(
     state: &AppState,
     scope: ProjectScope,
     id: Option<String>,
+    headers: &HeaderMap,
     body: Value,
 ) -> ApiResult {
+    if body.get("roles").is_some() || body.get("roleChange").is_some() {
+        return Err(invalid("请单独调整项目角色"));
+    }
     with_catalog(state, scope.org_id, |store, catalog| {
         let mut p = match (id, body.get("importId")) {
             (Some(id), _) => catalog.project(&id)?,
@@ -712,6 +773,9 @@ fn save_project(
                 catalog.org_id.clone(),
             ),
         };
+        if let Some(roles) = &p.roles {
+            roles.check_edit(headers, &body)?;
+        }
         p.title = field(&body, "title", &p.title, "请填写项目名称")?;
         if let Some(value) = body.get("courseTag") {
             let course = value
@@ -724,7 +788,8 @@ fn save_project(
             }
             p.course_tag = course.to_owned();
         }
-        if let Some(roster) = members(&body)? {
+        let requested = members(&body)?;
+        if let Some(roster) = &requested {
             check_previous(&body, &p.members)?;
             for group in catalog
                 .groups
@@ -745,8 +810,8 @@ fn save_project(
                     }
                 }
             }
-            p.members = roster;
         }
+        p.update_roster(headers, requested, &body)?;
         if let Some(tags) = body["tags"].as_array() {
             p.tags = normalize_tags(tags);
         }
@@ -760,9 +825,13 @@ async fn remove(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
     Query(scope): Query<ProjectScope>,
+    headers: HeaderMap,
 ) -> ApiResult {
     with_catalog(&state, scope.org_id, |store, catalog| {
         let p = catalog.project(&id)?;
+        if let Some(roles) = &p.roles {
+            roles.require_founder(&headers)?;
+        }
         if catalog.unreadable_groups > 0 {
             return Err(json_err(
                 StatusCode::CONFLICT,
@@ -782,18 +851,20 @@ async fn create_group(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
     Query(scope): Query<ProjectScope>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    save_group(&state, scope, id, None, body)
+    save_group(&state, scope, id, None, &headers, body)
 }
 
 async fn edit_group(
     State(state): State<Arc<AppState>>,
     Path((pid, wid)): Path<(String, String)>,
     Query(scope): Query<ProjectScope>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    save_group(&state, scope, pid, Some(wid), body)
+    save_group(&state, scope, pid, Some(wid), &headers, body)
 }
 
 fn save_group(
@@ -801,6 +872,7 @@ fn save_group(
     scope: ProjectScope,
     pid: String,
     wid: Option<String>,
+    headers: &HeaderMap,
     body: Value,
 ) -> ApiResult {
     with_catalog(state, scope.org_id, |store, catalog| {
@@ -832,13 +904,17 @@ fn save_group(
         )?;
         let previous = names(&ws, ws["members"].as_str().unwrap_or_default());
         check_previous(&body, &previous)?;
-        let roster = members(&body)?.unwrap_or(previous);
-        project.check_roster(&roster).map_err(invalid)?;
+        let requested = members(&body)?;
+        let roster = requested.as_deref().unwrap_or(&previous);
+        if let Some(roles) = &project.roles {
+            roles.check_group(headers, &previous, roster, false)?;
+        }
+        project.check_roster(roster).map_err(invalid)?;
         project
             .check_assignment(
                 &catalog.groups,
                 ws["id"].as_str().unwrap_or_default(),
-                &roster,
+                roster,
             )
             .map_err(|message| json_err(StatusCode::CONFLICT, message))?;
         if let Some(details) = body.get("localGroupDetails") {
@@ -882,10 +958,23 @@ async fn remove_group(
     State(state): State<Arc<AppState>>,
     Path((pid, wid)): Path<(String, String)>,
     Query(scope): Query<ProjectScope>,
+    headers: HeaderMap,
 ) -> ApiResult {
     with_catalog(&state, scope.org_id, |store, catalog| {
         catalog.group(&pid, &wid)?;
-        catalog.project(&pid)?.materialize(store)?;
+        let mut project = catalog.project(&pid)?;
+        if let Some(roles) = &project.roles {
+            let ws = store
+                .load_workshop(&wid)
+                .ok_or_else(|| storage("无法打开小组工作坊"))?;
+            roles.check_group(
+                &headers,
+                &names(&ws, ws["members"].as_str().unwrap_or_default()),
+                &[],
+                true,
+            )?;
+        }
+        project.materialize(store)?;
         store.delete_workshop(&wid).map_err(storage)?;
         Ok(Json(Catalog::read(store, catalog.org_id)?.response()))
     })

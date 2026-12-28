@@ -1,6 +1,7 @@
 import { escHtml as esc } from './activity';
 import { t } from './i18n';
-import { renderOrganizationDirectory } from './localProjectDirectory';
+import { founderSetup, projectAccess, roleActions, wireRoleChanges, type ProjectRoles, type RoleUpdate } from './localProjectRoles';
+import { type LocalActor, renderOrganizationDirectory } from './localProjectDirectory';
 import { chipField, rosterChoices, selectedMembers } from './localProjectEditor';
 import { icon } from './localProjectIcons';
 import './localProjectMembers.css';
@@ -14,7 +15,7 @@ interface Group {
 export interface MemberDraft {
   names: string[];
   contacts: string[];
-  /** In-memory selection only. Only the local names go to roster.update. */
+  /** Only the opaque account key and chosen local name can be stored. */
   organizationNames?: Map<string, string>;
   text: string;
   pending?: Promise<void | string[]>;
@@ -26,8 +27,10 @@ interface Roster {
   groups: Group[];
   contacts: string[];
   organization?: boolean;
+  roles?: ProjectRoles;
+  actor?: LocalActor;
   refresh: () => Promise<void>;
-  update: (body: { members: string[] } | { removeMember: string }) => Promise<void>;
+  update: (body: RoleUpdate | { members: string[]; memberKeys?: { name: string; key: string }[] } | { removeMember: string }) => Promise<void>;
   assign: (group: Group, members: string[]) => Promise<void>;
 }
 
@@ -35,7 +38,8 @@ export function assignedElsewhere(groups: Group[], id?: string) {
   return new Map(groups.filter(g => g.id !== id).flatMap(g => g.members.map(name => [name, g.name] as const)));
 }
 
-function assignmentDialog({ groups, members, assign }: Roster) {
+function assignmentDialog({ groups, members, assign, roles, actor }: Roster) {
+  const locked = projectAccess(roles, actor).locked(members);
   const dialog = document.createElement('dialog');
   dialog.className = 'lp-assign';
   dialog.setAttribute('aria-labelledby', 'lp-assign-title');
@@ -123,7 +127,7 @@ function assignmentDialog({ groups, members, assign }: Roster) {
       error.textContent = stale ? t('小组名单已更改，请刷新后重试。', 'Refresh the changed group roster and retry.') : '';
       fields.disabled = stale || !members.length;
       fields.querySelector('div')!.innerHTML = members.length
-        ? rosterChoices(members, current.members, assignedElsewhere(groups, current.id))
+        ? rosterChoices(members, current.members, assignedElsewhere(groups, current.id), locked)
         : `<p>${t('请先添加项目成员。', 'Add project members first.')}</p>`;
       review();
     };
@@ -156,10 +160,13 @@ function assignmentDialog({ groups, members, assign }: Roster) {
   else dialog.open = true;
 }
 
-// Offline rosters have names, not authenticated accounts. Never send an
-// invitation or grant organization privileges from an offline directory.
+// Local roles affect this device only. No invitation or organization permission is granted.
 export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) {
-  const { members, groups, draft } = roster;
+  const { groups, draft, roles, actor } = roster;
+  // Match the web roster without rewriting the order used by previousMembers.
+  const members = roles ? [roles.founder, ...roster.members.filter(m => m !== roles.founder)] : roster.members;
+  const access = projectAccess(roles, actor);
+  const manage = access.manage && (!roster.organization || !actor || !!roles);
   const existing = new Set(members);
   const teams = members.map(name => groups.filter(group => group.members.includes(name)));
   const unassigned = teams.filter(list => !list.length).length;
@@ -173,15 +180,16 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
   </div><p id="member-pending" role="status"></p>`;
   const manualOpen = draft.text || draft.names.some(name => !existing.has(name));
   const showFilters = members.length > 6 || (unassigned > 0 && unassigned < members.length);
-  content.innerHTML = `<fieldset class="lp-roster">
+  content.innerHTML = `<fieldset class="lp-roster${manage ? '' : ' lp-readonly'}">
     <section class="lp-roster-card">
       <header>
         <h3>${t('项目成员', 'Project members')} (${members.length})</h3>
         <div class="lp-roster-actions">
-          <button type="button" data-assign>${t('分配组员', 'Assign groups')}</button>
+          ${manage ? `<button type="button" data-assign>${t('分配组员', 'Assign groups')}</button>` : ''}
           <button type="button" data-refresh>${icon('refresh', 14)}${t('刷新', 'Refresh')}</button>
         </div>
       </header>
+      ${!roles && actor ? '<div class="lp-founder"></div>' : ''}
       <div class="lp-member-tools" ${showFilters ? '' : 'hidden'}>
         <input type="text" role="searchbox" id="member-query" aria-label="${lookup}" placeholder="${lookup}">
         <button type="button" data-unassigned aria-pressed="false">${t('未分组', 'Unassigned')} (${unassigned})</button>
@@ -193,16 +201,16 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
         return `<li class="lp-person">
           <span class="lp-avatar" aria-hidden="true">${esc(Array.from(name)[0])}</span>
           <div>${esc(name)}${groups.length ? `<small>${esc(groupNames || t('未分组', 'Unassigned'))}</small>` : ''}</div>
-          <span class="lp-role">${t('成员', 'Member')}</span>
-          <button type="button" data-remove-person="${i}" aria-label="${esc(t(`移除 ${name}`, `Remove ${name}`))}">${t('移除', 'Remove')}</button>
+          ${roleActions(name, i, roles, access.owner)}
+          ${manage && access.canRemove(name) ? `<button type="button" data-remove-person="${i}" aria-label="${esc(t(`移除 ${name}`, `Remove ${name}`))}">${t('移除', 'Remove')}</button>` : ''}
         </li>`;
       }).join('')}</ul>
       ${members.length ? '' : `<p>${t('还没有项目成员。', 'No project members yet.')}</p>`}
     </section>
-    <div>
+    ${manage ? `<div>
       <form class="lp-roster-card">
         <h3>${icon('users', 18)}${roster.organization ? t('添加本组织成员', 'Add organization members') : t('添加项目成员', 'Add project members')}</h3>
-        <p>${t('名单仅保存在本机，不会发送邮件邀请或站内信。', 'Names are saved on this device. No invitations or notifications are sent.')}</p>
+        <p>${t('名单和角色仅保存在本机，不会发送邮件邀请或站内信。', 'Names and roles are saved on this device. No invitations or notifications are sent.')}</p>
         <div class="lp-receipt" role="status"></div>
         ${roster.organization ? `<div class="lp-directory"></div>
           <details class="lp-manual" ${manualOpen ? 'open' : ''}>
@@ -221,9 +229,9 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
       </form>
       <section class="lp-roster-card">
         <h3>${icon('link', 18)}${t('通过链接邀请', 'Invite by link')}</h3>
-        <p>${t('本机项目不支持在线邀请。要通过链接邀请成员或设置管理员，请在网页版的组织项目中打开「项目成员」。', 'Local projects do not support online invitations. For links and administrator roles, open Project members in an organization project on the web.')}</p>
+        <p>${t('本机项目不支持在线邀请。要通过链接邀请成员，请在网页版的组织项目中打开「项目成员」。', 'Local projects do not support online invitations. For invitation links, open Project members in an organization project on the web.')}</p>
       </section>
-    </div>
+    </div>` : ''}
   </fieldset>`;
   const panel = content.querySelector('fieldset')!;
   const query = panel.querySelector<HTMLInputElement>('#member-query')!;
@@ -248,13 +256,49 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
     toggle.setAttribute('aria-pressed', String(toggle.getAttribute('aria-pressed') !== 'true'));
     filterMembers();
   };
-  const form = panel.querySelector('form')!;
-  const field = form.querySelector<HTMLInputElement>('#pm-members')!;
+  const form = panel.querySelector('form');
   const message = panel.querySelector<HTMLElement>('[role=alert]')!;
-  const formError = form.querySelector<HTMLElement>('[role=alert]')!;
+  const formError = form?.querySelector<HTMLElement>('[role=alert]') ?? message;
+  const receipt = form?.querySelector<HTMLElement>('.lp-receipt');
+  // The roster can be remounted while a request is in flight. Every new
+  // panel for this project must stay locked and show the eventual error.
+  async function watch(request: Promise<void | string[]>, error: HTMLElement) {
+    panel.disabled = true;
+    panel.setAttribute('aria-busy', 'true');
+    try {
+      const additions = await request;
+      // Saving remounts the whole panel. Confirm only names in the new roster.
+      if (additions && receipt) {
+        receipt.replaceChildren(...additions.filter(name => existing.has(name)).map(name => {
+          const row = document.createElement('div');
+          row.textContent = t(`${name} · 已添加到本机项目`, `${name} · Added to this local project`);
+          return row;
+        }));
+      }
+    } catch (err) { error.textContent = (err as Error).message; }
+    finally {
+      if (draft.pending === request) delete draft.pending;
+      panel.disabled = false;
+      panel.removeAttribute('aria-busy');
+    }
+  }
+  if (draft.pending) void watch(draft.pending, message);
+  function run(action: () => Promise<void | string[]>, error = message) {
+    if (panel.disabled || draft.pending) return;
+    message.textContent = '';
+    formError.textContent = '';
+    if (receipt) receipt.textContent = '';
+    draft.pending = action();
+    void watch(draft.pending, error);
+  }
+  panel.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick = () => run(roster.refresh);
+  const save = (update: RoleUpdate) => run(() => roster.update(update));
+  if (!roles && actor) founderSetup(panel.querySelector<HTMLElement>('.lp-founder')!, actor, members, save);
+  if (!form) return;
+  if (roles && access.owner) wireRoleChanges(panel, members, roles, !!roster.organization, save);
+  const field = form.querySelector<HTMLInputElement>('#pm-members')!;
   const pending = form.querySelector<HTMLElement>('#member-pending')!;
   const submit = form.querySelector<HTMLButtonElement>('[type=submit]')!;
-  const receipt = form.querySelector<HTMLElement>('.lp-receipt')!;
   const selections = () => organizationNames ? [...organizationNames.values()] : selectedMembers(form, candidates);
   function preview(names: Set<string>, skipped = 0) {
     draft.names = [...names];
@@ -290,37 +334,8 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
     form.querySelector<HTMLElement>('.lp-contacts p')!.hidden = rows.some(row => !row.hidden);
   };
   const validateDirectory = organizationNames && renderOrganizationDirectory(
-    form.querySelector<HTMLElement>('.lp-directory')!, existing, organizationNames, () => preview(chips.values),
+    form.querySelector<HTMLElement>('.lp-directory')!, existing, organizationNames, () => preview(chips.values), access.linked,
   );
-  // The roster can be remounted while a request is in flight. Every new
-  // panel for this project must stay locked and show the eventual error.
-  async function watch(request: Promise<void | string[]>, error: HTMLElement) {
-    panel.disabled = true;
-    panel.setAttribute('aria-busy', 'true');
-    try {
-      const additions = await request;
-      // Saving remounts the whole panel. Confirm only names in the new roster.
-      if (additions) {
-        receipt.replaceChildren(...additions.filter(name => existing.has(name)).map(name => {
-          const row = document.createElement('div');
-          row.textContent = t(`${name} · 已添加到本机项目`, `${name} · Added to this local project`);
-          return row;
-        }));
-      }
-    } catch (err) { error.textContent = (err as Error).message; }
-    finally {
-      if (draft.pending === request) delete draft.pending;
-      panel.disabled = false;
-      panel.removeAttribute('aria-busy');
-    }
-  }
-  if (draft.pending) void watch(draft.pending, message);
-  function run(action: () => Promise<void | string[]>, error = message) {
-    if (panel.disabled || draft.pending) return;
-    message.textContent = formError.textContent = receipt.textContent = '';
-    draft.pending = action();
-    void watch(draft.pending, error);
-  }
   form.onsubmit = event => {
     event.preventDefault();
     chips.commit();
@@ -329,18 +344,19 @@ export function renderLocalProjectMembers(content: HTMLElement, roster: Roster) 
       formError.textContent = invalid;
       return;
     }
-    const next = new Set([...members, ...chips.values, ...selections()]);
+    const next = new Set([...roster.members, ...chips.values, ...selections()]);
     if (next.size === members.length) {
       formError.textContent = t('请输入或选择尚未加入项目的成员。', 'Enter or select new members.');
       return;
     }
     const additions = [...next].filter(name => !existing.has(name));
     void run(async () => {
-      await roster.update({ members: [...next] });
+      const memberKeys = roles && organizationNames?.size
+        ? Array.from(organizationNames, ([key, name]) => ({ name, key })) : undefined;
+      await roster.update({ members: [...next], ...(memberKeys ? { memberKeys } : {}) });
       return additions;
     }, formError);
   };
-  panel.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick = () => void run(roster.refresh);
   panel.querySelector<HTMLButtonElement>('[data-assign]')!.onclick = () => assignmentDialog(roster);
   panel.querySelectorAll<HTMLButtonElement>('[data-remove-person]').forEach(button => {
     button.onclick = () => {

@@ -1,6 +1,8 @@
 use super::*;
 use reqwest::Method;
 
+mod roles;
+
 struct Fixture {
     state: Arc<AppState>,
     client: reqwest::Client,
@@ -50,14 +52,23 @@ impl Fixture {
     }
 
     async fn request(&self, method: Method, suffix: &str, body: Value, expected: u16) -> Value {
+        self.request_as("", method, suffix, body, expected).await
+    }
+
+    async fn request_as(
+        &self,
+        actor: &str,
+        method: Method,
+        suffix: &str,
+        body: Value,
+        expected: u16,
+    ) -> Value {
         let url = self.url(&format!("/api/local-projects{suffix}"));
-        let response = self
-            .client
-            .request(method, url)
-            .json(&body)
-            .send()
-            .await
-            .unwrap();
+        let mut request = self.client.request(method, url).json(&body);
+        if !actor.is_empty() {
+            request = request.header("x-aidt-local-actor", actor);
+        }
+        let response = request.send().await.unwrap();
         let status = response.status().as_u16();
         let value: Value = response.json().await.unwrap();
         assert_eq!(status, expected, "{suffix}: {value}");
