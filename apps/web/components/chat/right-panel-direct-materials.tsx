@@ -139,43 +139,64 @@ export function useRightPanelDirectMaterials(
   bearer?: string,
 ) {
   const effectiveThreadId = threadId && threadId.trim().length > 0 ? threadId : DRAFT_THREAD_SCOPE;
-  const [items, setItems] = React.useState<RightPanelMaterialItem[]>([]);
-  const mountedRef = React.useRef(true);
+  // Async callbacks belong to the thread that started the operation. A panel survives
+  // navigation, so its current React state may already contain a different thread's rows.
+  type Snapshot = { owner: string; rows: RightPanelMaterialItem[] };
+  const [snapshot, setSnapshot] = React.useState<Snapshot>(() => ({ owner: effectiveThreadId, rows: [] }));
+  const visible = React.useRef(snapshot);
+  const pending = React.useRef(new Map<string, RightPanelMaterialItem[]>());
+  const mountedRef = React.useRef(false);
   const prevThreadRef = React.useRef<string | null>(threadId);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
+    return () => { mountedRef.current = false; };
   }, []);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const prev = prevThreadRef.current;
     prevThreadRef.current = threadId;
-    if (prev === null && threadId && threadId.trim().length > 0) {
-      // Carry over files uploaded into the right panel on a fresh draft chat into the newly created thread!
+    let rows = pending.current.get(effectiveThreadId) ?? readStoredMaterials(effectiveThreadId);
+    if (prev === null && threadId && threadId.trim().length > 0 && rows.length === 0) {
+      // Preserve the existing transition from a draft to its first persistent chat.
       const draftStored = readStoredMaterials(DRAFT_THREAD_SCOPE);
-      const existingTarget = readStoredMaterials(threadId);
-      if (draftStored.length > 0 && existingTarget.length === 0) {
-        writeStoredMaterials(threadId, draftStored);
+      if (draftStored.length > 0) {
+        rows = draftStored;
+        writeStoredMaterials(threadId, rows);
         writeStoredMaterials(DRAFT_THREAD_SCOPE, []);
-        setItems(draftStored);
-        return;
+        const uploading = pending.current.get(DRAFT_THREAD_SCOPE);
+        if (uploading) pending.current.set(DRAFT_THREAD_SCOPE, uploading.filter((row) => row.uploadState !== "ready"));
       }
     }
-    setItems(readStoredMaterials(effectiveThreadId));
+    visible.current = { owner: effectiveThreadId, rows };
+    setSnapshot(visible.current);
   }, [effectiveThreadId, threadId]);
+
+  const changeRows = React.useCallback((change: (rows: RightPanelMaterialItem[]) => RightPanelMaterialItem[]) => {
+    if (!mountedRef.current) return;
+    const active = visible.current.owner === effectiveThreadId;
+    // Unfinished uploads are deliberately not persisted. Keep only these sessions
+    // in memory and read the owning thread's storage for late extraction updates.
+    const previous = active ? visible.current.rows
+      : pending.current.get(effectiveThreadId) ?? readStoredMaterials(effectiveThreadId);
+    const rows = change(previous);
+    if (rows === previous) return;
+    if (rows.some((row) => row.uploadState === "uploading")) pending.current.set(effectiveThreadId, rows);
+    else pending.current.delete(effectiveThreadId);
+    writeStoredMaterials(effectiveThreadId, rows);
+    if (active) {
+      visible.current = { owner: effectiveThreadId, rows };
+      setSnapshot(visible.current);
+    }
+  }, [effectiveThreadId]);
 
   const updateItem = React.useCallback(
     (targetId: string, patch: Partial<RightPanelMaterialItem>) => {
-      setItems((prev) => {
-        const next = prev.map((it) => (it.id === targetId ? { ...it, ...patch } : it));
-        writeStoredMaterials(effectiveThreadId, next);
-        return next;
-      });
+      changeRows((rows) => rows.some((row) => row.id === targetId)
+        ? rows.map((row) => row.id === targetId ? { ...row, ...patch } : row)
+        : rows);
     },
-    [effectiveThreadId],
+    [changeRows],
   );
 
   const pollExtraction = React.useCallback(
@@ -228,6 +249,7 @@ export function useRightPanelDirectMaterials(
       if (!fileList || fileList.length === 0) return;
       const files = Array.from(fileList);
       for (const file of files) {
+        if (!mountedRef.current) return;
         const tempId = `rp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         const optimistic: RightPanelMaterialItem = {
           id: tempId,
@@ -238,7 +260,7 @@ export function useRightPanelDirectMaterials(
           uploadState: "uploading",
           extractionStatus: "processing",
         };
-        setItems((prev) => [optimistic, ...prev]);
+        changeRows((rows) => [optimistic, ...rows]);
 
         try {
           const uploaded = (await uploadAttachment(effectiveThreadId, file, bearer)) as ChatAttachment & {
@@ -262,11 +284,7 @@ export function useRightPanelDirectMaterials(
             extractedExcerpt: localExcerpt,
             kgClaimsIngested: uploaded.kgClaimsIngested ?? null,
           };
-          setItems((prev) => {
-            const next = prev.map((it) => (it.id === tempId ? readyItem : it));
-            writeStoredMaterials(effectiveThreadId, next);
-            return next;
-          });
+          updateItem(tempId, readyItem);
           if (nextStatus === "extracted" && localExcerpt && !uploaded.kgClaimsIngested && !isCloudWebRuntime()) {
             void ingestEdgeKgText({
               scopeKind: "chat_session",
@@ -299,11 +317,7 @@ export function useRightPanelDirectMaterials(
               extractionStatus: "extracted",
               extractedExcerpt: localExcerpt,
             };
-            setItems((prev) => {
-              const next = prev.map((it) => (it.id === tempId ? localReady : it));
-              writeStoredMaterials(effectiveThreadId, next);
-              return next;
-            });
+            updateItem(tempId, localReady);
             if (!isCloudWebRuntime()) {
               void ingestEdgeKgText({
                 scopeKind: "chat_session",
@@ -330,20 +344,15 @@ export function useRightPanelDirectMaterials(
         }
       }
     },
-    [bearer, effectiveThreadId, pollExtraction, updateItem],
+    [bearer, changeRows, effectiveThreadId, pollExtraction, updateItem],
   );
 
   const removeItem = React.useCallback(
-    (id: string) => {
-      setItems((prev) => {
-        const next = prev.filter((it) => it.id !== id);
-        writeStoredMaterials(effectiveThreadId, next);
-        return next;
-      });
-    },
-    [effectiveThreadId],
+    (id: string) => changeRows((rows) => rows.filter((row) => row.id !== id)),
+    [changeRows],
   );
 
+  const items = snapshot.owner === effectiveThreadId ? snapshot.rows : [];
   return { items, uploadFiles, removeItem };
 }
 
@@ -383,6 +392,7 @@ export function RightPanelDirectUploadButton({
         accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,.gif"
         className="hidden"
         data-testid="chat-materials-upload-input"
+        disabled={disabled}
         onChange={(e) => {
           onUploadFiles(e.target.files);
           e.target.value = "";
@@ -477,7 +487,7 @@ export function RightPanelMaterialCard({
       type="button"
       onClick={onRemove}
       title={isZh ? "移除" : "Remove"}
-      aria-label={isZh ? "移除" : "Remove"}
+      aria-label={compact ? t("chatInspector.overview.removeFile", { name: item.filename }) : isZh ? "移除" : "Remove"}
       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Trash2 aria-hidden className="h-3.5 w-3.5" />
@@ -489,7 +499,7 @@ export function RightPanelMaterialCard({
       data-testid={`right-panel-material-${item.id}`}
     >
       {compact ? <div className="flex items-center gap-1">
-        <OverviewFileRow name={item.filename} kind={iconKindForMime(item.mime)} detail={metadata}
+        <OverviewFileRow wrapName name={item.filename} kind={iconKindForMime(item.mime)} detail={metadata}
           onPreview={item.uploadState === "ready" ? onPreview : undefined} />
         {onLocate && <button type="button" onClick={onLocate} title={t("chatInspector.jumpSource")}
           aria-label={t("chatInspector.jumpSource")}

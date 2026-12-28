@@ -37,6 +37,7 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken, toolbar
   const [preview, setPreview] = React.useState<Preview>({ status: "loading" });
   const [comparison, setComparison] = React.useState<Comparison>({ status: "idle" });
   const [showComparison, setShowComparison] = React.useState(false);
+  const [onlyChanges, setOnlyChanges] = React.useState(false);
   const [expanded, setExpanded] = React.useState(false);
   const [retry, setRetry] = React.useState(0);
   const compareAbort = React.useRef<AbortController | null>(null);
@@ -48,6 +49,7 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken, toolbar
     setPreview({ status: "loading" });
     setComparison({ status: "idle" });
     setShowComparison(false);
+    setOnlyChanges(false);
 
     async function load() {
       try {
@@ -113,7 +115,7 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken, toolbar
     </>;
   }
 
-  const canEnlarge = preview.text !== null || kind === "pdf" || kind === "png";
+  const canEnlarge = preview.text !== null || kind === "pdf" || kind === "png" || (wordExcerpt && kind === "docx");
   const mediaTitle = t("artifactVersions.mediaTitle", { name, version });
   const scrollHeight = expanded ? "max-h-[70dvh]" : toolbar ? "max-h-[60dvh]" : "max-h-64";
   const isComparing = comparison.status === "loading";
@@ -127,15 +129,37 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken, toolbar
 
   let content: React.ReactNode;
   if (compare) {
-    content = <div data-testid="artifact-text-diff" className={cn("overflow-auto rounded-container border border-border p-3 font-mono text-11", scrollHeight)}>
-      {compare.lines.map((line, index) => <div key={index} className="whitespace-pre-wrap [overflow-wrap:anywhere]"
+    const changes = compare.lines.filter((line) => line.kind !== "same");
+    const added = changes.filter((line) => line.kind === "added").length;
+    content = <>
+      <div className="flex flex-wrap items-center justify-between gap-1 text-12 text-muted-foreground">
+        <span role="status" data-testid="chat-preview-diff-summary">
+          {changes.length || compare.truncated
+            ? t("chatInspector.overview.changes", { added, removed: changes.length - added })
+            : t("chatInspector.overview.same")}
+        </span>
+        {changes.length > 0 && changes.length < compare.lines.length && (
+          <Button variant="ghost" size="sm" aria-pressed={onlyChanges} data-testid="chat-preview-diff-only"
+            className="aria-pressed:bg-muted aria-pressed:text-foreground"
+            onClick={() => setOnlyChanges(!onlyChanges)}>
+            {t("chatInspector.overview.onlyChanges")}
+          </Button>
+        )}
+      </div>
+      {compare.truncated && <p className="text-12 text-muted-foreground">{t("artifactVersions.comparisonLimit", { lines: ARTIFACT_DIFF_LINE_LIMIT, kib: PREVIEW_BYTES / 1024 })}</p>}
+      <div data-testid="artifact-text-diff" className={cn("overflow-auto rounded-container border border-border p-3 font-mono text-12 leading-relaxed", scrollHeight)}>
+      {(onlyChanges ? changes : compare.lines).map((line, index) => <div key={index}
+        className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]",
+          line.kind === "added" && "bg-success/10", line.kind === "removed" && "bg-destructive/10")}
         aria-label={t(line.kind === "added" ? "artifactVersions.added" : line.kind === "removed" ? "artifactVersions.removed" : "artifactVersions.unchanged")}>
         {line.kind === "added" ? "+ " : line.kind === "removed" ? "− " : "  "}{line.text}
       </div>)}
-      {compare.truncated && <p className="font-sans text-muted-foreground">{t("artifactVersions.comparisonLimit", { lines: ARTIFACT_DIFF_LINE_LIMIT, kib: PREVIEW_BYTES / 1024 })}</p>}
-    </div>;
+      </div>
+    </>;
   } else if (preview.text !== null) {
-    content = <pre className={cn("overflow-auto whitespace-pre-wrap rounded-container border border-border p-3 text-11 [overflow-wrap:anywhere]", scrollHeight,
+    content = preview.text === ""
+      ? <p data-testid="chat-preview-empty" className="py-4 text-center text-13 text-muted-foreground" role="status">{t("chatInspector.overview.emptyText")}</p>
+      : <pre data-testid="chat-preview-content" className={cn("overflow-auto whitespace-pre-wrap rounded-container border border-border p-3 text-11 [overflow-wrap:anywhere]", scrollHeight,
       toolbar && "bg-card p-5 text-14 leading-relaxed shadow-sm")}>{preview.text}</pre>;
   } else if (kind === "png") {
     content = <Image unoptimized src={preview.url} width={1024} height={768} alt={mediaTitle} className={cn("w-full rounded-container object-contain", scrollHeight)} />;
@@ -170,7 +194,7 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken, toolbar
         </DialogTrigger>}
       </div>
       {preview.text !== null && base !== undefined && (
-        <Button variant="ghost" size="sm" disabled={isComparing} onClick={() => void toggleComparison()}>
+        <Button variant="ghost" size="sm" data-testid="chat-preview-compare" aria-pressed={showComparison} disabled={isComparing} onClick={() => void toggleComparison()}>
           <span aria-live="polite">{isComparing ? t("artifactVersions.comparing")
             : showComparison ? t("artifactVersions.showVersion") : t("artifactVersions.compare", { version: base })}</span>
         </Button>

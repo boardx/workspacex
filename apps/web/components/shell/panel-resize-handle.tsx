@@ -23,12 +23,14 @@ import {
 import { cn } from "@/lib/utils";
 
 export function PanelResizeHandle({
-  edge, width, onWidthChange, label, hint, className, controls, pixels, percentage, testId = "panel-resize-handle",
+  edge, width, onWidthChange, onWidthPreview, label, hint, className, controls, pixels, percentage, testId = "panel-resize-handle",
 }: {
   /** 把手贴在面板的哪条边上。右栏是 `left`（往左拖变宽）。 */
   readonly edge: "left" | "right";
   readonly width: number;
   readonly onWidthChange: (width: number) => void;
+  /** Pixel panels can opt into pointer previews. Keyboard changes still commit immediately. */
+  readonly onWidthPreview?: (width: number | null) => void;
   readonly label: string;
   readonly hint?: string;
   readonly pixels?: PanelPixelRange;
@@ -42,7 +44,7 @@ export function PanelResizeHandle({
     readonly containerWidth: () => number;
   };
 }): React.JSX.Element {
-  const dragRef = React.useRef<{ pointerId: number; startX: number; startWidth: number; containerWidth: number } | null>(null);
+  const dragRef = React.useRef<{ pointerId: number; startX: number; startWidth: number; initialWidth: number; preview?: number; containerWidth: number } | null>(null);
   const [dragging, setDragging] = React.useState(false);
   const viewport = (): number | undefined => (typeof window === "undefined" ? undefined : window.innerWidth);
 
@@ -53,32 +55,59 @@ export function PanelResizeHandle({
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     // 只接主键/主触点；右键与多指不该改布局
     if (event.button !== 0 || dragRef.current !== null) return;
-    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: width, containerWidth: percentage?.containerWidth() ?? 0 };
+    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: width, initialWidth: width, containerWidth: percentage?.containerWidth() ?? 0 };
     // 捕获指针：拖到面板外面、拖过其它元素都继续算这次拖拽
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (pixels) setDragging(true);
+    if (pixels) {
+      // Focus the active splitter so Escape can cancel without closing the pane.
+      event.currentTarget.focus({ preventScroll: true });
+      setDragging(true);
+    }
     event.preventDefault();
   };
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>): void => {
     const drag = dragRef.current;
-    if (drag?.pointerId !== event.pointerId) return;
+    if (!drag || drag.pointerId !== event.pointerId) return;
     if (percentage) {
       if (drag.containerWidth <= 0) return;
       const delta = (event.clientX - drag.startX) * (edge === "right" ? 1 : -1);
       onWidthChange(clampPercentage(drag.startWidth + 100 * delta / drag.containerWidth));
       return;
     }
-    onWidthChange(widthFromDrag(edge, drag.startWidth, drag.startX, event.clientX, viewport(), pixels));
+    const next = widthFromDrag(edge, drag.startWidth, drag.startX, event.clientX, viewport(), pixels);
+    // Re-anchor at the limits so reversing the pointer immediately moves the divider.
+    if (pixels && (next === pixels.min || next === pixels.max)) {
+      drag.startX = event.clientX;
+      drag.startWidth = next;
+    }
+    if (pixels && onWidthPreview) {
+      drag.preview = next;
+      onWidthPreview(next);
+    } else onWidthChange(next);
+  };
+  const finishDrag = (node: HTMLDivElement, pointerId: number, cancelled: boolean): void => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== pointerId) return;
+    dragRef.current = null;
+    if (pixels && onWidthPreview) {
+      onWidthPreview(null);
+      if (!cancelled && drag.preview !== undefined && drag.preview !== drag.initialWidth) {
+        onWidthChange(drag.preview);
+      }
+    } else if (pixels && cancelled) onWidthChange(drag.initialWidth);
+    if (pixels) setDragging(false);
+    if (node.hasPointerCapture(pointerId)) node.releasePointerCapture(pointerId);
   };
   const endDrag = (event: React.PointerEvent<HTMLDivElement>): void => {
-    if (dragRef.current?.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    if (pixels) setDragging(false);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
+    finishDrag(event.currentTarget, event.pointerId, event.type !== "pointerup");
   };
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (pixels && event.key === "Escape" && dragRef.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      finishDrag(event.currentTarget, dragRef.current.pointerId, true);
+      return;
+    }
     let next = widthFromKey(edge, width, event.key, event.shiftKey, viewport(), pixels);
     if (percentage) {
       const direction = edge === "right" ? 1 : -1;
