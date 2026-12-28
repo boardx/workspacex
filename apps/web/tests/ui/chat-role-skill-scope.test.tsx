@@ -75,3 +75,15 @@ it('an empty-pin role with no server scope cannot be treated as a general assist
  expect(await screen.findByTestId('chat-skill-mount-pool-empty')).toBeInTheDocument();
  expect(screen.queryByTestId('chat-skill-mount-option-skill-pm')).not.toBeInTheDocument();
 });
+
+it("keeps a failed role retry actionable without granting all skills or dropping mounts", async () => {
+  api.profile.mockRejectedValue(new Error("Forbidden"));
+  render(<ChatSkillMountPanel {...props} actingAgentId="research" />);
+  const retry = await screen.findByTestId("chat-skill-mount-retry");
+  const attempts = api.profile.mock.calls.length;
+  fireEvent.click(retry);
+  await waitFor(() => expect(api.profile.mock.calls.length).toBeGreaterThan(attempts));
+  expect(await screen.findByTestId("chat-skill-mount-failure")).toHaveTextContent("Forbidden");
+  expect(screen.queryByTestId("chat-skill-mount-option-skill-pm")).not.toBeInTheDocument();
+  expect(api.unmount).not.toHaveBeenCalled();
+});

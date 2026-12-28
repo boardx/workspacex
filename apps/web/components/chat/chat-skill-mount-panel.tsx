@@ -16,6 +16,7 @@ import {
   unmountSkill,
   type ThreadSkillMount,
 } from "@/lib/live-skill-mount";
+import { ApiError } from "@/lib/api-client";
 import { getAgentDirectoryProfile } from "@/lib/agent-directory";
 import { listSkills, type SkillListItem } from "@/lib/live-skill";
 import { Badge } from "@/components/ui/badge";
@@ -174,11 +175,16 @@ export function ChatSkillMountPanel({
   liveScope.current = roleScopeKey;
   const [cleaning, setCleaning] = React.useState(false);
   const [roleScope, setRoleScope] = React.useState<{ key: string; versions: ReadonlyMap<string, ReadonlySet<string>>; pending: readonly PendingRoleSkill[]; general: boolean } | null>(null);
+  const [missingProfile, setMissingProfile] = React.useState<string | null>(null);
+  // Only local guest skills need to be fetched again when the language changes.
+  const guestLocale = isGuestLocal ? locale : null;
+  const poolRequest = React.useRef(0);
   const loadPool = React.useCallback(async () => {
     const key = roleScopeKey;
-    if (isGuestLocal) {
-      const items = await fetchGuestSkillsWithLocalCoreFallback(locale);
-      if (liveScope.current !== key) return;
+    const request = ++poolRequest.current;
+    if (guestLocale) {
+      const items = await fetchGuestSkillsWithLocalCoreFallback(guestLocale);
+      if (liveScope.current !== key || request !== poolRequest.current) return;
       const enabled = items.filter((item) => item.status === "已启用" || item.status === "草稿");
       const versions = new Map<string, Set<string>>();
       for (const item of enabled) {
@@ -193,9 +199,22 @@ export function ChatSkillMountPanel({
       return;
     }
     const [items, profile] = await Promise.all([
-      listSkills(orgId), actingAgentId ? getAgentDirectoryProfile(actingAgentId) : Promise.resolve(null),
+      listSkills(orgId),
+      actingAgentId ? getAgentDirectoryProfile(actingAgentId).catch((error: unknown) => {
+        // A runnable org agent may not be published in the member directory.
+        // Never infer general skill access or remove mounts without an authoritative profile.
+        if (error instanceof ApiError && error.status === 404 && error.reasonCode === "AGENT_NOT_FOUND") return undefined;
+        throw error;
+      }) : Promise.resolve(null),
     ]);
-    if (liveScope.current !== key) return;
+    if (liveScope.current !== key || request !== poolRequest.current) return;
+    if (actingAgentId && !profile) {
+      setMissingProfile(key);
+      setRoleScope(null);
+      setRawPool([]);
+      return;
+    }
+    setMissingProfile(null);
     const enabled = items.filter((item) => item.status === "已启用");
     const versions = new Map<string, Set<string>>();
     const addVersion = (skillId: string, versionId: string) => {
@@ -217,7 +236,7 @@ export function ChatSkillMountPanel({
     const pendingBindings = profile ? (profile as typeof profile & { pendingSkillBindings?: readonly PendingRoleSkill[] }).pendingSkillBindings ?? [] : [];
     setRoleScope({ key, versions, pending: pendingBindings, general });
     setRawPool(general ? enabled : enabled.filter((item) => versions.has(item.skillId)));
-  }, [actingAgentId, isGuestLocal, locale, orgId, roleScopeKey]);
+  }, [actingAgentId, guestLocale, orgId, roleScopeKey]);
   const scopedMounts = React.useMemo(
     () =>
       actingAgentId
@@ -368,6 +387,7 @@ export function ChatSkillMountPanel({
   React.useEffect(() => {
     setRawPool([]);
     setRoleScope(null);
+    setMissingProfile(null);
     setPending(false);
     setCleaning(false);
     setPicking(false);
@@ -608,7 +628,12 @@ export function ChatSkillMountPanel({
           {mentionTriggerChar} {mentionQuery}
         </span>
       ) : null}
-      {currentPool.length === 0 ? (
+      {missingProfile === roleScopeKey ? (
+        <div role="status" data-testid="chat-skill-profile-unavailable" className="flex items-center gap-2 px-2 py-1 text-12 text-muted-foreground">
+          <span className="flex-1">{t("chatSkills.profileUnavailable")}</span>
+          <Button size="xs" variant="outline" onClick={() => void openPicker(mentionOpenedRef.current)}>{t("ui.retry")}</Button>
+        </div>
+      ) : currentPool.length === 0 ? (
         <span className="px-1.5 py-1 text-11 text-muted-foreground" data-testid="chat-skill-mount-pool-empty">
           {actingAgentId ? t("chatSkills.roleEmpty") : t("chatSkills.poolEmpty")}
         </span>
@@ -695,7 +720,14 @@ export function ChatSkillMountPanel({
       data-testid="chat-skill-mount-failure"
     >
       <p className="min-w-0 flex-1 break-words text-11 text-destructive">{describeMessageFailure(failure.cause, t(failure.action), locale)}</p>
-      <Button size="xs" variant="outline" className="shrink-0" data-testid="chat-skill-mount-retry" onClick={() => { cleanupAttempts.current.clear(); void reload(); void loadPool(); }}>
+      <Button size="xs" variant="outline" className="shrink-0" data-testid="chat-skill-mount-retry" onClick={() => {
+        cleanupAttempts.current.clear();
+        const key = roleScopeKey;
+        void reload();
+        void loadPool().catch((error) => {
+          if (liveScope.current === key) setFailure({ cause: error, action: "chatSkills.loadRole" });
+        });
+      }}>
         <RefreshCw aria-hidden className="h-3 w-3" />{t("ui.retry")}
       </Button>
     </div>

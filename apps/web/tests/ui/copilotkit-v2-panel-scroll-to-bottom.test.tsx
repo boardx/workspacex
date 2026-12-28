@@ -142,6 +142,7 @@ describe("CopilotKitV2Panel 消息区跳到最新（issue #2071）", () => {
 
     // 点击按钮 ⇒ 调用 scrollTo(滚到底) 且按钮消失（isAtBottom 复位为 true）。
     fireEvent.click(screen.getByTestId("copilotkit-v2-scroll-to-bottom"));
+    expect(screen.getByTestId("copilotkit-v2-messages")).toHaveFocus();
     expect(scrollToSpy).toHaveBeenCalledWith(expect.objectContaining({ top: 2000 }));
     await waitFor(() => expect(screen.queryByTestId("copilotkit-v2-scroll-to-bottom")).toBeNull());
   });

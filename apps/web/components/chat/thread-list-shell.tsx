@@ -315,8 +315,8 @@ export function ThreadCardButton({
         onClick={onSelect}
         onDoubleClick={canMutate ? startEdit : undefined}
         className={[
-          "flex h-9 w-full items-center gap-1.5 rounded-lg px-3 text-left transition-colors duration-base hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          onTogglePin !== undefined ? "group-hover:pr-14 group-focus-within:pr-14" : canMutate ? "group-hover:pr-9 group-focus-within:pr-9" : "",
+          "flex h-9 w-full items-center gap-1.5 rounded-lg [@media(hover:none)]:h-11 px-3 text-left transition-colors duration-base hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          onTogglePin !== undefined ? "group-hover:pr-14 group-focus-within:pr-14 [@media(hover:none)]:!pr-24" : canMutate ? "group-hover:pr-9 group-focus-within:pr-9 [@media(hover:none)]:!pr-12" : "",
           selected ? "bg-muted text-card-foreground" : "text-card-foreground/80",
         ].join(" ")}
       >
@@ -362,7 +362,7 @@ export function ThreadCardButton({
           className={[
             // `p-1.5` 而不是 `p-1`：14px 图标 + 12px 内边距 = 26px，过 TW-A11Y-2 的
             // 24×24 点击区下限（`p-1` 只有 22px，是真会被屏幕阅读器/粗手指用户踩到的缺陷）。
-            "absolute right-7 top-1 rounded-md p-1.5 text-transparent transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "absolute right-7 top-1 rounded-md p-1.5 text-transparent [@media(hover:none)]:right-11 [@media(hover:none)]:top-0 [@media(hover:none)]:grid [@media(hover:none)]:h-11 [@media(hover:none)]:w-11 [@media(hover:none)]:place-items-center [@media(hover:none)]:text-muted-foreground transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             pinned ? "group-hover:text-primary group-focus-within:text-primary" : "group-hover:text-muted-foreground group-focus-within:text-muted-foreground",
             "hover:bg-panel-alt hover:text-card-foreground",
           ].join(" ")}
@@ -386,7 +386,7 @@ export function ThreadCardButton({
                  （`mode === "menu"`，此时鼠标可能已经移到 portal 出去的菜单项上）
                  时强制维持可见色，不能让触发它的按钮在自己的菜单还开着时视觉消失。 */
               className={[
-                "absolute right-1 top-1 rounded-md p-1.5 transition-colors duration-fast hover:bg-panel-alt hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "absolute right-1 top-1 rounded-md p-1.5 [@media(hover:none)]:right-0 [@media(hover:none)]:top-0 [@media(hover:none)]:grid [@media(hover:none)]:h-11 [@media(hover:none)]:w-11 [@media(hover:none)]:place-items-center [@media(hover:none)]:text-muted-foreground transition-colors duration-fast hover:bg-panel-alt hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 mode === "menu" ? "text-muted-foreground" : "text-transparent group-hover:text-muted-foreground group-focus-within:text-muted-foreground",
               ].join(" ")}
             >

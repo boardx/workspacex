@@ -98,7 +98,7 @@ import {
 import {
   getGuestThreadMountedSkillIds,
 } from "@/lib/guest-skills-agents-store";
-import { readCachedModelRoutingPolicy } from "@/lib/model-routing-policy";
+import { isCloudWebRuntime, readCachedModelRoutingPolicy } from "@/lib/model-routing-policy";
 
 // issue #2767 -- 接入 F08 的 ToolPermissionCard，退役 `copilotkit-v2-approval-dialog.tsx`
 // 的 `SendEmailApprovalDialog`（该组件的非交互分支曾经对"根本没停下来等人"的调用也弹
@@ -681,9 +681,10 @@ function useCopilotKitV2PanelController({
   const [sentMessageIds, setSentMessageIds] = React.useState<ReadonlySet<string>>(() => new Set());
 
   const [pendingRunId, setPendingRunId] = React.useState<string | null>(null);
-  const { historyError, historyLoading, hydratedEvidence } = useChatHistoryHydration({
+  const { historyError, historyLoading, hydratedEvidence, retryHistory } = useChatHistoryHydration({
     agent, initialChatThreadId: isGuestLocal ? null : initialChatThreadId, isRegisteredAgentReady, projectId, draftSession,
     resolvedDuringThisSessionRef, restoreAgentRef, registerHydrated, hydrateActiveFiles, hydrateRunTrace,
+    resolvePersisted: messageIdentity.resolvePersisted,
     resetRunTrace: runTrace.reset, setError, setPendingRunId, setUserMessageAttachments,
   });
 
@@ -1318,7 +1319,9 @@ function useCopilotKitV2PanelController({
     handleUserScrollIntent, scrollMessagesToBottom, prefersReducedMotion } = useTimelineScroll(projectedMessages, projectedMessages.length > 0 || agent.isRunning);
 
   const attachmentPrompt = React.useContext(GuidedComposerContext);
-  const sendIsBlocked = !canWrite || archived || runIsRunning || attach.hasUploading;
+  const offline = React.useSyncExternalStore(subscribeToNetwork, () => navigator.onLine === false, () => false);
+  const cloudOffline = offline && !isGuestLocal && isCloudWebRuntime();
+  const sendIsBlocked = cloudOffline || !canWrite || archived || runIsRunning || attach.hasUploading;
 
   const send = React.useCallback(
     async (
@@ -1680,8 +1683,9 @@ function useCopilotKitV2PanelController({
   // 2026-09-06 人类直接反馈：「agent 还在生成时也要能回复 A/B」——`agent.isRunning` 不再是
   // 禁用理由；运行中的正文走 `sendWhileRunning`（插话 / 排队，见
   // `lib/chat-composer-running-reply.ts` 文件头），发送键只在**输入框为空**时才是「停止」。
-  const sendDisabledReason: MessageKey | null = !canWrite ? "chatComposer.permission" : archived
-    ? "chatComposer.archived"
+  const sendDisabledReason: MessageKey | null = cloudOffline ? "chatEntry.offline"
+    : !canWrite ? "chatComposer.permission"
+    : archived ? "chatComposer.archived"
     : attach.hasUploading
       ? "chatComposer.uploadingSend"
       // 录音进行中不许发送（见 `RECORDING_SEND_REASON`）——排在"空输入"之前，因为录音
@@ -1829,6 +1833,7 @@ function useCopilotKitV2PanelController({
     handleUserScrollIntent,
     historyError,
     historyLoading,
+    retryHistory,
     hostRunPresent,
     initialChatThreadId,
     inputDraft,
@@ -1940,4 +1945,13 @@ export function CopilotKitV2PanelBody(props: Parameters<typeof useCopilotKitV2Pa
     <CopilotKitV2PanelView {...view} workshopGuide={timeline && view.resolvedChatThreadId?.startsWith("thr_aidt_") ? contribution : undefined} projectedMessages={messages} onLeaveUnavailableThread={props.onLeaveUnavailableThread} streamSlots={streamSlots} conversationControls={timeline || conversation?.target ? undefined : contribution} />
     {conversation?.target && createPortal(contribution, conversation.target)}
   </>;
+}
+
+function subscribeToNetwork(onChange: () => void) {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
 }

@@ -11,10 +11,11 @@ import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 
 export function PersonalDecisionDraft({
-  disabled, inputDraft, onDraft, onSend, focusComposer, placement = "default",
+  disabled, sendBlockedReason, inputDraft, onDraft, onSend, focusComposer, placement = "default",
 }: {
   placement?: "default" | "shortcut" | "toolbar" | "menu";
   disabled: boolean;
+  sendBlockedReason?: string;
   inputDraft: string;
   onDraft: (draft: string) => void;
   onSend?: (draft: string) => void;
@@ -68,7 +69,7 @@ export function PersonalDecisionDraft({
   };
 
   const handleSendDirect = () => {
-    if (!canSubmit) return;
+    if (!canSubmit || sendBlockedReason) return;
     const draft = buildStructuredDraft();
     if (onSend) {
       onSend(draft);
@@ -168,7 +169,7 @@ export function PersonalDecisionDraft({
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey && canSubmit) {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && canSubmit) {
                     event.preventDefault();
                     handleSendDirect();
                   }
@@ -220,6 +221,7 @@ export function PersonalDecisionDraft({
               </label>
             </div>
 
+            {sendBlockedReason && <p role="status" className="text-12 text-muted-foreground">{sendBlockedReason}</p>}
             <div className="flex items-center justify-between gap-2 pt-1">
               <Button
                 type="button"
@@ -235,7 +237,7 @@ export function PersonalDecisionDraft({
               <Button
                 type="submit"
                 variant="primary"
-                disabled={!canSubmit}
+                disabled={!canSubmit || Boolean(sendBlockedReason)}
                 data-testid="chat-decision-send-now"
                 className="gap-1.5"
               >
