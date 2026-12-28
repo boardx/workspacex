@@ -57,6 +57,25 @@ beforeEach(() => {
 });
 
 describe("AIDT 项目小组", () => {
+  it("已建组的项目管理员有邀请快捷入口，卡片写明编辑小组", async () => {
+    mocks.request.mockResolvedValueOnce({ groups: [group] });
+    render(<AidtProjectGroups {...project} userId="student" owner={false} admin />);
+    expect(await screen.findByRole("link", { name: "邀请项目成员" })).toHaveAttribute("href", "/aidt/p1?members=1");
+    expect(screen.getByRole("button", { name: "编辑小组 一组" })).toHaveTextContent("编辑小组");
+  });
+
+  it("未分组的成员可以重新检查分组，加入自己的组后看到编辑入口", async () => {
+    mocks.request.mockResolvedValueOnce({ groups: [{ ...group, creatorId: "alice" }] })
+      .mockResolvedValueOnce({ groups: [{ ...group, creatorId: "alice", memberIds: ["alice", "student"], canOpen: true }] });
+    render(<AidtProjectGroups {...project} userId="student" owner={false} />);
+    expect(await screen.findByText(/加入小组后可编辑本组资料/)).toBeVisible();
+    expect(screen.queryByRole("link", { name: "邀请项目成员" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /编辑小组/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "刷新小组" }));
+    expect(await screen.findByRole("button", { name: "编辑小组 一组" })).toBeEnabled();
+    expect(screen.queryByText(/加入小组后可编辑本组资料/)).toBeNull();
+  });
+
   it("未分组成员仅以本人身份加入指定小组，成功后只能进入自己的工作坊", async () => {
     mocks.query = "start=3";
     mocks.request.mockResolvedValueOnce({ groups: [group, other] }).mockResolvedValueOnce({
@@ -456,7 +475,8 @@ describe("AIDT 项目小组", () => {
     mocks.request.mockResolvedValueOnce({ groups: [{ ...group, canOpen: true }] });
     render(<AidtProjectGroups {...project} userId="alice" owner={false} />);
     expect(await screen.findByRole("link", { name: "进入工作坊" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /新建小组|编辑小组|刷新小组/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /新建小组|编辑小组/ })).toBeNull();
+    expect(screen.getByText(/服务端未返回小组创建人信息/)).toBeVisible();
   });
 
   it("项目创始人可从历史组的本组成员中补指定创建人，保存后不能再次指定", async () => {

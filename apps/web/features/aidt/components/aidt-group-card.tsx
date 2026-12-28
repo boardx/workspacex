@@ -98,7 +98,7 @@ export function AidtGroupCard({ group, projectName, membersById, mine, createdBy
           {en ? "Join group" : "加入小组"}
         </button> : <span>{en ? "Group members only" : "仅本组成员可进入"}</span>}
         {onEdit && <button type="button" className={styles.edit} disabled={saving} onClick={onEdit} aria-label={(en ? "Edit group " : "编辑小组 ") + group.name}>
-          <Pencil size={14} aria-hidden />{en ? "Edit" : "编辑"}
+          <Pencil size={14} aria-hidden />{en ? "Edit group" : "编辑小组"}
         </button>}
       </div>
     </div>

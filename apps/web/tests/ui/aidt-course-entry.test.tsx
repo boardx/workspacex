@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import * as React from "react";
 vi.mock("@/features/aidt/components/aidt-courses-panel", () => ({ AidtCoursesPanel: () => null }));
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AidtHome } from "@/features/aidt/components/aidt-home";
 import { AidtCourseEntry } from "@/features/aidt/components/aidt-course-entry";
@@ -69,11 +69,22 @@ it("opens the project form with the shared primary button", async () => {
   fireEvent.click(button);
   expect(await screen.findByRole("dialog")).toBeVisible();
 });
-it("preserves native archived and organization-disabled readonly facts", () => {
-  const archived = group("archived"), disabled = group("disabled"); archived.project.status = "archived"; disabled.project.readOnlyReason = "org-disabled";
-  render(<AidtCourseEntry courseTags={[]} groups={[archived, disabled]} />);
+it("keeps the roster link for everyone and advertises invitations only to managers of writable projects", () => {
+  const owner = { ...group("owner"), canLink: true, canManageMembers: true };
+  const admin = { ...group("admin"), canLink: false, canManageMembers: true };
+  const archived = { ...group("archived"), canManageMembers: true };
+  const disabled = { ...group("disabled"), canManageMembers: true };
+  archived.project.status = "archived";
+  disabled.project.readOnlyReason = "org-disabled";
+  render(<AidtCourseEntry courseTags={[]} groups={[owner, admin, group("member"), archived, disabled]} />);
   expect(screen.getByTestId("aidt-project-archived")).toHaveTextContent("已归档 · 只读");
   expect(screen.getByTestId("aidt-project-disabled")).toHaveTextContent("组织已停用 · 只读");
+  for (const id of ["owner", "admin", "member", "archived", "disabled"]) {
+    const link = screen.getByTestId(`aidt-group-invite-${id}`);
+    const label = id === "owner" || id === "admin" ? "成员与邀请" : "项目成员";
+    expect(link).toHaveAttribute("href", `/aidt/${id}?members=1`);
+    expect(within(link).getByTitle(label)).toHaveTextContent(label);
+  }
 });
 it("treats membership failure as retryable instead of an empty or fake course list", async () => {
   mock.load.mockRejectedValueOnce(new Error("403")); render(<AidtHome />);

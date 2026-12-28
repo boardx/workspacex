@@ -212,6 +212,20 @@ it("removes the project members page immediately when the actor changes", async 
   expect(mocks.groups.mock.lastCall![0].projectMembers).toBe(members);
 });
 
+it("rechecks read-only status and project roles on explicit refresh, including loss of access", async () => {
+  mocks.search = "members=1";
+  mocks.find.mockResolvedValueOnce({ ...project, status: "archived", readOnlyReason: "archived" });
+  render(<AidtProjectWorkspace projectId="group" />);
+  expect(await screen.findByTestId("native-roster")).toHaveAttribute("data-readonly", "true");
+  act(() => mocks.groups.mock.lastCall![0].onRefreshProject());
+  await waitFor(() => expect(screen.getByTestId("native-roster")).toHaveAttribute("data-readonly", "false"));
+  expect(mocks.overview).toHaveBeenCalledTimes(2);
+  mocks.membership.mockResolvedValueOnce(null);
+  act(() => mocks.groups.mock.lastCall![0].onRefreshProject());
+  expect(await screen.findByTestId("aidt-access-denied")).toBeVisible();
+  expect(screen.queryByTestId("native-roster")).toBeNull();
+});
+
 it("keeps archived project members viewable with editing disabled", async () => {
   mocks.search = "members=1";
   mocks.find.mockResolvedValue({ ...project, status: "archived", readOnlyReason: "archived" });

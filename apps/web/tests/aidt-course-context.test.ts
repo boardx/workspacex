@@ -14,7 +14,7 @@ beforeEach(() => {
 it("uses real roster membership, never organization management visibility or free course tags", async () => {
   projects = [group(), group("managed"), group("ordinary", []), group("tag-only", ["workspacex:aidt", "course:fake"])];
   mock.request.mockImplementation(async (path: string) => path === "/projects" ? projects : path === "/projects/g1/collaborators" ? roster : { members: [member("other")] });
-  expect(await loadAidtCourseGroups(scope)).toEqual([{ project: group(), canLink: false, members: [{ userId: "student", displayName: "学生甲" }, { userId: "teacher", displayName: "指导者" }] }]);
+  expect(await loadAidtCourseGroups(scope)).toEqual([{ project: group(), canLink: false, canManageMembers: false, members: [{ userId: "student", displayName: "学生甲" }, { userId: "teacher", displayName: "指导者" }] }]);
   expect(mock.request.mock.calls.some(([path]) => path === "/home/project-previews")).toBe(false);
   expect(mock.request.mock.calls.some(([path]) => path.includes("ordinary/collaborators"))).toBe(false);
   for (const [,options] of mock.request.mock.calls) expect(options).toMatchObject({ method: "GET", sessionToken: "captured-bearer" });
@@ -53,7 +53,16 @@ it("performs no read without identity/module access and discards late cancelled 
   await expect(loadAidtCourseGroups({ ...scope, signal: controller.signal })).rejects.toThrow("AIDT_GROUP_CONTEXT_CHANGED");
 });
 
-it("offers linking only when the current native roster actually identifies the actor as owner", async () => { roster = { members: [{ ...member(), role: "owner" }] }; expect((await loadAidtCourseGroups(scope))[0]?.canLink).toBe(true); });
+it.each([
+  { role: "owner", aidtAdmin: false, canLink: true, canManageMembers: true },
+  { role: "collaborator", aidtAdmin: true, canLink: false, canManageMembers: true },
+  { role: "collaborator", aidtAdmin: false, canLink: false, canManageMembers: false },
+])("derives linking and member management from the actor's own project role ($role, aidtAdmin=$aidtAdmin)",
+  async ({ role, aidtAdmin, canLink, canManageMembers }) => {
+    roster = { members: [{ ...member("teacher"), aidtAdmin: true }, { ...member(), role, aidtAdmin }] };
+    const [result] = await loadAidtCourseGroups(scope);
+    expect(result).toMatchObject({ canLink, canManageMembers });
+  });
 
 it("preserves an authorized thumbnail in the AIDT project data source", async () => {
   const aidtCover = "data:image/jpeg;base64,/9j/2Q==";

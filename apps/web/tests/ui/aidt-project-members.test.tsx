@@ -9,7 +9,7 @@ vi.mock("@/lib/api-client", async original => ({
   ...await original<typeof import("@/lib/api-client")>(), apiRequest: vi.fn(),
 }));
 
-const props = { projectId: "p1", orgId: "org-1", canManage: true, owner: true, sessionToken: "test-session", onChanged: vi.fn() };
+const props = { userId: "u1", projectId: "p1", orgId: "org-1", canManage: true, owner: true, sessionToken: "test-session", onChanged: vi.fn() };
 const api = vi.mocked(apiRequest);
 const owner = { userId: "u1", displayName: "黄老师", role: "owner" };
 const member = { userId: "u2", displayName: "小王", role: "collaborator" };
@@ -90,6 +90,26 @@ describe("AIDT 项目成员", () => {
     props.onChanged.mockReset();
     writeText.mockReset();
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  });
+
+  it("标出本人并说明项目角色要求，刷新重新核对项目状态", async () => {
+    mockApis();
+    const refresh = vi.fn();
+    render(<AidtProjectMembers {...props} userId="u2" owner={false} canManage={false} onRefreshProject={refresh} />);
+    const me = (await screen.findByText("小王")).closest("li")!;
+    expect(within(me).getByText("我")).toBeVisible();
+    expect(screen.getByText(/仅项目创始人和项目管理员可邀请/)).toBeVisible();
+    expect(api).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("只读的项目创始人看到只读原因且不查询邀请", async () => {
+    mockApis();
+    render(<AidtProjectMembers {...props} canManage={false} readOnlyLabel="项目已归档" />);
+    expect(await screen.findByText(/项目已归档/)).toBeVisible();
+    expect(screen.queryByText(/仅项目创始人/)).toBeNull();
+    expect(api).toHaveBeenCalledTimes(1);
   });
 
   it("普通成员只能读取项目名单，不能读取组织目录或管理链接", async () => {

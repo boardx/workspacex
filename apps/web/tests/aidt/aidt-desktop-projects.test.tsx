@@ -20,7 +20,10 @@ vi.mock("@/components/session/session-provider", () => ({
 }));
 vi.mock("@/features/aidt/lib/aidt-module-config", () => ({ isAidtModuleEnabled: () => true }));
 vi.mock("@/features/aidt/lib/aidt-course-context", () => ({ loadAidtCourseGroups: state.groups }));
-vi.mock("@/features/aidt/lib/aidt-project-membership", () => ({ readAidtProjectMembership: state.membership }));
+vi.mock("@/features/aidt/lib/aidt-project-membership", async original => ({
+  ...await original<typeof import("@/features/aidt/lib/aidt-project-membership")>(),
+  readAidtProjectMembership: state.membership,
+}));
 vi.mock("@/lib/live-projects", () => ({ findProject: state.find, getProjectOverview: state.overview }));
 vi.mock("@/features/aidt/components/project-aidt", () => ({ ProjectAidt: () => null }));
 
@@ -73,7 +76,7 @@ beforeEach(() => {
       if (init?.method === "POST") return Response.json({ project: { id: wrongReceipt ? "wrong" : projectId, title: project.name } });
       return Response.json({ projects: existing });
     }
-    if (String(url).endsWith("/aidt-groups")) return Response.json({ groups: state.search === "group=ws-a" ? [{
+    if (String(url).endsWith("/aidt-groups?includeCreator=1")) return Response.json({ groups: state.search === "group=ws-a" ? [{
       id: "ws-a", name: "一组", memberIds: ["u"], revision: 0, canOpen: true,
       updatedAt: "2026-12-26T00:00:00.000Z", completedSteps: 0, reported: false,
     }] : [] });
@@ -192,6 +195,46 @@ it("keeps cloud membership and empty groups on authenticated desktop when cloud-
   expect(state.membership).toHaveBeenCalledTimes(1);
   expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
   expect(requests.mock.calls.some(([url]) => url === localProjects)).toBe(false);
+});
+
+it("refreshes cloud invitations and group editing after project promotion without switching to local data", async () => {
+  state.mode = "cloud-online";
+  state.search = "members=1";
+  let admin = false;
+  const roster = () => [
+    { userId: "teacher", role: "owner", displayName: "老师" },
+    { userId: "u", role: "collaborator", displayName: "学生", aidtAdmin: admin },
+  ];
+  state.membership.mockImplementation(async () => ({ role: admin ? "admin" : "collaborator", members: roster() }));
+  requests.mockImplementation(async url => {
+    const path = new URL(String(url), window.location.origin).pathname;
+    if (path === "/_core/mode") return Response.json({ ok: true, mode: state.mode });
+    if (path.endsWith("/collaborators")) return Response.json({ members: roster() });
+    if (path.endsWith("/invitations")) return Response.json({ invitations: [] });
+    if (path.endsWith("/organizations/o1/members")) return Response.json({ members: [] });
+    if (path.endsWith("/aidt-groups")) return Response.json({ groups: [{
+      id: "ws-a", name: "一组", memberIds: ["teacher"], creatorId: "teacher", revision: 0, canOpen: false,
+      updatedAt: "2026-12-26T00:00:00.000Z", completedSteps: 0, reported: false,
+    }] });
+    return new Response(null, { status: 404 });
+  });
+  const { rerender } = render(local(<AidtProjectWorkspace projectId={projectId} />));
+  expect(await screen.findByText("我")).toBeVisible();
+  expect(screen.queryByTestId("aidt-invite-from-org")).toBeNull();
+  expect(requests.mock.calls.some(([url]) => /organizations|invitations/.test(String(url)))).toBe(false);
+  admin = true;
+  fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+  expect(await screen.findByTestId("aidt-invite-from-org")).toBeVisible();
+  expect(screen.getByTestId("aidt-invite-by-link")).toBeVisible();
+  expect(screen.getByRole("button", { name: "分配组员" })).toBeEnabled();
+  state.search = "";
+  rerender(local(<AidtProjectWorkspace projectId={projectId} />));
+  expect(await screen.findByRole("button", { name: "编辑小组 一组" })).toBeEnabled();
+  admin = false;
+  fireEvent.click(screen.getByRole("button", { name: "刷新小组" }));
+  expect(await screen.findByRole("button", { name: "加入小组" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /编辑小组/ })).toBeNull();
+  expect(requests.mock.calls.some(([url]) => String(url).includes("/_aidt/"))).toBe(false);
 });
 
 it("does not probe the desktop on the web even when an id looks like a local project", async () => {

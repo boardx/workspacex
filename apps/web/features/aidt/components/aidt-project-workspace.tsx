@@ -101,12 +101,16 @@ function AidtHostedWorkspace({ projectId, hasGroupEngine, scope: key, session }:
   }
   if (!step && !["overview", "review"].includes(search.get("view") ?? "") &&
       current?.project && isAidtProject(current.project) && current.overview && orgId && userId && bearer) {
+    const readOnlyLabel = current.project.readOnlyReason === "org-disabled" ? t("aidtHost.courseEntry.orgDisabledReadOnly")
+      : current.overview.status === "archived" || current.project.status === "archived" || current.project.readOnlyReason === "archived"
+        ? t("aidtHost.courseEntry.archivedReadOnly") : undefined;
     return <AidtProjectGroups hasGroupEngine={hasGroupEngine} key={JSON.stringify([key, current.membership?.role, search.get("group"), search.get("members")])} projectId={projectId} projectName={current.project.name}
       projectTags={project.readAidtCourseTags(current.project.tags)}
       projectMembers={current.membership?.members ?? []} onProjectMembersChange={onProjectMembersChange}
       orgId={orgId} userId={userId} sessionToken={bearer}
       owner={current.membership?.role === "owner"} admin={current.membership?.role === "admin"}
-      readOnly={current.overview.status !== "active" || current.project.readOnlyReason !== null} />;
+      onRefreshProject={() => setRevision(n => n + 1)} readOnlyLabel={readOnlyLabel}
+      readOnly={current.overview.status !== "active" || current.project.status !== "active" || current.project.readOnlyReason !== null} />;
   }
   return <div className="flex h-full min-h-0 flex-col bg-card" data-testid="aidt-project-workspace">
     {(!step || !current?.project || !isAidtProject(current.project)) && <header className={`${styles["stage-header"]} justify-between`}>

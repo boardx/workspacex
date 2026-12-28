@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { project as projectContract } from "@repo/contracts";
-import { ArrowUpRight, Pencil, Search, UserRoundPlus } from "lucide-react";
+import { ArrowUpRight, Pencil, Search, UserRoundPlus, UsersRound } from "lucide-react";
 import { ProjectMemberAvatarStack } from "@/components/projects/project-member-avatars";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
@@ -12,7 +12,7 @@ import { aidtHref } from "../lib/project-aidt";
 import { AidtCoverPreview } from "./aidt-cover-picker";
 import { AidtProjectEditDialog, type AidtProjectEditor } from "./aidt-project-edit-dialog";
 
-function AidtProjectCard({ project, members, onEdit }: AidtCourseGroup & { onEdit?: (trigger: HTMLButtonElement) => void }) {
+function AidtProjectCard({ project, members, canManageMembers, onEdit }: AidtCourseGroup & { onEdit?: (trigger: HTMLButtonElement) => void }) {
   const { locale, t } = useI18n();
   const titleId = React.useId();
   const href = aidtHref(project.id);
@@ -23,6 +23,9 @@ function AidtProjectCard({ project, members, onEdit }: AidtCourseGroup & { onEdi
   const names = members.map(member => member.displayName).join(locale === "en" ? ", " : "、");
   const readOnly = project.readOnlyReason === "org-disabled" ? t("aidtHost.courseEntry.orgDisabledReadOnly")
     : project.status === "archived" || project.readOnlyReason === "archived" ? t("aidtHost.courseEntry.archivedReadOnly") : null;
+  const canInvite = canManageMembers && readOnly === null;
+  const membersLabel = canInvite ? t("aidtHost.members.quickManage") : t("projBilingual.members.title");
+  const MembersIcon = canInvite ? UserRoundPlus : UsersRound;
 
   return <li className="relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-md [container-type:inline-size]">
     <a href={href} data-testid={`aidt-project-${project.id}`}
@@ -52,9 +55,9 @@ function AidtProjectCard({ project, members, onEdit }: AidtCourseGroup & { onEdi
         <span className="block whitespace-nowrap text-13 font-medium">{t("projects.memberCount", { count: members.length })}</span>
         <span className="block truncate text-muted-foreground [contain:inline-size]" title={names} data-testid={`aidt-group-members-${project.id}`}>{names}</span>
       </span>
-      <span className="inline-flex items-center gap-1.5 font-medium" title={t("aidtHost.members.quickManage")}>
-        <UserRoundPlus aria-hidden className="shrink-0" size={16} />
-        <span className="[@container(max-width:336px)]:sr-only">{t("aidtHost.members.quickManage")}</span>
+      <span className="inline-flex items-center gap-1.5 font-medium" title={membersLabel}>
+        <MembersIcon aria-hidden className="shrink-0" size={16} />
+        <span className="[@container(max-width:336px)]:sr-only">{membersLabel}</span>
       </span>
     </a>
   </li>;

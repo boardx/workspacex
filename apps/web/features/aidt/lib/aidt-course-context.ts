@@ -2,12 +2,18 @@ import { project } from "@repo/contracts";
 import type { z } from "zod";
 import { apiRequest } from "@/lib/api-client";
 import { isAidtModuleEnabled } from "./aidt-module-config";
+import { resolveAidtMembership } from "./aidt-project-membership";
 import { isAidtProject } from "./project-aidt";
 
 type NativeProject = z.infer<typeof project.ProjectListItem>;
 type NativeMember = Pick<z.infer<typeof project.operations.listNonWorkshopMembers.out>["members"][number], "userId" | "displayName">;
 /** Existing real learning groups; no course foreign key can be inferred from tags. */
-export type AidtCourseGroup = Readonly<{ project: NativeProject; members: readonly NativeMember[]; canLink?: boolean }>;
+export type AidtCourseGroup = Readonly<{
+  project: NativeProject;
+  members: readonly NativeMember[];
+  canLink?: boolean;
+  canManageMembers?: boolean;
+}>;
 export type AidtCourseActor = Readonly<{ orgId: string; userId: string; sessionToken: string; signal?: AbortSignal }>;
 
 /** Full native project list plus authorized rosters, in bounded batches; homepage previews are truncated. */
@@ -34,8 +40,14 @@ export async function loadAidtCourseGroups(input: AidtCourseActor, onBatch?: (gr
       current();
       if (new Set(response.members.map(member => member.userId)).size !== response.members.length) throw new Error("AIDT_GROUP_MEMBERSHIP_INCONSISTENT");
       // Organization management metadata is not learning-group membership.
-      if (!response.members.some(member => member.userId === input.userId)) return null;
-      return { project: item, canLink: response.members.some(member => member.userId === input.userId && member.role === "owner"), members: response.members.map(({ userId, displayName }) => ({ userId, displayName })) };
+      const membership = resolveAidtMembership(response.members, input.userId);
+      if (!membership) return null;
+      return {
+        project: item,
+        canLink: membership.role === "owner",
+        canManageMembers: membership.role === "owner" || membership.role === "admin",
+        members: membership.members.map(({ userId, displayName }) => ({ userId, displayName })),
+      };
     }));
     current();
     for (const group of batch) if (group) groups.push(group);
