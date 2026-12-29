@@ -304,6 +304,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
                两行静态文字，见 `chat-task-workbench-empty-state.tsx` 文件头注。 */
             <TaskWorkbenchEmptyState
               centered={centered}
+              isDraft={!props.initialChatThreadId}
               onUseTemplate={prefill}
               materialsCount={pendingMaterialsCount}
               skillsCount={mountedSkillsCount}
@@ -658,7 +659,8 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             <span data-testid="chat-task-workbench-composer-send-disabled-reason">
               {sendDisabledReason === "chatEntry.offline"
                 ? <span role="status" data-testid="chat-offline-notice">{t(sendDisabledReason)}</span>
-                : t(sendDisabledReason)}
+                : sendDisabledReason === EMPTY_INPUT_REASON && props.inputDraft.length > 0
+                  ? <span role="status">{t("chatEntry.blank")}</span> : t(sendDisabledReason)}
             </span>
           ) : null}
         </div>

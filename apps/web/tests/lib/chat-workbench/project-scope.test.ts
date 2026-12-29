@@ -10,9 +10,9 @@ describe("workbench project scope", () => {
   });
   it("creates private project threads and uses the project list with cancellation", () => {
     createWorkbenchThread("p", "token");
-    expect(createThread).toHaveBeenCalledWith({ projectId: "p", groupId: null, title: null, visibilityScope: "private" }, "token");
+    expect(createThread).toHaveBeenCalledWith({ projectId: "p", groupId: null, title: null, visibilityScope: "private", reason: "attachment-draft" }, "token");
     createWorkbenchThread(null, "token");
-    expect(createPersonalThread).toHaveBeenCalledWith(null, "token");
+    expect(createPersonalThread).toHaveBeenCalledWith(null, "token", "attachment-draft");
     const signal = new AbortController().signal;
     vi.mocked(listThreads).mockResolvedValue({ groups: [], capabilities: [] } as never);
     listWorkbenchThreads("p", "token", signal);

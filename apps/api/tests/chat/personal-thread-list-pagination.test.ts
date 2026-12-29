@@ -27,7 +27,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { chat as C } from "@repo/contracts";
 import { addOrgMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
-import { addChatThread } from "../support/chat-db";
+import { addChatMessage, addChatThread } from "../support/chat-db";
 
 process.env.KERNEL_ALLOW_TEST_PRINCIPAL = "1";
 process.env.KERNEL_QUIET = "1";
@@ -99,6 +99,28 @@ beforeEach(async () => {
 });
 
 describe("issue #3356 · 个人对话列表分页（真栈）", () => {
+  it("附件预留 ID 不占分页或搜索结果，提交首条消息后才出现，普通空对话不受影响", async () => {
+    const create = async (reason: string | null) => {
+      const response = await fetch(`${BASE}${C.operations.mutateThread.path}`, {
+        method: "POST", headers: { ...as(OWNER), "content-type": "application/json" },
+        body: JSON.stringify({
+          op: "create", projectId: null, threadId: null, groupId: null, title: null,
+          visibilityScope: "private", expectedVersion: null, reason,
+        }),
+      });
+      expect(response.status).toBe(200);
+      return (await response.json() as { threadId: string }).threadId;
+    };
+    const ordinary = await create(null);
+    const draft = await create(C.ATTACHMENT_DRAFT_REASON);
+    const first = await list();
+    expect(idsOf(first)).toHaveLength(C.THREAD_PAGE_SIZE);
+    expect(idsOf(first)).not.toContain(draft);
+    expect(idsOf(await list({ q: "新对话" }))).toEqual([ordinary]);
+    await addChatMessage({ id: "attachment-first", orgId: ORG, threadId: draft, authorId: OWNER, body: "提交" });
+    expect(idsOf(await list({ q: "新对话" })).sort()).toEqual([ordinary, draft].sort());
+  });
+
   it("① 首屏请求只取一页——响应体里就是 30 张卡片，不是 75 张", async () => {
     const first = await list();
     expect(idsOf(first)).toHaveLength(C.THREAD_PAGE_SIZE);

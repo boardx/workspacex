@@ -99,6 +99,10 @@ export const ThreadGroupLabel = z.enum(["今天", "本周", "更早"]);
  */
 export const THREAD_PAGE_SIZE = 30;
 
+/** mutateThread(create).reason for a private upload reservation. Older servers
+ * already accept this field and can continue to handle the same upload. */
+export const ATTACHMENT_DRAFT_REASON = "attachment-draft";
+
 /** 线程阶段——决定右栏是否显示转录（uc-8-2 E1） */
 export const ThreadPhase = z.enum(["onsite", "research"]);
 
