@@ -3,7 +3,6 @@
 import * as React from "react";
 import {
   ArrowLeft,
-  Box,
   Building2,
   Hash,
   Info,
@@ -67,6 +66,7 @@ import { UserPresenceAvatar } from "./presence-badge";
 import { MessageTimeline, type OutboxMessage } from "./message-timeline";
 import { MessageComposer } from "./message-composer";
 import type { RightDrawerView } from "./thread-and-details-drawer";
+import { Meetings, MeetingMenu, type MeetingControls } from "./meeting/meetings";
 import { HuddleStage } from "./huddle-stage";
 import type { AiPanelTab } from "./ai-copilot-panel";
 import { RoomVoicePill } from "./room-voice-pill";
@@ -287,6 +287,9 @@ function WorkspaceMessagingHub({
   const [quickSwitcherOpen, setQuickSwitcherOpen] = React.useState(false);
   const [createChannelOpen, setCreateChannelOpen] = React.useState(false);
 
+  const meetingRef = React.useRef<MeetingControls>(null);
+  const [meetingRoom, setMeetingRoom] = React.useState<string | null>(null);
+
   // Huddle / 3D Room state
   const [joinedHuddle, setJoinedHuddle] = React.useState<HuddleSession | null>(null);
   const [huddleExpanded, setHuddleExpanded] = React.useState(false);
@@ -383,30 +386,24 @@ function WorkspaceMessagingHub({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // Deep-link support (?room=...&huddle=1)
+  // A room link alone (including legacy ?huddle=1) is never authority to create a meeting.
+  const selectLinkedRoom = React.useCallback((roomId: string) => {
+    setTarget({ kind: "channel", roomId });
+  }, []);
+  // The direct-room directory may arrive after the invitation.
   React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const roomParam = params.get("room");
-    const huddleParam = params.get("huddle");
-    if (roomParam) {
-      setTarget({ kind: "channel", roomId: roomParam });
-      if (huddleParam === "1") {
-        void startOrJoinHuddle(sessionToken, roomParam, { mode: "3d" })
-          .then((h) => {
-            setJoinedHuddle(h);
-            setHuddleExpanded(true);
-          })
-          .catch(() => {});
-      }
-    }
-  }, [sessionToken]);
+    if (target?.kind !== "channel") return;
+    const direct = directRooms.find((room) => room.roomId === target.roomId);
+    if (direct) setTarget({ kind: "direct", roomId: direct.roomId, peer: direct.peer });
+  }, [target, directRooms]);
 
   // Subscribe active room in Yjs client
   React.useEffect(() => {
-    if (!yjsClient || !activeRoomId) return;
-    return yjsClient.subscribeRoom(activeRoomId);
-  }, [yjsClient, activeRoomId]);
+    if (!yjsClient) return;
+    const ids = new Set([activeRoomId, meetingRoom]);
+    const releases = [...ids].flatMap((id) => id ? [yjsClient.subscribeRoom(id)] : []);
+    return () => releases.forEach((release) => release());
+  }, [yjsClient, activeRoomId, meetingRoom]);
 
   // Load colleagues
   React.useEffect(() => {
@@ -799,6 +796,23 @@ function WorkspaceMessagingHub({
   };
 
   const handleStartOrJoinHuddle = async (roomId: string, mode: "audio" | "video" | "3d" = "3d") => {
+    if (meetingRoom) {
+      meetingRef.current?.resume();
+      return;
+    }
+    const ongoing = activeHuddles.find((h) => h.roomId === roomId);
+    if (mode !== "3d" || ongoing?.meeting) {
+      const name = channels.find((ch) => ch.roomId === roomId)?.name
+        ?? (target?.kind === "direct" && target.roomId === roomId ? target.peer.displayName : selfDisplayName);
+      meetingRef.current?.open({
+        roomId,
+        mode: (ongoing?.mode ?? mode) === "audio" ? "audio" : "video",
+        name: ongoing?.title ?? name,
+        expectedId: ongoing?.huddleId,
+        count: ongoing?.participants.length,
+      });
+      return;
+    }
     try {
       const session = await startOrJoinHuddle(sessionToken, roomId, { mode });
       setJoinedHuddle(session);
@@ -827,6 +841,31 @@ function WorkspaceMessagingHub({
 
   return (
     <div className="flex h-full min-h-0 w-full overflow-hidden bg-background" data-testid="workspace-messaging-hub">
+      <Meetings
+        ref={meetingRef}
+        token={sessionToken}
+        selfId={selfUserId}
+        name={selfDisplayName}
+        client={yjsClient}
+        connected={connectionState === "connected"}
+        local={localOnly}
+        blocked={!!joinedHuddle}
+        selectLinkedRoom={selectLinkedRoom}
+        joinSpatial={async (invitation) => {
+          const options = { mode: invitation.mode, expectedId: invitation.huddleId };
+          const session = await startOrJoinHuddle(sessionToken, invitation.roomId, options);
+          setJoinedHuddle(session);
+          setHuddleExpanded(true);
+        }}
+        beforeJoin={() => voiceMeshRef.current?.leave()}
+        onRoom={(roomId) => {
+          setMeetingRoom(roomId);
+          void refreshRooms();
+        }}
+        onShared={(roomId) => {
+          if (roomId === activeRoomId) void refreshActiveMessages(roomId);
+        }}
+      />
       <WorkspaceLeftDirectory
         target={target}
         onSelectTarget={(next) => {
@@ -1054,7 +1093,7 @@ function WorkspaceMessagingHub({
                 </div>
 
                 {/* Persistent Live WebRTC Voice Pill (works seamlessly across Chat | Board | 3D) */}
-                <RoomVoicePill
+                {!meetingRoom && <RoomVoicePill
                   roomName={target.kind === "direct" ? target.peer.displayName : activeChannel?.name ?? (isZh ? "房间语音" : "Room Voice")}
                   voiceState={voiceState}
                   onJoin={() => void voiceMeshRef.current?.join(catalog.map((c) => c.userId))}
@@ -1062,7 +1101,7 @@ function WorkspaceMessagingHub({
                   onToggleSpatial={() => voiceMeshRef.current?.setSpatialAudioEnabled(!voiceState.spatialAudioEnabled)}
                   onSelectInput={(id) => void voiceMeshRef.current?.switchInputDevice(id)}
                   onLeave={() => voiceMeshRef.current?.leave()}
-                />
+                />}
 
                 <Button
                   type="button"
@@ -1089,17 +1128,13 @@ function WorkspaceMessagingHub({
                   <ListTodo className="h-3.5 w-3.5" aria-hidden />
                   <span>{actionItems.filter((a) => a.status === "open").length}</span>
                 </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={activeRoomHuddle ? "primary" : "outline"}
-                  className="h-8 gap-1.5 text-xs"
-                  data-testid="room-start-3d-huddle"
-                  onClick={() => void handleStartOrJoinHuddle(target.roomId, "3d")}
-                >
-                  <Box className="h-3.5 w-3.5" aria-hidden />
-                  <span>{activeRoomHuddle ? (isZh ? `加入 3D 会议 (${activeRoomHuddle.participants.length})` : `Join 3D Huddle (${activeRoomHuddle.participants.length})`) : (isZh ? "发起 3D 会议" : "Start 3D Huddle")}</span>
-                </Button>
+                <MeetingMenu
+                  active={activeRoomHuddle}
+                  zh={isZh}
+                  inCall={!!meetingRoom}
+                  start={(mode) => void handleStartOrJoinHuddle(target.roomId, mode)}
+                  history={() => meetingRef.current?.history(target.roomId)}
+                />
                 <Button
                   type="button"
                   size="icon"

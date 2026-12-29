@@ -1,0 +1,537 @@
+.wx-report {
+  --wr-border: #e3e1dd;
+  --wr-muted: #6d6863;
+  --wr-wash: #faf9f7;
+  --wr-green: #127460;
+  --wr-tint: #edf7f3;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  background: white;
+  color: #221f1d;
+  font-size: 14px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.wx-report :is(button, input) {
+  font: inherit;
+}
+.wx-report :is(button, input[type="checkbox"]) {
+  cursor: pointer;
+}
+.wx-report button:disabled {
+  cursor: default;
+}
+.wx-report :is(button, input):focus-visible {
+  outline: 2px solid var(--wr-green);
+  outline-offset: 3px;
+}
+.wx-report :is(h1, h2, p) {
+  margin: 0;
+}
+.wx-report svg {
+  flex: none;
+}
+.wx-report .wr-meta > span,
+.wx-report
+  :is(
+    .wr-bar,
+    .wr-start,
+    .wr-end,
+    .wr-crumb,
+    .wr-btn,
+    .wr-access,
+    .wr-meta,
+    h2,
+    .wr-citation,
+    .wr-point,
+    .wr-todo,
+    .wr-owner,
+    .wr-input,
+    .wr-speaker,
+    .wr-privacy
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.wx-report .wr-bar {
+  justify-content: space-between;
+  padding: 0 28px 0 15px;
+  height: 62px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--wr-border);
+}
+.wx-report .wr-btn {
+  justify-content: center;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid var(--wr-border);
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 7px;
+  transition: background-color 0.15s ease;
+}
+.wx-report .wr-btn:hover {
+  background-color: #f2f1ef;
+}
+.wx-report .wr-back {
+  gap: 4px;
+  border-color: transparent;
+  padding-inline: 9px 11px;
+}
+.wx-report .wr-crumb {
+  font-weight: 600;
+  padding-left: 18px;
+  border-left: 1px solid var(--wr-border);
+  line-height: 20px;
+}
+.wx-report .wr-access {
+  font-size: 12px;
+  margin-right: 10px;
+  color: var(--wr-muted);
+}
+.wx-report .wr-end {
+  justify-content: flex-end;
+  gap: 10px;
+}
+.wx-report .wr-primary {
+  background-color: #24211f;
+  border-color: #24211f;
+  color: white;
+}
+.wx-report .wr-primary:hover {
+  background-color: #413e3c;
+}
+.wx-report .wr-primary:disabled {
+  color: var(--wr-green);
+  background: var(--wr-tint);
+  border-color: transparent;
+}
+.wx-report .wr-tabs {
+  display: none;
+}
+.wx-report .wr-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.wx-report .wr-paper {
+  min-width: 0;
+  overflow: auto;
+  flex: 1;
+}
+.wx-report article {
+  box-sizing: content-box;
+  max-width: 805px;
+  padding: 38px clamp(28px, 5vw, 90px) 42px;
+  margin: auto;
+}
+.wx-report h1 {
+  font-size: 28px;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.wx-report .wr-meta {
+  gap: 14px 20px;
+  flex-wrap: wrap;
+  margin: 11px 0 0;
+  color: var(--wr-muted);
+  font-size: 13px;
+}
+.wx-report .wr-meta span {
+  gap: 5px;
+}
+.wx-report section {
+  margin-top: 26px;
+}
+.wx-report h2 {
+  font-size: 17px;
+  font-weight: 630;
+  line-height: 1.5;
+  gap: 8px;
+}
+.wx-report h2 small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--wr-muted);
+}
+.wx-report .wr-summary {
+  background: var(--wr-wash);
+  border-radius: 12px;
+  padding: 19px 22px;
+}
+.wx-report .wr-summary h2 {
+  font-size: 15px;
+}
+.wx-report .wr-summary h2 svg {
+  color: var(--wr-green);
+}
+.wx-report .wr-summary p {
+  margin-top: 8px;
+  color: #413e39;
+  line-height: 1.95;
+  font-size: 15px;
+}
+.wx-report .wr-citation {
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 500;
+  gap: 2px;
+  flex: none;
+  padding: 0 4px 0 7px;
+  line-height: 24px;
+  border-radius: 5px;
+  vertical-align: 1px;
+  color: var(--wr-green);
+  background: var(--wr-tint);
+}
+.wx-report .wr-citation:hover {
+  background: #dbefe6;
+}
+.wx-report .wr-citation[aria-pressed="true"] {
+  color: white;
+  background: var(--wr-green);
+}
+.wx-report .wr-point {
+  line-height: 1.8;
+  margin-top: 10px;
+  flex-wrap: wrap;
+  font-size: 15px;
+  position: relative;
+  padding-left: 18px;
+}
+.wx-report .wr-point::before {
+  content: "";
+  background: #7f7971;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  position: absolute;
+  top: 11px;
+  left: 3px;
+}
+.wx-report .wr-point + .wr-point {
+  margin-top: 7px;
+}
+.wx-report .wr-table {
+  margin-top: 13px;
+  border: 1px solid var(--wr-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.wx-report .wr-task {
+  display: grid;
+  grid-template-columns: 1fr 15% 15% 59px;
+  align-items: center;
+  gap: 11px;
+  min-height: 53px;
+  border-top: 1px solid var(--wr-border);
+  padding: 10px 17px;
+}
+.wx-report .wr-task > :last-child {
+  justify-self: start;
+}
+.wx-report .wr-head {
+  color: var(--wr-muted);
+  background: var(--wr-wash);
+  min-height: 35px;
+  font-size: 12px;
+  border-top: none;
+  padding-block: 6px;
+}
+.wx-report .wr-head > :last-child {
+  padding-left: 8px;
+}
+.wx-report .wr-todo {
+  cursor: pointer;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.wx-report .wr-todo[data-done="true"] {
+  color: var(--wr-muted);
+  text-decoration: line-through;
+}
+.wx-report .wr-todo input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--wr-green);
+}
+.wx-report :is(.wr-owner, .wr-due) {
+  font-size: 13px;
+}
+.wx-report .wr-initial {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e8e2de;
+  color: #745740;
+  font-size: 12px;
+  font-weight: 550;
+}
+.wx-report .wr-owner .wr-initial {
+  width: 23px;
+  height: 23px;
+  font-size: 11px;
+}
+.wx-report footer {
+  margin-top: 31px;
+  padding-top: 15px;
+  border-top: 1px solid var(--wr-border);
+  font-size: 12px;
+  color: var(--wr-muted);
+}
+.wx-report .wr-transcript {
+  display: flex;
+  flex-direction: column;
+  width: clamp(350px, 32%, 505px);
+  background: var(--wr-wash);
+  border-left: 1px solid var(--wr-border);
+}
+.wx-report .wr-tools {
+  padding: 23px 24px 12px;
+}
+.wx-report .wr-tools h2 {
+  justify-content: space-between;
+  font-size: 16px;
+}
+.wx-report .wr-input {
+  margin-top: 15px;
+  height: 36px;
+  padding: 0 11px;
+  background: white;
+  border-radius: 8px;
+  border: 1px solid var(--wr-border);
+  color: var(--wr-muted);
+}
+.wx-report .wr-input:focus-within {
+  border-color: var(--wr-green);
+}
+.wx-report .wr-input input {
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  color: #221f1d;
+  font-size: 13px;
+  background: transparent;
+  border: none;
+  outline: none;
+}
+.wx-report .wr-input button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  margin-right: -6px;
+}
+.wx-report .wr-input button:hover {
+  background: var(--wr-wash);
+}
+.wx-report .wr-scroll {
+  padding: 0 12px 24px;
+  overflow: auto;
+  min-height: 0;
+}
+.wx-report .wr-quote {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 14px 12px;
+  border-radius: 9px;
+}
+.wx-report .wr-quote .wr-initial {
+  flex: none;
+}
+.wx-report .wr-quote[data-active="true"] {
+  background: #e6f3ed;
+  box-shadow: inset 3px 0 0 var(--wr-green);
+}
+.wx-report .wr-quote p {
+  margin-top: 4px;
+  font-size: 14px;
+  color: #433f3c;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.wx-report .wr-speaker {
+  gap: 11px;
+}
+.wx-report .wr-speaker strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.wx-report .wr-speaker time {
+  color: var(--wr-muted);
+  font-size: 12px;
+}
+.wx-report mark {
+  background: #fbeab0;
+  color: #422919;
+  border-radius: 3px;
+}
+.wx-report .wr-empty {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 13px;
+  padding: 65px 18px;
+  text-align: center;
+  color: var(--wr-muted);
+}
+.wx-report .wr-empty h2 {
+  color: #221f1d;
+}
+.wx-report .wr-empty .wr-btn {
+  background: white;
+  color: #221f1d;
+}
+.wx-report .wr-confirm {
+  margin: auto;
+  color: #221f1d;
+  background: white;
+  padding: 23px 24px 21px;
+  border: none;
+  border-radius: 14px;
+  width: min(424px, calc(100vw - 36px));
+  box-shadow: 0 10px 50px #18181829;
+}
+.wx-report .wr-confirm::backdrop {
+  background: rgba(26, 24, 22, 0.35);
+}
+.wx-report .wr-confirm p {
+  color: #514e4b;
+  margin-top: 14px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.wx-report .wr-privacy {
+  color: var(--wr-muted);
+  font-size: 13px;
+  margin: 13px 0 24px;
+}
+@media (max-width: 1080px) {
+  .wx-report article {
+    padding: 28px 26px;
+  }
+  .wx-report .wr-task {
+    padding-inline: 10px;
+    grid-template-columns: 1fr 65px 80px 56px;
+    gap: 8px;
+  }
+}
+@media (max-width: 940px) {
+  .wx-report .wr-task {
+    grid-template-columns: auto 1fr auto;
+    gap: 8px 12px;
+    padding: 14px 16px;
+  }
+  .wx-report .wr-todo {
+    grid-column: 1 / -1;
+  }
+  .wx-report .wr-owner {
+    padding-left: 26px;
+  }
+  .wx-report .wr-head {
+    display: none;
+  }
+  .wx-report .wr-task:nth-child(2) {
+    border: none;
+  }
+}
+@media (max-width: 810px) {
+  .wx-report .wr-tabs {
+    display: flex;
+    gap: 25px;
+    border-bottom: 1px solid var(--wr-border);
+    padding: 0 20px;
+    flex: none;
+  }
+  .wx-report .wr-tabs button {
+    height: 41px;
+    font-weight: 500;
+    font-size: 14px;
+    border-bottom: 2px solid transparent;
+    color: var(--wr-muted);
+  }
+  .wx-report .wr-tabs button[aria-pressed="true"] {
+    color: #221f1d;
+    border-bottom-color: #221f1d;
+  }
+  .wx-report[data-transcript="false"] .wr-transcript,
+  .wx-report[data-transcript="true"] .wr-paper {
+    display: none;
+  }
+  .wx-report .wr-transcript {
+    width: 100%;
+    border: none;
+  }
+  .wx-report .wr-crumb,
+  .wx-report .wr-access {
+    display: none;
+  }
+  .wx-report .wr-bar {
+    height: 54px;
+    padding: 0 14px 0 6px;
+  }
+}
+@media (max-width: 520px) {
+  .wx-report article {
+    padding: 21px 18px 35px;
+  }
+  .wx-report h1 {
+    font-size: 23px;
+  }
+  .wx-report section {
+    margin-top: 21px;
+  }
+  .wx-report h2 {
+    font-size: 16px;
+  }
+  .wx-report :is(.wr-summary p, .wr-point) {
+    font-size: 14px;
+  }
+  .wx-report .wr-summary {
+    padding: 13px 15px;
+  }
+  .wx-report .wr-meta {
+    gap: 5px 13px;
+    font-size: 12px;
+  }
+  .wx-report .wr-bar .wr-btn {
+    padding: 0 9px;
+    gap: 5px;
+  }
+  .wx-report .wr-wide {
+    display: none;
+  }
+  .wx-report .wr-end {
+    gap: 7px;
+  }
+  .wx-report .wr-task {
+    padding: 11px;
+  }
+  .wx-report .wr-task .wr-owner {
+    padding-left: 0;
+  }
+  .wx-report .wr-tools {
+    padding: 18px 19px 10px;
+  }
+  .wx-report .wr-input input {
+    font-size: 16px;
+  }
+  .wx-report .wr-scroll {
+    padding-inline: 7px;
+  }
+}

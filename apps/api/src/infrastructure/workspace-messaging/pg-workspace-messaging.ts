@@ -1,15 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { workspaceMessaging as C } from "@repo/contracts";
-import { WORKSPACE_HUDDLE_SOURCE_PREFIX, WORKSPACE_MESSAGE_SOURCE_PREFIX } from "@repo/contracts/notifications";
+import { WORKSPACE_MESSAGE_SOURCE_PREFIX } from "@repo/contracts/notifications";
 import type { z } from "zod";
-import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
-import type { NotificationPublisher } from "../../application/notifications/notification-center";
+import type { TenantSession } from "../../application/ports/database.port";
+import { PgWorkspaceMeetings } from "./pg-workspace-meetings";
 import {
   slugifyChannelName,
   WorkspaceMessagingError,
   type WorkspaceMessaging,
 } from "../../application/workspace-messaging/messaging";
-import type { WorkspacePresenceRegistry } from "../../application/workspace-messaging/presence-registry";
 import type { Principal } from "../../domain/principal";
 
 interface MessageRow {
@@ -116,13 +115,7 @@ function projectMessage(
   };
 }
 
-export class PgWorkspaceMessaging implements WorkspaceMessaging {
-  constructor(
-    private readonly db: DatabasePort,
-    private readonly presence: WorkspacePresenceRegistry,
-    private readonly notifications?: NotificationPublisher,
-  ) {}
-
+export class PgWorkspaceMessaging extends PgWorkspaceMeetings implements WorkspaceMessaging {
   private colleagueWithPresence(orgId: string, userId: string, displayName: string, avatarUrl: string | null) {
     const live = this.presence.getPresence(orgId, userId);
     return {
@@ -473,6 +466,10 @@ export class PgWorkspaceMessaging implements WorkspaceMessaging {
   }
 
   async leaveChannel(actor: Principal, roomId: string): Promise<{ ok: true }> {
+    const active = this.presence.getHuddle(actor.orgId, roomId);
+    if (active?.participants.some((p) => p.userId === actor.userId)) {
+      await this.leaveHuddle(actor, roomId, active.meeting ? active.huddleId : undefined);
+    }
     return this.db.withTenant(actor.orgId, async (session) => {
       await this.requireRoomAccess(session, actor, roomId);
       await session.query(
@@ -986,74 +983,5 @@ export class PgWorkspaceMessaging implements WorkspaceMessaging {
     });
     this.presence.emit(actor.orgId, { type: "read-updated", roomId: input.roomId, state }, [actor.userId]);
     return state;
-  }
-
-  async startOrJoinHuddle(actor: Principal, input: z.infer<typeof C.operations.startOrJoinHuddle.in>) {
-    const meta = await this.db.withTenant(actor.orgId, async (session) => {
-      const access = await this.requireRoomAccess(session, actor, input.roomId);
-      const userRes = await session.query<{ display_name: string; avatar_url: string | null }>(
-        "SELECT display_name, avatar_url FROM credentials WHERE user_id = $1",
-        [actor.userId],
-      );
-      const membersRes = await session.query<{ user_id: string }>(
-        "SELECT user_id FROM workspace_room_members WHERE org_id = $1 AND room_id = $2 AND user_id <> $3",
-        [actor.orgId, input.roomId, actor.userId],
-      );
-      return {
-        roomName: access.name || "私聊讨论室",
-        displayName: userRes.rows[0]?.display_name ?? actor.userId,
-        avatarUrl: userRes.rows[0]?.avatar_url ?? null,
-        otherMembers: membersRes.rows.map((r) => r.user_id),
-      };
-    });
-
-    const existed = Boolean(this.presence.getHuddle(actor.orgId, input.roomId));
-    const session = this.presence.startOrJoinHuddle(
-      actor.orgId,
-      input.roomId,
-      meta.roomName,
-      { userId: actor.userId, displayName: meta.displayName, avatarUrl: meta.avatarUrl },
-      { title: input.title, mode: input.mode, theme: input.theme, seatIndex: input.seatIndex },
-    );
-
-    if (!existed && this.notifications) {
-      for (const uid of meta.otherMembers) {
-        await this.notifications.publish({
-          orgId: actor.orgId,
-          userId: uid,
-          kind: "huddle",
-          title: `${meta.displayName} 发起了 ${session.mode === "3d" ? "3D 空间会议" : "Huddle 语音会议"}`,
-          body: `${meta.roomName} · 点击立即加入`,
-          sourceKey: `${WORKSPACE_HUDDLE_SOURCE_PREFIX}${input.roomId}:${session.huddleId}:${uid}`,
-          actionable: true,
-        }).catch(() => {});
-      }
-    }
-    return session;
-  }
-
-  async updateHuddleParticipant(actor: Principal, input: z.infer<typeof C.operations.updateHuddleParticipant.in>) {
-    const updated = this.presence.updateHuddleParticipant(actor.orgId, input.roomId, actor.userId, {
-      muted: input.muted,
-      cameraOn: input.cameraOn,
-      screenSharing: input.screenSharing,
-      handRaised: input.handRaised,
-      speaking: input.speaking,
-      seatIndex: input.seatIndex,
-      mode: input.mode,
-      theme: input.theme,
-    });
-    if (!updated) throw new WorkspaceMessagingError("ROOM_NOT_FOUND");
-    return updated;
-  }
-
-  async leaveHuddle(actor: Principal, roomId: string) {
-    const huddle = this.presence.leaveHuddle(actor.orgId, roomId, actor.userId);
-    return { roomId, huddle };
-  }
-
-  async listActiveHuddles(actor: Principal) {
-    await this.db.withTenant(actor.orgId, (session) => this.requireMembership(session, actor));
-    return { items: this.presence.listActiveHuddles(actor.orgId) };
   }
 }

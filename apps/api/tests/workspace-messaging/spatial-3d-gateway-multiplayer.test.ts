@@ -86,6 +86,100 @@ describe("3D Multiplayer /messaging/yjs WebSocket Gateway (R05-R08)", () => {
     expect(extractRoomIdFromDocKey("org:presence")).toBeNull();
   });
 
+  it("relays meeting media only to a current, explicitly addressed peer in the same session", async () => {
+    const { port, presence, principalsMap } = await startTestGateway();
+    const roomId = "33333333-3333-4333-8333-333333333333";
+    const orgId = toOrgId("org-meeting");
+    for (const userId of ["alice", "bob", "eve"]) principalsMap.set(userId, { userId, orgId });
+    const alice = await connectPeer(port, "alice");
+    const bob = await connectPeer(port, "bob");
+    const eve = await connectPeer(port, "eve");
+    eve.ws.send(JSON.stringify({ type: "subscribe", roomIds: [roomId] }));
+    const join = (userId: string) => presence.startOrJoinHuddle(orgId, roomId, "demo",
+      { userId, displayName: userId, avatarUrl: null }, { mode: "video", record: false });
+    const { huddleId: meetingId } = join("alice");
+    join("bob");
+    const frame = { type: "huddle-signal", roomId, signalType: "media", targetUserId: "bob", payload: { meetingId, action: "ready" } };
+    alice.ws.send(JSON.stringify({ ...frame, targetUserId: undefined }));
+    alice.ws.send(JSON.stringify({ ...frame, targetUserId: "eve" }));
+    alice.ws.send(JSON.stringify({ ...frame, payload: { ...frame.payload, meetingId: roomId } }));
+    alice.ws.send(JSON.stringify({ ...frame, payload: { action: "ready" } }));
+    eve.ws.send(JSON.stringify(frame));
+    alice.ws.send(JSON.stringify(frame));
+    await delay(100);
+    const signals = (peer: typeof alice) => peer.received.filter((event) => event.type === "huddle-signal");
+    expect(signals(bob)).toEqual([{
+      type: "huddle-signal", fromUserId: "alice", signalType: "media", roomId, payload: frame.payload,
+    }]);
+    expect(signals(eve)).toEqual([]);
+    presence.endHuddle(orgId, roomId);
+    join("alice");
+    join("bob");
+    alice.ws.send(JSON.stringify(frame));
+    await delay(80);
+    expect(signals(bob)).toHaveLength(1);
+  });
+
+  it("forwards bounded captions from opted-in participants only and stops on revocation", async () => {
+    const { port, presence, principalsMap } = await startTestGateway();
+    const orgId = toOrgId("org-captions");
+    const roomId = "33333333-3333-4333-8333-333333333333";
+    const peers = ["alice", "bob", "eve"];
+    for (const userId of peers) principalsMap.set(userId, { userId, orgId });
+    const alice = await connectPeer(port, "alice");
+    const bob = await connectPeer(port, "bob");
+    const eve = await connectPeer(port, "eve");
+    for (const userId of peers) {
+      presence.startOrJoinHuddle(orgId, roomId, "demo", { userId, displayName: userId, avatarUrl: null },
+        { mode: "audio", record: userId === "alice" });
+    }
+    const meetingId = presence.getHuddle(orgId, roomId)!.huddleId;
+    const caption = (text: unknown) => JSON.stringify({
+      type: "huddle-signal", roomId, targetUserId: "bob", signalType: "media", payload: { meetingId, action: "caption", text },
+    });
+    eve.ws.send(caption("未授权"));
+    alice.ws.send(caption("x".repeat(501)));
+    alice.ws.send(caption(123));
+    alice.ws.send(caption("正".repeat(500)));
+    const incoming = () => bob.received.filter((frame) => frame.type === "huddle-signal");
+    await expect.poll(() => incoming().length).toBe(1);
+    expect(incoming()[0]).toMatchObject({ fromUserId: "alice", payload: { action: "caption", text: "正".repeat(500) } });
+    presence.updateHuddleParticipant(orgId, roomId, "alice", { record: false });
+    alice.ws.send(caption("撤销授权后"));
+    alice.ws.send(JSON.stringify({ type: "ping", ts: 42 }));
+    await expect.poll(() => alice.received.some((f) => f.type === "pong" && f.ts === 42)).toBe(true);
+    expect(incoming()).toHaveLength(1);
+    expect(eve.received.some((f) => f.type === "huddle-signal")).toBe(false);
+  });
+
+  it("accepts pagehide only on the attached meeting socket and leaves other tabs online", async () => {
+    const { port, presence, principalsMap } = await startTestGateway();
+    const orgId = toOrgId("org-meeting-tabs");
+    const roomId = "33333333-3333-4333-8333-333333333333";
+    const userId = "alice";
+    principalsMap.set(userId, { orgId, userId });
+    const meeting = await connectPeer(port, userId);
+    const messages = await connectPeer(port, userId);
+    presence.onMeetingDeparture(async (org, room, user, _id, absent) => {
+      if (absent()) presence.leaveHuddle(org, room, user);
+    });
+    const session = presence.startOrJoinHuddle(orgId, roomId, "demo", { userId, displayName: userId, avatarUrl: null },
+      { mode: "audio", record: false });
+    const send = async (peer: typeof meeting, action: "attach" | "leave", ts: number) => {
+      peer.ws.send(JSON.stringify({
+        type: "meeting-attendance", roomId, huddleId: session.huddleId, joinedAt: session.participants[0]!.joinedAt, action,
+      }));
+      peer.ws.send(JSON.stringify({ type: "ping", ts }));
+      await expect.poll(() => peer.received.some((f) => f.type === "pong" && f.ts === ts)).toBe(true);
+    };
+    await send(meeting, "attach", 1);
+    await send(messages, "leave", 2);
+    expect(presence.getHuddle(orgId, roomId)).toBeTruthy();
+    await send(meeting, "leave", 3);
+    expect(presence.getHuddle(orgId, roomId)).toBeNull();
+    expect(presence.getPresence(orgId, userId)?.presence).toBe("online");
+  });
+
   it("sanitizes 3D huddle-signal payloads: rejects NaN/Infinity and clamps out-of-bounds coords", () => {
     expect(sanitizeHuddlePayload("seat", { x: Number.NaN, z: 1, yaw: 0 })).toBeNull();
     expect(sanitizeHuddlePayload("seat", { x: 1, z: Number.POSITIVE_INFINITY, yaw: 0 })).toBeNull();

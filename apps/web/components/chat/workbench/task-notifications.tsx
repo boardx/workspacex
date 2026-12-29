@@ -21,7 +21,7 @@ export interface TaskNotificationsProps {
   onOpenThread: (threadId: string) => void;
   onOpenMessage?: (messageId: string) => void;
   /** 工作区消息 / @提及 / 好友申请 / Huddle 通知直跳 `/workspace/messages`。 */
-  onOpenWorkspaceMessaging?: (roomId?: string, kind?: Notification["kind"]) => void;
+  onOpenWorkspaceMessaging?: (roomId?: string, kind?: Notification["kind"], huddleId?: string) => void;
   /** 顺带保鲜对话列表（状态点/排序），与通知同一节奏轮询；失败静默，下一轮再试。 */
   onRefresh?: () => void | Promise<void>;
   variant?: "sidebar" | "rail";
@@ -144,7 +144,7 @@ export function TaskNotifications({
     }
     close();
     if (isWorkspaceNotice && onOpenWorkspaceMessaging) {
-      onOpenWorkspaceMessaging(head.roomId, head.kind);
+      onOpenWorkspaceMessaging(head.roomId, head.kind, head.huddleId);
     } else if (head.threadId) {
       onOpenThread(head.threadId);
     } else if (onOpenMessage) {
@@ -185,7 +185,7 @@ export function TaskNotifications({
                 type="button"
                 className="mt-0.5 text-[11px] font-medium text-primary transition-colors hover:underline"
                 onClick={() => {
-                  onOpenWorkspaceMessaging(center.toast?.roomId ?? undefined, center.toast?.kind as Notification["kind"]);
+                  onOpenWorkspaceMessaging(center.toast?.roomId ?? undefined, center.toast?.kind as Notification["kind"], center.toast?.huddleId);
                   center.dismissToast();
                 }}
               >

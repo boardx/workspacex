@@ -10,6 +10,58 @@ import type { NotificationCenter } from "../../src/application/notifications/not
 import { toOrgId } from "../../src/domain/org-id";
 
 describe("WorkspacePresenceRegistry & RealtimeNotificationCenter", () => {
+  it("keeps a meeting seat only for its attached tab, including reconnects, stale closes and pagehide", async () => {
+    vi.useFakeTimers();
+    try {
+      const registry = new WorkspacePresenceRegistry();
+      const org = "org-1";
+      const roomId = "9e5ab274-fa98-4c35-8a03-d66c505bdb4d";
+      const user = { userId: "alice", displayName: "Alice", avatarUrl: null };
+      const departure = vi.fn(async (orgId: string, room: string, userId: string, _id: string, absent: () => boolean) => {
+        if (absent()) registry.leaveHuddle(orgId, room, userId);
+      });
+      registry.onMeetingDeparture(departure);
+      const connect = (conn: string) => registry.connect(org, user.userId, user.displayName, conn);
+      const disconnect = (conn: string) => registry.disconnect(org, user.userId, conn);
+      const join = () => registry.startOrJoinHuddle(org, roomId, "team", user, { mode: "audio", record: false });
+      const seat = () => registry.getHuddle(org, roomId);
+      connect("call");
+      connect("messages");
+      const session = join();
+      const bind = (conn: string, action: "attach" | "leave" = "attach") => registry.meetingAttendance(org, user.userId, conn, {
+        type: "meeting-attendance", roomId, huddleId: session.huddleId, joinedAt: session.participants[0]!.joinedAt, action,
+      });
+      bind("call");
+      bind("messages", "leave");
+      disconnect("messages");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(seat()?.huddleId).toBe(session.huddleId);
+      connect("messages");
+      disconnect("call");
+      await vi.advanceTimersByTimeAsync(14_900);
+      connect("resume");
+      bind("resume");
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(departure).not.toHaveBeenCalled();
+      disconnect("resume");
+      connect("new-nonmeeting-tab");
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(seat()).toBeNull();
+      expect(registry.getPresence(org, user.userId)?.presence).toBe("online");
+      expect(departure).toHaveBeenCalledOnce();
+
+      const replacement = join();
+      bind("messages", "attach");
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(replacement.huddleId).not.toBe(session.huddleId);
+      expect(seat()).toBeNull();
+      expect(departure).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reference-counts multi-tab presence and only marks offline when last tab closes", () => {
     const registry = new WorkspacePresenceRegistry();
     const events: string[] = [];

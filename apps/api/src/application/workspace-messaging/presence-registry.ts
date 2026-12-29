@@ -9,6 +9,15 @@ export type HuddleSession = z.infer<typeof C.HuddleSession>;
 export type HuddleParticipant = z.infer<typeof C.HuddleParticipant>;
 export type HuddleTheme = z.infer<typeof C.HuddleTheme>;
 export type WorkspaceMessagingEvent = z.infer<typeof C.WorkspaceMessagingEvent>;
+type HuddleOptions = Omit<z.infer<typeof C.operations.startOrJoinHuddle.in>, "roomId">;
+type HuddleUser = Pick<HuddleParticipant, "userId" | "displayName"> & { avatarUrl: string | null };
+type MeetingDeparture = (orgId: string, roomId: string, userId: string, huddleId: string, stillAbsent: () => boolean) => Promise<void>;
+type MeetingAttendance = Extract<C.WorkspaceYjsClientFrame, { type: "meeting-attendance" }>;
+type MeetingConnection = { connId?: string; expiry?: NodeJS.Timeout };
+
+function attendanceKey(orgId: string, huddleId: string, userId: string) {
+  return JSON.stringify([orgId, huddleId, userId]);
+}
 
 export interface PresenceRecord {
   userId: string;
@@ -51,6 +60,55 @@ export class WorkspacePresenceRegistry {
   private readonly records = new Map<string, Map<string, PresenceRecord>>(); // orgId -> userId -> PresenceRecord
   private readonly huddles = new Map<string, Map<string, HuddleSession>>(); // orgId -> roomId -> HuddleSession
   private readonly listeners = new Set<OrgEventListener>();
+  private meetingDeparture?: MeetingDeparture;
+  private readonly meetingConnections = new Map<string, MeetingConnection>();
+
+  onMeetingDeparture(handler: MeetingDeparture) {
+    this.meetingDeparture = handler;
+  }
+
+  private unbindMeeting(orgId: string, huddleId: string, userId: string) {
+    const key = attendanceKey(orgId, huddleId, userId);
+    clearTimeout(this.meetingConnections.get(key)?.expiry);
+    this.meetingConnections.delete(key);
+  }
+
+  private trackMeeting(orgId: string, { huddleId, roomId }: HuddleSession, userId: string, connId?: string, graceMs = 15_000) {
+    const depart = this.meetingDeparture;
+    if (!depart) return;
+    this.unbindMeeting(orgId, huddleId, userId);
+    const key = attendanceKey(orgId, huddleId, userId);
+    const tracking: MeetingConnection = { connId };
+    this.meetingConnections.set(key, tracking);
+    if (connId) return;
+    // A reconnect or an explicit rejoin invalidates even an expiry that was
+    // already queued behind another room mutation.
+    const stillAbsent = () => this.meetingConnections.get(key) === tracking;
+    const expire = () => {
+      if (!stillAbsent()) return;
+      void depart(orgId, roomId, userId, huddleId, stillAbsent).catch(() => {
+        if (stillAbsent()) tracking.expiry = setTimeout(expire, 15_000).unref();
+      });
+    };
+    if (graceMs === 0) expire();
+    else tracking.expiry = setTimeout(expire, graceMs).unref();
+  }
+
+  meetingAttendance(orgId: string, userId: string, connId: string, frame: MeetingAttendance) {
+    const session = this.getHuddle(orgId, frame.roomId);
+    if (!session?.meeting || session.huddleId !== frame.huddleId) return;
+    const participant = session.participants.find((p) => p.userId === userId);
+    if (participant?.joinedAt !== frame.joinedAt || !this.connections.get(orgId)?.get(userId)?.has(connId)) return;
+    if (frame.action === "attach") {
+      this.trackMeeting(orgId, session, userId, connId);
+    } else if (this.meetingConnections.get(attendanceKey(orgId, session.huddleId, userId))?.connId === connId) {
+      this.trackMeeting(orgId, session, userId, undefined, 0);
+    }
+  }
+
+  isConnected(orgId: string, userId: string) {
+    return Boolean(this.connections.get(orgId)?.get(userId)?.size);
+  }
 
   onEvent(listener: OrgEventListener): () => void {
     this.listeners.add(listener);
@@ -107,6 +165,14 @@ export class WorkspacePresenceRegistry {
   }
 
   disconnect(orgId: string, userId: string, connId: string): void {
+    // Other tabs (including the notification rail) can keep this account online.
+    // Only the socket attached to a specific meeting owns its seat.
+    const orgHuddles = this.huddles.get(orgId);
+    for (const session of orgHuddles?.values() ?? []) {
+      if (!session.meeting) continue;
+      const key = attendanceKey(orgId, session.huddleId, userId);
+      if (this.meetingConnections.get(key)?.connId === connId) this.trackMeeting(orgId, session, userId);
+    }
     const orgConns = this.connections.get(orgId);
     const userConns = orgConns?.get(userId);
     if (userConns) {
@@ -132,13 +198,11 @@ export class WorkspacePresenceRegistry {
         statusText: offline.statusText,
       });
     }
-    // Also clean user out of any active huddles in this org if all tabs disconnected
-    const orgHuddles = this.huddles.get(orgId);
+    // Legacy audio and 3D huddles retain their account-wide lifecycle.
     if (orgHuddles) {
       for (const [roomId, session] of orgHuddles.entries()) {
-        if (session.participants.some((p) => p.userId === userId)) {
-          this.leaveHuddle(orgId, roomId, userId);
-        }
+        if (session.meeting && this.meetingDeparture) continue;
+        if (session.participants.some((p) => p.userId === userId)) this.leaveHuddle(orgId, roomId, userId);
       }
     }
   }
@@ -148,7 +212,7 @@ export class WorkspacePresenceRegistry {
     userId: string,
     displayName: string,
     patch: {
-      presence: Exclude<WorkspacePresence, "offline" | "reconnecting">;
+      presence: Exclude<WorkspacePresence, "reconnecting">;
       statusEmoji?: string | null;
       statusText?: string | null;
       activeRoomId?: string | null;
@@ -190,20 +254,21 @@ export class WorkspacePresenceRegistry {
     return [...orgRecords.values()];
   }
 
-  startOrJoinHuddle(
+  startOrJoinHuddle(orgId: string, roomId: string, roomName: string, user: HuddleUser, options?: HuddleOptions) {
+    const session = this.prepareHuddleJoin(orgId, roomId, roomName, user, options);
+    return this.publishHuddleJoin(orgId, session, user);
+  }
+
+  /** The durable meeting transaction must commit before peers are told they can send signals. */
+  prepareHuddleJoin(
     orgId: string,
     roomId: string,
     roomName: string,
-    user: { userId: string; displayName: string; avatarUrl: string | null },
-    options?: { title?: string; mode?: "audio" | "video" | "3d"; theme?: HuddleTheme; seatIndex?: number },
+    user: HuddleUser,
+    options?: HuddleOptions,
   ): HuddleSession {
-    let orgHuddles = this.huddles.get(orgId);
-    if (!orgHuddles) {
-      orgHuddles = new Map();
-      this.huddles.set(orgId, orgHuddles);
-    }
     const now = new Date().toISOString();
-    let session = orgHuddles.get(roomId);
+    let session = this.getHuddle(orgId, roomId);
     if (!session) {
       session = {
         huddleId: randomUUID(),
@@ -216,8 +281,9 @@ export class WorkspacePresenceRegistry {
         startedByUserId: user.userId,
         startedAt: now,
         participants: [],
+        ...(options?.record !== undefined && { meeting: true as const, hostUserId: user.userId }),
       };
-    } else {
+    } else if (!session.meeting) {
       session = {
         ...session,
         mode: options?.mode ?? session.mode,
@@ -251,13 +317,25 @@ export class WorkspacePresenceRegistry {
           seatIndex,
           joinedAt: now,
         };
-    const nextSession: HuddleSession = {
+    if (options?.record !== undefined) participant.record = options.record;
+    return {
       ...session,
       participants: [...session.participants.filter((p) => p.userId !== user.userId), participant],
     };
+  }
+
+  publishHuddleJoin(orgId: string, nextSession: HuddleSession, user: HuddleUser, audience?: string[]) {
+    const { roomId } = nextSession;
+    let orgHuddles = this.huddles.get(orgId);
+    if (!orgHuddles) {
+      orgHuddles = new Map();
+      this.huddles.set(orgId, orgHuddles);
+    }
     orgHuddles.set(roomId, nextSession);
+    // Also recover a tab that closes between its HTTP join and initial WS attach.
+    if (nextSession.meeting) this.trackMeeting(orgId, nextSession, user.userId, undefined, 45_000);
     this.updatePresence(orgId, user.userId, user.displayName, { presence: "in_huddle", activeRoomId: roomId });
-    this.emit(orgId, { type: "huddle-updated", roomId, huddle: nextSession });
+    this.emit(orgId, { type: "huddle-updated", roomId, huddle: nextSession }, audience);
     return nextSession;
   }
 
@@ -265,10 +343,8 @@ export class WorkspacePresenceRegistry {
     orgId: string,
     roomId: string,
     userId: string,
-    patch: Partial<Pick<HuddleParticipant, "muted" | "cameraOn" | "screenSharing" | "handRaised" | "speaking" | "seatIndex">> & {
-      mode?: "audio" | "video" | "3d";
-      theme?: HuddleTheme;
-    },
+    patch: Omit<z.infer<typeof C.operations.updateHuddleParticipant.in>, "roomId">,
+    audience?: string[],
   ): HuddleSession | null {
     const orgHuddles = this.huddles.get(orgId);
     const session = orgHuddles?.get(roomId);
@@ -283,6 +359,7 @@ export class WorkspacePresenceRegistry {
       handRaised: patch.handRaised ?? participant.handRaised,
       speaking: patch.speaking ?? participant.speaking,
       seatIndex: patch.seatIndex ?? participant.seatIndex,
+      ...(patch.record !== undefined && { record: patch.record }),
     };
     const nextSession: HuddleSession = {
       ...session,
@@ -291,31 +368,51 @@ export class WorkspacePresenceRegistry {
       participants: session.participants.map((p) => (p.userId === userId ? updatedParticipant : p)),
     };
     orgHuddles!.set(roomId, nextSession);
-    this.emit(orgId, { type: "huddle-updated", roomId, huddle: nextSession });
+    this.emit(orgId, { type: "huddle-updated", roomId, huddle: nextSession }, audience);
     return nextSession;
   }
 
-  leaveHuddle(orgId: string, roomId: string, userId: string): HuddleSession | null {
+  leaveHuddle(orgId: string, roomId: string, userId: string, audience?: string[]): HuddleSession | null {
     const orgHuddles = this.huddles.get(orgId);
     const session = orgHuddles?.get(roomId);
     if (!session) return null;
     const remaining = session.participants.filter((p) => p.userId !== userId);
-    if (remaining.length === 0) {
-      orgHuddles!.delete(roomId);
-      this.emit(orgId, { type: "huddle-updated", roomId, huddle: null });
-    } else {
-      const nextSession: HuddleSession = { ...session, participants: remaining };
-      orgHuddles!.set(roomId, nextSession);
-      this.emit(orgId, { type: "huddle-updated", roomId, huddle: nextSession });
+    if (remaining.length === session.participants.length) return session;
+    if (session.meeting) this.unbindMeeting(orgId, session.huddleId, userId);
+    if (!remaining.length) {
+      this.endHuddle(orgId, roomId, audience);
+      return null;
     }
+    const nextSession = { ...session, participants: remaining };
+    if (session.meeting && (session.hostUserId ?? session.startedByUserId) === userId) {
+      // Tied seats keep the earliest current join. The original creator is immutable.
+      nextSession.hostUserId = remaining.reduce((first, p) => p.seatIndex < first.seatIndex ? p : first).userId;
+    }
+    orgHuddles!.set(roomId, nextSession);
+    this.emit(orgId, { type: "huddle-updated", roomId, huddle: nextSession }, audience);
+    this.restorePresence(orgId, userId, roomId);
+    return nextSession;
+  }
+
+  endHuddle(orgId: string, roomId: string, audience?: string[]) {
+    const session = this.getHuddle(orgId, roomId);
+    if (!session) return;
+    this.huddles.get(orgId)!.delete(roomId);
+    this.emit(orgId, { type: "huddle-updated", roomId, huddle: null }, audience);
+    for (const participant of session.participants) {
+      if (session.meeting) this.unbindMeeting(orgId, session.huddleId, participant.userId);
+      this.restorePresence(orgId, participant.userId, roomId);
+    }
+  }
+
+  private restorePresence(orgId: string, userId: string, roomId: string) {
     const existing = this.getPresence(orgId, userId);
-    if (existing && existing.presence === "in_huddle") {
-      const hasConn = (this.connections.get(orgId)?.get(userId)?.size ?? 0) > 0;
-      if (hasConn) {
-        this.updatePresence(orgId, userId, existing.displayName, { presence: "online" });
-      }
+    if (existing?.presence === "in_huddle" && existing.activeRoomId === roomId) {
+      this.updatePresence(orgId, userId, existing.displayName, {
+        presence: this.isConnected(orgId, userId) ? "online" : "offline",
+        activeRoomId: null,
+      });
     }
-    return orgHuddles!.get(roomId) ?? null;
   }
 
   getHuddle(orgId: string, roomId: string): HuddleSession | null {

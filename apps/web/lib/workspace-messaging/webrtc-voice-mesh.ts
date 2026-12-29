@@ -33,7 +33,7 @@ interface PeerChannel {
   pannerNode: StereoPannerNode | null;
 }
 
-function resolveDefaultIceServers(): RTCIceServer[] {
+export function resolveDefaultIceServers(): RTCIceServer[] {
   const custom = typeof process !== "undefined" ? process.env.NEXT_PUBLIC_WEBRTC_ICE_SERVERS : undefined;
   if (custom) {
     try {

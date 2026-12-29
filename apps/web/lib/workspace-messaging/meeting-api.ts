@@ -1,0 +1,75 @@
+import { operations as ops, type HuddleParticipant, type HuddleSession, type MeetingDetail, type MeetingSegment, type MeetingSegmentInput, type MeetingSummary } from "@repo/contracts/workspace-messaging";
+import { apiRequest } from "@/lib/api-client";
+
+export type { HuddleParticipant, HuddleSession, MeetingDetail, MeetingSegment, MeetingSegmentInput, MeetingSummary };
+export { MEETING_FINALIZATION_MS } from "@repo/contracts/workspace-messaging";
+
+export interface JoinMeetingOptions {
+  mode: "audio" | "video";
+  title?: string;
+  record: boolean;
+  expectedId?: string;
+}
+export type MeetingParticipantPatch = Partial<Pick<HuddleParticipant, "muted" | "cameraOn" | "screenSharing" | "handRaised" | "speaking">>;
+
+function roomPath(path: string, roomId: string) {
+  return path.replace(":roomId", encodeURIComponent(roomId));
+}
+
+function meetingPath(path: string, huddleId: string) {
+  return path.replace(":huddleId", encodeURIComponent(huddleId));
+}
+
+export async function joinMeeting(sessionToken: string, roomId: string, options: JoinMeetingOptions): Promise<HuddleSession> {
+  const op = ops.startOrJoinHuddle;
+  const res = await apiRequest<unknown>(roomPath(op.path, roomId), { sessionToken, method: op.method, body: options });
+  return op.out.parse(res);
+}
+
+async function updateSelf(sessionToken: string, roomId: string, huddleId: string, patch: MeetingParticipantPatch | { record: boolean }, signal?: AbortSignal) {
+  const op = ops.updateHuddleParticipant;
+  const res = await apiRequest<unknown>(roomPath(op.path, roomId), {
+    sessionToken, signal, method: op.method, body: { ...patch, expectedId: huddleId },
+  });
+  return op.out.parse(res);
+}
+
+export function updateMeetingParticipant(sessionToken: string, roomId: string, huddleId: string, patch: MeetingParticipantPatch, signal?: AbortSignal) {
+  return updateSelf(sessionToken, roomId, huddleId, patch, signal);
+}
+
+export function setMeetingRecording(sessionToken: string, roomId: string, huddleId: string, record: boolean, signal?: AbortSignal) {
+  return updateSelf(sessionToken, roomId, huddleId, { record }, signal);
+}
+
+export async function leaveMeeting(sessionToken: string, roomId: string, huddleId: string, signal?: AbortSignal, expectedJoinedAt?: string): Promise<void> {
+  const op = ops.leaveHuddle;
+  const res = await apiRequest<unknown>(roomPath(op.path, roomId), {
+    sessionToken, signal, keepalive: !signal, method: op.method, body: { expectedId: huddleId, expectedJoinedAt },
+  });
+  op.out.parse(res);
+}
+
+export async function listMeetings(sessionToken: string, roomId?: string, signal?: AbortSignal): Promise<MeetingSummary[]> {
+  const op = ops.listMeetings;
+  const res = await apiRequest<unknown>(op.path, { sessionToken, query: { roomId }, signal });
+  return op.out.parse(res).items;
+}
+
+export async function getMeeting(sessionToken: string, huddleId: string, signal?: AbortSignal, after?: number): Promise<MeetingDetail> {
+  const op = ops.getMeeting;
+  const res = await apiRequest<unknown>(meetingPath(op.path, huddleId), { sessionToken, signal, query: { after: after?.toString() } });
+  return op.out.parse(res);
+}
+
+export async function appendMeetingSegment(sessionToken: string, huddleId: string, segment: MeetingSegmentInput, signal?: AbortSignal): Promise<MeetingSegment> {
+  const op = ops.appendMeetingSegment;
+  const res = await apiRequest<unknown>(meetingPath(op.path, huddleId), { sessionToken, signal, method: op.method, body: segment });
+  return op.out.parse(res);
+}
+
+export async function endMeeting(sessionToken: string, huddleId: string, signal?: AbortSignal): Promise<MeetingDetail> {
+  const op = ops.endMeeting;
+  const res = await apiRequest<unknown>(meetingPath(op.path, huddleId), { sessionToken, signal, method: op.method, body: {} });
+  return op.out.parse(res);
+}

@@ -2,8 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>NSCameraUsageDescription</key>
+  <string>WorkspaceX uses your camera for video meetings when you enable video.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>WorkspaceX uses your microphone for local offline audio recording and real-time speech transcription.</string>
+  <string>WorkspaceX uses your microphone for meetings, audio recordings and optional real-time transcription.</string>
   <key>NSSpeechRecognitionUsageDescription</key>
   <string>WorkspaceX uses speech recognition to transcribe your recordings locally.</string>
 </dict>

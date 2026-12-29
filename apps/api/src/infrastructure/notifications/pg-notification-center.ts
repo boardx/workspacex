@@ -1,9 +1,10 @@
 import { INBOX_INVITE_SOURCE_PREFIX, NOTIFICATION_PAGE_SIZE, Notification, NotificationListOutput, NotificationReadInput } from "@repo/contracts/notifications";
 import type { z } from "zod";
 import type { DatabasePort } from "../../application/ports/database.port";
-import type { NotificationCenter, NotificationViewer, PublishNotificationInput, SupersedeNotificationsInput } from "../../application/notifications/notification-center";
+import { workspaceNotificationTarget, type NotificationCenter, type NotificationViewer, type PublishNotificationInput, type SupersedeNotificationsInput } from "../../application/notifications/notification-center";
 interface Row { source_key: string | null; id: string; kind: Notification["kind"]; title: string; body: string; thread_id: string | null; actionable: boolean; created_at: Date; read_at: Date | null }
 const project = (row: Row): Notification => Notification.parse({
+  ...workspaceNotificationTarget(row.source_key),
   id: row.id, kind: row.kind, title: row.title, body: row.body, threadId: row.thread_id, actionable: row.actionable,
   inboxInviteId: row.kind === "email" && row.source_key?.startsWith(INBOX_INVITE_SOURCE_PREFIX)
     ? row.source_key.slice(INBOX_INVITE_SOURCE_PREFIX.length).split(":", 1)[0] : undefined,

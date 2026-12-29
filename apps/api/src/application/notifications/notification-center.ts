@@ -1,6 +1,18 @@
 import type { z } from "zod";
-import type { Notification, NotificationKind, NotificationListOutput, NotificationReadInput, NotificationReadOutput } from "@repo/contracts/notifications";
+import { Notification, WORKSPACE_HUDDLE_SOURCE_PREFIX, WORKSPACE_MESSAGE_SOURCE_PREFIX, type NotificationKind, type NotificationListOutput, type NotificationReadInput, type NotificationReadOutput } from "@repo/contracts/notifications";
 import type { OrgId } from "../../domain/org-id";
+
+/** Persisted receipts and live toasts must resolve to the same room and invitation. */
+export function workspaceNotificationTarget(sourceKey?: string | null): Pick<Notification, "roomId" | "huddleId"> {
+  const huddle = sourceKey?.startsWith(WORKSPACE_HUDDLE_SOURCE_PREFIX);
+  if (!sourceKey || (!huddle && !sourceKey.startsWith(WORKSPACE_MESSAGE_SOURCE_PREFIX))) return {};
+  const [, roomId, huddleId] = sourceKey.split(":", 3);
+  if (!roomId || !Notification.shape.roomId.safeParse(roomId).success) return {};
+  return huddle && huddleId && Notification.shape.huddleId.safeParse(huddleId).success
+    ? { roomId, huddleId }
+    : { roomId };
+}
+
 /**
  * 全局通知中心端口。任何模块（run 状态、邮件、定时任务……）都通过 `publish` 往里推，
  * 前端只通过 `list`/`markRead` 读。推送方不关心谁在看，读的一方不关心谁推的。

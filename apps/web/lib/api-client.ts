@@ -180,6 +180,8 @@ export interface ApiRequestOptions {
    * `copilotkit-v2-shell.tsx` 的 `fetchThreadList`）。
    */
   readonly signal?: AbortSignal;
+  /** Allow a small teardown request to outlive a page navigation. */
+  readonly keepalive?: boolean;
 }
 
 /**
@@ -251,6 +253,7 @@ export async function apiRequest<T>(path: string, opts: ApiRequestOptions = {}):
     credentials: "include",
     body: opts.multipartBody ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)),
     signal: opts.signal,
+    ...(opts.keepalive && { keepalive: true }),
   });
 
   const text = await res.text();
