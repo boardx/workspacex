@@ -88,6 +88,7 @@ function createMinimalComposerProps(
 ): CopilotKitV2PanelViewProps {
   const noop = vi.fn();
   return {
+    draftStoredForTab: false,
     EMPTY_INPUT_REASON: "chatComposer.empty",
     RECORDING_SEND_REASON: "chatComposer.recording",
     actingAgentId: null,

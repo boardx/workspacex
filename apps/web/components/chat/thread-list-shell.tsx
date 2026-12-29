@@ -317,13 +317,17 @@ export function ThreadCardButton({
         onDoubleClick={canMutate ? startEdit : undefined}
         className={[
           "flex h-9 w-full items-center gap-1.5 rounded-lg [@media(hover:none)]:h-11 px-3 text-left transition-colors duration-base hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          onTogglePin !== undefined ? "group-hover:pr-14 group-focus-within:pr-14 [@media(hover:none)]:!pr-24" : canMutate ? "group-hover:pr-9 group-focus-within:pr-9 [@media(hover:none)]:!pr-12" : "",
+          canMutate ? "max-md:!h-11 max-md:!pr-12 [@media(hover:none)]:!pr-12" : "",
+          onTogglePin !== undefined ? "group-hover:pr-14 group-focus-within:pr-14" : canMutate ? "group-hover:pr-9 group-focus-within:pr-9" : "",
           selected ? "bg-muted text-card-foreground" : "text-card-foreground/80",
         ].join(" ")}
       >
         {/* 2026-08-29 Claude Design 重设计稿——会话卡收成**一行**（人类原话「chat
             sesson必须是一行」）：这里不再是 `flex-col` 两行,只剩标题一行,可选前置
             呼吸点。「进行中」的可见提示从副行文字换成这颗点,见 `ThreadRunningDot`。 */}
+        {canMutate && pinned && (
+          <Pin aria-hidden data-testid="chat-thread-pinned-mark" className="transition-colors duration-fast hidden size-3.5 shrink-0 text-muted-foreground max-md:block [@media(hover:none)]:block" />
+        )}
         {card.status === "running" ? <ThreadRunningDot /> : null}
         {/* 🔴 #2094：`chat-task-workbench-thread-title` 是验收卡 TW-P1-1 的锚点
             （自动命名：线程列表不得一屏全是「新对话」）。锚在标题这一个 span 上，
@@ -365,6 +369,7 @@ export function ThreadCardButton({
             // `p-1.5` 而不是 `p-1`：14px 图标 + 12px 内边距 = 26px，过 TW-A11Y-2 的
             // 24×24 点击区下限（`p-1` 只有 22px，是真会被屏幕阅读器/粗手指用户踩到的缺陷）。
             "absolute right-7 top-1 rounded-md p-1.5 text-transparent [@media(hover:none)]:right-11 [@media(hover:none)]:top-0 [@media(hover:none)]:grid [@media(hover:none)]:h-11 [@media(hover:none)]:w-11 [@media(hover:none)]:place-items-center [@media(hover:none)]:text-muted-foreground transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            canMutate ? "max-md:!hidden [@media(hover:none)]:!hidden" : "",
             pinned ? "group-hover:text-primary group-focus-within:text-primary" : "group-hover:text-muted-foreground group-focus-within:text-muted-foreground",
             "hover:bg-panel-alt hover:text-card-foreground",
           ].join(" ")}
@@ -389,6 +394,7 @@ export function ThreadCardButton({
                  时强制维持可见色，不能让触发它的按钮在自己的菜单还开着时视觉消失。 */
               className={[
                 "absolute right-1 top-1 rounded-md p-1.5 [@media(hover:none)]:right-0 [@media(hover:none)]:top-0 [@media(hover:none)]:grid [@media(hover:none)]:h-11 [@media(hover:none)]:w-11 [@media(hover:none)]:place-items-center [@media(hover:none)]:text-muted-foreground transition-colors duration-fast hover:bg-panel-alt hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "max-md:right-0 max-md:top-0 max-md:grid max-md:size-11 max-md:place-items-center max-md:text-muted-foreground",
                 mode === "menu" ? "text-muted-foreground" : "text-transparent group-hover:text-muted-foreground group-focus-within:text-muted-foreground",
               ].join(" ")}
             >
@@ -396,6 +402,12 @@ export function ThreadCardButton({
             </button>
           </MenuTrigger>
           <MenuContent align="end" sideOffset={4} data-testid="chat-thread-card-menu" className="min-w-28 py-1">
+            {onTogglePin && (
+              <MenuItem data-testid="chat-thread-menu-pin" disabled={pinBusy} onSelect={() => onTogglePin()}
+                className="transition-colors duration-fast hidden min-h-11 gap-1.5 max-md:flex [@media(hover:none)]:flex">
+                <Pin aria-hidden className="size-3.5" />{t(pinned ? "chatEntry.unpinBrowser" : "chatEntry.pinBrowser")}
+              </MenuItem>
+            )}
             {/* onSelect preventDefault：`open` 由 `mode` 状态机控制，选中项要切到
                 editing/deleting 而不是让 Radix 自己的「选中即关闭」把 mode 抢回 "view"。 */}
             <MenuItem

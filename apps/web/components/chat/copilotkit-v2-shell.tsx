@@ -1138,6 +1138,7 @@ export function CopilotKitV2Shell({
   const conversationTitle = displayConversationTitle(currentCard?.title, t("chatEntry.untitled"))
     ?? (projectId ? t("chatEntry.projectConversation") : t("chatEntry.personalConversation"));
   useBrowserTitle(conversationTitle);
+  const returnToThread = [t("chatEntry.backToConversation"), conversationTitle].join(" · ");
   const canCreate = threads?.capabilities.includes("thread.mutate") ?? false;
 
   /**
@@ -1434,10 +1435,10 @@ export function CopilotKitV2Shell({
           size="xs"
           variant="ghost"
           ref={mobileToggle}
-          className="h-10 min-w-10"
+          className="h-10 min-w-10 max-w-full"
           data-testid="copilotkit-v2-mobile-list-toggle"
           aria-controls={sessionPaneId}
-          aria-label={mobileListOpen ? t("chatEntry.backToConversation") : t("chatEntry.conversationList")}
+          aria-label={mobileListOpen ? returnToThread : t("chatEntry.conversationList")}
           aria-expanded={mobileListOpen}
           onClick={(event) => {
             // Touch users opening the list to browse should not get a soft keyboard.
@@ -1446,7 +1447,7 @@ export function CopilotKitV2Shell({
           }}
         >
           <PanelLeft aria-hidden className="h-4 w-4" />
-          {mobileListOpen ? t("chatEntry.backToConversation") : !splitLayout && t("chatEntry.conversationList")}
+          {mobileListOpen ? <span className="min-w-0 truncate">{returnToThread}</span> : !splitLayout && t("chatEntry.conversationList")}
         </Button>
       </div>
       <aside

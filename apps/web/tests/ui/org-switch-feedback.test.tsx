@@ -339,6 +339,7 @@ describe("所有模块共用无横向顶栏的壳层", () => {
     render(<Shell organizations={[{ id: "o1", label: "研发一部" }]}><div>模块内容</div></Shell>);
     expect(screen.queryByTestId("shell-topbar")).toBeNull();
     expect(screen.getByTestId("shell-main").textContent).toContain("模块内容");
+    fireEvent.click(screen.getByTestId("mobile-apps"));
     fireEvent.pointerDown(screen.getByTestId("org-switcher-mobile"), { button: 0 });
     expect(screen.getByTestId("org-menu-mobile")).toBeTruthy();
     fireEvent.keyDown(screen.getByTestId("org-menu-mobile"), { key: "Escape" });

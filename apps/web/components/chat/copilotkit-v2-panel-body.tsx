@@ -1729,7 +1729,7 @@ function useCopilotKitV2PanelController({
   /** 底部状态行只在有话要说时出现（2026-09-08 人类指令去掉常驻的快捷键/麦克风提示）。 */
   const composerFooterVisible =
     runningReplyAck !== null
-    || (sendDisabledReason !== null && sendDisabledReason !== RECORDING_SEND_REASON
+    || (sendDisabledReason !== null && sendDisabledReason !== RECORDING_SEND_REASON && sendDisabledReason !== "chatEntry.offline"
       && (sendDisabledReason !== EMPTY_INPUT_REASON || emptySendHint) && !attach.hasUploading);
   const emptySendHintTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashEmptySendHint = React.useCallback(() => {
@@ -1817,6 +1817,7 @@ function useCopilotKitV2PanelController({
     hostRunPresent,
     initialChatThreadId,
     inputDraft,
+    draftStoredForTab: composerDraft.storedForTab,
     insertAttachmentMention,
     interjectPending,
     interjectionRun,
