@@ -189,170 +189,189 @@ pub(super) fn build(ws: &Value, is_en: bool) -> String {
         }
     };
 
-    if is_en {
-        let get_en = get_or_tbd;
-        let topic_en = if topic.trim().is_empty() {
-            "TBD"
-        } else {
-            topic
-        };
-        let hmw_en = if hmw.trim().is_empty() { "TBD" } else { hmw };
-        let team_header = if team.trim().is_empty() {
-            title.to_string()
-        } else {
-            format!("{team} · {title}")
-        };
-        let members_en = roster();
-        format!(
-                "# Student Design Thinking Project Report · {title}\n\n{edition}\n\n\
-                ## 1. Project Background\n\n\
-                ### 1.1 Project Origin & Motivation\n\
-                Project: {team_header}. Design question: {topic_en}.\n\nReported challenge: \"{}\". Target users: {}. Context: {}.\n\n\
-                ### 1.2 Project Goals & Expected Value\n\
-                The intended outcome for {} is \"{}\". The proposed concept is \"{}\".\n\n\
-                ### 1.3 Scope, Timeline & Collaboration\n\
-                This report draws on the material entered in the AIDT workshop. The timeline and collaboration methods need confirmation from the team.\n\n\
-                ## 2. User Empathy & Insights\n\n\
-                ### 2.1 Target Users & Typical Context\n\
-                Target users are {}, operating within the typical context of \"{}\".\n\n\
-                ### 2.2 User Struggles & Existing Obstacles\n\
-                Reported difficulty: \"{}\". Observed behavior: \"{behavior}\".\n\n\
-                ### 2.3 Interview Evidence & Core Needs\n\
-                Interview participant: {}. Recorded quote: \"{}\". Context: {}. Identified need: {}.\n\n\
-                ## 3. Problem Definition (HMW)\n\n\
-                ### 3.1 Synthesized User Persona\n\
-                User persona in the workshop record: {}.\n\n\
-                ### 3.2 How Might We (HMW) Challenge & Success Criteria\n\
-                HMW statement: {hmw_en}. Validation goal: {}.\n\n\
-                ## 4. Ideation & Concept Selection\n\n\
-                ### 4.1 Proposed Concept\n\
-                Concept recorded in the workshop: \"{}\".\n\n\
-                ### 4.2 End-to-End User Flow\n\
-                Step-by-step usage journey: {}.\n\n\
-                ## 5. Prototype & Storyboard\n\n\
-                ### 5.1 Prototype Purpose & Visual Structure\n\
-                Prototype purpose: \"{}\". Visual description: \"{}\".\n\n\
-                ### 5.2 Design, Implementation & Evidence\n\
-                Proposed design: \"{}\". Implementation status: {}. Evidence of outcomes: {}.\n\n\
-                ## 6. Testing Feedback & Team Reflection\n\n\
-                ### 6.1 Testing Goal, Live Feedback & Iteration Plan\n\
-                Testing goal: \"{goal}\"\n\n{feedback}\n\n\
-                ### 6.2 Team Roles & Key Takeaways\n\
-                {members_en}. Role allocation: {}. Question for the team: Would the proposed change address the main obstacle for the target users?\n\nObstacle: {}. Proposed change: {}. Target users: {}.",
-                get_en(0, "遇到的问题"),
-                get_en(0, "目标用户"),
-                get_en(0, "具体场景"),
-                get_en(0, "目标用户"),
-                outcome,
-                get_en(3, "一句话点子"),
-                get_en(0, "目标用户"),
-                get_en(0, "具体场景"),
-                get_en(0, "遇到的问题"),
-                get_en(1, "访谈对象"),
-                get_en(1, "一句原话"),
-                get_en(1, "当时情境"),
-                get_en(2, "核心需求"),
-                get_en(2, "画像名称"),
-                get_en(5, "测试目标"),
-                get_en(3, "一句话点子"),
-                get_en(3, "使用过程"),
-                get_en(4, "原型用途"),
-                get_en(4, "展示图说明"),
-                get_en(3, "一句话点子"),
-                fact("4.6"),
-                fact("5.2"),
-                roles(),
-                get_en(2, "核心阻碍"),
-                get_en(5, "本轮改进"),
-                get_en(0, "目标用户")
-            )
+    let count = ws["steps"]
+        .as_array()
+        .map(|steps| {
+            steps
+                .iter()
+                .take(6)
+                .filter(|step| step["confirmed"] == true)
+                .count()
+        })
+        .unwrap_or(0);
+    let progress = if is_en {
+        "Confirmed design activities"
     } else {
-        let get = get_or_tbd;
-        let role = get(0, "目标用户");
-        let quote = get(1, "一句原话");
-        let testimony = match (role == tbd, quote == tbd) {
-            (_, true) => "访谈原话待补。".to_owned(),
-            (true, false) => format!("受访者在访谈中提到「{quote}」。"),
-            (false, false) => format!("受访者是{role}，在访谈中提到「{quote}」。"),
+        "已确认设计环节"
+    };
+    edition.push_str(&format!(" · {progress} {count} / 6"));
+    let team_header = if team.trim().is_empty() {
+        title.clone()
+    } else {
+        format!("{team} · {title}")
+    };
+    let get = get_or_tbd;
+    let role = get(0, "目标用户");
+    let quote = get(1, "一句原话");
+    let testimony = match (role == tbd, quote == tbd) {
+        (_, true) => "访谈原话待补。".to_owned(),
+        (true, false) => format!("受访者在访谈中提到「{quote}」。"),
+        (false, false) => format!("受访者是{role}，在访谈中提到「{quote}」。"),
+    };
+    let background = if !combined_roles && fact("2.1") != tbd && !members.trim().is_empty() {
+        fact("2.1")
+    } else if !combined_roles && fact("2.1") != tbd {
+        String::new()
+    } else if members.trim().is_empty() {
+        "成员名单及专业背景待补。".to_owned()
+    } else {
+        "专业背景待补。".to_owned()
+    };
+
+    let template = if is_en {
+        &templates().en
+    } else {
+        &templates().zh
+    };
+    let mut markdown = interpolate(&template.join("\n\n"), |key| match key {
+        "title" => title.clone(),
+        "team_header" => team_header.clone(),
+        "edition" => edition.clone(),
+        "topic" if !topic.trim().is_empty() => topic.to_owned(),
+        "hmw" if !hmw.trim().is_empty() => hmw.to_owned(),
+        "topic" | "hmw" => tbd.to_owned(),
+        "outcome" => outcome.clone(),
+        "goal" => goal.clone(),
+        "feedback" => feedback.clone(),
+        "behavior" => behavior.clone(),
+        "testimony" => testimony.clone(),
+        "background" => background.clone(),
+        "roster" => roster(),
+        "roles" => roles(),
+        _ => match key.split_once(':') {
+            Some(("fact", name)) => fact(name),
+            Some(("step", path)) => path
+                .split_once(':')
+                .and_then(|(i, field)| i.parse::<usize>().ok().map(|n| get(n, field)))
+                .unwrap_or_else(|| tbd.to_owned()),
+            _ => {
+                debug_assert!(false, "unknown template field {key}");
+                tbd.to_owned()
+            }
+        },
+    });
+    append_evidence(ws, &mut markdown, is_en, tbd);
+    markdown
+}
+
+// Keep the printable chapter order and wording in the same source as Web.
+#[derive(serde::Deserialize)]
+struct Templates {
+    en: Vec<String>,
+    zh: Vec<String>,
+}
+
+fn templates() -> &'static Templates {
+    static TEMPLATES: std::sync::OnceLock<Templates> = std::sync::OnceLock::new();
+    TEMPLATES.get_or_init(|| {
+        serde_json::from_str(include_str!(
+            "../../../../apps/aidt-studio/public/assets/aidt-report-templates.json"
+        ))
+        .expect("invalid AIDT report templates")
+    })
+}
+
+// Scan only the trusted source, never expand a placeholder inside a user's quote.
+fn interpolate(mut template: &str, resolve: impl Fn(&str) -> String) -> String {
+    let mut result = String::with_capacity(template.len());
+    while let Some((before, rest)) = template.split_once('{') {
+        let Some((key, after)) = rest.split_once('}') else {
+            break;
         };
-        let background = if !combined_roles && fact("2.1") != tbd && !members.trim().is_empty() {
-            fact("2.1")
-        } else if !combined_roles && fact("2.1") != tbd {
-            String::new()
-        } else if members.trim().is_empty() {
-            "成员名单及专业背景待补。".to_owned()
-        } else {
-            "专业背景待补。".to_owned()
-        };
-        let topic = if topic.trim().is_empty() {
-            "待补"
-        } else {
-            topic
-        };
-        let hmw = if hmw.trim().is_empty() { "待补" } else { hmw };
-        format!(
-                "# 学生设计思维项目报告 · {title}\n\n{edition}\n\n\
-                ## 一、项目背景\n\n\
-                ### 1.1 项目缘起与选题动机\n\
-                本轮命题为「{topic}」。\n\n\
-                ### 1.2 项目目标与预期价值\n\
-                本轮验证目标为「{outcome}」，拟议方案为「{}」。\n\n\
-                ### 1.3 项目范围、周期与资源条件\n\
-                本报告依据 AIDT 工作坊中已填写的材料整理。项目周期与资源条件待团队补充。\n\n\
-                ## 二、团队介绍\n\n\
-                ### 2.1 团队成员与专业背景\n\
-                {}\n\n{background}\n\n\
-                ### 2.2 成员分工与优势互补\n\
-                {}\n\n\
-                ### 2.3 团队协作方式与决策机制\n\
-                协作方式与决策依据待团队补充。\n\n\
-                ## 三、用户与问题\n\n\
-                ### 3.1 目标用户与典型使用场景\n\
-                目标用户为{}，典型场景发生在「{}」。\n\n\
-                ### 3.2 用户面临的困难与现有应对方式\n\
-                主要困难是「{}」。记录中的现有做法为「{behavior}」。\n\n\
-                ### 3.3 调研证据与核心需求\n\
-                访谈对象为「{}」。记录中的原话是「{}」，当时情境为「{}」。工作坊记录的核心需求是「{}」。\n\n\
-                ### 3.4 核心设计问题与成功标准\n\
-                本轮设计问题为「{hmw}」，验证目标为「{}」。\n\n\
-                ## 四、项目过程\n\n\
-                ### 4.1 共情与用户经历\n\
-                访谈对象、原话及对应情境见第 3.3 节。\n\n\
-                ### 4.2 定义：从调研发现中提炼设计挑战\n\
-                {testimony}结合「{}」这一困难，小组提出的设计问题为「{hmw}」。\n\n\
-                ### 4.3 构思与使用过程\n\
-                方案构想为「{}」，使用过程为「{}」。\n\n\
-                ### 4.4 原型：将关键想法转化为可体验的样稿或模型\n\
-                原型用途为「{}」。展示图说明为「{}」。\n\n\
-                ### 4.5 测试目标、反馈与改进项\n\
-                测试目标为「{goal}」。\n\n{feedback}\n\n\
-                ### 4.6 实施进展\n\
-                {}\n\n\
-                ## 五、成果与影响\n\n\
-                ### 5.1 设计方案与使用方式\n\
-                本轮记录的方案为「{}」，使用方式见第 4.3 节。\n\n\
-                ### 5.2 目标达成情况与成效证据\n\
-                {}\n\n\
-                ### 5.3 对用户及相关参与者的实际影响\n\
-                核对第 5.2 节的证据时，需关注{}面对「{}」时的体验是否发生变化。\n\n\
-                ### 5.4 成果的适用范围与延续条件\n\
-                适用范围与持续运行所需条件待团队确认。\n\n\
-                ## 六、团队反思\n\n\
-                ### 6.1 关键转折与团队认知的变化\n\
-                团队如何理解「{}」这一阻碍？哪些材料支持这一判断？\n\n\
-                ### 6.2 团队协作中的收获与不足\n\
-                哪些分工有助于推进项目，哪些协作环节仍需调整？\n\n\
-                ### 6.3 成员个人贡献与能力成长\n\
-                待团队成员结合个人负责环节补录成长反思。\n\n\
-                ### 6.4 再做一次时会保留的方法与改进的做法\n\
-                本轮记录的改进项为「{}」。下一轮如何检验这项改进是否有效？",
-                get(3, "一句话点子"),
-                roster(), roles(),
-                get(0, "目标用户"), get(0, "具体场景"), get(0, "遇到的问题"),
-                get(1, "访谈对象"), get(1, "一句原话"), get(1, "当时情境"), get(2, "核心需求"),
-                get(5, "测试目标"), get(0,"遇到的问题"), get(3, "一句话点子"), get(3, "使用过程"),
-                get(4, "原型用途"), get(4, "展示图说明"), fact("4.6"), get(3, "一句话点子"), fact("5.2"),
-                get(0, "目标用户"), get(0, "具体场景"), get(2, "核心阻碍"), get(5, "本轮改进")
-            )
+        result.push_str(before);
+        result.push_str(&resolve(key));
+        template = after;
+    }
+    result.push_str(template);
+    result
+}
+
+fn append_evidence(ws: &Value, markdown: &mut String, en: bool, tbd: &str) {
+    let labels = if en {
+        ["Additional evidence", "Interviewee", "Quote", "Observation"]
+    } else {
+        ["补充资料", "受访者", "一句原话", "观察到的行为"]
+    };
+    let mut notes = vec![];
+    if let Some(participants) = ws["steps"][1]["interviews"].as_array() {
+        for person in participants {
+            let value = |key: &str| person[key].as_str().unwrap_or("").trim();
+            let name = value("interviewee");
+            let quote = value("selectedQuote");
+            let mut observed = value("behavior");
+            if observed.is_empty() {
+                observed = value("context")
+            }
+            if quote.is_empty() && observed.is_empty() {
+                continue;
+            }
+            if participants.len() == 1
+                && name == field(ws, 1, "访谈对象")
+                && (quote.is_empty() || quote == field(ws, 1, "一句原话"))
+                && (observed.is_empty()
+                    || observed == field(ws, 1, "观察到的行为")
+                    || observed == field(ws, 1, "当时情境"))
+            {
+                continue;
+            }
+            notes.push(format!(
+                "- {} · {}",
+                labels[1],
+                if name.is_empty() { tbd } else { name }
+            ));
+            for (label, raw) in [(labels[2], quote), (labels[3], observed)] {
+                if !raw.is_empty() {
+                    notes.push(format!("  - {label} · {raw}"));
+                }
+            }
+        }
+    }
+    if let Some(facts) = ws["report"]["facts"].as_object() {
+        let mut extra: Vec<_> = facts
+            .iter()
+            .filter_map(|(key, value)| {
+                let v = value.as_str()?.trim();
+                (!v.is_empty() && !matches!(key.as_str(), "2.1" | "2.2" | "4.6" | "5.2"))
+                    .then_some((key, v))
+            })
+            .collect();
+        extra.sort_unstable();
+        notes.extend(extra.iter().map(|(key, v)| format!("- {key} · {v}")));
+    }
+    if !notes.is_empty() {
+        markdown.push_str(&format!("\n\n## {}\n\n{}", labels[0], notes.join("\n")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn dual_language_template_does_not_process_user_text_as_markup_slots() {
+        let ws = json!({"title":"{feedback}", "steps":[{"confirmed":true},{"interviews":[
+          {"interviewee":"阿明","selectedQuote":"{title}","transcript":"PRIVATE"},
+          {"interviewee":"小方","behavior":"排队等候"}
+        ]},{},{},{"selectedPrototypeId":"chosen","prototypeGallery":[{"id":"chosen","version":3}]},{}],
+        "report":{"facts":{"other":"other evidence","4.6":"unique status"}}});
+        for en in [false, true] {
+            let text = build(&ws, en);
+            assert!(text.contains(" · {feedback}") && text.contains(" · {title}"));
+            assert!(text.contains(" V3 · ") && text.contains("1 / 6"));
+            assert!(text.contains("阿明") && text.contains("小方") && text.contains("排队等候"));
+            assert_eq!(text.matches("unique status").count(), 1);
+            assert!(text.ends_with("- other · other evidence"));
+            assert!(!text.contains("PRIVATE") && !text.contains("{step:"));
+        }
     }
 }

@@ -7,6 +7,7 @@
  * `/_aidt/api/*` before Next.js is reached.
  */
 
+import { renderCloudReport } from "./cloud-report-template";
 import { legacyInterviewEvidence } from "../../../aidt-studio/web/legacyInterview";
 import { buildTailoredCandidates, captureTopic, saveGrid } from "./cloud-workshop-input";
 import { draftInterview, regenerateInterviewGuide } from "./cloud-interview-guide";
@@ -533,81 +534,7 @@ export function buildStepGuidanceReply(
 }
 
 export function buildWorkshopReportMarkdown(ws: CloudWorkshop, version = ws.report.generatedAt || ws.updatedAt): string {
-  const isEn = (ws.engine?.lang || "zh").toLowerCase().startsWith("en");
-  const lines: string[] = isEn
-    ? [
-        `# ${ws.title}`,
-        "",
-        `- Team: ${ws.teamName || "Design Thinking Team"}`,
-        `- Members: ${ws.members || "Unassigned"}`,
-        `- Report version: ${version}`,
-        `- Confirmed design activities: ${ws.steps.filter((s) => s.confirmed).length} / 6`,
-        "",
-        "## Design Thinking Process Summary",
-      ]
-    : [
-        `# ${ws.title}`,
-        "",
-        `- 小组名称：${ws.teamName || "设计思维小组"}`,
-        `- 小组成员：${ws.members || "待补充"}`,
-        `- 报告版本：${version}`,
-        `- 已确认设计环节：${ws.steps.filter((s) => s.confirmed).length} / 6`,
-        "",
-        "## 设计思维全链路复盘",
-      ];
-
-  ws.steps.forEach((step, idx) => {
-    const label = isEn ? STEP_LABELS_EN[idx] : STEP_LABELS_ZH[idx];
-    lines.push("", `### 0${idx + 1} · ${label}`);
-    if (step.chosen) {
-      lines.push(isEn ? `- Selected Topic: ${step.chosen}` : `- 选定命题：${step.chosen}`);
-    }
-    if (step.hmwChoice) {
-      lines.push(isEn ? `- HMW Challenge: ${step.hmwChoice}` : `- HMW 设计挑战：${step.hmwChoice}`);
-    }
-    const participants = idx === 1 ? step.interviews : [];
-    const fieldEntries = Object.entries(step.fields).filter(([key, v]) =>
-      Boolean(v?.trim()) && !(participants.length && ["一句原话", "当时情境", "观察到的行为"].includes(key)));
-    const seen = new Set([step.chosen, step.hmwChoice]);
-    for (const [k, v] of fieldEntries) {
-      if (seen.has(v.trim())) continue;
-      if (idx === 5 && step.feedbackGrid) {
-        if (k === "现场反馈" && Object.values(step.feedbackGrid).some(Boolean)) continue;
-        if (k === "测试发现" && v.trim() === step.feedbackGrid.negative?.trim()) continue;
-      }
-      lines.push(`- ${k}: ${v.trim()}`);
-      seen.add(v.trim());
-    }
-    if (idx === 5 && step.feedbackGrid) {
-      const grid = step.feedbackGrid;
-      const labels = isEn ? ["Worked well", "Friction", "Questions", "Ideas"] : ["有效亮点", "操作卡点", "用户疑问", "新点子"];
-      [grid.positive, grid.negative, grid.question, grid.newIdea].forEach((value, i) => {
-        if (value?.trim()) lines.push(`- ${labels[i]}: ${value.trim()}`);
-      });
-    }
-    for (const participant of participants) {
-      const observation = participant.behavior || participant.context;
-      if (!participant.selectedQuote && !observation) continue;
-      lines.push(`- ${isEn ? "Interviewee" : "受访者"}: ${participant.interviewee}`);
-      if (participant.selectedQuote) lines.push(`  - ${isEn ? "Quote" : "一句原话"}: ${participant.selectedQuote}`);
-      if (observation) lines.push(`  - ${isEn ? "Observation" : "观察到的行为"}: ${observation}`);
-    }
-    if (!fieldEntries.length && !participants.length && step.notes.length > 0) {
-      const latest = step.notes[step.notes.length - 1];
-      if (latest?.value) {
-        lines.push(isEn ? `- Key Note: ${latest.value}` : `- 核心记录：${latest.value}`);
-      }
-    }
-    if (!step.chosen && !step.hmwChoice && !participants.length && fieldEntries.length === 0 && step.notes.length === 0) {
-      lines.push(isEn ? "- Ready for team synthesis." : "- 待补充团队共创记录。");
-    }
-  });
-
-  if (Object.keys(ws.report.facts).length) lines.push("", isEn ? "## Additional evidence" : "## 补充资料");
-  for (const [id, value] of Object.entries(ws.report.facts)) {
-    lines.push(`- ${id}: ${value}`);
-  }
-  return lines.join("\n");
+  return renderCloudReport(ws, version);
 }
 
 export class CloudAidtWorkshopStore {
