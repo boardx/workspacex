@@ -26,6 +26,33 @@ import {
 const KEY = panelWidthStorageKey("chat-inspector");
 const OVERVIEW_KEY = panelWidthStorageKey(CHAT_OVERVIEW_WIDTH.id);
 
+// The inspector and Radix observe different elements in the same render.
+// Notify only observers watching the element whose dimensions changed.
+class TestResizeObserver implements ResizeObserver {
+  private readonly targets = new Set<Element>();
+  constructor(private readonly callback: ResizeObserverCallback) {}
+  observe(target: Element) {
+    this.targets.add(target);
+    observers.add(this);
+  }
+  unobserve(target: Element) {
+    this.targets.delete(target);
+    if (!this.targets.size) observers.delete(this);
+  }
+  disconnect() {
+    this.targets.clear();
+    observers.delete(this);
+  }
+  notify(target: Element) {
+    if (!this.targets.has(target)) return;
+    const contentRect = target.getBoundingClientRect();
+    const size = [{ inlineSize: contentRect.width, blockSize: contentRect.height }];
+    this.callback([{ target, contentRect, contentBoxSize: size, borderBoxSize: size,
+      devicePixelContentBoxSize: size }], this);
+  }
+}
+const observers = new Set<TestResizeObserver>();
+
 function props(overrides: Partial<ChatTaskInspectorProps> = {}): ChatTaskInspectorProps {
   return {
     hasSelection: true, threadId: "t-1", artifacts: null, materials: null, loading: false,
@@ -37,13 +64,14 @@ function props(overrides: Partial<ChatTaskInspectorProps> = {}): ChatTaskInspect
 /** 桌面态：`matchMedia` 默认在 jsdom 里返回 false（非移动），显式给一个稳定实现。 */
 beforeEach(() => {
   window.localStorage.clear();
+  vi.stubGlobal("ResizeObserver", TestResizeObserver);
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false, media: query, onchange: null,
     addEventListener: () => {}, removeEventListener: () => {},
     addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
   }));
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); observers.clear(); vi.unstubAllGlobals(); });
 
 const aside = (): HTMLElement => screen.getByTestId("chat-task-workbench-inspector");
 /**
@@ -152,10 +180,17 @@ it("resets with double click or Enter and remembers manual changes independently
   expect(handle).toHaveAttribute("aria-controls", aside().id);
   expect(handle).toHaveAttribute("aria-valuemin", "280");
   expect(handle).toHaveAttribute("aria-valuemax", "640");
+  act(() => handle.focus());
+  expect(handle).toHaveAccessibleDescription(/Esc.*Enter/);
   fireEvent.keyDown(handle, { key: "End" });
+  expect(screen.getByTestId("panel-width-boundary")).toHaveTextContent("已到最大宽度");
   expect(aside().style.width).toBe("640px");
   fireEvent.doubleClick(handle);
   expect(aside().style.width).toBe("340px");
+  expect(screen.getByTestId("panel-width-boundary")).toHaveTextContent(/^$/);
+  fireEvent.click(screen.getByTestId("chat-overview-undo-width"));
+  expect(aside().style.width).toBe("640px");
+  expect(window.localStorage.getItem(OVERVIEW_KEY)).toBe("640");
   fireEvent.keyDown(handle, { key: "Home" });
   expect(aside().style.width).toBe("280px");
   fireEvent.keyDown(handle, { key: "Enter" });
@@ -171,12 +206,6 @@ it("resets with double click or Enter and remembers manual changes independently
 
 it("clamps the displayed width when less space is available and restores the saved preference", () => {
   window.localStorage.setItem(OVERVIEW_KEY, "530");
-  let resize = () => {};
-  vi.stubGlobal("ResizeObserver", class {
-    constructor(callback: () => void) { resize = callback; }
-    observe() {}
-    disconnect() {}
-  });
   render(<div><div data-chat-center data-testid="center" />
     <ChatTaskInspector {...props({ sessionOverview: true, dockedOverview: true })} /></div>);
   const center = screen.getByTestId("center");
@@ -190,7 +219,7 @@ it("clamps the displayed width when less space is available and restores the sav
   expect(screen.getByRole("separator")).toHaveAttribute("aria-valuemax", "320");
   expect(window.localStorage.getItem(OVERVIEW_KEY)).toBe("530");
   available = 1200;
-  act(() => resize());
+  act(() => { observers.forEach(observer => observer.notify(center)); });
   expect(aside().style.width).toBe("530px");
 });
 
@@ -299,13 +328,20 @@ it("opens a generated file from the overview and keeps its draft through closing
     expect(screen.getByRole("heading", { name: /产物\s*1/ })).toBeVisible();
     expect(screen.queryByText("生成的文件会出现在这里")).toBeNull();
     fireEvent.click(row);
+    const edit = await screen.findByTestId("chat-preview-edit");
+    expect(edit).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(edit);
     const editor = await screen.findByTestId("artifact-edit-instruction");
+    expect(editor).toBeVisible();
     expect(screen.queryByTestId("chat-artifacts-panel")).toBeNull();
     expect(await screen.findByTestId("chat-task-workbench-artifact-export")).toBeEnabled();
     fireEvent.change(editor, { target: { value: "Shorten the report" } });
     fireEvent.click(screen.getByTestId("chat-task-workbench-inspector-collapse"));
     expect(screen.queryByTestId("artifact-edit-instruction")).toBeNull();
     expand();
+    const reopen = await screen.findByTestId("chat-preview-edit");
+    expect(reopen).toHaveTextContent("有未提交的修改");
+    fireEvent.click(reopen);
     expect(await screen.findByTestId("artifact-edit-instruction")).toHaveValue("Shorten the report");
     expect(screen.getByTestId("artifact-version-picker")).toHaveAccessibleName("选择版本，当前为版本 1");
   } finally {

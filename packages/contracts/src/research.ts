@@ -1,3 +1,4 @@
+export { researchYearSignal, researchYearWindow, researchReferenceIsIndex } from "./research-evidence-scope";
 import { CreditRequiredBody } from "./billing-consumption";
 export { groupReportFollowUps, reportFollowUpRetryId } from "./research-follow-ups";
 export { researchReportPreview } from "./research-report-preview";
@@ -1039,6 +1040,18 @@ export const GuidedResearchActivityEvent = z.object({
   taskId: z.string().min(1).nullable(), summary: z.string().trim().min(1).max(1000),
   occurredAt: z.string(), status: z.enum(["started", "succeeded", "failed", "paused"]),
 }).strict();
+/** Evidence IDs use enabled outline order before any display sorting. Within
+ * a section a repeated question belongs to its first occurrence. */
+export function guidedResearchReportQuestions(sections: readonly z.infer<typeof GuidedResearchOutlineSection>[]) {
+  return sections.flatMap((section, index) => {
+    const seen = new Set<string>();
+    const entries = [...section.questions.map((question) => ({ question, subsectionId: undefined as string | undefined })),
+      ...(section.subsections ?? []).flatMap((subsection) => subsection.questions.map((question) => ({ question, subsectionId: subsection.id })))];
+    return entries.filter(({ question }) => { if (seen.has(question)) return false; seen.add(question); return true; })
+      .map(({ question, subsectionId }, flatIndex) => ({ id: `chapter:${index}/question:${flatIndex}`, sectionId: section.id, ...(subsectionId ? { subsectionId } : {}), question }));
+  });
+}
+
 export const GuidedResearchCoverageItem = z.object({
   sectionId: z.string().min(1), questionId: z.string().min(1),
   status: z.enum(["answered", "weak", "missing"]), evidenceIds: z.array(z.string().min(1)),
@@ -1085,6 +1098,7 @@ export const GuidedResearchRuntime = z.object({
   reportSourceAliases: z.array(z.object({ alias: z.string().min(1), sourceId: z.string().min(1) }).strict()).optional(),
   reportPartial: z.boolean().optional(),
   reportTimeline: z.array(GuidedResearchReportTimelineStep).max(63).optional(),
+  reportEditedAt: z.string().datetime().optional(),
   reportDraft: GuidedResearchReport.nullable().optional(),
   reportQualityWarnings: z.array(GuidedResearchQualityWarning).max(30).optional(),
   reportPrevious: GuidedResearchPreviousReport.nullable().optional(),

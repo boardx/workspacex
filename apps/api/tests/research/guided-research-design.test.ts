@@ -2,9 +2,18 @@ import { guidedResearchReply } from "../../scripts/loopback-guided-research";
 import { generateResearchPlan } from "../../src/application/research/guided-research-plan";
 import { research as C } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
-import { validateGeneratedResearchDesign, preserveResearchDesign, researchDesignInstruction } from "../../src/application/research/guided-research-design";
+import { planInstruction, validateGeneratedResearchDesign, preserveResearchDesign, researchDesignInstruction } from "../../src/application/research/guided-research-design";
 
 describe("newly generated research design quality", () => {
+  it("keeps quantitative, audience and geographic limits in both plan generation paths", () => {
+    for (const instruction of [planInstruction, researchDesignInstruction("directions"), researchDesignInstruction("outline")]) {
+      expect(instruction).toContain("sample, denominator, period and source");
+      expect(instruction).toContain("not estimable");
+      expect(instruction).toContain("illustrative locations");
+      expect(instruction).toContain("evidence gaps");
+    }
+    expect(researchDesignInstruction("brief")).toContain("intended audience");
+  });
   it("requires plan and subsection headings to use the research brief language", () => {
     expect(researchDesignInstruction("outline")).toContain("same language as the user's brief");
     expect(researchDesignInstruction("outline")).toContain("generic English labels");

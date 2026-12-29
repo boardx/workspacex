@@ -10,6 +10,7 @@ import { formatElapsed } from "@/components/plan-control/plan-run-progress";
 import { cn } from "@/lib/utils";
 import { RunProgressButterfly } from "@/components/chat/run-progress-butterfly";
 import type { ExecutionEvent } from "@repo/contracts/execution-journal";
+import { summarizeTraceActivity } from "@/lib/chat-workbench/trace-activity";
 import { traceEntries, groupTraceRows, type TraceEntry } from "@/lib/chat-workbench/run-trace";
 import { toolLabel, toolObject, isEmptyToolResult } from "@/lib/chat-workbench/tool-label";
 import { toolUrl } from "@/lib/chat-workbench/external-url";
@@ -150,6 +151,7 @@ export function RunTracePanel({ runId, author, events, running = false, expanded
   };
   const id = React.useId();
   const entries = React.useMemo(() => traceEntries(events), [events]);
+  const { available, skills, tools, direct } = React.useMemo(() => summarizeTraceActivity(events), [events]);
   const rows = React.useMemo(() => groupTraceRows(entries), [entries]);
   // 2026-09-30 计划只留消息流这一处：每一步点开看它做过的动作（原右栏「进度」页签的内容搬到这里）。
   const stepActions = React.useMemo(() => actionsByPlanStep(entries), [entries]);
@@ -183,13 +185,13 @@ export function RunTracePanel({ runId, author, events, running = false, expanded
   const start = Date.parse(started.emittedAt);
   const end = active ? now : Date.parse(events[events.length - 1]!.emittedAt);
   const seconds = Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, Math.floor((end - start) / 1000)) : 0;
-  const elapsed = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  const elapsed = mainChat
+    ? formatElapsed(seconds * 1000, locale).replace(/(\d)(\p{Script=Han})/gu, "$1 $2 ").trim()
+    : `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
   const label = legacy ? t("chatTrace.legacy") : status?.kind === "status" && status.status === "cancelled" ? t("chatTrace.stopped") : status?.kind === "status" && status.status === "failed" ? t("chatTrace.failed") : status?.kind === "status" && status.status === "paused" ? t("chatTrace.paused") : status?.kind === "status" && status.status === "awaiting_tool_permission" ? t("chatTrace.awaiting") : active ? t("chatTrace.running") : t("chatTrace.trace");
   const runFailed = status?.kind === "status" && status.status === "failed";
   const failed = entries.some((entry) => entry.status === "failed");
   const showFailureControls = isSettledFailureTrace(events);
-  const tools = entries.filter((entry) => entry.kind === "tool").length;
-  const skills = entries.filter((entry) => entry.kind === "skill").length;
   const hasSubtasks = entries.some((entry) => entry.kind === "tool" && entry.text === "spawn_async_task");
   /**
    * issue #3320 的活性文案（此刻在做什么 · 已完成 N 步）现在就画在**这一行的最前面**，
@@ -198,8 +200,13 @@ export function RunTracePanel({ runId, author, events, running = false, expanded
    */
   const compact = finishedOk && !active && !failed;
   const head = active ? null : failed ? `${label} · ${t("chatTrace.hasFailures")}` : label;
-  // 「技能活动」只数技能脚本执行；为 0 时对用户没有信息量（人类反馈 2026-09-17），不显示。
-  const tail = `${active && failed ? `${t("chatTrace.hasFailures")} · ` : ""}${t("chatTrace.timing", { elapsed, count: tools })}${skills > 0 ? t("chatTrace.skillCount", { count: skills }) : ""}`;
+  const tail = [
+    active && failed ? t("chatTrace.hasFailures") : null,
+    t("chatTrace.timing", { elapsed }),
+    tools > 0 ? t("chatTrace.toolCount", { count: tools }) : null,
+    available > 0 ? t("chatTrace.available", { count: available }) : null,
+    skills > 0 ? t("chatTrace.skillCount", { count: skills }) : null,
+  ].filter(Boolean).join(" · ");
   if (showFailureControls && storageKey && (controlledHidden ?? (hiddenKey === storageKey))) return <div data-testid="run-trace-hidden" className="my-1 flex items-center gap-2 text-11 text-muted-foreground">
     <span>{t("chatTrace.hiddenFailure")}</span><button type="button" className="underline" onClick={() => hideFailure(false)}>{t("chatTrace.restoreFailure")}</button>
   </div>;
@@ -214,7 +221,7 @@ export function RunTracePanel({ runId, author, events, running = false, expanded
     mainChat && compact && planTodos?.length
       ? t("chatPlanControl.completedProgress", { completed: planTodos.length, total: planTodos.length })
       : null,
-    t("chatTrace.durationOnly", { elapsed: mainChat ? formatElapsed(seconds * 1000, locale) : elapsed }),
+    t("chatTrace.durationOnly", { elapsed }),
   ].filter(Boolean).join(" · ");
   const disclosure = (
     <button type="button" title={t("chatTrace.region")} aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}
@@ -262,6 +269,10 @@ export function RunTracePanel({ runId, author, events, running = false, expanded
     {!mainChat || !active ? plan : null}
     {!expanded && !showPlanHere && <RunTraceLivePreview entries={entries} active={active} hasAssistantText={hasAssistantText} />}
     <div id={id} hidden={!expanded} role="region" aria-label={t("chatTrace.region")} data-testid="run-trace-body" className="mb-2 ml-4 border-l border-border-subtle pl-4">
+      {direct && <p className="pt-2 text-13 text-foreground" data-testid="run-trace-direct">{t("chatTrace.direct")}</p>}
+      <p data-testid="run-trace-counts" className="pt-1 text-12">
+        {t("chatTrace.toolCount", { count: tools })} · {t("chatTrace.available", { count: available })} · {t("chatTrace.skillCount", { count: skills })}
+      </p>
       <ol className="space-y-3 py-3">
         {rows.map((row) => row.kind === "tool-group"
           ? <li key={row.id} data-testid="run-trace-entry" data-kind="tool-group" data-status="succeeded" data-tool-name={row.tool} data-member-count={row.members.length}>
@@ -288,7 +299,7 @@ export function RunTracePanel({ runId, author, events, running = false, expanded
                   <span className="inline-flex items-center gap-2">
                     <Sparkles aria-hidden className="h-3.5 w-3.5" />
                     <span data-testid="chat-task-workbench-event-row">{groupLabel(row.stage, row.members.length, t)}</span>
-                    <Circle aria-label={t("chatTrace.observed")} className="h-3 w-3" />
+                    <Circle aria-label={t(row.stage === "metadata_discovered" ? "chatTrace.catalogueRead" : "chatTrace.observed")} className="h-3 w-3" />
                   </span>
                 </summary>
                 <ul className="space-y-1 pl-4 pt-1">
@@ -310,7 +321,7 @@ export function RunTracePanel({ runId, author, events, running = false, expanded
                 <span className="inline-flex items-center gap-2">
                   {entry.kind === "skill" ? <Sparkles aria-hidden className="h-3.5 w-3.5" /> : <Wrench aria-hidden className="h-3.5 w-3.5" />}
                   <span data-testid="chat-task-workbench-event-row">{eventLabel(entry, active, t, locale)}</span>
-                  {entry.status === "observed" ? <Circle data-testid="run-trace-entry-status-icon" aria-label={t("chatTrace.observed")} className="h-3 w-3" /> : entry.status === "running" ? <Loader2 data-testid="run-trace-entry-status-icon" aria-label={runningStatusLabel(active, t)} className={active ? "h-3 w-3 animate-spin" : "h-3 w-3"} /> : entry.status === "failed" ? <AlertCircle data-testid="run-trace-entry-status-icon" aria-label={t("chatTrace.failure")} className="h-3 w-3 text-destructive" /> : <Check data-testid="run-trace-entry-status-icon" aria-label={entry.activityStage ? t("chatTrace.success") : t("chatTrace.toolComplete")} className="h-3 w-3" />}
+                  {entry.status === "observed" ? <Circle data-testid="run-trace-entry-status-icon" aria-label={t(entry.activityStage === "metadata_discovered" ? "chatTrace.catalogueRead" : "chatTrace.observed")} className="h-3 w-3" /> : entry.status === "running" ? <Loader2 data-testid="run-trace-entry-status-icon" aria-label={runningStatusLabel(active, t)} className={active ? "h-3 w-3 animate-spin" : "h-3 w-3"} /> : entry.status === "failed" ? <AlertCircle data-testid="run-trace-entry-status-icon" aria-label={t("chatTrace.failure")} className="h-3 w-3 text-destructive" /> : <Check data-testid="run-trace-entry-status-icon" aria-label={entry.activityStage ? t("chatTrace.success") : t("chatTrace.toolComplete")} className="h-3 w-3" />}
                 </span>
                 {/* issue #3322 —— 最近一条工具内进展，画在**折叠行上**。
                     用户的原话是「等了很久没有任何的细节」；把细节藏在 <details> 里等人

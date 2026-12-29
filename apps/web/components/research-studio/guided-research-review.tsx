@@ -31,10 +31,12 @@ export function ResearchMethod({ goal, limit, disabled, change }: {
     <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-full bg-muted px-3 text-muted-foreground transition-colors hover:text-foreground">
       <LayoutGrid aria-hidden className="size-4" />{t("research.review.method")}<ChevronDown aria-hidden className="size-4 motion-safe:transition-transform group-open/method:rotate-180" />
     </summary>
+    <p className="mt-3 text-sm text-muted-foreground">{t("research.intake.framework")}</p>
     <div role="group" aria-label={t("research.review.method")} className="mt-3 flex flex-wrap gap-2">{methods.map(key =>
       <button key={key} type="button" aria-pressed={method === key} className="research-method-choice min-h-11 rounded-full border px-3 py-2 transition-colors hover:bg-muted focus-visible:outline-ring"
         onClick={() => select(key)}>{t(`research.review.${key}` as const)}</button>)}</div>
     <div className="my-3 space-y-2 leading-6">
+      <p className="font-medium">{t(`research.intake.${method}Question` as const)}</p>
       <p>{instruction}</p>
       {!goal.includes(standard) && <p className="text-muted-foreground">{standard}</p>}
     </div>
@@ -131,11 +133,14 @@ export function ResearchReview({ state }: {state: GuidedResearchRuntime}) {
   </details>;
 }
 
-export function ResearchDelivery({ report }: {report: ReportDocument}) {
+export function ResearchDelivery({ report, stamp }: {report: ReportDocument; stamp?: string}) {
   const { t, locale } = useI18n();
   const [copied, setCopied] = useState(false);
+  function exportMarkdown(brief: boolean) {
+    return researchReportMarkdown(brief ? {...report, stamp, sections: [], introduction: undefined} : {...report, stamp});
+  }
   function save(brief: boolean) {
-    const markdown = researchReportMarkdown(brief ? {...report, sections: [], introduction: undefined} : report);
+    const markdown = exportMarkdown(brief);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([markdown], {type: "text/markdown;charset=utf-8"}));
     link.download = (report.title + "-" + t(brief ? "research.review.brief" : "research.review.full")).replace(/[\\/:*?"<>|]/g, "-") + ".md";
@@ -143,7 +148,7 @@ export function ResearchDelivery({ report }: {report: ReportDocument}) {
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
   async function copyFullMarkdown() {
-    const markdown = researchReportMarkdown(report);
+    const markdown = exportMarkdown(false);
     try {
       await navigator.clipboard?.writeText(markdown);
       setCopied(true);

@@ -187,6 +187,20 @@ it.each(["disconnect", "backpressure", "ended"])("reports %s once and releases t
   expect(f.track.stop).not.toHaveBeenCalled();
 });
 
+it("reports quota failure as personal to this transcriber and never retries without a request", async () => {
+  const f = setup();
+  await f.asr.start(f.track);
+  const socket = Socket.instances[0]!;
+  socket.dispatchEvent(new MessageEvent("message", {
+    data: JSON.stringify({ type: "asr.error", reason: "CREDIT_REQUIRED" }),
+  }));
+  await vi.waitFor(() => expect(f.onError).toHaveBeenCalledWith(expect.stringContaining("我的转录因额度不足")));
+  await f.asr.stop();
+  expect(f.onFinal).not.toHaveBeenCalled();
+  expect(f.track.stop).not.toHaveBeenCalled();
+  expect(Socket.instances).toHaveLength(1);
+});
+
 it("destroy during graceful stop cancels the transport even before the stop microtask", async () => {
   const f = setup();
   await f.asr.start(f.track);

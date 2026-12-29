@@ -1,4 +1,5 @@
 "use client";
+import { readableSummary } from "./research-reading";
 import { useI18n } from "@/lib/i18n/provider";
 
 import * as React from "react";
@@ -79,7 +80,7 @@ export function ResearchPrototypeReport({ document, limitations, actions, fileAc
   </div>;
 }
 
-export function ResearchReportArticle({ document, limitations }: { document: ReportDocument; limitations?: string }) {
+export function ResearchReportArticle({ document, limitations, stamp }: { document: ReportDocument; limitations?: string; stamp?: string }) {
   const domainId = React.useId();
   const { t, locale } = useI18n();
   const headings = document.headings ?? C.guidedResearchReportFraming({ topic: document.title, goal: document.summary, focus: document.introduction ?? "" }).headings;
@@ -93,9 +94,10 @@ export function ResearchReportArticle({ document, limitations }: { document: Rep
           <span>{t("research.report.chapters")} {document.sections.length}</span>
           <span>{t("research.report.citations")} {document.references.length}</span>
           <span>{t("research.report.characters")} {words.toLocaleString(locale)}</span>
+          {stamp && <span data-testid="research-report-stamp">{stamp}</span>}
         </div>
       </header>
-      {document.summary && <section id="research-report-summary" className="scroll-mt-24 space-y-4"><h3 className="text-xl font-semibold">{headings.summary}</h3><ResearchReportMarkdown text={document.summary} references={document.references} /></section>}
+      {document.summary && <section id="research-report-summary" className="scroll-mt-24 space-y-4"><h3 className="text-xl font-semibold">{headings.summary}</h3><ResearchReportMarkdown text={readableSummary(document.summary)} references={document.references} /></section>}
       {document.introduction && <section id="research-report-introduction" className="scroll-mt-24 space-y-4 border-t pt-7" data-testid="research-report-introduction"><h3 className="text-xl font-semibold">{headings.introduction}</h3><ResearchReportMarkdown text={document.introduction} references={document.references} /></section>}
       {document.sections.map((section, index) => <section key={section.sectionId} id={`research-report-section-${index}`} className="scroll-mt-24 space-y-4 border-t pt-7" data-testid="research-report-chapter"><h3 className="text-xl font-semibold">{index + 1}. {section.title}</h3><ResearchReportMarkdown text={chapterBody(section.body, section.title)} references={document.references} headingPrefix={`research-report-section-${index}`} /></section>)}
       {document.conclusion && <section id="research-report-conclusion" className="scroll-mt-24 space-y-4 border-t pt-7" data-testid="research-report-conclusion"><h3 className="text-xl font-semibold">{headings.conclusion}</h3><ResearchReportMarkdown text={document.conclusion} references={document.references} /></section>}

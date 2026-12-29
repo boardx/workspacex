@@ -170,7 +170,7 @@ describe("F168 guided research home live data", () => {
     expect(card).toHaveTextContent("证据缺口");
     expect(card).toHaveTextContent("报告阶段尚无可用来源");
     expect(card).not.toHaveTextContent("90%");
-    expect(screen.getByRole("link", { name: "查看研究报告" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "查看证据缺口" })).toBeInTheDocument();
   });
 
   it("does not flag a fresh researching run with zero sources as an evidence gap", async () => {
@@ -200,7 +200,7 @@ describe("F168 guided research home live data", () => {
     ] });
     render(<GuidedResearchFlow step="home" onStepChange={vi.fn()} />);
 
-    expect(await screen.findByTestId("research-home-summary")).toHaveTextContent("进行中2");
+    expect(await screen.findByTestId("research-home-summary")).toHaveTextContent("进行中1");
     expect(screen.getByTestId("research-home-summary")).toHaveTextContent("需要处理1");
     expect(screen.getByTestId("research-home-summary")).toHaveTextContent("已完成1");
     expect(screen.getByTestId("research-stage-grs-complete")).toHaveTextContent("第 3 / 3 步");
@@ -230,6 +230,95 @@ describe("F168 guided research home live data", () => {
     expect(screen.getByTestId("research-history-search")).toHaveValue("");
     expect(screen.getByTestId("research-history-search")).toHaveFocus();
     expect(attention).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("separates an interrupted session from active work and only opens the recovery screen", async () => {
+    const interrupted = { ...createdSession("grs-interrupted"), title: "江西赣南脐橙", status: "failed",
+      stage: "researching", resumeStage: "researching", sourceCount: 18 };
+    listGuidedResearchSessions.mockResolvedValue({ items: [interrupted] });
+    const navigate = vi.fn();
+    render(<GuidedResearchFlow step="home" onStepChange={navigate} />);
+    fireEvent.click(await screen.findByRole("button", { name: "需要处理 1 项研究" }));
+    const card = screen.getByTestId("research-history-grs-interrupted");
+    expect(card).toHaveClass("md:flex-row");
+    expect(card).toHaveTextContent("流程中断");
+    expect(card).toHaveTextContent("18 个来源");
+    expect(card).not.toHaveTextContent("第 3 / 3 步");
+    expect(screen.getByTestId("research-home-summary")).toHaveTextContent("进行中0");
+    const title = screen.getByRole("link", { name: interrupted.title });
+    const recovery = screen.getByRole("link", { name: "查看中断原因" });
+    expect(title).toHaveAttribute("href", recovery.getAttribute("href"));
+    fireEvent.click(title);
+    fireEvent.click(recovery);
+    expect(navigate).toHaveBeenCalledTimes(2);
+    expect(navigate).toHaveBeenCalledWith("search", interrupted.sessionId);
+    expect(executeResearchRuntime).not.toHaveBeenCalled();
+  });
+
+  it("matches all words across the title and tags and can relax just the status", async () => {
+    const citrus = { ...createdSession("grs-citrus"), title: "江西赣南脐橙", tags: ["果业"] };
+    listGuidedResearchSessions.mockResolvedValueOnce({ items: [citrus, createdSession("grs-europe")] });
+    render(<GuidedResearchFlow step="home" />);
+    const summary = await screen.findByTestId("research-home-summary");
+    const input = screen.getByTestId("research-history-search");
+    for (const value of ["赣南 脐橙", "脐橙   赣南", "果业　赣南"]) {
+      fireEvent.change(input, { target: { value } });
+      expect(summary).toHaveTextContent("全部1");
+      expect(screen.getByTestId("research-history-grs-citrus")).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "需要处理 0 项研究" }));
+    fireEvent.click(screen.getByRole("button", { name: "保留搜索条件，查看全部状态" }));
+    expect(input).toHaveValue("果业　赣南");
+    expect(screen.getByTestId("research-history-grs-citrus")).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "赣南 采购" } });
+    expect(summary).toHaveTextContent("全部0");
+    expect(screen.getByTestId("research-history-empty")).toBeVisible();
+  });
+
+  it("restores search, tags, status, sort and scroll on return within the same project", async () => {
+    const item = createdSession("grs-return");
+    listGuidedResearchSessions.mockResolvedValue({ items: [item, { ...createdSession("other"), tags: ["其他"] }] });
+    const home = (projectId: string) => render(<div data-research-scroll><GuidedResearchFlow step="home" projectId={projectId} onStepChange={vi.fn()} /></div>);
+    const first = home("p1");
+    await screen.findByTestId("research-history-grs-return");
+    fireEvent.change(screen.getByTestId("research-history-search"), { target: { value: "储能" } });
+    fireEvent.click(screen.getByTestId("research-history-sort"));
+    fireEvent.click(screen.getByTestId("research-history-tag-欧洲"));
+    fireEvent.click(screen.getByRole("button", { name: "进行中 1 项研究" }));
+    first.container.firstElementChild!.scrollTop = 180;
+    fireEvent.click(screen.getByTestId("research-continue-grs-return"));
+    first.unmount();
+    const different = home("p2");
+    await screen.findByTestId("research-history-other");
+    expect(screen.getByTestId("research-history-search")).toHaveValue("");
+    different.unmount();
+    const returned = home("p1");
+    await screen.findByTestId("research-history-grs-return");
+    expect(screen.getByTestId("research-history-search")).toHaveValue("储能");
+    expect(screen.getByTestId("research-history-sort")).toHaveTextContent("最早更新");
+    expect(screen.getByRole("button", { name: "进行中 1 项研究" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("research-history-other")).toBeNull();
+    expect(returned.container.firstElementChild!.scrollTop).toBe(180);
+  });
+
+  it("clears in-memory filters and reloads the list when the mounted flow switches projects", async () => {
+    listGuidedResearchSessions.mockResolvedValueOnce({ items: [createdSession("first")] })
+      .mockResolvedValueOnce({ items: [{ ...createdSession("second"), title: "另一项研究" }] });
+    const view = render(<GuidedResearchFlow step="home" projectId="p1" />);
+    await screen.findByTestId("research-history-first");
+    fireEvent.change(screen.getByTestId("research-history-search"), { target: { value: "储能" } });
+    fireEvent.click(screen.getByTestId("research-history-tag-欧洲"));
+    fireEvent.click(screen.getByTestId("research-history-sort"));
+    fireEvent.click(screen.getByRole("button", { name: "进行中 1 项研究" }));
+
+    view.rerender(<GuidedResearchFlow step="home" projectId="p2" />);
+    expect(screen.queryByTestId("research-history-first")).toBeNull();
+    expect(await screen.findByTestId("research-history-second")).toBeInTheDocument();
+    expect(listGuidedResearchSessions).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("research-history-search")).toHaveValue("");
+    expect(screen.getByTestId("research-history-sort")).toHaveTextContent("最近更新");
+    expect(screen.getByTestId("research-history-tag-all")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "全部 1 项研究" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("combines tag and content filters and changes history sort order", async () => {
@@ -569,9 +658,11 @@ it("ignores a projected list response after unmount", async () => {
   expect(screen.queryByText("迟到标题")).not.toBeInTheDocument();
   expect(getResearchRuntime).not.toHaveBeenCalled();
 });
-it("keeps a newly saved explicit name after refreshing the projected list", async () => {
-  const item = { ...createdSession("renamed-runtime"), title: "旧生成名称" };
-  listGuidedResearchSessions.mockResolvedValueOnce({ items: [item] }).mockResolvedValue({ items: [{ ...item, title: "新显式名称" }] });
+it.each([false, true])("renames an interrupted session without losing its recovery status (refresh fails: %s)", async refreshFails => {
+  const item = { ...createdSession("renamed-runtime"), title: "旧生成名称", status: "failed", stage: "researching", resumeStage: "researching", sourceCount: 18 };
+  listGuidedResearchSessions.mockResolvedValueOnce({ items: [item] });
+  if (refreshFails) listGuidedResearchSessions.mockRejectedValueOnce(new Error("offline"));
+  else listGuidedResearchSessions.mockResolvedValue({ items: [{ ...item, title: "新显式名称" }] });
   render(<GuidedResearchFlow step="home" />);
   const trigger = await screen.findByTestId("research-history-actions-renamed-runtime");
   fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
@@ -581,6 +672,10 @@ it("keeps a newly saved explicit name after refreshing the projected list", asyn
   fireEvent.change(screen.getByTestId("research-edit-name"), { target: { value: "新显式名称" } });
   fireEvent.click(screen.getByTestId("research-edit-submit"));
   expect(await screen.findByText("新显式名称")).toBeInTheDocument();
+  if (refreshFails) await screen.findByTestId("research-history-error");
+  expect(screen.getByTestId("research-history-renamed-runtime")).toHaveTextContent("流程中断");
+  expect(screen.getByTestId("research-history-renamed-runtime")).toHaveTextContent("18 个来源");
+  expect(screen.getByTestId("research-home-summary")).toHaveTextContent("需要处理1");
   expect(screen.getByTestId("research-history-renamed-runtime")).toHaveTextContent("新显式名称");
   expect(screen.queryByText("旧生成名称")).not.toBeInTheDocument();
   expect(getResearchRuntime).not.toHaveBeenCalled();

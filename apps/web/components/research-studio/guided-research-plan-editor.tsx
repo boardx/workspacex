@@ -24,6 +24,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
   const [editing, setEditing] = React.useState<string | null>(null);
   const [removed, setRemoved] = React.useState<{ item: Outline[number]; position: number; before: Outline; after: Outline } | null>(null);
   const [questionsOpen, setQuestionsOpen] = React.useState(true);
+  const [collapsed, setCollapsed] = React.useState<Set<string>>(() => new Set());
   const listId = React.useId();
   const helpId = React.useId();
   const initialTitle = React.useRef("");
@@ -123,7 +124,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
       <span role="status">{t("research.plan.total", { count: visible.length })}{dirty && " · " + t("research.plan.dirty")}</span>
       {visible.some(item => item.questions.length && persistedValue.some(old => old.id === item.id && old.title === item.title)) &&
         <button type="button" className="ml-auto flex min-h-10 items-center gap-1 rounded-lg px-2 transition-colors hover:bg-card focus-visible:outline-ring"
-          aria-expanded={questionsOpen} aria-controls={listId} onClick={() => setQuestionsOpen(open => !open)}>
+          aria-expanded={questionsOpen} aria-controls={listId} onClick={() => { setQuestionsOpen(open => !open); setCollapsed(new Set()); }}>
           {t(questionsOpen ? "research.plan.hideQuestions" : "research.plan.showQuestions")}
           <ChevronDown aria-hidden className={"size-4 motion-safe:transition-transform" + (questionsOpen ? " rotate-180" : "")} />
         </button>}
@@ -162,13 +163,31 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
             <Button variant="ghost" className="min-h-10 rounded-full" disabled={locked} onClick={() => finish(item, true)}>{t("research.plan.resetTitle")}</Button>
           </div>
         </div>
-          : <button data-plan-topic type="button" ref={element => {
+          : <div className="min-w-0 flex-1">
+          <button data-plan-topic type="button" ref={element => {
             if (element && focusAfterEdit.current === item.id) { focusAfterEdit.current = null; element.focus(); }
           }} aria-label={t("research.plan.edit", { number: index + 1, title: researchPlanTitle(item.title) })} disabled={locked}
-            onClick={() => { initialTitle.current = item.title; setEditing(item.id); }} className="min-h-11 min-w-0 flex-1 break-words rounded-xl px-2 py-1.5 text-left text-base font-medium leading-6 transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+            onClick={() => { initialTitle.current = item.title; setEditing(item.id); }} className="min-h-11 w-full min-w-0 break-words rounded-xl px-2 py-1.5 text-left text-base font-medium leading-6 transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
             {researchPlanTitle(item.title) || t("research.plan.titleRequired")}
-            {questionsOpen && item.questions.length > 0 && persistedValue.some(saved => saved.id === item.id && saved.title === item.title) && <span className="mt-0.5 block text-sm font-normal leading-5 text-muted-foreground">{item.questions.join(" · ")}</span>}
-          </button>}
+          </button>
+          {questionsOpen && item.questions.length > 0 && persistedValue.some(saved => saved.id === item.id && saved.title === item.title) &&
+            <div className="flex items-start gap-1 px-2 pb-2 text-sm leading-5 text-muted-foreground">
+              {collapsed.has(item.id) ? <span className="flex-1">{t("research.plan.showQuestions")}</span> :
+                <ol className="min-w-0 flex-1 list-decimal space-y-1 break-words pl-5">
+                  {item.questions.map((question, position) => <li key={position}>{question}</li>)}
+                </ol>}
+              <button type="button" className="shrink-0 rounded-md p-1.5 transition-colors hover:bg-card" aria-expanded={!collapsed.has(item.id)}
+                aria-label={t("research.plan.toggleRow", { number: index + 1 })}
+                onClick={() => setCollapsed(current => {
+                  const next = new Set(current);
+                  if (next.has(item.id)) next.delete(item.id);
+                  else next.add(item.id);
+                  return next;
+                })}>
+                <ChevronDown aria-hidden className={"size-4" + (collapsed.has(item.id) ? "" : " rotate-180")} />
+              </button>
+            </div>}
+          </div>}
         <div className="research-plan-controls flex shrink-0 flex-col items-center sm:flex-row">
           <Button variant="ghost" size="icon" aria-label={t("research.plan.up", { number: index + 1 })} title={t("research.plan.up", { number: index + 1 })} disabled={locked || !index} onClick={() => move(index, -1)}><ChevronUp className="size-4" /></Button>
           <Button variant="ghost" size="icon" aria-label={t("research.plan.down", { number: index + 1 })} title={t("research.plan.down", { number: index + 1 })} disabled={locked || index === visible.length - 1} onClick={() => move(index, 1)}><ChevronDown className="size-4" /></Button>

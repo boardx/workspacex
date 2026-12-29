@@ -78,7 +78,7 @@ test("R3 fixture intake and plan editing reach sources; report reading is a sepa
   await editor.fill((await editor.inputValue()).replace("执行摘要", "界面验收摘要"));
   await page.getByRole("button", { name: "保存 Markdown", exact: true }).click();
   await expect(page.getByTestId("guided-research-markdown-editor")).toHaveCount(0);
-  await page.getByTestId("research-plan-actions").getByRole("button", { name: "生成报告" }).click();
+  await page.getByTestId("research-plan-actions").getByRole("button", { name: "确认计划，开始研究" }).click();
   await expect(page).toHaveURL(/stage=research/);
   // The three-step header already considers research part of report; it is not a model completion control.
   // This fixed preview does not execute a research engine, so inspect the report as a separate sample.

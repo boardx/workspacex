@@ -183,10 +183,27 @@ test("新对话和历史对话分别保留输入，返回草稿并首发后清�
   await input.fill(previous);
   await openDraft();
   await expect(input).toHaveValue("");
-  await input.fill(draft);
+  await input.fill("   ");
+  await expect(page.getByTestId("chat-starter-actions")).toBeVisible();
+  await input.press("Enter");
+  await expect(page.getByText("请输入文字", { exact: true })).toBeVisible();
+  await input.fill("草稿 B");
+  await openDraft();
+  await openDraft();
+  await expect(input).toHaveValue("草稿 B");
   await oldCard.click();
   await expect(input).toHaveValue(previous);
-  await openDraft();
+  await expect(page).toHaveURL("/chat/" + oldId);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(input).toHaveValue(previous);
+  await page.getByRole("link", { name: "对话", exact: true }).click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(oldCard).toHaveAttribute("data-selected", "false");
+  await expect(page.getByTestId("chat-share-open")).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("草稿 B");
+  await input.fill(draft);
+  await page.reload({ waitUntil: "domcontentloaded" });
   await expect(input).toHaveValue(draft);
   expect(writes).toEqual([]);
   await page.getByTestId("copilotkit-v2-send").click();
@@ -202,7 +219,7 @@ test("新对话和历史对话分别保留输入，返回草稿并首发后清�
   expect(await storedMessages(page, oldId)).toHaveLength(0);
 });
 
-test("移除已上传的附件再发文字，沿用本次上传的线程", async ({ page }) => {
+async function removeOnlyDraftAttachment(page: Page): Promise<string> {
   await login(page);
   await warmUpCopilotRuntimeRoute(page);
   await page.goto("/chat");
@@ -224,12 +241,32 @@ test("移除已上传的附件再发文字，沿用本次上传的线程", async
   const list = page.getByTestId("chat-attachment-list");
   await list.locator('[data-testid^="chat-attachment-remove-"]').click({ timeout: 15_000 });
   await expect(list).toHaveCount(0);
+  return id;
+}
+
+test("移除已上传的附件后不发送，回到新对话并刷新，历史没有空线程", async ({ page }) => {
+  const id = await removeOnlyDraftAttachment(page);
+  await page.getByTestId("chat-thread-create").click();
+  await expect(page).toHaveURL(/\/chat$/);
+  const loaded = page.waitForResponse(response => response.request().method() === "GET"
+    && new URL(response.url()).pathname.endsWith("/chat/threads") && response.status() === 200);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const { groups } = await (await loaded).json() as { groups: { cards: { id: string }[] }[] };
+  expect(groups.flatMap(group => group.cards.map(card => card.id))).not.toContain(id);
+  await waitForEmptyThreadReady(page);
+  await expect(page.getByTestId(`chat-thread-${id}`)).toHaveCount(0);
+  expect(await storedMessages(page, id)).toHaveLength(0);
+});
+
+test("移除已上传的附件再发文字，沿用本次上传的线程", async ({ page }) => {
+  const id = await removeOnlyDraftAttachment(page);
   const marker = `仅发送文字 ${Date.now()}`;
   await page.getByTestId("copilotkit-v2-input").fill(marker);
   await page.getByTestId("copilotkit-v2-send").click();
   await expect(page).toHaveURL(`/chat/${id}`);
   const saved = await awaitStoredHumanMessage(page, id, marker);
   expect(saved.filter(message => message.authorKind === "human")).toHaveLength(1);
+  await expect(page.getByTestId(`chat-thread-${id}`)).toBeVisible();
 });
 
 test("新建对话→线程列表出现两条→切换回第一条→历史正确恢复", async ({ page }) => {

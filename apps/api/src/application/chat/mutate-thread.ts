@@ -53,6 +53,7 @@
  * column**. F109 does not implement that port, so it did not block this feature; whoever implements
  * it will hit this first.
  */
+import { ATTACHMENT_DRAFT_REASON } from "@repo/contracts/chat";
 import type { OrgId } from "../../domain/org-id";
 import type { ProvenanceWriter } from "../provenance/ports";
 import type { ProvenanceEventKind } from "../provenance/ports";
@@ -218,6 +219,7 @@ async function createThread(
 
   const threadId = deps.artifactIds.next("thr");
   await deps.chat.createThread({
+    attachmentDraft: isAttachmentDraft(input),
     orgId: input.orgId,
     threadId,
     projectId,
@@ -270,6 +272,7 @@ async function createPersonalThread(
   const title = titleForPersonalCreate(input.title);
   const threadId = deps.artifactIds.next("thr");
   await deps.chat.createThread({
+    attachmentDraft: isAttachmentDraft(input),
     orgId: input.orgId,
     threadId,
     projectId: null,
@@ -289,6 +292,11 @@ async function createPersonalThread(
     detail: { projectId: null, title },
   });
   return { threadId, version: 0, auditEventId, impactScope: null };
+}
+
+function isAttachmentDraft(input: MutateThreadInput): boolean {
+  return input.reason === ATTACHMENT_DRAFT_REASON && input.visibilityScope === "private"
+    && input.title === null && input.groupId === null;
 }
 
 async function mutateExisting(
