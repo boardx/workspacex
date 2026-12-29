@@ -21,6 +21,8 @@ export interface CallState {
   record: boolean;
   listening: boolean;
   interim: string;
+  // Local only. A muted hypothesis must never be sent as a caption or counted as saved.
+  confirming?: { text: string; segmentId?: string };
   segments: MeetingSegment[];
   notice: string;
   asrError: string;
@@ -34,6 +36,8 @@ const REQUEST_TIMEOUT_MS = 8_000;
 const RECONNECT_LIMIT_MS = 30_000;
 const RECONNECT_NOTICE = "正在重连会议服务，转录同步可能延迟。";
 const REVOKE_NOTICE = "本机转录已关闭，正在重试同步转录设置。";
+const DEVICE_NOTICE = "正在重试同步麦克风、摄像头和共享状态。";
+const HAND_NOTICE = "举手状态未能同步，请重试。";
 type FinishMode = "leave" | "end" | "ended" | "left";
 
 // Owns the microphone and ASR across minimize, chat navigation and the final ASR acknowledgement.
@@ -100,11 +104,7 @@ export class MeetingCall {
         if (this.disposed || this.finishMode) return;
         this.patch({ media });
         this.syncCapture();
-        const next = [media.mic, media.cam, media.sharing].join();
-        if (this.deviceSync !== next) {
-          this.deviceSync = next;
-          this.update({ muted: !media.mic, cameraOn: media.cam, screenSharing: media.sharing });
-        }
+        this.syncDevices();
       },
     });
     const offEvent = client.onEvent((e) => {
@@ -204,7 +204,8 @@ export class MeetingCall {
         if (this.asr === asr) this.patch({ interim });
       },
       onError: (asrError) => {
-        if (this.asr === asr) this.patch({ asrError, listening: false, interim: "" });
+        if (this.asr === asr)
+          this.patch({ asrError, listening: false, interim: "", confirming: undefined });
       },
       onFinal: ({ at, text, id }) => {
         if (this.asr !== asr || this.disposed) return;
@@ -213,6 +214,9 @@ export class MeetingCall {
         for (let pos = 0; pos < text.length; pos += 8000) {
           const segmentId = pos ? id + "-" + pos : id;
           this.queued.set(segmentId, { segmentId, startMs, endMs, text: text.slice(pos, pos + 8000) });
+        }
+        if (this.state.record && !this.finishMode) {
+          this.patch({ confirming: { text, segmentId: id } });
         }
         void this.flush();
       },
@@ -224,9 +228,19 @@ export class MeetingCall {
     const track = this.state.record ? this.state.media.local.getAudioTracks()[0] : undefined;
     if (this.track === track) return;
     this.track = track;
-    this.patch({ listening: false, interim: "", asrError: "" });
+    const mutedDraft = !track && this.state.record && this.state.interim
+      ? { text: this.state.interim }
+      : undefined;
+    this.patch({
+      listening: false, interim: "", asrError: "",
+      confirming: mutedDraft ?? this.state.confirming,
+    });
     if (!track) {
-      void this.asr?.stop();
+      void this.asr?.stop().then(() => {
+        // A new final, a restart, or a revocation can supersede this specific draft.
+        if (mutedDraft && this.state.confirming === mutedDraft)
+          this.patch({ confirming: undefined });
+      });
       return;
     }
     const asr = (this.asr ??= this.newAsr());
@@ -254,7 +268,7 @@ export class MeetingCall {
     this.upload = undefined;
     this.writes = undefined;
     this.queued.clear();
-    this.patch({ record: false, listening: false, interim: "", unsaved: 0, asrError: "" });
+    this.patch({ record: false, listening: false, interim: "", confirming: undefined, unsaved: 0, asrError: "" });
   }
   private accept(session: HuddleSession) {
     if (this.disposed || this.finishMode) return;
@@ -275,6 +289,20 @@ export class MeetingCall {
     this.media.syncPeers(session.participants.map((p) => p.userId));
   }
 
+  private mergeSegments(incoming: MeetingSegment[]) {
+    const { confirming, segments } = this.state;
+    const known = new Set(segments.map((s) => s.sequence));
+    const added = incoming.filter((s) => !known.has(s.sequence));
+    if (!added.length) return;
+    const confirmed = confirming?.segmentId && added.some(
+      (s) => s.userId === this.selfId && s.segmentId === confirming.segmentId,
+    );
+    this.patch({
+      confirming: confirmed ? undefined : confirming,
+      segments: [...segments, ...added].sort((a, b) => a.startMs - b.startMs || a.sequence - b.sequence),
+    });
+  }
+
   private async refresh() {
     if (this.disposed || this.poll || this.finishMode) return;
     const ac = (this.poll = new AbortController());
@@ -293,14 +321,13 @@ export class MeetingCall {
       if (rev === this.revision) this.accept(detail.session);
       if (this.disposed || this.finishMode) return;
       this.connection("api", true);
+      this.syncDevices();
       const { segments } = detail;
       if (segments.length) {
+        // Only the complete poll can advance the cursor. An append receipt may
+        // arrive ahead of another participant's lower sequence.
         for (const s of segments) this.after = Math.max(this.after, s.sequence);
-        this.patch({
-          segments: [...this.state.segments, ...segments].sort(
-            (a, b) => a.startMs - b.startMs || a.sequence - b.sequence,
-          ),
-        });
+        this.mergeSegments(segments);
       }
       if (this.pendingRevoke && !this.state.busy) void this.retryRevoke();
       if (this.queued.size) void this.flush();
@@ -311,8 +338,16 @@ export class MeetingCall {
       if (!this.disposed && !this.finishMode) this.timer = setTimeout(() => void this.refresh(), 2500);
     }
   }
-  private update(patch: MeetingParticipantPatch) {
+  private syncDevices() {
+    const { mic, cam, sharing } = this.state.media;
+    const next = [mic, cam, sharing].join();
+    if (this.deviceSync === next) return;
+    this.deviceSync = next;
+    this.update({ muted: !mic, cameraOn: cam, screenSharing: sharing }, next);
+  }
+  private update(patch: MeetingParticipantPatch, devices?: string) {
     const { roomId, huddleId } = this.state.session;
+    const notice = devices ? DEVICE_NOTICE : HAND_NOTICE;
     this.updates = this.updates
       .then(async () => {
         if (this.disposed || this.finishMode) return;
@@ -321,11 +356,15 @@ export class MeetingCall {
           updateMeetingParticipant(this.token, roomId, huddleId, patch, signal),
         );
         if (rev === this.revision) this.accept(next);
+        if (this.state.notice === notice) this.patch({ notice: "" });
       })
       .catch((error) => {
         if (this.disposed || this.finishMode || this.lostAccess(error)) return;
-        this.deviceSync = "";
-        this.patch({ notice: "参会状态更新失败，请检查网络。" });
+        if (devices) {
+          if (this.deviceSync !== devices) return;
+          this.deviceSync = "";
+        }
+        if (!this.state.notice || this.state.notice === HAND_NOTICE) this.patch({ notice });
       });
   }
   raiseHand() {
@@ -343,9 +382,10 @@ export class MeetingCall {
     this.writes = this.request(async (signal) => {
       for (const [key, segment] of this.queued) {
         signal.throwIfAborted();
-        await appendMeetingSegment(this.token, huddleId, segment, signal);
+        const saved = await appendMeetingSegment(this.token, huddleId, segment, signal);
         signal.throwIfAborted();
         this.queued.delete(key);
+        this.mergeSegments([saved]);
       }
     }, ac)
       .catch((error) => {
@@ -396,7 +436,7 @@ export class MeetingCall {
     this.patch({ busy: true, notice: "" });
     try {
       if (record) {
-        this.patch({ record: false, listening: false, interim: "" });
+        this.patch({ record: false, listening: false, interim: "", confirming: undefined });
         this.track = undefined;
         try {
           await this.asr?.stop().catch(() => {
@@ -455,7 +495,7 @@ export class MeetingCall {
     if (mode === "left") return this.disconnect("你已离会，音视频和转录已关闭。");
     this.finishMode = mode;
     const { huddleId } = this.state.session;
-    this.patch({ closing: true, notice: "", listening: false, interim: "" });
+    this.patch({ closing: true, notice: "", listening: false, interim: "", confirming: undefined });
     this.poll?.abort();
     clearTimeout(this.timer);
     clearTimeout(this.reconnectTimer);

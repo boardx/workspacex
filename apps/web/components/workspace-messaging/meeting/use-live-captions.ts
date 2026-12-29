@@ -19,7 +19,7 @@ export function useLiveCaptions(
 ) {
   const { session, record, media, interim, closing, ended } = state;
   const { roomId, huddleId } = session;
-  const [peers, setPeers] = React.useState<LiveCaption[]>([]);
+  const [peers, setPeers] = React.useState<(LiveCaption & { joinedAt: string })[]>([]);
   const latest = React.useRef(state);
   latest.current = state;
   React.useEffect(
@@ -35,15 +35,26 @@ export function useLiveCaptions(
           return;
         const sender = latest.current.session.participants.find((p) => p.userId === e.fromUserId);
         const text = e.payload.text;
-        if (!sender?.record || typeof text !== "string" || text.length > 500) return;
+        if (
+          !sender?.record ||
+          sender.userId === selfId ||
+          sender.muted ||
+          typeof text !== "string" ||
+          text.length > 500
+        ) return;
         setPeers((prev) => {
           const others = prev.filter((s) => s.userId !== e.fromUserId);
-          return text
-            ? [...others, { userId: e.fromUserId, name: sender.displayName, text, updated: Date.now() }]
-            : others;
+          if (text) others.push({
+            userId: e.fromUserId,
+            joinedAt: sender.joinedAt,
+            name: sender.displayName,
+            text,
+            updated: Date.now(),
+          });
+          return others;
         });
       }),
-    [client, huddleId, roomId],
+    [client, huddleId, roomId, selfId],
   );
   const canSend = record && media.mic && !closing && !ended;
   const sending = React.useRef("");
@@ -70,13 +81,21 @@ export function useLiveCaptions(
       return () => clearInterval(timer);
     }
   }, [hasDraft, client, huddleId, roomId, selfId]);
-  return React.useMemo(
+  const current = React.useMemo(
     () =>
       peers.filter(
         (s) =>
           now - s.updated < 5000 &&
-          session.participants.some((p) => p.userId === s.userId && p.record && !p.muted),
+          session.participants.some(
+            (p) => p.userId === s.userId && p.joinedAt === s.joinedAt && p.record && !p.muted,
+          ),
       ),
     [peers, now, session.participants],
   );
+  // Do not resurrect a withdrawn hypothesis on a quick unmute or rejoin, even
+  // when the clearing frame was lost or arrived after the membership event.
+  React.useEffect(() => {
+    if (current.length !== peers.length) setPeers((prev) => prev === peers ? current : prev);
+  }, [current, peers]);
+  return current;
 }
