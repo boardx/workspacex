@@ -229,7 +229,7 @@ test("#8796 · switching conversations during a batch upload preserves both sour
     await switchTo(second);
     const progress = page.getByTestId(`chat-thread-${first}`).getByTestId("chat-thread-upload-progress");
     await expect(progress).toContainText("0/2");
-    await expect(page.getByTestId(`chat-thread-${second}`)).not.toContainText("0/2");
+    await expect(page.getByTestId(`chat-thread-${second}`).getByTestId("chat-thread-upload-progress")).toHaveCount(0);
     await expect(direct).toContainText(/会话可用|This chat/);
     await expect(direct.getByTitle("B-only.txt")).toBeVisible();
     const next = page.waitForRequest((req) => req.method() === "POST" && new URL(req.url()).pathname.endsWith(target), { timeout: 25_000 });
