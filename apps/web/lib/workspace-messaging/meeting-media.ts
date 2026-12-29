@@ -1,6 +1,7 @@
 "use client";
 
 import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
+import { mediaCaptureError } from "./meeting-device-error";
 import type { WorkspaceYjsClient } from "./yjs-client";
 
 export interface MeetingMediaState {
@@ -10,6 +11,7 @@ export interface MeetingMediaState {
   cam: boolean;
   sharing: boolean;
   error: string | null;
+  deviceErrors?: Partial<Record<"mic" | "cam", string>>;
 }
 
 interface MeetingMediaOptions {
@@ -33,7 +35,6 @@ interface Peer {
 }
 
 type Device = "mic" | "cam" | "screen";
-const deviceNames = { mic: "麦克风", cam: "摄像头", screen: "屏幕共享" };
 const connectionError = "部分参会者的音视频连接中断，正在重连";
 
 function sameTracks(stream: MediaStream | undefined, tracks: MediaStreamTrack[]) {
@@ -46,6 +47,7 @@ export class MeetingMedia {
   private readonly remote = new Map<string, MediaStream>();
   private readonly unsubscribe: (() => void)[] = [];
   private readonly devices: Partial<Record<Device, MediaStreamTrack>> = {};
+  private readonly deviceErrors: Partial<Record<"mic" | "cam", string>> = {};
   private readonly requests = { mic: 0, cam: 0, screen: 0 };
   private local = new MediaStream();
   private error: string | null = null;
@@ -111,6 +113,27 @@ export class MeetingMedia {
     return this.capture("screen", enabled);
   }
 
+  deviceId(kind: "mic" | "cam") {
+    return this.devices[kind]?.getSettings().deviceId;
+  }
+
+  // Presence and media signaling can arrive in either order. Request the
+  // current device state first, without interrupting a working audio track.
+  requestVideoState(id: string): void {
+    const peer = this.peers.get(id);
+    if (peer && !this.remote.get(id)?.getVideoTracks().length) this.send(peer, "ready");
+  }
+
+  // Only the tile still displaying this receiver can restart it. A late timeout
+  // from a previous attempt must never tear down a newly connected peer.
+  reconnectVideo(id: string, track?: MediaStreamTrack): void {
+    const peer = this.peers.get(id);
+    if (!peer || this.disposed || this.remote.get(id)?.getVideoTracks()[0] !== track) return;
+    this.close(peer);
+    this.connect(id);
+    this.emit();
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -128,6 +151,7 @@ export class MeetingMedia {
     this.options.onChange({
       local: this.local, remote: new Map(this.remote), mic: !!this.devices.mic,
       cam: !!this.devices.cam, sharing: !!this.devices.screen, error: this.error,
+      deviceErrors: { ...this.deviceErrors },
     });
   }
 
@@ -157,10 +181,22 @@ export class MeetingMedia {
           track.stop();
           return;
         }
+        if (kind === "screen" && "contentHint" in track) track.contentHint = "detail";
         this.adopt(kind, track);
-      } catch {
+      } catch (error) {
         if (!this.disposed && request === this.requests[kind]) {
-          this.error = "无法开启" + deviceNames[kind] + "，请检查设备和系统权限";
+          const reason = error instanceof DOMException ? error.name : "";
+          if (kind === "screen") {
+            // The picker can use NotAllowedError for both rejection and dismissal.
+            this.error = reason === "AbortError" ? null : reason === "NotAllowedError"
+              ? "未开始共享。如需演示，请重新选择要共享的窗口或检查屏幕录制权限。"
+              : "无法共享屏幕，请检查系统录屏权限或选择其他窗口。";
+          } else {
+            // An explicit switch is handled by the device chooser. Keep the
+            // original track and the dialog open so the user can try again.
+            if (deviceId) throw error;
+            this.deviceErrors[kind] = mediaCaptureError(kind === "mic" ? "audio" : "video", error);
+          }
           this.emit();
         }
         return;
@@ -169,6 +205,7 @@ export class MeetingMedia {
       delete this.devices[kind];
     }
     previous?.stop();
+    if (kind !== "screen") delete this.deviceErrors[kind];
     this.error = null;
     this.updateLocal();
     await Promise.all([...this.peers.values()].map(async (peer) => {
@@ -247,6 +284,13 @@ export class MeetingMedia {
   private createConnection(peer: Peer) {
     const pc = new RTCPeerConnection({ iceServers: resolveDefaultIceServers() });
     peer.pc = pc;
+    pc.ontrack = ({ track }) => {
+      const refresh = () => {
+        if (peer.pc === pc) this.updateRemote(peer);
+      };
+      track.onunmute = refresh;
+      refresh();
+    };
     pc.onicecandidate = ({ candidate }) => {
       if (peer.pc === pc && candidate) this.send(peer, "ice", { candidate: candidate.toJSON() });
     };

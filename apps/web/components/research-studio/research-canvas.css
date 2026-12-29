@@ -124,6 +124,31 @@ button.research-start:hover { background:#93cdff }
  .research-tools > button { padding-inline:6px }
 }
 
+/* Keep the live run summary outside the scrolling plan and assistant. */
+.research-run-summary { flex:none; min-width:0 }
+.research-plan-review { max-height:25dvh; overflow-wrap:anywhere }
+.research-split .research-chat[hidden] { display:none }
+.research-split[data-reading] { grid-template-columns:minmax(0,1fr) }
+.research-split[data-reading] .research-paper { max-width:1152px; width:100%; margin:auto }
+.research-view-links { margin-top:8px }
+.research-view-links button[aria-pressed=true] { background:#dcefff;color:#124979 }
+@media(min-width:851px) {
+ .research-split[data-reading] { padding-inline:clamp(158px,12vw,208px) 0 }
+ .research-split .research-chat .research-context { max-height:56%; padding-inline:12px }
+ .research-split .research-chat .research-context:has(details[open]) > p { display:none }
+ .research-split .research-chat .research-context:has(details[open]) > details { margin-top:0 }
+}
+@media(max-width:850px){
+ .research-split .research-run-summary { padding-bottom:0 }
+ .research-split .research-context:has([data-report-plan=active]) { flex-shrink:1; min-height:40px }
+ .research-split .research-context [data-report-plan=active] { min-width:0;flex-shrink:1 }
+ .research-split .research-context [data-report-plan=active] summary { flex-wrap:wrap; gap:4px }
+ .research-split .research-context [data-report-plan=active] ~ .research-result { flex:none }
+ .research-split .research-chat .research-context>.research-view-links { display:flex; flex-wrap:nowrap; margin:0; padding:0 }
+ .research-split .research-chat .research-context:has(.research-view-links) { padding:0 }
+ .research-split .research-chat .research-view-links button { padding:6px 12px; flex:1; white-space:nowrap }
+ .research-split .research-chat .research-context:has(.research-view-links)>.research-result { display:none }
+}
 .research-navigation nav ol { display:block }
 .research-navigation nav li { display:block; width:100% }
 .research-navigation nav li > span[aria-hidden] { display:none }
@@ -139,8 +164,8 @@ button.research-start:hover { background:#93cdff }
 .canvas-tools>div { position:relative }
 .canvas-tools svg,.canvas-material svg { width:17px;height:17px;flex:none }
 .canvas-tools button,.canvas-material button { transition:background-color .15s;min-height:36px;font-size:14px;text-align:left;padding:6px 14px;border-radius:24px }
-.canvas-tools .canvas-share>button { background:#e9eef6;color:#444746 }
-.canvas-tools .canvas-create>button { background:#c2e7ff;color:#004a77 }
+.canvas-tools .canvas-share>button { background:#c2e7ff;color:#004a77 }
+.canvas-tools .canvas-create>button { background:#e9eef6;color:#444746 }
 .canvas-tools button:hover,.canvas-material button:hover,.canvas-tools button[aria-expanded=true] { background:#dae5ef;color:#202124 }
 .canvas-tools button:disabled,.canvas-material button:disabled { opacity:.5 }
 .canvas-pop,.canvas-tools output { position:absolute;top:100%;right:0;max-height:calc(100dvh - 140px);overflow:auto;overscroll-behavior:contain;background:#f0f4f9;color:#202124;border-radius:16px;box-shadow:0 2px 7px #0003,0 1px 2px #0002;padding:8px 0;width:278px }
@@ -162,15 +187,15 @@ button.research-start:hover { background:#93cdff }
 .canvas-material button:not([aria-label]) { background:#e9eef6;color:#202124 }
 .research-paper>header>div { min-height:36px }
 @media(min-width:851px){
- [data-canvas=true]:has(.research-split)>header { width:52px;top:24px }
+ [data-canvas=true]:has(.research-split)>header { width:auto;top:18px;left:2.8vw }
  [data-canvas=true]:has(.research-split)>header>div:last-child { flex-direction:column;padding:0;gap:16px }
  [data-canvas=true]:has(.research-split) .research-navigation { margin:0 }
  .research-chat details[open] > summary svg { transform:rotate(180deg) }
  .research-chat {height:calc(100dvh - 108px)}
- .research-split .research-chat { height:calc(100dvh - 62px);padding:0;justify-content:flex-start }
- [data-canvas=true]:has(.research-split) [data-testid=research-flow-back] { font-size:0;width:44px;min-width:44px;height:44px;gap:0;padding:0 }
+ .research-split .research-chat { height:calc(100dvh - 62px);padding:48px 0 0;justify-content:flex-start }
+ [data-canvas=true]:has(.research-split) [data-testid=research-flow-back] { min-height:44px;padding:0 12px }
  [data-canvas=true]:has(.research-split) .research-navigation nav { left:0;right:auto }
- [data-canvas=true]:has(.research-split)>main { padding:24px 2.8vw 0 76px }
+ [data-canvas=true]:has(.research-split)>main { padding:24px 2.8vw 0 }
  .research-split {grid-template-columns:minmax(0,calc(37.25vw - 108px)) minmax(0,1fr);gap:32px}
  .research-split .research-paper { height:calc(100dvh - 62px);border-radius:40px }
  .research-chat>div:first-child { padding:4px clamp(10px,2vw,36px) 16px;flex-shrink:1;max-height:48% }
@@ -180,6 +205,11 @@ button.research-start:hover { background:#93cdff }
  .research-composer [data-testid=research-skill-messages] { max-height:none;margin-top:0;padding-inline:clamp(10px,2vw,36px);font-size:16px;line-height:1.65 }
  .research-composer [data-testid=research-skill-messages] p {font-size:16px;line-height:1.65}
  .research-composer [data-expanded=false] section>div:has(textarea) { margin-top:auto;padding:14px 22px 48px;border-radius:32px }
+}
+@media(min-width:851px) and (max-width:1150px) {
+ .research-split { grid-template-columns:minmax(252px,30vw) minmax(0,1fr); gap:16px }
+ .research-chat .research-result { min-height:82px; padding:14px; gap:8px; border-radius:20px }
+ .research-view-links button { padding-inline:8px }
 }
 @media(max-width:1150px){
 
@@ -194,7 +224,7 @@ button.research-start:hover { background:#93cdff }
 
 }
 /* Leave the close and back-to-top controls beside the title on compact panels. */
-@container (max-width: 620px) {
+@container (max-width: 710px) {
  .research-paper-tools {
    display:grid;
    grid-template-columns:minmax(0,1fr) auto auto;
@@ -210,10 +240,11 @@ button.research-start:hover { background:#93cdff }
 }
 @container (max-width: 350px) {
  .canvas-tools>div>button>svg { display:none }
+ .canvas-tools>div>button { padding-inline:4px; font-size:12px }
 }
 @media(min-width:851px) and (max-width:1500px) {
  .canvas-contents .canvas-pop { right:auto; left:0 }
- @container (max-width: 620px) {
+ @container (max-width: 710px) {
   .canvas-tools { position:relative }
   .canvas-tools>div { position:static }
   .canvas-tools .canvas-pop { right:auto; left:0 }

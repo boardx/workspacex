@@ -75,6 +75,7 @@
     "remark-gfm": "^4",
     "sanitize-html": "^2.19.0",
     "three": "0.180.0",
+    "tldts": "7.4.9",
     "tailwind-merge": "^2.5.4",
     "yaml": "^2.5.0",
     "yjs": "13.6.32",

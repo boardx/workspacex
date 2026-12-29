@@ -2,6 +2,7 @@
 import { useI18n } from "@/lib/i18n/provider";
 import { localizeNavigation, navigationLabel } from "@/lib/i18n/navigation";
 import Link from "next/link";
+import { openChatDraft } from "@/lib/chat-draft-navigation";
 import { usePathname } from "next/navigation";
 import { LayoutGrid, ListTodo, User } from "lucide-react";
 import { isNavDestination, navSegmentsForViewer, PERSONAL_BILLING_ENTRY, PERSONAL_FEEDBACK_DRAFTS_ENTRY, TOP_LEVEL_NAV_ITEMS, type NavViewer } from "@/lib/navigation";
@@ -103,7 +104,7 @@ export function MobileTabs({ organization, account, feedback, viewer }: {
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               event.preventDefault();
               destination.open();
-            } : undefined}
+            } : t.href === "/chat" ? openChatDraft : undefined}
             data-testid={`mobile-tab-${t.key}`}
             aria-current={active ? "page" : undefined}
             aria-label={previewUnread ? translate("shell.nav.withUnread", { label, unread: previewUnread.unreadLabel }) : undefined}

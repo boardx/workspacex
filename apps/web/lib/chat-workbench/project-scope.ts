@@ -1,10 +1,14 @@
+import { ATTACHMENT_DRAFT_REASON } from "@repo/contracts/chat";
 import { createPersonalThread, createThread, listPersonalThreads, listThreads, type ListPersonalThreadsOut } from "@/lib/live-chat";
 export function workbenchThreadPath(threadId: string | null, projectId: string | null): string {
   const path = threadId ? `/chat/${encodeURIComponent(threadId)}` : "/chat";
   return projectId ? `${path}?projectId=${encodeURIComponent(projectId)}` : path;
 }
 export function createWorkbenchThread(projectId: string | null, sessionToken?: string) {
-  return projectId ? createThread({ projectId, groupId: null, title: null, visibilityScope: "private" }, sessionToken) : createPersonalThread(null, sessionToken);
+  // The composer reserves an ID for uploads and reuses it on first send.
+  return projectId
+    ? createThread({ projectId, groupId: null, title: null, visibilityScope: "private", reason: ATTACHMENT_DRAFT_REASON }, sessionToken)
+    : createPersonalThread(null, sessionToken, ATTACHMENT_DRAFT_REASON);
 }
 /**
  * issue #3356 —— 分页只加在**个人**对话列表上（`listPersonalThreads`）。

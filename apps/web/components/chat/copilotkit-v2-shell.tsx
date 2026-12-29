@@ -42,6 +42,7 @@ import { listWorkbenchThreads, workbenchThreadPath } from "@/lib/chat-workbench/
 import { THREAD_PAGE_SIZE, appendThreadPage, hasMorePages, refreshLimit } from "@/lib/chat-workbench/thread-pages";
 import { useIntervalFocusRefresh } from "@/lib/chat-workbench/use-interval-focus-refresh";
 import { useI18n } from "@/lib/i18n/provider";
+import { OPEN_CHAT_DRAFT } from "@/lib/chat-draft-navigation";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { describeMutateFailure } from "@/lib/chat-failure-copy";
 import { listCapabilities, type CapabilityListing } from "@/lib/live-capabilities";
@@ -1045,7 +1046,7 @@ export function CopilotKitV2Shell({
   }, [panelMountKey]);
 
   // 复点保留未发送的输入，不查找、复用或创建任何历史记录。
-  function handleCreate() {
+  const handleCreate = React.useCallback(() => {
     setQuery("");
     setAppliedQuery("");
     // 已提交但还没拿到 id 的面板仍在等待回复，新建时也要与它分离。
@@ -1056,7 +1057,18 @@ export function CopilotKitV2Shell({
         layoutRef.current?.querySelector<HTMLTextAreaElement>("textarea[data-chat-input]")?.focus({ preventScroll: true });
       }
     });
-  }
+  }, [resetPanel, selectThread]);
+
+  React.useEffect(() => {
+    if (projectId !== null || !bearer) return;
+    const openDraft = (event: Event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      handleCreate();
+    };
+    window.addEventListener(OPEN_CHAT_DRAFT, openDraft);
+    return () => window.removeEventListener(OPEN_CHAT_DRAFT, openDraft);
+  }, [projectId, bearer, handleCreate]);
 
   const [handoffRefreshKey, setHandoffRefreshKey] = React.useState(0);
   const draftOrgId = session?.currentOrgId ?? null;
@@ -1385,7 +1397,7 @@ export function CopilotKitV2Shell({
       <PanelLeft aria-hidden className="h-4 w-4" />
     </button>
   );
-  const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.thread.createdBy === session?.userId && <ChatShareButton key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} compact={splitLayout && threadShareTarget === undefined} />;
+  const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.messages.length > 0 && threadDetail.thread.createdBy === session?.userId && <ChatShareButton key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} compact={splitLayout && threadShareTarget === undefined} />;
   return (
     <ChatEntryContext.Provider value={entryLayout}>
     <div ref={layoutRef} data-chat-layout={splitLayout || undefined}

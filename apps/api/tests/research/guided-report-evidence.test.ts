@@ -217,3 +217,20 @@ describe("verified report evidence coverage", () => {
   });
 
 });
+
+it("keeps an undated excerpt from an out-of-window page as background and retains a dated study", async () => {
+  const state = fixture(2);
+  state.brief.timeRange = "2024 至 2025 年";
+  for (const source of state.sources) source.title = "2026 Destination archive";
+  state.sources[0]!.content = "This park offers parking during busy weekends.";
+  state.sources[1]!.content = "In 2025 the park expanded its parking area.";
+  const extracted = await extractReportEvidence(state, config, auditFor(evaluate));
+  const selected = selectQuestionEvidence(extracted, state.outline[0]!);
+  expect(selected[0]!.evidence).toMatchObject([
+    { sourceId: "s1", relevance: "direct" },
+    { sourceId: "s0", relevance: "context" },
+  ]);
+  state.sources.pop();
+  const undated = await extractReportEvidence(state, config, auditFor(evaluate));
+  expect(selectQuestionEvidence(undated, state.outline[0]!).every(q => q.gap)).toBe(true);
+});

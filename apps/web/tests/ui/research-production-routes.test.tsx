@@ -253,3 +253,48 @@ it('keeps the project context on return from an existing research stage', () => 
  expect(push).toHaveBeenCalledWith('/research?projectId=prj-source');
  window.history.replaceState({}, '', '/');
 });
+
+it("offers editable bounds and a fixed project name without overwriting a manual field", async () => {
+  vi.mocked(createGuidedResearchSession).mockResolvedValue({ sessionId: "brief-scope" } as never);
+  vi.mocked(getResearchRuntime).mockResolvedValue({ version: 0, currentNode: "brief" } as never);
+  render(<ResearchNewRoute />);
+  const goal = "【体验验证】城市周末露营新手如何选择营地？比较上海周边亲子家庭对交通、卫生和价格的需求，使用2024至2025年公开材料，列出可核验出处与证据不足项。";
+  fireEvent.change(screen.getByLabelText("研究目标"), { target: { value: goal } });
+  expect(screen.getByText(/建议填写/)).toHaveTextContent("上海周边");
+  fireEvent.change(screen.getByLabelText("地域范围"), { target: { value: "上海自驾两小时内，排除跨省" } });
+  fireEvent.click(screen.getByRole("button", { name: "填入空白字段" }));
+  expect(screen.getByLabelText("项目名称")).toHaveValue("【体验验证】城市周末露营新手如何选择营地");
+  expect(screen.getByLabelText("地域范围")).toHaveValue("上海自驾两小时内，排除跨省");
+  expect(screen.getByLabelText("研究主题")).toHaveValue("城市周末露营新手如何选择营地");
+  expect(screen.getByLabelText("时间范围")).toHaveValue("2024至2025年");
+  expect(screen.getByLabelText("重点关注")).toHaveValue("交通、卫生和价格");
+  fireEvent.click(screen.getByLabelText("单列证据不足项与补证建议"));
+  expect(screen.getByLabelText("重点关注")).toHaveValue("交通、卫生和价格\n单列证据不足项与补证建议");
+  fireEvent.click(screen.getByTestId("research-confirm-brief"));
+  await waitFor(() => expect(push).toHaveBeenCalledWith("/research/brief-scope/plan"));
+  expect(vi.mocked(createGuidedResearchSession).mock.calls[0]![0]).toMatchObject({
+    title: "【体验验证】城市周末露营新手如何选择营地",
+    brief: { goal, region: "上海自驾两小时内，排除跨省", timeRange: "2024至2025年", focus: "交通、卫生和价格\n单列证据不足项与补证建议" },
+  });
+});
+
+it("preserves text on request in the current tab and requires a deliberate restore", () => {
+  const view = render(<ResearchNewRoute />);
+  expect(screen.getByText(/TXT、Markdown、CSV/)).toHaveTextContent("最多 2 MB");
+  fireEvent.click(screen.getByRole("button", { name: "试用示例" }));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("研究目标").value).toContain("2024");
+  expect(screen.getByText("尚未保存")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "暂存文字到此标签页" }));
+  expect(screen.getByText("文字已暂存于此标签页")).toBeVisible();
+  view.unmount();
+  render(<ResearchNewRoute />);
+  expect(screen.getByLabelText("研究目标")).toHaveValue("");
+  const restore = screen.getByRole("button", { name: "恢复文字" });
+  expect(restore).toBeEnabled();
+  expect(screen.getByRole("button", { name: "清除暂存" })).toBeEnabled();
+  expect(screen.getByTestId("research-confirm-brief")).toBeDisabled();
+  fireEvent.click(restore);
+  expect(screen.getByLabelText<HTMLTextAreaElement>("研究目标").value).toContain("2024");
+  fireEvent.click(screen.getByRole("button", { name: "清除暂存" }));
+  expect(screen.queryByText("文字已暂存于此标签页")).not.toBeInTheDocument();
+});

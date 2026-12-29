@@ -23,7 +23,7 @@ import {
 import { cn } from "@/lib/utils";
 
 export function PanelResizeHandle({
-  edge, width, onWidthChange, onWidthPreview, label, hint, className, controls, pixels, percentage, testId = "panel-resize-handle",
+  edge, width, onWidthChange, onWidthPreview, onResetWidth, label, hint, limits, className, controls, pixels, percentage, testId = "panel-resize-handle",
 }: {
   /** 把手贴在面板的哪条边上。右栏是 `left`（往左拖变宽）。 */
   readonly edge: "left" | "right";
@@ -33,6 +33,8 @@ export function PanelResizeHandle({
   readonly onWidthPreview?: (width: number | null) => void;
   readonly label: string;
   readonly hint?: string;
+  readonly limits?: { min: string; max: string };
+  readonly onResetWidth?: (reset: number) => void;
   readonly pixels?: PanelPixelRange;
   readonly className?: string;
   readonly controls?: string;
@@ -46,6 +48,11 @@ export function PanelResizeHandle({
 }): React.JSX.Element {
   const dragRef = React.useRef<{ pointerId: number; startX: number; startWidth: number; initialWidth: number; preview?: number; containerWidth: number } | null>(null);
   const [dragging, setDragging] = React.useState(false);
+  const [focused, setFocused] = React.useState(false);
+  const hintId = React.useId();
+  const boundary = pixels && limits
+    ? width <= pixels.min ? limits.min : width >= pixels.max ? limits.max : ""
+    : "";
   const viewport = (): number | undefined => (typeof window === "undefined" ? undefined : window.innerWidth);
 
   const clampPercentage = (value: number) => percentage
@@ -123,10 +130,11 @@ export function PanelResizeHandle({
     }
     if (next === null) return;   // 认不出的按键：不拦默认行为（Tab 还要能走出去）
     event.preventDefault();
-    onWidthChange(clampPercentage(next));
+    if (onResetWidth && (event.key === "Enter" || event.key === " ")) onResetWidth(next);
+    else onWidthChange(clampPercentage(next));
   };
 
-  return (
+  return (<>
     <div
       role="separator"
       tabIndex={0}
@@ -134,6 +142,9 @@ export function PanelResizeHandle({
       aria-label={label}
       aria-controls={controls}
       title={hint ?? label}
+      aria-describedby={pixels && hint ? hintId : undefined}
+      onFocus={limits ? () => setFocused(true) : undefined}
+      onBlur={limits ? () => setFocused(false) : undefined}
       aria-valuenow={Math.round(width)}
       aria-valuemin={percentage?.min ?? pixels?.min ?? PANEL_WIDTH_MIN}
       aria-valuemax={percentage?.max ?? pixels?.max ?? PANEL_WIDTH_MAX}
@@ -146,29 +157,38 @@ export function PanelResizeHandle({
       onLostPointerCapture={endDrag}
       onKeyDown={onKeyDown}
       // 双击回默认宽度——和键盘的 Enter/Space 同一个动作，鼠标用户也该有
-      onDoubleClick={() => { onWidthChange(percentage?.reset ?? widthFromKey(edge, width, "Enter", false, viewport(), pixels) ?? width); }}
+      onDoubleClick={() => { (onResetWidth ?? onWidthChange)(percentage?.reset ?? widthFromKey(edge, width, "Enter", false, viewport(), pixels) ?? width); }}
       className={cn(
         // The hit area extends beyond the visible edge.
         "group absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         edge === "left" ? "-left-0.5" : "-right-0.5",
+        limits && "cursor-ew-resize",
         className,
       )}
     >
       <span
         aria-hidden
-        className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-transparent transition-colors duration-fast group-hover:bg-ring group-focus-visible:bg-ring"
+        className={cn("absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-transparent transition-colors duration-fast group-hover:bg-ring group-focus-visible:bg-ring",
+          limits && "w-0.5 group-focus:bg-ring", dragging && "bg-ring")}
       />
       {controls && <span aria-hidden className={cn(
         "pointer-events-none absolute left-1/2 top-1/2 h-6 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border transition-colors duration-fast group-hover:bg-ring group-focus-visible:bg-ring",
         pixels && "h-8 group-hover:h-10 group-focus-visible:h-10",
         dragging && "h-10 bg-ring",
       )} />}
-      {pixels && <span aria-hidden className={cn(
+      {pixels && <span data-testid="panel-width-hint" aria-hidden className={cn(
         "pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-control bg-foreground px-2 py-1 text-12 tabular-nums text-background",
         edge === "left" ? "right-4" : "left-4",
-        !dragging && "hidden group-focus-visible:block",
-      )}>{Math.round(width)} px</span>}
+        !dragging && "hidden group-hover:block group-focus-visible:block",
+      )}>
+        {Math.round(width)} px{boundary && ` · ${boundary}`}
+        {hint && <span className="mt-1 hidden w-52 whitespace-normal group-focus-visible:block">{hint}</span>}
+      </span>}
     </div>
-  );
+    {pixels && hint && <span id={hintId} className="sr-only">{hint}</span>}
+    {limits && <span role="status" className="sr-only" data-testid="panel-width-boundary">
+      {(focused || dragging) && boundary}
+    </span>}
+  </>);
 }
