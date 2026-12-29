@@ -125,6 +125,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
       })() : null}
       <textarea
         ref={composerInputRef}
+        data-chat-input=""
         data-testid="copilotkit-v2-input"
         // issue #3022② —— 没有 `aria-label` 时可及名只能回落到 `placeholder`，而下面
         // 那个 placeholder 会随状态在三句话之间变（常态 / 运行中 / 归档）：屏幕阅读器

@@ -38,17 +38,15 @@ import {
   type GetAgentPanelOut, type GetThreadOut, type ListThreadArtifactsOut,
   type ListThreadAttachmentsOut, type ListPersonalThreadsOut, type ThreadCard,
 } from "@/lib/live-chat";
-import { createWorkbenchThread, listWorkbenchThreads, workbenchThreadPath } from "@/lib/chat-workbench/project-scope";
+import { listWorkbenchThreads, workbenchThreadPath } from "@/lib/chat-workbench/project-scope";
 import { THREAD_PAGE_SIZE, appendThreadPage, hasMorePages, refreshLimit } from "@/lib/chat-workbench/thread-pages";
 import { useIntervalFocusRefresh } from "@/lib/chat-workbench/use-interval-focus-refresh";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
-import { ApiError } from "@/lib/api-client";
 import { describeMutateFailure } from "@/lib/chat-failure-copy";
 import { listCapabilities, type CapabilityListing } from "@/lib/live-capabilities";
 import { useReportShellBusy } from "@/lib/shell-busy";
 import {
-  createGuestThread,
   deleteGuestThread,
   getGuestThread,
   hydrateGuestThreadDetailFromCore,
@@ -85,8 +83,7 @@ import {
  * `mutateThread`（op:create, projectId:null）+ `acceptHumanMessage`——与旧轨道
  * `PersonalChatScreen`/`ChatLiveMessagePanel` 发消息走的**同一个** application 函数、
  * 同一张 `chat_threads`/`chat_messages` 表。这意味着：
- *   1. 这里的"新建对话"直接调用旧轨道已有的 `createPersonalThread`（`POST
- *      /chat/threads/mutate`）即可拿到一个真实、可续聊的 `threadId`，不需要新端点。
+ *   1. 「新建对话」只打开无 id 的草稿。实际请求由面板发起，取得真实 id 后才选中会话。
  *   2. 这里的线程列表直接调用旧轨道已有的 `listPersonalThreads`（`GET
  *      /chat/threads`）即可，返回的是该用户名下**全部**个人线程（不区分"从旧 UI
  *      创建的"还是"从这条新轨道创建的"——它们在后端语义上是同一种实体：一条个人
@@ -356,7 +353,7 @@ export function CopilotKitV2Shell({
    * 不再从 `initialThreadId` 这个异步、乱序的信号镜像——只在组件**首次挂载**时
    * 拿它当初始值（这一刻还没有任何竞态可言）。此后任何"切到哪条线程"的决定都
    * 只能来自这个组件自己发起、同步完成的动作：点击列表项（`selectThread`）、
-   * 新建/复用对话（`handleCreate`）、删除后被迫离开当前线程（`handleDelete`）、
+   * 打开草稿（`handleCreate`）、删除后被迫离开当前线程（`handleDelete`）、
    * 或浏览器前进/后退（下面 `popstate` 监听，直接读 `window.location.pathname`
    * ——这是浏览器自己保证同步、权威、不会乱序的信号，不是我们猜出来的）。
    * `router.push`/`router.replace` 仍然要调用（保持地址栏与浏览器历史正确、
@@ -371,7 +368,10 @@ export function CopilotKitV2Shell({
    * 见该函数自己的文档。
    */
   const [selectedThreadId, setSelectedThreadId] = React.useState<string | null>(initialThreadId);
-  const [panelMountKey, setPanelMountKey] = React.useState<string>(initialThreadId ?? "new");
+  // 首发拿到真实 id 时保留当前面板，之后再打开草稿则必须换掉它的消息与发送目标。
+  const panelGeneration = React.useRef(0);
+  const submittedDraft = React.useRef<number | null>(null);
+  const [panelMountKey, setPanelMountKey] = React.useState(0);
 
   /**
    * 唯一允许同时改变"高亮哪一条"和"面板要不要重新开始"的地方——真正的线程切换
@@ -387,12 +387,25 @@ export function CopilotKitV2Shell({
    * 生效的选择"。
    */
   const selectedThreadIdRef = React.useRef<string | null>(initialThreadId);
+  const resetPanel = React.useCallback(() => {
+    panelGeneration.current += 1;
+    setPanelMountKey(panelGeneration.current);
+  }, []);
+  const panelOwner = JSON.stringify([session?.userId, session?.currentOrgId, isGuestLocal, projectId]);
+  const previousOwner = React.useRef(panelOwner);
+  React.useLayoutEffect(() => {
+    if (previousOwner.current === panelOwner) return;
+    previousOwner.current = panelOwner;
+    resetPanel();
+  }, [panelOwner, resetPanel]);
+
   const applyThreadSelection = React.useCallback((threadId: string | null) => {
+    if (selectedThreadIdRef.current === threadId) return;
     selectedThreadIdRef.current = threadId;
     setSelectedThreadId(threadId);
     setObservedRunId(null);
-    setPanelMountKey(threadId ?? "new");
-  }, []);
+    resetPanel();
+  }, [resetPanel]);
 
   /**
    * 浏览器前进/后退：`popstate` 是浏览器自己在历史条目真正切换之后同步派发的
@@ -1027,87 +1040,24 @@ export function CopilotKitV2Shell({
     pushThreadRoute(threadId);
   }, [applyThreadSelection, pushThreadRoute]);
 
-  const [createPending, setCreatePending] = React.useState(false);
-  /**
-   * 🔴 2026-08-31 补：`handleCreate` 此前没有 catch——`createPersonalThread`/
-   *   `reloadThreads` 失败时异常直接从 `void handleCreate()` 里逃逸成一个未处理的
-   *   promise rejection，用户点"新建"后界面上什么反馈都没有（`finally` 确实会把
-   *   `createPending` 复位，按钮不会卡死，但失败本身无声无息）。兄弟处理器
-   *   `handleRename`/`handleDelete`/`runRosterMutation` 都是"捕获失败 → 显式落一个
-   *   失败态给用户看"的同一套纪律（`describeMutateFailure`），这里补齐，不是新造一套。
-   */
-  const [createFailureNotice, setCreateFailure] = React.useState<{ cause: unknown } | null>(null);
-  const createFailure = createFailureNotice ? describeMutateFailure(createFailureNotice.cause, locale) : null;
+  const handleDraftSubmitted = React.useCallback(() => {
+    submittedDraft.current = panelMountKey;
+  }, [panelMountKey]);
 
-  const createRequest = React.useRef<AbortController | null>(null);
-  const userId = session?.userId;
-  React.useLayoutEffect(() => {
-    setCreatePending(false);
-    setCreateFailure(null);
-    return () => {
-      createRequest.current?.abort();
-      createRequest.current = null;
-    };
-  }, [bearer, currentOrgId, projectId, userId]);
-
-  const handleCreate = React.useCallback(async () => {
-    if (!bearer || !userId || createRequest.current) return;
-    if (isGuestLocal) {
-      cancelPendingFallback();
-      const created = createGuestThread();
-      await reloadThreads();
-      selectThread(created.threadId);
-      return;
-    }
-    cancelPendingFallback();
-    const generation = navigationGeneration.current;
-    const request = new AbortController();
-    const isCurrent = () => !request.signal.aborted && navigationGeneration.current === generation;
-    createRequest.current = request;
-    setCreatePending(true);
-    setCreateFailure(null);
-    try {
-      // Refresh the unfiltered list for run status, then check messages at the point of reuse.
-      const list = await listWorkbenchThreads(projectId, bearer, request.signal, {
-        limit: refreshLimit(threadsRef.current),
-      });
-      if (!isCurrent()) return;
-      const candidates = list.groups.flatMap((group) => group.cards)
-        .filter((card) => card.status === "not-started" && card.visibilityScope === "private");
-      const selectedCandidate = candidates.find((card) => card.id === selectedThreadIdRef.current);
-      const orderedCandidates = selectedCandidate
-        ? [selectedCandidate, ...candidates.filter((card) => card !== selectedCandidate)]
-        : candidates;
-      for (const card of orderedCandidates) {
-        const detail = await getThread(card.id, projectId, bearer).catch((error: unknown) => {
-          if (error instanceof ApiError && error.status === 404) return null;
-          throw error;
-        });
-        if (!isCurrent()) return;
-        if (detail && detail.thread.id === card.id && detail.thread.projectId === projectId
-          && !detail.thread.archived && detail.thread.visibilityScope === "private"
-          && detail.thread.createdBy === userId && detail.messages.length === 0
-          && detail.capabilities.includes("composer.send")) {
-          selectThread(card.id);
-          return;
-        }
+  // 复点保留未发送的输入，不查找、复用或创建任何历史记录。
+  function handleCreate() {
+    setQuery("");
+    setAppliedQuery("");
+    // 已提交但还没拿到 id 的面板仍在等待回复，新建时也要与它分离。
+    if (selectedThreadIdRef.current === null && submittedDraft.current === panelGeneration.current) resetPanel();
+    selectThread(null);
+    window.requestAnimationFrame(() => {
+      if (selectedThreadIdRef.current === null) {
+        layoutRef.current?.querySelector<HTMLTextAreaElement>("textarea[data-chat-input]")?.focus({ preventScroll: true });
       }
-      const result = await createWorkbenchThread(projectId, bearer);
-      if (!isCurrent()) return;
-      await reloadThreads();
-      if (!isCurrent()) return;
-      selectThread(result.threadId);
-    } catch (failure) {
-      if (isCurrent()) setCreateFailure({ cause: failure });
-    } finally {
-      if (createRequest.current === request) {
-        createRequest.current = null;
-        setCreatePending(false);
-      }
-    }
-  }, [bearer, cancelPendingFallback, isGuestLocal, projectId, reloadThreads, selectThread, userId]);
+    });
+  }
 
-  /* AG07：handoff 卡片——一轮对话有动静后重读；确认转交后切到接收方新线程并选中目标 Agent。 */
   const [handoffRefreshKey, setHandoffRefreshKey] = React.useState(0);
   const draftOrgId = session?.currentOrgId ?? null;
   const draftUserId = session?.userId ?? null;
@@ -1131,14 +1081,14 @@ export function CopilotKitV2Shell({
    * SSE 流不会被打断。
    */
   const handleThreadResolved = React.useCallback((resolvedThreadId: string) => {
-    setSelectedThreadId((prev) => {
-      if (prev === resolvedThreadId) return prev;
-      selectedThreadIdRef.current = resolvedThreadId;
-      window.history.replaceState(null, "", threadHref(resolvedThreadId));
-      return resolvedThreadId;
-    });
+    // 上一份草稿的迟到回执不能覆盖用户刚打开的历史对话或下一份草稿。
+    if (!mountedRef.current || panelGeneration.current !== panelMountKey || selectedThreadIdRef.current !== null) return;
+    cancelPendingFallback();
+    selectedThreadIdRef.current = resolvedThreadId;
+    setSelectedThreadId(resolvedThreadId);
+    window.history.replaceState(null, "", threadHref(resolvedThreadId));
     void reloadThreads();
-  }, [reloadThreads, threadHref]);
+  }, [cancelPendingFallback, panelMountKey, reloadThreads, threadHref]);
 
   const cards = threads?.groups.flatMap((group) => group.cards) ?? [];
   // Filtering the sidebar must not change the name of the open conversation.
@@ -1221,7 +1171,7 @@ export function CopilotKitV2Shell({
       deleteGuestThread(threadId);
       const nextList = await fetchThreadList();
       setThreads(nextList);
-      if (threadId === selectedThreadId) {
+      if (threadId === selectedThreadIdRef.current) {
         const next = nextList.groups.flatMap((group) => group.cards)[0]?.id ?? null;
         applyThreadSelection(next);
         router.replace(threadHref(next ?? null));
@@ -1244,7 +1194,7 @@ export function CopilotKitV2Shell({
       setThreads(nextList);
       if (optimistic) void fetchThreadList().catch(() => undefined); // 后台补一次权威数据，失败不影响上面已生效的修补
       // 删的不是当前打开的这条 ⇒ 路由不该动，用户还在看别的对话。
-      if (threadId === selectedThreadId) {
+      if (threadId === selectedThreadIdRef.current) {
         const next = nextList.groups.flatMap((group) => group.cards)[0]?.id ?? null;
         // 删掉的是当前这条 ⇒ 必须离开它的路由；一条都不剩就回 `/chat` 空状态。
         // 同步切一次显示状态（见组件顶部头注），不等 `router.replace` 结算。
@@ -1258,7 +1208,7 @@ export function CopilotKitV2Shell({
     } finally {
       if (mountedRef.current) setMutatePending(null);
     }
-  }, [applyThreadSelection, bearer, fetchThreadList, isGuestLocal, router, selectedThreadId, projectId, sourceKey, threadHref]);
+  }, [applyThreadSelection, bearer, fetchThreadList, isGuestLocal, router, projectId, sourceKey, threadHref]);
 
   /**
    * issue #2075（TW-P2-6）—— 搜索与置顶。
@@ -1504,12 +1454,7 @@ export function CopilotKitV2Shell({
             起，铃铛不在这里了——它挂在全局图标导航栏底部（`components/shell/rail-notifications.tsx`）。
             铃铛顺带承担的「对话列表保鲜」那半边留在本文件：它属于聊天外壳，不该跟着搬走。 */}
         <div className="flex shrink-0 flex-col gap-0.5 px-3">
-          <NewThreadButton onClick={() => void handleCreate()} disabled={!bearer || createPending} busy={createPending} label={t(createPending ? "chatEntry.creating" : "chatEntry.newConversation")} />
-          {/* 2026-08-31 补：新建失败此前无声无息（见上面 `createFailure` 头注）——
-              现在与 `mutateFailure`（改名/删除失败）同一套呈现纪律，就地印一行红字。 */}
-          {createFailure ? (
-            <p className="text-10 text-destructive" data-testid="copilotkit-v2-create-thread-error">{createFailure}</p>
-          ) : null}
+          <NewThreadButton onClick={handleCreate} disabled={!bearer} label={t("chatEntry.untitled")} />
           {/* issue #2039（第 3 轮 gap #2，fidelity P2）——个人对话上下文如实说明，
               与旧轨道 `personal-chat-screen.tsx` 同一句文案，不画假项目名填空。 */}
           {projectId ? <p className="text-10 text-muted-foreground">{t("chatEntry.projectHint")}</p> : null}
@@ -1582,7 +1527,7 @@ export function CopilotKitV2Shell({
                前者要告诉用户是「这个词」没匹配上，不是他的对话丢了。
                ⚠ #3356：这一档必须排在「一条对话都没有」前面。搜索改成服务端查询之后，
                  搜不到的响应本身就是空列表（`cards.length === 0`），旧的排序会让它掉进
-                 「还没有对话，点上面『新建对话』」——对一个有 187 条历史对话的用户说
+                 「还没有对话」——对一个有 187 条历史对话的用户说
                  "你还没有对话"，正是这次要避免的那种谎。
                ⚠ 文案措辞也跟着改了：搜索现在查的是全部历史，不是手上这一页，
                  所以"没搜到"这次是真的没有。 */
@@ -1693,17 +1638,6 @@ export function CopilotKitV2Shell({
             </div>
           </div>
         ) : null}
-        {/*
-          ⚠ 2026-09-03 起 `key` 用的是 `panelMountKey`（组件内部状态，见顶部头注），
-          不再是 `initialThreadId`（route 参数、Next Router 软导航结算后才会变，
-          正是三轮竞态的根——依赖它当 remount 信号，remount 时机就绑死在一个异步、
-          可能乱序的事件上）。`panelMountKey` 与 `selectedThreadId` 绝大多数时候
-          相等，但在"新建对话即发第一条消息、`handleThreadResolved` 异步写回真实
-          id"这条路径上刻意不相等：那次只应该更新地址栏 + 侧栏高亮，不能触发
-          remount（见 `handleThreadResolved` 的文档，一次 remount 会打断仍在飞的
-          SSE 流）——`applyThreadSelection` 才会同时改 `panelMountKey`，
-          `handleThreadResolved` 自己不调它，正是靠这一点维持这条例外。
-        */}
         <div className="relative flex min-h-0 flex-1 flex-col">
         {threadShareTarget !== undefined ? (threadShareTarget && threadShareButton ? createPortal(threadShareButton, threadShareTarget) : null)
           : splitLayout ? (
@@ -1745,6 +1679,7 @@ export function CopilotKitV2Shell({
           chatThreadId={selectedThreadId}
           observedRunId={observedRunId}
           projectId={projectId}
+          onDraftSubmitted={handleDraftSubmitted}
           onThreadResolved={handleThreadResolved}
           onLeaveUnavailableThread={() => selectThread(null)}
           /* 🔴 issue #2094 —— 除右栏外还要重读左栏线程列表。

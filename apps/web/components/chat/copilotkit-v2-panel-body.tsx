@@ -129,6 +129,7 @@ function useCopilotKitV2PanelController({
   chatThreadId: initialChatThreadId = null,
   observedRunId = null,
   projectId = null,
+  onDraftSubmitted,
   onThreadResolved,
   onMessageSent,
   onArtifactLanded,
@@ -176,6 +177,8 @@ function useCopilotKitV2PanelController({
   onAssistantText?: (text: string) => void;
   onVoiceStateChange?: (state: "idle" | "listening") => void;
   onThreadResolved?: (threadId: string) => void;
+  /** A validated draft is being submitted, before the runtime assigns its thread ID. */
+  onDraftSubmitted?: () => void;
   /** issue #2046（CK-P1）—— 见外层 `CopilotKitV2Panel` 同名 prop。 */
   onMessageSent?: () => void;
   onLeaveUnavailableThread?: (() => void) | undefined;
@@ -642,10 +645,7 @@ function useCopilotKitV2PanelController({
       },
     });
     return unsubscribe;
-    // `onThreadResolved` 由外壳用 `useCallback` 提供稳定引用；把它加进依赖数组会在
-    // 外壳每次 `reloadThreads` 状态更新时重新订阅/取消订阅，没有必要。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agent]);
+  }, [agent, onThreadResolved]);
 
   /**
    * CK-P3（issue #2054）—— 逐条消息操作要用的「视图 id → 真实 `chat_messages.id`」索引。
@@ -944,27 +944,8 @@ function useCopilotKitV2PanelController({
     };
   }, []);
 
-  /**
-   * chat-parity-attachments (issue #2022) —— 见本文件头注该节完整取舍。`ChatAttachmentButton`/
-   * 拖拽落区是共享组件，点击/拖入会直接触发 `ctl.pickFiles`（真实网络上传），没有
-   * "先准备好线程再允许操作"的钩子可插——所以这里在已登录时**挂载后立即**真建一条
-   * 附件专用线程（`createPersonalThread`，与旧轨道「新建个人对话」同一端点），而不是
-   * 等第一次点 📎 才建：这样 📎 按钮从第一次渲染起就可用，不需要"先点一下准备、
-   * 再点一下才真的弹出上传面板"这种两段式交互。未登录时不建（上传本来就要鉴权），
-   * 📎 按钮改为禁用态并说明原因。建失败时 `attachmentThreadId` 保持 `null`，📎 按钮
-   * 保持禁用而不是让用户点进一个必然 404/403 的上传请求。
-   */
-  /**
-   * issue #2046（CK-P1 连带修复）—— `initialChatThreadId` 非空（`[threadId]` 持久化
-   * 线程页面）时**直接用它**承载上传，不再另建一条线程。#2032 落地时还没有 #2028
-   * 的持久化线程页面；两者合成后，原来的「挂载即另建附件专用线程」在线程页上是
-   * 一个真实 bug：附件上传进了新建的那条线程，`send()` 的 `chatThreadId` 却是
-   * URL 线程——`acceptHumanMessage` 校验 attachmentIds 必须属本线程
-   * （`message-roundtrip.ts`，不属 → 422），带附件的发送必然失败；右栏「材料」
-   * （读 URL 线程的 `chat_message_attachments`）也永远看不到它们。
-   * 只有全新对话（`initialChatThreadId === null`）才保留原来的挂载即建逻辑。
-   */
-  // Create one scope-correct thread lazily for attachments or the first project message.
+  // 已有会话直接用原 ID。草稿在首次云端上传或发送项目消息时才申请 ID，
+  // 同一面板的并发上传共享一次请求，选完文件后的首发使用同一线程。
   const [createdAttachmentThreadId, setCreatedAttachmentThreadId] = React.useState<string | null>(null);
   const attachmentThreadPromiseRef = React.useRef<Promise<string> | null>(null);
   const resolveAttachmentThreadId = React.useCallback((): Promise<string> => {
@@ -1375,6 +1356,7 @@ function useCopilotKitV2PanelController({
         }
       }
 
+      if (chatThreadIdRef.current === null) onDraftSubmitted?.();
       const sendAttempt = attemptErrors.begin(false, runTrace.liveSignal.generation);
       const acceptedBefore = acceptedRunEpoch.current;
       sendFailedRef.current = false; setRecoveryDiagnostic(null);
@@ -1422,11 +1404,9 @@ function useCopilotKitV2PanelController({
         setUserMessageAttachments((cur) => new Map(cur).set(clientMessageId, sentAttachments));
         if (!opts?.retry) attach.clear();
       }
-      // 附件必须挂在它们实际所在的那条真实线程上（`acceptHumanMessage` 校验
-      // attachmentIds 归属），所以本轮一旦带了服务端附件，chatThreadId 就必须是
-      // `attachmentThreadId`——即便这是 turn 1（DA-19g 原本"turn 1 不传"的前提是
-      // "还没有任何真实线程"，本轮已经因为附件而有了）。没有服务端附件的路径完全不变。
-      let chatThreadId = chatThreadIdRef.current ?? (serverAttachmentIds.length > 0 ? attachmentThreadId : null);
+      // 已发起上传的草稿已有真实线程。即便用户移除了最后一个附件，也沿用它，
+      // 避免纯文字首发又建一条。没有上传或发送过的个人草稿仍由服务端在首发时分配。
+      let chatThreadId = chatThreadIdRef.current ?? attachmentThreadId;
       try {
         if (!chatThreadId && projectId && !isLocalAttachmentMode) chatThreadId = await resolveAttachmentThreadId();
         if (!hostAttempt.isCurrent(chatThreadId)) return false;
@@ -1542,7 +1522,7 @@ function useCopilotKitV2PanelController({
         return acceptedRunEpoch.current > acceptedBefore;
       }
     },
-    [attemptErrors, runTrace.liveSignal.generation, agent, copilotkit, attachmentPrompt, inputDraft, setInputDraft, attach, attachmentThreadId, onMessageSent, acceptedRunEpoch, projectId, resolveAttachmentThreadId, realtimeContext, sendIsBlocked, scrollMessagesToBottom, prepareHostSend,prepareHostAcceptance,cancelHostAcceptance,draftSession?.userId,draftSession?.sessionToken,isGuestLocal,isLocalAttachmentMode,initialChatThreadId,threadId],
+    [attemptErrors, runTrace.liveSignal.generation, agent, copilotkit, attachmentPrompt, inputDraft, setInputDraft, attach, attachmentThreadId, onDraftSubmitted, onMessageSent, acceptedRunEpoch, projectId, resolveAttachmentThreadId, realtimeContext, sendIsBlocked, scrollMessagesToBottom, prepareHostSend,prepareHostAcceptance,cancelHostAcceptance,draftSession?.userId,draftSession?.sessionToken,isGuestLocal,isLocalAttachmentMode,initialChatThreadId,threadId],
 
   );
 

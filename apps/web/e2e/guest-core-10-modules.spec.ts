@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test, type Page, type Response } from "@playwright/test";
+import { GUEST_CHAT_THREADS_STORAGE_KEY } from "../lib/guest-chat-store";
 
 const SCREENSHOT_DIR =
   process.env.WSX_E2E_SHOT_DIR || path.join(os.tmpdir(), "wsx-e18-shots");
@@ -110,6 +111,35 @@ test.describe("Round E18: Real Browser Zero-Login 10-Module Core E2E", () => {
     } finally {
       telemetry.detach();
     }
+  });
+
+  test("Guest chat keeps repeated New clicks and unsent text out of history", async ({ page, baseURL }) => {
+    await ensureZhCnGuestContext(page, baseURL ?? "http://127.0.0.1:3198");
+    await gotoAndWaitForTestId(page, "/chat?guest=1", "copilotkit-v2-input");
+    const input = page.getByTestId("copilotkit-v2-input");
+    const create = page.getByTestId("chat-thread-create");
+    const history = () => page.evaluate(key => localStorage.getItem(key), GUEST_CHAT_THREADS_STORAGE_KEY);
+    const before = await history();
+    const writes: string[] = [];
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === "POST" && /\/(?:threads\/mutate|agent\/[^/]+\/run)$/.test(path)) writes.push(path);
+    });
+    await expect(create).toHaveAccessibleName("新对话");
+    await create.click();
+    await expect(create).toHaveAccessibleName("新对话");
+    await expect(create).not.toHaveAttribute("aria-busy", "true");
+    await input.fill("   ");
+    await input.press("Enter");
+    await input.fill("先写草稿，稍后再发");
+    await create.click();
+    await create.click();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("先写草稿，稍后再发");
+    await expect(page).toHaveURL(/\/chat\?guest=1$/);
+    await expect(page.getByTestId("copilotkit-v2-thread-list").locator('[aria-current="page"]')).toHaveCount(0);
+    expect(await history()).toBe(before);
+    expect(writes).toEqual([]);
   });
 
   test("02. Chat & Skill Mount: zero /wx_local_* dev bar, skill popover loads, send message without crash", async ({

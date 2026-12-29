@@ -1,46 +1,13 @@
 import { expect, type Page } from "@playwright/test";
 
 /**
- * issue #3118 —— **所有** e2e 建线程的唯一入口。
+ * #3118 需要持久化空会话的测试统一调用 POST /chat/threads/mutate，
+ * 断言每次拿到独立的线程且历史为空。点击「新建对话」只打开草稿，
+ * 普通文本在首发后才有真实线程 ID。测试按钮本身时仍需走真实点击。
  *
- * ## 为什么不能点「新建对话」按钮
- *
- * 「新建对话」在本仓**按设计不保证创建新线程**：`copilotkit-v2-shell.tsx` 的
- * `handleCreate` 在分组最上面那条已经是 `not-started` 空线程时，直接进那一条
- * （issue #2094 + 2026-08-30 人类实测反馈的裁决，防空线程无限累积）。
- * 这是**产品的正确行为**，不是缺陷。
- *
- * 于是「点新建 ⇒ 得到一条干净的新线程」这个前提对**所有**建线程 helper 都不成立。
- * 车道里多条 spec 并发跑时，谁先建出那条空线程由时序决定，其余 spec 的「新建」
- * 按设计复用它 ⇒ 两条用例落到同一条线程上互相污染。
- *
- * 直接证据（issue #3118，run 34221508209 / SHA `92236df86`）：C4 的哨兵
- * `E2E-CANVAS-GUIDANCE-6031` 出现在 D4 的断言目标 `copilotkit-v2-messages` 里，
- * 且 D4 的消息以 **steering 插话**形式进了 C4 仍在跑的 run
- * （「插话「SKILL-STATES-…」· 已收到，等待安全边界应用」）。
- *
- * ⚠ 串行度不是这里的自变量：线程复用是产品有意行为，只要还点那颗按钮，
- * 减并发只降低碰撞概率、不消除它（#3047 里 `workers: 1` 无效的原因）。
- *
- * ## 修法
- *
- * 走**权威端口** `POST /chat/threads/mutate`（`op: "create"`，契约见
- * `packages/contracts/src/chat.ts`）。这是那颗按钮背后**同一个**端口
- * （`handleCreate` → `createWorkbenchThread` → `createPersonalThread`），
- * 不是第二条建线程的路子；只是不经过按钮上叠着的复用语义。**产品行为不变，
- * 只改测试取线程的方式。**
- *
- * ## 例外：被测对象就是那颗按钮的 spec
- *
- * 少数 spec 的**被测对象本身**就是「新建对话」按钮的行为（复用空线程正是它的
- * 正确行为），那些 spec 自己内联点按钮，**不**走本模块，也不该改：
- * `copilotkit-v2-roster-landing.spec.ts`、`copilotkit-v2-thread-persistence.spec.ts`、
- * `copilotkit-v2-run-restore-after-switch.spec.ts`、`copilotkit-v2-skill-mount.spec.ts`、
- * `chat-main-shots.spec.ts`、`chat-behavior-shots.spec.ts`、
- * `core-journey-04-canvas-template-lifecycle-chat.spec.ts` / `core-loop.spec.ts`
- * （只断言按钮可见）、`support/workbench-journey.ts`。
- * 判据：**「这条 spec 若换成权威端口建线程，还测得到它想测的东西吗？」**
- * 答案是「测不到」的，留着点按钮。
+ * 历史回归见 run 34221508209 / SHA 92236df86。
+ * 过去按钮会复用列表中的空线程，导致 C4 和 D4 共享一个 run。
+ * tests/e2e-thread-fixture-isolation.test.ts 保留该旧行为的确定性反例。
  */
 
 /** 本 worker 进程里已经发出去过的 threadId——用来机械证明「每次拿到的都是新的」。 */
@@ -126,7 +93,7 @@ export async function openAuthoritativeFreshThread(page: Page): Promise<string> 
  * `openAuthoritativeFreshThread` 去掉导航的那一半：建线程 + 两条隔离断言，**不碰 DOM**。
  *
  * 单独拆出来是为了让 #3118 的反证能在 vitest 层确定性地跑（`tests/e2e-thread-fixture-isolation.test.ts`
- * 用一个实现了产品 `handleCreate` 复用规则的假后端，分别驱动「点按钮」与本函数）。
+ * 用一个实现了旧版 `handleCreate` 复用规则的假后端，分别驱动「点按钮」与本函数）。
  * 拆的是**同一份实现**，不是给测试写的第二份——`openAuthoritativeFreshThread` 就调它。
  */
 export async function acquireFreshThread(page: Page): Promise<string> {

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { SESSION_TOKEN_STORAGE_KEY } from "../lib/api-client";
 import { PDFDocument } from "pdf-lib";
-import { openChatEmptyState, openFreshThread } from "./chat-task-workbench-fixture";
+import { openFreshThread } from "./chat-task-workbench-fixture";
 
 /**
  * issue #2046（CK-P1 + CK-P2，人类 2026-08-25 点名）—— `/chat`（#2044 路由原生化后）右栏
@@ -45,14 +45,8 @@ const FILE_CONTENT = "issue #2046 右栏材料取证附件。";
 const ARTIFACT_TITLE = `右栏产物取证-${Date.now().toString(36)}`;
 
 test("issue #2046：上传附件随消息发出后右栏「材料」出现；@ 弹出候选并插入引用；落地产物后右栏「产物」读到", async ({ page }) => {
-  // The global setup compiles the dynamic route. A nonexistent thread has no composer.
-  await openChatEmptyState(page);
-
-  /* ═══════════ ① 建一条持久化线程，右栏从首帧就在（空态如实） ═══════════ */
-  await page.getByTestId("chat-thread-create").click();
-  await page.waitForURL(/\/chat\/(?!warmup-)[^/]+$/, { timeout: 60_000 });
-  const threadId = /\/chat\/([^/?#]+)/.exec(page.url())?.[1];
-  expect(threadId).toBeTruthy();
+  // 预置持久化空线程，验证上传始终关联当前会话。
+  const threadId = await openFreshThread(page);
 
   // V2 收起时不占内容宽度，用户主动打开后，产物和来源在同一概览中可见。
   const inspector = page.getByTestId("chat-task-workbench-inspector");

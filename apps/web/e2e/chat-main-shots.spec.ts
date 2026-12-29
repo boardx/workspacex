@@ -110,7 +110,7 @@ test("capture chat main screen — personal conversation", async ({ page }) => {
   await enter(page);
   await shoot(page, "chat-main-personal.png", "copilotkit-v2-thread-list");
   await page.getByTestId("chat-thread-create").click();
-  await page.waitForURL(/\/chat\?thread=/);
+  await page.waitForURL(url => url.pathname === "/chat" && !url.searchParams.has("thread"));
   await expect(page.getByTestId("copilotkit-v2-empty")).toBeVisible();
   await shoot(page, "chat-main-personal-created.png", "chat-task-workbench-composer");
 

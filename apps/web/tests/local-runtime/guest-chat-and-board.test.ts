@@ -83,6 +83,43 @@ describe("Guest Chat Store, Local Skills, Voice STT/TTS & AG-UI Route (M5)", () 
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("ignores snapshots without a user request, including over an existing conversation", () => {
+    const storage = createStorage();
+    const id = "copilotkit-v2-draft";
+    const snapshots = [
+      [],
+      [{ id: "s1", role: "system", content: "Instructions" }],
+      [{ id: "a1", role: "assistant", content: "有什么可以帮你？" }],
+      [{ id: "u1", role: "user", content: "  \n\t" }],
+      [{ id: "u2", role: "user", content: [{ type: "text", text: "　" }] }],
+    ];
+    for (const snapshot of snapshots) syncGuestThreadMessages(id, snapshot, storage);
+    expect(storage.getItem(GUEST_CHAT_THREADS_STORAGE_KEY)).toBeNull();
+
+    const { threadId } = createGuestThread("原有标题", storage);
+    syncGuestThreadMessages(threadId, [{ id: "m1", role: "user", content: "原有消息" }], storage);
+    const before = storage.getItem(GUEST_CHAT_THREADS_STORAGE_KEY);
+    for (const snapshot of snapshots) syncGuestThreadMessages(threadId, snapshot, storage);
+    expect(storage.getItem(GUEST_CHAT_THREADS_STORAGE_KEY)).toBe(before);
+  });
+
+  it("creates one thread on the first request and keeps its id through follow-ups and Core hydration", async () => {
+    const storage = createStorage();
+    const id = "copilotkit-v2-69c20789-937e-46ff-a850-a0e4cec129df";
+    const first = { id: "u1", role: "user", content: [{ type: "text", text: "请总结附件" }] };
+    syncGuestThreadMessages(id, [first], storage);
+    expect(getGuestThreadRecord(id, storage)).toMatchObject({ title: "请总结附件", status: "done" });
+    const messages = [first, { id: "a1", role: "assistant", content: "摘要" }, { id: "u2", role: "user", content: "再精简一点" }];
+    syncGuestThreadMessages(id, messages, storage);
+    syncGuestThreadMessages(id, messages, storage);
+    await hydrateGuestThreadsFromCore({
+      storage, force: true,
+      fetchImpl: async () => Response.json({ groups: [{ cards: [{ id, title: "请总结附件", status: "done" }] }] }),
+    });
+    expect(listGuestThreads(null, storage).groups[0]?.cards.map(card => card.id)).toEqual([id]);
+    expect(getGuestThreadRecord(id, storage)?.messages.map(message => message.id)).toEqual(["u1", "a1", "u2"]);
+  });
+
   it("manages local guest threads in Storage without NestJS calls", () => {
     expect(isGuestLocalSession("guest-local-offline")).toBe(true);
     expect(isGuestLocalSession("real-jwt")).toBe(false);

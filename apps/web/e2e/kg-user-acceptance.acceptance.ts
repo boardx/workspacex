@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { KG_EVAL } from "./kg-experience-eval/fixture";
 import {
-  apiGet, CASES, claimIdOf, login, newThread, openMemoryPanel, say, sayText, tell,
+  apiGet, CASES, claimIdOf, login, newDraft, newThread, openMemoryPanel, say, sayText, tell, waitForMemories,
 } from "./kg-experience-eval/eval-helpers";
 
 // Real browser + API + workers + AGE/pgvector. Only accounts are preseeded; every memory is formed by chatting.
@@ -82,8 +82,9 @@ test("[U04] 改写预算后开新会话，旧数值与旧引用不复活", async
   await page.getByTestId(`kg-revise-submit-${id}`).click();
   await expect(page.getByTestId("kg-panel")).toContainText("427 万");
   await page.reload();
-  await newThread(page);
+  await newDraft(page);
   const turn = await say(page, "北极星项目的总预算是多少？");
+  expect(turn.threadId).not.toBe(thread);
   await expect(turn.answer).toContainText("427 万");
   expect(turn.text).not.toContain("380 万");
   await expect(citations(page).first()).toBeVisible();
@@ -105,8 +106,9 @@ test("[U05] 忘掉合同金额后重新登录、新开会话，旧记忆不复�
   try {
     const fresh = await context.newPage();
     await login(fresh, KG_EVAL.idle);
-    await newThread(fresh);
+    await newDraft(fresh);
     const turn = await say(fresh, "恒通物流的合同金额是多少？");
+    expect(turn.threadId).not.toBe(thread);
     expect(turn.text).not.toContain("96 万");
     expect((await citations(fresh).allInnerTexts()).join("\n")).not.toContain("96 万");
     await fresh.screenshot({ path: test.info().outputPath("relogin-forgotten.png"), fullPage: true });
@@ -117,7 +119,7 @@ test("[U05] 忘掉合同金额后重新登录、新开会话，旧记忆不复�
 
 test("[U06] 已开放的项目与组织记忆有可继续操作的真实入口", async ({ page }) => {
   await login(page, KG_EVAL.owner);
-  await newThread(page);
+  await newDraft(page);
   await goToBrain(page);
   await page.getByTestId("brain-tab-shared").click();
   for (const scope of ["project", "org"]) {
@@ -141,8 +143,8 @@ test("[U06] 已开放的项目与组织记忆有可继续操作的真实入口",
 
 test("[U07] 他人私人会话不能通过 URL 或出处接口泄漏", async ({ page, browser }) => {
   await login(page, KG_EVAL.owner);
-  const thread = await newThread(page);
-  await say(page, sayText("N1"));
+  await newDraft(page);
+  const { threadId: thread } = await say(page, sayText("N1"));
   await expect.poll(async () => {
     const r = await apiGet(page, `/knowledge-graph/threads/${thread}`);
     return (r.body as { claims?: unknown[] }).claims?.length ?? 0;
@@ -178,13 +180,10 @@ test("[U08] 窄屏用户可打开记忆，正文与必需操作无横向溢出",
   await login(page, KG_EVAL.other);
   await page.goto("/chat");
   await page.getByTestId("copilotkit-v2-mobile-list-toggle").click();
-  await page.getByTestId("chat-thread-create").click();
-  await page.waitForURL(/\/chat\/[^/?]+$/);
-  const thread = decodeURIComponent(new URL(page.url()).pathname.split("/").at(-1)!);
-  if (await page.getByTestId("copilotkit-v2-mobile-list-toggle").getAttribute("aria-expanded") === "true") {
-    await page.getByTestId("copilotkit-v2-mobile-list-toggle").click();
-  }
-  await tell(page, thread, ["M3"]);
+  await newDraft(page);
+  await expect(page.getByTestId("copilotkit-v2-mobile-list-toggle")).toHaveAttribute("aria-expanded", "false");
+  const { threadId } = await say(page, sayText("M3"));
+  await waitForMemories(page, threadId, CASES.says.M3.extract.claims.length);
   await page.getByTestId("chat-task-workbench-mobile-open").click();
   const panel = await openMemoryPanel(page);
   await expect(panel).toContainText("孙悦");
