@@ -109,14 +109,14 @@ export function MessageRating({
 
   return (
     <div className="flex min-w-0 flex-col gap-1" aria-busy={busy} data-testid="chat-message-rating" data-message-id={messageId}>
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1" role="group" aria-label={t("chatInteractions.rateReply")}>
         <button
           type="button"
           disabled={busy}
           onClick={() => void send("up", null)}
           data-testid="chat-message-rating-up"
           aria-label={t("chatInteractions.ratingHelpful")}
-          title={t("chatInteractions.ratingHelpful")}
+          title={t("chatInteractions.helpfulTitle")}
           className={iconButtonClassName}
         >
           <ThumbsUp aria-hidden className="h-3 w-3" />

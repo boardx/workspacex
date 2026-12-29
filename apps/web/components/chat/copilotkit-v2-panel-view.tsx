@@ -549,6 +549,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             门，只是两处共用同一次渲染判断。 */}
         {archived || historyLoading || historyError !== null || planStepRecoveryOffered ? null : (
           <FollowUpSuggestions
+            prompt={[...projectedMessages].reverse().find(message => message.role === "user")}
             suggestions={followUpSuggestions.texts}
             isLoading={followUpSuggestions.loading}
             disabled={sendIsBlocked || agent.isRunning}

@@ -30,6 +30,7 @@ export function FeedbackButton({
   variant = "icon",
   className,
   testid,
+  actionLabel,
 }: {
   target: FeedbackTarget;
   targetLabel: string | null;
@@ -37,15 +38,16 @@ export function FeedbackButton({
   variant?: "icon" | "rail";
   className?: string;
   testid?: string;
+  actionLabel?: string;
 }) {
   const { t } = useI18n();
   const feedback = useOptionalFeedback();
   if (feedback === null) return null;
 
-  const label =
+  const label = actionLabel ?? (
     target.kind === "product"
       ? t("ui.sendFeedback")
-      : t("feedback.target", { kind: target.kind === "agent" ? " Agent " : " Skill ", name: targetLabel ?? "" });
+      : t("feedback.target", { kind: target.kind === "agent" ? " Agent " : " Skill ", name: targetLabel ?? "" }));
 
   if (variant === "rail") {
     return (

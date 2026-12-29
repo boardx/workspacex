@@ -134,7 +134,10 @@ describe("uiux-r3 #5.4 —— 数字人对话不出「这句没有需要记的�
   }
   it("普通对话：empty 时有这一行（对照组）", async () => {
     await renderSent(null);
-    expect(await screen.findByTestId("kg-extraction-empty")).toBeInTheDocument();
+    const empty = await screen.findByTestId("kg-extraction-empty");
+    expect(empty.closest("details")).not.toHaveAttribute("open");
+    expect(screen.queryByTestId("kg-extraction-empty-remember")).toBeNull();
+    expect(screen.getAllByTestId("chat-message-remember")).toHaveLength(1);
     vi.unstubAllGlobals();
   });
   it("选中数字人：这一行整个不画", async () => {

@@ -3,6 +3,7 @@ import * as React from "react";
 import type { Locale } from "@/lib/i18n/locale";
 import { translate, type MessageKey } from "@/lib/i18n/messages";
 import type { LiveRunSignal } from "@/lib/chat-workbench/use-run-trace";
+import { isBriefReply } from "@/lib/chat/reply-experience";
 import { announceToChat } from "./chat-live-announcer";
 
 const activeStatuses = new Set(["running", "queued", "paused", "awaiting_tool_permission", "awaiting_plan_confirmation", "writeback_pending"]);
@@ -15,10 +16,11 @@ export interface ChatRunAnnouncementInput {
   readonly live: LiveRunSignal;
   readonly restored: { readonly runId: string | null; readonly status: string | null };
   readonly locale: Locale;
+  readonly answer?: string;
 }
 
 /** Completion comes from actual stream provenance, never historical journal hydration. */
-export function useChatRunAnnouncements({ scope, busy, waiting, hasError, live, restored, locale }: ChatRunAnnouncementInput): void {
+export function useChatRunAnnouncements({ scope, busy, waiting, hasError, live, restored, locale, answer = "" }: ChatRunAnnouncementInput): void {
   const proof = proofOf(live.event), generation = live.generation;
   const eventRunId = live.event?.runId ?? null, eventStatus = live.event?.status ?? null;
   const state = React.useRef({ scope, generation, lastLiveProof: proof, activeRunId: null as string | null,
@@ -53,6 +55,7 @@ export function useChatRunAnnouncements({ scope, busy, waiting, hasError, live, 
           : eventStatus === "cancelled" ? "chatComposer.runtime.announceStopped" : null;
       if (key) { state.current.settled = proof; state.current.delivered.add(proof); }
     }
-    announceToChat(key ? translate(locale, key) : "");
-  }, [scope, busy, waiting, hasError, generation, proof, eventRunId, eventStatus, restored.runId, restored.status, locale]);
+    const speakAnswer = key === "chatComposer.runtime.announceDone" && isBriefReply(answer);
+    announceToChat(speakAnswer ? answer.trim() : key ? translate(locale, key) : "");
+  }, [scope, busy, waiting, hasError, generation, proof, eventRunId, eventStatus, restored.runId, restored.status, locale, answer]);
 }

@@ -136,6 +136,7 @@ function V2UserMessageRenderer({
         <ExtractionFeedbackChip
           threadId={extraction.threadId}
           messageId={extraction.messageId}
+          hasRememberAction
           showEmptyNotice={extraction.showEmptyNotice}
           {...(typeof content === "string" ? { statement: content } : {})}
         />

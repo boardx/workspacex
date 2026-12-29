@@ -2,7 +2,8 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { Locale } from "@/lib/i18n/locale";
-import { Copy, Check, CircleAlert, Sparkles, Volume2, Square } from "lucide-react";
+import { Ellipsis, Copy, Check, CircleAlert, Sparkles, Volume2, Square } from "lucide-react";
+import { isBriefReply } from "@/lib/chat/reply-experience";
 import { stripThinkTags } from "@/lib/guest-chat-store";
 import { MessageRating } from "@/components/chat/message-rating";
 import { PersistedAgentFeedback } from "@/components/chat/workbench/persisted-agent-feedback";
@@ -355,19 +356,46 @@ export function CopilotKitV2ReadAloudButton({
  * 挂进 `additionalToolbarItems` 的那一组：反馈 + 评分。
  * 两者的渲染条件各自独立（见文件头），不是一个开关控制两个。
  */
-export function CopilotKitV2MessageExtraActions({ messageId, projectId = null }: { messageId: string; projectId?: string | null }): JSX.Element | null {
+export function CopilotKitV2MessageExtraActions({ messageId, projectId = null, text }: {
+  messageId: string;
+  projectId?: string | null;
+  text?: string;
+}): JSX.Element | null {
   const ctx = useCopilotKitV2MessageActions();
-  if (ctx === null) return null;
-  const chatMessageId = ctx.identity.resolve(messageId);
+  const chatMessageId = ctx?.identity.resolve(messageId) ?? null;
+  const { t } = useI18n();
+  const [open, setOpen] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const region = React.useId();
+  const compact = text !== undefined && isBriefReply(text);
+  const extra = (
+    <>
+      {text !== undefined && <CopilotKitV2ReadAloudButton messageId={messageId} text={text} />}
+      {ctx && <PersistedAgentFeedback messageId={ctx.identity.resolvePersisted(messageId)} projectId={projectId} />}
+      {text !== undefined && <CopilotKitV2MessageLandingTrigger messageId={messageId} text={text} />}
+    </>
+  );
   return (
     <>
-      <PersistedAgentFeedback messageId={ctx.identity.resolvePersisted(messageId)} projectId={projectId} />
-      {/* ⚠ `revealOnHover={false}`：框架 toolbar 链路上没有 `group` 祖先，
-          旧轨道那套 `group-hover:visible` 在这里不是"藏起来"，是「永远不出现」
-          （真栈 e2e 第一轮实测点不下去）。见 `message-rating.tsx` 该 prop 的注释。 */}
-      {chatMessageId !== null ? (
-        <MessageRating messageId={chatMessageId} revealOnHover={false} />
-      ) : null}
+      {chatMessageId !== null && <MessageRating messageId={chatMessageId} revealOnHover={false} />}
+      {compact ? (
+        <span className="inline-flex flex-wrap items-center gap-1"
+          onKeyDown={(event) => {
+            if (!open || event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setOpen(false);
+            trigger.current?.focus();
+          }}
+        >
+          <button type="button" ref={trigger} data-testid="chat-reply-more" aria-expanded={open} aria-controls={region}
+            aria-label={t("chatInteractions.moreReplyActions")} title={t("chatInteractions.moreReplyActions")}
+            onClick={() => setOpen(value => !value)}>
+            <Ellipsis aria-hidden className="h-4 w-4" />
+          </button>
+          <span id={region} hidden={!open} className={open ? "inline-flex flex-wrap items-center gap-1" : undefined}>{extra}</span>
+        </span>
+      ) : extra}
     </>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
 import { getAgentPanel } from "@/lib/live-chat";
 import { FeedbackButton } from "@/components/feedback/feedback-button";
@@ -8,6 +9,7 @@ import { MessageRunContext } from "@/lib/chat-workbench/trace-context";
 
 /** Resolve feedback attribution from the persisted result, never the composer selection. */
 export function PersistedAgentFeedback({ messageId, projectId = null }: { messageId: string | null; projectId?: string | null }) {
+  const { t } = useI18n();
   const runId = React.useContext(MessageRunContext);
   const bearer = getStoredSessionToken();
   const scope = JSON.stringify([runId, messageId, projectId, bearer]);
@@ -26,5 +28,5 @@ export function PersistedAgentFeedback({ messageId, projectId = null }: { messag
     })().catch(() => { /* Without authoritative attribution, do not misdirect feedback. */ });
     return () => controller.abort();
   }, [messageId, runId, projectId, bearer, scope]);
-  return target?.scope === scope ? <FeedbackButton target={{ kind: "agent", agentId: target.agentId }} targetLabel={target.name} testid="chat-agent-feedback" /> : null;
+  return target?.scope === scope ? <FeedbackButton target={{ kind: "agent", agentId: target.agentId }} targetLabel={target.name} actionLabel={t("chatInteractions.reportAssistant", { name: target.name ?? "" }).trim()} testid="chat-agent-feedback" /> : null;
 }

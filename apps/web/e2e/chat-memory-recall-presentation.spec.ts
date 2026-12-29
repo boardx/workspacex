@@ -61,8 +61,10 @@ test("Chat reconciles persisted recall and citations and explains a failed retri
   await expect(cited).toContainText("[2]");
   await expect(cited).toHaveAttribute("title", citedText);
   await expect(page.getByTestId(`kg-citation-${threadId}-uncited`)).toHaveCount(0);
-  await expect(page.getByTestId("kg-recall-degraded")).toContainText("关联");
+  const degraded = page.getByTestId("kg-recall-degraded");
+  await expect(degraded).toContainText("可能缺少部分背景");
   await page.getByTestId("kg-why-recall-toggle").click();
+  await expect(degraded).toContainText("关联");
   const uncited = page.getByTestId(`kg-recall-reason-${threadId}-uncited`);
   await expect(uncited).toContainText(uncitedText);
   await expect(uncited).toContainText("未引用");
