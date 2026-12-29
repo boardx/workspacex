@@ -6,7 +6,7 @@ import {
   sanitizeReportImageSrc,
   sanitizeReportLinkHref,
 } from './reportProvenance';
-import { LOGO_HORIZONTAL, LOGO_WORKSPACEX } from './templates';
+import { CARD_TITLES, getCardTitle, LOGO_HORIZONTAL, LOGO_WORKSPACEX } from './templates';
 import { completedInterviews } from './discoveryCards';
 import { reportState } from './reportReview';
 import type { ActivityLog, BoardPhoto, Workshop } from './types';
@@ -114,7 +114,9 @@ function renderPhotosGrid(photos: BoardPhoto[], captionPrefix: string): string {
 export function computeReportStats(ws: Workshop) {
   const confirmedSteps = ws.steps.filter((s) => s.confirmed).length;
   const discoveries = completedInterviews(ws.steps[1]);
-  const savedCards = ws.artifacts.saved.filter((html, i) => html && (i !== 2 || discoveries.length)).length;
+  const missingCards = CARD_TITLES.flatMap((_, i) =>
+    ws.artifacts.saved[i] && (i !== 2 || discoveries.length) ? [] : [getCardTitle(i)]);
+  const savedCards = CARD_TITLES.length - missingCards.length;
   const gallery = ws.steps[4]?.prototypeGallery || [];
   const sbFrames = Array.isArray((ws.steps[4] as any)?.storyboardFrames)
     ? ((ws.steps[4] as any).storyboardFrames as Array<{ dataUrl?: string }>)
@@ -141,7 +143,7 @@ export function computeReportStats(ws: Workshop) {
     sbDecks +
     pptDecks +
     (gallery.length === 0 && forma3d.length === 0 && sbDecks === 0 && pptDecks === 0 && ws.steps[4]?.customPrototypeImage ? 1 : 0);
-  return { confirmedSteps, savedCards, prototypeCount, photoCount: boardPhotos.length, imageCount: imageCount + pptImgCount };
+  return { confirmedSteps, savedCards, missingCards, prototypeCount, photoCount: boardPhotos.length, imageCount: imageCount + pptImgCount };
 }
 
 export const REPORT_PDF_CSS = `

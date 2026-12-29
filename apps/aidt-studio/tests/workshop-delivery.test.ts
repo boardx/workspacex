@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { setLang } from '../web/i18n';
 import { completedWorkshopSteps, workshopSteps } from '../web/groupProgress';
-import { exportPdf, latestDelivery, mountDelivery, canPackagePrototype } from '../web/reportDelivery';
+import { reportSummary, exportPdf, latestDelivery, mountDelivery, canPackagePrototype } from '../web/reportDelivery';
 import { markdownPackage } from '../web/reportDownloads';
 import { bindReportFact } from '../web/reportWorkspace';
 import { bindTextNavigation, previewChapters } from '../web/reportNavigation';
@@ -11,7 +11,7 @@ import { showToast } from '../web/ui';
 import type { Workshop } from '../web/types';
 
 const sample = (id: string) => ({
-  id, steps: [{}, {}, {}, {}, { customPrototypeImage: 'data:image/png;base64,YWJj' }, {}],
+  id, steps: [{}, { fields: {} }, {}, {}, { customPrototypeImage: 'data:image/png;base64,YWJj' }, {}],
   report: { markdown: '# 社区花园', generatedAt: '2026-12-29', confirmed: false, facts: {} },
 }) as unknown as Workshop;
 
@@ -111,4 +111,15 @@ test('identical notifications coalesce without discarding other messages', () =>
   showToast('已保存');
   showToast('未就绪', 'warn');
   expect(document.querySelectorAll('.toast')).toHaveLength(2);
+});
+
+test('missing materials are named without counting a discovery card that has no interview evidence', () => {
+  const ws = sample('check-list');
+  ws.artifacts = { saved: Array(10).fill('<article>saved</article>'), drafts: [] };
+  ws.artifacts.saved[6] = null;
+  ws.report.markdown = '成员名单及专业背景待补。';
+  const text = reportSummary(ws);
+  expect(text).toContain('8 张成果卡');
+  for (const title of ['用户发现卡', '原型展示板', '成员名单', '专业背景']) expect(text).toContain(title);
+  expect(text).not.toContain('迭代记录卡');
 });

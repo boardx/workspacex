@@ -8592,7 +8592,7 @@ function renderReportPage() {
           }
           <div class="card-box">
             <strong>${rep.markdown ? t('重新生成报告', 'Regenerate report') : t('生成图文项目报告', 'Generate illustrated report')}</strong>
-            <p>${reportSummary(workshop)}</p>
+            <p>${escapeHtml(reportSummary(workshop))}</p>
             <div class="actions">
               <button id="btn-gen-fast" class="${rep.markdown ? 'ghost' : 'primary'}" ${busy ? 'disabled' : ''}>${reportGeneration === 'template' ? reportProgress : rep.markdown ? t('重新生成并替换正文', 'Regenerate and replace text') : t('快速整合全部产物 + 下载 PDF', 'Fast assemble + download PDF')}</button>
               <button id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' && !(projectGroup && getActiveAidtCloudPayload()) ? 'hidden' : ''} ${busy || !modelReady ? 'disabled' : ''}>

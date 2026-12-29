@@ -38,11 +38,17 @@ export function deliveryText(source: Workshop) {
 }
 
 export function reportSummary(source: Workshop) {
-  const { savedCards, imageCount, photoCount, prototypeCount } = computeReportStats(source);
-  return t(
-    `已收录 ${savedCards} 张成果卡、${imageCount} 张图。原型 ${prototypeCount} 份，白板照片 ${photoCount} 张。缺少的材料可返回相应步骤补充。`,
-    `${savedCards} cards and ${imageCount} images. Prototypes: ${prototypeCount}. Board photos: ${photoCount}. Return to a step to add missing materials.`
+  const { savedCards, missingCards, imageCount, photoCount, prototypeCount } = computeReportStats(source);
+  const summary = t(
+    `已收录 ${savedCards} 张成果卡、${imageCount} 张图。原型 ${prototypeCount} 份，白板照片 ${photoCount} 张。`,
+    `${savedCards} cards and ${imageCount} images. Prototypes: ${prototypeCount}. Board photos: ${photoCount}.`
   );
+  const gaps = [...missingCards];
+  if (!source.members?.trim()) gaps.push(t('成员名单', 'Team members'));
+  if (/专业背景待补|professional backgrounds? (?:to be confirmed|pending|TBD)/i.test(source.report.markdown ?? '')) {
+    gaps.push(t('专业背景', 'Professional backgrounds'));
+  }
+  return gaps.length ? summary + t(' 可返回补充：', ' To add: ') + gaps.join(t('、', ', ')) : summary;
 }
 
 export function mountDelivery(body: HTMLElement, source: Workshop) {
