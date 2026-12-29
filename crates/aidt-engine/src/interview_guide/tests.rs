@@ -375,3 +375,52 @@ async fn english_guide_and_student_questions_are_not_duplicated() {
     assert_eq!(repeated["主要问题"], format!("{question}\nA?"));
     assert_eq!(repeated["扩展问题"], "B?\nC?");
 }
+
+#[tokio::test]
+async fn booking_wait_is_not_a_queue_and_followups_ask_for_different_evidence() {
+    let mut ws = workshop();
+    ws["steps"][0] = json!({"chosen":"图书馆座位预约", "fields":{
+        "目标用户":"读者", "具体场景":"看见已预约的空桌", "遇到的问题":"看不到保留期限，难以决定等候还是换楼层"
+    }});
+    message(
+        &mut ws,
+        "访谈对象：读者\n想了解什么：看不到保留期限，难以决定等候还是换楼层",
+    )
+    .await;
+    let draft = &ws["steps"][1]["guideDraft"];
+    assert!(draft["主要问题"].as_str().unwrap().contains("座"));
+    assert!(!draft.to_string().contains("排的队"));
+    assert!(draft["扩展问题"].as_str().unwrap().contains("换楼层"));
+    assert_eq!(
+        draft.to_string().matches("具体做了什么、结果怎样").count(),
+        1
+    );
+    ws["steps"][0] = json!({"fields":{"具体场景":"等候远程通话"}});
+    ws["steps"][1]["fields"] = json!({});
+    assert!(Context::from(&ws)
+        .scenario()
+        .is_none_or(|s| s.id != "queue"));
+}
+
+#[tokio::test]
+async fn audience_is_not_the_first_interviewees_name() {
+    let state = test_state();
+    for (who, expected) in [("雨天转车的乘客", "受访者 01"), ("小陈", "小陈")] {
+        let mut ws = state.store.create_empty_workshop("换乘", "小组", "");
+        let id = ws["id"].as_str().unwrap().to_owned();
+        ws["steps"][0]["fields"] = json!({"目标用户":"雨天转车的乘客"});
+        ws["steps"][1]["fields"] = json!({"访谈对象":who});
+        ws["steps"][1]["guideDraft"] = json!({"主要问题":"如何换乘？"});
+        state.store.save_workshop(&mut ws).unwrap();
+        let body = json!({"action":"confirm_guide", "engine":{"model":""}});
+        let response = crate::api_step_action_inner(state.clone(), id.clone(), 1, body).await;
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let saved = state.store.load_workshop(&id).unwrap();
+        assert_eq!(saved["steps"][1]["interviews"][0]["interviewee"], expected);
+        assert_eq!(saved["steps"][1]["fields"]["访谈对象"], who);
+        assert!(!saved["steps"][1]["notes"]
+            .to_string()
+            .contains("+ 新建访谈对象"));
+    }
+    std::fs::remove_dir_all(&state.store.root_dir).unwrap();
+}

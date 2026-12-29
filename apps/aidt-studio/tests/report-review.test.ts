@@ -75,6 +75,8 @@ test('only changed testing evidence reopens a report, even when the team visited
   save(grid);
   store.generateReport(id);
   const original = report.markdown;
+  expect(original).toContain('操作卡点: 找不到入口');
+  expect(original).not.toContain('测试发现: 找不到入口');
   report.confirmed = true;
   delete report.archived;
   expect(workshop.steps[5].confirmed).toBe(false);
@@ -82,6 +84,8 @@ test('only changed testing evidence reopens a report, even when the team visited
   save({ action: 'sync_artifacts', artifacts: [{ index: 9, html: '<article>更新卡片</article>' }] });
   expect(reportState(report)).toMatchObject({ confirmed: true, archived: true });
   for (const mutation of [
+    () => save({ action: 'save_fields', fields: { 测试计时: '01:50 · 已完成' } }),
+    () => save({ action: 'save_fields', fields: { 迭代分工: 'P0 | 优化 | 李 | 周五' } }),
     () => save({ action: 'update_field', key: '测试目标', value: '新的目标' }),
     () => save({ ...grid, testGoal: '新的目标', negative: '缺少时刻表' }),
     () => store.addStepMessage(id, 5, '本轮改进：增加时刻表'),

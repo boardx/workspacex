@@ -54,3 +54,16 @@ it("distinguishes pause/cancel/failure, preserves locale state and clears scope 
   rerender({ ...base, live: live("run2", "failed", 3, 2), locale: "en" }); expect(announceToChat).toHaveBeenLastCalledWith("This task failed. Check the error details.");
   rerender({ ...base, scope: "org/user/another-thread", live: live("run2", "failed", 3, 2) }); expect(announceToChat).toHaveBeenLastCalledWith("");
 });
+
+it("speaks a short live reply once, never a historical reply; long replies retain the completion cue", () => {
+  vi.mocked(announceToChat).mockClear();
+  const { rerender } = renderHook((props: ChatRunAnnouncementInput) => useChatRunAnnouncements(props),
+    { initialProps: { ...base, answer: "history", live: live("previous", "succeeded", 7) } as ChatRunAnnouncementInput });
+  expect(announceToChat).not.toHaveBeenCalledWith("history");
+  const short = { ...base, live: live("now", "succeeded", 9, 2), answer: "42" };
+  rerender(short);
+  rerender({ ...short });
+  expect(vi.mocked(announceToChat).mock.calls.filter(([text]) => text === "42")).toHaveLength(1);
+  rerender({ ...short, live: live("next", "succeeded", 12, 3), answer: "A longer response".repeat(5) });
+  expect(announceToChat).toHaveBeenLastCalledWith(done);
+});

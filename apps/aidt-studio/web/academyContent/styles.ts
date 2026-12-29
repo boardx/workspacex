@@ -231,11 +231,7 @@ export const ACADEMY_CSS = `
 .acx-pill:hover{background:rgba(255,255,255,.08)}
 .acx-pill.is-on{background:#fff;color:#0b0f19}
 .acx-pill.is-off{opacity:.55}
-.acx-poster{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;border:0;background:rgba(2,6,23,.38);color:#fff;font:inherit;cursor:pointer;transition:background .2s}
-.acx-poster:hover{background:rgba(2,6,23,.25)}
-.acx-poster-play{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#fff;color:#0b0f19;font-size:22px;box-shadow:0 10px 30px rgba(0,0,0,.35);transition:transform .2s}
-.acx-poster:hover .acx-poster-play{transform:scale(1.07)}
-.acx-poster-t{font-size:13px;font-weight:800;text-shadow:0 1px 6px rgba(0,0,0,.4)}
+.acx-poster-t{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .acx-done{position:absolute;inset:0;display:grid;place-items:center;background:rgba(2,6,23,.72);backdrop-filter:blur(3px);animation:acxFade .25s ease;cursor:default}
 .acx-done-card{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:16px;max-width:90%}
 .acx-done-emoji{font-size:34px}

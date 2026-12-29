@@ -22,7 +22,10 @@ export function showToast(
   durationMs = 3400
 ) {
   const stack = ensureToastStack();
+  const duplicate = Array.from(stack.children).find(child => child.textContent === message && child.getAttribute('data-kind') === kind);
+  duplicate?.remove();
   const el = document.createElement('div');
+  el.dataset.kind = kind;
   el.className = `toast${kind === 'error' ? ' toast-error' : kind === 'warn' ? ' toast-warn' : ''}`;
   el.textContent = message;
   stack.append(el);

@@ -45,3 +45,31 @@
 @container (max-width: 410px) {
   #rep-chapter { flex-basis: calc(100% - 80px); }
 }
+
+#report-delivery:not([hidden]) {
+  background: #eff8f6;
+  color: #135b50;
+  border-radius: 8px;
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+#report-delivery[data-state=failed] { background: #fff1ed; color: #912909; border-left: 3px solid #b84d2a; }
+#report-delivery button { font-size: inherit; padding: 5px 10px; }
+#report-delivery span { flex-basis: 100%; }
+#report-body .actions { margin-top: 0; }
+.evidence-prompts { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.evidence-prompts button { padding: 5px 9px; font-size: 13px; }
+#rep-text-chapter, .report-preview-tools input[type=search] {
+  min-width: 100px;
+  flex: 1;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+}

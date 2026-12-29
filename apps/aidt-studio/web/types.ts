@@ -135,6 +135,8 @@ export interface InterviewRecord {
 
 export interface PersonaCandidate {
   id: string;
+  sourceQuote?: string;
+  sourceObservation?: string;
   name: string;
   role: string;
   summary: string;
@@ -247,10 +249,12 @@ export interface WorkshopReport {
   fallbackReason?: string | null;
   model?: string | null;
   generatedAt?: string | null;
+  confirmedAt?: string | null;
   userEdited?: boolean;
 }
 
 export interface Workshop {
+  localGroupDetails?: { description?: string };
   id: string;
   title: string;
   teamName?: string;

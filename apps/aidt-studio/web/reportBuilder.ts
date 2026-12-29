@@ -6,7 +6,7 @@ import {
   sanitizeReportImageSrc,
   sanitizeReportLinkHref,
 } from './reportProvenance';
-import { LOGO_HORIZONTAL, LOGO_WORKSPACEX } from './templates';
+import { CARD_TITLES, getCardTitle, LOGO_HORIZONTAL, LOGO_WORKSPACEX } from './templates';
 import { completedInterviews } from './discoveryCards';
 import { reportState } from './reportReview';
 import type { ActivityLog, BoardPhoto, Workshop } from './types';
@@ -68,7 +68,7 @@ function discussionExcerpt(log: ActivityLog): string {
   return `${label} · ${text}`;
 }
 
-function featuredPrototype(s5: Workshop['steps'][number] | undefined) {
+export function featuredPrototype(s5: Workshop['steps'][number] | undefined) {
   const gallery = s5?.prototypeGallery || [];
   const forma3dList = s5?.forma3dGallery || [];
   const selectedForma = forma3dList.find((v) => v.id === s5?.selectedForma3dId) || forma3dList.at(-1);
@@ -114,7 +114,9 @@ function renderPhotosGrid(photos: BoardPhoto[], captionPrefix: string): string {
 export function computeReportStats(ws: Workshop) {
   const confirmedSteps = ws.steps.filter((s) => s.confirmed).length;
   const discoveries = completedInterviews(ws.steps[1]);
-  const savedCards = ws.artifacts.saved.filter((html, i) => html && (i !== 2 || discoveries.length)).length;
+  const missingCards = CARD_TITLES.flatMap((_, i) =>
+    ws.artifacts.saved[i] && (i !== 2 || discoveries.length) ? [] : [getCardTitle(i)]);
+  const savedCards = CARD_TITLES.length - missingCards.length;
   const gallery = ws.steps[4]?.prototypeGallery || [];
   const sbFrames = Array.isArray((ws.steps[4] as any)?.storyboardFrames)
     ? ((ws.steps[4] as any).storyboardFrames as Array<{ dataUrl?: string }>)
@@ -141,7 +143,7 @@ export function computeReportStats(ws: Workshop) {
     sbDecks +
     pptDecks +
     (gallery.length === 0 && forma3d.length === 0 && sbDecks === 0 && pptDecks === 0 && ws.steps[4]?.customPrototypeImage ? 1 : 0);
-  return { confirmedSteps, savedCards, prototypeCount, photoCount: boardPhotos.length, imageCount: imageCount + pptImgCount };
+  return { confirmedSteps, savedCards, missingCards, prototypeCount, photoCount: boardPhotos.length, imageCount: imageCount + pptImgCount };
 }
 
 export const REPORT_PDF_CSS = `
@@ -150,7 +152,8 @@ export const REPORT_PDF_CSS = `
   body {
     margin: 0;
     padding: 28px 34px 40px;
-    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    /* WKWebView maps some PingFang glyphs to Unicode radicals when copying PDF text. */
+    font-family: "Hiragino Sans GB", "STHeiti", "Noto Sans SC", "PingFang SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
     color: #18181b;
     background: #ffffff;
     font-size: 10.5pt;
@@ -166,6 +169,7 @@ export const REPORT_PDF_CSS = `
   }
   .rep-doc { max-width: 720px; margin: 0 auto; overflow-wrap: anywhere; }
   .rep-doc img { max-width: 100%; }
+  @media screen { .rep-doc .reading-now { outline: 2px solid #0f766e; outline-offset: 4px; } }
   .rep-narrative img { max-height: 860px; object-fit: contain; }
   .rep-narrative pre { white-space: pre-wrap; }
   .rep-narrative table { width: 100%; table-layout: fixed; }

@@ -5,6 +5,7 @@ import { dispositionOf } from "@repo/contracts/agui-run-error";
 import { AGUI_EXECUTION_EVENT_NAME, parseExecutionEvent } from "@repo/contracts/execution-journal";
 import { ApiError } from "@/lib/api-client";
 import type { ExecutionEvent } from "@repo/contracts/execution-journal";
+import { trackTurnTiming } from "./turn-timing";
 import { readExecutionPage } from "./execution-events-api";
 import { reduceTrace, type TraceStore } from "./run-trace";
 export interface LiveRunSignal { readonly generation: number; readonly event: Extract<ExecutionEvent, { kind: "status" }> | null }
@@ -24,6 +25,11 @@ export function useRunTrace(agent: AbstractAgent, threadId: string | null) {
    * other message, but they must never become the run trace panel's anchor: see the note on
    * `onToolCallStartEvent` below. */
   const [toolCallMessageIds, setToolCallMessageIds] = React.useState<ReadonlySet<string>>(() => new Set());
+  const timing = React.useRef<ReturnType<typeof trackTurnTiming> | null>(null);
+  const startTiming = React.useCallback((submitted: number) => {
+    timing.current = trackTurnTiming(submitted);
+    timing.current.dispatch();
+  }, []);
   const currentRun = React.useRef<string | null>(null);
   const liveStatus = React.useRef<LiveRunSignal["event"]>(null);
   const streamGeneration = React.useRef(0);
@@ -46,6 +52,7 @@ export function useRunTrace(agent: AbstractAgent, threadId: string | null) {
   }, []);
   const reset = React.useCallback(() => {
     cancelHydration();
+    timing.current = null;
     currentRun.current = null;
     liveStatus.current = null;
     streamGeneration.current += 1;
@@ -74,6 +81,7 @@ export function useRunTrace(agent: AbstractAgent, threadId: string | null) {
         if (event.name !== AGUI_EXECUTION_EVENT_NAME) return;
         const parsed = parseExecutionEvent(event.value);
         if (!parsed) return;
+        timing.current?.event(parsed);
         if (currentRun.current !== parsed.runId) { currentRun.current = parsed.runId; liveStatus.current = null; refreshLiveIdentity(); }
         if (parsed.kind === "status") { liveStatus.current = parsed; refreshLiveIdentity(); }
         if (unbound.current.length) {
@@ -128,6 +136,8 @@ export function useRunTrace(agent: AbstractAgent, threadId: string | null) {
         setToolCallMessageIds((previous) => previous.has(event.toolCallId) ? previous : new Set(previous).add(event.toolCallId));
         bind(event.toolCallId);
       },
+      onTextMessageContentEvent: ({ event }) => { timing.current?.first(event.delta, currentRun.current); },
+      onRunFinishedEvent: () => { timing.current = null; },
       onTextMessageStartEvent: ({ event }) => { bind(event.messageId); },
       onRunErrorEvent: ({ event }) => {
         if (dispositionOf(event.code) !== "settled") return;
@@ -235,6 +245,6 @@ export function useRunTrace(agent: AbstractAgent, threadId: string | null) {
   const bindMessages = React.useCallback((messages: readonly { id: string; agentRunId?: string | null }[]) => {
     setMessageRuns((previous) => ({ ...previous, ...Object.fromEntries(messages.filter((message) => message.agentRunId).map((message) => [message.id, message.agentRunId!])) }));
   }, []);
-  return { events, messageRuns, toolCallMessageIds, hydrate, reset, acceptedRunEpoch, append, bindMessages, liveRunId: currentRun.current,
+  return { startTiming, events, messageRuns, toolCallMessageIds, hydrate, reset, acceptedRunEpoch, append, bindMessages, liveRunId: currentRun.current,
     liveSignal: { generation: streamGeneration.current, event: liveStatus.current } as LiveRunSignal };
 }

@@ -126,20 +126,20 @@ export function prototypeTasks(step: import('./types').StepState, noLocalEngine:
     {
       id: 's5-plan',
       label: t('选择原型形态', 'Choose Format'),
-      done: visual || Boolean(step.storyboardFrames?.length || step.storyboardGallery?.length || step.forma3dGallery?.length),
+      done: visual || Boolean(step.prototypeScenario || step.storyboardFrames?.length || step.storyboardGallery?.length || step.forma3dGallery?.length),
       action: uploadsOnly ? t('选择故事板或 UI 界面原型。', 'Choose Storyboard or UI Prototype.') :
         t('选择故事板、UI 界面或 3D 实体原型。', 'Choose Storyboard, UI Prototype, or 3D Product Prototype.'),
     },
     {
       id: 's5-build',
-      label: uploadsOnly && !storyboardImages ? t('上传原型画面', 'Upload Visuals') : t('生成原型画面', 'Build Visuals'),
+      label: uploadsOnly && !storyboardImages ? t('上传原型画面', 'Upload Visuals') : t('生成或上传画面', 'Generate or Upload'),
       done: visual,
       action: storyboardImages && step.prototypeScenario === 'storyboard'
         ? t('用 AI 生成选中分镜或整套故事板，也可以上传草图。', 'Generate one or all storyboard frames, or upload sketches.') :
         workspace ? t('输入提示词生成 UI 或 3D 模型，或上传界面截图和故事板草图。',
         'Describe a UI or 3D model, or upload UI screenshots and storyboard sketches.') :
         uploadsOnly ? t('在故事板中逐格上传草图，或在 UI 界面原型中上传图片。', 'Upload sketches by frame or upload a UI prototype image.') :
-          t('生成钢笔画分镜、UI 界面或 3D 模型，多个版本会同步到右侧。', 'Generate storyboard panels, UI screens or 3D models. Versions sync on the right.'),
+          t('生成原型或上传已有截图、草图。核对右侧展示板后再确认。', 'Generate a prototype or upload an image. Check the preview before confirming.'),
       showTimer: true,
       timerLabel: t('⏱ 开始 15 分钟原型制作计时', '⏱ Start 15-Min Prototyping Timer'),
     },
