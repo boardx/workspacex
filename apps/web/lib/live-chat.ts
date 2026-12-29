@@ -403,7 +403,7 @@ export async function generateFollowUpSuggestions(
 
 export async function listMessages(
   threadId: string,
-  opts: { cursor?: string; limit?: number } = {},
+  opts: { cursor?: string; limit?: number; signal?: AbortSignal } = {},
   sessionToken?: string,
 ): Promise<ListMessagesOut> {
   const bearer = sessionToken ?? getStoredSessionToken() ?? undefined;
@@ -416,6 +416,7 @@ export async function listMessages(
         limit: opts.limit === undefined ? undefined : String(opts.limit),
       },
       sessionToken: bearer,
+      signal: opts.signal,
     },
   );
   observeChatPrivacy(threadId, bearer, page.privacyEpoch);

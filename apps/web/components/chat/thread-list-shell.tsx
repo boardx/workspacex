@@ -73,7 +73,7 @@ export function ThreadMeta({ card }: { card: ThreadCard }) {
           · {t("chatEntry.artifacts", { count: card.artifactCount })}
         </span>
       ) : null}
-      <span> · {shortTime(card.lastActivityAt)}</span>
+      <time dateTime={card.lastActivityAt}> · {fullThreadTime(card.lastActivityAt)}</time>
       {(card.badges ?? []).map((badge) => (
         <span key={badge}> · {t(THREAD_BADGE_TEXT[badge])}</span>
       ))}
@@ -305,7 +305,7 @@ export function ThreadCardButton({
         type="button"
         ref={selectRef}
         data-testid={`chat-thread-${card.id}`}
-        title={title}
+        title={title + " · " + fullThreadTime(card.lastActivityAt)}
         aria-current={selected ? "page" : undefined}
         /* issue #2075（TW-P2-6「选中态」）—— `aria-current="page"` 是给辅助技术的，
            但它的值是 `"page"`，机械判定"哪一条被选中"时不能拿它当布尔量。
@@ -417,14 +417,17 @@ export function ThreadCardButton({
   );
 }
 
-/**
- * 只取「时:分」。原型左栏印的是 `14:02` 这种量级，不是完整 ISO 串。
- * ⚠ 刻意不做「几分钟前」：那会让同一条卡在两次渲染间文字不同，截图比对与快照测试
- *   都会因此抖动，而它换来的信息量为零。解析失败时原样返回，不静默显示成空。
- */
-export function shortTime(iso: string): string {
+function fullThreadTime(iso: string) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
+}
+
+export function shortTime(iso: string, today = new Date()): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return iso;
+  if (at.toDateString() !== today.toDateString()) {
+    return `${String(at.getMonth() + 1).padStart(2, "0")}/${String(at.getDate()).padStart(2, "0")}`;
+  }
   return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 }
 

@@ -7,10 +7,15 @@ import { chat } from "@repo/contracts";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locale";
 import { translate } from "@/lib/i18n/messages";
 
+/** Early retries persisted the instruction itself, sometimes cut off at the title limit. */
+export function isRetryInstruction(text?: string | null): boolean {
+  return typeof text === "string" && /^[（(]?用户已请求重试这次失败的任务(?:[，,。.)）…]|$)/u.test(text.trim());
+}
+
 export function displayThreadTitle(title: string | null | undefined): string | undefined {
   if (typeof title !== "string") return undefined;
   const clean = chat.stripControlMarkers(title);
-  return clean === "" ? undefined : clean;
+  return clean === "" || isRetryInstruction(clean) ? undefined : clean;
 }
 
 /** The persisted default title is also the server's automatic naming sentinel. */

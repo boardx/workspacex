@@ -17,6 +17,8 @@ import { ThreadCitationsProvider } from "@/components/chat/message-citations";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Lock, PanelLeft, Search } from "lucide-react";
+import { useThreadDiscovery, type SearchFilter } from "./thread-discovery";
+import { ThreadDiscoveryRow } from "./thread-discovery-row";
 import { CopilotKitV2Panel } from "@/components/chat/copilotkit-v2-panel";
 import type { ChatMaterialsUploadPort } from "@/components/chat/chat-composer-attachments";
 import {
@@ -300,13 +302,25 @@ export function CopilotKitV2Shell({
   const [composingSearch, setComposingSearch] = React.useState(false);
   const [macShortcut, setMacShortcut] = React.useState(false);
   React.useEffect(() => setMacShortcut(/Mac|iPhone|iPad/.test(navigator.platform)), []);
-  const [appliedQuery, setAppliedQuery] = React.useState("");
+  const [settledQuery, setAppliedQuery] = React.useState("");
+  const [findMessages, setFindMessages] = React.useState(false);
+  const [searchFilter, setSearchFilter] = React.useState<SearchFilter>("all");
+  const [searchEngaged, setSearchEngaged] = React.useState(false);
+  // A title filter on the server would exclude conversations containing only a body match.
+  const appliedQuery = findMessages ? "" : settledQuery;
+  const filtering = Boolean(query.trim() || findMessages || searchFilter !== "all");
+  function clearConditions() {
+    setQuery("");
+    setAppliedQuery("");
+    setFindMessages(false);
+    setSearchFilter("all");
+  }
   React.useEffect(() => {
     const trimmed = query.trim();
-    if (composingSearch || trimmed === appliedQuery) return;
+    if (composingSearch || trimmed === settledQuery) return;
     const timer = window.setTimeout(() => setAppliedQuery(trimmed), 300);
     return () => window.clearTimeout(timer);
-  }, [query, appliedQuery, composingSearch]);
+  }, [query, settledQuery, composingSearch]);
 
   /**
    * 缓存身份。#3356 起把**当前搜索词**也算进去：一份列表是"这个人、这个作用域、
@@ -1048,6 +1062,9 @@ export function CopilotKitV2Shell({
   function handleCreate() {
     setQuery("");
     setAppliedQuery("");
+    setFindMessages(false);
+    setSearchFilter("all");
+    setSearchEngaged(false);
     // 已提交但还没拿到 id 的面板仍在等待回复，新建时也要与它分离。
     if (selectedThreadIdRef.current === null && submittedDraft.current === panelGeneration.current) resetPanel();
     selectThread(null);
@@ -1090,9 +1107,14 @@ export function CopilotKitV2Shell({
     void reloadThreads();
   }, [cancelPendingFallback, panelMountKey, reloadThreads, threadHref]);
 
+  const discovery = useThreadDiscovery({
+    threads, bearer, local: isGuestLocal, project: projectId, query: settledQuery,
+    body: findMessages, filter: searchFilter, current: selectedThreadId,
+  });
   const cards = threads?.groups.flatMap((group) => group.cards) ?? [];
+  const matches = discovery.groups.flatMap(group => group.cards);
   // Filtering the sidebar must not change the name of the open conversation.
-  const selectedCard = cards.find(card => card.id === selectedThreadId);
+  const selectedCard = matches.find(card => card.id === selectedThreadId) ?? cards.find(card => card.id === selectedThreadId);
   const lastVisible = React.useRef<{ bearer: typeof bearer; projectId: typeof projectId; card: ThreadCard }>();
   React.useLayoutEffect(() => {
     if (selectedCard) lastVisible.current = { bearer, projectId, card: selectedCard };
@@ -1259,9 +1281,9 @@ export function CopilotKitV2Shell({
    * 免得同一条对话在列表里出现两次——那正是"同一事实两处"在列表层的形态）。
    */
   const renderGroups: { label: string; cards: ThreadCard[] }[] = [];
-  const pinnedCards = cards.filter((card) => card.pinned);
+  const pinnedCards = matches.filter((card) => card.pinned);
   if (pinnedCards.length > 0) renderGroups.push({ label: "置顶", cards: pinnedCards });
-  for (const group of threads?.groups ?? []) {
+  for (const group of discovery.groups) {
     const rest = group.cards.filter((card) => !card.pinned);
     if (rest.length > 0) renderGroups.push({ label: group.label, cards: rest });
   }
@@ -1427,13 +1449,19 @@ export function CopilotKitV2Shell({
           if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing ||
               event.keyCode === 229 || event.repeat || !event.currentTarget.contains(event.target as Node) ||
               (event.target as Element).closest("form") || composingSearch) return;
-          if (event.target === searchRef.current && query) {
+          if ((event.target === searchRef.current || searchEngaged) && (query || filtering)) {
             event.preventDefault();
-            setQuery("");
+            clearConditions();
+            searchRef.current?.focus();
           } else if (mobileListOpen) {
             event.preventDefault();
+            setSearchEngaged(false);
             setMobileListOpen(false);
             mobileToggle.current?.focus({ preventScroll: true });
+          } else if (event.target === searchRef.current || searchEngaged) {
+            event.preventDefault();
+            setSearchEngaged(false);
+            layoutRef.current?.querySelector<HTMLTextAreaElement>("textarea[data-chat-input]")?.focus({ preventScroll: true });
           }
         }}
         data-testid="copilotkit-v2-thread-sidebar"
@@ -1465,8 +1493,9 @@ export function CopilotKitV2Shell({
               ref={searchRef}
               type="search"
               data-testid="chat-task-workbench-thread-search"
-              aria-label={t("chatEntry.search")}
-              placeholder={t("chatEntry.searchPlaceholder")}
+              aria-label={t(findMessages ? "chatEntry.body" : "chatEntry.search")}
+              placeholder={t(findMessages ? "chatEntry.bodyHint" : "chatEntry.searchPlaceholder")}
+              onFocus={() => setSearchEngaged(true)}
               aria-keyshortcuts="Meta+K Control+K"
               onCompositionStart={() => setComposingSearch(true)}
               onCompositionEnd={() => setComposingSearch(false)}
@@ -1475,7 +1504,23 @@ export function CopilotKitV2Shell({
             />
             {!query && <kbd aria-hidden title={t("chatEntry.searchShortcut")} className="pointer-events-none absolute right-3 top-3 hidden font-sans text-12 text-muted-foreground peer-focus:hidden xl:block">{macShortcut ? "⌘ K" : "Ctrl K"}</kbd>}
           </div>
-          {splitLayout && !projectId && <div ref={setSidebar} className="empty:hidden" />}
+          {(searchEngaged || filtering) && (
+            <div role="group" aria-label={t("chatEntry.searchPlaceholder")} className="flex flex-wrap items-center gap-1">
+              {(["body", "failed", "files"] as const).map(mode => (
+                <Button key={mode} type="button" variant="ghost" size="xs" data-testid={`thread-filter-${mode}`}
+                  aria-pressed={mode === "body" ? findMessages : searchFilter === mode}
+                  className="text-12 aria-pressed:bg-muted aria-pressed:text-foreground"
+                  onClick={() => {
+                    if (mode === "body") setFindMessages(!findMessages);
+                    else setSearchFilter(mode === searchFilter ? "all" : mode);
+                    searchRef.current?.focus();
+                  }}>
+                  {t(mode === "body" ? "chatEntry.body" : mode === "files" ? "chatEntry.withFiles" : "chatEntry.failedOnly")}
+                </Button>
+              ))}
+            </div>
+          )}
+          {splitLayout && !projectId && <div ref={setSidebar} hidden={filtering} className="empty:hidden" />}
         </div>
         {listError ? (
           <div className="flex items-center gap-1 px-3 text-12 text-destructive">
@@ -1516,52 +1561,59 @@ export function CopilotKitV2Shell({
               组头；空组服务端本来就不下发，不需要前端过滤。 */}
           {/* issue #2039（第 3 轮 gap #3，uiux-standards U1）——列表在读（threads
               还没回来）时给骨架行，不再闪一帧「还没有对话」的假空态。 */}
+          {filtering && <div role="status" className="px-3 py-1 text-11 text-muted-foreground" data-testid="thread-match-count">
+            {discovery.pending || query.trim() !== settledQuery ? t("chatEntry.reading")
+              : t("chatEntry.matches", { count: visibleCardCount })}
+            <span className="sr-only"> {t("chatEntry.hideBriefing")}</span>
+            {hasMorePages(threads) && <p>{t("chatEntry.moreHistory")}</p>}
+            {discovery.incomplete && <p>{t("chatEntry.partial")}</p>}
+          </div>}
+          {discovery.missed && <p role="status" className="px-3 text-12 text-destructive">{t("chatEntry.unavailable")}</p>}
           {threads === null && listError === null ? (
             <div data-testid="loading" className="flex animate-pulse flex-col gap-2 px-1 py-2" aria-hidden>
               <div className="h-12 rounded-md bg-muted" />
               <div className="h-12 rounded-md bg-muted" />
               <div className="h-12 rounded-md bg-muted" />
             </div>
-          ) : listError && visibleCardCount === 0 ? null : visibleCardCount === 0 && appliedQuery !== "" ? (
-            /* issue #2075（TW-P2-6）——"搜了但没搜到"必须与"一条对话都没有"分开说：
-               前者要告诉用户是「这个词」没匹配上，不是他的对话丢了。
-               ⚠ #3356：这一档必须排在「一条对话都没有」前面。搜索改成服务端查询之后，
-                 搜不到的响应本身就是空列表（`cards.length === 0`），旧的排序会让它掉进
-                 「还没有对话」——对一个有 187 条历史对话的用户说
-                 "你还没有对话"，正是这次要避免的那种谎。
-               ⚠ 文案措辞也跟着改了：搜索现在查的是全部历史，不是手上这一页，
-                 所以"没搜到"这次是真的没有。 */
+          ) : listError && visibleCardCount === 0 ? null : visibleCardCount === 0 && filtering
+            ? discovery.pending || query.trim() !== settledQuery ? null : (
             <div className="flex flex-col items-start gap-2 px-1 py-2">
               <p role="status" className="max-w-full break-words text-11 text-muted-foreground" data-testid="chat-task-workbench-thread-search-empty">
-                {t("chatEntry.noSearchResults", { query: appliedQuery })}
+                {findMessages || searchFilter !== "all" ? t("chatEntry.noMatches")
+                  : t("chatEntry.noSearchResults", { query: appliedQuery })}
               </p>
               <Button size="sm" variant="outline" onClick={() => {
-                setQuery("");
+                clearConditions();
                 searchRef.current?.focus();
               }}>
-                {t("chatEntry.clearSearch")}
+                {t("chatEntry.clearFilters")}
               </Button>
             </div>
-          ) : cards.length === 0 ? (
+          ) : visibleCardCount === 0 ? (
             <p className="px-1 py-2 text-11 text-muted-foreground">{t("chatEntry.emptyList")}</p>
           ) : (
             renderGroups.map((group) => (
               <React.Fragment key={group.label}>
                 <p className="px-3 pb-1 pt-5 text-12 font-medium text-muted-foreground">{THREAD_GROUP_MESSAGES[group.label] ? t(THREAD_GROUP_MESSAGES[group.label]!) : group.label}</p>
                 {group.cards.map((card) => (
-                  <ThreadCardButton
-                    key={card.id}
-                    card={card}
-                    selected={card.id === selectedThreadId}
-                    onSelect={() => selectThread(card.id)}
-                    pinned={card.pinned}
-                    pinBusy={pinPending !== null}
-                    onTogglePin={() => void togglePin(card)}
-                    onRename={canCreate ? (title) => void handleRename(card.id, title) : undefined}
-                    onDelete={canCreate ? () => void handleDelete(card.id) : undefined}
-                    pending={card.id === mutatingThreadId ? mutatePending : null}
-                    failure={card.id === mutatingThreadId ? mutateFailure : null}
-                  />
+                  <ThreadDiscoveryRow key={panelOwner + card.id} card={card} discovery={discovery} filter={searchFilter}
+                    searching={filtering} onMatch={(message) => {
+                      selectThread(card.id);
+                      discovery.setTarget({ threadId: card.id, message });
+                    }}>
+                    <ThreadCardButton
+                      card={card}
+                      selected={card.id === selectedThreadId}
+                      onSelect={() => selectThread(card.id)}
+                      pinned={card.pinned}
+                      pinBusy={pinPending !== null}
+                      onTogglePin={() => void togglePin(card)}
+                      onRename={canCreate ? (title) => void handleRename(card.id, title) : undefined}
+                      onDelete={canCreate ? () => void handleDelete(card.id) : undefined}
+                      pending={card.id === mutatingThreadId ? mutatePending : null}
+                      failure={card.id === mutatingThreadId ? mutateFailure : null}
+                    />
+                  </ThreadDiscoveryRow>
                 ))}
               </React.Fragment>
             ))
