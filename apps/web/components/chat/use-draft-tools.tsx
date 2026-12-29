@@ -96,7 +96,7 @@ export function useDraftTools({ value, set, editor, disabled }: Props) {
           </>}
       </DialogContent>
     </Dialog>
-    <div role="status" className="px-2 text-12 text-muted-foreground empty:hidden">
+    <div role="status" className="px-5 pb-2 text-12 text-muted-foreground empty:hidden">
       {removed && !value ? <button type="button" data-testid="draft-undo" className="underline" onClick={() => { set(removed); save(""); editor.current?.focus(); }}>{t("chatEntry.undoClear")}</button>
         : restored && value ? t("chatEntry.restored") : focused && !value ? <span className="hidden sm:inline">{hint}</span> : null}
     </div>
