@@ -52,3 +52,44 @@ test("real research routes retain data and edits while revalidating read-only ba
 
   expect(commands).toBe(0);
 });
+
+test("report citation opens the same source and returns to the original sentence", async ({ page }, info) => {
+  const state = runtimeFixture("report", "citation-roundtrip");
+  const base = state.sources[0]!;
+  state.completed = true;
+  state.sources.unshift({ ...base, id: "uncited", title: "未采用的背景资料", url: "https://example.org/overview" });
+  base.presentation = { title: "政策速览", summary: "本期政策" };
+  base.verifiedExcerpt = "政策原文的可核验段落";
+  state.report!.summary = "政策依据。[[source:source1]]";
+  await page.addInitScript(() => {
+    localStorage.setItem("wsx.sessionToken", "research-route-test-identity");
+    localStorage.setItem("wsx.session", JSON.stringify({ version: 1, userId: "route-test-user", orgs: ["route-test-org"], currentOrgId: "route-test-org", expiresAt: "2099-01-01T00:00:00Z" }));
+  });
+  await page.route("**/identity/**", route => route.fulfill({ status: 503, json: { reasonCode: "CONTROLLED_TEST_DEPENDENCY" } }));
+  await page.route("**/research/guided-sessions/citation-roundtrip**", route => {
+    const path = new URL(route.request().url()).pathname;
+    const session = { sessionId: state.sessionId, title: state.brief.topic, brief: state.brief,
+      stage: "report", resumeStage: "report", status: "completed", progress: 100, sourceCount: 2, reportId: null, createdAt: "2026-10-28", updatedAt: "2026-10-28" };
+    return route.fulfill({ json: path.endsWith("/runtime") ? research.GuidedResearchRuntime.parse(state) : research.GuidedResearchSession.parse(session) });
+  });
+  await page.goto("/research/citation-roundtrip/report");
+  const citation = page.getByTestId("research-inline-citation").first();
+  await expect(citation).toHaveText("1", { timeout: 45000 });
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await citation.focus();
+    await page.keyboard.press("Enter");
+    const list = page.getByTestId("guided-research-source-workspace");
+    await expect(list.getByRole("listitem")).toHaveCount(1);
+    await expect(list.getByLabel("引用 1", { exact: true })).toBeVisible();
+    await expect(list.getByTestId("research-source-open-source1")).toHaveAttribute("href", base.url);
+    await expect(list).toContainText(base.verifiedExcerpt);
+    const back = list.getByRole("button", { name: "返回引用处" });
+    await expect(back).toBeFocused();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`source-${width}.png`) });
+    await back.click();
+    await expect(citation).toBeFocused();
+    await page.screenshot({ path: info.outputPath(`report-${width}.png`) });
+  }
+});

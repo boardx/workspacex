@@ -1,6 +1,9 @@
 "use client";
 import { researchRequirementText } from "@/lib/research-requirement-text";
 import { DEFAULT_RESEARCH_NAME } from "@/lib/guided-research-heading";
+import { ResearchDeliverables } from "./research-brief-scope";
+import { IntakeDraft } from "./research-intake-draft";
+import { researchBriefSuggestions, researchNameLimit } from "@/lib/research-brief-suggestions";
 import { ResearchMethod } from "./guided-research-review";
 import * as React from "react";
 import { ResearchMaterials } from "./research-materials";
@@ -65,7 +68,7 @@ function pendingCreateIdempotencyKey(intent: GuidedResearchCreateDraft & { brief
   return { key: generated, storageKey };
 }
 
-export function ResearchIntake({ projectId, sessionId, session, workflow, onSession, onWorkflow, onNavigate, onPending, initialBrief = EMPTY_BRIEF, onClear, onCreated, onDirtyChange, onConfirmBrief }: {
+type IntakeProps = {
   /** An embedding may own submission; the default remains the persisted workflow. */
   onConfirmBrief?: (brief: Brief) => void;
   projectId?: string | null;
@@ -81,7 +84,16 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
   onSession: (session: GuidedResearchSession) => void;
   onWorkflow: (workflow: GuidedResearchWorkflowProjection | null) => void;
   onNavigate: (step: Step, sessionId?: string) => void;
-}) {
+};
+
+export function ResearchIntake(props: IntakeProps) {
+  const session = useOptionalSession()?.session;
+  const draftKey = "wsx.research.intake." + JSON.stringify([session?.userId, session?.currentOrgId, props.projectId]);
+  return <IntakeForm key={draftKey} {...props} draftKey={draftKey} />;
+}
+
+function IntakeForm({ draftKey, projectId, sessionId, session, workflow, onSession, onWorkflow, onNavigate, onPending,
+  initialBrief = EMPTY_BRIEF, onClear, onCreated, onDirtyChange, onConfirmBrief }: IntakeProps & { draftKey: string }) {
   const { t } = useI18n();
   const [brief, setBrief] = React.useState(initialBrief);
   const [detailsOpen, setDetailsOpen] = React.useState(false);
@@ -142,7 +154,7 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
     finally { refocusImport.current = true; setImportBusy(false); }
   }
   const baseline = session?.brief ?? initialBrief;
-  React.useEffect(() => { onDirtyChange?.(selected !== null || voiceBusy || importBusy || Boolean(voicePreview) || JSON.stringify(brief) !== JSON.stringify(baseline)); }, [selected, brief, baseline, voiceBusy, importBusy, voicePreview, onDirtyChange]);
+
   const pendingIntent = React.useRef<{ fingerprint: string; key: string; storageKey?: string } | null>(null);
   const active = React.useRef(true);
   React.useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
@@ -159,7 +171,21 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
       return { title: DEFAULT_RESEARCH_NAME, tags: [] };
     }
   });
+  const initialName = createDraft.title === DEFAULT_RESEARCH_NAME || sessionId || onConfirmBrief ? "" : createDraft.title;
+  const [name, setName] = React.useState(initialName);
+  const newSession = !sessionId && !onConfirmBrief;
+  const suggestions = React.useMemo(() => researchBriefSuggestions(brief.goal), [brief.goal]);
+  const suggestedName = !name && newSession ? suggestions.title : "";
+  const suggestedScope = (["topic", "timeRange", "region", "focus"] as const).filter(key => suggestions[key] && !brief[key]);
+  const suggestionPreview = [...new Set([
+    suggestedName,
+    ...suggestedScope.map(key => suggestions[key]),
+  ].filter(Boolean))].join(" · ");
+  const scopePreview = [brief.topic, brief.region, brief.timeRange, brief.focus].filter(part => part && part !== name).join(" · ");
   const [submitting, setSubmitting] = React.useState(false);
+  React.useEffect(() => {
+    onDirtyChange?.(name !== initialName || selected !== null || voiceBusy || importBusy || Boolean(voicePreview) || JSON.stringify(brief) !== JSON.stringify(baseline));
+  }, [name, initialName, selected, brief, baseline, voiceBusy, importBusy, voicePreview, onDirtyChange]);
   React.useEffect(() => {
     if (submitFailed && !submitting) failureAlert.current?.focus();
   }, [submitFailed, submitting]);
@@ -205,7 +231,8 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
         onNavigate("outline", sessionId);
         return;
       }
-      const intent = { ...createDraft, brief: confirmedBrief, sourceMode: "open", ...(selected ? { selected } : {}) };
+      const title = name.trim() || DEFAULT_RESEARCH_NAME;
+      const intent = { ...createDraft, title, brief: confirmedBrief, sourceMode: "open", ...(selected ? { selected } : {}) };
       const fingerprint = JSON.stringify(intent);
       if (pendingIntent.current?.fingerprint !== fingerprint) {
         try {
@@ -216,7 +243,7 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
         }
       }
       const pending = pendingIntent.current;
-      const createdSession = await createGuidedResearchSession({ ...createDraft, title: createDraft.title || DEFAULT_RESEARCH_NAME, tags: [...createDraft.tags], idempotencyKey: pending.key, collaboratorUserIds: [], brief: confirmedBrief });
+      const createdSession = await createGuidedResearchSession({ ...createDraft, title, tags: [...createDraft.tags], idempotencyKey: pending.key, collaboratorUserIds: [], brief: confirmedBrief });
       if (!active.current) return;
       // The creator can read the session immediately. Wait for project linking
       // before writing policy or navigating, and retry only the read on failure.
@@ -240,7 +267,7 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
         if (runtime.errorCode || runtime.sourcePolicy?.mode !== "open" || !matchesSelection(runtime.sourcePolicy.internalSourceIds)) throw new Error("RESEARCH_SOURCE_POLICY_INVALID");
       }
       try { if (pending.storageKey) window.localStorage.removeItem(pending.storageKey); } catch { /* Storage can be disabled after submission. */ }
-      try { window.sessionStorage.removeItem(CREATE_DRAFT_KEY); } catch { /* The server has already accepted the session. */ }
+      try { window.sessionStorage.removeItem(draftKey); window.sessionStorage.removeItem(CREATE_DRAFT_KEY); } catch { /* The server has already accepted the session. */ }
       pendingIntent.current = null;
       onClear?.();
       onSession(createdSession);
@@ -259,6 +286,7 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
     <GuidedResearchStepLayout>
       {submitting ? <ResearchPlanLoading topic={brief.topic} goal={brief.goal} /> : <div className="research-intake mx-auto w-full max-w-3xl space-y-5" data-density="compact-step">
       {sessionId && <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-12 text-warning-foreground">{t("research.intake.regenerate")}</p>}
+        <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground"><Telescope className="size-4" aria-hidden />{t("research.intake.mode")}</p>
         <h2 className="text-center text-2xl font-medium tracking-tight sm:text-3xl">{t("research.canvas.prompt")}</h2>
         <div className="research-prompt space-y-3 rounded-3xl bg-card p-4 sm:p-6">
             <Textarea ref={goalInput}
@@ -287,26 +315,56 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
             }}>{t(expanded ? "research.goal.fold" : "research.goal.expand")}</button>
           </div>}
           <div className="research-tools flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-2 rounded-full bg-muted px-3 py-2 text-sm"><Telescope className="size-4" aria-hidden />Deep Research</span>
+
               <InterviewVoiceInput sessionToken={mounted ? authSession?.sessionToken ?? "" : ""} disabled={submitting || importBusy} onAppend={appendInput} onPreview={setVoicePreview} onBusyChange={setVoiceBusy} />
-              <WorkflowActionButton ref={uploadButton} title={t("research.goal.format")} variant="outline" loading={importBusy} aria-describedby={inputError ? importErrorId : undefined} disabled={submitting || voiceBusy || importBusy} onClick={() => fileInput.current?.click()}><Upload className="mr-2 size-4" />{t(importBusy ? "research.intake.importing" : "research.intake.upload")}</WorkflowActionButton>
+              <WorkflowActionButton ref={uploadButton} title={t("research.goal.format")} variant="outline" loading={importBusy} aria-describedby={inputError ? importErrorId : "research-import-types"} disabled={submitting || voiceBusy || importBusy} onClick={() => fileInput.current?.click()}><Upload className="mr-2 size-4" />{t(importBusy ? "research.intake.importing" : "research.intake.upload")}</WorkflowActionButton>
               <input ref={fileInput} type="file" accept=".txt,.md,.markdown,.csv" aria-label={t("research.intake.uploadLabel")} hidden disabled={submitting || voiceBusy || importBusy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importFile(file); }} />
-            {brief.goal.length > 0 && <span className={brief.goal.length >= goalLimit * 0.9 ? "ml-auto text-xs font-semibold text-warning" : "ml-auto text-xs text-muted-foreground"}>{brief.goal.length} / {goalLimit}</span>}
-          <WorkflowActionBar className="ml-auto"><WorkflowActionButton variant="primary" className="research-start rounded-full transition-colors" disabled={submitting || voiceBusy || importBusy || !briefValid || brief.goal.length > goalLimit || !brief.goal.trim() || missingTopic} onClick={() => void confirm()} data-testid="research-confirm-brief">{t(submitting ? "research.intake.creating" : "research.intake.next")}<ArrowRight className="size-4" aria-hidden /></WorkflowActionButton></WorkflowActionBar>
+            {brief.goal.length >= goalLimit * 0.9 && <span className="ml-auto text-xs font-semibold text-warning">{brief.goal.length} / {goalLimit}</span>}
+            {!brief.goal && <button type="button" className="ml-auto min-h-10 px-3 text-sm font-medium" disabled={voiceBusy || importBusy}
+              onClick={() => { patch("goal", t("research.intake.exampleText")); goalInput.current?.focus(); }}>{t("research.intake.example")}</button>}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted-foreground">
+              <span id="research-import-types">{t("research.intake.uploadGuide")}</span>
+              {newSession && <IntakeDraft storageKey={draftKey} value={{ name, brief }}
+                disabled={voiceBusy || importBusy} canSave={briefValid && brief.goal.length <= goalLimit}
+                restore={saved => { setBrief(saved.brief); setName(saved.name); setDetailsOpen(true); }} />}
             </div>
             {importedName && <p role="status" className="mt-2 break-words text-sm text-muted-foreground">{t("research.intake.importedFile", { name: importedName })}</p>}
             {inputError && <p id={importErrorId} role="alert" className="mt-2 text-sm text-destructive">{t(inputError)}</p>}
           {brief.goal.length > goalLimit && <p id="research-goal-error" role="alert" className="text-sm text-destructive">{t("research.intake.goalLimit", { count: goalLimit })}</p>}
         </div>
-          {!sessionId && <p className="text-center text-xs text-muted-foreground">{t("research.intake.onlineRequired")}</p>}
+          {!sessionId && <p className="mx-3 text-xs leading-5 text-muted-foreground">
+            <span>{t("research.intake.onlineRequired")}</span>{" "}{t("research.intake.searchGuide")}
+          </p>}
           {projectId && !sessionId && !onConfirmBrief && <ResearchMaterials projectId={projectId} ids={selected} change={setSelected} />}
         <div className="research-options divide-y text-sm">
           <ResearchMethod goal={brief.goal} limit={goalLimit} disabled={submitting || voiceBusy || importBusy} change={goal => patch("goal", goal)} />
           <details open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)} className="text-sm"><summary className="cursor-pointer text-muted-foreground"><SlidersHorizontal aria-hidden className="size-4" />{t("research.intake.details")}</summary><div className="mt-3 space-y-3">
+          {newSession && <Field label={t("research.intake.name")}><Input aria-label={t("research.intake.name")} placeholder={t("research.intake.autoName")} value={name}
+            maxLength={researchNameLimit} onChange={event => setName(event.target.value)} /></Field>}
           <Field label={t(optionalBriefLabels.topic)}><Input value={brief.topic} {...fieldConstraints("topic")} onChange={(event) => patch("topic", event.target.value)} data-testid="research-brief-topic" aria-label={t("research.intake.topic")} /></Field>
           <div className="grid gap-4 md:grid-cols-2"><Field label={t(optionalBriefLabels.timeRange)}><Input value={brief.timeRange} {...fieldConstraints("timeRange")} onChange={(event) => patch("timeRange", event.target.value)} data-testid="research-brief-time" aria-label={t("research.intake.timeRange")} /></Field><Field label={t(optionalBriefLabels.region)}><Input value={brief.region} {...fieldConstraints("region")} onChange={(event) => patch("region", event.target.value)} data-testid="research-brief-region" aria-label={t("research.intake.region")} /></Field></div>
           <Field label={t(optionalBriefLabels.focus)}><Textarea value={brief.focus} {...fieldConstraints("focus")} onChange={(event) => patch("focus", event.target.value)} data-testid="research-brief-focus" aria-label={t("research.intake.focus")} /></Field>
+          <ResearchDeliverables focus={brief.focus} change={focus => patch("focus", focus)} />
+          <p className="text-xs leading-5 text-muted-foreground">{t("research.intake.boundary")}</p>
           </div></details>
+          {newSession && suggestionPreview && <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+            <div className="min-w-0 flex-1 break-words text-muted-foreground">
+              {t("research.intake.suggestions")} {suggestionPreview}
+            </div>
+            <button type="button" disabled={voiceBusy || importBusy} className="min-h-10 rounded-md px-2 font-medium hover:bg-muted" onClick={() => {
+              if (suggestedName) setName(suggestedName);
+              setBrief(current => ({ ...current, ...Object.fromEntries(suggestedScope.filter(key => !current[key]).map(key => [key, suggestions[key]])) }));
+              setDetailsOpen(true);
+            }}>{t("research.intake.applySuggestions")}</button>
+          </div>}
+        </div>
+        <div className="mx-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1 break-words text-xs leading-5 text-muted-foreground">
+            {name && <p className="font-medium text-foreground">{name}</p>}
+            <p className="line-clamp-2">{scopePreview || t("research.intake.completeness")}</p>
+          </div>
+          <WorkflowActionBar className="ml-auto"><WorkflowActionButton variant="primary" className="research-start rounded-full transition-colors" disabled={submitting || voiceBusy || importBusy || !briefValid || brief.goal.length > goalLimit || !brief.goal.trim() || missingTopic} onClick={() => void confirm()} data-testid="research-confirm-brief">{t(submitting ? "research.intake.creating" : "research.intake.next")}<ArrowRight className="size-4" aria-hidden /></WorkflowActionButton></WorkflowActionBar>
         </div>
           {missingTopic && <p id="research-brief-topic-error" role="alert" className="text-sm text-destructive">{t("research.intake.topicRequired")}</p>}
           {optionalErrors.map((key) => <p key={key} id={`research-brief-${key}-error`} role="alert" className="text-sm text-destructive">{t("research.intake.fieldLimit", { field: t(optionalBriefLabels[key]), count: briefShape[key].maxLength! })}</p>)}

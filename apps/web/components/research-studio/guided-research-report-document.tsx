@@ -1,7 +1,8 @@
+import { CitationNavigation } from "./research-citation-navigation";
 import { ResearchComparison } from "./research-comparison";
 import { useI18n } from "@/lib/i18n/provider";
 import { research as C } from "@repo/contracts";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { researchWorkspaceStyle } from "./research-workspace-style";
 import { cn } from "@/lib/utils";
 import { WorkflowActionButton as Button, WorkflowActionBar } from "./research-workflow-actions";
@@ -16,6 +17,7 @@ export { reportSectionHeadings };
 
 export function ResearchReportMarkdown({ text, references, headingPrefix, anchorPrefix = "" }: { text: string; references: ReportReference[]; headingPrefix?: string; anchorPrefix?: string }) {
   const { t } = useI18n();
+  const jump = useContext(CitationNavigation);
   const footnotePrefix = useId();
   const scopedFootnote = (id: string) => footnotePrefix + "-" + id.replace(/^user-content-/, "");
   let headingIndex = 0;
@@ -39,7 +41,21 @@ export function ResearchReportMarkdown({ text, references, headingPrefix, anchor
         if (citation && researchReferenceUrl(citation.url)) {
           const domain = extractHostname(citation.url);
           const tooltip = domain ? `${citation.title} (${domain})` : citation.title;
-          return <sup className="mx-0.5 align-super text-xs leading-none"><a href={citation.url} target="_blank" rel="noopener noreferrer" title={tooltip} aria-label={t("research.report.citation", { number: citation.number, title: citation.title })} data-citation-domain={domain} className="inline-flex min-h-5 min-w-5 items-center justify-center rounded-md bg-primary/10 px-1 py-0.5 tabular-nums font-medium text-primary no-underline transition-colors hover:bg-primary/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" data-testid="research-inline-citation">{citation.number}</a></sup>;
+          return <sup className="group/citation relative mx-0.5 inline-block whitespace-nowrap align-super text-xs leading-none">
+            <a id={footnotePrefix + "-cite-" + node?.position?.start.offset} href={citation.url} target="_blank" rel="noopener noreferrer" title={tooltip}
+              aria-label={t("research.report.citation", { number: citation.number, title: citation.title })}
+              data-citation-domain={domain} data-testid="research-inline-citation"
+              onClick={event => {
+                if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+                  && jump?.(citation, event.currentTarget)) event.preventDefault();
+              }}
+              className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-md bg-primary/10 px-1 py-0.5 font-medium tabular-nums text-primary no-underline transition-colors hover:bg-primary/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+              {citation.number}
+            </a>
+            <span aria-hidden className="pointer-events-none absolute bottom-full right-0 z-10 mb-1 hidden w-max max-w-52 whitespace-normal rounded-lg bg-foreground px-3 py-2 text-xs leading-5 text-background shadow-sm group-focus-within/citation:block">
+              {tooltip}{jump && <span className="block">{t("research.sources.linkHint")}</span>}
+            </span>
+          </sup>;
         }
         if (href && /^#research-report-[a-z0-9-]+$/.test(href)) return <a href={`#${anchorPrefix}${href.slice(1)}`} className="text-primary underline">{children}</a>;
         const url = href && researchReferenceUrl(href) ? href : null;

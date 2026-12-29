@@ -2,6 +2,8 @@
 import * as React from "react";
 import { ChevronDown, Ellipsis, Eye, FileText, ListOrdered, MessageSquare, RotateCw } from "lucide-react";
 import type { GuidedResearchRuntime } from "@/lib/guided-research-api";
+import { research as C } from "@repo/contracts";
+import { useOptionalSession } from "@/components/session/session-provider";
 import { useSearchParams } from "next/navigation";
 import { withProjectId } from "@/components/project/project-links";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -19,7 +21,9 @@ type PreviousSteps = {
 
 // The plan disclosure owns navigation during execution. After publication the
 // report's More menu provides those same destinations.
-export function ResearchReportPlan({ outline, previous, running, onShowReport }: {
+export function ResearchReportPlan({ sessionId, outline, coverage, previous, running, onShowReport }: {
+  sessionId: string;
+  coverage: GuidedResearchRuntime["coverage"];
   outline: GuidedResearchRuntime["outline"];
   previous?: PreviousSteps;
   running: boolean;
@@ -28,16 +32,41 @@ export function ResearchReportPlan({ outline, previous, running, onShowReport }:
   const { t } = useI18n();
   const projectId = useSearchParams()?.get("projectId");
   const requestLeave = React.useContext(ResearchLeaveGuard);
-  const sections = outline.filter(item => item.enabled).sort((a, b) => a.order - b.order);
-  return <details data-report-plan={previous ? "active" : "final"} className="text-sm text-muted-foreground"
+  const account = useOptionalSession()?.session;
+  const key = account && "research.planOpen." + JSON.stringify([account.userId, account.currentOrgId, sessionId]);
+  const plan = React.useRef<HTMLDetailsElement>(null);
+  React.useLayoutEffect(() => {
+    if (!plan.current || !key) return;
+    try { plan.current.open = localStorage.getItem(key) === "true"; } catch { /* Private browsing. */ }
+  }, [key]);
+  const sections = outline.filter(item => item.enabled);
+  const evidence = new Map(coverage?.map(item => [item.questionId, item]));
+  const questions = C.guidedResearchReportQuestions(sections).map(question => {
+    const item = evidence.get(question.id);
+    return { ...question, status: item?.sectionId === question.sectionId ? item.status : undefined };
+  });
+  const answered = questions.filter(question => question.status === "answered").length;
+  const count = questions.some(question => question.status)
+    ? t("research.reader.answered", { answered, total: questions.length })
+    : t("research.reader.questions", { total: questions.length });
+  return <details ref={plan} onToggle={event => {
+      if (!key) return;
+      try {
+        if (event.currentTarget.open) localStorage.setItem(key, "true");
+        else localStorage.removeItem(key);
+      } catch { /* Preferences are optional. */ }
+    }} data-report-plan={previous ? "active" : "final"} className="text-sm text-muted-foreground"
     onKeyDown={event => {
       if (event.key !== "Escape" || !event.currentTarget.open) return;
       event.currentTarget.open = false;
       event.currentTarget.querySelector("summary")?.focus();
     }}>
     <summary title={previous && t("research.shell.steps")} className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg font-medium transition-colors hover:text-foreground">
-      {t("research.stage.plan")} · {sections.length}<ChevronDown aria-hidden className="size-4 motion-safe:transition-transform" />
+      <span>{t("research.stage.plan")} · {sections.length}</span>
+      {!!questions.length && <span className="text-xs font-normal tabular-nums">{count}</span>}
+      <ChevronDown aria-hidden className="size-4 motion-safe:transition-transform" />
     </summary>
+    <div className="research-plan-review overflow-y-auto overscroll-contain">
     {previous && <nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress">
       <ol className="flex flex-wrap gap-1">
         {(["import", "plan"] as const).filter(step => previous.available.includes(step)).map(step => <li key={step}>
@@ -62,10 +91,20 @@ export function ResearchReportPlan({ outline, previous, running, onShowReport }:
         </button></li>
       </ol>
     </nav>}
-    <ol className="mt-4 list-decimal space-y-3 break-words border-l pl-6 leading-6">{sections.map(item =>
+    <ol className="mt-4 list-decimal space-y-3 break-words border-l pl-6 leading-6">{sections.sort((a, b) => a.order - b.order).map(item =>
       <li key={item.id}><span className="font-medium text-foreground">{item.title}</span>
-        {item.questions.map((question, index) => <p key={index}>{question}</p>)}
+        <ol className="mt-1 space-y-2">
+          {questions.filter(q => q.sectionId === item.id).map((q, index) =>
+            <li key={q.id} className="flex items-baseline gap-2">
+              <span className="min-w-0 flex-1"><span className="mr-2 tabular-nums">{index + 1}.</span>{q.question}</span>
+              <span className="shrink-0 text-xs">
+                {t(q.status === "answered" ? "research.reader.supported" : q.status === "weak" ? "research.reader.weak"
+                  : q.status === "missing" ? "research.reader.missing" : "research.reader.unconfirmed")}
+              </span>
+            </li>)}
+        </ol>
       </li>)}</ol>
+    </div>
   </details>;
 }
 
