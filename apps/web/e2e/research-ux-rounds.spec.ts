@@ -79,7 +79,7 @@ test("R2 plan saving feedback belongs to save and survives a real API/PG refresh
   try {
     await received;
     const save = page.getByRole("button", { name: "保存计划", exact: true });
-    const generate = page.getByTestId("research-plan-actions").getByRole("button", { name: "生成报告", exact: true });
+    const generate = page.getByTestId("research-plan-actions").getByRole("button", { name: "确认计划，开始研究", exact: true });
     await expect(save).toBeDisabled();
     feedback = { saveBusy: await save.getAttribute("aria-busy"), generateBusy: await generate.getAttribute("aria-busy"), saveSpinners: await save.locator(".animate-spin").count(), generateSpinners: await generate.locator(".animate-spin").count() };
     await page.screenshot({ path: resolve(output, "r2-saving.png"), fullPage: true });

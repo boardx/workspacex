@@ -63,7 +63,10 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
         await expect(page.getByTestId("lobby-mic")).toHaveAttribute("aria-pressed", "true");
         await page.getByTestId("lobby-record").click();
       }
-      if (page === lead) await shot(lead, "lobby");
+      if (page === lead) {
+        await page.getByRole("button", { name: "镜像预览" }).click();
+        await shot(lead, "lobby");
+      }
       await page.getByTestId("join-meeting").click();
       await expect(page.getByTestId("meeting-stage")).toBeVisible({ timeout: 20000 });
     };
@@ -72,6 +75,7 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
     await tid("start-video").click();
     await lead.getByLabel("会议主题").fill("产品周会 · 项目进展");
     await join(lead, true);
+    await expect(lead.locator(".mt-tile video")).not.toHaveClass(/mirror/);
     await tid("meeting-invite").click();
     const link = await lead.getByLabel("会议链接").inputValue();
     await lead.getByRole("button", { name: "关闭", exact: true }).last().click();
@@ -92,7 +96,10 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
             p
               .locator(".mt-tile video")
               .evaluateAll(
-                (nodes) => nodes.filter((n) => (n as HTMLVideoElement).videoWidth > 0).length,
+                (nodes) => nodes.filter((n) => {
+                  const video = n as HTMLVideoElement;
+                  return video.videoWidth > 0 && !video.paused && video.readyState >= 2;
+                }).length,
               ),
           { timeout: 30000 },
         )
@@ -106,9 +113,41 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
     await expect(member.getByTestId("meeting-transcript").locator("article")).toHaveCount(1, {
       timeout: 30000,
     });
+    const memberCamera = member.locator(".mt-tile video").first();
+    const player = await memberCamera.elementHandle();
+    await member.getByRole("button", { name: "切换到演讲者视图" }).click();
+    await expect(member.locator(".mt-speaker")).toBeVisible();
+    expect(await player?.evaluate((video) => video.isConnected)).toBe(true);
+    await member.getByRole("button", { name: "切换到宫格视图" }).click();
+    await tid("meeting-share").click();
+    const shared = member.locator('.mt-tile[data-sharing="true"] video');
+    await expect(shared).toBeVisible();
+    const frameTime = () => shared.evaluate((el: HTMLVideoElement) =>
+      el.videoWidth > 0 && !el.paused && el.readyState >= 2 ? el.currentTime : -1,
+    );
+    const first = await frameTime();
+    await expect.poll(frameTime).toBeGreaterThan(Math.max(0, first) + 0.25);
+    await expect(member.locator(".mt-speaker")).toBeVisible();
+    await member.getByRole("button", { name: "切换到宫格视图" }).click();
+    await expect(member.locator(".mt-grid")).toBeVisible();
+    await expect(shared).toBeVisible();
+    await shot(member, "shared-grid");
+    await admin.getByTestId("meeting-share").click();
+    await expect(shared).toHaveCount(2);
+    await expect(member.locator(".mt-grid")).toBeVisible();
+    await shot(member, "two-shares");
+    await tid("meeting-share").click();
+    await expect(shared).toHaveCount(1);
+    await expect(member.locator(".mt-grid")).toBeVisible();
+    await admin.getByTestId("meeting-share").click();
+    await expect(shared).toHaveCount(0);
+    await expect(member.locator(".mt-tile video")).toHaveCount(3);
     await shot(lead, "meeting");
     await member.setViewportSize({ width: 390, height: 844 });
     await member.getByLabel("关闭侧栏").click();
+    await expect(member.getByRole("button", { name: "设备设置" })).toBeVisible();
+    await member.getByTestId("meeting-captions").click();
+    await expect(member.getByTestId("meeting-captions")).toHaveAttribute("aria-pressed", "true");
     await shot(member, "mobile");
     const mobileTiles = await member
       .getByTestId("meeting-tile")
@@ -119,6 +158,12 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
     await shot(lead, "audio");
     await member.getByTestId("meeting-hand").click();
     await tid("minimize-meeting").click();
+    await expect(lead.locator(".mt-mini")).toContainText("1 人举手");
+    await expect(lead.locator(".mt-mini")).not.toContainText("正在重试同步");
+    const mini = await lead.locator(".mt-mini").boundingBox();
+    const send = await lead.getByRole("button", { name: "发送消息", exact: true }).boundingBox();
+    expect(mini && send && mini.y + mini.height <= send.y).toBe(true);
+    await shot(lead, "minimized");
     await tid("resume-meeting").click();
     await tid("meeting-end").click();
     await tid("end-for-all").click();
@@ -155,8 +200,9 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
     await expect(tid("meeting-report")).toBeVisible();
     await expect(lead.locator(".wr-quote")).toHaveCount(0);
     await admin.goto(link);
-    await expect(admin.getByText("会议已结束或你没有此会话的访问权限。")).toBeVisible();
+    await admin.getByRole("button", { name: "查看会议报告" }).click();
     await expect(admin.getByTestId("meeting-lobby")).toHaveCount(0);
+    await expect(admin.locator(".wr-quote")).toHaveCount(1);
   } catch (error) {
     await Promise.all(
       pages.map(async (p, i) => {

@@ -43,11 +43,12 @@ describe("framework task timeline", () => {
     expect(identity).toHaveTextContent("资料整理");
     const toggle = screen.getByTestId("run-trace-toggle");
     expect(identity.parentElement).toBe(toggle.parentElement);
-    expect(toggle).toHaveTextContent("用时 16秒");
+    expect(toggle).toHaveTextContent("用时 16 秒");
     expect(toggle).not.toHaveTextContent("工具");
     expect(screen.getByText("最终结论").closest("[data-chat-latest]")).toBeTruthy();
     fireEvent.click(toggle);
     expect(screen.getByTestId("run-trace-body")).toBeVisible();
+    expect(toggle).toHaveTextContent("历时 16 秒");
     expect(toggle).toHaveTextContent("工具 1 次");
     expect(screen.getByTestId("chat-v2-agent-identity")).toBe(identity);
     expect(screen.getByText("最终结论")).toBeVisible();

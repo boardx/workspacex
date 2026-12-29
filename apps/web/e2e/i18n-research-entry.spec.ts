@@ -115,7 +115,7 @@ test("research locale preserves the real intake, plan, saved report and history 
   await expect(plan).toHaveValue(rawPlan);
   await plan.press("Enter");
   const generated = page.waitForResponse(response => response.url().endsWith("/runtime/commands/stream") && response.request().postDataJSON()?.action === "generate_report");
-  await page.getByRole("button", { name: "Generate report", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm plan and start research", exact: true }).click();
   const stream = await generated;
   expect(stream.headers()["content-type"]).toContain("application/x-ndjson");
   await expect(page).toHaveURL(/\/research\/[^/]+\/report$/);

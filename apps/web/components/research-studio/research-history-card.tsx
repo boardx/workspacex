@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { ArrowRight, LibraryBig } from "lucide-react";
 import { ResourceCard, ResourceCardTags } from "@/components/ui/resource-card";
 import type { GuidedResearchSession } from "@/lib/guided-research-api";
@@ -29,8 +29,13 @@ export function GuidedResearchHistoryCard({ session, single, href, onNavigate, m
   const updated = validDate
     ? t("research.home.updatedAt", { date: date.toLocaleDateString(locale) })
     : t("research.home.unknownUpdate");
-  const step = t("research.step.count", { step: stage.step });
+  const step = stage.step === 3 && !completed ? undefined : t("research.step.count", { step: stage.step });
   const dot = stage.attention ? "bg-warning" : completed ? "bg-success" : stage.step === 2 ? "bg-accent-foreground" : "bg-ai";
+  function openProject(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onNavigate();
+  }
 
   return <ResourceCard
     testId={`research-history-${sessionId}`}
@@ -55,7 +60,7 @@ export function GuidedResearchHistoryCard({ session, single, href, onNavigate, m
           single && "md:right-5 md:bg-transparent md:shadow-none")}>{management}</div>
       </>
     }
-    title={<span className={cn("text-18", single && "md:text-24")} title={title}>{title}</span>}
+    title={<a href={href} onClick={openProject} className={cn("relative z-10 text-18 hover:underline", single && "md:text-24")} title={title}>{title}</a>}
     description={goal && goal !== title.trim() ? <span className="break-words text-14" title={goal}>{goal}</span> : null}
     tags={<ResourceCardTags tags={tags} />}
     actions={
@@ -73,11 +78,7 @@ export function GuidedResearchHistoryCard({ session, single, href, onNavigate, m
             single ? "active:!transform-none" : "px-0 text-card-foreground hover:bg-transparent group-hover:underline",
             !single && (stage.attention ? "text-warning" : !completed && "text-ai"))}
           data-testid={`${completed ? "research-view" : "research-continue"}-${sessionId}`}>
-          <a href={href} title={[title, step, updated].join(" · ")} onClick={event => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            onNavigate();
-          }}>{stage.action}<ArrowRight aria-hidden className="size-4" /></a>
+          <a href={href} title={[title, step, updated].filter(Boolean).join(" · ")} onClick={openProject}>{stage.action}<ArrowRight aria-hidden className="size-4" /></a>
         </WorkflowActionButton>
       </div>
     }>

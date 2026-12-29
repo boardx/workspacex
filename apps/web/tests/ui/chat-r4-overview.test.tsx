@@ -2,7 +2,7 @@ import * as React from "react";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PanelResizeHandle } from "@/components/shell/panel-resize-handle";
-import { useRightPanelDirectMaterials } from "@/components/chat/right-panel-direct-materials";
+import { RightPanelMaterialCard, useRightPanelDirectMaterials } from "@/components/chat/right-panel-direct-materials";
 import { CHAT_OVERVIEW_WIDTH } from "@/lib/chat-workbench/panel-width";
 
 const { upload, request } = vi.hoisted(() => ({ upload: vi.fn(), request: vi.fn() }));
@@ -105,4 +105,22 @@ it("retains a pending upload across navigation and discards its response after r
   await act(async () => { release(attachment("pending")); await done; });
   rerender("thread-A");
   expect(result.current.items).toHaveLength(0);
+});
+
+
+it.each([
+  ["text/plain", "查看原文"],
+  ["image/png", "查看识别文字"],
+  ["audio/wav", "查看转录稿"],
+  ["video/mp4", "查看转录稿"],
+])("labels the available excerpt for %s", (mime, label) => {
+  const item = {
+    ...attachment("source"), mime, uploadState: "ready", extractionStatus: "extracted",
+  } as const;
+  const view = render(<RightPanelMaterialCard compact item={item} />);
+  const toggle = screen.getByRole("button", { name: label });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(toggle);
+  expect(screen.getByText("excerpt source")).toBeVisible();
+  view.unmount();
 });

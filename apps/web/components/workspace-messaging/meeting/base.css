@@ -263,6 +263,41 @@
   padding: 3px 7px;
   border-radius: 5px;
 }
+.mp-mirror {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: #1119;
+  color: white;
+  font-size: 12px;
+}
+.mp-mirror[aria-pressed="true"] {
+  background: var(--mp-green);
+}
+.mp-privacy,
+.mp-audio-help {
+  font-size: 12px;
+  color: var(--mp-subtle);
+}
+.mp-privacy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.mp-privacy button {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  color: var(--mp-green);
+}
 .mp-device-row {
   position: absolute;
   bottom: 16px;
@@ -316,17 +351,30 @@
   font-weight: 550;
   font-size: 14px;
 }
-.mp-settings input {
+.mp-settings textarea {
   margin-top: 7px;
   border: 1px solid #d6d4cf;
   border-radius: 8px;
   padding: 9px 11px;
   outline: none;
   min-width: 0;
+  display: block;
+  width: 100%;
+  font-weight: 400;
+  field-sizing: content;
+  max-height: 8em;
+  resize: vertical;
 }
-.mp-settings input:focus {
+.mp-settings textarea:read-only {
+  background: var(--mp-mute);
+  border-color: transparent;
+}
+.mp-settings textarea:focus {
   border-color: var(--mp-green);
   box-shadow: 0 0 0 3px #0e81641c;
+}
+.mp-settings textarea[aria-invalid="true"] {
+  border-color: #ad382b;
 }
 .mp-setting-line {
   margin-top: 19px;
@@ -485,11 +533,6 @@
 .mp-ui .mp-initial {
   background: var(--mp-green);
 }
-.mp-settings input {
-  display: block;
-  width: 100%;
-  font-weight: 400;
-}
 .mp-settings label,
 .mp-lobby-body > div {
   min-width: 0;
@@ -523,7 +566,7 @@
   overflow-y: auto;
 }
 .mp-self {
-  max-width: 85%;
+  max-width: calc(100% - 125px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -538,8 +581,25 @@
   .mp-dialog .mp-settings p {
     font-size: 12px;
   }
-  .mp-dialog .mp-settings input {
+  .mp-dialog .mp-settings textarea {
     font-size: 16px;
+  }
+  .mp-dialog .mp-device-caption {
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .mp-dialog .mp-device-caption button {
+    padding: 0 2px;
+    min-height: 38px;
+    gap: 3px;
+  }
+  .mp-dialog > section > footer:has(.mp-danger) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mp-dialog > section > footer .mp-danger {
+    margin-top: 5px;
   }
   .mp-dialog .mp-lobby-body {
     gap: 8px;

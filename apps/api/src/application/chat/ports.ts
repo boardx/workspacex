@@ -84,6 +84,8 @@ export interface ThreadFileRecord {
 }
 
 export interface NewThreadInput {
+  /** Reserved for composer uploads. History starts at the first human message. */
+  readonly attachmentDraft?: boolean;
   readonly orgId: OrgId;
   readonly threadId: string;
   /** 🔴 #594: `null` = personal thread, not attached to any project. */

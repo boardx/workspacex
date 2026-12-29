@@ -41,6 +41,7 @@ pub(crate) fn init_module_tables(conn: &Connection) -> Result<(), String> {
          CREATE TABLE IF NOT EXISTS local_whiteboard_tags (tag_id TEXT PRIMARY KEY, record_json TEXT NOT NULL, updated_at TEXT NOT NULL);
          CREATE TABLE IF NOT EXISTS local_chat_threads (thread_id TEXT PRIMARY KEY, project_id TEXT, title TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, visibility_scope TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, owner_id TEXT NOT NULL DEFAULT 'guest-local');
          CREATE TABLE IF NOT EXISTS local_chat_messages (message_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, record_json TEXT NOT NULL, created_at TEXT NOT NULL);
+         CREATE INDEX IF NOT EXISTS local_chat_messages_thread ON local_chat_messages(thread_id);
          CREATE TABLE IF NOT EXISTS local_feedback_items (feedback_id TEXT PRIMARY KEY, status TEXT NOT NULL, record_json TEXT NOT NULL, updated_at TEXT NOT NULL);
          CREATE TABLE IF NOT EXISTS local_feedback_drafts (draft_id TEXT PRIMARY KEY, record_json TEXT NOT NULL, updated_at TEXT NOT NULL);",
     )
@@ -49,6 +50,19 @@ pub(crate) fn init_module_tables(conn: &Connection) -> Result<(), String> {
         "ALTER TABLE local_chat_threads ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'guest-local'",
         [],
     );
+    // Existing empty conversations are intentional. Only new upload reservations
+    // have this flag and the id must stay readable by the upload and send routes.
+    let has_draft_flag: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('local_chat_threads') WHERE name='attachment_draft')",
+        [],
+        |row| row.get(0),
+    ).map_err(|e| format!("inspect local chat columns: {e}"))?;
+    if !has_draft_flag {
+        conn.execute(
+            "ALTER TABLE local_chat_threads ADD COLUMN attachment_draft INTEGER NOT NULL DEFAULT 0",
+            [],
+        ).map_err(|e| format!("migrate local chat reservations: {e}"))?;
+    }
     local_api_attachments::init_attachment_table(conn)?;
 
     // Seed built-in survey templates when empty.
@@ -1146,7 +1160,14 @@ async fn handle_chat_and_plan_routes(
         let mut recent_cards = Vec::new();
         if let Ok(conn) = state.local_workspace.conn.lock() {
             if let Ok(mut stmt) = conn.prepare(
-                "SELECT thread_id, title, pinned, visibility_scope, archived, updated_at FROM local_chat_threads WHERE owner_id = ?1 AND project_id IS ?2 ORDER BY pinned DESC, updated_at DESC",
+                "SELECT thread_id, title, pinned, visibility_scope, archived, updated_at
+                 FROM local_chat_threads t WHERE owner_id = ?1 AND project_id IS ?2
+                   AND (t.attachment_draft = 0 OR EXISTS (
+                       SELECT 1 FROM local_chat_messages m
+                       WHERE m.thread_id = t.thread_id
+                         AND json_extract(m.record_json, '$.authorKind') = 'human'
+                   ))
+                 ORDER BY pinned DESC, updated_at DESC",
             ) {
                 if let Ok(rows) = stmt.query_map(params![owner_id, query.get("projectId")], |r| {
                     Ok((
@@ -1242,13 +1263,17 @@ async fn handle_chat_and_plan_routes(
                     .filter(|s| !s.is_empty())
                     .unwrap_or(if locale == "en" { "New Local Chat" } else { "新建本地对话" });
                 let vis = body.get("visibilityScope").and_then(|v| v.as_str()).unwrap_or("private");
+                // Same private create contract as @repo/contracts/chat ATTACHMENT_DRAFT_REASON.
+                let reserved = body["reason"] == "attachment-draft"
+                    && body["visibilityScope"] == "private"
+                    && body["title"].is_null() && body["groupId"].is_null();
                 let Ok(conn) = state.local_workspace.conn.lock() else {
                     return Some(local_chat_threads::AccessError::Unavailable.into_response());
                 };
                 if conn.execute(
-                    "INSERT INTO local_chat_threads (thread_id, project_id, title, pinned, version, visibility_scope, archived, created_at, updated_at, owner_id)
-                     VALUES (?1,?2,?3,0,1,?4,0,?5,?5,?6) ON CONFLICT(thread_id) DO NOTHING",
-                    params![tid, project_id, title, vis, now, owner_id],
+                    "INSERT INTO local_chat_threads (thread_id, project_id, title, pinned, version, visibility_scope, archived, created_at, updated_at, owner_id, attachment_draft)
+                     VALUES (?1,?2,?3,0,1,?4,0,?5,?5,?6,?7) ON CONFLICT(thread_id) DO NOTHING",
+                    params![tid, project_id, title, vis, now, owner_id, reserved],
                 ).ok() != Some(1) {
                     return Some(local_chat_threads::AccessError::Hidden.into_response());
                 }

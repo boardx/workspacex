@@ -19,7 +19,7 @@ describe("guided research session routing and lifecycle", () => {
     render(<GuidedResearchFlow step="outline" sessionId="grs-live" />);
     await screen.findByTestId("guided-research-plan-panel");
     expect(screen.queryByRole("heading", { name: "确认研究边界" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "生成报告" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "确认计划，开始研究" })).toBeEnabled();
     expect(screen.getByRole("list", { name: "研究计划" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "编辑成功标准" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("research-flow-progress")).not.toBeInTheDocument();

@@ -126,15 +126,17 @@ export function useMessageToolbar(author: "user" | "assistant"): React.HTMLAttri
   };
 }
 
-function ActionStatus({ message, user = false }: { message: string; user?: boolean }) {
+function ActionStatus({ message }: { message: string }) {
   return (
-    <span role="status" data-action-status aria-atomic="true" className={message
-      ? `pointer-events-none absolute bottom-full z-10 mb-1 w-max max-w-48 rounded-md border border-border-subtle bg-popover px-2 py-1 text-12 text-popover-foreground shadow-sm ${user ? "right-0" : "left-0"}`
-      : "sr-only"}>
+    <span role="status" data-action-status aria-atomic="true"
+      className={message ? "ml-1 min-w-0 self-center text-12 text-muted-foreground" : "sr-only"}>
       {message}
     </span>
   );
 }
+
+// Keep one transient clipboard receipt. A delayed older operation cannot replace a newer one.
+let clearLatestCopy: (() => void) | null = null;
 
 /** Both SDK slots supply a Promise<boolean> at runtime despite the public void handler type. */
 export function CopilotKitV2CopyButton({
@@ -149,6 +151,10 @@ export function CopilotKitV2CopyButton({
   const { t } = useI18n();
   const [state, setState] = React.useState<"idle" | "busy" | "copied" | "failed">("idle");
   const busy = React.useRef(false);
+  const clear = React.useCallback(() => setState("idle"), []);
+  React.useEffect(() => () => {
+    if (clearLatestCopy === clear) clearLatestCopy = null;
+  }, [clear]);
   React.useEffect(() => {
     if (state !== "copied" && state !== "failed") return;
     const timer = window.setTimeout(() => setState("idle"), state === "copied" ? 2000 : 4000);
@@ -158,7 +164,7 @@ export function CopilotKitV2CopyButton({
   const result = state === "copied" ? t("chatInteractions.copyDone")
     : state === "failed" ? t("chatInteractions.copyFailed") : "";
   return (
-    <span className="relative inline-flex">
+    <span className="inline-flex min-w-0 max-w-full items-center">
       <button
         type="button"
         data-testid={user ? "copilot-user-copy-button" : "chat-message-copy"}
@@ -168,13 +174,15 @@ export function CopilotKitV2CopyButton({
         title={result || t("chatInteractions.copyMessage")}
         onClick={async (event) => {
           if (busy.current) return;
+          clearLatestCopy?.();
+          clearLatestCopy = clear;
           busy.current = true;
           setState("busy");
           try {
             const copied = await onClick?.(event);
-            setState(copied === true ? "copied" : "failed");
+            if (clearLatestCopy === clear) setState(copied === true ? "copied" : "failed");
           } catch {
-            setState("failed");
+            if (clearLatestCopy === clear) setState("failed");
           } finally {
             busy.current = false;
           }
@@ -185,7 +193,7 @@ export function CopilotKitV2CopyButton({
           : state === "failed" ? <CircleAlert aria-hidden className="h-3 w-3 text-warning" />
           : <Copy aria-hidden className="h-3 w-3" />}
       </button>
-      <ActionStatus message={result} user={user} />
+      <ActionStatus message={result} />
     </span>
   );
 }
@@ -322,7 +330,7 @@ export function CopilotKitV2ReadAloudButton({
     ? t("bilingualR13R14.chat.ux.stopReadAloud")
     : t("bilingualR13R14.chat.ux.readAloud");
   return (
-    <span className="relative inline-flex">
+    <span className="inline-flex min-w-0 max-w-full items-center">
       <button
         type="button"
         data-testid="assistant-read-aloud-btn"

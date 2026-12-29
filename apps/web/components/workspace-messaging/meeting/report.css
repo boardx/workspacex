@@ -147,6 +147,29 @@
 }
 .wx-report .wr-meta span {
   gap: 5px;
+  overflow-wrap: anywhere;
+}
+.mp-history input[type="search"] {
+  width: 100%;
+  padding: 8px 12px;
+  margin-block: 10px 4px;
+  border: 1px solid var(--mp-edge);
+  border-radius: 8px;
+  background: white;
+}
+.wx-report .wr-share-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.wx-report .wr-share-choice input {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  accent-color: var(--wr-green);
 }
 .wx-report section {
   margin-top: 26px;
@@ -194,6 +217,16 @@
 }
 .wx-report .wr-citation:hover {
   background: #dbefe6;
+}
+.wx-report .wr-source {
+  max-width: 7em;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  margin-right: 2px;
+}
+.wx-report .wr-task .wr-source {
+  display: none;
 }
 .wx-report .wr-citation[aria-pressed="true"] {
   color: white;

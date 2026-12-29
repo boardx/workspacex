@@ -116,6 +116,7 @@ export function ConversationContext({ inProject, materialsCount, skillsCount, in
 
 export function TaskWorkbenchEmptyState({
   centered = false,
+  isDraft = false,
   onUseTemplate,
   materialsCount,
   skillsCount,
@@ -123,6 +124,7 @@ export function TaskWorkbenchEmptyState({
   inProject = false,
 }: {
   centered?: boolean;
+  isDraft?: boolean;
   onUseTemplate: (goal: string) => void;
   materialsCount: number;
   skillsCount: number;
@@ -135,13 +137,24 @@ export function TaskWorkbenchEmptyState({
   inProject?: boolean;
 }): JSX.Element {
   const { locale, t } = useI18n();
+  const [firstVisit, setFirstVisit] = React.useState(false);
+  React.useEffect(() => {
+    if (!centered || !isDraft) return;
+    const key = "wsx:chat:first-send-hint";
+    try {
+      if (!localStorage.getItem(key)) {
+        setFirstVisit(true);
+        localStorage.setItem(key, "seen");
+      }
+    } catch { /* Storage is optional. */ }
+  }, [centered, isDraft]);
   if (centered) {
     return (
       <div data-testid="copilotkit-v2-empty" className="flex flex-col items-center px-2 text-center">
         <Image src="/apple-icon.png" alt="" width={56} height={56} className="mb-4" unoptimized />
         <div className="flex flex-col items-center gap-2" data-testid="chat-task-workbench-goal-headline">
           <h1 className="text-24 font-semibold tracking-tight text-card-foreground sm:text-30">{t("chatEntry.startTitle")}</h1>
-          <p className="text-14 leading-relaxed text-muted-foreground">{t("chatEntry.startHint")}</p>
+          <p className="text-14 leading-relaxed text-muted-foreground">{t(firstVisit && isDraft ? "chatEntry.firstSend" : "chatEntry.startHint")}</p>
         </div>
 
       </div>
