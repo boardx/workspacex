@@ -65,3 +65,22 @@ export function groupLabel(title: string) {
     ?? title.match(/^Group\s+(\d{1,3})\b/i)?.[1];
   return { glyph: ordinal ?? Array.from(title)[0] ?? "+", size: ordinal?.length === 3 ? 118 : 150 };
 }
+
+// Keep the default group cover stable when the viewer joins or leaves the group.
+export function groupCoverArtwork(seed: string, label: string) {
+  const hash = hashString(seed || label || 'aidt');
+  const offset = (hash >> 4) % 120;
+  function hex(cx: number, cy: number, radius: number, opacity: number) {
+    const points = Array.from({ length: 6 }, (_, i) => {
+      const angle = (Math.PI / 3) * i + Math.PI / 6;
+      return `${(cx + radius * Math.cos(angle)).toFixed(1)},${(cy + radius * Math.sin(angle)).toFixed(1)}`;
+    }).join(' ');
+    return { points, opacity };
+  }
+  return {
+    colors: DT_STEP_COLORS[hash % DT_STEP_COLORS.length]!,
+    ...groupLabel(label.trim()),
+    shapes: [hex(470 + offset / 3, 90, 120, 0.12), hex(560, 260, 80, 0.1),
+      hex(120 - offset / 4, 300, 90, 0.08), hex(330, 40, 46, 0.1)],
+  };
+}

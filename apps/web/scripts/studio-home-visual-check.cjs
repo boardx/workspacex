@@ -78,7 +78,7 @@ async function main() {
       await page.getByTestId(screen.more).click();
       await page.getByTestId(screen.edit).click();
       await page.getByTestId(`${screen.prefix}-edit-name`).fill('整理后的记录');
-      await page.getByTestId(`${screen.prefix}-edit-tags`).fill('已整理');
+      await page.getByTestId(`${screen.prefix}-edit-tag-input`).fill('已整理');
       await page.screenshot({ path: path.join(output, `${screen.route}-edit-mobile.png`), fullPage: true });
       await page.getByTestId(`${screen.prefix}-edit-submit`).click();
       await expect(page.getByTestId(`${screen.prefix}-edit-dialog`)).toHaveCount(0);

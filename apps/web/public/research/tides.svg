@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 270" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#b3bee6"/><stop offset=".7" stop-color="#fbe8d9"/>
+    </linearGradient>
+    <pattern id="ripples" width="76" height="10" patternUnits="userSpaceOnUse">
+      <path d="M0 3h54m-37 5h50" stroke="#fff0de" stroke-opacity=".4" stroke-width="1.2"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H720V270H0z"/>
+  <circle cx="316" cy="114" r="66" fill="#fff9e2"/>
+  <path fill="#fff1e8" opacity=".6" d="M62 93q154-8 251 0zm184-22q121-8 235 0zm117 29q114-6 268 0z"/>
+  <path fill="#b3adce" d="M0 123q45-10 108-8 77 15 162 21H0zm720-10q-123-24-206 3-46 17-161 21h367z"/>
+  <path fill="#8096c5" d="M0 133H720V270H0z"/>
+  <path fill="url(#ripples)" d="M0 133H720V270H0z"/>
+  <path fill="#fff0d8" d="M244 138h143l-70 4zm34 10h87l-59 3zm-28 9h98l-36 3zm34 9h119l-58 3zm-13 11h89l-52 3zm-7 8h46l-19 3zm-21 8h110l-60 4zm35 13h97l-54 3z"/>
+  <path fill="#555e97" d="M0 98q81 17 99 33l117 22H0zm720-12q-91 6-140 51l-86 27h226z"/>
+  <path fill="#3e497f" d="M0 136q160 50 212 52t194 23H0zm720-22-101 44-88 21h189z"/>
+  <path fill="url(#ripples)" d="M0 136q160 50 212 52t194 23H0zm720-22-101 44-88 21h189z"/>
+  <path fill="#2f325e" d="M0 170q141 9 251 75l141 25H0zm720-9q-144 39-243 49l-170 60h413z"/>
+  <path stroke="#575480" stroke-width="2" d="M418 46q9 1 12 6 3-6 10-9m-39 18q6 1 10 5 3-5 8-6m27 3q5 0 8 4 1-3 6-5"/>
+</svg>

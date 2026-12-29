@@ -68,6 +68,7 @@ import { MessageComposer } from "./message-composer";
 import type { RightDrawerView } from "./thread-and-details-drawer";
 import { Meetings, MeetingMenu, type MeetingControls } from "./meeting/meetings";
 import { HuddleStage } from "./huddle-stage";
+import { useHuddleSession } from "./use-huddle-session";
 import type { AiPanelTab } from "./ai-copilot-panel";
 import { RoomVoicePill } from "./room-voice-pill";
 import { LocalFirstBoardStage } from "./local-first-board-stage";
@@ -291,8 +292,10 @@ function WorkspaceMessagingHub({
   const [meetingRoom, setMeetingRoom] = React.useState<string | null>(null);
 
   // Huddle / 3D Room state
-  const [joinedHuddle, setJoinedHuddle] = React.useState<HuddleSession | null>(null);
-  const [huddleExpanded, setHuddleExpanded] = React.useState(false);
+  const {
+    joinedHuddle, setJoinedHuddle, huddleExpanded, setHuddleExpanded,
+    joinHuddle, exitHuddle, huddleNotice, setHuddleNotice,
+  } = useHuddleSession(yjsClient, (roomId) => leaveHuddle(sessionToken, roomId));
 
   // 3D Steelcase Spatial Office & Personal Avatar state
   const activeRoomId = target && (target.kind === "channel" || target.kind === "direct") ? target.roomId : null;
@@ -634,8 +637,10 @@ function WorkspaceMessagingHub({
         return event.huddle ? [...without, event.huddle] : without;
       });
       if (joinedHuddle?.roomId === event.roomId) {
-        setJoinedHuddle(event.huddle);
-        if (!event.huddle) setHuddleExpanded(false);
+        const current = event.huddle?.huddleId === joinedHuddle.huddleId &&
+          event.huddle.participants.some((p) => p.userId === selfUserId) ? event.huddle : null;
+        setJoinedHuddle((prev) => prev?.huddleId === joinedHuddle.huddleId ? current : prev);
+        if (!current) setHuddleExpanded(false);
       }
     }
   });
@@ -813,13 +818,7 @@ function WorkspaceMessagingHub({
       });
       return;
     }
-    try {
-      const session = await startOrJoinHuddle(sessionToken, roomId, { mode });
-      setJoinedHuddle(session);
-      setHuddleExpanded(true);
-    } catch {
-      // ignore if room unavailable
-    }
+    await joinHuddle(startOrJoinHuddle(sessionToken, roomId, { mode }));
   };
 
   const activeChannel = target?.kind === "channel" ? channels.find((c) => c.roomId === target.roomId) ?? null : null;
@@ -853,9 +852,7 @@ function WorkspaceMessagingHub({
         selectLinkedRoom={selectLinkedRoom}
         joinSpatial={async (invitation) => {
           const options = { mode: invitation.mode, expectedId: invitation.huddleId };
-          const session = await startOrJoinHuddle(sessionToken, invitation.roomId, options);
-          setJoinedHuddle(session);
-          setHuddleExpanded(true);
+          await joinHuddle(startOrJoinHuddle(sessionToken, invitation.roomId, options));
         }}
         beforeJoin={() => voiceMeshRef.current?.leave()}
         onRoom={(roomId) => {
@@ -924,7 +921,7 @@ function WorkspaceMessagingHub({
         joinedHuddle={joinedHuddle}
         huddleExpanded={huddleExpanded}
         onExpandHuddle={() => setHuddleExpanded(true)}
-        onLeaveHuddle={(roomId) => void leaveHuddle(sessionToken, roomId).then(() => setJoinedHuddle(null))}
+        onLeaveHuddle={exitHuddle}
         selfStatus={{
           presence: selfStatus.presence === "in_huddle" ? "online" : selfStatus.presence,
           statusEmoji: selfStatus.statusEmoji,
@@ -942,20 +939,26 @@ function WorkspaceMessagingHub({
 
       {/* Main Stage */}
       <main className={cn("flex min-w-0 flex-1 flex-col", !target && "hidden md:flex")}>
+        {huddleNotice && (
+          <div role="status" className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted px-4 py-2 text-sm">
+            {huddleNotice}
+            <Button variant="ghost" size="sm" onClick={() => setHuddleNotice("")}>知道了</Button>
+          </div>
+        )}
         {joinedHuddle && huddleExpanded ? (
           <HuddleStage
+            key={joinedHuddle.huddleId}
             session={joinedHuddle}
             selfUserId={selfUserId}
             yjsClient={yjsClient}
             onUpdateMe={async (patch) => {
               const updated = await updateHuddleParticipant(sessionToken, joinedHuddle.roomId, patch);
-              setJoinedHuddle(updated);
+              setJoinedHuddle((current) =>
+                current?.huddleId === joinedHuddle.huddleId && updated.huddleId === current.huddleId
+                  ? updated : current,
+              );
             }}
-            onLeave={async () => {
-              await leaveHuddle(sessionToken, joinedHuddle.roomId);
-              setJoinedHuddle(null);
-              setHuddleExpanded(false);
-            }}
+            onLeave={() => exitHuddle(joinedHuddle.roomId)}
             onMinimize={() => setHuddleExpanded(false)}
             onGenerateMeetingRecap={async (notesText) => {
               const digest = await summarizeRoomWithAi(sessionToken, joinedHuddle.roomId, {

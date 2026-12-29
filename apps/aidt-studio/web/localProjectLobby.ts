@@ -1,7 +1,8 @@
 import { escHtml as esc } from './activity';
-import { t } from './i18n';
+import { displayCourses, groupResultLabel, groupSearchLabel, groupStepsHint, groupUpdatedTime, matchesGroupDetails } from './projectDirectory';
+import { getLang, t } from './i18n';
 import { assignedElsewhere, renderLocalProjectMembers, type MemberDraft } from './localProjectMembers';
-import { openLocalProjectEditor, type EditorValues } from './localProjectEditor';
+import { openLocalProjectEditor, projectCourses, type EditorValues } from './localProjectEditor';
 import { resolveApiUrl } from './runtimeConfig';
 import type { Workshop, WorkshopSummary } from './types';
 import { showConfirmDialog, showToast } from './ui';
@@ -19,6 +20,7 @@ interface Project {
   members: string[];
   roles?: ProjectRoles;
   courseTag?: string;
+  courseTags?: string[];
   tags: string[];
   coverUrl: string;
   updatedAt: string;
@@ -66,7 +68,7 @@ function cover(name: string, url?: string, group = false) {
 }
 
 function labels(item: Project | Group) {
-  return 'courseTag' in item && item.courseTag ? [...new Set([item.courseTag, ...item.tags])] : item.tags ?? [];
+  return 'localProjectId' in item ? item.tags ?? [] : [...new Set([...projectCourses(item), ...item.tags])];
 }
 
 function tagsHtml(tags: string[] = []) {
@@ -74,7 +76,7 @@ function tagsHtml(tags: string[] = []) {
 }
 
 function projectCard(project: Project, actor?: LocalActor) {
-  const { title, members, courseTag } = project;
+  const { title, members } = project;
   const access = projectAccess(project.roles, actor);
   const id = esc(project.id);
   const name = esc(title);
@@ -82,6 +84,7 @@ function projectCard(project: Project, actor?: LocalActor) {
   const edit = t('编辑项目', 'Edit project');
   const manage = access.manage ? t('成员与邀请', 'Members & Invite') : t('项目成员', 'Project members');
   const names = esc(members.join(t('、', ', ')));
+  const courses = displayCourses(projectCourses(project), getLang() === 'en');
   const avatars = members.slice(0, 3).map(member => {
     const initials = Array.from(member.trim()).slice(0, /^[a-z]/i.test(member) ? 2 : 1).join('').toUpperCase();
     return `<i>${esc(initials)}</i>`;
@@ -90,7 +93,7 @@ function projectCard(project: Project, actor?: LocalActor) {
     <button type="button" class="lp-open" data-enter-project="${id}" aria-label="${open} · ${name}">
       ${cover(title, project.coverUrl)}
       <span class="lp-title-row"><strong title="${name}">${name}</strong><span>${open} ${icon('enter')}</span></span>
-      ${courseTag ? `<span class="lp-course">${esc(courseTag)}</span>` : ''}
+      ${courses.length ? `<span class="lp-courses">${courses.map(course => `<span class="lp-course">${esc(course)}</span>`).join('')}</span>` : ''}
     </button>
     ${access.editProject ? `<button type="button" data-edit="${id}" aria-label="${edit} · ${name}">${icon('edit', 14)}${edit}</button>` : ''}
     <button type="button" class="lp-manage" data-project-members="${id}" aria-label="${manage} · ${name}">
@@ -99,14 +102,29 @@ function projectCard(project: Project, actor?: LocalActor) {
         <strong>${t(`${members.length} 位成员`, `${members.length} member${members.length === 1 ? '' : 's'}`)}</strong>
         <span title="${names}">${names || t('暂无成员', 'No members yet')}</span>
       </span>
-      <span title="${manage}">${icon('addMember')}<span>${manage}</span></span>
+      <span title="${manage}">${icon(access.manage ? 'addMember' : 'users')}<span>${manage}</span></span>
     </button>
   </article>`;
 }
 
-function groupCard(group: Group, project: Project, active?: string, actor?: LocalActor) {
+// Only guide ordinary members with an explicit organization account binding.
+// This is local navigation, not a security boundary. Device projects and
+// historical rosters without account bindings retain their shared workflow.
+function boundMember(project: Project, actor?: LocalActor) {
+  const { viewer, manage } = projectAccess(project.roles, actor);
+  return project.orgId && actor?.key !== 'device' && viewer && !manage && project.members.includes(viewer) ? viewer : undefined;
+}
+
+function canOpenGroup(group: Group, project: Project, actor?: LocalActor) {
+  const member = boundMember(project, actor);
+  return !member || group.memberNames.includes(member);
+}
+
+function groupCard(group: Group, project: Project, active: string | undefined, actor: LocalActor | undefined, canJoin: boolean) {
   const access = projectAccess(project.roles, actor);
-  const canEdit = access.manage || (access.viewer && group.memberNames.includes(access.viewer));
+  const mine = !!access.viewer && group.memberNames.includes(access.viewer);
+  const canOpen = canOpenGroup(group, project, actor);
+  const canEdit = access.manage || mine;
   const name = groupName(group);
   const details = group.localGroupDetails;
   const id = esc(group.id);
@@ -115,13 +133,13 @@ function groupCard(group: Group, project: Project, active?: string, actor?: Loca
   const current = active === group.id;
   const names = group.memberNames;
   const count = t(`${names.length} 人`, `${names.length} member${names.length === 1 ? '' : 's'}`);
-  const done = Math.min(6, group.confirmedCount);
+  const done = Math.max(0, Math.min(6, group.confirmedCount));
   const reported = group.reportConfirmed ? t('已成稿', 'Report done') : done === 6 ? t('待确认报告', 'Report pending') : '';
-  return `<article class="lp-card lp-group" data-current="${current}">
-    <button type="button" class="lp-open" data-enter-ws="${id}" aria-label="${label} · ${esc(name)}">
+  return `<article class="lp-card lp-group" data-current="${current}" data-mine="${mine}">
+    <button type="button" class="lp-open" ${canOpen ? `data-enter-ws="${id}" aria-label="${label} · ${esc(name)}"` : 'disabled'}>
       ${cover(name, group.coverUrl, true)}
       <strong>${esc(name)}</strong>
-      ${current ? `<span class="lp-badge">${t('当前小组', 'Current group')}</span>` : ''}
+      ${mine || current ? `<span class="lp-badge">${mine ? t('我的小组', 'My group') : t('当前小组', 'Current group')}</span>` : ''}
     </button>
     <div class="lp-group-body">
       <span class="lp-muted">${esc(project.title)}</span>
@@ -134,11 +152,13 @@ function groupCard(group: Group, project: Project, active?: string, actor?: Loca
         ${names.length > 3 ? `<button type="button" data-expand="${id}" aria-expanded="false">${count}</button>` : `<span>${count}</span>`}
       </div>
       <div class="lp-stats">${renderHexProgressHtml(done)}${reported ? `<span>${reported}</span>` : ''}
-        <time>${esc(group.updatedAt?.slice(0, 10))}</time>
+        <time datetime="${esc(group.updatedAt)}">${groupUpdatedTime(group.updatedAt)}</time>
       </div>
       <footer>
-        <button type="button" class="lp-primary" data-enter-ws="${id}" aria-label="${label} · ${esc(name)}">${label}</button>
-        ${canEdit ? `<button type="button" data-edit="${id}" aria-label="${t('编辑小组', 'Edit group')} · ${esc(name)}">${icon('edit', 14)}${t('编辑', 'Edit')}</button>` : ''}
+        ${canOpen ? `<button type="button" class="lp-primary" data-enter-ws="${id}" aria-label="${label} · ${esc(name)}">${label}</button>`
+          : canJoin ? `<button type="button" class="lp-primary" data-join="${id}" aria-label="${t('加入小组', 'Join group')} · ${esc(name)}">${t('加入小组', 'Join group')}</button>`
+          : `<span class="lp-muted">${t('仅本组成员可进入', 'Group members only')}</span>`}
+        ${canEdit ? `<button type="button" data-edit="${id}" aria-label="${t('编辑小组', 'Edit group')} · ${esc(name)}">${icon('edit', 14)}${t('编辑小组', 'Edit group')}</button>` : ''}
         ${access.canDeleteGroup(names) ? `<button type="button" data-remove="${id}" aria-label="${t('删除', 'Delete')} · ${esc(name)}">${t('删除', 'Delete')}</button>` : ''}
       </footer>
     </div>
@@ -170,12 +190,23 @@ export function createLocalProjectLobby(host: Host) {
   let filter = filters();
   let failure = '';
   let request = 0;
+  let joining = false;
 
-  const courseTags = () => [...new Set(catalog.projects.flatMap(p => p.courseTag ? [p.courseTag] : []))]
+  const courseTags = () => [...new Set(catalog.projects.flatMap(projectCourses))]
     .sort((a, b) => a.localeCompare(b, t('zh', 'en')));
   const current = () => catalog.projects.find(p => p.id === selected);
   const groupsOf = (id: string) => catalog.workshops.filter(g => g.localProjectId === id);
   const groupOf = (id: string) => groupsOf(selected).find(g => g.id === id);
+  function accessibleGroup(id?: string) {
+    const group = catalog.workshops.find(g => g.id === id);
+    const project = group && catalog.projects.find(p => p.id === group.localProjectId);
+    return group && project && canOpenGroup(group, project, actor) ? group : undefined;
+  }
+
+  function updateJoinButtons() {
+    app.querySelectorAll<HTMLButtonElement>('[data-join], [data-refresh-groups], [data-retry]')
+      .forEach(button => { button.disabled = joining; });
+  }
   function select(id: string) {
     ++request;
     if (!groupsOf(id).some(g => g.id === host.active()?.id)) host.setActive(null);
@@ -197,6 +228,10 @@ export function createLocalProjectLobby(host: Host) {
   }
 
   function canLeave() {
+    if (joining) {
+      showToast(t('正在加入小组，请稍候。', 'Joining group. Please wait.'), 'warn');
+      return false;
+    }
     if (!memberDrafts.get(selected)?.pending) return true;
     showToast(t('正在更新项目成员，请稍候。', 'Updating project members. Please wait.'), 'warn');
     return false;
@@ -235,6 +270,8 @@ export function createLocalProjectLobby(host: Host) {
 
   function apply(data: Catalog) {
     catalog = data;
+    const active = host.active();
+    if (active && !accessibleGroup(active.id)) host.setActive(null);
     for (const id of memberDrafts.keys()) {
       if (!catalog.projects.some(project => project.id === id)) memberDrafts.delete(id);
     }
@@ -257,14 +294,15 @@ export function createLocalProjectLobby(host: Host) {
       if (request !== seq) return;
       apply(result);
       if (initial) {
-        let active = catalog.workshops.some(g => g.id === result.active?.id) ? result.active : null;
+        let active = accessibleGroup(result.active?.id) ? result.active : null;
         if (/^#(overview|step-|review)/.test(location.hash)) {
           let last: string | null = null;
           try { last = sessionStorage.getItem(lastGroupKey); } catch {}
           if (last && last !== active?.id) {
-            active = catalog.workshops.some(g => g.id === last)
+            active = accessibleGroup(last)
               ? (await api<{ workshop: Workshop }>('/api/workshops/' + encodeURIComponent(last))).workshop : null;
             if (request !== seq) return;
+            if (active?.id !== last) active = null;
           }
           host.setActive(active);
         }
@@ -317,7 +355,7 @@ export function createLocalProjectLobby(host: Host) {
       name: 'localProjectId' in item ? groupName(item) : item.title,
       members: 'localProjectId' in item ? item.memberNames : item.members,
       tags: item.tags || [], coverUrl: item.coverUrl,
-      courseTag: 'courseTag' in item ? item.courseTag : undefined,
+      courseTags: 'localProjectId' in item ? undefined : projectCourses(item),
       localGroupDetails: 'localProjectId' in item ? item.localGroupDetails : undefined,
     } : undefined;
     const sources = group && project ? [project, ...groupsOf(project.id)] : [...catalog.projects, ...catalog.workshops];
@@ -341,6 +379,10 @@ export function createLocalProjectLobby(host: Host) {
         const result = await directory<Catalog & { project?: Project; workshop?: Workshop }>(path, {
           method: item ? 'PATCH' : 'POST', body: JSON.stringify(body),
         });
+        if (!group && values.courseTags && (!result.project ||
+            JSON.stringify(projectCourses(result.project)) !== JSON.stringify(values.courseTags))) {
+          throw new Error(t('课程标签未保存，请更新客户端后重试。', 'Course tags were not saved. Update the app and try again.'));
+        }
         ++request;
         apply(result);
         // Creation already returns the persisted list. Do not repeat the POST or
@@ -411,11 +453,10 @@ export function createLocalProjectLobby(host: Host) {
   const embedded = !!window.frameElement?.hasAttribute('data-local-directory');
 
   function renderNavigation() {
-    if (!embedded) return;
     const left = document.querySelector('#topbar .topbar-left');
     if (!left) return;
     const right = document.querySelector('#topbar .topbar-right');
-    if (orgId && right && !right.querySelector('.lp-org')) {
+    if (embedded && orgId && right && !right.querySelector('.lp-org')) {
       const org = document.createElement('span');
       org.className = 'lp-org';
       org.textContent = org.title = orgLabel();
@@ -431,7 +472,7 @@ export function createLocalProjectLobby(host: Host) {
       back.innerHTML = icon('back') + t('我的项目', 'My projects');
       back.onclick = () => { if (canLeave()) { select(''); render(); } };
       left.prepend(back);
-    } else {
+    } else if (embedded) {
       left.insertAdjacentHTML('afterbegin', `<a class="lp-back" href="/home" target="_top">${icon('back')}${t('返回 WorkspaceX', 'Back to WorkspaceX')}</a>`);
     }
   }
@@ -445,18 +486,21 @@ export function createLocalProjectLobby(host: Host) {
     }
     const project = current();
     const groups = groupsOf(selected);
+    const en = getLang() === 'en';
     const list = project ? groups : catalog.projects;
     const hash = route();
     if (location.hash !== hash) location.hash = hash;
     const newLabel = project ? t('新建小组', 'New group') : t('新建项目', 'New project');
     const access = projectAccess(project?.roles, actor);
+    const viewer = project && boundMember(project, actor);
+    const canJoin = !!viewer && !groups.some(g => g.memberNames.includes(viewer));
     const newButton = !access.manage ? '' : `<button type="button" class="lp-primary" id="btn-lobby-new">${icon('plus', 17)}${newLabel}</button>`;
     const warning = catalog.skippedCount
       ? `<p role="alert" class="lp-warning">${t('部分本机记录无法读取，原文件已保留。', 'Some local records could not be read. Their files are unchanged.')}
           <button type="button" data-retry>${t('重试', 'Retry')}</button></p>` : '';
     app.classList.toggle('lp-detail', !!project);
     app.innerHTML = `${warning}
-      ${project && !embedded ? `<button type="button" class="lp-back" data-projects>${icon('back')}${t('我的项目', 'My projects')}</button>` : ''}
+      ${project && !document.querySelector('#topbar .lp-back') ? `<button type="button" class="lp-back" data-projects>${icon('back')}${t('我的项目', 'My projects')}</button>` : ''}
       <header class="lp-header">
         <div class="lp-heading">
           ${project ? `<p class="lp-kicker">AIDT · ${t('项目', 'Project')}</p>
@@ -465,15 +509,18 @@ export function createLocalProjectLobby(host: Host) {
             <h1>${t('我的项目', 'My projects')}</h1>
             <p>${t('选择项目，进入小组工作坊或管理项目成员。', 'Choose a project to open a group workshop or manage members.')}</p>`}
         </div>
-        ${project ? (membersTab ? '' : newButton) : `<div class="lp-actions">
+        ${project ? (membersTab ? '' : `<div class="lp-actions">
+          <button type="button" data-refresh-groups aria-label="${t('刷新小组', 'Refresh groups')}">${icon('refresh', 15)}${t('刷新', 'Refresh')}</button>
+          ${access.manage ? `<button type="button" data-tab="members">${icon('users')}${t('邀请项目成员', 'Invite project members')}</button>` : ''}
+          ${newButton}
+        </div>`) : `<div class="lp-actions">
           <button type="button" id="lobby-open-academy">${icon('book')}${t('学习中心', 'Learning hub')}</button>
           ${newButton}
         </div>`}
       </header>
       ${project ? `<nav class="lp-tabs" aria-label="${t('项目', 'Project')}">
         <button type="button" data-tab="groups" aria-pressed="${!membersTab}"
-          title="${t('各组独立完成六个设计步骤，在第七步确认报告。资料和进度按组保存。',
-            'Each group completes six design steps and confirms its report in step seven. Materials and progress are saved separately.')}">${icon('groups', 17)}${t('项目小组', 'Groups')}</button>
+          title="${groupStepsHint(en)}">${icon('groups', 17)}${t('项目小组', 'Groups')}</button>
         <button type="button" data-tab="members" aria-pressed="${membersTab}">${icon('users', 17)}${t('项目成员', 'Project members')}</button>
       </nav>` : ''}
       <section id="lobby-teams-list"></section>
@@ -509,8 +556,8 @@ export function createLocalProjectLobby(host: Host) {
     if (!list.length) {
       content.innerHTML = project
         ? `<div class="lp-empty">${icon('groups', 32)}<h2>${t('项目里还没有小组', 'No groups yet')}</h2>
-          <p>${t('新建小组后就可以进入 AIDT 工作坊。', 'Create a group to start a workshop.')}</p>
-          ${access.manage ? `<button type="button" data-tab="members">${icon('users')}${t('添加项目成员', 'Add project members')}</button>` : ''}</div>
+          <p>${access.manage ? t('新建小组后就可以进入 AIDT 工作坊。', 'Create a group to start a workshop.')
+            : t('请联系项目管理员新建小组。', 'Ask a project administrator to create a group.')}</p></div>
           ${access.editProject ? `<button type="button" class="lp-delete-empty" data-remove-project>${t('删除空项目', 'Delete empty project')}</button>` : ''}`
         : `<div class="lp-empty"><p>${t('还没有项目。先创建项目，再在项目里添加小组。', 'Create a project, then add groups to it.')}</p>
           <button type="button" data-new>${newLabel}</button></div>`;
@@ -518,7 +565,7 @@ export function createLocalProjectLobby(host: Host) {
     }
     const tagList = [...new Set(groups.flatMap(labels))];
     if (!tagList.includes(filter.tag)) filter.tag = '';
-    const searchLabel = project ? t('搜索小组、成员或标签', 'Search groups, members or tags') : t('搜索项目、课程或成员', 'Search projects, courses or members');
+    const searchLabel = project ? groupSearchLabel(en) : t('搜索项目、课程或成员', 'Search projects, courses or members');
     const courseOptions = courseTags();
     if (filter.course.startsWith('tag:') && !courseOptions.includes(filter.course.slice(4))) filter.course = '';
     content.innerHTML = `<div class="lp-toolbar">
@@ -539,28 +586,33 @@ export function createLocalProjectLobby(host: Host) {
     <div class="lp-grid"></div>`;
     const search = content.querySelector<HTMLInputElement>('#lobby-search')!;
     const refreshGrid = () => {
-      const q = filter.q.trim().toLowerCase();
+      const q = filter.q.trim().toLocaleLowerCase();
       const grid = content.querySelector<HTMLElement>('.lp-grid')!;
       grid.innerHTML = list.map(item => {
         const group = 'localProjectId' in item;
         if (group && filter.status !== 'all' && finished(item) !== (filter.status === 'done')) return '';
         if (group && filter.tag && !labels(item).includes(filter.tag)) return '';
-        if (!group && filter.course && (filter.course === 'untagged' ? !!item.courseTag : item.courseTag !== filter.course.slice(4))) return '';
-        if (q) {
-          const children = group ? [item] : groupsOf(item.id);
-          const terms = [item.title, ...labels(item), ...(group ? [] : item.members),
-            ...children.flatMap(g => [groupName(g), ...g.memberNames, ...(g.tags || []), ...Object.values(g.localGroupDetails || {})])];
-          if (!terms.some(term => term.toLowerCase().includes(q))) return '';
+        if (!group && filter.course) {
+          const courses = projectCourses(item);
+          if (filter.course === 'untagged' ? courses.length > 0 : !courses.includes(filter.course.slice(4))) return '';
         }
-        return group ? groupCard(item, project!, host.active()?.id, actor) : projectCard(item, actor);
+        if (q) {
+          const matches = (g: Group) => matchesGroupDetails(q, {
+            name: groupName(g), tags: g.tags, ...g.localGroupDetails,
+          }, g.memberNames);
+          if (group ? !matches(item) : ![item.title, ...labels(item), ...item.members]
+            .some(term => term.toLocaleLowerCase().includes(q)) && !groupsOf(item.id).some(matches)) return '';
+        }
+        return group ? groupCard(item, project!, host.active()?.id, actor, canJoin) : projectCard(item, actor);
       }).join('');
+      if (joining) updateJoinButtons();
       const count = grid.childElementCount;
       const filtered = !!(q || filter.tag || filter.course || filter.status !== 'all');
       content.querySelector<HTMLButtonElement>('[data-clear]')!.hidden = !filtered;
-      content.querySelector<HTMLElement>('.lp-results')!.textContent = !count
-        ? t('没有符合条件的结果', 'No matching results')
-        : !project ? t(`共 ${count} 个项目`, `${count} project${count === 1 ? '' : 's'}`)
-        : t(filtered ? `找到 ${count} 个小组` : `共 ${count} 个小组`, `${count} group${count === 1 ? '' : 's'}`);
+      content.querySelector<HTMLElement>('.lp-results')!.textContent = project ? groupResultLabel(en, count, filtered)
+        : count ? t(`共 ${count} 个项目`, `${count} project${count === 1 ? '' : 's'}`)
+        : q ? t(`没有找到与“${filter.q.trim()}”匹配的项目。`, `No projects match “${filter.q.trim()}”.`)
+        : t('此课程下暂无项目。', 'No projects in this course.');
     };
     content.querySelectorAll<HTMLButtonElement>('.lp-tag-filter button').forEach(btn =>
       btn.setAttribute('aria-pressed', String(btn.dataset.tagPick === filter.tag)));
@@ -576,6 +628,36 @@ export function createLocalProjectLobby(host: Host) {
   async function handle(btn: HTMLButtonElement) {
     const d = btn.dataset;
     if ('retry' in d) { await refresh(Boolean(failure) && !selected); host.render(); return; }
+    if ('refreshGroups' in d) {
+      await refresh();
+      if (app.classList.contains('lp')) {
+        host.render();
+        app.querySelector<HTMLButtonElement>('[data-refresh-groups], [data-retry]')?.focus();
+      }
+      return;
+    }
+    if (d.join) {
+      const project = current();
+      const viewer = project && boundMember(project, actor);
+      if (joining || !viewer || !groupOf(d.join)) return;
+      const seq = ++request;
+      joining = true;
+      updateJoinButtons();
+      try {
+        const data = await directory(groupPath(selected, d.join) + '/join', { method: 'POST', body: '{}' });
+        if (seq !== request || !app.classList.contains('lp')) return;
+        if (!data.workshops.some(g => g.id === d.join && g.localProjectId === selected && g.memberNames.includes(viewer))) {
+          throw new Error(t('未确认加入小组，请刷新重试。', 'Could not confirm membership. Refresh and try again.'));
+        }
+        apply(data);
+        host.render();
+        showToast(t('已加入小组', 'Joined group'), 'ok');
+      } finally {
+        joining = false;
+        updateJoinButtons();
+      }
+      return;
+    }
     if (d.assignProject) return assignProject(d.assignProject, btn);
     if (btn.id === 'lobby-open-academy') { ++request; return host.academy(); }
     if ('projects' in d) {
@@ -594,8 +676,8 @@ export function createLocalProjectLobby(host: Host) {
       btn.textContent = open ? t('收起', 'Less') : t(`${names.length} 人`, `${names.length} members`);
       return;
     } else if (d.enterWs) {
-      const group = groupOf(d.enterWs);
-      if (!group) return;
+      const group = accessibleGroup(d.enterWs);
+      if (!group || group.localProjectId !== selected) return;
       const seq = ++request;
       const result = await api<{workshop: Workshop}>(`/api/workshops/${encodeURIComponent(group.id)}`);
       if (seq !== request || selected !== group.localProjectId || !app.classList.contains('lp')) return;
@@ -613,6 +695,7 @@ export function createLocalProjectLobby(host: Host) {
       if (d.edit) return edit(selected ? 'group' : 'project', item);
       return remove(item);
     } else if (d.tab) {
+      if (!canLeave()) return;
       membersTab = d.tab === 'members';
       app.scrollTop = 0;
     } else if (d.status) filter.status = d.status;
@@ -620,6 +703,10 @@ export function createLocalProjectLobby(host: Host) {
     else if ('clear' in d) filter = filters();
     else return;
     render();
+    if (d.status || d.tagPick !== undefined) {
+      const selector = d.status ? '.lp-filters' : '.lp-tag-filter';
+      app.querySelector<HTMLButtonElement>(selector + ' [aria-pressed=true]')?.focus();
+    }
     if ('clear' in d) app.querySelector<HTMLInputElement>('#lobby-search')?.focus();
   }
 

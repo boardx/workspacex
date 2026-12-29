@@ -10059,7 +10059,7 @@ async function loadDirectory() {
     await go(-1);
   } else if (hash === '#lobby' || viewParam === 'workshop') {
     await go(-2);
-  } else if (!isEmbeddedInWorkspaceX && !allCoreModelsReady && !onboardingCompleted) {
+  } else if (!isEmbeddedInWorkspaceX && !isEmbeddedRuntime() && !allCoreModelsReady && !onboardingCompleted) {
     onboardingFirstLaunch = true;
     await go(8);
   } else {

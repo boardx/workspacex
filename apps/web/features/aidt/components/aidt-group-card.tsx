@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronDown, Pencil, UsersRound } from "lucide-react";
 import type { AidtGroupSummary } from "@repo/contracts/aidt-groups";
 import type { NonWorkshopMemberEntry } from "@/lib/live-project-collaborators";
+import { groupUpdatedTime } from "../../../../aidt-studio/web/projectDirectory";
 import { groupMemberName } from "../lib/aidt-group-member-name";
 import styles from "./aidt-group-card.module.css";
 
@@ -17,17 +18,14 @@ type Props = {
   en: boolean;
   href: string;
   saving: boolean;
+  onTag: (tag: string) => void;
   onJoin?: () => void;
   onEdit?: () => void;
 };
 
-const updated = new Intl.DateTimeFormat("sv-SE", {
-  year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-});
-
 function Cover({ group, mine, createdByMe, en }: Pick<Props, "group" | "mine" | "createdByMe" | "en">) {
   return <div className={styles.cover}>
-    <AidtCoverPreview value={group.cover || ""} name={group.name} mine={mine} className="h-full w-full" />
+    <AidtCoverPreview value={group.cover || ""} name={group.name} className="h-full w-full" />
     {createdByMe && <span className={`${styles.badge} ${styles.creator}`}>{en ? "Created by me" : "我创建的"}</span>}
     {mine && <span className={styles.badge}>{en ? "My group" : "我的小组"}</span>}
   </div>;
@@ -68,7 +66,7 @@ function GroupMembers({ group, membersById, en }: Pick<Props, "group" | "members
   </div>;
 }
 
-export function AidtGroupCard({ group, projectName, membersById, mine, createdByMe, en, href, saving, onJoin, onEdit }: Props) {
+export function AidtGroupCard({ group, projectName, membersById, mine, createdByMe, en, href, saving, onTag, onJoin, onEdit }: Props) {
   const reportStatus = group.reported ? (en ? "Report done" : "已成稿")
     : group.completedSteps === 6 ? (en ? "Report pending" : "待确认报告") : null;
   const heading = <>
@@ -84,13 +82,13 @@ export function AidtGroupCard({ group, projectName, membersById, mine, createdBy
       {group.task && <p className="break-words text-13">{en ? "Task" : "任务"} · {group.task}</p>}
       {group.scenario && <p className="break-words text-13">{en ? "Scenario" : "负责场景"} · {group.scenario}</p>}
       {!!group.tags?.length && <div className={styles.tags}>
-        {group.tags.map(tag => <span key={tag} title={tag}>#{tag}</span>)}
+        {group.tags.map(tag => <button type="button" key={tag} onClick={() => onTag(tag)}>#{tag}</button>)}
       </div>}
       <GroupMembers group={group} membersById={membersById} en={en} />
       <div className={styles.foot}>
         <Progress done={completedWorkshopSteps(group.completedSteps, group.reported)} en={en} />
         {reportStatus && <span className={styles.report}>{reportStatus}</span>}
-        <time dateTime={group.updatedAt}>{updated.format(new Date(group.updatedAt))}</time>
+        <time dateTime={group.updatedAt}>{groupUpdatedTime(group.updatedAt)}</time>
       </div>
       <div className={styles.actions}>
         {group.canOpen ? <Link className={styles.open} href={href} aria-label={en ? "Open workshop" : "进入工作坊"}>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 270" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#c2e2db"/><stop offset="1" stop-color="#fff7dc"/>
+    </linearGradient>
+    <pattern id="etch" width="5" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 4 5 0" stroke="#ecfbdf" stroke-opacity=".35" stroke-width=".8"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H720V270H0z"/>
+  <circle fill="#fff6d3" cx="470" cy="93" r="56"/>
+  <path fill="#ffffed" opacity=".6" d="M40 83q93-9 240 0zm186-21q110-7 259 0zm199 12q101-6 213 0z"/>
+  <path fill="#9dcac0" d="M0 134 103 80l66 19 60-14 51 21 67-30 40 7 55 22 22-5 49 14 80-33 76 20 51-12v181H0z"/>
+  <path fill="#6eaea2" d="M0 120 140 93l90 24 26-5 146 43 56-25 43 2 96-39 85-6 38 11v172H0z"/>
+  <path fill="#c6dfc3" d="M0 156H720V270H0z"/>
+  <path fill="#fff6d3" opacity=".86" d="M412 161h103l-32 3zm-35 13h85l-43 3zm52 7h117l-57 2zm-33 13h120l-40 3zm3 14h83l-44 3zm-28 12h92l-61 4z"/>
+  <path fill="#447f75" d="M0 96q74-6 152 30t233 47H0zm720 3q-83 5-146 34-22 13-122 23h268z"/>
+  <path fill="url(#etch)" d="M0 96q74-6 152 30t233 47H0zm720 3q-83 5-146 34-22 13-122 23h268z"/>
+  <path fill="#2d6964" d="M0 164q94 7 198 48t249 58H0zm720-36q-46 9-78 38-60 27-159 30l237 9z"/>
+  <path fill="#184952" d="M0 203q101 8 218 67H0zm720-42q-28 3-87 35-114 48-295 74h382z"/>
+  <path stroke="#284d49" stroke-width="2" d="M339 43q9 1 12 6 3-6 10-9m-53 18q6 1 10 5 3-5 8-6m-8-23q5 0 8 4 1-3 6-5"/>
+</svg>

@@ -782,6 +782,67 @@ async fn course_tag_round_trips_separately_from_legacy_tags_and_uses_web_limits(
 }
 
 #[tokio::test]
+async fn project_course_chips_can_be_edited_without_reclassifying_old_tags() {
+    let mut app = Fixture::start().await;
+    let id = app
+        .create(json!({"title":"校园","courseTag":"旧课","tags":["历史"]}))
+        .await;
+    let path = format!("/{id}");
+    let labels = json!(["旧课", "设计", "📚".repeat(18) + "A"]);
+    let out = app
+        .request(
+            Method::PATCH,
+            &path,
+            json!({"courseTags":[" 旧课 ", "设计", "设计", labels[2]]}),
+            200,
+        )
+        .await;
+    assert_eq!(out["project"]["courseTags"], labels);
+    assert!(out["project"].get("courseTag").is_none());
+    for invalid in [
+        json!(true),
+        json!("设计"),
+        json!([" "]),
+        json!(["设计", 1]),
+        json!(["错\n误"]),
+        json!(["📚".repeat(19)]),
+        json!(vec!["A"; 20]),
+    ] {
+        app.request(Method::PATCH, &path, json!({"courseTags":invalid}), 400)
+            .await;
+    }
+    app.request(
+        Method::PATCH,
+        &path,
+        json!({"courseTag":"单", "courseTags":[]}),
+        400,
+    )
+    .await;
+    app.request(Method::PATCH, &path, json!({"courseTag":""}), 409)
+        .await;
+    let too_many: Vec<_> = (0..19).map(|n| format!("课{n}")).collect();
+    app.request(Method::PATCH, &path, json!({"courseTags":too_many}), 400)
+        .await;
+    app.request(Method::PATCH, &path, json!({"title":"校园服务"}), 200)
+        .await;
+    app.restart().await;
+    let project = &app.list().await["projects"][0];
+    assert_eq!(project["courseTags"], labels);
+    assert_eq!(project["tags"], json!(["历史"]));
+    let one = app
+        .request(Method::PATCH, &path, json!({"courseTags":["单"]}), 200)
+        .await;
+    assert_eq!(one["project"]["courseTag"], "单");
+    assert!(one["project"].get("courseTags").is_none());
+    let empty = app
+        .request(Method::PATCH, &path, json!({"courseTags":[]}), 200)
+        .await;
+    assert!(empty["project"].get("courseTags").is_none());
+    assert!(empty["project"].get("courseTag").is_none());
+    assert_eq!(empty["project"]["tags"], json!(["历史"]));
+}
+
+#[tokio::test]
 async fn project_member_management_rejects_stale_lists_and_removes_group_assignment_on_confirmation(
 ) {
     let mut app = Fixture::start().await;

@@ -36,6 +36,7 @@ afterEach(() => {
   host.mockClear();
   vi.unstubAllGlobals();
   document.body.replaceChildren();
+  sessionStorage.removeItem('aidt-local-group:school');
   history.replaceState(null, '', location.pathname);
 });
 
@@ -141,4 +142,86 @@ test('founder can link an existing name to an account without granting administr
   expect(by('.lp-confirm select').textContent).not.toContain('小组长');
   by('[data-bind]').click();
   expect(update).toHaveBeenCalledWith({ linkMember: { name: '同学', key: member } });
+});
+
+async function memberLobby(hash = '', key = member) {
+  history.replaceState(null, '', '?orgId=school' + hash);
+  const frame = document.createElement('iframe');
+  frame.setAttribute('data-local-directory', 'true');
+  vi.stubGlobal('frameElement', frame);
+  const project = { id: 'p', orgId: 'school', title: '校园', roles, members, tags: [] };
+  const group = { id: 'g', localProjectId: 'p', teamName: '体验', memberNames: ['老师'], confirmedCount: 0, tags: [] };
+  const data = { orgId: 'school', projects: [project], workshops: [group, { ...group, id: 'g2', memberNames: [] }], active: group };
+  const joined = { ...data, workshops: [{ ...group, memberNames: ['老师', '同学'] }, data.workshops[1]] };
+  const api = vi.fn().mockResolvedValueOnce(data);
+  if (hash) api.mockResolvedValueOnce({ workshop: data.workshops[1] });
+  const setActive = vi.fn();
+  const lobby = createLocalProjectLobby({
+    app: document.body.appendChild(document.createElement('main')), api, apiWithJobPoll: vi.fn(), imageSettings: () => undefined,
+    engine: () => ({ model: 'test', port: 11434, lang: 'zh' }), active: () => null,
+    setActive, enter: vi.fn(), academy: vi.fn(), render: () => lobby.render(),
+  });
+  const refresh = lobby.refresh(true);
+  reply({ orgId: 'school', name: '同学', key });
+  await refresh;
+  lobby.render();
+  by('[data-enter-project]')?.click();
+  return { api, joined, setActive };
+}
+
+test('a bound member joins as themselves, then the directory shows membership and no more join actions', async () => {
+  const { api, joined } = await memberLobby();
+  api.mockResolvedValueOnce(joined);
+  expect(by('[data-edit]')).toBeNull();
+  expect(by('[data-enter-ws]')).toBeNull();
+  by('[data-join=g]').click();
+  await vi.waitFor(() => expect(by('[data-join]')).toBeNull());
+  expect(api.mock.calls[1]).toEqual(['/api/local-projects/p/groups/g/join?orgId=school', {
+    method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'x-aidt-local-actor': member },
+  }]);
+  expect(by('[data-mine=true] .lp-badge').textContent).toBe('我的小组');
+  expect(by('[data-edit=g]')).toBeTruthy();
+  expect(by('[data-edit=g2]')).toBeNull();
+  expect(by('[data-enter-ws=g]')).toBeTruthy();
+  expect(by('[data-enter-ws=g2]')).toBeNull();
+  expect(by('main').textContent).toContain('仅本组成员可进入');
+});
+
+test('a pending join prevents another join and refresh even after a filter redraw', async () => {
+  const { api, joined } = await memberLobby();
+  let finish!: (response: typeof joined) => void;
+  api.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  by('[data-join=g]').click();
+  by('[data-status=active]').click();
+  expect(by('[data-join=g2]').disabled).toBe(true);
+  expect(by('[data-refresh-groups]').disabled).toBe(true);
+  by('[data-join=g2]').click();
+  expect(api).toHaveBeenCalledTimes(2);
+  finish(joined);
+  await vi.waitFor(() => expect(by('[data-enter-ws=g]')).toBeTruthy());
+  expect(by('[data-refresh-groups]').disabled).toBe(false);
+});
+
+test('join failures release other group actions', async () => {
+  const { api } = await memberLobby();
+  api.mockRejectedValueOnce(new Error('名单已变更'));
+  by('[data-join=g]').click();
+  await vi.waitFor(() => expect(by('[data-join=g]').disabled).toBe(false));
+  expect(by('[data-join=g2]').disabled).toBe(false);
+  expect(by('[data-refresh-groups]').disabled).toBe(false);
+});
+
+test.each(['#overview', '#step-1', '#review'])('a bound member cannot resume another group via %s', async hash => {
+  if (hash === '#step-1') sessionStorage.setItem('aidt-local-group:school', 'g2');
+  const { api, setActive } = await memberLobby(hash);
+  expect(setActive).toHaveBeenCalledWith(null);
+  expect(setActive).not.toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String) }));
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(by('[data-join=g2]')).toBeTruthy();
+});
+
+test('the directory still lets the project founder resume another group', async () => {
+  sessionStorage.setItem('aidt-local-group:school', 'g2');
+  const { setActive } = await memberLobby('#overview', founder);
+  expect(setActive).toHaveBeenCalledWith(expect.objectContaining({ id: 'g2' }));
 });
