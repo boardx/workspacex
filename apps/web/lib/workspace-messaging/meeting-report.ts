@@ -26,20 +26,24 @@ export function meetingDigest(segments: readonly MeetingSegment[]) {
   const rows = segments.flatMap((source) =>
     source.text
       .split(/(?<=[。！？!?；\n])|\.\s+/)
-      .map((t) => t.trim())
-      .filter((text) => {
-        if (!text || seen.has(text) || /^(嗯+|啊+|好[的吧]?|谢谢|对|ok)[。！!]*$/i.test(text))
+      .map((t) => {
+        const text = t.trim();
+        return { text, key: JSON.stringify([source.userId, text]) };
+      })
+      .filter(({ text, key }) => {
+        if (!text || seen.has(key) || /^(嗯+|啊+|好[的吧]?|谢谢|对|ok)[。！!]*$/i.test(text))
           return false;
-        seen.add(text);
+        seen.add(key);
         return true;
       })
-      .map((text) => {
+      .map(({ text, key }) => {
         const words = new Set(text.toLowerCase().match(/[\u3400-\u9fff]{2}|[a-z]{3,}/g));
         words.forEach((w) => frequency.set(w, (frequency.get(w) ?? 0) + 1));
         const task = action.test(text) && !uncertain.test(text);
         const resolved = decision.test(text) && !uncertain.test(text);
         return {
           text,
+          key,
           source,
           words,
           task,

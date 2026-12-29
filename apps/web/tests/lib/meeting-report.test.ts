@@ -40,6 +40,14 @@ describe("会议报告", () => {
     expect(digest.highlights).toHaveLength(1);
     expect(digest.tasks).toMatchObject([{ owner: "待确认", due: "待确认" }]);
   });
+  it("不同人做出相同承诺时分别保留负责人和原文", () => {
+    const alice = phrase("我来跟进。");
+    const bob = phrase("我来跟进。", "bob");
+    expect(meetingDigest([alice, alice, bob]).tasks).toMatchObject([
+      { owner: "alice", source: alice },
+      { owner: "bob", source: bob },
+    ]);
+  });
   it("模型不可用时不发起推理请求", async () => {
     vi.mocked(probeLocalRuntimeCapabilities).mockResolvedValueOnce({
       healthy: false,

@@ -396,7 +396,7 @@ function ReportContent({
                       <p>{ai}</p>
                     ) : (
                       report.highlights.map((r) => (
-                        <p key={r.text}>
+                        <p key={r.key}>
                           {r.text} {cite(r.source)}
                         </p>
                       ))
@@ -408,7 +408,7 @@ function ReportContent({
                       关键决策 <small>{report.decisions.length}</small>
                     </h2>
                     {report.decisions.map((r) => (
-                      <div className="wr-point" key={r.text}>
+                      <div className="wr-point" key={r.key}>
                         {r.text} {cite(r.source)}
                       </div>
                     ))}
@@ -429,7 +429,7 @@ function ReportContent({
                           <span>原文</span>
                         </div>
                         {report.tasks.map((r) => (
-                          <div className="wr-task" key={r.text}>
+                          <div className="wr-task" key={r.key}>
                             <label className="wr-todo" data-done={done.has(r.text)}>
                               <input
                                 type="checkbox"
@@ -456,7 +456,7 @@ function ReportContent({
                     <section>
                       <h2>待确认</h2>
                       {report.questions.map((r) => (
-                        <div key={r.text} className="wr-point">
+                        <div key={r.key} className="wr-point">
                           {r.text} {cite(r.source)}
                         </div>
                       ))}

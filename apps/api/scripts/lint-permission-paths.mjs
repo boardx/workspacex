@@ -2,6 +2,7 @@
 import { verifyAiCatalogBoundary } from './lib/ai-catalog-boundary.mjs';
 import {TEAM_FINANCIAL_BOUNDARIES,checkTeamFinancialBoundary,checkTeamFinancialConsumers} from "./lib/team-financial-boundary.mjs";
 import { SKILL_FILE_EDIT_PATH, checkSkillFileEditBoundary } from "./lib/skill-file-edit-boundary.mjs";
+import { MEETING_PATH, checkMeetingBoundary } from "./lib/meeting-boundary.mjs";
 import { MCP_CREDENTIAL_BOUNDARIES, checkMcpCredentialBoundary } from './lib/mcp-credential-boundary.mjs';
 /**
  * lint-permission-paths.mjs -- the structural half of R7 "permission travels along the
@@ -881,6 +882,13 @@ for (const root of ROOTS) {
       const errors = checkSkillFileEditBoundary(body, readFileSync(join(API, "src/application/skill/edit-skill-files.ts"), "utf8"));
       if (!existsSync(join(API, "scripts/tests/skill-file-edit-boundary.test.mjs"))) errors.push("permission counterexamples missing");
       if (!existsSync(join(API, "tests/skill/skill-file-edit-authorization.test.ts"))) errors.push("administrator runtime counterexamples missing");
+      for (const error of errors) { console.error(`✗ ${rel}: ${error}`); fail++; }
+      continue;
+    }
+    if (rel === MEETING_PATH) {
+      const tables = [...body.matchAll(SQL_REF)].map(m => m[1].toLowerCase()).filter(table => TABLES.has(table));
+      const errors = checkMeetingBoundary(body, tables);
+      if (!existsSync(join(API, "tests/workspace-messaging/meeting-persistence.test.ts"))) errors.push("meeting permission tests missing");
       for (const error of errors) { console.error(`✗ ${rel}: ${error}`); fail++; }
       continue;
     }
