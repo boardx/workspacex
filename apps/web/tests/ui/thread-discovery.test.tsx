@@ -33,6 +33,44 @@ describe("authorized conversation discovery", () => {
     expect(displayThreadTitle(legacy)).toBeUndefined();
   });
 
+  it("discards earlier excerpts when the privacy epoch advances between pages", async () => {
+    const read = vi.mocked(listMessages).mockReset();
+    read.mockResolvedValueOnce({ ...page("internal", "m1", "other"), privacyEpoch: 1 })
+      .mockResolvedValueOnce({ ...page("visible", "m2"), privacyEpoch: 2 });
+    await expect(readThreadDetails("allowed", { bearer: "session", local: false },
+      new AbortController().signal, "internal")).rejects.toThrow("对话可见范围已更新");
+  });
+
+  it("keeps completed hits and in-flight reads on equivalent list refreshes, but refreshes changed activity", async () => {
+    const read = vi.mocked(listMessages).mockReset();
+    let finish!: (value: ReturnType<typeof page>) => void;
+    read.mockResolvedValueOnce(page("match", "m1"))
+      .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValue(page("changed", "m3"));
+    const list = (lastActivityAt: string): ListPersonalThreadsOut => ({
+      groups: [{ label: "今天", cards: ["t1", "t2"].map(id => ({
+        id, title: id, status: "done", subtitle: "", badges: [], pinned: false,
+        artifactCount: 0, lastActivityAt, visibilityScope: "private",
+      })) }], nextCursor: null, capabilities: [],
+    });
+    const now = "2026-12-10T00:00:00Z";
+    const { result, rerender } = renderHook((threads: ListPersonalThreadsOut) => useThreadDiscovery({
+      threads, bearer: "session", local: false, project: null, query: "match", body: true, filter: "all", current: "t1",
+    }), { initialProps: list(now) });
+    await waitFor(() => expect(result.current.data.has("t1")).toBe(true));
+    rerender(list(now));
+    expect(result.current.data.has("t1")).toBe(true);
+    expect(read.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
+    finish(page("match", "m2"));
+    await waitFor(() => expect(result.current.groups[0]?.cards).toHaveLength(2));
+    rerender(list(now));
+    expect(read).toHaveBeenCalledTimes(2);
+    rerender(list("2026-12-10T00:00:01Z"));
+    expect(result.current.groups[0]?.cards).toHaveLength(0);
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+
   it("does not reuse a body result if the next session is denied access", async () => {
     const read = vi.mocked(listMessages).mockReset();
     read.mockResolvedValueOnce(page("internal", "m1")).mockRejectedValueOnce(new Error("NOT_VISIBLE"));

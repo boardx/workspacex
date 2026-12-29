@@ -73,11 +73,14 @@ export async function readThreadDetails(
   }
   // Reuse the access-checked message reader. Never retain whole histories or write a search index.
   let cursor: string | undefined;
+  let epoch: number | undefined;
   const seen = new Set<string>();
   do {
     signal.throwIfAborted();
     const page = await listMessages(id, { cursor, limit: firstOnly ? 10 : 100, signal }, scope.bearer);
     signal.throwIfAborted();
+    if (cursor && page.privacyEpoch !== epoch) throw new Error("对话可见范围已更新，请重新读取。");
+    epoch = page.privacyEpoch;
     for (const m of page.messages) {
       consume({ id: m.id, text: m.text, human: m.authorKind === "human", run: m.agentRunId });
       if (firstOnly && result.first) return result;
@@ -87,6 +90,17 @@ export async function readThreadDetails(
     if (cursor) seen.add(cursor);
   } while (cursor);
   return result;
+}
+
+// Polls replace card objects every ten seconds. Keep the scan independent from
+// display-only changes while still rendering the latest card metadata.
+function sameWork(previous: ThreadCard[], next: ThreadCard[]) {
+  return previous.length === next.length && previous.every((card, i) => {
+    const other = next[i]!;
+    return card.id === other.id && card.lastActivityAt === other.lastActivityAt &&
+      card.visibilityScope === other.visibilityScope && card.artifactCount === other.artifactCount &&
+      isRetryInstruction(card.title) === isRetryInstruction(other.title);
+  });
 }
 
 export function useThreadDiscovery({
@@ -144,20 +158,26 @@ export function useThreadDiscovery({
     }
     const work = source.flatMap(group => group.cards)
       .filter(card => filter === "files" || (body && query) || isRetryInstruction(card.title));
-    const index = work.findIndex(card => card.id === selected.current);
-    if (index > 0) work.unshift(...work.splice(index, 1));
     return { source, work };
   }, [body, query, groups, legacy, owner, filter]);
 
-  const [state, setState] = React.useState<{ search: typeof search; data: Map<string, Details | null> }>();
+  const previous = React.useRef(search.work);
+  const cards = sameWork(previous.current, search.work) ? previous.current : search.work;
+  React.useEffect(() => { previous.current = cards; }, [cards]);
+  const scan = React.useMemo(() => ({ cards, owner, body, query, filter }), [cards, owner, body, query, filter]);
+  const [state, setState] = React.useState<{ scan: typeof scan; data: Map<string, Details | null> }>();
   React.useEffect(() => {
-    if (!owner.bearer || !search.work.length) return;
+    const { cards, owner, body, query, filter } = scan;
+    if (!owner.bearer || !cards.length) return;
+    const work = cards.slice();
+    const index = work.findIndex(card => card.id === selected.current);
+    if (index > 0) work.unshift(...work.splice(index, 1));
     const abort = new AbortController();
     const data = new Map<string, Details | null>();
     let next = 0;
     async function fetchNext() {
-      while (next < search.work.length && !abort.signal.aborted) {
-        const card = search.work[next++]!;
+      while (next < work.length && !abort.signal.aborted) {
+        const card = work[next++]!;
         let details: Details | null = { hits: [] };
         try {
           const files = filter === "files" ? await readThreadFiles(card, owner, abort.signal) : undefined;
@@ -170,15 +190,15 @@ export function useThreadDiscovery({
         }
         if (abort.signal.aborted) break;
         data.set(card.id, details);
-        setState({ search, data: new Map(data) });
+        setState({ scan, data: new Map(data) });
       }
     }
     // Bound simultaneous requests, even after loading multiple pages of history.
     void fetchNext();
     void fetchNext();
     return () => abort.abort();
-  }, [owner, search, body, query, filter]);
-  const data = state?.search === search ? state.data : new Map<string, Details | null>();
+  }, [scan]);
+  const data = state?.scan === scan ? state.data : new Map<string, Details | null>();
   const visible = search.source.map(group => ({
     label: group.label, cards: group.cards.flatMap(card => {
       const details = data.get(card.id);
