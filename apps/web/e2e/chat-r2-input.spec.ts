@@ -5,6 +5,48 @@ import { awaitAssistantReply, bearerOf, listPersistedMessages, snapshotMessageId
 test.setTimeout(180_000);
 const deviceId = "chat-task-workbench-composer-mic-devices";
 
+test("草稿示例、预览撤销和组合键发送", async ({ page }) => {
+  test.setTimeout(240_000);
+  const thread = await openFreshThread(page);
+  const token = await bearerOf(page);
+  const before = await snapshotMessageIds(page, thread, token);
+  const id = (name: string) => page.getByTestId(name);
+  const input = id("copilotkit-v2-input");
+  const menu = async (action: string) => {
+    await id("chat-composer-tools").click();
+    await id("draft-" + action).click();
+  };
+  await id("chat-task-workbench-template-research").click();
+  await expect.poll(() => input.evaluate((el: HTMLTextAreaElement) =>
+    el.value.slice(el.selectionStart, el.selectionEnd))).toEqual("当前");
+  await page.keyboard.insertText("水果");
+  const original = await input.inputValue();
+  expect(original).toContain("水果市场");
+  await menu("example");
+  await id("draft-area").fill("赣州");
+  await id("draft-range").fill("最近三个月");
+  await id("draft-apply").click();
+  const extended = await input.inputValue();
+  expect(extended.startsWith(original)).toBe(true);
+  expect(extended).toContain("赣州 · 最近三个月");
+  await menu("preview");
+  await expect(id("draft-text")).toHaveJSProperty("textContent", extended);
+  await page.keyboard.press("Escape");
+  await menu("clear");
+  await expect(input).toHaveValue("");
+  await id("draft-undo").click();
+  await expect(input).toHaveValue(extended);
+  await menu("keys");
+  await input.press("End");
+  await input.press("Enter");
+  await expect(input).toHaveValue(extended + "\n");
+  await page.keyboard.insertText("只给出研究提纲。");
+  expect(await snapshotMessageIds(page, thread, token)).toEqual(before);
+  await input.press("Control+Enter");
+  const reply = await awaitAssistantReply(page, thread, token, before);
+  expect(reply.text.trim()).not.toBe("");
+});
+
 test("R2 输入法确认、换行、工具导航和单次发送", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   const thread = await openFreshThread(page);
@@ -51,7 +93,10 @@ test("R2 输入法确认、换行、工具导航和单次发送", async ({ page 
   await expect(page.getByTestId("chat-decision-trigger")).toBeVisible();
   await expect(add).toBeInViewport();
   expect(await add.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await page.keyboard.press("End");
   await expect(page.getByTestId(deviceId)).toBeInViewport();
+  await page.keyboard.press("Home");
+  await expect(add).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath("r2-touch-tools.png") });
   await page.keyboard.press("Escape");
   await expect(input).toHaveValue(draft + "\n仅列出三个步骤");

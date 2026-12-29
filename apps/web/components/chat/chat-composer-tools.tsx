@@ -101,7 +101,7 @@ export function ChatComposerTools({
       >
         {children}
         <p className="mt-1 hidden border-t border-border-subtle px-2.5 py-2 text-11 text-muted-foreground sm:block">
-          {t("chatComposer.shortcuts")}
+          {t("chatEntry.pasteText")}
         </p>
       </div>
     </div>
