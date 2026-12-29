@@ -6,6 +6,7 @@ import {
   FileSpreadsheet, FileText, Loader2, Plus, Presentation, ScanText, Trash2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { SourceMenu } from "./chat-overview-actions";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
 import { apiRequest } from "@/lib/api-client";
@@ -421,6 +422,9 @@ export function RightPanelMaterialCard({
   const [copied, setCopied] = React.useState(false);
   const Icon = TYPE_ICON[iconKindForMime(item.mime)];
   const isImage = item.mime.startsWith("image/");
+  const isRecording = /^(audio|video)\//i.test(item.mime);
+  const excerptLabel = isImage ? "chatInspector.overview.recognition"
+    : isRecording ? "chatInspector.overview.transcript" : "chatInspector.overview.original";
 
   const statusBadge = (() => {
     if (item.uploadState === "uploading") {
@@ -482,12 +486,12 @@ export function RightPanelMaterialCard({
       ) : null}
     </>
   );
-  const remove = onRemove && (
+  const remove = onRemove && (compact ? <SourceMenu name={item.filename} onRemove={onRemove} /> :
     <button
       type="button"
       onClick={onRemove}
       title={isZh ? "移除" : "Remove"}
-      aria-label={compact ? t("chatInspector.overview.removeFile", { name: item.filename }) : isZh ? "移除" : "Remove"}
+      aria-label={isZh ? "移除" : "Remove"}
       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Trash2 aria-hidden className="h-3.5 w-3.5" />
@@ -547,7 +551,7 @@ export function RightPanelMaterialCard({
               className="inline-flex items-center gap-1 text-11 font-medium text-foreground transition-colors duration-fast hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ScanText aria-hidden className="h-3 w-3 text-primary" />
-              <span>{isZh ? "OCR / 文本转录内容" : "OCR / Extracted Text"}</span>
+              <span>{t(excerptLabel)}</span>
               {expanded ? <ChevronUp aria-hidden className="h-3 w-3" /> : <ChevronDown aria-hidden className="h-3 w-3" />}
             </button>
             <button

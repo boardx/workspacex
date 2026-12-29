@@ -8,7 +8,7 @@ import { openAuthoritativeFreshThread } from "./support/authoritative-thread";
 test.setTimeout(180_000);
 test.use({ viewport: { width: 1440, height: 900 } });
 
-test("#8796 · adjust the overview while writing, upload a source and find it again", async ({ page }, testInfo) => {
+test("#8825 #8796 · adjust the overview while writing, upload a source and find it again", async ({ page }, testInfo) => {
   const threadId = await openFreshThread(page);
   const draft = page.getByTestId("copilotkit-v2-input");
   await draft.fill("给这份来源补一段摘要。");
@@ -17,8 +17,25 @@ test("#8796 · adjust the overview while writing, upload a source and find it ag
   const panel = page.getByTestId("chat-task-workbench-inspector");
   const overview = page.getByTestId("chat-session-overview");
   const wide = page.getByTestId("chat-inspector-toggle-wide");
+  await divider.hover();
+  await expect(divider).toHaveCSS("cursor", "ew-resize");
+  const widthHint = page.getByTestId("panel-width-hint");
+  await expect(widthHint).toBeVisible();
+  await expect(widthHint).toContainText("px");
+  await divider.press("Home");
+  await expect(divider).toHaveAccessibleDescription(/Esc.*Enter/);
+  const boundary = page.getByTestId("panel-width-boundary");
+  await expect(boundary).toHaveText(/最小宽度|Minimum width/);
+  await divider.press("End");
+  await expect(boundary).toHaveText(/最大宽度|Maximum width/);
+  await divider.press("Enter");
+  await expect(divider).toHaveAttribute("aria-valuenow", String(CHAT_OVERVIEW_WIDTH.reset));
+  await page.getByTestId("chat-overview-undo-width").click();
+  await expect(divider).toHaveAttribute("aria-valuenow", (await divider.getAttribute("aria-valuemax"))!);
+  await expect(divider).toBeFocused();
   await divider.press("Enter");
   await divider.press("ArrowLeft");
+  await expect(page.getByTestId("chat-overview-undo-width")).toBeHidden();
   await expect(divider).toHaveAttribute("aria-valuenow", "350");
   await wide.click();
   const max = Number(await divider.getAttribute("aria-valuemax"));
@@ -59,7 +76,10 @@ test("#8796 · adjust the overview while writing, upload a source and find it ag
   await expect(draft).toHaveValue("给这份来源补一段摘要。");
 
   const sources = page.getByTestId("chat-overview-toggle-sources");
-  await sources.click();
+  const outputs = page.getByTestId("chat-overview-toggle-artifacts");
+  await expect(outputs).toHaveAttribute("aria-expanded", "false");
+  await outputs.click();
+  await expect(outputs).toHaveAttribute("aria-expanded", "true");
   await expect(sources).toHaveAttribute("aria-expanded", "false");
   await expect(overview.getByTestId("chat-materials-upload-trigger")).toBeEnabled();
   const name = "Interview-Notes-for-the-Ganzhou-Community-Football-Project.txt";
@@ -72,7 +92,13 @@ test("#8796 · adjust the overview while writing, upload a source and find it ag
   await expect(sources).toHaveAttribute("aria-expanded", "true");
   const direct = overview.getByTestId("chat-overview-direct-materials");
   await expect(direct.getByTitle(name)).toBeEnabled();
-  await expect(direct.getByRole("button", { name: /^(移除材料|Remove material) Interview-Notes/ })).toBeVisible();
+  await expect(outputs).toHaveAttribute("aria-expanded", "true");
+  expect((await sources.boundingBox())!.y).toBeLessThan((await outputs.boundingBox())!.y);
+  await expect(direct.getByRole("button", { name: /^(移除材料|Remove material) Interview-Notes/ })).toHaveCount(0);
+  const original = direct.getByRole("button", { name: /查看原文|View original text/ });
+  await original.click();
+  await expect(direct).toContainText("学校和社区的场地开放时间如何协调？");
+  await original.click();
   await expect(direct.getByText(name, { exact: true })).toHaveCSS("-webkit-line-clamp", "2");
   await expect.poll(() => overview.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
 
@@ -98,9 +124,26 @@ test("#8796 · adjust the overview while writing, upload a source and find it ag
   await expect(overview).toBeVisible();
   await sources.click();
   await page.screenshot({ path: testInfo.outputPath("r4-source.png") });
+  const fileMore = direct.getByTestId("chat-source-more");
+  const remove = page.getByTestId("chat-source-remove");
+  await fileMore.click();
+  await remove.click();
+  const confirm = page.getByRole("dialog");
+  await expect(confirm).toContainText(name);
+  await expect(confirm).toContainText(/已上传的文件和消息不受影响|Uploaded files and messages are kept/);
+  await page.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+  await expect(fileMore).toBeFocused();
+  await expect(direct.getByTitle(name)).toBeVisible();
+  await fileMore.press("Enter");
+  await remove.click();
+  await page.getByTestId("chat-source-confirm").click();
+  await expect(direct).toBeHidden();
+  await expect(overview).toBeVisible();
+  await expect(draft).toHaveValue("给这份来源补一段摘要。");
 });
 
-test("#8796 · find an output, compare revisions, return to the same list position", async ({ page }, testInfo) => {
+test("#8825 #8796 · find an output, compare revisions, return to the same list position", async ({ page }, testInfo) => {
   const threadId = await openFreshThread(page);
   // The session and workbench are real. Only the generated file catalogue and its
   // content are fixed so the long list, unavailable item and exact revisions coexist.
@@ -121,7 +164,7 @@ test("#8796 · find an output, compare revisions, return to the same list positi
   await page.route(`**/agent-artifacts/threads/${threadId}*`, (route) =>
     route.fulfill({ json: { artifacts: files } }));
   await page.route("**/artifacts/r4-doc/versions/*/content", (route) => route.fulfill({
-    contentType: "text/plain", body: route.request().url().includes("/1/") ? "common\nformer" : "common\nupdated",
+    contentType: "text/plain", body: "common\n".repeat(80) + (route.request().url().includes("/1/") ? "former" : "updated"),
   }));
   await page.route("**/artifacts/r4-word/versions/1/content", (route) => route.fulfill({
     contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", body: word,
@@ -144,12 +187,19 @@ test("#8796 · find an output, compare revisions, return to the same list positi
   await overview.getByTitle("Board.docx").click();
   await expect(page.getByTestId("chat-word-excerpt")).toContainText("Board summary", { timeout: 30_000 });
   const enlarge = page.getByTestId("artifact-version-enlarge");
+  await expect(enlarge).toHaveAttribute("title", /文档预览|document preview/);
+  await expect(page.getByTestId("chat-inspector-toggle-wide")).toHaveAttribute("title", /侧栏|sidebar/);
   await enlarge.click();
   await expect(page.getByRole("dialog").getByTestId("chat-word-excerpt")).toContainText("Board summary");
   await page.keyboard.press("Escape");
   await expect(enlarge).toBeFocused();
   await back.click();
   files.push(output("r4-doc", "Focus.md", 2));
+  const more = page.getByTestId("chat-overview-more");
+  await expect(page.getByTestId("chat-overview-refresh")).toHaveCount(0);
+  await more.hover();
+  await expect(page.getByRole("tooltip")).toHaveText(/更多概览操作|More overview actions/);
+  await more.press("Enter");
   await page.getByTestId("chat-overview-refresh").click();
   const focus = overview.getByTitle("Focus.md");
   await expect(focus).toBeVisible();
@@ -169,6 +219,26 @@ test("#8796 · find an output, compare revisions, return to the same list positi
   await page.getByTestId("chat-preview-compare").click();
   await expect(page.getByTestId("chat-preview-diff-summary")).toHaveText(/新增 1 行，删除 1 行|1 added, 1 removed/);
   const diff = page.getByTestId("artifact-text-diff");
+  const direction = page.getByTestId("chat-preview-diff-direction");
+  await expect(direction).toHaveText(/v1 → v2/);
+  const edit = page.getByTestId("chat-preview-edit");
+  const editor = page.getByTestId("artifact-edit-instruction");
+  await expect(edit).toHaveAttribute("aria-expanded", "false");
+  await expect(editor).toBeHidden();
+  await diff.hover();
+  await page.mouse.wheel(0, 180);
+  const diffTop = () => diff.evaluate((node) => node.scrollTop);
+  await expect.poll(diffTop).toBeGreaterThan(0);
+  const beforeEdit = await diffTop();
+  await edit.click();
+  await expect(editor).toBeFocused();
+  await editor.fill("保留比较方向");
+  await edit.click();
+  await expect(editor).toBeHidden();
+  await expect.poll(diffTop).toBe(beforeEdit);
+  await edit.click();
+  await expect(editor).toHaveValue("保留比较方向");
+  await edit.click();
   await expect(diff).toContainText("common");
   const changes = page.getByTestId("chat-preview-diff-only");
   await changes.click();
@@ -182,6 +252,8 @@ test("#8796 · find an output, compare revisions, return to the same list positi
   await page.getByTestId("artifact-version-picker").click();
   await page.getByRole("menuitemradio", { name: /^(版本 1|Version 1)$/ }).click();
   await expect(content).toContainText("former");
+  await expect(direction).toBeHidden();
+  await expect(page.getByTestId("chat-preview-compare")).toBeHidden();
   await expect(page.getByTestId("chat-preview-older")).toContainText("v1");
   await page.getByTestId("chat-preview-latest").click();
   await expect(page.getByTestId("chat-preview-older")).toBeHidden();
