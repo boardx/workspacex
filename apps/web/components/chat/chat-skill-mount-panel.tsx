@@ -93,8 +93,10 @@ export function ChatSkillMountPanel({
   aboveInput = false,
   toolsRef,
   openRequest = 0,
+  onReturnToComposer,
   onTriggerStateChange,
 }: {
+  onReturnToComposer?: () => void;
   threadId: string;
   /** Explicit role selection scopes skills; null/undefined retains the general pool. */
   actingAgentId?: string | null;
@@ -702,9 +704,13 @@ export function ChatSkillMountPanel({
         variant="ghost"
         className="shrink-0"
         data-testid="chat-skill-mount-cancel"
-        onClick={closePicker}
+        onClick={() => {
+          if (missingProfile !== roleScopeKey || !onReturnToComposer) return closePicker();
+          setPicking(false);
+          onReturnToComposer();
+        }}
       >
-        {t("common.cancel")}
+        {t(missingProfile === roleScopeKey && onReturnToComposer ? "chatSkills.returnToComposer" : "common.cancel")}
       </Button>
     </div>
   ) : null;

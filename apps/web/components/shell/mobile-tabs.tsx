@@ -78,6 +78,7 @@ export function MobileTabs({ organization, account, feedback, viewer }: {
       || (tab.key === "me" && [PERSONAL_BILLING_ENTRY, PERSONAL_FEEDBACK_DRAFTS_ENTRY]
         .some((entry) => isNavDestination(pathname, entry.href)))));
   const directoryViewer = previewNavigation?.visibleKeys || !viewer ? undefined : { ...viewer, workspaceMessaging };
+  const compactChat = directoryViewer && isNavDestination(pathname, "/chat");
   const directoryActive = directoryViewer && !activeTab && navSegmentsForViewer(directoryViewer)
     .some((group) => group.items.some((item) => isNavDestination(pathname, item.href)));
   return (
@@ -86,7 +87,7 @@ export function MobileTabs({ organization, account, feedback, viewer }: {
       aria-label={translate("ui.mainNavigationMobile")}
       className="flex h-14 shrink-0 items-stretch border-t border-border bg-card md:hidden"
     >
-      {organization && <div className="flex flex-1 items-center justify-center">{organization}</div>}
+      {!compactChat && organization && <div className="flex flex-1 items-center justify-center">{organization}</div>}
       {visibleTabs.map((t) => {
         const destination = previewNavigation?.destinations?.[t.key];
         const active = activeTab?.key === t.key;
@@ -133,12 +134,19 @@ export function MobileTabs({ organization, account, feedback, viewer }: {
               <DialogTitle>{translate("ui.workspaceApps")}</DialogTitle>
               <QuickLanguageToggle testId="mobile-language-toggle" className="min-h-9 px-3" />
             </div>
+            {compactChat && (
+              <div className="flex shrink-0 items-center justify-around border-b border-border-subtle pb-2 [&_button]:min-h-11 [&_button]:min-w-11">
+                {organization}
+                {account}
+                {feedback}
+              </div>
+            )}
             <MobileAppDirectory viewer={directoryViewer} pathname={pathname} />
           </DialogContent>
         </Dialog>
       )}
-      {account && <div className="flex flex-1 items-center justify-center">{account}</div>}
-      {feedback && <div className="flex flex-1 items-center justify-center">{feedback}</div>}
+      {!compactChat && account && <div className="flex flex-1 items-center justify-center">{account}</div>}
+      {!compactChat && feedback && <div className="flex flex-1 items-center justify-center">{feedback}</div>}
     </nav>
   );
 }

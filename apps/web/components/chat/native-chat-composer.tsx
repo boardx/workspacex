@@ -81,6 +81,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
     <ChatSkillMountPanel
       variant="composer"
       aboveInput={mainChat}
+      onReturnToComposer={() => composerInputRef.current?.focus()}
       toolsRef={mainChat ? toolsRef : undefined}
       actingAgentId={actingAgentId}
       threadId={effectiveSkillThreadId}
@@ -104,7 +105,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
     textarea 仍是真实值的唯一载体（e2e 读的是 `inputValue()`），镜像只是颜色。
   */
   const editor = (
-    <div className={cn("relative min-w-0", mainChat && "my-1.5 flex-1")}>
+    <div className={cn("relative min-w-0", mainChat && "my-1.5 flex-1 max-[360px]:order-first max-[360px]:my-0 max-[360px]:basis-full")}>
       {dictating ? (() => {
         const dark = appendTranscript(speech.baseText, speech.committedText);
         const full = appendTranscript(dark, speech.partialText);
