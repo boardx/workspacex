@@ -45,13 +45,13 @@ test("R2 输入法确认、换行、工具导航和单次发送", async ({ page 
   await expect(tools).toBeFocused();
   await page.setViewportSize({ width: 390, height: 780 });
   await tools.click();
-  await expect(add).toBeInViewport();
-  expect(await add.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
-  await expect(page.getByTestId(deviceId)).toBeInViewport();
   await expect(page.getByTestId("chat-task-workbench-goal-headline")).toBeHidden();
   await expect(page.getByTestId("chat-composer-tools-agent")).toContainText(/助手 · 自动匹配|Assistant · Auto/);
   await expect(page.getByTestId("chat-skill-mount")).toContainText("#");
   await expect(page.getByTestId("chat-decision-trigger")).toBeVisible();
+  await expect(add).toBeInViewport();
+  expect(await add.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await expect(page.getByTestId(deviceId)).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath("r2-touch-tools.png") });
   await page.keyboard.press("Escape");
   await expect(input).toHaveValue(draft + "\n仅列出三个步骤");
