@@ -108,6 +108,11 @@ test('step 02 hides stale discovery HTML until saved and keeps only completed pa
   expect(synced).toEqual([]);
   expect(card()).toBeNull();
   document.querySelector<HTMLButtonElement>('#btn-s2-unlock-discovery')!.click();
+  expect(document.activeElement?.id).toBe('s2-quote-input');
+  expect(document.querySelector('.field-pill.is-pin-target')?.textContent).toContain('制作 2-2 用户发现卡');
+  expect(document.querySelector('#btn-s2-magic-quote')?.textContent).toBe('查看选句方法');
+  expect(document.body.textContent).toContain('上传引言录音');
+  expect(document.body.textContent).toContain('上传观察录音');
   document.querySelector<HTMLTextAreaElement>('#s2-quote-input')!.value = '我找不到入口';
   document.querySelector<HTMLTextAreaElement>('#s2-obs-input')!.value = '来回走了三趟';
   const save = document.querySelector<HTMLButtonElement>('#btn-s2-save-discovery')!;
@@ -118,7 +123,7 @@ test('step 02 hides stale discovery HTML until saved and keeps only completed pa
     expect(card()).toBeTruthy();
   }, { timeout: 5000 });
   expect(synced[0]).toContain('我找不到入口');
-  button('新建访谈对象').click();
+  button('添加下一位').click();
   await vi.waitFor(() => expect(name().value).not.toBe('小陈'));
   expect(card()).toBeTruthy();
   expect(synced).toHaveLength(1);
@@ -136,3 +141,29 @@ test('step 02 hides stale discovery HTML until saved and keeps only completed pa
   expect(document.querySelector('[data-artifact="1"]')).toBeTruthy();
   expect(synced).toHaveLength(1);
 }, 40_000);
+
+test('discovery cards never substitute a sample photo for interview evidence', () => {
+  setLang('zh');
+  const { active } = new CloudAidtWorkshopStore().list();
+  const ws = active as unknown as Workshop;
+  Object.assign(ws.steps[1], {interviews:[
+    {id:'p1',selectedQuote:'甲',behavior:'停步',photoDataUrl:'data:image/png;base64,QQ=='},
+    {id:'p2',selectedQuote:'乙',behavior:'问路'},
+  ]});
+  const doc = new DOMParser().parseFromString(materializeCard(ws, 1, 2), 'text/html');
+  expect(doc.querySelector('[data-interview-id=p1] .photo img')?.getAttribute('src')).toContain('QQ==');
+  const second = doc.querySelector('[data-interview-id=p2]')!;
+  expect(second.querySelector('.photo img')).toBeNull();
+  expect(second.textContent).toContain('未上传现场照片');
+  expect(second.textContent).toContain('用户发现卡 #2');
+});
+
+test.each([['赶车的乘客', '受访者 01'], ['小王', '小王']])('a participant is distinct from a target audience (%s)', (input, expected) => {
+  const store = new CloudAidtWorkshopStore();
+  const { workshop } = store.create({ title: '访谈对象' });
+  workshop.steps[0]!.fields = { 目标用户: '赶车的乘客' };
+  workshop.steps[1]!.fields = { 访谈对象: input };
+  store.applyStepAction(workshop.id, 1, { action: 'confirm_guide' });
+  expect(workshop.steps[1]!.interviews[0]?.interviewee).toBe(expected);
+  expect(workshop.steps[1]!.fields['访谈对象']).toBe(input);
+});

@@ -127,3 +127,34 @@ test('return to the feedback after failure and flag unchanged results after retr
   expect(document.activeElement).toBe(heading);
   expect(showToast).toHaveBeenCalledWith(expect.stringContaining('没有变化'), 'warn');
 });
+
+test('group context is inserted as an editable draft without overwriting discussion', () => {
+  const step = {fields: { 目标用户: '读者' }} as unknown as StepState;
+  const box = topicChoices(step, {
+    id: 'group', group: false, description: '空座标记不清楚', busy: false,
+    current: () => step, act: vi.fn(), panel: () => document.createElement('div'),
+  })!;
+  const input = document.createElement('textarea');
+  input.id = 'chat-input';
+  input.dataset.step = '0';
+  document.body.append(box, input);
+  const cite = box.querySelector<HTMLButtonElement>('[data-cite-description]')!;
+  cite.click();
+  expect(input.value).toBe('具体场景：\n遇到的问题：空座标记不清楚');
+  input.value = '我的草稿';
+  cite.click();
+  expect(input.value).toBe('我的草稿');
+});
+
+test('local users know when choosing also confirms, and must consent to reopen', async () => {
+  const draft = render();
+  expect(draft.box.querySelector('[data-pick-candidate]')!.textContent).toContain('选用并确认');
+  const { box, act } = render(['甲','乙'], { chosen: '甲', ready: true, confirmed: true });
+  const reopen = box.querySelector<HTMLButtonElement>('[data-rechoose-topic]')!;
+  vi.mocked(showConfirmDialog).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  reopen.click();
+  await Promise.resolve();
+  expect(act).not.toHaveBeenCalled();
+  reopen.click();
+  await vi.waitFor(() => expect(act).toHaveBeenCalledWith({action:'rechoose_topic'}, []));
+});

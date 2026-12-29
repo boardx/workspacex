@@ -157,6 +157,12 @@ export function createPersonaGeneration(actions: PersonaActions) {
     } finally {
       if (!operation.error || actions.current() !== operation.source) state = undefined;
       actions.setBusy(false);
+      if (task.kind === 'personas' && !operation.error && actions.current() === operation.source) {
+        const cards = document.querySelectorAll<HTMLElement>('[data-persona-heading]');
+        const title = cards[task.append ? cards.length - 1 : 0];
+        title?.focus({ preventScroll: true });
+        title?.scrollIntoView?.({ block: 'start' });
+      }
     }
   }
 
@@ -202,7 +208,7 @@ export function createPersonaGeneration(actions: PersonaActions) {
         button(t('🔄 重新综合 3 个画像', '🔄 Regenerate 3 Personas'), () => run(source, { kind: 'personas', count: 3, append: false }))
       );
     } else {
-      for (const n of [3, 4, 5]) {
+      for (const n of [1, 2, 3, 4, 5]) {
         const label = n === 3 ? t('✨ 综合生成 3 个用户画像', '✨ Generate 3 Personas') : t(`生成 ${n} 个画像`, `Generate ${n}`);
         row.append(button(label, () => run(source, { kind: 'personas', count: n, append: false }), n === 3));
       }

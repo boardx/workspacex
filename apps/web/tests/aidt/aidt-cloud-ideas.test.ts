@@ -18,6 +18,33 @@ function project() {
 }
 
 describe("Studio cloud ideation workflow", () => {
+  it.each(["select", "regenerate"])("reopens a confirmed vote only after a valid explicit %s", async mode => {
+    const { act, workshop } = project();
+    const store = getCloudAidtStore();
+    const step = (await (await act(generate)).json()).workshop.steps[3];
+    await act({ action: "select_top3_idea_card", cardId: step.top3Cards[0].id });
+    await act({ action: "confirm_step" });
+    workshop.steps[4]!.confirmed = workshop.steps[5]!.confirmed = true;
+    workshop.steps[4]!.fields["原型用途"] = "核验手绘草图";
+    store.updateReport(workshop.id, { markdown: "保留原文", confirmed: true });
+    const when = workshop.report.confirmedAt;
+    expect(when).toBeTruthy();
+    store.updateReport(workshop.id, { archived: true });
+    expect(workshop.report.confirmedAt).toEqual(when);
+    const before = JSON.stringify(workshop);
+    const select = { action: "select_top3_idea_card", cardId: step.top3Cards[1].id };
+    expect((await act({ ...select, reopen: "true" })).status).toBe(409);
+    expect((await act({ ...select, reopen: true, cardId: "stale" })).status).toBe(422);
+    expect((await act({ ...generate, reopen: true, rawInputs: ["duplicate", "duplicate", "3"] })).status).toBe(422);
+    expect(JSON.stringify(workshop)).toBe(before);
+    expect((await act({ ...(mode === "select" ? select : generate), reopen: true })).status).toBe(200);
+    expect(workshop.steps[3]).toMatchObject({ confirmed: false, canConfirm: mode === "select" });
+    expect(workshop.steps[4]!.fields["原型用途"]).toBe("核验手绘草图");
+    for (const next of workshop.steps.slice(4)) expect(next).toMatchObject({ confirmed: false, needsReview: true });
+    expect(workshop.report).toMatchObject({ confirmed: false, archived: false, markdown: "保留原文", needsReview: true });
+    expect(workshop.report.confirmedAt).toBeUndefined();
+  });
+
   it("archives each timer round with its own transcript and photos", async () => {
     const { act, workshop } = project();
     const round = { action: "summarize_activity", activityTitle: "第 1 轮 Crazy 8s", durationSeconds: 30,

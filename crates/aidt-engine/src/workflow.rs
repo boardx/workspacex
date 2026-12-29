@@ -4,7 +4,8 @@ use serde_json::{json, Map, Value};
 
 pub(crate) mod definition;
 mod explicit_fields;
-mod test_preparation;
+pub(crate) mod test_preparation;
+pub(crate) mod persona_evidence;
 use explicit_fields::parse_explicit_fields;
 
 pub const STEP_REQUIRED: [&[&str]; 6] = [
@@ -183,16 +184,25 @@ pub fn invalidate_downstream(ws: &mut Value, changed_step_index: usize) {
                     .iter()
                     .any(|&idx| saved_arr.get(idx).map(|v| !v.is_null()).unwrap_or(false));
                 if let Some(obj) = st.as_object_mut() {
-                    obj.insert("confirmed".to_string(), json!(false));
-                    if has_fields || has_notes || has_art {
+                    let was_confirmed = obj.insert("confirmed".to_string(), json!(false)) == Some(json!(true));
+                    if was_confirmed || has_fields || has_notes || has_art {
                         obj.insert("needsReview".to_string(), json!(true));
                     }
                 }
             }
         }
     }
-    if let Some(rep) = ws.get_mut("report").and_then(|v| v.as_object_mut()) {
-        rep.insert("confirmed".to_string(), json!(false));
+    crate::report_provenance::reopen_after_test_edit(ws);
+}
+
+pub fn select_prototype_preview(ws: &mut Value, id: &str) {
+    if ws["steps"][4]["selectedPrototypeId"].as_str() == Some(id) {
+        return;
+    }
+    ws["steps"][4]["selectedPrototypeId"] = json!(id);
+    if ws["steps"][4]["confirmed"] == true {
+        ws["steps"][4]["confirmed"] = json!(false);
+        invalidate_downstream(ws, 4);
     }
 }
 
@@ -427,8 +437,8 @@ pub async fn generate_step1_candidates_with_context(
         ]
     } else {
         vec![
-            format!("{who}在{scene}时，如何应对「{prob}」？"),
-            format!("在{scene}中，{who}需要哪些信息来判断如何处理「{prob}」？"),
+            format!("回到「{scene}」这个场景，{who}如何应对「{prob}」？"),
+            format!("面对「{scene}」，{who}需要哪些信息来判断如何处理「{prob}」？"),
             format!("当「{prob}」发生时，{who}如何协调各方并决定先处理什么？"),
         ]
     };
@@ -600,26 +610,16 @@ fn clip_chars(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
-fn seg_pieces_max(text: &str, max_chars: usize) -> Vec<String> {
-    text.split(|c| matches!(c, '，' | '。' | '；' | ';' | ',' | '、' | '\n' | '！' | '？' | '：' | ':' | '（' | '）' | '(' | ')' | '「' | '」'))
-        .map(|s| s.trim().to_string())
-        .filter(|s| s.chars().count() >= 4)
-        .map(|s| clip_chars(&s, max_chars))
-        .collect()
-}
-
 fn fill_section_max(
     primary: Vec<String>,
     fallback_items: Vec<String>,
-    pool: &[&str],
     seen: &mut std::collections::HashSet<String>,
     max_chars: usize,
 ) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let all = primary
         .into_iter()
-        .chain(fallback_items.into_iter())
-        .chain(pool.iter().map(|s| s.to_string()));
+        .chain(fallback_items);
     for item in all {
         let it = item.trim().to_string();
         let n = it.chars().count();
@@ -647,8 +647,8 @@ pub async fn generate_persona_details_for(
     port: u16,
 ) -> (Value, bool) {
     let is_en = ws_is_en(ws);
+    let tbd = if is_en { "TBD" } else { "待补充" };
     let max_item_chars = if is_en { 64 } else { 18 };
-    let clip_piece_chars = if is_en { 56 } else { 16 };
     let s1 = ws.pointer("/steps/0/fields").cloned().unwrap_or_else(|| json!({}));
     let s2 = ws.pointer("/steps/1/fields").cloned().unwrap_or_else(|| json!({}));
     let s3 = ws.pointer("/steps/2/fields").cloned().unwrap_or_else(|| json!({}));
@@ -691,7 +691,7 @@ pub async fn generate_persona_details_for(
         } else {
             s3.get("核心需求")
                 .and_then(|v| v.as_str())
-                .unwrap_or(if is_en { "Complete core tasks reliably" } else { "高效完成关键任务" })
+                .unwrap_or(tbd)
                 .to_string()
         }
     };
@@ -703,7 +703,7 @@ pub async fn generate_persona_details_for(
             s3.get("具体场景")
                 .or_else(|| s1.get("具体场景"))
                 .and_then(|v| v.as_str())
-                .unwrap_or(if is_en { "Daily high-frequency context" } else { "日常使用场景" })
+                .unwrap_or(tbd)
                 .to_string()
         }
     };
@@ -714,7 +714,7 @@ pub async fn generate_persona_details_for(
         } else {
             s1.get("遇到的问题")
                 .and_then(|v| v.as_str())
-                .unwrap_or(if is_en { "Friction at critical steps" } else { "关键环节不顺畅" })
+                .unwrap_or(tbd)
                 .to_string()
         }
     };
@@ -725,7 +725,7 @@ pub async fn generate_persona_details_for(
         } else {
             s3.get("期望结果")
                 .and_then(|v| v.as_str())
-                .unwrap_or(if is_en { "Achieve goals with clarity and confidence" } else { "轻松安心地完成目标" })
+                .unwrap_or(tbd)
                 .to_string()
         }
     };
@@ -738,144 +738,42 @@ pub async fn generate_persona_details_for(
         } else if g.contains('男') || gl.starts_with("male") {
             if is_en { "Male".to_string() } else { "男".to_string() }
         } else {
-            let probe = format!("{person_name}{role}{summary}");
-            match infer_gender(&probe) {
-                "女" => if is_en { "Female".to_string() } else { "女".to_string() },
-                "男" => if is_en { "Male".to_string() } else { "男".to_string() },
-                _ => String::new(),
-            }
+            String::new()
         }
     };
     let age_guess = {
         let a = pget("age");
         parse_age(&a)
-            .or_else(|| parse_age(&role))
             .map(|n| if is_en { format!("{n}") } else { format!("{n}岁") })
             .unwrap_or_default()
     };
 
-    // ---------- Deterministic, persona-grounded fallback (never generic / never garbled!) ----------
-    let (fb_pool_desc, fb_pool_goal, fb_pool_beh, fb_pool_pain, fb_pool_motiv, fb_pool_factor): (
-        [&str; 6],
-        [&str; 6],
-        [&str; 6],
-        [&str; 6],
-        [&str; 6],
-        [&str; 6],
-    ) = if is_en {
-        (
-            [
-                "Follows a structured daily routine",
-                "Relies on practical experience",
-                "Cautious when adopting new tools",
-                "Values clarity and mutual respect",
-                "Trusts peer recommendations",
-                "Prefers direct communication",
-            ],
-            [
-                "Save time and avoid unnecessary detours",
-                "Receive clear and dependable guidance",
-                "Complete key tasks with less effort",
-                "Track and verify outcomes transparently",
-                "Stay independent without bothering others",
-                "Keep the workflow simple and predictable",
-            ],
-            [
-                "Observes first before trying new options",
-                "Double-checks with trusted peers",
-                "Prefers clean and intuitive interfaces",
-                "Sticks to familiar workarounds",
-                "Troubleshoots on their own first",
-                "Verifies critical steps carefully",
-            ],
-            [
-                "Multi-step workflows feel error-prone",
-                "Ambiguous status cues cause hesitation",
-                "Hard to get timely help when stuck",
-                "High time and cognitive overhead",
-                "Worries about costly mistakes",
-                "Lacks immediate confirmation feedback",
-            ],
-            [
-                "Get important work done reliably",
-                "Avoid creating extra burden for teammates",
-                "Gain peace of mind and certainty",
-                "Earn trust and recognition",
-                "Conserve time and mental energy",
-                "Maintain autonomy and control",
-            ],
-            [
-                "Support from teammates and family",
-                "Available devices and workspace tools",
-                "Physical environment and time pressure",
-                "Accessibility of clear information",
-                "Organizational rules and sign-off policy",
-                "Past experiences and peer word-of-mouth",
-            ],
-        )
-    } else {
-        (
-            ["生活节奏较为规律", "习惯凭经验办事", "对新工具持谨慎态度", "重视被尊重与被理解", "乐于接受身边人的建议", "遇事偏好当面沟通"],
-            ["希望少走弯路省时间", "需要清晰可靠的指引", "想要更轻松地完成任务", "期待结果可追踪可确认", "希望减少对他人的依赖", "要求过程简单不折腾"],
-            ["先观察再决定是否尝试", "习惯向熟人请教确认", "偏好直观易懂的界面", "常用固定的老办法", "遇到问题先自己摸索", "重要事情反复核对"],
-            ["步骤繁琐容易出错", "信息不清楚不敢操作", "遇到问题求助无门", "耗费大量时间精力", "担心操作失误有后果", "缺乏及时的反馈提示"],
-            ["想把事情稳妥办好", "不愿给他人添麻烦", "追求安心与确定感", "希望获得尊重与认可", "想节省时间精力", "渴望掌控感与自主性"],
-            ["家人朋友的态度与帮助", "现有工具与设备条件", "所处环境与时间限制", "信息获取渠道是否畅通", "相关制度与流程要求", "过往使用经历与口碑"],
-        )
-    };
-
-    let mut fb_seen = std::collections::HashSet::new();
-    let fb_desc = fill_section_max(
-        {
-            let mut v = vec![clip_chars(&role, clip_piece_chars)];
-            v.extend(seg_pieces_max(&summary, clip_piece_chars));
-            v
-        },
-        vec![],
-        &fb_pool_desc,
-        &mut fb_seen,
-        max_item_chars,
-    );
-    let fb_goal = fill_section_max(
-        {
-            let mut v = seg_pieces_max(&need, clip_piece_chars);
-            v.extend(seg_pieces_max(&outcome, clip_piece_chars));
-            v
-        },
-        vec![],
-        &fb_pool_goal,
-        &mut fb_seen,
-        max_item_chars,
-    );
-    let fb_beh = fill_section_max(seg_pieces_max(&scene, clip_piece_chars), vec![], &fb_pool_beh, &mut fb_seen, max_item_chars);
-    let fb_pain = fill_section_max(seg_pieces_max(&barrier, clip_piece_chars), vec![], &fb_pool_pain, &mut fb_seen, max_item_chars);
-    let fb_motiv = fill_section_max(seg_pieces_max(&outcome, clip_piece_chars), vec![], &fb_pool_motiv, &mut fb_seen, max_item_chars);
-    let fb_factor = fill_section_max(vec![], vec![], &fb_pool_factor, &mut fb_seen, max_item_chars);
-
-    let tbd = if is_en { "TBD" } else { "待补充" };
+    // Empty cells are preferable to attributing invented traits to an interviewee.
+    let (quote, behavior)=persona_evidence::details(ws,persona,is_en);
+    let description=if persona.is_some_and(|p|p.get("sourceQuote").is_some()) || summary.is_empty() { &quote } else { &summary };
     let tbd_interview = if is_en { "To be verified in interviews" } else { "待访谈补充" };
     let fallback = json!({
         "姓名": person_name,
         "性别": if gender_guess.is_empty() { tbd.to_string() } else { gender_guess.clone() },
         "年龄": if age_guess.is_empty() { tbd.to_string() } else { age_guess.clone() },
         "职位": clip_chars(&role, if is_en { 40 } else { 18 }),
-        "行业": if is_en { "Domain related to project topic" } else { "与项目主题相关的行业" },
+        "行业": tbd,
         "区域": tbd,
         "教育水平": tbd_interview,
         "家庭情况": tbd_interview,
         "收入水平": tbd_interview,
-        "用户描述": fb_desc,
-        "目标和需求": fb_goal,
-        "行为与偏好": fb_beh,
-        "痛点和挑战": fb_pain,
-        "动机": fb_motiv,
-        "影响因素": fb_factor,
+        "用户描述": [description],
+        "目标和需求": [need,outcome],
+        "行为与偏好": [behavior],
+        "痛点和挑战": [barrier],
+        "动机": [tbd_interview],
+        "影响因素": [scene],
     });
     if model.trim().is_empty() {
         return (fallback, false);
     }
 
-    let arr_schema = json!({ "type": "array", "minItems": 6, "maxItems": 6, "items": { "type": "string" } });
+    let arr_schema = json!({ "type": "array", "minItems": 0, "maxItems": 6, "items": { "type": "string" } });
     let schema = json!({
         "type": "object",
         "required": ["姓名", "性别", "年龄", "职位", "行业", "区域", "教育水平", "家庭情况", "收入水平", "用户描述", "目标和需求", "行为与偏好", "痛点和挑战", "动机", "影响因素"],
@@ -937,7 +835,7 @@ pub async fn generate_persona_details_for(
                 Field requirements (write all values in natural English):\n\
                 - 姓名: Persona name only (e.g. \"Alex Chen\"); 性别: \"Female\" or \"Male\"; 年龄: e.g. \"34\";\n\
                 - 职位: Specific occupation/role; 行业: Industry; 区域: City or region; 教育水平, 家庭情况, 收入水平: short factual phrase;\n\
-                - 用户描述 (User Bio), 目标和需求 (Goals & Needs), 行为与偏好 (Behaviors & Preferences), 痛点和挑战 (Pains & Challenges), 动机 (Motivations), 影响因素 (Influences): 6 distinct concise English bullet phrases (4-10 words each) per section, grounded strictly in the persona and interview evidence."
+                - 用户描述 (User Bio), 目标和需求 (Goals & Needs), 行为与偏好 (Behaviors & Preferences), 痛点和挑战 (Pains & Challenges), 动机 (Motivations), 影响因素 (Influences): Up to 6 distinct concise English bullet phrases (4-10 words each) per section, grounded strictly in the persona and interview evidence. Leave unsupported facts empty. Never infer age or gender from a role."
             ),
         )
     } else {
@@ -952,13 +850,13 @@ pub async fn generate_persona_details_for(
                 字段要求：\n\
                 - 姓名：中国人的姓名或称呼（如「老张」「李阿姨」），只写称呼，不含标签；性别：男或女；年龄：如「52岁」；\n\
                 - 职位：具体职业或角色；行业：所属行业；区域：中国的城市或地区（如「沈阳」「长三角」），不是姓名；教育水平、家庭情况、收入水平：各一句简短描述；\n\
-                - 用户描述：6 条，他是谁（身份、年龄段、生活或工作状态、性格），每条 6-14 字；\n\
-                - 目标和需求：6 条，他想达成什么、需要什么；\n\
-                - 行为与偏好：6 条，他在该场景下的具体行为习惯与偏好；\n\
-                - 痛点和挑战：6 条，具体困难、阻碍与烦恼；\n\
-                - 动机：6 条，驱使他行动的内在原因；\n\
-                - 影响因素：6 条，影响他决策与使用的外部因素（人、环境、制度、技术）。\n\
-                六个板块 36 条内容不得互相重复，每条 6-14 字，必须与上述画像和访谈证据一致，不得编造证据之外的离奇事实。"
+                - 用户描述：至多 6 条，他是谁（身份、年龄段、生活或工作状态、性格），每条 6-14 字；\n\
+                - 目标和需求：至多 6 条，他想达成什么、需要什么；\n\
+                - 行为与偏好：至多 6 条，他在该场景下的具体行为习惯与偏好；\n\
+                - 痛点和挑战：至多 6 条，具体困难、阻碍与烦恼；\n\
+                - 动机：至多 6 条，驱使他行动的内在原因；\n\
+                - 影响因素：至多 6 条，影响他决策与使用的外部因素（人、环境、制度、技术）。\n\
+                未提供的信息留空，尤其不可猜测年龄、性别、家庭关系、频率或量化目标。六个板块内容不得互相重复，每条 6-14 字，必须与上述画像和访谈证据一致，不得编造证据之外的离奇事实。"
             ),
         )
     };
@@ -1020,7 +918,7 @@ pub async fn generate_persona_details_for(
                 .and_then(|v| v.as_array())
                 .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
                 .unwrap_or_default();
-            fill_section_max(primary, fb_items, &[], &mut seen, max_item_chars)
+            fill_section_max(primary, fb_items, &mut seen, max_item_chars)
         };
         let desc = section("用户描述");
         let goal = section("目标和需求");
@@ -1029,7 +927,7 @@ pub async fn generate_persona_details_for(
         let motiv = section("动机");
         let factor = section("影响因素");
 
-        let valid = [&desc, &goal, &beh, &pain, &motiv, &factor].iter().all(|s| s.len() == 6);
+        let valid = [&desc, &goal, &beh, &pain, &motiv, &factor].iter().all(|s| !s.is_empty());
         if valid {
             let out = json!({
                 "姓名": name_out,
@@ -1519,7 +1417,7 @@ pub async fn process_step_message(
                 if let Some(orig) = hmw_candidate.filter(|s| !s.is_empty()) {
                     let (rewrites, ai) = definition::hmw_rewrites(ws, orig, "", is_en, model, port).await;
                     let st = ws.pointer_mut("/steps/2").unwrap();
-                    st["hmwOriginal"] = json!(orig);
+                    persona_evidence::set_draft(st, orig);
                     st["hmwChoice"] = Value::Null;
                     st["hmwRewrites"] = json!(rewrites);
                     let reply = if is_en {
@@ -1662,7 +1560,7 @@ pub async fn process_step_message(
             let stage_name = if is_en {
                 "Step 02 Empathize · Participant Discovery Card"
             } else {
-                "02 共情用户 · 人物发现卡"
+                "02 共情用户 · 用户发现卡"
             };
             let extracted = if !model.trim().is_empty()
                 && !matches!(value, "确认" | "生成" | "确认生成产物" | "confirm" | "Confirm")
@@ -1708,9 +1606,9 @@ pub async fn process_step_message(
                         "Key user quote and interview context are ready (you can also attach a field photo). Participant Discovery Card (2-2) is ready on the right — review and confirm this step.".to_string()
                     }
                 } else if !llm_reply.is_empty() {
-                    format!("{llm_reply}\n\n✓ 访谈原话与情境已齐备，右侧已生成人物发现卡（2-2），核对后请确认本步。")
+                    format!("{llm_reply}\n\n✓ 访谈原话与情境已齐备，右侧已生成用户发现卡（2-2），核对后请确认本步。")
                 } else {
-                    "访谈原话与情境已齐备（还可上传现场照片）。右侧已生成人物发现卡（2-2），核对后请确认本步。".to_string()
+                    "访谈原话与情境已齐备（还可上传现场照片）。右侧已生成用户发现卡（2-2），核对后请确认本步。".to_string()
                 }
             } else {
                 st["canConfirm"] = json!(true);
@@ -1719,7 +1617,7 @@ pub async fn process_step_message(
                 } else if is_en {
                     "Interview discovery details are complete. Review the Participant Discovery Card on the right and confirm this step.".to_string()
                 } else {
-                    "访谈材料已齐，可核对右侧人物发现卡并确认本步。".to_string()
+                    "访谈材料已齐，可核对右侧用户发现卡并确认本步。".to_string()
                 }
             };
             if let Some(err) = crate::cloud_llm::active_block_error() {
@@ -2003,6 +1901,7 @@ pub async fn process_step_message(
 }
 
 mod report_evidence;
+mod report_template;
 
 // Long workshop logs go into a small model context. A partial quote without
 // an omission marker can be copied verbatim into the final report.
@@ -2051,182 +1950,7 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
     let topic = ws.pointer("/steps/0/chosen").and_then(|v| v.as_str()).unwrap_or("");
     let hmw = ws.pointer("/steps/2/hmwChoice").and_then(|v| v.as_str()).unwrap_or("");
 
-    // The desktop form collects members and roles together in 2.1. Older
-    // workshops may have a separate roles answer in 2.2, which takes priority.
-    let combined_roles = ws.pointer("/report/facts/2.2").is_none()
-        && ws.pointer("/report/facts/2.1").and_then(Value::as_str)
-            .is_some_and(|s| !s.trim().is_empty() && !matches!(s.trim(), "待补" | "TBD"));
-    let roles = || fact(if combined_roles { "2.1" } else { "2.2" });
-    let roster = || {
-        if !members.trim().is_empty() {
-            if is_en { format!("Team Members: {members}") } else { format!("小组成员：{members}") }
-        } else if !combined_roles {
-            fact("2.1")
-        } else if !team.trim().is_empty() {
-            if is_en { format!("Team: {team}") } else { format!("小组：{team}") }
-        } else if is_en {
-            "See team roles below".to_string()
-        } else {
-            "成员信息见下方分工说明。".to_string()
-        }
-    };
-
-    let build_template_md = || {
-        if is_en {
-            let get_en = |step: usize, key: &str| {
-                let val = get(step, key);
-                if val.trim().is_empty() { "TBD".to_string() } else { val }
-            };
-            let topic_en = if topic.trim().is_empty() { "TBD" } else { topic };
-            let hmw_en = if hmw.trim().is_empty() { "TBD" } else { hmw };
-            let team_header = if team.trim().is_empty() {
-                title.to_string()
-            } else {
-                format!("{team} · {title}")
-            };
-            let members_en = roster();
-            format!(
-                "# Student Design Thinking Project Report\n\n\
-                ## 1. Project Background\n\n\
-                ### 1.1 Project Origin & Motivation\n\
-                Project: {team_header}. Design question: {topic_en}.\n\nReported challenge: \"{}\". Target users: {}. Context: {}.\n\n\
-                ### 1.2 Project Goals & Expected Value\n\
-                The intended outcome for {} is \"{}\". The proposed concept is \"{}\".\n\n\
-                ### 1.3 Scope, Timeline & Collaboration\n\
-                This report draws on the material entered in the AIDT workshop. The timeline and collaboration methods need confirmation from the team.\n\n\
-                ## 2. User Empathy & Insights\n\n\
-                ### 2.1 Target Users & Typical Context\n\
-                Target users are {}, operating within the typical context of \"{}\".\n\n\
-                ### 2.2 User Struggles & Existing Obstacles\n\
-                Reported difficulty: \"{}\". Main obstacle: \"{}\".\n\n\
-                ### 2.3 Interview Evidence & Core Needs\n\
-                Interview participant: {}. Recorded quote: \"{}\". Context: {}. Identified need: {}.\n\n\
-                ## 3. Problem Definition (HMW)\n\n\
-                ### 3.1 Synthesized User Persona\n\
-                User persona in the workshop record: {}.\n\n\
-                ### 3.2 How Might We (HMW) Challenge & Success Criteria\n\
-                HMW statement: {hmw_en}. Validation goal: {}.\n\n\
-                ## 4. Ideation & Concept Selection\n\n\
-                ### 4.1 Proposed Concept\n\
-                Concept recorded in the workshop: \"{}\".\n\n\
-                ### 4.2 End-to-End User Flow\n\
-                Step-by-step usage journey: {}.\n\n\
-                ## 5. Prototype & Storyboard\n\n\
-                ### 5.1 Prototype Purpose & Visual Structure\n\
-                Prototype purpose: \"{}\". Visual description: \"{}\".\n\n\
-                ### 5.2 Design, Implementation & Evidence\n\
-                Proposed design: \"{}\". Implementation status: {}. Evidence of outcomes: {}.\n\n\
-                ## 6. Testing Feedback & Team Reflection\n\n\
-                ### 6.1 Testing Goal, Live Feedback & Iteration Plan\n\
-                Testing goal: \"{}\". Recorded feedback: \"{}\". Proposed improvements: \"{}\".\n\n\
-                ### 6.2 Team Roles & Key Takeaways\n\
-                {members_en}. Role allocation: {}. Question for the team: Would the proposed change address the main obstacle for the target users?\n\nObstacle: {}. Proposed change: {}. Target users: {}.",
-                get_en(0, "遇到的问题"),
-                get_en(0, "目标用户"),
-                get_en(0, "具体场景"),
-                get_en(0, "目标用户"),
-                get_en(2, "期望结果"),
-                get_en(3, "一句话点子"),
-                get_en(0, "目标用户"),
-                get_en(0, "具体场景"),
-                get_en(0, "遇到的问题"),
-                get_en(2, "核心阻碍"),
-                get_en(1, "访谈对象"),
-                get_en(1, "一句原话"),
-                get_en(1, "当时情境"),
-                get_en(2, "核心需求"),
-                get_en(2, "画像名称"),
-                get_en(5, "测试目标"),
-                get_en(3, "一句话点子"),
-                get_en(3, "使用过程"),
-                get_en(4, "原型用途"),
-                get_en(4, "展示图说明"),
-                get_en(3, "一句话点子"),
-                fact("4.6"),
-                fact("5.2"),
-                get_en(5, "测试目标"),
-                get_en(5, "现场反馈"),
-                get_en(5, "本轮改进"),
-                roles(),
-                get_en(2, "核心阻碍"),
-                get_en(5, "本轮改进"),
-                get_en(0, "目标用户")
-            )
-        } else {
-            let get = |step: usize, key: &str| {
-                let value = get(step, key);
-                if value.trim().is_empty() { "待补".to_string() } else { value }
-            };
-            let topic = if topic.trim().is_empty() { "待补" } else { topic };
-            let hmw = if hmw.trim().is_empty() { "待补" } else { hmw };
-            format!(
-                "# 学生设计思维项目报告\n\n\
-                ## 一、项目背景\n\n\
-                ### 1.1 项目缘起与选题动机\n\
-                本轮工作坊（{team} · {title}）关注「{topic}」。项目记录的问题是{}在{}中遇到「{}」。\n\n\
-                ### 1.2 项目目标与预期价值\n\
-                项目希望帮助{}实现「{}」，拟议方案为「{}」。\n\n\
-                ### 1.3 项目范围、周期与资源条件\n\
-                本报告依据 AIDT 工作坊中已填写的材料整理。项目周期与资源条件待团队补充。\n\n\
-                ## 二、团队介绍\n\n\
-                ### 2.1 团队成员与专业背景\n\
-                {}\n\n\
-                ### 2.2 成员分工与优势互补\n\
-                {}\n\n\
-                ### 2.3 团队协作方式与决策机制\n\
-                协作方式与决策依据待团队补充。\n\n\
-                ## 三、用户与问题\n\n\
-                ### 3.1 目标用户与典型使用场景\n\
-                目标用户为{}，典型场景发生在「{}」。\n\n\
-                ### 3.2 用户面临的困难与现有应对方式\n\
-                主要困难是「{}」，核心阻碍为「{}」。\n\n\
-                ### 3.3 调研证据与核心需求\n\
-                访谈对象为「{}」。记录中的原话是「{}」，当时情境为「{}」。工作坊记录的核心需求是「{}」。\n\n\
-                ### 3.4 核心设计问题与成功标准\n\
-                本轮设计问题为「{hmw}」，验证目标为「{}」。\n\n\
-                ## 四、项目过程\n\n\
-                ### 4.1 共情与用户经历\n\
-                访谈对象、原话及对应情境见第 3.3 节。\n\n\
-                ### 4.2 定义：从调研发现中提炼设计挑战\n\
-                本轮用户画像为「{}」，对应的设计问题见第 3.4 节。\n\n\
-                ### 4.3 构思与使用过程\n\
-                方案构想为「{}」，使用过程为「{}」。\n\n\
-                ### 4.4 原型：将关键想法转化为可体验的样稿或模型\n\
-                原型用途：「{}」；展示图说明：「{}」。\n\n\
-                ### 4.5 测试目标、反馈与改进项\n\
-                测试目标为「{}」。现场反馈记录为「{}」，本轮改进项为「{}」。\n\n\
-                ### 4.6 实施进展\n\
-                {}\n\n\
-                ## 五、成果与影响\n\n\
-                ### 5.1 设计方案与使用方式\n\
-                本轮记录的方案为「{}」，使用方式见第 4.3 节。\n\n\
-                ### 5.2 目标达成情况与成效证据\n\
-                {}\n\n\
-                ### 5.3 对用户及相关参与者的实际影响\n\
-                核对第 5.2 节的证据时，需关注{}在{}中的体验是否发生变化。\n\n\
-                ### 5.4 成果的适用范围与延续条件\n\
-                适用范围与持续运行所需条件待团队确认。\n\n\
-                ## 六、团队反思\n\n\
-                ### 6.1 关键转折与团队认知的变化\n\
-                团队如何理解「{}」这一阻碍？哪些材料支持这一判断？\n\n\
-                ### 6.2 团队协作中的收获与不足\n\
-                哪些分工有助于推进项目，哪些协作环节仍需调整？\n\n\
-                ### 6.3 成员个人贡献与能力成长\n\
-                待团队成员结合个人负责环节补录成长反思。\n\n\
-                ### 6.4 再做一次时会保留的方法与改进的做法\n\
-                本轮记录的改进项为「{}」。下一轮如何检验这项改进是否有效？",
-                get(0, "目标用户"), get(0, "具体场景"), get(0, "遇到的问题"),
-                get(0, "目标用户"), get(2, "期望结果"), get(3, "一句话点子"),
-                roster(), roles(),
-                get(0, "目标用户"), get(0, "具体场景"), get(0, "遇到的问题"), get(2, "核心阻碍"),
-                get(1, "访谈对象"), get(1, "一句原话"), get(1, "当时情境"), get(2, "核心需求"),
-                get(5, "测试目标"), get(2, "画像名称"), get(3, "一句话点子"), get(3, "使用过程"),
-                get(4, "原型用途"), get(4, "展示图说明"), get(5, "测试目标"), get(5, "现场反馈"),
-                get(5, "本轮改进"), fact("4.6"), get(3, "一句话点子"), fact("5.2"),
-                get(0, "目标用户"), get(0, "具体场景"), get(2, "核心阻碍"), get(5, "本轮改进")
-            )
-        }
-    };
+    let build_template_md = || report_template::build(ws, is_en);
 
     if fast_mode {
         return ReportGenerationOutcome {
@@ -2903,3 +2627,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod grounded_tests;

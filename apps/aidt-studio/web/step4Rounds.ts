@@ -27,7 +27,7 @@ export function step4Subtasks(st: StepState) {
   const tasks = [
     {
       stage: 'crazy8',
-      label: t('Crazy 8s 草图', 'Crazy 8s'),
+      label: t('Crazy 8s · 18 分钟', 'Crazy 8s · 18 min'),
       done: r1Done,
       action: t(
         '8 分钟每人静默画出 8 个点子草图，再轮流讲解并上传本轮草图照片。',
@@ -38,7 +38,7 @@ export function step4Subtasks(st: StepState) {
     },
     {
       stage: 'brainstorm',
-      label: t('白板便利贴风暴', 'Brainstorm'),
+      label: t('集体风暴 · 30 分钟', 'Brainstorm · 30 min'),
       done: r2Done,
       action: t(
         '30 分钟白板便利贴风暴（延迟评判、鼓励狂野、延伸他人点子），完成后拍照上传。',
@@ -49,7 +49,7 @@ export function step4Subtasks(st: StepState) {
     },
     {
       stage: 'scamper',
-      label: t('SCAMPER 深化', 'SCAMPER'),
+      label: t('SCAMPER · 10 分钟可选', 'SCAMPER · Optional 10 min'),
       done: r3Done,
       action: t(
         '用 SCAMPER 7 维度升级高潜力点子（可选），或直接跳过进入线下投票 Top 3。',
@@ -60,7 +60,7 @@ export function step4Subtasks(st: StepState) {
     },
     {
       stage: 'converge',
-      label: t('投票选定方案', 'Vote & Pick'),
+      label: t('投票 Top 3', 'Top 3 vote'),
       done: hasSelected,
       action: hasSelected
         ? t(

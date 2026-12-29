@@ -125,6 +125,7 @@ export interface CloudStepState {
 export interface CloudWorkshopReport {
   markdown: string | null;
   confirmed: boolean;
+  confirmedAt?: string;
   archived?: boolean;
   needsReview?: boolean;
   facts: Record<string, string>;
@@ -371,6 +372,7 @@ export function recomputeCloudStepGate(stepIndex: number, step: CloudStepState):
 function reopenReportAfterTestEdit(ws: CloudWorkshop) {
   if (!ws.report?.markdown?.trim()) return;
   ws.report.confirmed = false;
+  delete ws.report.confirmedAt;
   ws.report.archived = false;
   ws.report.needsReview = true;
 }
@@ -387,6 +389,7 @@ export function captureTestEvidence(ws: CloudWorkshop, stepIndex: number) {
     return JSON.stringify([
       fields["测试目标"]?.trim() || "",
       fields["本轮改进"]?.trim() || fields["优先改进项"]?.trim() || "",
+      fields["测试计时"]?.trim() || "", fields["迭代分工"]?.trim() || "",
       ...quadrants,
       // Grid summaries are derived and formatted differently by the desktop engine.
       quadrants.some(Boolean) ? "" : fields["现场反馈"]?.trim() || fields["测试发现"]?.trim() || "",
@@ -529,7 +532,7 @@ export function buildStepGuidanceReply(
   ].join("\n");
 }
 
-export function buildWorkshopReportMarkdown(ws: CloudWorkshop): string {
+export function buildWorkshopReportMarkdown(ws: CloudWorkshop, version = ws.report.generatedAt || ws.updatedAt): string {
   const isEn = (ws.engine?.lang || "zh").toLowerCase().startsWith("en");
   const lines: string[] = isEn
     ? [
@@ -537,7 +540,8 @@ export function buildWorkshopReportMarkdown(ws: CloudWorkshop): string {
         "",
         `- Team: ${ws.teamName || "Design Thinking Team"}`,
         `- Members: ${ws.members || "Unassigned"}`,
-        `- Completed Steps: ${ws.steps.filter((s) => s.confirmed).length} / 6`,
+        `- Report version: ${version}`,
+        `- Confirmed design activities: ${ws.steps.filter((s) => s.confirmed).length} / 6`,
         "",
         "## Design Thinking Process Summary",
       ]
@@ -546,7 +550,8 @@ export function buildWorkshopReportMarkdown(ws: CloudWorkshop): string {
         "",
         `- 小组名称：${ws.teamName || "设计思维小组"}`,
         `- 小组成员：${ws.members || "待补充"}`,
-        `- 已确认步骤：${ws.steps.filter((s) => s.confirmed).length} / 6`,
+        `- 报告版本：${version}`,
+        `- 已确认设计环节：${ws.steps.filter((s) => s.confirmed).length} / 6`,
         "",
         "## 设计思维全链路复盘",
       ];
@@ -565,15 +570,19 @@ export function buildWorkshopReportMarkdown(ws: CloudWorkshop): string {
       Boolean(v?.trim()) && !(participants.length && ["一句原话", "当时情境", "观察到的行为"].includes(key)));
     const seen = new Set([step.chosen, step.hmwChoice]);
     for (const [k, v] of fieldEntries) {
-      if (seen.has(v.trim()) || (idx === 5 && k === "现场反馈" && step.feedbackGrid && Object.values(step.feedbackGrid).some(Boolean))) continue;
+      if (seen.has(v.trim())) continue;
+      if (idx === 5 && step.feedbackGrid) {
+        if (k === "现场反馈" && Object.values(step.feedbackGrid).some(Boolean)) continue;
+        if (k === "测试发现" && v.trim() === step.feedbackGrid.negative?.trim()) continue;
+      }
       lines.push(`- ${k}: ${v.trim()}`);
       seen.add(v.trim());
     }
     if (idx === 5 && step.feedbackGrid) {
       const grid = step.feedbackGrid;
-      const labels = isEn ? ["Likes", "Problems", "Questions", "Ideas"] : ["有效之处", "遇到的困难", "疑问", "新点子"];
+      const labels = isEn ? ["Worked well", "Friction", "Questions", "Ideas"] : ["有效亮点", "操作卡点", "用户疑问", "新点子"];
       [grid.positive, grid.negative, grid.question, grid.newIdea].forEach((value, i) => {
-        if (value && !seen.has(value)) lines.push(`- ${labels[i]}: ${value}`);
+        if (value?.trim()) lines.push(`- ${labels[i]}: ${value.trim()}`);
       });
     }
     for (const participant of participants) {
@@ -876,7 +885,8 @@ export class CloudAidtWorkshopStore {
         step.interviews.push({
           id: firstId,
           index: 1,
-          interviewee: step.fields["访谈对象"] || "受访者 1",
+          interviewee: step.fields["访谈对象"]?.trim() && step.fields["访谈对象"].trim() !== ws.steps[0]?.fields["目标用户"]?.trim()
+            ? step.fields["访谈对象"].trim() : (ws.engine.lang === "en" ? "Participant 01" : "受访者 01"),
           ...legacyInterviewEvidence(step),
           photoDataUrl: step.discoveryPhoto || null,
           createdAt: new Date().toISOString(),
@@ -1111,10 +1121,13 @@ export class CloudAidtWorkshopStore {
     if (typeof payload.confirmed === "boolean" || typeof payload.archived === "boolean") {
       // Only pre-existing confirmed snapshots imply archive when the flag is absent.
       const wasArchived = ws.report.confirmed && ws.report.archived !== false;
+      const wasConfirmed = ws.report.confirmed;
       ws.report.confirmed = (payload.confirmed ?? ws.report.confirmed) && Boolean(ws.report.markdown?.trim());
+      if (ws.report.confirmed && !wasConfirmed) ws.report.confirmedAt = new Date().toISOString();
       ws.report.archived = ws.report.confirmed && (payload.archived ?? wasArchived);
       if (ws.report.confirmed) ws.report.needsReview = false;
     }
+    if (!ws.report.confirmed) delete ws.report.confirmedAt;
     if (payload.facts && typeof payload.facts === "object") {
       ws.report.facts = { ...ws.report.facts, ...payload.facts };
     }
@@ -1125,13 +1138,14 @@ export class CloudAidtWorkshopStore {
   generateReport(id: string): CloudWorkshop | null {
     const ws = this.workshops.get(id);
     if (!ws) return null;
+    ws.report.generatedAt = new Date().toISOString();
     ws.report.markdown = buildWorkshopReportMarkdown(ws);
     ws.report.source = "template-fast";
+    delete ws.report.confirmedAt;
     ws.report.model = "";
     ws.report.confirmed = false;
     ws.report.archived = false;
     ws.report.needsReview = false;
-    ws.report.generatedAt = new Date().toISOString();
     ws.report.userEdited = false;
     ws.updatedAt = ws.report.generatedAt;
     return ws;

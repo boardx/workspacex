@@ -284,6 +284,8 @@ function invalidateBoard(ws: CloudWorkshop) {
       testing.needsReview = true;
     }
     ws.report.confirmed = false;
+    delete ws.report.confirmedAt;
+    if (ws.report.markdown) ws.report.needsReview = true;
     ws.report.archived = false;
   }
 }

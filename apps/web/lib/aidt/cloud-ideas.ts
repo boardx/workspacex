@@ -87,7 +87,29 @@ export function applyIdeaAction(ws: CloudWorkshop, stepIndex: number, payload: R
   if (stepIndex !== 3) throw new CloudActionError(400, "INVALID_IDEA_STEP", "请在第 04 步处理候选点子。");
   const step = ws.steps[3]!;
   const en = ((payload.engine as { lang?: string } | null)?.lang || ws.engine.lang) === "en";
-  if (step.confirmed) throw new CloudActionError(409, "STEP_CONFIRMED", "本步成果已确认，请先返回修改。");
+  const reopening = step.confirmed && payload.reopen === true &&
+    (payload.action === "generate_top3_idea_cards" || payload.action === "select_top3_idea_card");
+  if (step.confirmed && !reopening) throw new CloudActionError(409, "STEP_CONFIRMED", "本步成果已确认，请先返回修改。");
+  // Validate and apply the new selection first. A rejected edit must leave the entire workshop intact.
+  applyVote(ws, payload, en);
+  if (!reopening) return;
+  step.confirmed = false;
+  for (const later of ws.steps.slice(4)) {
+    if (later.confirmed) {
+      later.confirmed = false;
+      later.needsReview = true;
+    }
+  }
+  if (ws.report.markdown) {
+    ws.report.confirmed = false;
+    delete ws.report.confirmedAt;
+    ws.report.archived = false;
+    ws.report.needsReview = true;
+  }
+}
+
+function applyVote(ws: CloudWorkshop, payload: Record<string, unknown>, en: boolean) {
+  const step = ws.steps[3]!;
   if (payload.action === "upload_top3_combined_photo" || payload.action === "upload_top3_photo") {
     return attachPhoto(step, payload);
   }

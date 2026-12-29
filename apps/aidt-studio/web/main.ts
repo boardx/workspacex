@@ -1,14 +1,20 @@
+import { questionPanel } from './personaQuestion';
+import { appendQuestionPreview, collapsePersonaBlanks, personaSource, sharedPersonaContext } from './personaCards';
 import { workshopProgress } from './workshopProgress';
 import { topicChoices, topicFeedbackKey } from './topicChoices';
+import { researchSubtasks, researchIntro, discoveryUnlocked, researchHistory } from './researchGuidance';
 import { bindComposerDictation, pttState } from './composerDictation';
 import { appendSpeech, InlineTranscript } from './inlineTranscript';
 import { attachRecordingControl, setRecordingState } from './recordingControl';
 import { confirmedVoiceInput, createVoiceAction } from './voiceAction';
 import { projectGroup, groupRequest } from './projectGroupBridge';
+import { addDownloadInfo, importedPrototype, labelSyncedPictures, prototypeNextLabel, renderPrototypeGallery } from './prototypeStudio';
 import { createDrawingSetup, prototypeTasks } from './prototypeRuntime';
 import { createWorkspacePrototypes, hasWorkspacePrototypes, openWorkspaceModel } from './workspacePrototypes';
 import { printWorkshop } from './browserPrint';
 import './style.css';
+import './workshopActions.css';
+import { completedWorkshopSteps, workshopSteps } from './groupProgress';
 import { defaultCoverDataUri, renderHexProgressHtml } from './groupArtwork';
 import { DT_STEP_COLORS, hashString } from './localProjectArtwork';
 import { createLocalProjectLobby, showDirectoryRetry } from './localProjectLobby';
@@ -18,13 +24,15 @@ import { resolveApiUrl, resolveMediaUrl, isEmbeddedRuntime } from './runtimeConf
 import { marked } from 'marked';
 import type { EngineStatus, ImageEngineStatus, SdParams, StepState, Workshop, WorkshopSummary } from './types';
 import { activityRound, step4Progress, step4Subtasks, type Step4Stage } from './step4Rounds';
-import { bindRequiredVoteNotes, bindVotePhoto, editedVoteRank, voteNoteKey } from './step4Vote';
+import { bindRequiredVoteNotes, bindVotePhoto, editedVoteRank, voteNoteKey, voteUi } from './step4Vote';
 import { open3DViewerModal } from './viewer3d';
 import { buildIllustratedReportPdfHtml, computeReportStats } from './reportBuilder';
-import { reportButtons, reportChange, reportState, reportStatus, reportSubtasks, updateReviewProgress, type ReportOperation } from './reportReview';
+import { confirmationTime, reportButtons, reportChange, reportState, reportStatus, reportSubtasks, updateReviewProgress, type ReportOperation } from './reportReview';
 import { downloadReportPdf } from './reportPdf';
 import { bindReportEditor, bindReportFact, mountReportPreview, reportFactPrompt, REPORT_SUPPLEMENTS } from './reportWorkspace';
-import { downloadMarkdown, exportingReport, withReportExport } from './reportDownloads';
+import { exportingReport, withReportExport } from './reportDownloads';
+import { bindTextNavigation } from './reportNavigation';
+import { canPackagePrototype, deliveryText, exportMarkdown, exportPdf, mountDelivery, reportSummary } from './reportDelivery';
 import { formatReportApiError, formatReportSourceNotice } from './reportProvenance';
 import { openStepMethodModal, renderAcademyPage, renderAcademyConceptChipsHtml, bindAcademyConceptChips } from './academy';
 import { narratorVoice, narratorSelectHtml, narratorSelectLightHtml, isCloudVoiceId, setCloudVoiceReady, isCloudVoiceReady, FacilitatorVoiceController, type VoiceStatus } from './voice';
@@ -67,6 +75,7 @@ import {
 } from './i18n';
 import {
   CARD_TITLES,
+  researchCardLabel,
   LOGO_HORIZONTAL,
   LOGO_WORKSPACEX,
   SCAMPER_METHODS,
@@ -79,14 +88,14 @@ import {
   previewCardIndexes,
   previewInterviewGuide,
 } from './templates';
-import { guideChangeWarning, guideDraftKey, interviewGuideStarter, reviewInterviewGuide } from './interviewGuidePanel';
+import { bindGuidePreview, guideChangeWarning, guideDraftKey, transcriptDraftKey, interviewGuideStarter, reviewInterviewGuide } from './interviewGuidePanel';
 import { participantControls } from './interviewGuideParticipants';
 import { bindInterviewTranscript, pendingTranscripts } from './interviewTranscript';
 import { interviewGuideRequest } from './interviewGuideRequest';
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
 import { createStoryboardStudio } from './storyboardStudio';
 import { createPersonaGeneration } from './personaGeneration';
-import { completedInterviews, discoveryDraftNotice, hasDiscoveryDraft, interviewRecords, isDiscoveryComplete } from './discoveryCards';
+import { completedInterviews, revealDiscoveryCard, discoveryDraftNotice, hasDiscoveryDraft, interviewRecords, isDiscoveryComplete } from './discoveryCards';
 import { personaPhoto } from './personaCards';
 import { createRecordingInputs } from './recordingInput';
 import { appendTestForm } from './testStudio';
@@ -921,6 +930,18 @@ function isUserTypingInChat(): boolean {
 }
 
 // Local Model Manager state
+function canNarrate() {
+  const narrator = modelCatalog.find(model => model.id === 'qwen3-tts-q5-k');
+  return voiceController.useDeviceSpeech || !narrator || isCatalogModelInstalled(narrator);
+}
+function replayIntro(idx: number) {
+  if (canNarrate()) playStepOpeningVoice(idx);
+  else showQwenTtsStartupPrompt();
+}
+function isCatalogModelInstalled(model?: ModelCatalogItem | null) {
+  return Boolean(model && (model.installed || model.status === 'completed' || model.status === 'installed'));
+}
+
 interface ModelCatalogItem {
   id: string;
   name: string;
@@ -1086,12 +1107,15 @@ const personaGeneration = createPersonaGeneration({
 let shouldScrollConvToBottom = false;
 let step2Stopping: Promise<void> = Promise.resolve();
 
+function splitPreference() {
+  return page === 7 ? 'aidt_report_pane_pct' : 'aidt_right_pane_pct_v2';
+}
 function getSavedRightPanePct(): number {
   try {
-    const raw = Number(localStorage.getItem('aidt_right_pane_pct_v2'));
+    const raw = Number(localStorage.getItem(splitPreference()));
     if (Number.isFinite(raw) && raw >= 22 && raw <= 62) return raw;
   } catch {}
-  return 30;
+  return page === 7 ? 54 : 38;
 }
 
 function bindStageResizer() {
@@ -1104,9 +1128,9 @@ function bindStageResizer() {
   handle.dataset.bound = '1';
 
   handle.addEventListener('dblclick', () => {
-    work.style.setProperty('--right-pane-pct', '30%');
+    work.style.setProperty('--right-pane-pct', page === 7 ? '54%' : '38%');
     try {
-      localStorage.setItem('aidt_right_pane_pct_v2', '30');
+      localStorage.removeItem(splitPreference());
     } catch {}
   });
 
@@ -1128,7 +1152,7 @@ function bindStageResizer() {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       try {
-        localStorage.setItem('aidt_right_pane_pct_v2', String(latestPct));
+        localStorage.setItem(splitPreference(), String(latestPct));
       } catch {}
     };
 
@@ -1483,6 +1507,10 @@ const voiceController = new FacilitatorVoiceController({
   },
   onState: (next) => {
     voiceState = next;
+    const replay = document.querySelector<HTMLElement>('#btn-voice-replay-top, #btn-report-intro');
+    const stop = document.querySelector<HTMLElement>('#btn-voice-stop-speak, #btn-report-mute');
+    if (replay) replay.hidden = next === 'speaking';
+    if (stop) stop.hidden = next !== 'speaking';
     if (next !== 'listening') voiceInterimText = '';
     const label = document.getElementById('voice-state-text');
     if (label) label.textContent = formatVoiceState();
@@ -2356,7 +2384,7 @@ function renderTopbar() {
           : `${t('本地', 'Local')} · ${activeModelName || t('未连接', 'Offline')}`
         : engineStatus.ok
           ? activeModelName || 'Local AI'
-          : t('未连接', 'Offline');
+          : t('离线模板', 'Offline templates');
 
   const miniHexDockHtml = workshop && ((page >= 0 && page <= 5) || page === 7)
     ? workshopProgress(workshop, page, isUnlocked, (i) => escapeHtml(stepTitleByIdx(i)), reportDirty) : '';
@@ -2871,8 +2899,9 @@ function speakVotingGuide() {
 async function selectStep4Idea(cardId: string) {
   if (!workshop || busy || !cardId) return;
   const current = workshop.steps[3];
+  if (voteUi.locked(current) && current.selectedTop3Id !== cardId) return;
   const edited = editedVoteRank(workshop.id, current.top3Cards ?? [], fieldDrafts);
-  if (edited && !(current.ideas.requiresVoteNotes && current.confirmed)) {
+  if (edited && !voteUi.locked(current)) {
     if (step4Stage !== 'converge') { step4Stage = 'converge'; render(); }
     appEl.querySelectorAll<HTMLInputElement>('.top3-raw-input')[edited - 1]?.focus();
     showToast(t(`第 ${edited} 名点子已修改，请重新生成卡片后再选。`, `Idea #${edited} changed. Recreate the cards before selecting.`), 'warn');
@@ -2881,11 +2910,12 @@ async function selectStep4Idea(cardId: string) {
   if (current.selectedTop3Id === cardId && current.confirmed) return go(4);
   const source = workshop;
   const path = `/api/workshops/${source.id}/steps/3/action`;
+  voteUi.selecting = cardId;
   busy = true;
   render();
   try {
     const selected = await api<{ workshop: Workshop }>(path, {
-      method: 'POST', body: JSON.stringify({ action: 'select_top3_idea_card', cardId }),
+      method: 'POST', body: JSON.stringify({ action: 'select_top3_idea_card', cardId, ...voteUi.revision(current) }),
     });
     if (selected.workshop.steps[3]?.selectedTop3Id !== cardId) {
       throw new Error(t('未保存所选创意，请重试。', 'The selected idea was not saved. Please retry.'));
@@ -2902,6 +2932,7 @@ async function selectStep4Idea(cardId: string) {
   } catch (err) {
     showToast((err as Error).message || t('选定创意原型失败', 'Failed to select prototype'), 'error');
   } finally {
+    voteUi.selecting = '';
     busy = false;
     render();
   }
@@ -3003,8 +3034,8 @@ function renderStep4RightWorkbenchHtml(): string {
                     <div><span>${t('验证目标', 'Validation Goal')}</span><p>${escapeHtml(c.validationGoal || '—')}</p></div>
                   </div>
                   <div class="s4-proto-actions">
-                    <button type="button" class="${isSel ? 'primary' : 'accent'} s4-btn-pick-proto" data-pick-right-proto="${escapeHtml(c.id)}" ${busy || (st.ideas.requiresVoteNotes && st.confirmed && !isSel) ? 'disabled' : ''}>
-                      ${isSel ? t('✓ 已选定 · 手动前往第 05 步原型制作 →', '✓ Selected · Go to Step 05 →') : t('✅ 选定此创意作为最终方案', '✅ Select This Idea')}
+                    <button type="button" class="${isSel ? 'primary' : 'accent'} s4-btn-pick-proto" data-pick-right-proto="${escapeHtml(c.id)}" ${busy || (voteUi.locked(st) && !isSel) ? 'disabled' : ''}>
+                      ${voteUi.pending(c.id, idx + 1) || (isSel ? t('✓ 已选定 · 手动前往第 05 步原型制作 →', '✓ Selected · Go to Step 05 →') : t('✅ 选定此创意作为最终方案', '✅ Select This Idea'))}
                     </button>
                   </div>
                 </article>
@@ -3025,7 +3056,7 @@ function renderStep4RightWorkbenchHtml(): string {
       <div class="s4-right-head">
         <strong>🎯 ${t('三个候选创意原型（选 1 个进入第 05 步）', 'Top 3 Idea Prototypes (Pick 1 for Step 05)')}</strong>
         ${
-          canGenerateTop3 && !(st.ideas.requiresVoteNotes && st.confirmed)
+          canGenerateTop3 && !voteUi.locked(st)
             ? `<button type="button" class="primary s4-btn-gen-protos" id="btn-s4-right-gen-protos" ${busy ? 'disabled' : ''}>
                 ${cards.length > 0 ? t('🔄 重新提炼 3 个原型', '🔄 Regenerate 3 Prototypes') : t('✨ 一键生成 3 个候选创意原型', '✨ Generate 3 Idea Prototypes')}
               </button>`
@@ -3063,10 +3094,10 @@ function renderArtifactPanelHtml(indexes: number[], stepIdx?: number): string {
           (i) => `
         <section class="artifact-item" data-artifact="${i}">
           <div class="artifact-head">
-            <strong class="artifact-title">${escapeHtml(tArtifactTitle(CARD_TITLES[i]))}</strong>
-            <button data-edit="${i}">${t('编辑', 'Edit')}</button>
+            <strong class="artifact-title">${escapeHtml(researchCardLabel(i))}</strong>
+            <button data-edit="${i}" aria-label="${t('编辑', 'Edit ')}${escapeHtml(tArtifactTitle(CARD_TITLES[i]))}">${t('编辑', 'Edit')}</button>
             <button data-save="${i}" class="primary" ${editingCard && selectedCard === i ? '' : 'hidden'}>${t('保存编辑', 'Save')}</button>
-            <button data-pdf="${i}" class="${editingCard && selectedCard === i ? '' : 'primary'}">${t('导出 PDF', 'Export PDF')}</button>
+            <button data-pdf="${i}" aria-label="${t('导出', 'Export ')}${escapeHtml(tArtifactTitle(CARD_TITLES[i]))} PDF" class="${editingCard && selectedCard === i ? '' : 'primary'}">${t('导出 PDF', 'Export PDF')}</button>
           </div>
           <div class="status-line" role="status"></div>
           <div class="artifact-scale"><iframe class="artifact-frame" title="${escapeHtml(tArtifactTitle(CARD_TITLES[i]))}${t('预览', ' Preview')}" scrolling="no"></iframe></div>
@@ -3094,10 +3125,19 @@ function mountArtifactIframes() {
     const srcHash = `${editable ? '1' : '0'}:${selection}:${html.length}:${html.slice(0, 64)}:${html.slice(-64)}`;
     // Equal-length revisions of a question can share both ends of the HTML.
     const frameMarkup = () => html.replaceAll('contenteditable="true"', `contenteditable="${editable}"`);
-    if (frame.dataset.srcHash !== srcHash || (idx === 1 && !frame.srcdoc.endsWith(frameMarkup()))) {
+    if (frame.dataset.srcHash !== srcHash || (idx >= 1 && idx <= 4 && !frame.srcdoc.endsWith(frameMarkup()))) {
       frame.dataset.srcHash = srcHash;
       const markup = frameMarkup();
+      const loading = t('正在更新 HMW 问题卡…', 'Updating HMW card…');
+      if (idx === 4) {
+        frame.setAttribute('aria-busy', 'true');
+        statusEl.textContent = loading;
+      }
       frame.onload = () => {
+        if (idx === 4) {
+          frame.removeAttribute('aria-busy');
+          if (statusEl.textContent === loading) statusEl.textContent = '';
+        }
         const doc = frame.contentDocument;
         if (!doc) return;
         // Fit-to-width: render the card at a comfortable design width and scale it down
@@ -3121,6 +3161,7 @@ function mountArtifactIframes() {
           frame.style.height = h + 'px';
           if (wrap) wrap.style.height = `${Math.ceil(h * scale)}px`;
         };
+        if (idx === 3 && !editable) collapsePersonaBlanks(doc, resizeFrame);
         resizeFrame();
         if (wrap && 'ResizeObserver' in window) {
           let lastW = 0;
@@ -3600,7 +3641,7 @@ function renderLobbyTeamGridHtml(list: WorkshopSummary[], query: string): string
               }
               ${tags.length ? `<div class="pcard-tags">${tags.map((tg) => `<button type="button" class="pcard-tag" data-tag-pick="${escapeHtml(tg)}">#${escapeHtml(tg)}</button>`).join('')}</div>` : ''}
               <div class="pcard-foot">
-                ${renderHexProgressHtml(done)}
+                ${renderHexProgressHtml(completedWorkshopSteps(done, w.reportConfirmed), workshopSteps)}
                 <span class="team-updated">${escapeHtml(formatUpdatedDate(w.updatedAt))}</span>
               </div>
               <div class="team-card-actions pcard-actions">
@@ -4084,7 +4125,7 @@ function renderOverview() {
 
   const confirmedCount = workshop.steps.filter((s) => s.confirmed).length;
   const reportDone = reportState(workshop.report, reportDirty).confirmed;
-  const completedTotalSteps = confirmedCount + Number(reportDone);
+  const completedTotalSteps = completedWorkshopSteps(confirmedCount, reportDone);
   const teamLabel = workshop.teamName?.trim() || workshop.title;
   const showProjectSub = Boolean(workshop.teamName?.trim() && workshop.title && workshop.title !== workshop.teamName.trim());
 
@@ -4095,7 +4136,7 @@ function renderOverview() {
     firstUnconfirmed !== -1
       ? t(`继续第 0${nextStepNum} 步 →`, `Continue Step 0${nextStepNum} →`)
       : reportDone
-        ? t('查看第 07 步报告 →', 'View Step 07 Report →')
+        ? t('查看已确认报告 →', 'View confirmed report →')
         : t('继续第 07 步 →', 'Continue Step 07 →');
 
   const stepperNodes = STEP_META.map((_meta, i) => {
@@ -4135,7 +4176,8 @@ function renderOverview() {
   const nextStepTitle =
     nextStepTarget <= 5
       ? `0${nextStepTarget + 1} · ${DT_HEX_STAGES[nextStepTarget].zh}（${DT_HEX_STAGES[nextStepTarget].en}）`
-      : t('07 · 生成完整图文项目报告', '07 · Illustrated Project Report');
+      : reportDone ? t('07 · 报告已确认', '07 · Report confirmed')
+        : t('07 · 生成完整图文项目报告', '07 · Illustrated Project Report');
   const nextStepActionDesc = (() => {
     if (nextStepTarget === 0) return t('梳理目标用户、具体场景与核心痛点，选定 1 个设计命题并确认命题卡。', 'Frame target user, context & pain point, pick 1 proposition and confirm.');
     if (nextStepTarget === 1) return t('先确定访谈大纲，再执行用户访谈并完成用户发现卡。', 'Confirm interview guide, conduct user interviews, and complete Discovery Cards.');
@@ -4147,6 +4189,7 @@ function renderOverview() {
     if (nextStepTarget === 4 && prototypeRequiresUpload()) return t('创建故事板并上传草图，或上传 UI 原型图，再核对展示板。', 'Create a storyboard and upload sketches, or upload a UI prototype and review the board.');
     if (nextStepTarget === 4) return t('选择故事板、UI 界面或 3D 实体形态，生成可验证原型并同步至展示板。', 'Build a Storyboard, UI, or 3D prototype for real user testing.');
     if (nextStepTarget === 5) return t('设定测试目标，邀请真实用户试用原型并记录四象限反馈与改进项。', 'Set test goal, observe real users, and log 4-quadrant feedback & improvements.');
+    if (reportDone) return [confirmationTime(workshop!.report), deliveryText(workshop!) || t('可在报告页重新导出。', 'Export again from the report.')].filter(Boolean).join(' · ');
     return t('核验前 6 步全部产物，一键整合生成六章图文项目报告并导出 PDF。', 'Synthesize Steps 01–06 into a complete 6-chapter illustrated PDF report.');
   })();
 
@@ -4205,10 +4248,10 @@ function renderOverview() {
       </div>
     </section>
 
-    <div class="dt-apple-report-row">
+    <div class="dt-apple-report-row" ${nextStepTarget === 7 ? 'hidden' : ''}>
       <button type="button" class="dt-apple-report-pill ${reportDone ? 'is-done' : ''}" data-step="7" ${!isUnlocked(7) ? 'disabled' : ''}>
         <span class="dt-apple-report-dot">07</span>
-        <span>${reportDone ? t('查看并导出项目报告（PDF）', 'View & Export Project Report (PDF)') : t('生成完整图文项目报告（PDF）', 'Generate Illustrated Project Report (PDF)')}</span>
+        <span>${reportDone ? t('查看并导出项目报告（PDF）', 'View & Export Project Report (PDF)') : t(`预览报告结构 · 还有 ${6 - confirmedCount} 步未确认`, `Preview report outline · ${6 - confirmedCount} unconfirmed steps`)}</span>
         <span class="dt-apple-report-arrow">→</span>
       </button>
     </div>
@@ -4416,139 +4459,7 @@ function renderStage() {
   }
 
   const buildStepSubtasks = (): StepSubtaskItem[] => {
-    if (idx === 0) {
-      const hasPain = Boolean(
-        st.candidates?.length ||
-          st.chosen ||
-          (st.fields['目标用户'] && st.fields['具体场景'] && st.fields['遇到的问题'])
-      );
-      return [
-        {
-          id: 's1-pain',
-          label: t('梳理痛点背景', 'Frame Problem'),
-          done: hasPain,
-          action: t(
-            '先讨论并输入「目标用户」「具体场景」和「遇到的问题」，AI 将帮你们提炼 3 个候选命题。',
-            'Share Target User, Context, and Core Problem so AI can craft 3 candidate propositions.'
-          ),
-          showTimer: true,
-          timerLabel: t('⏱ 5 分钟小组讨论 · 梳理痛点', '⏱ 5-Min Discussion · Frame Problem'),
-        },
-        {
-          id: 's1-choose',
-          label: t('选定设计命题', 'Pick Proposition'),
-          done: Boolean(st.chosen),
-          action: t(
-            '对比下方 3 个候选命题，可语音补充想法重新迭代，选定 1 个最聚焦的命题。',
-            'Compare the 3 candidate propositions below (iterate if needed) and pick the sharpest one.'
-          ),
-        },
-        {
-          id: 's1-confirm',
-          label: t('确认命题卡', 'Confirm Card'),
-          done: Boolean(st.confirmed),
-          action: t(
-            '核对右侧 1-1 设计命题卡无误后，点击下方「确认本步成果」进入第 02 步。',
-            'Review Card 1-1 on the right, then click Confirm below to enter Step 02.'
-          ),
-        },
-      ];
-    }
-    if (idx === 1) {
-      const interviews = interviewRecords(st);
-      const hasInterviewData = interviews.some((r) =>
-        Boolean(r.transcript?.trim() || r.selectedQuote?.trim() || r.behavior?.trim())
-      );
-      const doneCards = interviews.filter(isDiscoveryComplete).length;
-      return [
-        {
-          id: 's2-guide',
-          label: t('确定访谈大纲', 'Interview Guide'),
-          done: Boolean(st.ready),
-          action: t(
-            '先明确采访对象与最想了解的问题，核对右侧 2-1 访谈提纲后点击「确认访谈提纲」。',
-            'Define who to interview and what to learn, then confirm Card 2-1 before interviewing.'
-          ),
-          showTimer: true,
-          timerLabel: t('⏱ 5 分钟小组讨论 · 制定访谈大纲', '⏱ 5-Min Brainstorm · Interview Guide'),
-        },
-        {
-          id: 's2-interview',
-          label: t('执行用户访谈', 'Run Interviews'),
-          done: hasInterviewData,
-          action: t(
-            '点击下方「+ 新建访谈对象」，为每位受访者现场录音或上传语音 / 文档记录。',
-            'Click "+ Add Participant" below to record live audio or upload interview transcripts/files.'
-          ),
-          showTimer: true,
-          timerLabel: t('🎙 8 分钟录音访谈（实时转录）', '🎙 8-Min Live Interview Recording'),
-        },
-        {
-          id: 's2-discovery',
-          label: t('制作用户发现卡', 'Discovery Cards'),
-          done: doneCards > 0,
-          action: t(
-            '访谈结束后，填写「用户引言」和「学生的观察」并保存。右侧将显示人物发现卡（2-2），照片可选。',
-            'After the interview, save a quote and an observation to show Card 2-2 on the right. A photo is optional.'
-          ),
-        },
-        {
-          id: 's2-confirm',
-          label: t('确认进入定义', 'Confirm & Next'),
-          done: Boolean(st.confirmed),
-          action: t(
-            `右侧已汇总 ${doneCards} 张用户发现卡！可继续「+ 新建访谈对象」，或直接确认进入第 03 步。`,
-            `${doneCards} Discovery Card(s) ready on the right. Add more interviewees or confirm for Step 03.`
-          ),
-        },
-      ];
-    }
-    if (idx === 2) {
-      const candLen = (st.personaCandidates || []).length;
-      const isPersonaDone = Boolean(st.personaConfirmed || st.hmwChoice || st.confirmed);
-      return [
-        {
-          id: 's3-synth',
-          label: t('综合用户画像', 'Synthesize Personas'),
-          done: candLen > 0 || isPersonaDone,
-          action: t(
-            '基于第 02 步访谈洞察，一键综合出典型用户画像卡片（本阶段专注打磨用户画像）。',
-            'Generate typical user personas from your Step 02 interview findings first.'
-          ),
-        },
-        {
-          id: 's3-refine',
-          label: t('完善并确认画像', 'Refine Personas'),
-          done: isPersonaDone,
-          action: t(
-            `逐张审阅下方平铺的 ${candLen || ''} 位用户画像，生成或上传肖像、按需迭代，满意后再确认进入 HMW。`,
-            'Review all personas below, generate/upload portraits and iterate any details, then confirm.'
-          ),
-          showTimer: true,
-          timerLabel: t('🎙 5 分钟小组讨论 · 完善用户画像', '🎙 5-Min Discussion · Refine Personas'),
-        },
-        {
-          id: 's3-hmw',
-          label: t('定义 HMW 问题', 'Define HMW'),
-          done: Boolean(st.hmwChoice),
-          action: t(
-            '围绕已确认的用户画像，用「我们如何能够……」写出 HMW 原稿，AI 将提供 3 个开放式改写供定稿。',
-            'Draft an open-ended "How might we..." challenge grounded in your confirmed personas.'
-          ),
-          showTimer: true,
-          timerLabel: t('⏱ 5 分钟小组讨论 · 提炼 HMW', '⏱ 5-Min Discussion · Refine HMW'),
-        },
-        {
-          id: 's3-confirm',
-          label: t('确认定义成果', 'Confirm Step 03'),
-          done: Boolean(st.confirmed),
-          action: t(
-            '用户画像卡（3-1）与 HMW 问题定义卡（3-2）已齐备，核对右侧无误后确认进入第 04 步。',
-            'Persona Card (3-1) and HMW Card (3-2) are ready on the right. Confirm to enter Step 04.'
-          ),
-        },
-      ];
-    }
+    if (idx <= 2) return researchSubtasks(idx, st, workshop!.id, step2DiscoveryUnlockedIds);
     if (idx === 3) return step4Subtasks(st);
     if (idx === 4) {
       const uploadOnly = prototypeRequiresUpload();
@@ -4557,7 +4468,7 @@ function renderStage() {
     return testTasks(st, Boolean(workshop?.artifacts.saved[7]));
   };
 
-  const subtasks = buildStepSubtasks().map((s) => (st.confirmed ? { ...s, done: true } : s));
+  const subtasks = buildStepSubtasks().map((s) => (idx !== 3 && st.confirmed ? { ...s, done: true } : s));
   const doneSubtaskCount = subtasks.filter((s) => s.done).length;
   const activeSubtask = idx === 3
     ? subtasks.find(task => task.stage === step4Stage)
@@ -4573,11 +4484,13 @@ function renderStage() {
         ${subtasks
           .map((item, sIdx) => {
             const isCurrent = activeSubtask?.id === item.id;
+            const stageClass = item.stage ? 'step4-stage-pill' + (isCurrent ? ' is-active' : '') : '';
+            const skipped = item.stage && st.confirmed && !item.done && item.stage !== 'converge';
             const cls = item.done ? 'done' : isCurrent ? 'current' : 'todo';
             const chevron = sIdx < subtasks.length - 1 ? '<span class="fp-flow-sep" aria-hidden="true">›</span>' : '';
-            return `<button type="button" class="field-pill ${cls} ${showPinByDefault && isCurrent ? 'is-pin-target' : ''}" data-subtask-id="${escapeHtml(item.id)}" data-subtask-idx="${sIdx}" title="${escapeHtml(item.action)}">
-              <span class="fp-dot">${item.done ? '✓' : isCurrent ? '●' : '○'}</span>
-              <span>${escapeHtml(item.label)}</span>
+            return `<button type="button" class="field-pill ${cls} ${stageClass} ${showPinByDefault && isCurrent ? 'is-pin-target' : ''}" data-subtask-id="${escapeHtml(item.id)}" data-subtask-idx="${sIdx}" title="${escapeHtml(item.action)}">
+              <span class="fp-dot">${item.done ? '✓' : skipped ? '–' : isCurrent ? '●' : '○'}</span>
+              <span>${escapeHtml(item.label)}${skipped ? t(' · 已跳过', ' · Skipped') : ''}</span>
             </button>${chevron}`;
           })
           .join('')}
@@ -4629,11 +4542,8 @@ function renderStage() {
             </div>
           </div>
           <div class="facilitator-apple-actions">
-            ${
-              voiceState === 'speaking'
-                ? `<button id="btn-voice-stop-speak" type="button" class="fac-primary-btn voice-live">⏹ ${t('停止播报', 'Stop')}</button>`
-                : `<button id="btn-voice-replay-top" type="button" class="fac-primary-btn">🔊 ${t('重播本步引导', 'Replay Intro')}</button>`
-            }
+            <button id="btn-voice-stop-speak" type="button" class="fac-primary-btn voice-live" ${voiceState === 'speaking' ? '' : 'hidden'}>⏹ ${t('停止播报', 'Stop')}</button>
+            <button id="btn-voice-replay-top" type="button" class="fac-primary-btn" ${voiceState === 'speaking' ? 'hidden' : ''}>${canNarrate() ? t('🔊 重播本步引导', '🔊 Replay Intro') : t('设置语音', 'Set up voice')}</button>
             <button id="btn-voice-mute-toggle" type="button" class="fac-icon-btn ${autoSpeakReplies ? '' : 'is-muted'}" title="${autoSpeakReplies ? t('语音播报已开启（点击静音）', 'Voice replies ON (click to mute)') : t('语音播报已静音（点击开启）', 'Voice replies muted (click to unmute)')}">${autoSpeakReplies ? '🔊' : '🔇'}</button>
             <div class="fac-settings-wrap">
               <button id="btn-fac-settings" type="button" class="fac-icon-btn" title="${t('语音与麦克风设置', 'Voice & Mic Settings')}">⚙</button>
@@ -4659,44 +4569,10 @@ function renderStage() {
               <span class="ai-badge">${getActiveAidtCloudPayload() ? t('已选择云模型', 'Cloud selected') : engineStatus.mode === 'cloud-web' ? t('工作坊模板引导', 'Guided templates') : engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模板模式', 'Offline Template Mode')}</span>
             </div>
             ${
-              idx === 1
-                ? !st.ready
-                  ? `<p>${t(
-                      '欢迎来到共情用户！这一步我们拆成两件简单的事，先只做<strong>第 1 件事：一起拟定一份访谈提纲</strong>。',
-                      'Welcome to Empathize! Let’s take it one step at a time — first, <strong>draft your Interview Guide</strong>.'
-                    )}</p>
-                    <small style="color:var(--muted)">${t(
-                      '请在下方向我介绍你们打算采访哪类用户、最想了解什么问题（或直接点上方开启 5 分钟小组讨论），我来帮你们生成访谈提纲。',
-                      'Tell me below who you plan to interview and what you want to learn (or start the 5-min brainstorm above) to generate your guide.'
-                    )}</small>`
-                  : `<p>${t(
-                      '访谈提纲（2-1）已就绪！现在请进入<strong>第 2 件事：采访真实用户并制作用户发现卡</strong>。',
-                      'Your Interview Guide (2-1) is ready! Now <strong>interview real users and create 1 Discovery Card per participant</strong>.'
-                    )}</p>
-                    <small style="color:var(--muted)">${t(
-                      '点击「+ 新建访谈对象」可分别录音或上传访谈记录。访谈结束后，保存引言和观察，右侧就会显示该受访者的发现卡。',
-                      'Click "+ Add Participant" to record or upload interviews. Save each participant’s quote and observation to see their Discovery Card on the right.'
-                    )}</small>`
-                : idx === 2
-                  ? !(st.personaConfirmed || st.hmwChoice || st.confirmed)
-                    ? `<p>${t(
-                        '欢迎来到综合与定义！我们先专注做好<strong>第 1 件事：基于前序访谈综合并完善用户画像</strong>。',
-                        'Welcome to Define! Let’s focus on <strong>Step 1: Synthesize & Refine Your User Personas</strong> first.'
-                      )}</p>
-                      <small style="color:var(--muted)">${t(
-                        '下方将把所有生成的用户画像全部平铺展示，每张画像卡片内都可直接生成/上传头像并点击「迭代此画像」打磨细节；全部满意后再确认进入下一阶段。',
-                        'All generated personas are displayed side-by-side below. Generate/upload portraits or iterate any card directly, then confirm when ready.'
-                      )}</small>`
-                    : `<p>${t(
-                        '用户画像已确认！现在进入<strong>第 2 件事：定义 How Might We（我们如何能够……）设计挑战</strong>。',
-                        'User Personas confirmed! Now let’s move to <strong>Step 2: Define Your "How Might We..." Challenge</strong>.'
-                      )}</p>
-                      <small style="color:var(--muted)">${t(
-                        '请围绕已确认的用户画像，在下方输入框发送一条「我们如何能够……」HMW 原稿，我会提供 3 个开放式改写版本供小组选定。',
-                        'Draft a "How might we..." statement below; AI will suggest 3 open-ended rewrites for your team to pick.'
-                      )}</small>`
+              idx === 1 || idx === 2
+                ? researchIntro(idx, st, initialPinTask?.label ?? '')
                   : test ? `<p>${escapeHtml(activeSubtask?.action || stepPrompt)}</p>`
-                  : `<p>${escapeHtml(stepSubtitle)}<br>${t('最终产出：', 'Deliverables: ')}${meta.cardIndexes.map((i) => tArtifactTitle(CARD_TITLES[i])).join(isEn() ? ', ' : '、')}</p>
+                  : `<p>${escapeHtml(stepSubtitle)}<br>${t('最终产出：', 'Deliverables: ')}${meta.cardIndexes.map(researchCardLabel).join(isEn() ? ', ' : '、')}</p>
             <p>${escapeHtml(stepPrompt)}</p>
             ${
               idx === 3
@@ -4714,13 +4590,13 @@ function renderStage() {
           <div id="notes-slot"></div>
           <div id="guide-slot"></div>
           ${busy && !pendingUserMessage ? `<div class="ai-thinking-bar">✦ ${generation.thinking}</div>` : ''}
-          <div class="actions confirmation" ${!stageCanConfirm(idx, st) || (test && test.card !== 9 && !st.confirmed) ? 'hidden' : ''}>
-            <button class="primary" id="btn-confirm-step" ${st.confirmed || busy || test?.dirty() ? 'disabled' : ''}>
-              ${st.confirmed ? t('✓ 本步已确认', '✓ Step Confirmed') : st.needsReview ? t('重新确认本步成果', 'Re-confirm Step Output') : t('确认本步成果', 'Confirm Step Output')}
+        </div>
+        <div class="actions confirmation" ${!stageCanConfirm(idx, st) || (test && test.card !== 9 && !st.confirmed) ? 'hidden' : ''}>
+            <button class="${st.confirmed ? 'ghost' : 'primary'}" id="btn-confirm-step" ${st.confirmed || busy || test?.dirty() ? 'disabled' : ''}>
+              ${st.confirmed ? t('✓ 本步已确认', '✓ Step Confirmed') : st.needsReview ? t('重新确认本步成果', 'Re-confirm Step Output') : test ? t('确认测试成果', 'Confirm Test Output') : t('确认本步成果', 'Confirm Step Output')}
             </button>
-            ${st.confirmed ? `<button id="btn-next-step">${idx < 5 ? t(`进入第 0${idx + 2} 步 →`, `Next: Step 0${idx + 2} →`) : t('进入第 07 步生成报告 →', 'Next: Step 07 Report →')}</button>` : ''}
+            ${st.confirmed ? `<button id="btn-next-step" class="primary">${idx === 4 ? prototypeNextLabel(st) : idx < 5 ? t(`进入第 0${idx + 2} 步 →`, `Next: Step 0${idx + 2} →`) : t('进入第 07 步生成报告 →', 'Next: Step 07 Report →')}</button>` : ''}
             ${st.confirmed ? `<button id="btn-back-home">${t('返回工作坊总览', 'Back to Overview')}</button>` : ''}
-          </div>
         </div>
         <div class="composer" id="chat-composer">
           <div class="composer-drop-overlay" aria-hidden="true">
@@ -4775,6 +4651,9 @@ function renderStage() {
   const existingArtifactIndexes = existingChatPanel
     ? Array.from(appEl.querySelectorAll<HTMLElement>('[data-artifact]')).map((el) => Number(el.dataset.artifact))
     : [];
+  if (idx === 2 && prevArtifactEl && existingArtifactIndexes.join() === '3' && savedIndexes.join() === '3,4') {
+    appendQuestionPreview(prevArtifactEl, renderArtifactPanelHtml([4], idx), existingArtifactIndexes);
+  }
   const canReuseArtifactPanel =
     idx !== 3 &&
     (test?.card !== 9 || editingCard || iterationMatches(st, appEl.querySelector<HTMLIFrameElement>('[data-artifact] iframe')?.srcdoc)) &&
@@ -4878,6 +4757,7 @@ function renderStage() {
       if (src) openImageLightbox(src, el.dataset.lightboxTitle || t('轮次白板照片', 'Round Board Photo'));
     });
   });
+  if (idx === 4) labelSyncedPictures(appEl, st, workshop.artifacts.saved[6]);
   appEl.querySelectorAll<HTMLButtonElement>('[data-del-board-photo]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       if (!workshop) return;
@@ -4913,6 +4793,7 @@ function renderStage() {
     const p = document.createElement('div');
     p.className = 'card-box';
     p.innerHTML = `<strong>${t('本轮命题', 'Chosen Proposition')}</strong><p>${escapeHtml(workshop.steps[0].chosen)}</p>`;
+    p.dataset.topicHandoff = '';
     handoffSlot.append(p);
   }
   if (idx === 3 && workshop.steps[2].hmwChoice) {
@@ -4952,6 +4833,7 @@ function renderStage() {
     `;
     notesSlot.append(aiDiv);
   }
+  if (idx === 2 && st.hmwOriginal) researchHistory(notesSlot, st);
   if (pendingUserMessage && pendingUserMessage.stepIndex === idx) {
     const optBubble = document.createElement('p');
     optBubble.className = 'bubble is-optimistic';
@@ -5052,6 +4934,13 @@ function renderStage() {
   subtaskPills.forEach((pill) => {
     pill.addEventListener('click', () => {
       const id = pill.dataset.subtaskId || '';
+      const stage = subtasks[Number(pill.dataset.subtaskIdx)]?.stage;
+      if (stage && stage !== step4Stage && !busy) {
+        step4Stage = stage;
+        render();
+        if (stage === 'converge') voteUi.focus(appEl);
+        return;
+      }
       if (!id || !linkedPinCard) return;
       if (test) {
         const target = (7 + Number(pill.dataset.subtaskIdx)) as TestCard;
@@ -5086,9 +4975,7 @@ function renderStage() {
     });
     ro.observe(taskDockEl);
   }
-  appEl.querySelector('#btn-voice-replay-top')?.addEventListener('click', () => {
-    playStepOpeningVoice(idx);
-  });
+  appEl.querySelector('#btn-voice-replay-top')?.addEventListener('click', () => replayIntro(idx));
   appEl.querySelector('#btn-voice-mute-toggle')?.addEventListener('click', () => {
     autoSpeakReplies = !autoSpeakReplies;
     if (!autoSpeakReplies) {
@@ -5269,7 +5156,10 @@ function renderStage() {
   }
 
   // Disable composer in Step 04 only during pure button-selection phases (vote/ready), NOT in 'start'!
-  if (idx === 3 && !['start', 'sketch', 'scamper', 'usage', 'test'].includes(st.ideas.phase)) {
+  if (idx === 3 && step4Stage === 'converge') {
+    input.disabled = sendBtn.disabled = true;
+    input.placeholder = voteUi.hint(st);
+  } else if (idx === 3 && !['start', 'sketch', 'scamper', 'usage', 'test'].includes(st.ideas.phase)) {
     input.disabled = true;
     sendBtn.disabled = true;
   } else if (idx === 3 && st.ideas.phase === 'start') {
@@ -5365,6 +5255,7 @@ function renderStage() {
   appEl.querySelector('#btn-back-home')?.addEventListener('click', () => go(-1));
 
   if (savedIndexes.length) mountArtifactIframes();
+  if (idx === 1) bindGuidePreview(appEl, workshop, editingCard && selectedCard === 1);
 
   const conv = appEl.querySelector('#conversation') as HTMLElement;
   const convSig = `${idx}:${st.notes?.length || 0}:${pendingUserMessage ? 1 : 0}`;
@@ -5550,7 +5441,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
   if (idx === 0) {
     const id = workshop.id;
     const panel = topicChoices(st, {
-      id, busy, group: !!projectGroup, panel: createOptionIterationPanel,
+      offline: !engineStatus.ok && !getActiveAidtCloudPayload() && engineStatus.mode !== 'cloud-web',
+      id, busy, group: !!projectGroup, description: workshop.localGroupDetails?.description, panel: createOptionIterationPanel,
       act: (body, indexes) => runStepAction(0, body, indexes),
       current: () => workshop?.id === id && page === 0 ? workshop.steps[0] : undefined,
     });
@@ -5586,9 +5478,13 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             onSubmit: (feedback) => runStepAction(1, { action: 'regenerate_interview_guide', feedback }, [1]),
           })
         );
+        box.querySelector('.iter-mic-btn')?.setAttribute('aria-label', t('口述调整要求', 'Dictate guide changes'));
         container.append(box);
       } else {
-        container.append(interviewGuideStarter(workshop, busy));
+        const starter = interviewGuideStarter(workshop, busy);
+        const useTopic = starter.querySelector('#btn-s2-fill-context');
+        if (useTopic) appEl.querySelector('[data-topic-handoff] strong')?.after(useTopic);
+        container.append(starter);
       }
     } else {
       // Phase 2: Interview Guide confirmed! Show Multi-Participant Manager + Active Participant Workspace
@@ -5627,7 +5523,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       addBtn.className = 'primary';
       addBtn.style.cssText = 'font-size:12.5px;padding:6px 12px;border-radius:999px;flex-shrink:0';
       addBtn.disabled = busy;
-      addBtn.textContent = t('+ 新建访谈对象', '+ Add Participant');
+      addBtn.textContent = t('+ 添加下一位', '+ Add Participant');
       addBtn.onclick = () => switchInterview('add_interview');
       if (!st.confirmed) {
         const regenerate = document.createElement('button');
@@ -5659,7 +5555,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       dataBox.className = 'card-box';
       dataBox.innerHTML = `
         <strong>${t(`① 录入「${escapeHtml(activeRec.interviewee || '当前受访者')}」的访谈内容`, `① Capture Interview Data for "${escapeHtml(activeRec.interviewee || 'Participant')}"`)}</strong>
-        <p style="margin:4px 0 10px;font-size:12.5px;color:var(--muted)">${t('支持 3 种方式：直接在系统里实时录音、上传外部录音文件（自动转文字），或上传/粘贴访谈文本。', 'Choose any of 3 ways: record live in-app, upload an audio recording (auto-transcribed), or upload/paste a text transcript.')}</p>
+        <p style="margin:4px 0 10px;font-size:12.5px;color:var(--muted)">${t('可录音、上传文件、粘贴访谈原文或直接填写线下笔记。', 'Record, upload files, paste a transcript or enter offline notes.')}</p>
       `;
 
       const recControls = document.createElement('div');
@@ -5852,32 +5748,31 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           (fieldDrafts[quoteKey] ?? activeRec.selectedQuote ?? '').trim() ||
           (fieldDrafts[obsKey] ?? (activeRec.behavior?.trim() || activeRec.context || '')).trim() ||
           activeRec.photoDataUrl ||
-          step2DiscoveryUnlockedIds.has(activeId)
+          discoveryUnlocked(step2DiscoveryUnlockedIds, ownerId, activeId)
       );
 
       if (!hasInterviewCapture) {
-        const nextGateBox = document.createElement('div');
-        nextGateBox.className = 'card-box';
-        nextGateBox.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#faf8f4;border-style:dashed';
-        nextGateBox.innerHTML = `<span style="font-size:12.5px;color:var(--muted)">${t('完成上方录音或访谈记录后，将自动展开「② 制作用户发现卡」。', 'Once you record or paste interview notes above, "② Build Discovery Card" will appear automatically.')}</span>`;
         const unlockBtn = document.createElement('button');
         unlockBtn.id = 'btn-s2-unlock-discovery';
         unlockBtn.type = 'button';
         unlockBtn.className = 'ghost';
         unlockBtn.style.cssText = 'font-size:12px;padding:5px 10px';
-        unlockBtn.textContent = t('已有线下笔记，直接制作发现卡 →', 'Have offline notes? Open Discovery Card →');
+        unlockBtn.textContent = t('直接填写线下笔记', 'Use offline notes');
+        unlockBtn.disabled = busy || interviewRecording || interviewDraining || step2AudioUploadBusy || step2DocUploadBusy;
         unlockBtn.onclick = () => {
-          step2DiscoveryUnlockedIds.add(activeId);
+          step2DiscoveryUnlockedIds.add(transcriptDraftKey(ownerId, activeId));
           render();
+          const quote = appEl.querySelector<HTMLTextAreaElement>('#s2-quote-input');
+          quote?.focus({ preventScroll: true });
+          quote?.scrollIntoView?.({ block: 'center' });
         };
-        nextGateBox.append(unlockBtn);
-        container.append(nextGateBox);
+        recControls.prepend(unlockBtn);
       } else {
       const cardBox = document.createElement('div');
       cardBox.className = 'card-box';
       cardBox.innerHTML = `
-        <strong>${t(`② 制作「${escapeHtml(activeRec.interviewee || '当前受访者')}」的用户发现卡（每场访谈 1 张）`, `② Build Discovery Card for "${escapeHtml(activeRec.interviewee || 'Participant')}" (1 per interview)`)}</strong>
-        <p style="margin:4px 0 10px;font-size:12.5px;color:var(--muted)">${t('填写用户引言和学生的观察，点击保存后，右侧将显示这位受访者的人物发现卡。', 'Save the quote and observation to see this participant’s Discovery Card on the right.')}</p>
+        <strong>${researchCardLabel(2)} · ${escapeHtml(activeRec.interviewee || t('当前受访者', 'Current participant'))}</strong>
+        <p style="margin:4px 0 10px;font-size:12.5px;color:var(--muted)">${t('填写用户引言和学生的观察，点击保存后，右侧将显示这位受访者的用户发现卡。', 'Save the quote and observation to see this participant’s Discovery Card on the right.')}</p>
       `;
 
       // Field 1: User Quote + 🪄 Magic Wand Hint Button
@@ -5893,9 +5788,15 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       magicBtn.className = 'ghost';
       magicBtn.style.cssText = 'font-size:12px;padding:4px 10px;border-color:#e5b567;background:#fffbeb;color:#92400e;font-weight:600';
       magicBtn.disabled = busy || step2MagicBusy || interviewRecording || interviewDraining;
-      magicBtn.textContent = step2MagicBusy
+      const updateQuoteLabel = () => {
+        magicBtn.textContent = step2MagicBusy
         ? t('🪄 AI 正在分析访谈…', '🪄 Analyzing interview…')
-        : t('🪄 魔法棒 · AI 帮我挑一句并解释', '🪄 Magic Wand · AI Pick & Explain');
+          : transcriptTa.value.trim()
+            ? t('从访谈原文中挑一句', 'Suggest a transcript excerpt')
+            : t('查看选句方法', 'How to choose a quote');
+      };
+      updateQuoteLabel();
+      transcriptTa.addEventListener('input', updateQuoteLabel);
       quoteHead.append(magicBtn);
       quoteSec.append(quoteHead);
       if (step2MagicBusy) {
@@ -5911,7 +5812,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const quoteTa = document.createElement('textarea');
       quoteTa.id = 's2-quote-input';
       quoteTa.rows = 2;
-      quoteTa.placeholder = t('由你手工输入受访者说过的最关键的一句话（不知道怎么挑时，点右上角「🪄 魔法棒」获取启发提示）…', 'Type the most revealing quote from your interviewee (or click 🪄 Magic Wand for an AI hint)…');
+      quoteTa.placeholder = t('保留受访者的原话，不要改写成自己的总结。', 'Use the participant’s own words, without paraphrasing.');
       quoteTa.style.cssText = 'width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;resize:vertical;background:#fff;font-size:13px';
       quoteTa.value = fieldDrafts[quoteKey] ?? activeRec.selectedQuote ?? '';
       quoteTa.disabled = busy;
@@ -5960,8 +5861,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         if (!workshop) return;
         const tr = transcriptTa.value.trim();
         if (!tr) {
-          showToast(t('请先在上方录音、上传录音文件或输入访谈内容，再点魔法棒！', 'Please record or enter interview text above before using Magic Wand.'), 'warn');
-          transcriptTa.focus();
+          showToast(t('选一句能说明具体行为或困难的原话，保留受访者的措辞。把你的解释写在观察栏。', 'Choose a verbatim quote about a specific action or obstacle. Put your interpretation under Observation.'), 'ok');
+          quoteTa.focus();
           return;
         }
         step2MagicBusy = true;
@@ -6121,8 +6022,11 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           !interviewRecording && !interviewDraining && !step2AudioUploadBusy && !step2DocUploadBusy,
         [saveCardBtn, magicBtn]
       );
-      quoteHead.append(recordingInput(quoteTa, t('用户引言', 'User Quote')));
-      obsSec.insertBefore(recordingInput(obsTa, t('学生的观察', 'Your Observation')), obsTa);
+      quoteHead.append(recordingInput(quoteTa, t('用户引言', 'User Quote'), undefined, t('↑ 上传引言录音', '↑ Upload quote audio')));
+      const obsHead = document.createElement('div');
+      obsHead.style.cssText = quoteHead.style.cssText;
+      obsHead.append(obsSec.querySelector('label')!, recordingInput(obsTa, t('学生的观察', 'Your Observation'), undefined, t('↑ 上传观察录音', '↑ Upload observation audio')));
+      obsSec.prepend(obsHead);
       saveCardBtn.textContent = isDiscoveryComplete(activeRec)
         ? t('✓ 更新本受访者发现卡（同步右侧）', '✓ Update Discovery Card')
         : t('✓ 完成并保存本受访者发现卡', '✓ Save This Discovery Card');
@@ -6130,7 +6034,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const quote = quoteTa.value.trim();
         const observation = obsTa.value.trim();
         if (!quote) {
-          showToast(t('请先填写「用户引言」（不知道怎么选可点右上角 🪄 魔法棒）', 'Please enter a User Quote first (or use 🪄 Magic Wand)'), 'warn');
+          showToast(t('请先填写「用户引言」', 'Enter a quote first.'), 'warn');
           quoteTa.focus();
           return;
         }
@@ -6154,7 +6058,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           },
           [2]
         );
-        if (saved) {
+        if (saved && inCurrentInterview()) {
+          revealDiscoveryCard(appEl, activeId);
           delete fieldDrafts[quoteKey];
           delete fieldDrafts[obsKey];
         }
@@ -6164,7 +6069,9 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       if (completedCount > 0) {
         const nextTip = document.createElement('span');
         nextTip.style.cssText = 'font-size:12px;color:var(--ok);font-weight:600';
-        nextTip.textContent = t(
+        nextTip.textContent = st.confirmed
+          ? t(`已确认 ${completedCount} 张用户发现卡，进入第 03 步。`, `${completedCount} Discovery Card(s) confirmed. Continue to Step 03.`)
+          : t(
           `右侧已展示全部 ${completedCount} 张用户发现卡 · 无需挑选，可直接点下方「确认本步成果」进入第 03 步`,
           `${completedCount} Discovery Card(s) ready on the right · Confirm below to proceed to Step 03`
         );
@@ -6197,10 +6104,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       multiBox.className = 'card-box';
       multiBox.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-          <strong>${t(`第 1 步 · 综合与完善用户画像（当前 ${candidates.length} 位）`, `Step 1 · Synthesize & Refine User Personas (${candidates.length})`)}</strong>
-          <button type="button" class="ghost" data-discovery-progress ${busy ? 'disabled' : ''}>${t(`第 02 步 · 发现卡已完成 ${progress} →`, `Step 02 · Discovery cards complete ${progress} →`)}</button>
+          <strong>${t('定义 1/2 · 综合画像', 'Define 1/2 · Synthesize personas')} · ${candidates.length ? t(`当前 ${candidates.length} 位`, `${candidates.length} personas`) : t('先生成画像', 'Generate personas first')}</strong>
+          <button type="button" class="ghost" data-discovery-progress ${busy ? 'disabled' : ''}>${t(`查看共情发现卡 · 已完成 ${progress} →`, `View discovery cards · ${progress} →`)}</button>
         </div>
-        <p style="margin-bottom:10px;font-size:12.5px;color:var(--muted)">${t('所有用户画像全部平铺展示，每张卡片内可直接生成/上传头像并点击「迭代此画像」打磨细节；确认用户画像后再进入 HMW 问题定义。', 'All personas are displayed side-by-side. Generate/upload portraits or iterate each card directly, then confirm personas to unlock HMW.')}</p>
+        <p style="margin-bottom:10px;font-size:12.5px;color:var(--muted)">${t('下列画像为待验证的假设。生成数量超过访谈样本时，额外画像不代表新的受访者。', 'Personas are hypotheses. Additional personas do not represent extra participants.')}</p>
       `;
 
       multiBox.querySelector('[data-discovery-progress]')?.addEventListener('click', () => void go(1));
@@ -6213,6 +6120,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const grid = document.createElement('div');
         grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,275px),1fr));gap:12px;margin-bottom:14px;overflow-wrap:anywhere';
 
+        const shared = sharedPersonaContext(container, candidates);
         candidates.forEach((p, i) => {
           const cardPhoto = personaPhoto(st, p);
           const isPhotoBusy = personaGeneration.isGeneratingPortrait(p.id);
@@ -6220,6 +6128,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
           const card = document.createElement('div');
           card.style.cssText = 'border:1px solid var(--border);background:#fff;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 3px rgba(0,0,0,0.03)';
+
+          card.dataset.personaHeading = p.id;
+          card.tabIndex = -1;
+          card.setAttribute('aria-label', p.name);
 
           // Top header: Portrait thumbnail + Name/Role
           const headRow = document.createElement('div');
@@ -6245,7 +6157,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
           // Inline portrait controls right inside each persona card
           const photoBtns = document.createElement('div');
-          photoBtns.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;align-items:center';
+          photoBtns.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;align-items:center';
 
           const aiImgBtn = personaGeneration.portraitButton(workshop!, p);
 
@@ -6291,6 +6203,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             photoBtns.append(delBtn);
           }
 
+          photoBtns.querySelectorAll('button').forEach(btn => { btn.style.minHeight = '32px'; });
           headMeta.append(photoBtns);
           headRow.append(avatarBox, headMeta);
           card.append(headRow);
@@ -6300,10 +6213,12 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           bodyDiv.style.cssText = 'font-size:12px;line-height:1.5;color:var(--ink);display:flex;flex-direction:column;gap:4px;flex:1';
           bodyDiv.innerHTML = `
             <p style="margin:0;color:#2c2a27">${escapeHtml(p.summary || '')}</p>
-            <div style="font-size:11.5px;color:#3f3c38"><b>${t('核心需求：', 'Need: ')}</b>${escapeHtml(p.coreNeed || '—')}</div>
-            <div style="font-size:11.5px;color:#3f3c38"><b>${t('典型场景：', 'Context: ')}</b>${escapeHtml(p.scene || '—')}</div>
-            <div style="font-size:11.5px;color:#3f3c38"><b>${t('核心阻碍：', 'Barrier: ')}</b>${escapeHtml(p.barrier || '—')}</div>
+            <div style="font-size:12px"><b>${t('核心需求：', 'Need: ')}</b>${escapeHtml(p.coreNeed || '—')}</div>
+            ${shared.scene ? '' : `<div><b>${t('典型场景：', 'Context: ')}</b>${escapeHtml(p.scene || '—')}</div>`}
+            ${shared.barrier ? '' : `<div><b>${t('核心阻碍：', 'Barrier: ')}</b>${escapeHtml(p.barrier || '—')}</div>`}
           `;
+          const source = personaSource(p, interviews);
+          if (source) bodyDiv.append(source);
           card.append(bodyDiv);
 
           // SINGLE action button per persona card: "✨ 迭代此画像"
@@ -6368,7 +6283,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const namesList = candidates.length > 0 ? candidates.map((c) => c.name).join('、') : (st.personaChosen || t('已确认用户画像', 'Confirmed Personas'));
       doneBar.innerHTML = `
         <div style="font-size:12.5px">
-          <strong style="color:var(--ok)">✓ ${t('第 1 步 · 用户画像已确认', 'Step 1 · User Personas Confirmed')}</strong>
+          <strong style="color:var(--ok)">✓ ${t('定义 1/2 · 用户画像已确认', 'Define 1/2 · User Personas Confirmed')}</strong>
           <div style="color:var(--muted);margin-top:2px">${escapeHtml(namesList)}</div>
         </div>
       `;
@@ -6386,36 +6301,13 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     }
   }
 
-  // Step 03 Stage 3B ONLY: HMW Problem Definition (never shown before user confirms personas!)
   if (idx === 2 && !st.confirmed && (st.personaConfirmed || st.hmwChoice)) {
-    if (st.personaChosen || st.personaConfirmed) {
-      const box = document.createElement('div');
-      box.className = 'card-box';
-      const hmwPreview = isEn()
-        ? `How might we help [${escapeHtml(st.fields['目标用户'] || '…')}] in [${escapeHtml(st.fields['具体场景'] || '…')}] overcome [${escapeHtml(st.fields['核心阻碍'] || '…')}] to achieve [${escapeHtml(st.fields['期望结果'] || '…')}]?`
-        : `我们如何帮助【${escapeHtml(st.fields['目标用户'] || '…')}】在【${escapeHtml(st.fields['具体场景'] || '…')}】克服【${escapeHtml(st.fields['核心阻碍'] || '…')}】，从而【${escapeHtml(st.fields['期望结果'] || '…')}】？`;
-      box.innerHTML = `<strong>${t('第 2 步 · 定义 HMW（我们如何能够……）问题', 'Step 2 · Define HMW Statement')}</strong><p>${t('请围绕已确认的用户画像，在下方输入框发送一条「我们如何能够……」原稿，可从 3 个改写版本中选择，也可保留原稿。', 'Share your "How might we..." draft below. Choose one of three open-ended rewrites or keep your draft.')}</p><div style="margin:8px 0 10px;padding:9px 12px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;font-size:13.5px;line-height:1.6"><small style="display:block;color:var(--muted);margin-bottom:2px">${t('HMW 实时公式参考', 'HMW Formula Reference')}</small>${hmwPreview}</div>`;
-      if (st.hmwOriginal) {
-        const original = st.hmwOriginal.trim();
-        const list = [...new Set([original, ...(st.hmwRewrites || [])].map(text => text?.trim()).filter(Boolean))];
-        list.forEach((text, i) => {
-          const selected = st.hmwChoice?.trim() === text;
-          const number = original ? i : i + 1;
-          const row = document.createElement('div');
-          row.style.cssText = 'margin:8px 0;padding:8px 10px;background:var(--surface);border-radius:8px';
-          row.innerHTML = `<p style="margin:0 0 6px">${escapeHtml(text)}</p>`;
-          const b = document.createElement('button');
-          b.dataset.pickHmw = String(number);
-          b.className = selected ? 'primary' : '';
-          b.setAttribute('aria-pressed', String(selected));
-          b.disabled = selected || busy;
-          b.textContent = (selected ? '✓ ' : '') + (text === original
-            ? t('保留学生原稿', 'Keep Original Draft') : t(`选用改写 ${number}`, `Use Rewrite ${number}`));
-          b.onclick = () => runStepAction(2, { action: 'choose_hmw', text }, [4]);
-          row.append(b);
-          box.append(row);
-        });
-        box.append(
+    const questions = questionPanel(st, busy, text => runStepAction(2, { action: 'choose_hmw', text }, [4]));
+    if (st.hmwOriginal) {
+      const more = document.createElement('details');
+      const title = document.createElement('summary');
+      title.textContent = t('补充想法，重新生成改写', 'Add feedback and regenerate rewrites');
+      more.append(title,
           createOptionIterationPanel({
             draftKey: `step2-hmw-${workshop?.id || ''}`,
             title: t('💡 补充新想法并迭代三个 HMW 选项', '💡 Add New Ideas & Iterate 3 HMW Options'),
@@ -6424,16 +6316,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             disabled: busy,
             onSubmit: (feedback) => runStepAction(2, { action: 'regenerate_hmw', feedback }, []),
           })
-        );
-      }
-      if (st.hmwChoice) {
-        const chosenP = document.createElement('p');
-        chosenP.style.cssText = 'color:var(--ok);font-weight:600';
-        chosenP.textContent = t('✓ 已选 HMW：', '✓ Selected HMW: ') + st.hmwChoice;
-        box.append(chosenP);
-      }
-      container.append(box);
+      );
+      questions.append(more);
     }
+    container.append(questions);
   }
 
   // Step 04: Focused 3-Round Ideation (① Crazy 8s -> ② 30-Min Brainstorm -> ③ Optional SCAMPER -> ④ Top-3 Convergence)
@@ -6457,32 +6343,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             validationGoal: '',
           }));
 
-    const { r1Done, r2Done, r3Done, convDone } = step4Progress(st);
-
-    const stepper = document.createElement('div');
-    stepper.className = 'step4-stepper';
-    const stages: Array<{ id: typeof step4Stage; label: string; done: boolean }> = [
-      { id: 'crazy8', label: t('① Crazy 8s 八宫格', '① Crazy 8s'), done: r1Done },
-      { id: 'brainstorm', label: t('② 30分钟集体风暴', '② 30-Min Brainstorm'), done: r2Done },
-      { id: 'scamper', label: t('③ SCAMPER（可选）', '③ SCAMPER (Optional)'), done: r3Done },
-      { id: 'converge', label: t('④ 投票 Top 3 → 选 1 进原型', '④ Top 3 → Pick 1'), done: convDone },
-    ];
-    stages.forEach((s) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `step4-stage-pill ${step4Stage === s.id ? 'is-active' : ''}`;
-      b.textContent = s.done ? `${s.label} ✓` : s.label;
-      b.onclick = () => {
-        const enteringConverge = s.id === 'converge' && step4Stage !== 'converge';
-        step4Stage = s.id;
-        if (enteringConverge && autoSpeakReplies) {
-          speakVotingGuide();
-        }
-        render();
-      };
-      stepper.append(b);
-    });
-    container.append(stepper);
+    const { r1Done, r2Done, r3Done } = step4Progress(st);
 
     const box = document.createElement('div');
     box.className = 'card-box';
@@ -6676,7 +6537,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const combinedPhoto = (st as any).top3CombinedPhoto as { dataUrl?: string; name?: string } | undefined;
       const hasGeneratedTop3 = top3.some((c) => Boolean(c.title || c.description));
       const textVote = st.ideas.requiresVoteNotes;
-      const locked = Boolean(textVote && st.confirmed);
+      const locked = voteUi.locked(st);
+      const photosLocked = locked || Boolean(textVote && st.confirmed);
       box.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
           <strong>${t('第 4 环 · 线下投票选出 Top 3 → 生成 3 张点子卡片 → 挑 1 个进原型', 'Stage 4 · Vote Top 3 → 3 Idea Cards → Pick 1')}</strong>
@@ -6684,13 +6546,14 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         </div>
         <p>${textVote ? t('按投票排名填写 3 条不同的点子，再选择 1 个进行原型制作。照片可选，仅作记录。', 'Enter three different ideas in vote order and pick one to prototype. Photos are saved for reference only.') : t('按投票排名填写 3 条点子，或上传前三名的合照或单张照片。生成卡片后选择 1 个点子制作原型。', 'Enter three ideas in vote order or upload a group photo or individual photos. Generate the cards and choose one idea to prototype.')}</p>
       `;
+      voteUi.bind(box, st, busy, () => workshop?.steps[3] === st, render);
       box.querySelector('#btn-replay-vote-voice')?.addEventListener('click', () => {
         speakVotingGuide();
       });
 
       const combinedDrop = document.createElement('div');
       combinedDrop.className = 'activity-upload-dropzone';
-      combinedDrop.style.cssText = 'margin:8px 0 12px;padding:14px;border-color:#b91c1c;background:#fff8f8';
+      combinedDrop.style.cssText = 'margin:8px 0 12px;padding:14px;border-color:var(--border-strong);background:var(--surface)';
       combinedDrop.innerHTML = `
         <input type="file" id="top3-combined-input" accept="image/*,.heic,.heif" class="sr-file-input" />
         ${
@@ -6702,13 +6565,13 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
                    <div style="font-size:11.5px;color:var(--muted);margin-top:2px">${escapeHtml(combinedPhoto.name || 'Top3合照.jpg')} · ${t('点击或拖拽可替换照片', 'Click or drop to replace')}</div>
                  </div>
                </div>`
-            : `<div class="activity-upload-title" style="color:#991b1b">📷 ${t('点击或拖拽上传「Top 3 最佳点子合照」（1 张照片拍下 3 个最佳点子）', 'Click or Drop 1 Combined Photo of Your Top 3 Voted Ideas')}</div>
+            : `<div class="activity-upload-title" style="color:var(--ink)">📷 ${t('点击或拖拽上传「Top 3 最佳点子合照」（1 张照片拍下 3 个最佳点子）', 'Click or Drop 1 Combined Photo of Your Top 3 Voted Ideas')}</div>
                <div class="activity-upload-sub">${textVote ? t('可选，照片仅作记录', 'Optional, for reference only') : t('把票数最多的 3 个便利贴/草图摆在一起拍一张即可 · AI 自动拆解为 3 张点子卡片', 'Place your top 3 stickies together in 1 photo · AI automatically extracts 3 Idea Cards')}</div>`
         }
       `;
       const combInput = combinedDrop.querySelector('#top3-combined-input') as HTMLInputElement;
       const handleCombinedFile = async (f: File) => {
-        if (!workshop || busy || locked) return;
+        if (!workshop || busy || photosLocked) return;
         const id = workshop.id;
         try {
           const dataUrl = await compressImageFileToDataUrl(f, 1600);
@@ -6724,7 +6587,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           showToast((err as Error).message || t('上传照片失败', 'Photo upload failed'), 'error');
         }
       };
-      bindVotePhoto(combinedDrop, combInput, t('上传或替换前三名合照', 'Upload or replace the top three photo'), busy || locked);
+      bindVotePhoto(combinedDrop, combInput, t('上传或替换前三名合照', 'Upload or replace the top three photo'), busy || photosLocked);
       combInput.addEventListener('change', () => { const f = combInput.files?.[0]; if (f) void handleCombinedFile(f); combInput.value = ''; });
       combinedDrop.addEventListener('dragover', (ev) => { ev.preventDefault(); combinedDrop.classList.add('is-dragover'); });
       combinedDrop.addEventListener('dragleave', () => combinedDrop.classList.remove('is-dragover'));
@@ -6734,12 +6597,12 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const f = ev.dataTransfer?.files?.[0];
         if (f) void handleCombinedFile(f);
       });
-      if (locked && combinedPhoto?.dataUrl) {
+      if (photosLocked && combinedPhoto?.dataUrl) {
         const photo = combinedDrop.querySelector('img');
         if (photo) box.append(photo);
-      } else if (!locked) box.append(combinedDrop);
+      } else if (!photosLocked) box.append(combinedDrop);
 
-      if (!textVote && combinedPhoto?.dataUrl && !hasGeneratedTop3) {
+      if (!locked && !textVote && combinedPhoto?.dataUrl && !hasGeneratedTop3) {
         const quickGenBtn = document.createElement('button');
         quickGenBtn.type = 'button';
         quickGenBtn.className = 'primary';
@@ -6786,11 +6649,11 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         rInput.value = fieldDrafts[draftKey] ?? rInput.value;
         rInput.addEventListener('input', () => { fieldDrafts[draftKey] = rInput.value; });
         rInput.disabled = busy || locked;
-        if (locked && !card.photoDataUrl) zone.hidden = true;
+        if (photosLocked && !card.photoDataUrl) zone.hidden = true;
         rawNoteInputs.push(rInput);
 
         const uploadSlotPhoto = async (file: File) => {
-          if (!workshop || busy || locked) return;
+          if (!workshop || busy || photosLocked) return;
           try {
             const dataUrl = await compressImageFileToDataUrl(file, 1400);
             await runStepAction(3, { action: 'upload_top3_photo', rank, dataUrl, name: file.name, rawInput: card.title ? undefined : rInput.value.trim() }, []);
@@ -6798,7 +6661,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             showToast((err as Error).message || t('上传照片失败', 'Photo upload failed'), 'error');
           }
         };
-        bindVotePhoto(zone, fInput, t(`上传或替换第 ${rank} 名照片`, `Upload or replace photo #${rank}`), busy || locked);
+        bindVotePhoto(zone, fInput, t(`上传或替换第 ${rank} 名照片`, `Upload or replace photo #${rank}`), busy || photosLocked);
         fInput.addEventListener('change', () => { if (fInput.files?.[0]) void uploadSlotPhoto(fInput.files[0]); });
         zone.addEventListener('dragover', (ev) => { ev.preventDefault(); zone.classList.add('is-dragover'); });
         zone.addEventListener('dragleave', () => zone.classList.remove('is-dragover'));
@@ -6823,10 +6686,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           pickBtn.className = st.selectedTop3Id === card.id ? 'primary' : 'accent';
           pickBtn.style.cssText = 'width:100%;margin-top:8px;font-size:12.5px;padding:7px 10px';
           pickBtn.disabled = busy || (locked && st.selectedTop3Id !== card.id);
-          pickBtn.textContent =
+          pickBtn.textContent = voteUi.pending(card.id, rank) || (
             st.selectedTop3Id === card.id
               ? t('✓ 已选定 · 手动进入第 05 步原型制作 →', '✓ Selected · Go to Step 05 Prototyping →')
-              : t(`✓ 选定第 ${rank} 名作为最终创意`, `✓ Select #${rank} as Final Idea`);
+              : t(`✓ 选定第 ${rank} 名作为最终创意`, `✓ Select #${rank} as Final Idea`));
           pickBtn.onclick = () => selectStep4Idea(card.id);
           detailsDiv.append(pickBtn);
           slotEl.append(detailsDiv);
@@ -6855,13 +6718,13 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       genTop3Btn.onclick = async () => {
         if (!workshop || busy || locked || (validateNotes && !validateNotes())) return;
         const owner = workshop.id;
+        voteUi.generating = st;
         busy = true;
         renderTopbar();
         render();
-        if (!textVote) showToast(t('⏳ 正在根据投票资料和讨论记录生成 3 张创意描述卡…', '⏳ Generating 3 structured Idea Concept Cards…'), 'ok');
         try {
           const done = await apiWithJobPoll<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/3/action`, {
-            action: 'generate_top3_idea_cards',
+            action: 'generate_top3_idea_cards', ...voteUi.revision(st),
             rawInputs: rawNoteInputs.map((el) => el.value.trim()),
             engine: currentEnginePayload(),
           });
@@ -6871,10 +6734,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           }
           workshop = done.workshop;
           for (const rank of [1, 2, 3]) delete fieldDrafts[voteNoteKey(workshop.id, rank)];
-          showToast(t('✓ 已生成 3 张独立创意描述卡，请自主选择 1 个进入第 05 步原型制作！', '✓ Generated 3 Idea Concept Cards! Pick 1 to enter Step 05.'), 'ok');
         } catch (err) {
           showToast((err as Error).message || t('生成创意描述卡失败，请重试', 'Failed to generate Top 3 cards'), 'error');
         } finally {
+          voteUi.generating = undefined;
           busy = false;
           renderTopbar();
           render();
@@ -6947,28 +6810,13 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           : st.prototypeStyle === 'wireframe'
             ? 'wireframe'
             : 'modern-ui';
-    const gallery = st.prototypeGallery || [];
-
-    // Auto-imported chosen idea banner from Step 04 (or direct-entry hint if started directly at Step 05)
-    const s4 = workshop.steps[3];
-    const importedIdea = s4?.fields?.['一句话点子'] || (s4?.ideas as any)?.selected || s4?.ideas?.seed || '';
-    const importedUsage = s4?.fields?.['使用过程'] || '';
-    const importedBanner = document.createElement('div');
-    importedBanner.className = 'card-box';
-    importedBanner.style.cssText = importedIdea
-      ? 'border-color:#b5e3d4;background:#ecf8f4;margin-bottom:10px'
-      : 'border-color:#e6dcc3;background:#fffaf0;margin-bottom:10px';
-    importedBanner.innerHTML = importedIdea
-      ? `<strong style="color:#0a7a61">✨ ${t('已自动导入第 04 步选定创意', 'Auto-Imported Chosen Idea from Step 04')}</strong><p style="margin:5px 0 0;font-weight:600;font-size:13.5px">${escapeHtml(importedIdea)}</p>${importedUsage ? `<small style="display:block;margin-top:4px;color:#4a5a54;line-height:1.45">${escapeHtml(importedUsage.slice(0, 140))}${importedUsage.length > 140 ? '…' : ''}</small>` : ''}`
-      : `<strong style="color:#9a6700">💡 ${t('已支持从第 05 步直接开始原型制作', 'Direct Entry to Step 05 Prototyping')}</strong><p style="margin:4px 0 0;font-size:12.5px;color:#665522">${t('你可以直接在此上传手绘草图、录音口述想法或输入原型用途，无需先走完前四步。', 'You can start prototyping right here by uploading sketches, recording voice ideas, or typing your prototype goal.')}</p>`;
-    container.append(importedBanner);
 
     const box = document.createElement('div');
     box.className = 'card-box proto-studio-box';
     const sizeSummary = sdParams.sizePreset === 'auto' ? t('自动尺寸', 'Auto Size') : sdParams.sizePreset;
     const formaVerLabel = (formaStatus.version || '0.4.4').replace(/^forma\s+/i, '');
     const flux2Ready = Boolean(imageStatus.flux2Ready);
-    const blocked = drawingBlocked();
+    const blocked = drawingBlocked() || (!uploadOnly && !flux2Ready);
     box.innerHTML = workspacePrototypes
       ? `<strong>${t('原型工作台', 'Prototype Studio')}</strong>
          <p>${t('输入提示词生成 UI 界面或 3D 模型。选中已有版本后，描述想调整的地方即可生成新版。', 'Describe a UI screen or 3D model. Select a version and describe your changes to iterate.')}</p>`
@@ -7003,6 +6851,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       renderDrawer();
     });
     bindDrawingSetup(box);
+    if (!uploadOnly && !flux2Ready) void addDownloadInfo(box, modelCatalog);
 
     // 0. Stanford d.school Prototype Hypothesis Banner ("Build to Think & Test a Specific Assumption")
     const valGoal =
@@ -7068,7 +6917,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       scChips.append(b);
     });
     secSc.append(scChips);
-    box.append(secSc);
+    box.prepend(secSc, importedPrototype(workshop));
 
     // ② Mode-specific Studio: Forma 3D vs Per-Step Storyboard vs Standard SD Prototype
     if (curScenario === '3d-forma' && workspacePrototypes) {
@@ -7779,122 +7628,12 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       if (!uploadOnly || workspacePrototypes) box.append(secSt);
       if (workspacePrototypes) webPrototype.render(box, 'app', curStyle);
 
-      // ③ Generate button + upload fallback
-      const secGen = document.createElement('div');
-      secGen.style.cssText = 'padding-top:10px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:8px;align-items:center';
-      const genBtn = document.createElement('button');
-      genBtn.type = 'button';
-      genBtn.className = 'accent';
-      genBtn.textContent = gallery.length
-        ? t(`🎨 再生成一版原型图（V${gallery.length + 1}）`, `🎨 Generate Next Version (V${gallery.length + 1})`)
-        : t('🎨 立即用本地模型生成原型图（V1）', '🎨 Generate Prototype with Local Model (V1)');
-      genBtn.disabled = busy || blocked;
-      genBtn.onclick = () => void triggerStep5SdGenerate('');
-      if (!uploadOnly) secGen.append(genBtn);
-
-      if (!uploadOnly && curScenario === 'app') {
-        const batchUiBtn = document.createElement('button');
-        batchUiBtn.type = 'button';
-        batchUiBtn.className = 'ghost';
-        batchUiBtn.style.cssText = 'border:1px solid var(--border);background:#fff;color:var(--ink)';
-        batchUiBtn.disabled = busy || blocked;
-        batchUiBtn.textContent = t('📱 批量生成 3 页 UI（首页 / 核心页 / 结果页）', '📱 Generate 3 UI Screens');
-        batchUiBtn.onclick = async () => {
-          const screens = [
-            t('首页总览界面：清晰展示核心入口、导航栏与关键指标卡片', 'Home overview screen with primary navigation and key cards'),
-            t('核心交互操作界面：突出用户完成核心任务的主操作流程与表单/控件', 'Core interaction workflow screen focusing on the main user task'),
-            t('结果反馈与详情界面：清晰展示完成状态、数据反馈与下一步建议', 'Result summary and feedback screen with clear status and next actions'),
-          ];
-          for (const note of screens) {
-            await triggerStep5SdGenerate(note);
-          }
-        };
-        secGen.append(batchUiBtn);
-      }
-
-      const uploadLabel = document.createElement('label');
-      uploadLabel.className = 'table-act-btn';
-      uploadLabel.style.cursor = 'pointer';
-      uploadLabel.textContent = uploadOnly ? t('📷 上传界面截图或草图', '📷 Upload UI image or sketch') : t('📷 上传手绘草图', '📷 Upload Sketch');
-      const fileInput = document.createElement('input');
-      fileInput.type = 'file';
-      fileInput.accept = 'image/*,.heic,.heif';
-      fileInput.hidden = true;
-      fileInput.onchange = async () => {
-        const file = fileInput.files?.[0];
-        fileInput.value = '';
-        if (!file) return;
-        if (file.size > 20 * 1024 * 1024) {
-          showToast(t('图片体积超过 20 MB，请压缩后重试', 'Image exceeds 20 MB; please compress and retry'), 'warn');
-          return;
-        }
-        try {
-          const dataUrl = await compressImageToDataUrl(file, 1600);
-          await runStepAction(4, { action: 'upload_prototype_image', dataUrl }, [6]);
-          if (workshop?.steps[4]?.customPrototypeImage === dataUrl && workshop.artifacts.saved[6]?.includes(dataUrl)) {
-            showToast(t('✓ 已上传原型草图并同步右侧展板', '✓ Sketch uploaded and synced'), 'ok');
-          }
-        } catch (err) {
-          showToast((err as Error).message || t('上传原型图片失败', 'Failed to upload prototype image'), 'error');
-        }
-      };
-      uploadLabel.append(fileInput);
-      secGen.append(uploadLabel);
-      box.append(secGen);
-
-      // ④ Prototype Version Gallery
-      if (gallery.length > 0) {
-        const secGal = document.createElement('div');
-        secGal.style.cssText = 'margin-top:12px;padding-top:10px;border-top:1px solid var(--border)';
-        secGal.innerHTML = `<div class="proto-step-label">${uploadOnly ? t(`原型版本（共 ${gallery.length} 版）`, `Prototype versions (${gallery.length})`) : t(`④ 原型迭代版本画廊（共 ${gallery.length} 版 · 可继续在下方聊天框输入修改意见迭代）`, `④ Prototype Versions (${gallery.length} · iterate further in chat below)`)}</div>`;
-        const grid = document.createElement('div');
-        grid.className = 'proto-gallery-grid';
-        gallery.forEach((ver) => {
-          const isSelected = st.selectedPrototypeId === ver.id || (!st.selectedPrototypeId && ver.version === gallery.length);
-          const card = document.createElement('article');
-          card.className = `proto-ver-card ${isSelected ? 'is-selected' : ''}`;
-          const elapsedLabel = ver.elapsedMs ? `${(ver.elapsedMs / 1000).toFixed(1)}s` : '';
-          card.innerHTML = `
-            <div class="proto-ver-img-wrap">
-              <img src="${escapeHtml(ver.dataUrl)}" alt="${t(`原型 V${Number(ver.version) || 1}`, `Prototype V${Number(ver.version) || 1}`)}" />
-              <span class="proto-ver-badge">V${Number(ver.version) || 1}</span>
-              <span class="proto-ver-zoom" aria-hidden="true">🔍</span>
-            </div>
-            <div class="proto-ver-meta">
-              <small>${escapeHtml(ver.note || `${ver.scenario || curScenario} · ${ver.style || curStyle}`)}${elapsedLabel ? ` · <span class="tabular-nums">${elapsedLabel}</span>` : ''}</small>
-              ${
-                ver.englishPrompt
-                  ? `<details class="proto-prompt-details"><summary>${t('查看提示词', 'Prompt')}</summary><p>${escapeHtml(ver.englishPrompt)}</p></details>`
-                  : ''
-              }
-            </div>
-          `;
-          card.querySelector('img')?.addEventListener('click', () => {
-            openImageLightbox(ver.dataUrl, `${t(`原型版本 V${ver.version}`, `Prototype V${ver.version}`)}${ver.note ? ` · ${ver.note}` : ''}`);
-          });
-          const pickBtn = document.createElement('button');
-          pickBtn.type = 'button';
-          pickBtn.className = isSelected ? 'primary' : '';
-          pickBtn.style.cssText = 'width:100%;margin-top:6px;font-size:12px;padding:6px 8px';
-          pickBtn.textContent = isSelected
-            ? t('✓ 已选为最终输出产物（5-1）', '✓ Selected for Card 5-1')
-            : t(`选用 V${ver.version} 到产物卡片`, `Use V${ver.version} for Card 5-1`);
-          pickBtn.disabled = busy || isSelected;
-          pickBtn.onclick = () => runStepAction(4, { action: 'select_prototype_version', versionId: ver.id }, [6]);
-          const voiceUiBtn = createPerImageVoiceOptimizeButton({
-            disabled: busy || blocked,
-            onSpoken: (spoken) => {
-              void triggerStep5SdGenerate(spoken);
-            },
-          });
-          if (!uploadOnly) card.append(voiceUiBtn);
-          attachRecordingControl(voiceUiBtn);
-          card.append(pickBtn);
-          grid.append(card);
-        });
-        secGal.append(grid);
-        box.append(secGal);
-      }
+      renderPrototypeGallery(box, st, {
+        escapeHtml, busy, blocked, weightsMissing: imageStatus.flux2WeightsReady === false,
+        uploadOnly, workspacePrototypes, curScenario, curStyle, current: () => workshop,
+        generate: triggerStep5SdGenerate, compress: compressImageToDataUrl, open: openImageLightbox,
+        voice: createPerImageVoiceOptimizeButton, request: runStepAction,
+      });
     }
 
     container.append(box);
@@ -8022,14 +7761,15 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     });
     if (view.card === 8 && protoThumbs.length > 0) {
       const stripWrap = document.createElement('div');
-      stripWrap.innerHTML = `<div style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:4px">🖼️ ${t(`第 05 步待测原型（共 ${protoThumbs.length} 张 · 点击全屏展示给测试用户）`, `Step 05 Prototypes (${protoThumbs.length} · Click to present full-screen)`)}</div>`;
+      stripWrap.innerHTML = `<div style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:4px">🖼️ ${t(`待测原型 · 请参与者独立完成下方目标（${protoThumbs.length} 张）`, `Prototypes (${protoThumbs.length}) · Let the participant try the task below unaided`)}</div>`;
       const strip = document.createElement('div');
       strip.className = 'dschool-proto-strip';
       protoThumbs.slice(0, 12).forEach((item) => {
         const tb = document.createElement('button');
         tb.type = 'button';
         tb.className = 'dschool-proto-thumb';
-        tb.innerHTML = `<img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.label)}" /><span>${escapeHtml(item.label)}</span>`;
+        const present = t(`全屏展示 ${item.label}`, `Present ${item.label} full-screen`);
+        tb.innerHTML = `<img src="${escapeHtml(item.src)}" alt="" /><span>${escapeHtml(present)}</span>`;
         tb.onclick = () => openImageLightbox(item.src, item.label);
         strip.append(tb);
       });
@@ -8115,8 +7855,10 @@ async function saveTestStep(change: TestSave, cards: number[]) {
     view.saved();
     if (change.action === 'update_field') view.select(8);
     editingCard = false;
-    showToast(change.action === 'confirm_step' ? t('第 06 步已确认。', 'Step 06 confirmed.')
-      : t('已保存。', 'Saved.'), 'ok');
+    if (change.action === 'confirm_step') showToast(t('第 06 步已确认。', 'Step 06 confirmed.'), 'ok');
+    else if (change.action === 'save_feedback_grid' && change.improvements) {
+      showToast(t('迭代记录已保存', 'Iteration record saved'), 'ok');
+    }
   } catch (err) {
     if (current()) showToast((err as Error).message, 'error');
   } finally {
@@ -8217,7 +7959,7 @@ async function apiWithJobPoll<T>(url: string, payload: Record<string, unknown>, 
 }
 
 async function triggerStep5SdGenerate(iterationNote = '') {
-  if (!workshop || busy || drawingBlocked() || prototypeRequiresUpload()) return;
+  if (!workshop || busy || drawingBlocked() || !imageStatus.flux2Ready || prototypeRequiresUpload()) return;
   const st = workshop.steps[4];
   const scenario = st.prototypeScenario || 'app';
   const style = st.prototypeStyle || 'modern-ui';
@@ -8606,7 +8348,7 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     if (res.generateDiscoveryCard) {
       await syncMaterializedArtifacts(1, [2]);
     }
-    if (res.reply && (opts?.fromVoice || autoSpeakReplies) && !document.getElementById('activity-timer-overlay')) {
+    if (canNarrate() && res.reply && (opts?.fromVoice || autoSpeakReplies) && !document.getElementById('activity-timer-overlay')) {
       void voiceController.speakText(res.reply, facilitatorSpeechSpeed);
     }
     if (res.reply) {
@@ -8748,6 +8490,7 @@ function renderReportPage() {
   const count = workshop.steps.filter((s) => s.confirmed).length;
   const rep = workshop.report;
   const nextFact = REPORT_SUPPLEMENTS.find(([id]) => !(id in (rep.facts || {})));
+  const modelReady = Boolean(engineStatus.ok || getActiveAidtCloudPayload());
   const nextFactLabel = nextFact ? t(nextFact[1], nextFact[2]) : '';
 
   const activeMd = reportEditing && reportDraftMarkdown !== null ? reportDraftMarkdown : rep.markdown;
@@ -8781,8 +8524,8 @@ function renderReportPage() {
             </div>
           </div>
           <div class="facilitator-apple-actions">
-            <button id="btn-report-intro" type="button" class="fac-primary-btn">🔊 ${t('重播本步引导', 'Replay Intro')}</button>
-            <button id="btn-report-mute" type="button" class="fac-icon-btn" title="${t('立即静音/停止当前语音播报', 'Mute / stop current speech')}">🔇</button>
+            <button id="btn-report-intro" ${voiceState === 'speaking' ? 'hidden' : ''} type="button" class="fac-primary-btn">${canNarrate() ? t('🔊 重播本步引导', '🔊 Replay Intro') : t('设置语音', 'Set up voice')}</button>
+            <button id="btn-report-mute" ${voiceState === 'speaking' ? '' : 'hidden'} type="button" class="fac-icon-btn" title="${t('立即静音/停止当前语音播报', 'Mute / stop current speech')}">🔇</button>
             <div class="fac-settings-wrap">
               <button id="btn-fac-settings" type="button" class="fac-icon-btn" title="${t('语音与麦克风设置', 'Voice & Mic Settings')}">⚙</button>
               <div class="fac-settings-menu" id="fac-settings-menu" hidden>
@@ -8848,13 +8591,13 @@ function renderReportPage() {
               : ''
           }
           <div class="card-box">
-            <strong>${t('生成完整图文项目总结报告（默认导出 PDF）', 'Generate Illustrated Project Report (PDF Default)')}</strong>
-            <p>${t('整合第 01–06 步的产物、用户原话、投票结果、原型、故事板、反馈和白板照片，下载 A4 图文报告。', 'Download an illustrated A4 report with artifacts, quotes, votes, prototypes, storyboards, feedback and whiteboard photos from Steps 01–06.')}</p>
+            <strong>${rep.markdown ? t('重新生成报告', 'Regenerate report') : t('生成图文项目报告', 'Generate illustrated report')}</strong>
+            <p>${reportSummary(workshop)}</p>
             <div class="actions">
-              <button class="accent" id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' && !(projectGroup && getActiveAidtCloudPayload()) ? 'hidden' : ''} ${busy || (!engineStatus.ok && !getActiveAidtCloudPayload()) ? 'disabled' : ''}>
-                ${reportGeneration === 'model' ? reportProgress : getActiveAidtCloudPayload() ? t('✨ 云端模型生成图文报告 + 下载 PDF', '✨ Cloud Report + PDF') : t('✨ 本地模型生成图文报告 + 下载 PDF', '✨ Generate AI Illustrated Report + PDF')}
+              <button id="btn-gen-fast" class="${rep.markdown ? 'ghost' : 'primary'}" ${busy ? 'disabled' : ''}>${reportGeneration === 'template' ? reportProgress : rep.markdown ? t('重新生成并替换正文', 'Regenerate and replace text') : t('快速整合全部产物 + 下载 PDF', 'Fast assemble + download PDF')}</button>
+              <button id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' && !(projectGroup && getActiveAidtCloudPayload()) ? 'hidden' : ''} ${busy || !modelReady ? 'disabled' : ''}>
+                ${reportGeneration === 'model' ? reportProgress : getActiveAidtCloudPayload() ? t('云端模型生成 + 下载 PDF', 'Cloud model + PDF') : modelReady ? t('本地模型生成 + 下载 PDF', 'Local model + PDF') : t('本地模型未就绪', 'Local model unavailable')}
               </button>
-              <button id="btn-gen-fast" ${busy ? 'disabled' : ''}>${reportGeneration === 'template' ? reportProgress : t('⚡ 快速整合全部产物 + 下载 PDF', '⚡ Fast Assemble All Artifacts + PDF')}</button>
             </div>
           </div>
           ${reportGeneration ? `<div class="ai-thinking-bar">✦ ${reportProgress}</div>` : ''}
@@ -8898,7 +8641,7 @@ function renderReportPage() {
       { once: true }
     );
   }
-  appEl.querySelector('#btn-report-intro')?.addEventListener('click', () => playStepOpeningVoice(7));
+  appEl.querySelector('#btn-report-intro')?.addEventListener('click', () => replayIntro(7));
   appEl.querySelector('#btn-report-auto-intro')?.addEventListener('click', () => {
     autoIntroVoice = !autoIntroVoice;
     render();
@@ -8968,13 +8711,16 @@ function renderReportPage() {
     refresh: render,
   }) : null;
 
-  const triggerDownloadIllustratedPdf = async (statusEl?: HTMLElement | null) => {
+  const triggerDownloadIllustratedPdf = async () => {
     if (!workshop) return;
-    const fullHtml = buildIllustratedReportPdfHtml(workshop);
-    const filename = `${workshop.title || 'AIDT'}-${t('图文项目总结报告', 'Illustrated-Project-Report')}.pdf`;
-    await withReportExport(workshop.id, appEl, () => engineStatus.mode === 'cloud-web'
-      ? downloadReportPdf(fullHtml, filename, statusEl)
-      : downloadPdfFromHtml(fullHtml, filename, 'a4-portrait', statusEl ?? null));
+    const source = workshop;
+    const cloud = engineStatus.mode === 'cloud-web';
+    const filename = `${source.title || 'AIDT'}-${t('图文项目总结报告', 'Illustrated-Project-Report')}.pdf`;
+    await exportPdf(source, appEl, notice => {
+      const html = buildIllustratedReportPdfHtml(source);
+      return cloud ? downloadReportPdf(html, filename, notice)
+        : downloadPdfFromHtml(html, filename, 'a4-portrait', notice);
+    }, !cloud && useNativeMacPdfSave());
   };
 
   const triggerGen = async (useLocalModel: boolean) => {
@@ -9017,14 +8763,7 @@ function renderReportPage() {
       renderTopbar();
       render();
     }
-    if (generatedOk && workshop) {
-      try {
-        const statusEl = appEl.querySelector<HTMLElement>('#rep-pdf-status');
-        await triggerDownloadIllustratedPdf(statusEl);
-      } catch (err) {
-        showToast((err as Error).message || t('PDF 自动下载失败，请点击右上角按钮重试', 'Auto PDF download failed — click Download PDF to retry'), 'error');
-      }
-    }
+    if (generatedOk && workshop) await triggerDownloadIllustratedPdf();
   };
 
   appEl.querySelector('#btn-gen-ai')?.addEventListener('click', () => triggerGen(true));
@@ -9087,7 +8826,7 @@ function renderReportPage() {
   const actions = document.createElement('div');
   actions.className = 'actions';
   actions.style.cssText = 'margin-bottom:10px;gap:6px;flex-wrap:wrap';
-  actions.innerHTML = reportButtons(rep, reportEditing, reportDirty);
+  actions.innerHTML = reportButtons(rep, reportEditing, reportDirty, canPackagePrototype(workshop));
   body.append(actions);
 
   if (repNotice?.isFallback) {
@@ -9106,6 +8845,7 @@ function renderReportPage() {
   statusLine.setAttribute('role', 'status');
   statusLine.textContent = reportStatus(rep, reportDirty);
   body.append(statusLine);
+  mountDelivery(body, workshop);
 
   if (reportEditing && (reportDraftMarkdown !== null || rep.markdown)) {
     const ta = document.createElement('textarea');
@@ -9128,6 +8868,8 @@ function renderReportPage() {
       }
       body.querySelectorAll<HTMLButtonElement>('#rep-archive, #rep-home').forEach(el => { el.hidden = !confirmed; });
       statusLine.textContent = reportStatus(rep, reportDirty);
+      const receipt = body.querySelector<HTMLElement>('#report-delivery');
+      if (receipt) receipt.hidden = reportDirty || !workshop || !deliveryText(workshop);
       const wcEl = appEl.querySelector('#report-word-count');
       if (wcEl && workshop) {
         const len = ta.value.replace(/\s+/g, '').length;
@@ -9140,6 +8882,7 @@ function renderReportPage() {
       }
     };
     body.append(ta);
+    bindTextNavigation(ta, workshop.id);
     bindReportEditor(body, ta, rep.markdown ?? '', async () => {
       if (!await persistEditorDraft('save')) return;
       const { selectionStart, selectionEnd, scrollTop } = ta;
@@ -9159,7 +8902,7 @@ function renderReportPage() {
     mountReportPreview(body, workshop.id, iframe);
   }
 
-  body.querySelector('#rep-md')?.addEventListener('click', async (e) => {
+  body.querySelectorAll('#rep-md, #rep-package').forEach(button => button.addEventListener('click', async (e) => {
     syncLiveReportEditor();
     const currentMd = reportEditing && reportDraftMarkdown !== null ? reportDraftMarkdown : workshop?.report.markdown;
     if (!workshop || !currentMd) return;
@@ -9175,14 +8918,14 @@ function renderReportPage() {
       const path = `/api/workshops/${source.id}/report/markdown`;
       await withReportExport(source.id, appEl, async () => {
         const res = await (groupRequest(path) ?? fetch(resolveApiUrl(path)));
-        await downloadMarkdown(res, source.title);
+        await exportMarkdown(res, source, button.id === 'rep-package');
       });
     } catch (err) {
       showToast(formatReportApiError(err, getLang()), 'error');
     } finally {
       if (btn) btn.disabled = false;
     }
-  });
+  }));
 
   body.querySelector('#rep-toggle')?.addEventListener('click', async () => {
     if (reportEditing) {
@@ -9212,18 +8955,14 @@ function renderReportPage() {
     if (!workshop) return;
     syncLiveReportEditor();
     const btn = e.currentTarget as HTMLButtonElement | null;
-    let statusEl = body.querySelector<HTMLElement>('#rep-pdf-status');
     if (btn) btn.disabled = true;
     try {
       if (reportEditing && (reportDirty || (reportDraftMarkdown !== null && reportDraftMarkdown !== workshop.report.markdown))) {
         const saved = await persistEditorDraft('save');
         if (!saved) return;
         render();
-        statusEl = appEl.querySelector<HTMLElement>('#rep-pdf-status');
       }
-      await triggerDownloadIllustratedPdf(statusEl);
-    } catch (err) {
-      if (!statusEl) showToast(formatReportApiError(err, getLang()), 'error');
+      await triggerDownloadIllustratedPdf();
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -9602,9 +9341,6 @@ function renderModelsCatalogBody(container: HTMLElement) {
     if (target) target.items.push(m);
   }
 
-  const isCatalogModelInstalled = (m?: ModelCatalogItem | null) =>
-    Boolean(m && (m.installed || m.status === 'completed' || m.status === 'installed'));
-
   const hasCategoryInstalled = (role: 'llm' | 'voice' | 'image'): boolean => {
     if (role === 'llm') {
       return (
@@ -9717,7 +9453,7 @@ function renderModelsCatalogBody(container: HTMLElement) {
         return `
           <div class="hw-rec-item ${stateClass}" data-hw-role="${entry.role}">
             <div class="hw-rec-item-head">
-              <span class="hw-rec-role">${roleIcons[entry.role]} ${escapeHtml(tHwRole(entry.role, entry.roleLabel))} <em class="hw-rec-req-tag">${t('必装', 'Required')}</em></span>
+              <span class="hw-rec-role">${roleIcons[entry.role]} ${escapeHtml(tHwRole(entry.role, entry.roleLabel))} <em class="hw-rec-req-tag">${t('推荐', 'Recommended')}</em></span>
               ${statusBadge}
             </div>
             <div class="hw-rec-model-name">${escapeHtml(tModelName(entry.id, entry.name))}</div>
@@ -9743,9 +9479,9 @@ function renderModelsCatalogBody(container: HTMLElement) {
       const installAllBtn =
         pendingInstallIds.length > 0
           ? `<button type="button" class="primary" id="btn-hw-install-all">${t(`⬇ 一键安装全部待装推荐模型（共 ${pendingInstallIds.length} 项）`, `⬇ Install All Recommended (${pendingInstallIds.length})`)}</button>`
-          : `<button type="button" class="accent" disabled>${t('⏳ 正在后台下载必装模型，请稍候…', '⏳ Downloading required models…')}</button>`;
+          : `<button type="button" class="accent" disabled>${t('⏳ 正在后台下载推荐模型，请稍候…', '⏳ Downloading recommended models…')}</button>`;
       const gateBtn = onboardingFirstLaunch
-        ? `<button type="button" class="ghost hw-gate-btn" disabled title="${t('首次使用请先安装文本、语音与图片三类模型', 'Install Text, Voice & Image models first')}">${t(`请先完成 3 类模型安装后进入工作坊（${readyRoleCount}/3）`, `Install all 3 model types to continue (${readyRoleCount}/3)`)}</button>`
+        ? `<button type="button" class="ghost hw-gate-btn" id="btn-hw-enter-workshop">${t('先用离线模板进入工作坊', 'Start with offline templates')}</button>`
         : '';
       primaryCtaHtml = `${installAllBtn}${gateBtn}`;
     }
@@ -9753,16 +9489,16 @@ function renderModelsCatalogBody(container: HTMLElement) {
     const summaryNote = allThreeReady
       ? t('🎉 文本、语音、图片三类核心本地模型已全部就绪，可随时离线开启完整设计思维工作坊！', '🎉 All 3 core local model categories (Text, Voice, Image) are ready!')
       : anyDownloading
-        ? t(`正在下载必装模型（已完成 ${readyRoleCount}/3，待完成：${missingRoleLabels.join('、')}）…`, `Downloading required models (${readyRoleCount}/3 ready, remaining: ${missingRoleLabels.join(', ')})…`)
-        : t(`首次使用需安装文本、语音、图片三类本地模型（当前 ${readyRoleCount}/3 已就绪，还需安装：${missingRoleLabels.join('、')}）。也可在下方列表中替换为同类别其他模型。`, `First-time setup requires Text, Voice & Image models (${readyRoleCount}/3 ready; missing: ${missingRoleLabels.join(', ')}).`);
+        ? t(`正在下载推荐模型（已完成 ${readyRoleCount}/3，待完成：${missingRoleLabels.join('、')}）…`, `Downloading recommended models (${readyRoleCount}/3 ready, remaining: ${missingRoleLabels.join(', ')})…`)
+        : t(`可直接用模板整理访谈、上传原型并导出报告。按需安装本地模型（${readyRoleCount}/3 已就绪，尚缺${missingRoleLabels.join('、')}）。`, `Templates, uploads and reports work without models. Optional local models (${readyRoleCount}/3 ready; missing: ${missingRoleLabels.join(', ')}).`);
 
     return `
       <section class="hw-recommend-card">
         <div class="hw-recommend-top">
           <div class="hw-recommend-title">
-            <h2>${onboardingFirstLaunch ? t('欢迎使用 AIDT · 首次启动硬件检测与三类必装模型推荐', 'Welcome to AIDT · Hardware Check & Required Models') : t('本机硬件配置检测与三类模型推荐', 'Local Hardware Detection & Model Recommendations')}</h2>
+            <h2>${onboardingFirstLaunch ? t('欢迎使用 AIDT · 首次启动硬件检测与模型推荐', 'Welcome to AIDT · Hardware Check & Recommended Models') : t('本机硬件配置检测与三类模型推荐', 'Local Hardware Detection & Model Recommendations')}</h2>
             <span class="hw-tier-badge">${escapeHtml(tHwTier(hardwareInfo.tier, hardwareInfo.tierLabel))}</span>
-            <span class="hw-progress-pill ${allThreeReady ? 'is-ready' : ''}">${t(`必装进度 ${readyRoleCount} / 3`, `${readyRoleCount} / 3 Ready`)}</span>
+            <span class="hw-progress-pill ${allThreeReady ? 'is-ready' : ''}">${t(`就绪进度 ${readyRoleCount} / 3`, `${readyRoleCount} / 3 Ready`)}</span>
           </div>
         </div>
         <div class="hw-spec-pills">
@@ -9878,6 +9614,7 @@ function renderModelsCatalogBody(container: HTMLElement) {
 
   container.querySelector('#btn-hw-enter-workshop')?.addEventListener('click', () => {
     onboardingFirstLaunch = false;
+    try { sessionStorage.setItem('aidt.voice.later', '1'); } catch { /* Optional. */ }
     try {
       localStorage.setItem('aidt_onboarding_dismissed_v1', '1');
       localStorage.setItem('aidt_onboarding_completed_v2', '1');
@@ -10115,7 +9852,10 @@ function showQwenTtsStartupPrompt() {
     </div>
   `;
   document.body.appendChild(overlay);
-  const close = () => overlay.remove();
+  const close = () => {
+    overlay.remove();
+    try { sessionStorage.setItem('aidt.voice.later', '1'); } catch { /* Optional. */ }
+  };
   overlay.querySelector('#qwen-tts-prompt-close')?.addEventListener('click', close);
   overlay.querySelector('#qwen-tts-prompt-later')?.addEventListener('click', close);
   overlay.addEventListener('click', (ev) => {
@@ -10253,7 +9993,7 @@ async function loadDirectory() {
   await Promise.all([refreshEngine(), refreshVoiceEngine(), refreshImageEngine(), refreshModelsCatalog(false)]);
 
   // Auto-start local Ollama in background if not yet running (no manual start needed)
-  if (!engineStatus.ok) {
+  if (!engineStatus.ok && !engineStatus.message?.startsWith('isolated_mode_blocks_host_ollama')) {
     try {
       const st = await api<EngineStatus>('/api/engine/start', {
         method: 'POST',
@@ -10326,8 +10066,9 @@ async function loadDirectory() {
     render();
   }
 
-  // Always prompt to download default TTS engine (Qwen3-TTS Q5_K) on startup when not installed
+  // An explicit request from the voice controls can still open setup after dismissal.
   if (!isEmbeddedInWorkspaceX && !hasLocalVoice && page !== 8 && viewParam !== 'academy') {
+    try { if (sessionStorage.getItem('aidt.voice.later')) return; } catch { /* Optional. */ }
     showQwenTtsStartupPrompt();
   }
 }

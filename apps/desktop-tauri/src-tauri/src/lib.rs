@@ -12,6 +12,7 @@ use workspacex_core::{
     DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT,
 };
 
+mod aidt_pdf;
 mod sidecar_watchdog;
 mod wechat_login;
 
@@ -566,6 +567,7 @@ const ISOLATED_FORBIDDEN_PROGRAM_ENV_VARS: &[&str] = &[
     "WORKSPACEX_STATIC_WEB_DIR",
     "WORKSPACEX_RUNTIME_ROOT",
     "AIDT_PDF_BIN",
+    "AIDT_BUNDLED_RESOURCES_DIR",
     "AIDT_FORMA_BIN",
     "AIDT_SDCPP_RUNTIME",
     "AIDT_STT_RUNTIME",
@@ -1625,13 +1627,7 @@ pub fn run() {
                 "AIDT_ENGINE_DIR".to_string(),
                 engine_dir.to_string_lossy().to_string(),
             ));
-            let pdf_bin = engine_dir.join("runtime").join("aidt-pdf");
-            if (is_isolated_mode || std::env::var("AIDT_PDF_BIN").is_err()) && pdf_bin.is_file() {
-                aidt_env.push((
-                    "AIDT_PDF_BIN".to_string(),
-                    pdf_bin.to_string_lossy().to_string(),
-                ));
-            }
+            aidt_pdf::configure(&mut aidt_env, engine_dir, is_isolated_mode);
             let forma_name = if cfg!(target_os = "windows") {
                 "forma.exe"
             } else {

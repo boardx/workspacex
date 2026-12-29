@@ -446,7 +446,7 @@ fn custom_action<'a>(topic: &'a str, who: &str) -> Option<(String, &'a str)> {
     ))
 }
 
-fn probe(raw: &str, en: bool) -> String {
+fn probe(raw: &str, en: bool, followup: bool) -> String {
     let detail = raw.trim().trim_end_matches(['。', '.']).trim();
     if detail.ends_with(['?', '？']) {
         return detail.to_owned();
@@ -457,6 +457,9 @@ fn probe(raw: &str, en: bool) -> String {
             .any(|w| detail.to_ascii_lowercase().starts_with(w))
         {
             return format!("{detail}?");
+        }
+        if followup {
+            return format!("Thinking about “{detail}”, what information influenced your decision?");
         }
         return format!("Thinking about “{detail}”, what did you actually do that time?");
     }
@@ -480,6 +483,8 @@ fn probe(raw: &str, en: bool) -> String {
     .any(|s| detail.contains(s))
     {
         format!("回到那一次，{detail}？")
+    } else if followup {
+        format!("关于「{detail}」，当时哪些信息影响了你的决定？")
     } else {
         format!("说到「{detail}」，能讲讲你当时具体做了什么、结果怎样吗？")
     }
@@ -527,9 +532,11 @@ fn feedback_questions(feedback: &str, en: bool) -> Vec<String> {
             {
                 return None;
             }
-            Some(probe(text, en))
+            Some(text)
         })
         .take(4)
+        .enumerate()
+        .map(|(n, text)| probe(text, en, n > 0))
         .collect()
 }
 

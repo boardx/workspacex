@@ -1,5 +1,32 @@
 use super::{parse_explicit_fields, Value, STEP_REQUIRED};
 
+/// Only these observation fields can accompany the four-quadrant editor.
+/// A field omitted by an older client must survive an unrelated feedback edit.
+pub(crate) fn save_observation_fields(step: &mut Value, body: &Value) {
+    for key in ["测试计时", "迭代分工"] {
+        if let Some(value) = body["fields"][key].as_str() {
+            step["fields"][key] = Value::String(value.trim().to_owned());
+        }
+    }
+}
+
+#[test]
+fn observation_edits_are_partial_and_scoped() {
+    use serde_json::json;
+    let mut step = json!({"fields":{"测试计时":"原值","迭代分工":"甲","其它":"乙"}});
+    save_observation_fields(&mut step, &json!({"fields":{"测试计时":"", "其它":"丙"}}));
+    assert_eq!(
+        step["fields"],
+        json!({"测试计时":"", "迭代分工":"甲","其它":"乙"})
+    );
+    save_observation_fields(
+        &mut step,
+        &json!({"fields":{"测试计时":"02:35 · 已完成","迭代分工":"P1 | 加粗 | 乙 | 周一"}}),
+    );
+    assert_eq!(step["fields"]["迭代分工"], "P1 | 加粗 | 乙 | 周一");
+    assert_eq!(step["fields"]["测试计时"], "02:35 · 已完成");
+}
+
 /// Before testing, preserve the speaker's task verbatim. An inherited goal and a
 /// plan to observe a user are not observations or decisions to change the design.
 pub(super) fn fields(ws: &Value, step: usize, text: &str) -> Option<Vec<(String, String)>> {

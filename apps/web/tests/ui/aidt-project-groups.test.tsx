@@ -154,10 +154,10 @@ describe("AIDT 项目小组", () => {
     expect(card).toHaveTextContent("未命名成员");
     expect(card).not.toHaveTextContent(/guest|alice/);
     expect(ui.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
-    expect(ui.getByText("2/6")).toBeVisible();
+    expect(ui.getByText("2/7")).toBeVisible();
   });
 
-  it("六步与报告分别展示，未授权和只读小组没有封面跳转或写操作", async () => {
+  it("七步进度包含已确认的报告，未授权和只读小组没有封面跳转或写操作", async () => {
     mocks.request.mockResolvedValueOnce({ groups: [
       { ...group, completedSteps: 6, reported: false, memberIds: [] },
       { ...other, completedSteps: 6, reported: true },
@@ -169,7 +169,8 @@ describe("AIDT 项目小组", () => {
     expect(within(cards[1]!).getByText("已成稿")).toBeVisible();
     for (const card of cards) {
       const ui = within(card);
-      expect(ui.getByText("6/6")).toBeVisible();
+      expect(ui.getByText(card === cards[0] ? "6/7" : "7/7")).toBeVisible();
+      expect(ui.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "7");
       expect(ui.queryByRole("link")).toBeNull();
       expect(ui.queryByRole("button")).toBeNull();
     }
@@ -260,7 +261,7 @@ describe("AIDT 项目小组", () => {
       expect(within(card).getByRole("button", { name: "编辑小组 一组" })).toBeEnabled();
       expect(within(card).getByRole("link", { name: "进入工作坊" })).toBeVisible();
       expect(card).toHaveTextContent("周同学");
-      expect(card).toHaveTextContent("0/6");
+      expect(card).toHaveTextContent("0/7");
       expect(card).not.toHaveTextContent(/#|Design Thinking|进行中|student|林老师/);
     };
     await check();

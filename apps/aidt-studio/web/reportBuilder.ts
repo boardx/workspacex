@@ -68,7 +68,7 @@ function discussionExcerpt(log: ActivityLog): string {
   return `${label} · ${text}`;
 }
 
-function featuredPrototype(s5: Workshop['steps'][number] | undefined) {
+export function featuredPrototype(s5: Workshop['steps'][number] | undefined) {
   const gallery = s5?.prototypeGallery || [];
   const forma3dList = s5?.forma3dGallery || [];
   const selectedForma = forma3dList.find((v) => v.id === s5?.selectedForma3dId) || forma3dList.at(-1);
@@ -150,7 +150,8 @@ export const REPORT_PDF_CSS = `
   body {
     margin: 0;
     padding: 28px 34px 40px;
-    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    /* WKWebView maps some PingFang glyphs to Unicode radicals when copying PDF text. */
+    font-family: "Hiragino Sans GB", "STHeiti", "Noto Sans SC", "PingFang SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
     color: #18181b;
     background: #ffffff;
     font-size: 10.5pt;
@@ -166,6 +167,7 @@ export const REPORT_PDF_CSS = `
   }
   .rep-doc { max-width: 720px; margin: 0 auto; overflow-wrap: anywhere; }
   .rep-doc img { max-width: 100%; }
+  @media screen { .rep-doc .reading-now { outline: 2px solid #0f766e; outline-offset: 4px; } }
   .rep-narrative img { max-height: 860px; object-fit: contain; }
   .rep-narrative pre { white-space: pre-wrap; }
   .rep-narrative table { width: 100%; table-layout: fixed; }

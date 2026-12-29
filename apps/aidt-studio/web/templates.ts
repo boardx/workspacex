@@ -1,8 +1,8 @@
 import type { Workshop } from './types';
+import { displayAssignments, feedbackLabels, suggestedQuestions } from './testRecords';
 import { completedInterviews, savedDiscoveryPages } from './discoveryCards';
 import { personaPhoto } from './personaCards';
 import { isEn, t, tArtifactTitle, tField } from './i18n';
-import { resolveMediaUrl } from './runtimeConfig';
 
 export const LOGO_HORIZONTAL = './assets/logo-horizontal.png';
 export const LOGO_WORKSPACEX = './assets/logo-workspacex.png';
@@ -18,7 +18,7 @@ function cardFooterHtml(code: string): string {
 export const CARD_TITLES = [
   '问题方向卡',
   '访谈提纲',
-  '人物发现卡',
+  '用户发现卡',
   '用户画像卡',
   'HMW 问题定义卡',
   '点子描述单',
@@ -31,6 +31,11 @@ export const CARD_TITLES = [
 export function getCardTitle(cardIndex: number): string {
   return tArtifactTitle(CARD_TITLES[cardIndex] || '');
 }
+export function researchCardLabel(index: number): string {
+  const code = ['1-1', '2-1', '2-2', '3-1', '3-2'][index];
+  return (code ? code + ' ' : '') + getCardTitle(index);
+}
+
 export const STEP_META: Array<{
   title: string;
   subtitle: string;
@@ -125,11 +130,11 @@ function buildCardTemplates(): string[] {
       .join('');
 
   return [
-    `<article id="card1" data-title="${t('问题方向卡', 'Problem Direction Card')}"><header>${brand}<div><h1>${t('问题方向卡', 'Problem Direction Card')}</h1><p>Problem Direction</p></div></header><div class="rule"></div><main class="problem"><label class="field hero"><span>${tField('目标用户')}</span><div contenteditable="true" role="textbox" data-field="目标用户" aria-label="${tField('目标用户')}" aria-multiline="true"></div></label><label class="field hero"><span>${tField('具体场景')}</span><div contenteditable="true" role="textbox" data-field="具体场景" aria-label="${tField('具体场景')}" aria-multiline="true"></div></label><label class="field hero"><span>${tField('遇到的问题')}</span><div contenteditable="true" role="textbox" data-field="遇到的问题" aria-label="${tField('遇到的问题')}" aria-multiline="true"></div></label><label class="field note"><span>${tField('为什么值得研究')}</span><div contenteditable="true" role="textbox" data-field="为什么值得研究" aria-label="${tField('为什么值得研究')}" aria-multiline="true">${t('围绕本轮选定命题，探索可落地的用户价值与体验改善。', 'Explore actionable user value and experience improvements around the chosen proposition.')}</div></label><label class="field note"><span>${tField('仍需了解什么')}</span><div contenteditable="true" role="textbox" data-field="仍需了解什么" aria-label="${tField('仍需了解什么')}" aria-multiline="true">${t('真实用户现场经历、关键决策依据与制约条件（待访谈核实）。', 'Real user field experiences, key decision criteria, and constraints (to be verified in interviews).')}</div></label></main>${cardFooterHtml('1-1')}</article>`,
+    `<article id="card1" data-title="${t('问题方向卡', 'Problem Direction Card')}"><header>${brand}<div><h1>${researchCardLabel(0)}</h1><p>Problem Direction</p></div></header><div class="rule"></div><main class="problem"><label class="field hero"><span>${tField('目标用户')}</span><div contenteditable="true" role="textbox" data-field="目标用户" aria-label="${tField('目标用户')}" aria-multiline="true"></div></label><label class="field hero"><span>${tField('具体场景')}</span><div contenteditable="true" role="textbox" data-field="具体场景" aria-label="${tField('具体场景')}" aria-multiline="true"></div></label><label class="field hero"><span>${tField('遇到的问题')}</span><div contenteditable="true" role="textbox" data-field="遇到的问题" aria-label="${tField('遇到的问题')}" aria-multiline="true"></div></label><label class="field note"><span>${tField('为什么值得研究')}</span><div contenteditable="true" role="textbox" data-field="为什么值得研究" aria-label="${tField('为什么值得研究')}" aria-multiline="true">${t('围绕本轮选定命题，探索可落地的用户价值与体验改善。', 'Explore actionable user value and experience improvements around the chosen proposition.')}</div></label><label class="field note"><span>${tField('仍需了解什么')}</span><div contenteditable="true" role="textbox" data-field="仍需了解什么" aria-label="${tField('仍需了解什么')}" aria-multiline="true">${t('真实用户现场经历、关键决策依据与制约条件（待访谈核实）。', 'Real user field experiences, key decision criteria, and constraints (to be verified in interviews).')}</div></label></main>${cardFooterHtml('1-1')}</article>`,
 
     `<article id="card2" data-title="${t('访谈提纲', 'Interview Guide')}"><header>${brand}<div><h1>${t('访谈提纲', 'Interview Guide')}</h1><p>Interview Guide</p></div></header><div class="rule"></div><main class="guide guide-columns"><label class="field primary"><span>${tField('主要问题')}</span><div contenteditable="true" role="textbox" data-field="主要问题" aria-label="${tField('主要问题')}"></div></label><label class="field secondary"><span>${tField('扩展问题')}</span><div contenteditable="true" role="textbox" data-field="扩展问题" aria-label="${tField('扩展问题')}"></div></label></main>${cardFooterHtml('2-1')}</article>`,
 
-    `<article id="card3" data-title="${t('人物发现卡', 'Participant Discovery Card')}"><header>${brand}<div><h1>${t('人物发现卡', 'Participant Discovery Card')}</h1><p>Participant Discovery</p></div></header><div class="rule"></div><main class="discovery"><label class="field photo"><span>${tField('现场照片或情境图')}</span><div contenteditable="true" role="textbox" data-field="现场照片或情境图" aria-label="${tField('现场照片或情境图')}" aria-multiline="true"></div></label><label class="field quote"><span>${tField('学生选出的一句原话')}</span><div contenteditable="true" role="textbox" data-field="学生选出的一句原话" aria-label="${tField('学生选出的一句原话')}" aria-multiline="true"></div></label><label class="field behavior"><span>${tField('观察到的行为')}</span><div contenteditable="true" role="textbox" data-field="观察到的行为" aria-label="${tField('观察到的行为')}" aria-multiline="true">${t('结合现场访谈补充受访者的关键行为与情绪细节。', 'Add key observed behaviors and emotional cues from the field interview.')}</div></label></main>${cardFooterHtml('2-2')}</article>`,
+    `<article id="card3" data-title="${t('用户发现卡', 'Participant Discovery Card')}"><header>${brand}<div><h1>${t('用户发现卡', 'Participant Discovery Card')}</h1><p>Participant Discovery</p></div></header><div class="rule"></div><main class="discovery"><label class="field photo"><span>${tField('现场照片或情境图')}</span><div contenteditable="true" role="textbox" data-field="现场照片或情境图" aria-label="${tField('现场照片或情境图')}" aria-multiline="true"></div></label><label class="field quote"><span>${tField('学生选出的一句原话')}</span><div contenteditable="true" role="textbox" data-field="学生选出的一句原话" aria-label="${tField('学生选出的一句原话')}" aria-multiline="true"></div></label><label class="field behavior"><span>${tField('观察到的行为')}</span><div contenteditable="true" role="textbox" data-field="观察到的行为" aria-label="${tField('观察到的行为')}" aria-multiline="true">${t('结合现场访谈补充受访者的关键行为与情绪细节。', 'Add key observed behaviors and emotional cues from the field interview.')}</div></label></main>${cardFooterHtml('2-2')}</article>`,
 
     `<article id="card4" data-title="${t('用户画像卡', 'User Persona Card')}"><header>${brand}<div><h1>${t('用户画像卡', 'User Persona Card')}</h1><p>Persona · A1 Landscape</p></div></header><div class="rule"></div><main class="persona-wall"><div class="persona-hero"><div class="persona-portrait-box" data-persona-portrait><div class="persona-portrait-empty">👤 ${t('用户肖像（AI 自动生成 / 支持上传替换）', 'User Portrait (AI / Upload)')}</div></div><div class="identity-grid"><label class="field"><span>${tField('姓名')}</span><div contenteditable="true" role="textbox" data-field="姓名" aria-label="${tField('姓名')}"></div></label><label class="field"><span>${tField('性别')}</span><div contenteditable="true" role="textbox" data-field="性别" aria-label="${tField('性别')}">${notSet}</div></label><label class="field"><span>${tField('年龄')}</span><div contenteditable="true" role="textbox" data-field="年龄" aria-label="${tField('年龄')}">${notSet}</div></label><label class="field"><span>${tField('职位')}</span><div contenteditable="true" role="textbox" data-field="职位" aria-label="${tField('职位')}"></div></label><label class="field"><span>${tField('行业')}</span><div contenteditable="true" role="textbox" data-field="行业" aria-label="${tField('行业')}"></div></label><label class="field"><span>${tField('区域')}</span><div contenteditable="true" role="textbox" data-field="区域" aria-label="${tField('区域')}"></div></label><label class="field"><span>${tField('教育水平')}</span><div contenteditable="true" role="textbox" data-field="教育水平" aria-label="${tField('教育水平')}">${notSet}</div></label><label class="field"><span>${tField('家庭情况')}</span><div contenteditable="true" role="textbox" data-field="家庭情况" aria-label="${tField('家庭情况')}">${notSet}</div></label><label class="field"><span>${tField('收入水平')}</span><div contenteditable="true" role="textbox" data-field="收入水平" aria-label="${tField('收入水平')}">${notSet}</div></label></div></div><section><h2>${tField('用户描述')}</h2><div class="notes-grid">${noteCells('用户描述')}</div></section><section><h2>${tField('目标和需求')}</h2><div class="notes-grid">${noteCells('目标和需求')}</div></section><section><h2>${tField('行为与偏好')}</h2><div class="notes-grid">${noteCells('行为与偏好')}</div></section><section><h2>${tField('痛点和挑战')}</h2><div class="notes-grid">${noteCells('痛点和挑战')}</div></section><section><h2>${tField('动机')}</h2><div class="notes-grid">${noteCells('动机')}</div></section><section><h2>${tField('影响因素')}</h2><div class="notes-grid">${noteCells('影响因素')}</div></section></main>${cardFooterHtml('3-1')}</article>`,
 
@@ -141,7 +146,7 @@ function buildCardTemplates(): string[] {
 
     `<article id="card8" data-title="${t('测试问题清单', 'Test Checklist')}"><header>${brand}<div><h1>${t('测试问题清单', 'Test Checklist')}</h1><p>Test Checklist</p></div></header><div class="rule"></div><main class="checklist"><label class="field context"><span>${tField('本轮唯一测试目标')}</span><div contenteditable="true" role="textbox" data-field="本轮唯一测试目标" aria-label="${tField('本轮唯一测试目标')}" aria-multiline="true"></div></label><label class="field source"><span>${tField('使用的原型版本')}</span><div contenteditable="true" role="textbox" data-field="使用的原型版本" aria-label="${tField('使用的原型版本')}" aria-multiline="true"></div></label><label class="field tasks"><span>${tField('要请参与者做什么')}</span><div contenteditable="true" role="textbox" data-field="要请参与者做什么" aria-label="${tField('要请参与者做什么')}" aria-multiline="true"></div></label><label class="field questions"><span>${tField('要问的问题')}</span><div contenteditable="true" role="textbox" data-field="要问的问题" aria-label="${tField('要问的问题')}" aria-multiline="true"></div></label><label class="field observation"><span>${tField('现场观察重点')}</span><div contenteditable="true" role="textbox" data-field="现场观察重点" aria-label="${tField('现场观察重点')}" aria-multiline="true"></div></label></main>${cardFooterHtml('6-1')}</article>`,
 
-    `<article id="card9" data-title="${t('四格反馈表', 'Feedback Capture Grid')}"><header>${brand}<div><h1>${t('四格反馈表', 'Feedback Capture Grid')}</h1><p>Feedback Capture Grid</p></div></header><div class="rule"></div><main class="feedback"><label class="field positive"><span>${tField('＋ 有效的地方')}</span><div contenteditable="true" role="textbox" data-field="＋ 有效的地方" aria-label="${tField('＋ 有效的地方')}" aria-multiline="true"></div></label><label class="field negative"><span>${tField('− 不顺的地方')}</span><div contenteditable="true" role="textbox" data-field="− 不顺的地方" aria-label="${tField('− 不顺的地方')}" aria-multiline="true"></div></label><label class="field question"><span>${tField('？ 疑问')}</span><div contenteditable="true" role="textbox" data-field="？ 疑问" aria-label="${tField('？ 疑问')}" aria-multiline="true"></div></label><label class="field new"><span>${tField('✦ 新点子')}</span><div contenteditable="true" role="textbox" data-field="✦ 新点子" aria-label="${tField('✦ 新点子')}" aria-multiline="true"></div></label></main>${cardFooterHtml('6-2')}</article>`,
+    `<article id="card9" data-title="${t('四格反馈表', 'Feedback Capture Grid')}"><header>${brand}<div><h1>${t('四格反馈表', 'Feedback Capture Grid')}</h1><p>Feedback Capture Grid</p></div></header><div class="rule"></div><main class="feedback"><label class="field positive"><span>${feedbackLabels().positive}</span><div contenteditable="true" role="textbox" data-field="＋ 有效的地方" aria-label="${feedbackLabels().positive}" aria-multiline="true"></div></label><label class="field negative"><span>${feedbackLabels().negative}</span><div contenteditable="true" role="textbox" data-field="− 不顺的地方" aria-label="${feedbackLabels().negative}" aria-multiline="true"></div></label><label class="field question"><span>${feedbackLabels().question}</span><div contenteditable="true" role="textbox" data-field="？ 疑问" aria-label="${feedbackLabels().question}" aria-multiline="true"></div></label><label class="field new"><span>${feedbackLabels().newIdea}</span><div contenteditable="true" role="textbox" data-field="✦ 新点子" aria-label="${feedbackLabels().newIdea}" aria-multiline="true"></div></label></main>${cardFooterHtml('6-2')}</article>`,
 
     `<article id="card10" data-title="${t('迭代记录卡', 'Iteration Record Card')}"><header>${brand}<div><h1>${t('迭代记录卡', 'Iteration Record Card')}</h1><p>Iteration Record</p></div></header><div class="rule"></div><main class="iteration"><label class="field evidence"><span>${tField('测试发现与证据')}</span><div contenteditable="true" role="textbox" data-field="测试发现与证据" aria-label="${tField('测试发现与证据')}" aria-multiline="true"></div></label><label class="field now"><span>${tField('当前要改进的列表')}</span><div contenteditable="true" role="textbox" data-field="当前要改进的列表" aria-label="${tField('当前要改进的列表')}" aria-multiline="true"></div></label></main>${cardFooterHtml('6-3')}</article>`,
   ];
@@ -578,21 +583,20 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
         article.querySelector('footer span:last-child')!.textContent = `2-2 · #${number}`;
         base.parentElement!.append(article);
       }
-      if (interviews.length > 1) {
-        article.querySelector('header h1')!.textContent = `${t('人物发现卡', 'Participant Discovery Card')} #${number} · ${who}`;
-      }
+      article.querySelector('header h1')!.textContent = `${researchCardLabel(2)} #${number} · ${who}`;
       article.querySelector('.quote [role=textbox]')!.textContent = rec.selectedQuote;
       article.querySelector('.behavior [role=textbox]')!.textContent = rec.behavior?.trim() || rec.context;
-      const img = doc.createElement('img');
-      img.src = rec.photoDataUrl || resolveMediaUrl('/assets/samples/discovery.jpg');
-      img.alt = rec.photoDataUrl
-        ? t('访谈现场照片', 'Interview Field Photo')
-        : t('访谈情境示意图', 'Interview Context Illustration');
-      img.style.cssText = 'display:block;width:100%;height:auto;max-height:240px;object-fit:contain;border-radius:6px;margin-bottom:6px';
-      const cap = doc.createElement('small');
-      cap.style.cssText = 'display:block;color:#555;font-size:12px';
-      cap.textContent = `${t('受访者', 'Interviewee')} · ${who}${rec.photoDataUrl ? t('（现场照片）', ' (Field Photo)') : t('（情境示意）', ' (Illustration)')}`;
-      article.querySelector('.photo [role=textbox]')!.replaceChildren(img, cap);
+      const photo = article.querySelector('.photo [role=textbox]')!;
+      photo.textContent = t('未上传现场照片', 'No field photo uploaded');
+      if (rec.photoDataUrl) {
+        const img = doc.createElement('img');
+        img.src = rec.photoDataUrl;
+        img.alt = t('访谈现场照片', 'Interview field photo');
+        img.style.cssText = 'display:block;width:100%;height:auto;max-height:240px;object-fit:contain;border-radius:6px;margin-bottom:6px';
+        const cap = doc.createElement('small');
+        cap.textContent = t('受访者 · ', 'Interviewee · ') + who;
+        photo.replaceChildren(img, cap);
+      }
     });
   }
 
@@ -970,10 +974,7 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
         t('请参与者按原型流程完成主要任务。', 'Ask the participant to walk through the primary task using the prototype.');
     const qEl = getFieldEl('要问的问题');
     if (qEl)
-      qEl.textContent = st.testChecklist?.['要问的问题'] || st.fields['要问的问题'] || t(
-        '1. 刚才哪一步最难判断？\n2. 你依据什么决定下一步操作？\n3. 还有哪些信息你希望提前看到？',
-        '1. Which step was hardest to figure out?\n2. What guided your next action?\n3. What information did you wish to see earlier?'
-      );
+      qEl.textContent = st.testChecklist?.['要问的问题'] || st.fields['要问的问题'] || suggestedQuestions(ws);
     const obsEl = getFieldEl('现场观察重点');
     if (obsEl) obsEl.textContent = st.testChecklist?.['现场观察重点'] || st.fields['现场观察重点'] || st.fields['测试目标'] || '';
     const qBox = getFieldEl('要问的问题')?.parentElement;
@@ -1005,15 +1006,24 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
         <table style="width:100%;border-collapse:collapse;font-size:11.5px;color:#333;background:#fff">
           <thead><tr style="background:#eef7f3"><th style="border:1px solid #cfe3da;padding:6px 8px;text-align:center;width:12%">${t('优先级', 'Pri')}</th><th style="border:1px solid #cfe3da;padding:6px 8px;text-align:left;width:48%">${t('具体改进事项', 'Action Item')}</th><th style="border:1px solid #cfe3da;padding:6px 8px;text-align:left;width:20%">${t('负责人', 'Owner')}</th><th style="border:1px solid #cfe3da;padding:6px 8px;text-align:left;width:20%">${t('验证节点', 'Check-in')}</th></tr></thead>
           <tbody>
-            ${['P0', 'P1', 'P2'].map((p) => `<tr><td style="border:1px solid #cfe3da;padding:10px 8px;text-align:center;font-weight:700;color:#0a7a61">${p}</td><td style="border:1px solid #cfe3da;padding:10px 8px"></td><td style="border:1px solid #cfe3da;padding:10px 8px"></td><td style="border:1px solid #cfe3da;padding:10px 8px"></td></tr>`).join('')}
+            ${displayAssignments(st.fields['迭代分工']).map(row => `<tr>${row.map((value, i) =>
+              `<td style="border:1px solid #cfe3da;padding:10px 8px;overflow-wrap:anywhere;${i ? '' : 'text-align:center;font-weight:700;color:#0a7a61'}">${escapeHtml(value)}</td>`
+            ).join('')}</tr>`).join('')}
           </tbody>
         </table>
       `;
+      planWrap.className = 'test-plan-table';
       improveBox.append(planWrap);
     }
   }
 
   // Card 6-2: Feedback Grid
+  if (cardIndex === 8 && st.fields['测试计时']) {
+    const timer = doc.createElement('span');
+    timer.className = 'test-task-time';
+    timer.textContent = st.fields['测试计时'];
+    doc.querySelector('header p')?.replaceChildren(t('任务计时 · ', 'Task time · '), timer);
+  }
   if (cardIndex === 8 && st.feedbackGrid) {
     const map: Record<string, string> = {
       '＋ 有效的地方': st.feedbackGrid.positive,

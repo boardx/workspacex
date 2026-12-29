@@ -1,3 +1,4 @@
+import { completedWorkshopSteps, workshopSteps } from "../../../../aidt-studio/web/groupProgress";
 import { AidtCoverPreview } from "./aidt-cover-picker";
 import { useState } from "react";
 import Link from "next/link";
@@ -34,15 +35,15 @@ function Cover({ group, mine, createdByMe, en }: Pick<Props, "group" | "mine" | 
 
 function Progress({ done, en }: { done: number; en: boolean }) {
   return <div className={styles.progress} role="progressbar" aria-label={en ? "Design steps completed" : "累计完成设计步骤"}
-    aria-valuemin={0} aria-valuemax={6} aria-valuenow={done}>
-    {Array.from({ length: 6 }, (_, i) => <svg key={i} viewBox="0 0 24 26" aria-hidden="true">
+    aria-valuemin={0} aria-valuemax={workshopSteps} aria-valuenow={done}>
+    {Array.from({ length: workshopSteps }, (_, i) => <svg key={i} viewBox="0 0 24 26" aria-hidden="true">
       <polygon points="12,1 23,7 23,19 12,25 1,19 1,7"
         fill={i < done ? "#22c55e" : "#e5e7eb"} stroke={i < done ? "#16a34a" : "#d1d5db"} />
       {i < done
         ? <path d="M7.5 13.2l3 3 6-6.4" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
         : <text x="12" y="16.6" textAnchor="middle" fontSize="9.5" fill="#737987">{i + 1}</text>}
     </svg>)}
-    <span>{done}/6</span>
+    <span>{done}/{workshopSteps}</span>
   </div>;
 }
 
@@ -87,7 +88,7 @@ export function AidtGroupCard({ group, projectName, membersById, mine, createdBy
       </div>}
       <GroupMembers group={group} membersById={membersById} en={en} />
       <div className={styles.foot}>
-        <Progress done={group.completedSteps} en={en} />
+        <Progress done={completedWorkshopSteps(group.completedSteps, group.reported)} en={en} />
         {reportStatus && <span className={styles.report}>{reportStatus}</span>}
         <time dateTime={group.updatedAt}>{updated.format(new Date(group.updatedAt))}</time>
       </div>

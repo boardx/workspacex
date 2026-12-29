@@ -37,6 +37,8 @@ export function topicChoices(step: StepState, options: {
   id: string;
   busy: boolean;
   group: boolean;
+  description?: string;
+  offline?: boolean;
   panel: (options: TopicPanel) => HTMLElement;
   act: (body: Record<string, unknown>, indexes: number[]) => Promise<boolean | undefined>;
   current: () => StepState | undefined;
@@ -66,10 +68,16 @@ export function topicChoices(step: StepState, options: {
     box.classList.add('topic-chosen');
     const chosen = text('p', step.chosen);
     box.append(text('strong', t('✓ 已选定本轮命题', '✓ Chosen proposition')), chosen, copy(step.chosen, chosen));
-    if (!step.confirmed && choices.length) {
-      box.append(button(t('重新选择其他候选命题', 'Pick another proposition'), () => {
-        void options.act({ action: 'rechoose_topic' }, []);
-      }));
+    if (choices.length) {
+      const change = button(t('重新选择', 'Choose again'), async () => {
+        if (step.confirmed && !await showConfirmDialog(
+          t('重新选择命题？', 'Reopen this proposition?'),
+          t('现有成果会保留，后续步骤需要复核。', 'Your work will be retained. Review downstream steps after changing the topic.'),
+          t('重新选择', 'Choose again'))) return;
+        if (box.isConnected && options.current() === step) await options.act({ action: 'rechoose_topic' }, []);
+      });
+      change.dataset.rechooseTopic = '';
+      box.append(change);
     }
     return box;
   }
@@ -78,11 +86,24 @@ export function topicChoices(step: StepState, options: {
     const fields = ['目标用户', '具体场景', '遇到的问题'].filter(key => !step.fields[key]?.trim());
     if (!fields.length) return null;
     const labels = fields.map(tField);
+    if (options.offline) box.append(text('p', t(
+      '模型服务未连接。补齐以下信息后，按模板整理三个候选命题。',
+      'Model service offline. Complete the fields below to draft three options from a template.'
+    )));
     box.append(text('strong', t('还需补充', 'Still needed')), text('p', labels.join(' · ')));
     box.append(button(t('将待填项放入讨论框', 'Insert missing fields'), () => {
       const lines = labels.map(label => label + t('：', ': '));
       insertDraft(lines.join('\n'), lines[0].length);
     }));
+    const description = options.description?.trim();
+    if (description && fields.includes('遇到的问题')) {
+      const cite = button(t('引用为问题', 'Use as the problem'), () => {
+        const lines = fields.map(key => tField(key) + t('：', ': ') + (key === '遇到的问题' ? description : ''));
+        insertDraft(lines.join('\n'), fields.length === 1 ? lines[0].length : labels[0].length + t('：', ': ').length);
+      });
+      cite.dataset.citeDescription = '';
+      box.append(text('p', t('小组描述 · ', 'Group description · ') + description), cite);
+    }
     return box;
   }
 
@@ -96,11 +117,17 @@ export function topicChoices(step: StepState, options: {
     const row = document.createElement('section');
     const n = index + 1;
     const name = index === 3 ? t('小组自拟', 'Custom') : t('命题 ' + n, 'Option ' + n);
-    const label = text('strong', name);
+    const focus = ['目标用户', '具体场景', '遇到的问题'].reduce(
+      (text, key) => step.fields[key] ? text.replaceAll(step.fields[key], '') : text, value);
+    const perspective = /协作|合作|配合|协同|协调|先后|collaborat|coordinat/i.test(focus) ? t('协作顺序', 'Coordination')
+      : /信息|判断|决定|线索|information|decide/i.test(focus) ? t('信息判断', 'Decisions')
+        : /应对|解决|克服|deal with|overcome|navigate/i.test(focus) ? t('应对方式', 'Response') : '';
+    const label = text('strong', perspective ? name + ' · ' + perspective : name);
     const content = text('p', value);
     const actions = document.createElement('div');
     actions.className = 'actions';
-    const choose = button(t('选用命题 ' + n, 'Choose option ' + n), async () => {
+    const choose = button(options.group ? t('选用命题 ' + n, 'Choose option ' + n)
+      : t('选用并确认命题 ' + n, 'Choose & confirm option ' + n), async () => {
       if (box.querySelector('.iter-mic-btn.is-recording, .iter-textarea[aria-busy="true"]')) {
         showToast(t('请先结束录音并等待转写完成。', 'Stop recording and wait for transcription first.'), 'warn');
         return;
@@ -152,7 +179,10 @@ export function topicChoices(step: StepState, options: {
   const header = document.createElement('div');
   header.className = 'topic-summary';
   header.append(heading, summary, filter);
-  box.append(header, ...listed.map(item => item.row));
+  const common = [step.fields['目标用户'], step.fields['具体场景']].filter(Boolean).join(' · ');
+  box.append(header);
+  if (common) box.append(text('small', common));
+  box.append(...listed.map(item => item.row));
   if (choices.length > 3) {
     box.append(text('small', t('再次自拟会替换小组自拟命题。', 'Submitting another custom proposition replaces the current one.')));
   }

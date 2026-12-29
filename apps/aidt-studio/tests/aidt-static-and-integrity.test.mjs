@@ -163,13 +163,15 @@ test('Step 05 keeps managed voice transcripts out of local image and 3D jobs', (
   const submit = main.slice(main.indexOf('async function submitStepMessage('), main.indexOf('// Optimistic UI: clear composer'));
   assert.match(submit, /const localPrototype = stepIndex === 4 && !prototypeRequiresUpload\(\);/);
   assert.equal(submit.match(/if \(\s*localPrototype &&/g)?.length, 3, 'storyboard, 3D and picture generation are all gated');
-  assert.match(main, /await runStepAction\(4, \{ action: 'upload_prototype_image', dataUrl \}/);
+  assert.match(main, /request: runStepAction/);
+  assert.match(readStudioText('web/prototypeStudio.ts'), /await host.request\(4, \{ action: 'upload_prototype_image', dataUrl, note: [^}]+\}, \[6\]\)/);
 });
 
 test('Step 07 accepts explicit cloud generation without local Ollama and updates on model changes', () => {
   const main = readStudioText('web/main.ts');
   const button = main.split('\n').find(line => line.includes('id="btn-gen-ai"'));
-  assert.ok(button?.includes("busy || (!engineStatus.ok && !getActiveAidtCloudPayload()) ? 'disabled' : ''"));
+  assert.ok(main.includes("const modelReady = Boolean(engineStatus.ok || getActiveAidtCloudPayload());"));
+  assert.ok(button?.includes("busy || !modelReady ? 'disabled' : ''"));
   assert.match(main, /subscribeAidtCloudPayload\(\(\) => \{[^}]*if \(workshop && \(page === 4 \|\| page === 7\)\) render\(\);/);
   assert.match(main, /'#btn-gen-ai'\)\?\.addEventListener\('click', \(\) => triggerGen\(true\)\)/);
 });

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { cleanGroupArtifact } from '../../web/lib/aidt/group-artifact';
+import { materializeCard } from '../web/templates';
 import { setLang } from '../web/i18n';
 import { appendTestForm } from '../web/testStudio';
-import { testView, type TestCard } from '../web/testWorkflow';
+import { testView, iterationMatches, verifyTestSave, type TestCard } from '../web/testWorkflow';
 import type { Workshop } from '../web/types';
 
 const field = (key: string) => document.querySelector<HTMLTextAreaElement>('#test-' + key)!;
@@ -20,7 +22,7 @@ function mount(card: TestCard, confirmed = false) {
   const ws = {
     id: 'workshop', artifacts: { saved: [] },
     steps: [null, null, null, {
-      selectedTop3Id: 'chosen', top3Cards: [{ id: 'other', title: '其他方案' }, { id: 'chosen', title: '预约显示屏' }],
+      fields: {}, selectedTop3Id: 'chosen', top3Cards: [{ id: 'other', title: '其他方案' }, { id: 'chosen', title: '预约显示屏' }],
     }, { fields: { 原型用途: '显示余量' } }, st],
   } as unknown as Workshop;
   const view = testView(ws, { 's6-workshop-card': String(card) });
@@ -30,7 +32,7 @@ function mount(card: TestCard, confirmed = false) {
     st: ws.steps[5], view, save, current: () => true, loop: vi.fn(), back: vi.fn(), busy: false,
     voice: () => document.createElement('button'),
   });
-  return { view, save };
+  return { view, save, ws };
 }
 
 beforeEach(() => setLang('zh'));
@@ -183,4 +185,70 @@ test.each([8, 9] as const)('confirmed card %d can be focused for copying but can
   expect(document.querySelector('.test-move, .test-use, #test-revert')).toBeNull();
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true }));
   expect(save).not.toHaveBeenCalled();
+});
+
+test('task completion uses elapsed time, rejects a running clock, and verifies a sanitized saved card', () => {
+  vi.useFakeTimers();
+  try {
+    const { save, ws } = mount(8);
+    button('#test-time-start').click();
+    vi.advanceTimersByTime(125000);
+    button('#save-test-feedback').click();
+    expect(save).not.toHaveBeenCalled();
+    button('#test-time-complete').click();
+    button('#save-test-feedback').click();
+    const [payload] = save.mock.calls[0];
+    expect(payload.fields).toEqual({ 测试计时: '02:05 · 已完成' });
+    const step = ws.steps[5];
+    Object.assign(step.fields, payload.fields);
+    step.feedbackGrid!.negative = payload.negative;
+    ws.artifacts.saved[8] = cleanGroupArtifact(materializeCard(ws, 5, 8));
+    expect(ws.artifacts.saved[8]).toContain('△ 操作卡点');
+    expect(ws.artifacts.saved[8]).toContain('02:05 · 已完成');
+    expect(() => verifyTestSave(ws.id, ws, payload, [8])).not.toThrow();
+    step.fields['测试计时'] = '02:05 · 未完成';
+    expect(() => verifyTestSave(ws.id, ws, payload, [8])).toThrow();
+  } finally { vi.useRealTimers(); }
+});
+
+test('saved improvements hand off to confirmation and assignments are optional, reversible and checked on receipt', async () => {
+  const { view, save, ws } = mount(9);
+  expect(button('#save-test-improvements').hidden).toBe(true);
+  expect(button('#test-use-newIdea').closest('details')).toBeNull();
+  fill('P0-0', '单项重试');
+  fill('P0-1', '甲 | 乙');
+  fill('P0-2', '首轮联调');
+  expect(button('#save-test-improvements').hidden).toBe(false);
+  expect(button('#btn-confirm-step').disabled).toBe(true);
+  button('#save-test-improvements').click();
+  const [payload] = save.mock.calls[0];
+  expect(payload.fields).toEqual({ 迭代分工: 'P0 | 单项重试 | 甲 ｜ 乙 | 首轮联调' });
+  const step = ws.steps[5];
+  Object.assign(step.fields, payload.fields);
+  const card = cleanGroupArtifact(materializeCard(ws, 5, 9));
+  expect(card).toContain('待安排');
+  expect(iterationMatches(step, card)).toBe(true);
+  expect(iterationMatches(step, card.replace('单项重试', '二次尝试'))).toBe(false);
+  delete step.fields['迭代分工'];
+  expect(iterationMatches(step, card)).toBe(false);
+  button('#test-revert').click();
+  button('[data-ok]').click();
+  await Promise.resolve();
+  expect(field('P0-0').value).toBe('');
+  expect(view.dirty()).toBe(false);
+});
+
+test('test prompts identify the actual actions and preserve manually edited questions', () => {
+  const { ws } = mount(7);
+  const step = ws.steps[5];
+  ws.steps[3].top3Cards![1].title = '在会议平板提供投屏、录音回放和扬声器自检向导';
+  step.fields['测试目标'] = ws.steps[3].fields['最想验证什么'] = '验证用户是否愿意使用';
+  expect(materializeCard(ws, 5, 7)).toContain('「录音回放」已成功');
+  step.fields['测试目标'] = '能否在两分钟内完成投屏和测试音回放？';
+  const html = materializeCard(ws, 5, 7);
+  expect(html).toContain('「投屏」已成功');
+  expect(html).toContain('「测试音回放」已成功');
+  expect(html).toContain('重试');
+  step.fields['要问的问题'] = '自己拟定的追问';
+  expect(materializeCard(ws, 5, 7)).toContain('自己拟定的追问');
 });
