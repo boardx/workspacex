@@ -176,7 +176,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
                 <ol className="min-w-0 flex-1 list-decimal space-y-1 break-words pl-5">
                   {item.questions.map((question, position) => <li key={position}>{question}</li>)}
                 </ol>}
-              <button type="button" className="shrink-0 rounded-md p-1.5 hover:bg-card" aria-expanded={!collapsed.has(item.id)}
+              <button type="button" className="shrink-0 rounded-md p-1.5 transition-colors hover:bg-card" aria-expanded={!collapsed.has(item.id)}
                 aria-label={t("research.plan.toggleRow", { number: index + 1 })}
                 onClick={() => setCollapsed(current => {
                   const next = new Set(current);

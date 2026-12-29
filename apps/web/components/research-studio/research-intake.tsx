@@ -352,7 +352,7 @@ function IntakeForm({ draftKey, projectId, sessionId, session, workflow, onSessi
             <div className="min-w-0 flex-1 break-words text-muted-foreground">
               {t("research.intake.suggestions")} {suggestionPreview}
             </div>
-            <button type="button" disabled={voiceBusy || importBusy} className="min-h-10 rounded-md px-2 font-medium hover:bg-muted" onClick={() => {
+            <button type="button" disabled={voiceBusy || importBusy} className="min-h-10 rounded-md px-2 font-medium transition-colors hover:bg-muted" onClick={() => {
               if (suggestedName) setName(suggestedName);
               setBrief(current => ({ ...current, ...Object.fromEntries(suggestedScope.filter(key => !current[key]).map(key => [key, suggestions[key]])) }));
               setDetailsOpen(true);
