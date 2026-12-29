@@ -167,11 +167,16 @@ function captureFailure(cause: string) {
 }
 
 export async function startPcmAudioWorklet(
-  options: { readonly deviceId?: string; readonly signal?: AbortSignal } = {},
+  options: {
+    readonly deviceId?: string;
+    readonly signal?: AbortSignal;
+    /** The meeting owns this track. Never prompt, clone, change or stop it. */
+    readonly borrowedTrack?: MediaStreamTrack;
+  } = {},
 ): Promise<PcmAudioWorkletHandle> {
-  const { signal } = options;
+  const { signal, borrowedTrack } = options;
   signal?.throwIfAborted();
-  if (!globalThis.navigator?.mediaDevices?.getUserMedia) {
+  if (!borrowedTrack && !globalThis.navigator?.mediaDevices?.getUserMedia) {
     throw new LiveRecordingError({ kind: "capture-failed", message: "当前浏览器不支持麦克风采音。" });
   }
   const AudioContextConstructor = globalThis.AudioContext
@@ -209,7 +214,7 @@ export async function startPcmAudioWorklet(
   signal?.addEventListener("abort", cancel, { once: true });
   try {
     // getUserMedia has no AbortSignal. Always retain ownership of a late grant.
-    const permission = openAudioInput(
+    const requestInput = () => openAudioInput(
       (constraints) => navigator.mediaDevices.getUserMedia(constraints),
       options.deviceId,
       { signal },
@@ -219,7 +224,9 @@ export async function startPcmAudioWorklet(
       else cleanup.push(stopTracks);
       return stream;
     });
-    const stream = await Promise.race([permission, interrupted]);
+    const stream = borrowedTrack
+      ? new MediaStream([borrowedTrack])
+      : await Promise.race([requestInput(), interrupted]);
     signal?.throwIfAborted();
     const track = stream.getAudioTracks()[0];
     if (!track || track.readyState === "ended") throw missingInput();

@@ -6,6 +6,18 @@ const boardId = "15b49333-e896-4793-bf6f-3afa4c6c658e";
 const requestId = "bea748fc-493b-44d5-86a9-2a055cf5d391";
 
 describe("workspace messaging contract", () => {
+  it("accepts only final speaker text and meeting-relative timestamps from clients", () => {
+    const input = { huddleId: requestId, segmentId: "s1", text: " 确认上线 ", startMs: 40, endMs: 120 };
+    const schema = operations.appendMeetingSegment.in;
+    expect(schema.parse(input).text).toBe("确认上线");
+    for (const spoof of [{ orgId: "org" }, { userId: "other" }, { displayName: "冒名" }, { sequence: 3 },
+      { text: "  " }, { startMs: -1 }, { endMs: 39 }, { text: "x".repeat(8001) }]) {
+      expect(schema.safeParse({ ...input, ...spoof }).success).toBe(false);
+    }
+    expect(operations.getMeeting.in.parse({ huddleId: requestId, after: "4" }).after).toBe(4);
+    expect(operations.updateHuddleParticipant.in.safeParse({ roomId, record: true, userId: "other" }).success).toBe(false);
+  });
+
   it("keeps the caller and organization out of friend and private room mutations", () => {
     for (const operation of [operations.requestFriend, operations.openDirectRoom]) {
       const request = { peerUserId: "u-colleague" };

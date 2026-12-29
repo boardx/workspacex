@@ -521,7 +521,7 @@ export default defineConfig({
     },
     {
       name: "workspace-friends",
-      testMatch: ["workspace-friends.spec.ts"],
+      testMatch: ["workspace-friends.spec.ts", "workspace-meetings.spec.ts"],
       retries: 0,
       workers: 1,
     },

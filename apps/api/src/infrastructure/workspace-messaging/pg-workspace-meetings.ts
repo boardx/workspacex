@@ -1,0 +1,319 @@
+import type { workspaceMessaging as C } from "@repo/contracts";
+import { MEETING_FINALIZATION_MS } from "@repo/contracts/workspace-messaging";
+import { WORKSPACE_HUDDLE_SOURCE_PREFIX } from "@repo/contracts/notifications";
+import type { z } from "zod";
+import type { NotificationPublisher } from "../../application/notifications/notification-center";
+import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
+import { WorkspaceMessagingError } from "../../application/workspace-messaging/messaging";
+import type { WorkspacePresenceRegistry } from "../../application/workspace-messaging/presence-registry";
+import { toOrgId } from "../../domain/org-id";
+import type { Principal } from "../../domain/principal";
+
+interface MeetingRow {
+  huddle_id: string;
+  room_id: string;
+  title: string;
+  started_by_user_id: string;
+  started_at: Date;
+  ended_at: Date | null;
+  participants: C.MeetingSummary["participants"];
+}
+
+// Historical attendees retain access only while they are still room members.
+// A public channel's discovery permission alone never grants transcript access.
+const meetingScope = `
+  FROM workspace_meetings m
+  JOIN workspace_meeting_participants me ON me.org_id = m.org_id AND me.huddle_id = m.huddle_id AND me.user_id = $2
+  JOIN workspace_room_members rm ON rm.org_id = m.org_id AND rm.room_id = m.room_id AND rm.user_id = me.user_id
+ WHERE m.org_id = $1`;
+
+const selectMeeting = `
+  SELECT m.huddle_id, m.room_id, m.title, m.started_by_user_id, m.started_at, m.ended_at,
+         (SELECT jsonb_agg(jsonb_build_object('userId', p.user_id, 'displayName', p.display_name)
+                  ORDER BY p.joined_at, p.user_id)
+            FROM workspace_meeting_participants p
+           WHERE p.org_id = m.org_id AND p.huddle_id = m.huddle_id) AS participants
+  ${meetingScope}`;
+
+function summary(row: MeetingRow, registryStartedAt: number, live: C.HuddleSession | null): C.MeetingSummary {
+  // After an unexpected process exit there is no authoritative end timestamp.
+  // Keep its history readable without inventing a duration or re-opening uploads.
+  const interrupted = !row.ended_at && row.started_at.getTime() < registryStartedAt && live?.huddleId !== row.huddle_id;
+  return {
+    huddleId: row.huddle_id, roomId: row.room_id, title: row.title,
+    startedByUserId: row.started_by_user_id,
+    startedAt: row.started_at.toISOString(), endedAt: row.ended_at?.toISOString() ?? null,
+    ...(interrupted && { interrupted: true as const }),
+    participants: row.participants,
+  };
+}
+
+async function roomAudience(tx: TenantSession, orgId: string, roomId: string) {
+  const { rows } = await tx.query<{ user_id: string }>(
+    "SELECT user_id FROM workspace_room_members WHERE org_id = $1 AND room_id = $2",
+    [orgId, roomId],
+  );
+  return rows.map((m) => m.user_id);
+}
+
+function missing(): never {
+  throw new WorkspaceMessagingError("ROOM_NOT_FOUND");
+}
+
+/** Live media is scoped to the existing process-local huddle registry. Only
+ * explicit meeting joins create durable rows. No transcripts enter Yjs. */
+export class PgWorkspaceMeetings {
+  private readonly registryStartedAt = Date.now();
+  private readonly mutations = new Map<string, Promise<void>>();
+
+  constructor(
+    protected readonly db: DatabasePort,
+    protected readonly presence: WorkspacePresenceRegistry,
+    protected readonly notifications?: NotificationPublisher,
+  ) {
+    presence.onMeetingDeparture(async (orgId, roomId, userId, huddleId) => {
+      await this.depart({ orgId: toOrgId(orgId), userId }, roomId, huddleId, true);
+    });
+  }
+
+  // Keep prepare -> transaction commit -> live broadcast atomic with respect to
+  // the next join/leave. A failing mutation must not poison the room's queue.
+  private async mutate<T>(actor: Principal, roomId: string, work: () => Promise<T>): Promise<T> {
+    const key = `${actor.orgId}:${roomId}`;
+    const next = (this.mutations.get(key) ?? Promise.resolve()).then(work);
+    const tail = next.then(() => undefined, () => undefined);
+    this.mutations.set(key, tail);
+    try {
+      return await next;
+    } finally {
+      if (this.mutations.get(key) === tail) this.mutations.delete(key);
+    }
+  }
+
+  async startOrJoinHuddle(actor: Principal, input: z.infer<typeof C.operations.startOrJoinHuddle.in>) {
+    const { orgId, userId } = actor;
+    const { roomId, expectedId, record } = input;
+    const meeting = record !== undefined;
+    const result = await this.mutate(actor, roomId, async () => {
+      const current = this.presence.getHuddle(orgId, roomId);
+      if (expectedId && current?.huddleId !== expectedId) missing();
+      if (meeting && input.mode !== "video" && input.mode !== "audio") missing();
+      if (current && Boolean(current.meeting) !== meeting) missing();
+
+      const joined = await this.db.withTenant(orgId, async (tx) => {
+        const { rows } = await tx.query<{ name: string; kind: string; display_name: string; avatar_url: string | null }>(
+          `SELECT r.name, r.kind, c.display_name, c.avatar_url
+             FROM workspace_rooms r
+             LEFT JOIN credentials c ON c.user_id = $3
+            WHERE r.org_id = $1 AND r.room_id = $2 AND NOT r.archived`, [orgId, roomId, userId],
+        );
+        const room = rows[0];
+        if (!room) missing();
+        const audience = await roomAudience(tx, orgId, roomId);
+        if (!audience.includes(userId)) {
+          if (meeting || room.kind !== "public_channel") missing();
+          audience.push(userId);
+        }
+        // WS transport recovery does not call join again. A second explicit join
+        // must not overwrite the active device's recording consent or media state.
+        if (meeting && current?.participants.some((p) => p.userId === userId)) {
+          throw new WorkspaceMessagingError("MEETING_ALREADY_JOINED");
+        }
+        const user = { userId, displayName: room.display_name || userId, avatarUrl: room.avatar_url ?? null };
+        const next = this.presence.prepareHuddleJoin(orgId, roomId, room.name || "私聊讨论室", user, input);
+        if (meeting) {
+          if (!current) {
+            await tx.query(
+              `INSERT INTO workspace_meetings (org_id, huddle_id, room_id, title, started_by_user_id, started_at)
+               VALUES ($1, $2, $3, $4, $5, $6)`, [orgId, next.huddleId, roomId, next.title, userId, next.startedAt],
+            );
+          }
+          await tx.query(
+            `INSERT INTO workspace_meeting_participants (org_id, huddle_id, user_id, display_name, recording_allowed, joined_at)
+             VALUES ($1, $2, $3, $4, $5, now())
+             ON CONFLICT (org_id, huddle_id, user_id) DO UPDATE
+             SET recording_allowed = EXCLUDED.recording_allowed, left_at = NULL`,
+            [orgId, next.huddleId, userId, user.displayName, record],
+          );
+        }
+        return { next, user, audience };
+      });
+      this.presence.publishHuddleJoin(orgId, joined.next, joined.user, joined.audience);
+      return { ...joined, started: !current };
+    });
+
+    const { next, started, user, audience } = result;
+    if (started && this.notifications) {
+      const kind = next.mode === "3d" ? "3D 空间会议" : next.mode === "video" ? "视频会议" : "语音会议";
+      for (const uid of audience) {
+        if (uid === userId) continue;
+        await this.notifications.publish({
+          orgId, userId: uid, kind: "huddle", title: `${user.displayName} 发起了 ${kind}`,
+          body: `${next.roomName} · 点击立即加入`,
+          sourceKey: `${WORKSPACE_HUDDLE_SOURCE_PREFIX}${roomId}:${next.huddleId}:${uid}`,
+          actionable: true,
+        }).catch(() => {});
+      }
+    }
+    return next;
+  }
+
+  async updateHuddleParticipant(actor: Principal, input: z.infer<typeof C.operations.updateHuddleParticipant.in>) {
+    const { orgId, userId } = actor;
+    const { roomId, expectedId, record } = input;
+    return this.mutate(actor, roomId, async () => {
+      const current = this.presence.getHuddle(orgId, roomId);
+      if (!current?.participants.some((p) => p.userId === userId)) missing();
+      if (current.meeting ? expectedId !== current.huddleId || input.mode || input.theme : expectedId || record !== undefined) missing();
+      const audience = await this.db.withTenant(orgId, async (tx) => {
+        const members = await roomAudience(tx, orgId, roomId);
+        if (current.meeting && !members.includes(userId)) missing();
+        if (record !== undefined) {
+          await tx.query(
+            `UPDATE workspace_meeting_participants SET recording_allowed = $4
+              WHERE org_id = $1 AND huddle_id = $2 AND user_id = $3 AND left_at IS NULL`,
+            [orgId, current.huddleId, userId, record],
+          );
+        }
+        return members;
+      });
+      return this.presence.updateHuddleParticipant(orgId, roomId, userId, input, audience) ?? missing();
+    });
+  }
+
+  leaveHuddle(actor: Principal, roomId: string, expectedId?: string) {
+    return this.depart(actor, roomId, expectedId, false);
+  }
+
+  private depart(actor: Principal, roomId: string, expectedId: string | undefined, disconnected: boolean) {
+    const { orgId, userId } = actor;
+    return this.mutate(actor, roomId, async () => {
+      const current = this.presence.getHuddle(orgId, roomId);
+      if (!current || (disconnected && this.presence.isConnected(orgId, userId))) return { roomId, huddle: null };
+      if (current.meeting ? expectedId !== current.huddleId : expectedId !== undefined) missing();
+      if (!current.participants.some((p) => p.userId === userId)) return { roomId, huddle: null };
+      const audience = await this.db.withTenant(orgId, async (tx) => {
+        if (current.meeting) {
+          if (current.participants.length === 1) {
+            await tx.query("UPDATE workspace_meetings SET ended_at = now() WHERE org_id = $1 AND huddle_id = $2 AND ended_at IS NULL",
+              [orgId, current.huddleId]);
+          } else {
+            await tx.query(
+              "UPDATE workspace_meeting_participants SET left_at = now() WHERE org_id = $1 AND huddle_id = $2 AND user_id = $3",
+              [orgId, current.huddleId, userId],
+            );
+          }
+        }
+        return roomAudience(tx, orgId, roomId);
+      });
+      const huddle = this.presence.leaveHuddle(orgId, roomId, userId, audience);
+      return { roomId, huddle: audience.includes(userId) ? huddle : null };
+    });
+  }
+
+  async listActiveHuddles(actor: Principal) {
+    return this.db.withTenant(actor.orgId, async (tx) => {
+      const { rows } = await tx.query<{ room_id: string }>(
+        "SELECT room_id FROM workspace_room_members WHERE org_id = $1 AND user_id = $2", [actor.orgId, actor.userId],
+      );
+      const rooms = new Set(rows.map((m) => m.room_id));
+      return { items: this.presence.listActiveHuddles(actor.orgId).filter((s) => rooms.has(s.roomId)) };
+    });
+  }
+
+  async listMeetings(actor: Principal, roomId?: string) {
+    return this.db.withTenant(actor.orgId, async (tx) => {
+      const { rows } = await tx.query<MeetingRow>(
+        `${selectMeeting} AND ($3::uuid IS NULL OR m.room_id = $3) ORDER BY m.started_at DESC LIMIT 100`,
+        [actor.orgId, actor.userId, roomId ?? null],
+      );
+      return { items: rows.map((row) => summary(row, this.registryStartedAt, this.presence.getHuddle(actor.orgId, row.room_id))) };
+    });
+  }
+
+  async getMeeting(actor: Principal, huddleId: string, after = 0): Promise<C.MeetingDetail> {
+    return this.db.withTenant(actor.orgId, async (tx) => {
+      const { rows } = await tx.query<MeetingRow>(`${selectMeeting} AND m.huddle_id = $3`, [actor.orgId, actor.userId, huddleId]);
+      const meeting = rows[0];
+      if (!meeting) missing();
+      const { rows: segments } = await tx.query<C.MeetingSegment>(
+        `SELECT s.segment_id AS "segmentId", s.user_id AS "userId", p.display_name AS "displayName",
+                s.sequence, s.start_ms AS "startMs", s.end_ms AS "endMs", s.text
+           FROM workspace_meeting_segments s
+           JOIN workspace_meeting_participants p USING (org_id, huddle_id, user_id)
+          WHERE s.org_id = $1 AND s.huddle_id = $2 AND s.sequence > $3
+          ORDER BY s.start_ms, s.sequence`, [actor.orgId, huddleId, after],
+      );
+      const live = this.presence.getHuddle(actor.orgId, meeting.room_id);
+      const session = !meeting.ended_at && live?.huddleId === huddleId ? live : null;
+      return { ...summary(meeting, this.registryStartedAt, live), session, segments };
+    });
+  }
+
+  async appendMeetingSegment(actor: Principal, input: z.infer<typeof C.operations.appendMeetingSegment.in>): Promise<C.MeetingSegment> {
+    const { orgId, userId } = actor;
+    const { huddleId, segmentId, startMs, endMs, text } = input;
+    return this.db.withTenant(orgId, async (tx) => {
+      // Serialize appends on the meeting row. A cursor can never skip an earlier
+      // uncommitted phrase, even if two speakers finish at the same moment.
+      const { rows } = await tx.query<{ room_id: string; display_name: string; allowed: boolean; ended_at: Date | null }>(
+        `SELECT m.room_id, me.display_name, m.ended_at,
+                (me.recording_allowed AND me.left_at IS NULL AND
+                 (m.ended_at IS NULL OR now() < m.ended_at + $4 * interval '1 millisecond')) AS allowed
+           ${meetingScope} AND m.huddle_id = $3 FOR UPDATE OF m, me`,
+        [orgId, userId, huddleId, MEETING_FINALIZATION_MS],
+      );
+      const member = rows[0];
+      if (!member) missing();
+      const phrase = { segmentId, startMs, endMs, text, userId, displayName: member.display_name };
+      const { rows: prior } = await tx.query<{ sequence: number; start_ms: number; end_ms: number; text: string }>(
+        `SELECT sequence, start_ms, end_ms, text FROM workspace_meeting_segments
+          WHERE org_id = $1 AND huddle_id = $2 AND user_id = $3 AND segment_id = $4`, [orgId, huddleId, userId, segmentId],
+      );
+      const saved = prior[0];
+      if (saved) {
+        if (saved.start_ms !== startMs || saved.end_ms !== endMs || saved.text !== text) {
+          throw new WorkspaceMessagingError("MESSAGE_ID_CONFLICT");
+        }
+        return { ...phrase, sequence: saved.sequence };
+      }
+      const live = this.presence.getHuddle(orgId, member.room_id);
+      if (!member.allowed || (!member.ended_at && (live?.huddleId !== huddleId || !live.participants.some((p) => p.userId === userId)))) {
+        throw new WorkspaceMessagingError("FORBIDDEN");
+      }
+      const { rows: inserted } = await tx.query<{ sequence: number }>(
+        `INSERT INTO workspace_meeting_segments (org_id, huddle_id, user_id, segment_id, start_ms, end_ms, text, sequence)
+         VALUES ($1, $2, $3, $4, $5, $6, $7,
+                 (SELECT COALESCE(MAX(sequence), 0) + 1 FROM workspace_meeting_segments WHERE org_id = $1 AND huddle_id = $2))
+         RETURNING sequence`, [orgId, huddleId, userId, segmentId, startMs, endMs, text],
+      );
+      return { ...phrase, sequence: inserted[0]!.sequence };
+    });
+  }
+
+  async endMeeting(actor: Principal, huddleId: string) {
+    const { orgId, userId } = actor;
+    const roomId = await this.db.withTenant(orgId, async (tx) => {
+      const { rows } = await tx.query<{ room_id: string }>(
+        `SELECT m.room_id ${meetingScope} AND m.huddle_id = $3`, [orgId, userId, huddleId],
+      );
+      if (!rows[0]) missing();
+      return rows[0].room_id;
+    });
+    await this.mutate(actor, roomId, async () => {
+      const live = this.presence.getHuddle(orgId, roomId);
+      if (live?.huddleId !== huddleId) return;
+      // A concurrent leave can transfer host control while this request is queued.
+      if ((live.hostUserId ?? live.startedByUserId) !== userId) throw new WorkspaceMessagingError("FORBIDDEN");
+      const audience = await this.db.withTenant(orgId, async (tx) => {
+        await tx.query(
+          "UPDATE workspace_meetings SET ended_at = now() WHERE org_id = $1 AND huddle_id = $2 AND ended_at IS NULL",
+          [orgId, huddleId],
+        );
+        return roomAudience(tx, orgId, roomId);
+      });
+      this.presence.endHuddle(orgId, roomId, audience);
+    });
+    return this.getMeeting(actor, huddleId);
+  }
+}

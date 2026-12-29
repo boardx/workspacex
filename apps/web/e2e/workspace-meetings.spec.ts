@@ -1,0 +1,165 @@
+import { test, expect, type Page } from "@playwright/test";
+import { FULLSTACK_E2E as users } from "./fullstack-smoke-fixture";
+
+test.use({
+  launchOptions: {
+    args: [
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+      "--autoplay-policy=no-user-gesture-required",
+    ],
+  },
+});
+
+async function signIn(page: Page, email: string, password: string) {
+  await page.goto("/login");
+  await page.getByTestId("login-email").fill(email);
+  await page.getByTestId("login-password").fill(password);
+  await page.getByTestId("login-submit").click();
+  await expect(page).toHaveURL(/\/home$/, { timeout: 60000 });
+  const sessionToken = await page.evaluate(() => localStorage.getItem("wsx.sessionToken"));
+  expect(sessionToken).toBeTruthy();
+  return { authorization: "Bearer " + sessionToken };
+}
+
+test("三名成员入会，授权发言归属到当场会议并在结束后回看、导出和分享", async ({
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(210000);
+  const contexts = await Promise.all(
+    [1, 2, 3].map(() =>
+      browser.newContext({ baseURL, locale: "zh-CN", viewport: { width: 1440, height: 900 } }),
+    ),
+  );
+  const pages = await Promise.all(contexts.map((c) => c.newPage()));
+  const [lead, member, admin] = pages as [Page, Page, Page];
+  const shot = async (page: Page, name: string) => {
+    await page.screenshot({ path: testInfo.outputPath(name + ".png") });
+  };
+  const tid = (id: string) => lead.getByTestId(id);
+  try {
+    const [headers] = await Promise.all([
+      signIn(lead, users.email, users.password),
+      signIn(member, users.memberEmail, users.memberPassword),
+      signIn(admin, users.adminEmail, users.adminPassword),
+    ]);
+    const res = await lead.request.post("/__fullstack_api/messaging/channels", {
+      headers,
+      data: {
+        name: "会议验收-" + Date.now(),
+        kind: "private_channel",
+        memberUserIds: [users.memberUserId, users.adminUserId],
+      },
+    });
+    expect(res.ok()).toBeTruthy();
+    const { roomId } = await res.json();
+    const join = async (page: Page, record: boolean) => {
+      await expect(page.getByTestId("meeting-lobby")).toBeVisible({ timeout: 35000 });
+      await page.getByTestId("lobby-cam").click();
+      await expect(page.locator(".mp-preview video")).toBeVisible();
+      if (record) {
+        await page.getByTestId("lobby-mic").click();
+        await expect(page.getByTestId("lobby-mic")).toHaveAttribute("aria-pressed", "true");
+        await page.getByTestId("lobby-record").click();
+      }
+      if (page === lead) await shot(lead, "lobby");
+      await page.getByTestId("join-meeting").click();
+      await expect(page.getByTestId("meeting-stage")).toBeVisible({ timeout: 20000 });
+    };
+    await lead.goto("/workspace/messages?room=" + roomId);
+    await tid("start-meeting").click({ timeout: 40000 });
+    await tid("start-video").click();
+    await lead.getByLabel("会议主题").fill("产品周会 · 项目进展");
+    await join(lead, true);
+    await tid("meeting-invite").click();
+    const link = await lead.getByLabel("会议链接").inputValue();
+    await lead.getByRole("button", { name: "关闭", exact: true }).last().click();
+    await Promise.all(
+      [member, admin].map(async (p) => {
+        await p.goto(link);
+        await join(p, false);
+      }),
+    );
+    for (const p of pages) {
+      await expect(p.getByTestId("meeting-tile")).toHaveCount(3, { timeout: 25000 });
+      await expect
+        .poll(
+          () =>
+            p
+              .locator(".mt-tile video")
+              .evaluateAll(
+                (nodes) => nodes.filter((n) => (n as HTMLVideoElement).videoWidth > 0).length,
+              ),
+          { timeout: 30000 },
+        )
+        .toBe(3);
+    }
+    await expect(tid("meeting-transcript").locator(".mt-cursor")).toBeVisible({ timeout: 20000 });
+    await expect(member.getByTestId("remote-caption")).toBeVisible({ timeout: 12000 });
+    await tid("meeting-mic").click();
+    await expect(member.getByTestId("remote-caption")).toHaveCount(0);
+    await expect(tid("meeting-transcript").locator("article")).toHaveCount(1, { timeout: 30000 });
+    await expect(member.getByTestId("meeting-transcript").locator("article")).toHaveCount(1, {
+      timeout: 30000,
+    });
+    await shot(lead, "meeting");
+    await member.setViewportSize({ width: 390, height: 844 });
+    await member.getByLabel("关闭侧栏").click();
+    await shot(member, "mobile");
+    const mobileTiles = await member
+      .getByTestId("meeting-tile")
+      .evaluateAll((tiles) => tiles.map((t) => t.getBoundingClientRect().width));
+    expect(mobileTiles.every((w) => w > 340)).toBeTruthy();
+    await Promise.all(pages.map((p) => p.getByTestId("meeting-camera").click()));
+    await expect(lead.locator(".mt-tile video")).toHaveCount(0);
+    await shot(lead, "audio");
+    await member.getByTestId("meeting-hand").click();
+    await tid("minimize-meeting").click();
+    await tid("resume-meeting").click();
+    await tid("meeting-end").click();
+    await tid("end-for-all").click();
+    for (const p of pages) await expect(p.getByTestId("meeting-report")).toBeVisible({ timeout: 25000 });
+    await expect(lead.locator(".wr-quote")).toHaveCount(1);
+    await expect(lead.locator(".wr-quote p")).toHaveText(/\d+/);
+    await shot(lead, "report");
+    await lead.locator(".wr-citation").first().click();
+    await expect(lead.locator(".wr-quote[data-active=true]")).toHaveCount(1);
+    await lead.getByLabel("搜索逐字稿").fill("无匹配结果");
+    await expect(lead.locator(".wr-quote")).toHaveCount(0);
+    await lead.getByLabel("清除搜索").click();
+    await shot(member, "mobile-report");
+    const download = lead.waitForEvent("download");
+    await lead.getByRole("button", { name: /导出/ }).click();
+    expect((await download).suggestedFilename()).toContain(".md");
+    await lead.getByRole("button", { name: /分享/ }).click();
+    await lead.getByRole("button", { name: "确认分享" }).click();
+    await expect(lead.getByText("已分享", { exact: true })).toBeVisible();
+    await tid("report-back").click();
+    await tid("start-meeting").click();
+    await tid("meeting-history").click();
+    await lead.locator(".mp-history-row").first().click();
+    await expect(lead.locator(".wr-quote")).toHaveCount(1);
+    await tid("report-back").click();
+    await tid("start-meeting").click();
+    await tid("start-audio").click();
+    await expect(tid("lobby-record")).toHaveAttribute("aria-checked", "false");
+    await tid("join-meeting").click();
+    await expect(tid("meeting-tile")).toHaveCount(1);
+    await expect(lead.locator(".mt-tile video")).toHaveCount(0);
+    await tid("meeting-end").click();
+    await tid("end-for-all").click();
+    await expect(tid("meeting-report")).toBeVisible();
+    await expect(lead.locator(".wr-quote")).toHaveCount(0);
+  } catch (error) {
+    await Promise.all(
+      pages.map(async (p, i) => {
+        await shot(p, "failure-" + i);
+        console.log(i, (await p.locator("body").innerText()).slice(-550));
+      }),
+    );
+    throw error;
+  } finally {
+    await Promise.all(contexts.map((c) => c.close()));
+  }
+});

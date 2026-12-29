@@ -1,0 +1,508 @@
+"use client";
+import { MeetingAsr } from "./meeting-asr";
+import { MeetingMedia, type MeetingMediaState } from "./meeting-media";
+import type { WorkspaceYjsClient } from "./yjs-client";
+import {
+  appendMeetingSegment,
+  endMeeting,
+  getMeeting,
+  leaveMeeting,
+  setMeetingRecording,
+  updateMeetingParticipant,
+  type HuddleSession,
+  type MeetingSegment,
+  type MeetingSegmentInput,
+  type MeetingParticipantPatch,
+} from "./meeting-api";
+
+export interface CallState {
+  session: HuddleSession;
+  media: MeetingMediaState;
+  record: boolean;
+  listening: boolean;
+  interim: string;
+  segments: MeetingSegment[];
+  notice: string;
+  asrError: string;
+  unsaved: number;
+  busy: boolean;
+  closing: boolean;
+  ended: boolean;
+}
+
+const REQUEST_TIMEOUT_MS = 8_000;
+const RECONNECT_LIMIT_MS = 30_000;
+const RECONNECT_NOTICE = "正在重连会议服务，转录同步可能延迟。";
+const REVOKE_NOTICE = "本机转录已关闭，正在重试同步转录设置。";
+type FinishMode = "leave" | "end" | "ended" | "left";
+
+// Owns the microphone and ASR across minimize, chat navigation and the final ASR acknowledgement.
+export class MeetingCall {
+  private state: CallState;
+  private listeners = new Set<() => void>();
+  private disposed = false;
+  private timer?: ReturnType<typeof setTimeout>;
+  private reconnectTimer?: ReturnType<typeof setTimeout>;
+  private unavailable = new Set<"api" | "socket">();
+  private requests = new Set<AbortController>();
+  private poll?: AbortController;
+  private unsubscribe: () => void;
+  private asr?: MeetingAsr;
+  private track?: MediaStreamTrack;
+  private queued = new Map<string, MeetingSegmentInput>();
+  private upload?: AbortController;
+  private writes?: Promise<void>;
+  private updates = Promise.resolve();
+  private deviceSync = "";
+  private revision = 0;
+  private after = 0;
+  private pendingRevoke = false;
+  private finishMode?: FinishMode;
+  readonly media: MeetingMedia;
+
+  constructor(
+    private token: string,
+    readonly selfId: string,
+    client: WorkspaceYjsClient,
+    session: HuddleSession,
+    stream: MediaStream,
+    record: boolean,
+    private finished: (id?: string, reason?: string) => void,
+  ) {
+    const { huddleId, roomId } = session;
+    const self = session.participants.find((p) => p.userId === selfId);
+    if (!self || !session.active) {
+      stream.getTracks().forEach((track) => track.stop());
+      throw new Error("会议已结束或你已离会。");
+    }
+    this.state = {
+      session,
+      media: { local: stream, remote: new Map(), mic: false, cam: false, sharing: false, error: null },
+      record: record && self.record === true,
+      listening: false,
+      interim: "",
+      segments: [],
+      notice: "",
+      asrError: "",
+      unsaved: 0,
+      busy: false,
+      closing: false,
+      ended: false,
+    };
+    this.media = new MeetingMedia({
+      client,
+      roomId,
+      meetingId: huddleId,
+      selfId,
+      onChange: (media) => {
+        if (this.disposed || this.finishMode) return;
+        this.patch({ media });
+        this.syncCapture();
+        const next = [media.mic, media.cam, media.sharing].join();
+        if (this.deviceSync !== next) {
+          this.deviceSync = next;
+          this.update({ muted: !media.mic, cameraOn: media.cam, screenSharing: media.sharing });
+        }
+      },
+    });
+    const offEvent = client.onEvent((e) => {
+      if (e.type !== "huddle-updated" || e.roomId !== roomId || this.disposed || this.finishMode) return;
+      if (!e.huddle || e.huddle.huddleId !== huddleId) void this.finish("ended");
+      else this.accept(e.huddle);
+    });
+    const offState = client.onState((state) => {
+      this.connection("socket", state === "connected");
+      if (state === "connected") void this.refresh();
+    });
+    this.unsubscribe = () => {
+      offEvent();
+      offState();
+    };
+    void this.media.start(
+      stream,
+      session.participants.map((p) => p.userId),
+    );
+    void this.refresh();
+  }
+
+  snapshot = () => this.state;
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+  private patch(next: Partial<CallState>) {
+    if (this.disposed) return;
+    this.state = { ...this.state, ...next };
+    this.listeners.forEach((fn) => fn());
+  }
+
+  // Abort the actual fetch and bound even a transport that ignores cancellation.
+  private async request<T>(send: (signal: AbortSignal) => Promise<T>, ac = new AbortController()) {
+    const { signal } = ac;
+    signal.throwIfAborted();
+    this.requests.add(ac);
+    const timeout = setTimeout(() => ac.abort(), REQUEST_TIMEOUT_MS);
+    let abort!: () => void;
+    const cancelled = new Promise<never>((_, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener("abort", abort, { once: true });
+    });
+    try {
+      return await Promise.race([send(signal), cancelled]);
+    } finally {
+      clearTimeout(timeout);
+      signal.removeEventListener("abort", abort);
+      this.requests.delete(ac);
+    }
+  }
+
+  private disconnect(reason: string) {
+    if (this.disposed) return;
+    this.dispose();
+    this.finished(undefined, reason);
+  }
+  private lostAccess(error: unknown) {
+    const status = (error as { status?: number } | null)?.status;
+    if (status !== 401 && status !== 403 && status !== 404) return false;
+    this.disconnect(
+      status === 401 ? "登录已失效，已断开会议。" : "会议不存在或你已无权访问，已断开会议。",
+    );
+    return true;
+  }
+  private connection(source: "api" | "socket", connected: boolean) {
+    if (this.disposed || this.finishMode) return;
+    if (connected) this.unavailable.delete(source);
+    else this.unavailable.add(source);
+    if (this.unavailable.size) {
+      this.reconnectTimer ??= setTimeout(() => {
+        this.abandon();
+        this.finished(undefined, "会议连接中断超时，已关闭音视频和转录，请重新入会。");
+      }, RECONNECT_LIMIT_MS);
+      this.patch({ notice: RECONNECT_NOTICE });
+    } else {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = undefined;
+      if (this.state.notice === RECONNECT_NOTICE) this.patch({ notice: "" });
+    }
+  }
+
+  private newAsr() {
+    const { huddleId, startedAt, title } = this.state.session;
+    const asr = new MeetingAsr({
+      sessionToken: this.token,
+      meetingId: huddleId,
+      title,
+      onInterim: (interim) => {
+        if (this.asr === asr) this.patch({ interim });
+      },
+      onError: (asrError) => {
+        if (this.asr === asr) this.patch({ asrError, listening: false, interim: "" });
+      },
+      onFinal: ({ at, text, id }) => {
+        if (this.asr !== asr || this.disposed) return;
+        const startMs = Math.max(0, at - Date.parse(startedAt));
+        const endMs = Math.max(startMs, Date.now() - Date.parse(startedAt));
+        for (let pos = 0; pos < text.length; pos += 8000) {
+          const segmentId = pos ? id + "-" + pos : id;
+          this.queued.set(segmentId, { segmentId, startMs, endMs, text: text.slice(pos, pos + 8000) });
+        }
+        void this.flush();
+      },
+    });
+    return asr;
+  }
+  private syncCapture() {
+    if (this.disposed || this.finishMode) return;
+    const track = this.state.record ? this.state.media.local.getAudioTracks()[0] : undefined;
+    if (this.track === track) return;
+    this.track = track;
+    this.patch({ listening: false, interim: "", asrError: "" });
+    if (!track) {
+      void this.asr?.stop();
+      return;
+    }
+    const asr = (this.asr ??= this.newAsr());
+    void asr
+      .start(track)
+      .then(() => {
+        if (this.asr === asr && this.track === track && !this.state.asrError)
+          this.patch({ listening: true });
+      })
+      .catch(() => {
+        /* onError supplies the recovery text. */
+      });
+  }
+  retryAsr() {
+    this.track = undefined;
+    this.syncCapture();
+  }
+
+  private discardTranscript() {
+    this.track = undefined;
+    const asr = this.asr;
+    this.asr = undefined;
+    asr?.destroy();
+    this.upload?.abort();
+    this.upload = undefined;
+    this.writes = undefined;
+    this.queued.clear();
+    this.patch({ record: false, listening: false, interim: "", unsaved: 0, asrError: "" });
+  }
+  private accept(session: HuddleSession) {
+    if (this.disposed || this.finishMode) return;
+    if (!session.active || this.state.session.huddleId !== session.huddleId) {
+      void this.finish("ended");
+      return;
+    }
+    const self = session.participants.find((p) => p.userId === this.selfId);
+    if (!self) return this.disconnect("你已不在本次会议中，音视频和转录已关闭。");
+    this.revision++;
+    // A remote opt-out takes effect immediately. An opt-in elsewhere never starts this device.
+    if (self.record === false && (this.state.record || this.asr)) {
+      this.discardTranscript();
+      this.patch({ notice: "转录授权已撤销，已停止本机转录。" });
+    }
+    this.patch({ session });
+    this.media.syncPeers(session.participants.map((p) => p.userId));
+  }
+
+  private async refresh() {
+    if (this.disposed || this.poll || this.finishMode) return;
+    const ac = (this.poll = new AbortController());
+    const rev = this.revision;
+    clearTimeout(this.timer);
+    try {
+      const detail = await this.request(
+        (signal) => getMeeting(this.token, this.state.session.huddleId, signal, this.after),
+        ac,
+      );
+      if (this.disposed || this.finishMode) return;
+      if (!detail.session || detail.endedAt) {
+        void this.finish("ended");
+        return;
+      }
+      if (rev === this.revision) this.accept(detail.session);
+      if (this.disposed || this.finishMode) return;
+      this.connection("api", true);
+      const { segments } = detail;
+      if (segments.length) {
+        for (const s of segments) this.after = Math.max(this.after, s.sequence);
+        this.patch({
+          segments: [...this.state.segments, ...segments].sort(
+            (a, b) => a.startMs - b.startMs || a.sequence - b.sequence,
+          ),
+        });
+      }
+      if (this.pendingRevoke && !this.state.busy) void this.retryRevoke();
+      if (this.queued.size) void this.flush();
+    } catch (error) {
+      if (!this.disposed && !this.finishMode && !this.lostAccess(error)) this.connection("api", false);
+    } finally {
+      this.poll = undefined;
+      if (!this.disposed && !this.finishMode) this.timer = setTimeout(() => void this.refresh(), 2500);
+    }
+  }
+  private update(patch: MeetingParticipantPatch) {
+    const { roomId, huddleId } = this.state.session;
+    this.updates = this.updates
+      .then(async () => {
+        if (this.disposed || this.finishMode) return;
+        const rev = this.revision;
+        const next = await this.request((signal) =>
+          updateMeetingParticipant(this.token, roomId, huddleId, patch, signal),
+        );
+        if (rev === this.revision) this.accept(next);
+      })
+      .catch((error) => {
+        if (this.disposed || this.finishMode || this.lostAccess(error)) return;
+        this.deviceSync = "";
+        this.patch({ notice: "参会状态更新失败，请检查网络。" });
+      });
+  }
+  raiseHand() {
+    this.update({
+      handRaised: !this.state.session.participants.find((p) => p.userId === this.selfId)?.handRaised,
+    });
+  }
+
+  flush(): Promise<void> {
+    if (this.writes) return this.writes;
+    if (!this.queued.size || this.disposed) return Promise.resolve();
+    const ac = (this.upload = new AbortController());
+    const { huddleId } = this.state.session;
+    // A failing backlog gets one deadline, not one full timeout per phrase.
+    this.writes = this.request(async (signal) => {
+      for (const [key, segment] of this.queued) {
+        signal.throwIfAborted();
+        await appendMeetingSegment(this.token, huddleId, segment, signal);
+        signal.throwIfAborted();
+        this.queued.delete(key);
+      }
+    }, ac)
+      .catch((error) => {
+        if (this.upload === ac) this.lostAccess(error);
+      })
+      .finally(() => {
+        if (this.upload !== ac) return;
+        this.upload = undefined;
+        this.writes = undefined;
+        this.patch({ unsaved: this.queued.size });
+      });
+    return this.writes;
+  }
+
+  private async setRecording(enabled: boolean) {
+    const { roomId, huddleId } = this.state.session;
+    const revision = this.revision;
+    const next = await this.request((signal) =>
+      setMeetingRecording(this.token, roomId, huddleId, enabled, signal),
+    );
+    if (this.disposed || this.finishMode) return;
+    if (revision === this.revision) this.accept(next);
+    if (this.disposed || this.finishMode) return;
+    const self = this.state.session.participants.find((p) => p.userId === this.selfId);
+    if (self?.record !== enabled) throw new Error("Recording change not confirmed");
+    this.pendingRevoke = false;
+    this.patch({ record: enabled, asrError: "" });
+    this.syncCapture();
+  }
+  private async retryRevoke() {
+    this.patch({ busy: true });
+    try {
+      await this.setRecording(false);
+      if (this.state.notice === REVOKE_NOTICE) this.patch({ notice: "" });
+    } catch (error) {
+      if (!this.lostAccess(error)) this.patch({ notice: REVOKE_NOTICE });
+    } finally {
+      this.patch({ busy: false });
+    }
+  }
+  async toggleRecord() {
+    if (this.disposed || this.state.busy || this.finishMode) return;
+    if (this.pendingRevoke) {
+      await this.retryRevoke();
+      if (this.pendingRevoke || this.disposed || this.finishMode) return;
+    }
+    const record = this.state.record;
+    this.patch({ busy: true, notice: "" });
+    try {
+      if (record) {
+        this.patch({ record: false, listening: false, interim: "" });
+        this.track = undefined;
+        try {
+          await this.asr?.stop().catch(() => {
+            this.patch({ notice: "转录收尾失败，最后一句可能不完整。" });
+          });
+          await this.flush();
+        } finally {
+          // Revoke even when the tail could not be saved. Never carry a failed
+          // draft into a later grant of consent on this or another device.
+          const missing = this.queued.size;
+          this.discardTranscript();
+          if (missing) this.patch({ notice: missing + " 条发言未能同步，已停止转录。" });
+          if (!this.disposed && !this.finishMode) {
+            this.pendingRevoke = true;
+            await this.setRecording(false);
+          }
+        }
+      } else await this.setRecording(true);
+    } catch (error) {
+      if (this.disposed || this.finishMode || this.lostAccess(error)) return;
+      // A timed out opt-in may still have reached the server. Restore the
+      // local opt-out on the next successful poll before accepting new speech.
+      this.pendingRevoke = true;
+      this.patch({ notice: record ? REVOKE_NOTICE : "未能开启会议转录，请重试。" });
+    } finally {
+      this.patch({ busy: false });
+    }
+  }
+
+  private async confirmExit(mode: "leave" | "end"): Promise<"left" | "ended" | undefined> {
+    const { huddleId, roomId } = this.state.session;
+    try {
+      await this.request((signal) =>
+        mode === "end"
+          ? endMeeting(this.token, huddleId, signal).then(() => {})
+          : leaveMeeting(this.token, roomId, huddleId, signal),
+      );
+      return mode === "end" ? "ended" : "left";
+    } catch (error) {
+      if (this.disposed || this.lostAccess(error)) return;
+      try {
+        const detail = await this.request((signal) =>
+          getMeeting(this.token, huddleId, signal, this.after),
+        );
+        if (detail.endedAt) return "ended";
+        if (mode === "leave" && !detail.session?.participants.some((p) => p.userId === this.selfId))
+          return "left";
+      } catch (checkError) {
+        this.lostAccess(checkError);
+      }
+    }
+  }
+
+  async finish(mode: FinishMode, discard = false) {
+    if (this.state.closing || this.disposed) return;
+    if (mode === "left") return this.disconnect("你已离会，音视频和转录已关闭。");
+    this.finishMode = mode;
+    const { huddleId } = this.state.session;
+    this.patch({ closing: true, notice: "", listening: false, interim: "" });
+    this.poll?.abort();
+    clearTimeout(this.timer);
+    clearTimeout(this.reconnectTimer);
+    this.track = undefined;
+    if (discard) this.discardTranscript();
+    const stop = this.asr?.stop();
+    this.media.dispose();
+    // Host termination must reach the other participants immediately. The API
+    // keeps a short finalization window for already authorized speech.
+    const ending = mode === "end" ? this.confirmExit("end") : undefined;
+    await stop?.catch(() => this.patch({ asrError: "最后一句未能完成转录。" }));
+    if (!discard && !this.disposed) await this.flush();
+    if (ending) this.finishMode = (await ending) ?? mode;
+    if (this.disposed) return;
+    if (this.queued.size && !discard) {
+      this.patch({
+        closing: false,
+        ended: true,
+        notice: "部分转录未能保存。选择重试，或放弃未保存的发言。",
+      });
+      return;
+    }
+    if (mode === "leave") this.finishMode = (await this.confirmExit("leave")) ?? mode;
+    if (this.disposed) return;
+    if (this.finishMode === "end" || this.finishMode === "leave") {
+      this.patch({
+        closing: false,
+        ended: true,
+        notice: "设备已关闭，未能确认离会。请检查网络后重试。",
+      });
+      return;
+    }
+    const report = this.finishMode === "ended" || this.state.session.participants.length === 1;
+    this.dispose();
+    this.finished(report ? huddleId : undefined);
+  }
+
+  retryFinish(discard = false) {
+    if (this.finishMode) void this.finish(this.finishMode, discard);
+  }
+
+  abandon(): void {
+    if (this.disposed) return;
+    const { roomId, huddleId } = this.state.session;
+    this.dispose();
+    void leaveMeeting(this.token, roomId, huddleId).catch(() => {});
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    clearTimeout(this.timer);
+    clearTimeout(this.reconnectTimer);
+    for (const request of this.requests) request.abort();
+    this.unsubscribe();
+    this.discardTranscript();
+    this.media.dispose();
+    this.listeners.clear();
+  }
+}

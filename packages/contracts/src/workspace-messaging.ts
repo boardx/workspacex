@@ -135,6 +135,7 @@ export const HuddleParticipant = z.object({
   screenSharing: z.boolean().default(false),
   handRaised: z.boolean().default(false),
   speaking: z.boolean().default(false),
+  record: z.boolean().optional(),
   seatIndex: z.number().int().min(0).max(15).default(0),
   joinedAt: timestamp,
 }).strict();
@@ -149,10 +150,44 @@ export const HuddleSession = z.object({
   theme: HuddleTheme.default("warm_studio"),
   active: z.boolean(),
   startedByUserId: memberId,
+  hostUserId: memberId.optional(),
   startedAt: timestamp,
   participants: z.array(HuddleParticipant),
+  meeting: z.literal(true).optional(),
 }).strict();
 export type HuddleSession = z.infer<typeof HuddleSession>;
+
+/** The remote ASR stop can take 20 seconds after receiving the end event. */
+export const MEETING_FINALIZATION_MS = 30_000;
+export const MEETING_ALREADY_JOINED = "MEETING_ALREADY_JOINED";
+/** Only final text from this caller's own opted-in microphone is accepted. */
+export const MeetingSegmentInput = z.object({
+  segmentId: z.string().trim().min(1).max(200),
+  startMs: watermark.max(2147483647),
+  endMs: watermark.max(2147483647),
+  text: z.string().trim().min(1).max(8000),
+}).strict();
+export type MeetingSegmentInput = z.infer<typeof MeetingSegmentInput>;
+const meetingSpeaker = z.object({ userId: memberId, displayName: z.string() }).strict();
+export const MeetingSegment = MeetingSegmentInput.extend({ ...meetingSpeaker.shape, sequence });
+export type MeetingSegment = z.infer<typeof MeetingSegment>;
+export const MeetingSummary = z.object({
+  huddleId: resourceId,
+  roomId: resourceId,
+  title: HuddleSession.shape.title,
+  startedByUserId: memberId,
+  startedAt: timestamp,
+  endedAt: timestamp.nullable(),
+  interrupted: z.literal(true).optional(),
+  participants: z.array(meetingSpeaker),
+}).strict();
+export type MeetingSummary = z.infer<typeof MeetingSummary>;
+export const MeetingDetail = MeetingSummary.extend({
+  session: HuddleSession.nullable(),
+  segments: z.array(MeetingSegment),
+});
+export type MeetingDetail = z.infer<typeof MeetingDetail>;
+const meetingQuery = z.object({ huddleId: resourceId }).strict();
 
 const historyQuery = z.union([
   z.object({
@@ -401,18 +436,22 @@ export const operations = {
     method: "POST", path: "/messaging/rooms/:roomId/huddle/join",
     in: z.object({
       roomId: resourceId,
+      expectedId: resourceId.optional(),
+      record: z.boolean().optional(),
       title: z.string().trim().max(160).optional(),
       mode: z.enum(["audio", "video", "3d"]).optional(),
       theme: HuddleTheme.optional(),
       seatIndex: z.number().int().min(0).max(15).optional(),
     }).strict(),
     out: HuddleSession,
-    err: roomReadErrors,
+    err: [...roomReadErrors, MEETING_ALREADY_JOINED] as const,
   },
   updateHuddleParticipant: {
     method: "PATCH", path: "/messaging/rooms/:roomId/huddle/me",
     in: z.object({
       roomId: resourceId,
+      expectedId: resourceId.optional(),
+      record: z.boolean().optional(),
       muted: z.boolean().optional(),
       cameraOn: z.boolean().optional(),
       screenSharing: z.boolean().optional(),
@@ -427,7 +466,7 @@ export const operations = {
   },
   leaveHuddle: {
     method: "POST", path: "/messaging/rooms/:roomId/huddle/leave",
-    in: z.object({ roomId: resourceId }).strict(),
+    in: z.object({ roomId: resourceId, expectedId: resourceId.optional() }).strict(),
     out: z.object({ roomId: resourceId, huddle: HuddleSession.nullable() }).strict(),
     err: roomReadErrors,
   },
@@ -436,6 +475,30 @@ export const operations = {
     in: z.object({}).strict(),
     out: z.object({ items: z.array(HuddleSession) }).strict(),
     err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS"] as const,
+  },
+  listMeetings: {
+    method: "GET", path: "/messaging/meetings",
+    in: z.object({ roomId: resourceId.optional() }).strict(),
+    out: z.object({ items: z.array(MeetingSummary) }).strict(),
+    err: roomReadErrors,
+  },
+  getMeeting: {
+    method: "GET", path: "/messaging/meetings/:huddleId",
+    in: meetingQuery.extend({ after: z.coerce.number().int().min(0).max(2147483647).optional() }),
+    out: MeetingDetail,
+    err: roomReadErrors,
+  },
+  appendMeetingSegment: {
+    method: "POST", path: "/messaging/meetings/:huddleId/segments",
+    in: MeetingSegmentInput.extend(meetingQuery.shape).refine((s) => s.endMs >= s.startMs, { path: ["endMs"] }),
+    out: MeetingSegment,
+    err: [...roomSendErrors, "FORBIDDEN"] as const,
+  },
+  endMeeting: {
+    method: "POST", path: "/messaging/meetings/:huddleId/end",
+    in: meetingQuery,
+    out: MeetingDetail,
+    err: [...roomReadErrors, "FORBIDDEN"] as const,
   },
   listFriends: {
     method: "GET", path: "/messaging/friends",

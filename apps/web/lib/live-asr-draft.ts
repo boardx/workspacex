@@ -18,6 +18,7 @@ import type { z } from "zod";
 import { apiWebSocketUrl, getStoredSessionToken, waitForSocketOpen } from "./api-client";
 import { startCapture, type CaptureHandle } from "./live-recording";
 import { pcm16Level } from "./pcm-audio-level";
+import { createAudioBackpressureTracker } from "./realtime-asr-flow";
 
 export { pcm16Level } from "./pcm-audio-level";
 
@@ -28,6 +29,8 @@ const STREAM = chat.streamOperations.streamAsrDraft;
 export const ASR_DRAFT_STOP_TIMEOUT_MS = 20_000;
 
 export interface AsrDraftStreamHandlers {
+  /** Long-running sessions can opt into the recording client's bounded PCM queue. */
+  readonly onBackpressure?: () => void;
   readonly onInputEnded?: () => void;
   readonly onPartial: (text: string) => void;
   /** 与 `live-asr.ts` 的 `onFinal` 不同：这里没有 `segmentId`——这段文本从未落库。 */
@@ -45,6 +48,8 @@ export interface AsrDraftStreamHandlers {
 export interface AsrDraftStreamHandle {
   /** 停止采音、冲掉缓冲、等服务端确认收尾，然后收线。 */
   stop: () => Promise<void>;
+  /** Unmount / withdrawal only. Suppress late transcripts and release the socket immediately. */
+  cancel?: () => void;
 }
 
 /**
@@ -103,6 +108,7 @@ export async function openAsrDraftStream(
   let captureStopped: Promise<void> | null = null;
   const stopCapture = () => captureStopped ??= capturePromise.then((capture) => capture.stop());
   let terminal = false;
+  let cancelled = false;
   let captureFailed = false;
   let finishSent = false;
   let notified = false;
@@ -113,7 +119,7 @@ export async function openAsrDraftStream(
     if (notified) return;
     deps.signal?.removeEventListener("abort", abort);
     notified = true; socket.close();
-    if (!captureFailed) {
+    if (!captureFailed && !cancelled) {
       if (terminalReason) handlers.onError(terminalReason);
       else handlers.onFinished();
     }
@@ -161,16 +167,27 @@ export async function openAsrDraftStream(
   // Cancellation owns startup only. Established streams must flush via handle.stop().
   deps.signal?.removeEventListener("abort", abort);
   socket.send(JSON.stringify({ type: "asr.start" }));
+  const backlog = handlers.onBackpressure && createAudioBackpressureTracker();
   capture.onFrame((samples) => {
     if (terminal) return;
     const frame = deps.muted?.() ? new Int16Array(samples.length) : samples;
     handlers.onLevel?.(pcm16Level(frame));
     if (socket.readyState !== WebSocket.OPEN) return;
+    if (backlog?.observe(socket.bufferedAmount, frame.byteLength).terminal) {
+      finish("ASR_PROVIDER_UNAVAILABLE");
+      handlers.onBackpressure?.();
+      return;
+    }
     socket.send(frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength));
   });
 
   let stopping: Promise<void> | null = null;
   return {
+    cancel: () => {
+      cancelled = true;
+      finish();
+      socket.close();
+    },
     stop: () => {
       if (stopping) return stopping;
       const timeout = setTimeout(() => {

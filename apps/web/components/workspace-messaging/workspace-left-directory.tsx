@@ -241,7 +241,7 @@ export const WorkspaceLeftDirectory = React.memo(function WorkspaceLeftDirectory
           <section>
             <h2 className="mb-1.5 flex items-center gap-1.5 px-1.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
               <Headphones className="h-3.5 w-3.5" aria-hidden />
-              {isZh ? `进行中的 3D / Huddle (${activeHuddles.length})` : `Active 3D / Huddles (${activeHuddles.length})`}
+              {isZh ? `进行中的会议 (${activeHuddles.length})` : `Active meetings (${activeHuddles.length})`}
             </h2>
             <div className="space-y-1">
               {activeHuddles.map((h) => (

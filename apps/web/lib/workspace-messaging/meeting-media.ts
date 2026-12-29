@@ -1,0 +1,315 @@
+"use client";
+
+import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
+import type { WorkspaceYjsClient } from "./yjs-client";
+
+export interface MeetingMediaState {
+  local: MediaStream;
+  remote: ReadonlyMap<string, MediaStream>;
+  mic: boolean;
+  cam: boolean;
+  sharing: boolean;
+  error: string | null;
+}
+
+interface MeetingMediaOptions {
+  client: Pick<WorkspaceYjsClient, "onEvent" | "onState" | "sendHuddleSignal" | "connectionState">;
+  roomId: string;
+  meetingId: string;
+  selfId: string;
+  onChange: (state: MeetingMediaState) => void;
+}
+
+interface Peer {
+  id: string;
+  key: string;
+  remoteKey?: string;
+  pc?: RTCPeerConnection;
+  retry?: number;
+  pending: Promise<void>;
+  ice: RTCIceCandidateInit[];
+  audio: boolean;
+  video: boolean;
+}
+
+type Device = "mic" | "cam" | "screen";
+const deviceNames = { mic: "麦克风", cam: "摄像头", screen: "屏幕共享" };
+const connectionError = "部分参会者的音视频连接中断，正在重连";
+
+function sameTracks(stream: MediaStream | undefined, tracks: MediaStreamTrack[]) {
+  return stream && stream.getTracks().length === tracks.length && tracks.every((t) => stream.getTracks().includes(t));
+}
+
+/** A meeting owns its capture tracks and a single audio/video peer connection per other participant. */
+export class MeetingMedia {
+  private readonly peers = new Map<string, Peer>();
+  private readonly remote = new Map<string, MediaStream>();
+  private readonly unsubscribe: (() => void)[] = [];
+  private readonly devices: Partial<Record<Device, MediaStreamTrack>> = {};
+  private readonly requests = { mic: 0, cam: 0, screen: 0 };
+  private local = new MediaStream();
+  private error: string | null = null;
+  private disposed = false;
+
+  constructor(private readonly options: MeetingMediaOptions) {}
+
+  async start(stream: MediaStream, peerIds: readonly string[]): Promise<void> {
+    if (this.disposed) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    for (const track of stream.getTracks()) {
+      const kind = track.kind === "audio" ? "mic" : "cam";
+      if (track.enabled && track.readyState === "live" && !this.devices[kind]) this.adopt(kind, track);
+      else track.stop();
+    }
+    this.updateLocal();
+    if (typeof RTCPeerConnection === "undefined") {
+      this.error = "当前环境不支持多人音视频，请使用支持 WebRTC 的浏览器";
+      this.emit();
+      return;
+    }
+    const { client, roomId, meetingId } = this.options;
+    this.unsubscribe.push(client.onEvent((event) => {
+      if (event.type !== "huddle-signal" || event.signalType !== "media" || event.payload.action === "caption" ||
+          event.roomId !== roomId || event.payload.meetingId !== meetingId) return;
+      const peer = this.peers.get(event.fromUserId);
+      if (!peer) return;
+      // Serialize SDP/ICE handling: applying a remote description is asynchronous.
+      peer.pending = peer.pending.then(() => this.receive(peer, event.payload))
+        .catch(() => this.retry(peer, 2000));
+    }), client.onState((state) => {
+      if (state === "connected") for (const peer of this.peers.values()) this.send(peer, "ready");
+    }));
+    this.syncPeers(peerIds);
+  }
+
+  syncPeers(ids: readonly string[]): void {
+    if (this.disposed || !this.unsubscribe.length) return;
+    const participants = new Set(ids);
+    participants.delete(this.options.selfId);
+    for (const peer of this.peers.values()) {
+      if (participants.has(peer.id)) continue;
+      this.close(peer);
+      this.peers.delete(peer.id);
+    }
+    for (const id of participants) {
+      if (!this.peers.has(id)) this.connect(id);
+    }
+    this.emit();
+  }
+
+  setMic(enabled: boolean, deviceId?: string): Promise<void> {
+    return this.capture("mic", enabled, deviceId);
+  }
+
+  setCamera(enabled: boolean, deviceId?: string): Promise<void> {
+    return this.capture("cam", enabled, deviceId);
+  }
+
+  setShare(enabled: boolean): Promise<void> {
+    return this.capture("screen", enabled);
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.unsubscribe.forEach((unsubscribe) => unsubscribe());
+    for (const peer of this.peers.values()) this.close(peer);
+    this.peers.clear();
+    Object.values(this.devices).forEach((track) => track.stop());
+  }
+
+  private emit() {
+    if (this.disposed) return;
+    if (this.error === connectionError && [...this.peers.values()].every((peer) => peer.pc?.connectionState === "connected")) {
+      this.error = null;
+    }
+    this.options.onChange({
+      local: this.local, remote: new Map(this.remote), mic: !!this.devices.mic,
+      cam: !!this.devices.cam, sharing: !!this.devices.screen, error: this.error,
+    });
+  }
+
+  private adopt(kind: Device, track: MediaStreamTrack) {
+    this.devices[kind] = track;
+    track.addEventListener("ended", () => {
+      if (this.devices[kind] === track) void this.capture(kind, false);
+    }, { once: true });
+  }
+
+  private async capture(kind: Device, enabled: boolean, deviceId?: string) {
+    if (this.disposed) return;
+    const request = ++this.requests[kind];
+    const previous = this.devices[kind];
+    if (enabled) {
+      if (previous && !deviceId) return;
+      const selection = deviceId ? { deviceId: { exact: deviceId } } : {};
+      try {
+        const stream = kind === "screen"
+          ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
+          : await navigator.mediaDevices.getUserMedia(kind === "mic"
+            ? { audio: { ...selection, echoCancellation: true, noiseSuppression: true } }
+            : { video: { ...selection, width: { ideal: 640 }, frameRate: { ideal: 20 } } });
+        const track = stream.getTracks()[0];
+        if (!track) throw new Error("No capture track");
+        if (this.disposed || request !== this.requests[kind]) {
+          track.stop();
+          return;
+        }
+        this.adopt(kind, track);
+      } catch {
+        if (!this.disposed && request === this.requests[kind]) {
+          this.error = "无法开启" + deviceNames[kind] + "，请检查设备和系统权限";
+          this.emit();
+        }
+        return;
+      }
+    } else {
+      delete this.devices[kind];
+    }
+    previous?.stop();
+    this.error = null;
+    this.updateLocal();
+    await Promise.all([...this.peers.values()].map(async (peer) => {
+      const pc = peer.pc;
+      if (!pc) return;
+      try {
+        await this.replaceTracks(pc);
+        if (peer.pc === pc) this.send(peer, "state");
+      } catch {
+        if (peer.pc === pc) this.retry(peer, 1000);
+      }
+    }));
+  }
+
+  private updateLocal() {
+    const { mic, cam, screen } = this.devices;
+    if (cam) cam.enabled = !screen;
+    const tracks = [mic, screen ?? cam].filter((t): t is MediaStreamTrack => !!t);
+    if (!sameTracks(this.local, tracks)) this.local = new MediaStream(tracks);
+    this.emit();
+  }
+
+  private replaceTracks(pc: RTCPeerConnection) {
+    return Promise.all(pc.getTransceivers().map(({ sender, receiver }) => {
+      const track = receiver.track.kind === "audio" ? this.devices.mic : this.devices.screen ?? this.devices.cam;
+      return sender.replaceTrack(track ?? null);
+    }));
+  }
+
+  private connect(id: string) {
+    const peer: Peer = {
+      id, key: crypto.randomUUID(), pending: Promise.resolve(), ice: [], audio: false, video: false,
+    };
+    this.peers.set(id, peer);
+    this.retry(peer, 12000);
+    this.send(peer, "ready");
+  }
+
+  private close(peer: Peer) {
+    window.clearTimeout(peer.retry);
+    peer.pc?.close();
+    peer.pc = undefined;
+    peer.ice = [];
+    this.remote.delete(peer.id);
+  }
+
+  private retry(peer: Peer, delay: number) {
+    if (this.peers.get(peer.id) !== peer) return;
+    window.clearTimeout(peer.retry);
+    peer.retry = window.setTimeout(() => {
+      this.close(peer);
+      this.connect(peer.id);
+      this.error ??= connectionError;
+      this.emit();
+    }, delay);
+  }
+
+  private send(peer: Peer, action: string, fields: Record<string, unknown> = {}) {
+    const { roomId, meetingId, client } = this.options;
+    if (this.peers.get(peer.id) !== peer || client.connectionState !== "connected") return;
+    client.sendHuddleSignal(roomId, "media", {
+      meetingId, action, key: peer.key, toKey: peer.remoteKey,
+      audio: !!this.devices.mic, video: !!(this.devices.cam || this.devices.screen), ...fields,
+    }, peer.id);
+  }
+
+  private updateRemote(peer: Peer) {
+    if (peer.pc?.connectionState !== "connected") return;
+    const tracks = peer.pc.getReceivers().map((r) => r.track)
+      .filter((track) => track.kind === "audio" ? peer.audio : peer.video);
+    if (sameTracks(this.remote.get(peer.id), tracks)) return;
+    this.remote.set(peer.id, new MediaStream(tracks));
+    this.emit();
+  }
+
+  private createConnection(peer: Peer) {
+    const pc = new RTCPeerConnection({ iceServers: resolveDefaultIceServers() });
+    peer.pc = pc;
+    pc.onicecandidate = ({ candidate }) => {
+      if (peer.pc === pc && candidate) this.send(peer, "ice", { candidate: candidate.toJSON() });
+    };
+    pc.onconnectionstatechange = () => {
+      if (peer.pc !== pc) return;
+      if (pc.connectionState === "connected") {
+        window.clearTimeout(peer.retry);
+        this.updateRemote(peer);
+      } else if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
+        this.retry(peer, 4000);
+      }
+    };
+    return pc;
+  }
+
+  private async receive(peer: Peer, payload: Record<string, unknown>) {
+    const { action, key, toKey, candidate, sdp } = payload;
+    if (this.peers.get(peer.id) !== peer || typeof key !== "string") return;
+    // A peer may rejoin with the same user ID. Bind SDP and ICE to this pair of attempts.
+    if (action !== "ready" && toKey !== peer.key) return;
+    const handshake = action === "ready" || action === "ack";
+    if (handshake && peer.remoteKey !== key) {
+      this.close(peer);
+      peer.remoteKey = key;
+      this.retry(peer, 12000);
+      this.emit();
+    }
+    if (peer.remoteKey !== key) return;
+    peer.audio = payload.audio === true;
+    peer.video = payload.video === true;
+    this.updateRemote(peer);
+    const offerer = this.options.selfId < peer.id;
+    if (handshake) {
+      if (action === "ready") this.send(peer, "ack");
+      if (peer.pc || !offerer) return;
+      const pc = this.createConnection(peer);
+      // Reserve both m-lines even for listen-only joins. Device changes need no new SDP.
+      pc.addTransceiver("audio", { direction: "sendrecv" });
+      pc.addTransceiver("video", { direction: "sendrecv" });
+      await this.replaceTracks(pc);
+      await pc.setLocalDescription(await pc.createOffer());
+      if (pc.signalingState !== "closed") this.send(peer, "offer", { sdp: pc.localDescription?.sdp });
+      return;
+    }
+    if (action === "ice" && candidate && typeof candidate === "object") {
+      if (peer.pc?.remoteDescription) await peer.pc.addIceCandidate(candidate);
+      else if (peer.ice.length < 64) peer.ice.push(candidate);
+      return;
+    }
+    if (typeof sdp !== "string") return;
+    if (action === "offer" && !offerer && !peer.pc) {
+      const pc = this.createConnection(peer);
+      await pc.setRemoteDescription({ type: "offer", sdp });
+      for (const transceiver of pc.getTransceivers()) transceiver.direction = "sendrecv";
+      await this.replaceTracks(pc);
+      await pc.setLocalDescription(await pc.createAnswer());
+      if (pc.signalingState !== "closed") this.send(peer, "answer", { sdp: pc.localDescription?.sdp });
+    } else if (action === "answer" && offerer && peer.pc?.signalingState === "have-local-offer") {
+      await peer.pc.setRemoteDescription({ type: "answer", sdp });
+    }
+    const pc = peer.pc;
+    if (pc?.remoteDescription) {
+      for (const ice of peer.ice.splice(0)) await pc.addIceCandidate(ice);
+    }
+  }
+}
