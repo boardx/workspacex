@@ -1,7 +1,8 @@
 import * as React from 'react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
-import {TaskWorkbenchEmptyState} from '@/components/chat/chat-task-workbench-empty-state';
+import {ConversationContext,TaskWorkbenchEmptyState} from '@/components/chat/chat-task-workbench-empty-state';
+import {ChatEntryContext} from '@/components/chat/chat-entry-layout';
 afterEach(cleanup);
 it('offers four real templates and fills the selected goal once without sending',()=>{
  const choose=vi.fn();render(<TaskWorkbenchEmptyState onUseTemplate={choose} materialsCount={0} skillsCount={0}/>);
@@ -20,4 +21,47 @@ it('shows actual context values, project scope and the supplied briefing',()=>{
  expect(screen.getByTestId('chat-task-workbench-context-chip-project').textContent).toBe('范围 · 个人');
  expect(screen.getByTestId('chat-task-workbench-context-chip-materials').textContent).toBe('材料 0');
  expect(screen.queryByText('接着上次的研究')).toBeNull();
+});
+
+it('never substitutes a previous answer’s memory details when the latest turn has no citations', () => {
+  const earlier = vi.fn();
+  const latest = vi.fn();
+  function Conversation({ loaded }: { loaded: boolean }) {
+    const [title, setTitle] = React.useState<HTMLDivElement | null>(null);
+    return (
+      <ChatEntryContext.Provider value={{ title, sidebar: null, showConversation: vi.fn() }}>
+        <div data-testid="copilotkit-v2-thread-topbar"><div ref={setTitle} /></div>
+        <div data-testid="copilotkit-v2-messages">
+          <div data-testid="kg-answer-footer">
+            <button data-testid="kg-why-recall-toggle" aria-expanded="false" onClick={earlier} />
+          </div>
+          <div data-chat-latest="true">
+            最新回答
+            {loaded && <div data-testid="kg-answer-footer">
+              <button data-testid="kg-why-recall-toggle" aria-expanded="false" onClick={latest}>本轮详情</button>
+            </div>}
+          </div>
+        </div>
+        <ConversationContext inHeader inProject={false} materialsCount={0} skillsCount={0} />
+      </ChatEntryContext.Provider>
+    );
+  }
+  const {rerender} = render(<Conversation loaded={false} />);
+  const jump = screen.getByRole('button', { name: '查看最近一轮记忆引用' });
+  screen.getByTestId('kg-answer-footer').scrollIntoView = vi.fn();
+  fireEvent.click(jump);
+  expect(earlier).not.toHaveBeenCalled();
+  expect(screen.getByRole('status').textContent).toBe('此轮没有可展示的记忆引用');
+
+  // The current answer’s footer can arrive asynchronously after its text.
+  rerender(<Conversation loaded />);
+  const toggle = screen.getByRole('button', { name: '本轮详情' });
+  const footer = toggle.closest<HTMLElement>('[data-testid="kg-answer-footer"]')!;
+  footer.scrollIntoView = vi.fn();
+  fireEvent.click(jump);
+  expect(earlier).not.toHaveBeenCalled();
+  expect(latest).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(toggle);
+  expect(footer.scrollIntoView).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('status')).toBeNull();
 });

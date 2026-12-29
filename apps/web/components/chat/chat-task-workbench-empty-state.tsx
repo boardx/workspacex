@@ -84,7 +84,8 @@ export function ConversationContext({ inProject, materialsCount, skillsCount, in
   const jumpToCitations = () => {
     const messages = layout?.title?.closest('[data-testid="copilotkit-v2-thread-topbar"]')?.parentElement
       ?.querySelector('[data-testid="copilotkit-v2-messages"]');
-    const footer = Array.from(messages?.querySelectorAll<HTMLElement>('[data-testid="kg-answer-footer"]') ?? []).pop();
+    // A turn without recalled memories can have no footer at all. Do not fall back to earlier answers.
+    const footer = messages?.querySelector<HTMLElement>('[data-chat-latest="true"] [data-testid="kg-answer-footer"]');
     const control = footer?.querySelector<HTMLButtonElement>('[data-testid="kg-why-recall-toggle"]');
     const chips = footer?.querySelector<HTMLElement>('[data-testid="kg-citation-chips"]');
     if (!control && !chips) { setMissing(true); return; }
