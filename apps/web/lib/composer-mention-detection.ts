@@ -1,16 +1,14 @@
 /**
  * issue #2046（CK-P2）—— CopilotKit v2 composer 的 mention 检测，纯函数。
  *
- * 两种触发符：
- * - `/`：skill 挂载候选（人类 2026-08-25 裁决：v2 轨道从 `#` 改为 `/`，对齐
- *   Claude Code 习惯；旧轨道 `/chat/legacy` 保持 `#` 不动）。
+ * - `/` 与 `#` 触发技能候选。
  * - `@`：引用本线程已上传（已随消息发出）的附件（旧 composer
  *   `chat-live-message-panel.tsx` 的 `recomputeMentions` 同语义平移）。
  *
- * 纪律（与旧 composer 逐条对齐，加一条 `/` 专属约束）：
+ * 纪律（与旧 composer 逐条对齐，加一条技能专属约束）：
  * 1. 取光标前**更靠近光标**的触发符（下标更大的那个），同一时刻只有一个活跃。
  * 2. 触发符与光标之间一旦出现空白/换行，这次 mention 即结束。
- * 3. **`/` 仅在行首或前一字符为空白时生效**——路径（`src/components`）、URL
+ * 3. **`/` 和 `#` 仅在行首或前一字符为空白时生效**——路径（`src/components`）、URL
  *    （`https://…`）里的斜杠都紧跟非空白字符，不触发。`@` 不加这条约束，
  *    与旧轨道行为一致（邮箱里的 `@` 会短暂弹出候选，是旧轨道已接受的既有边界）。
  *
@@ -24,25 +22,25 @@ export type ComposerMention =
 export function detectComposerMention(value: string, caret: number | null): ComposerMention | null {
   if (caret === null) return null;
   const upToCaret = value.slice(0, caret);
-  const slashIndex = upToCaret.lastIndexOf("/");
+  const skillIndex = Math.max(upToCaret.lastIndexOf("/"), upToCaret.lastIndexOf("#"));
   const atIndex = upToCaret.lastIndexOf("@");
 
-  const slashCandidate = slashIndex !== -1 && slashStartsMention(upToCaret, slashIndex)
-    ? mentionFrom("skill", upToCaret, slashIndex)
+  const skillCandidate = skillIndex !== -1 && startsSkillMention(upToCaret, skillIndex)
+    ? mentionFrom("skill", upToCaret, skillIndex)
     : null;
   const atCandidate = atIndex !== -1 ? mentionFrom("attachment", upToCaret, atIndex) : null;
 
-  if (slashCandidate && atCandidate) {
+  if (skillCandidate && atCandidate) {
     // 更靠近光标（下标更大）的赢——两个触发符共用同一段正文同一个光标。
-    return slashCandidate.start > atCandidate.start ? slashCandidate : atCandidate;
+    return skillCandidate.start > atCandidate.start ? skillCandidate : atCandidate;
   }
-  return slashCandidate ?? atCandidate;
+  return skillCandidate ?? atCandidate;
 }
 
-/** `/` 的误触规则：仅行首（含全文首）或前一字符为空白时才算 mention 触发。 */
-function slashStartsMention(upToCaret: string, slashIndex: number): boolean {
-  if (slashIndex === 0) return true;
-  return /\s/.test(upToCaret[slashIndex - 1]!);
+/** 技能入口的误触规则：仅行首（含全文首）或前一字符为空白时才算 mention 触发。 */
+function startsSkillMention(upToCaret: string, skillIndex: number): boolean {
+  if (skillIndex === 0) return true;
+  return /\s/.test(upToCaret[skillIndex - 1]!);
 }
 
 function mentionFrom(

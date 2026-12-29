@@ -48,6 +48,10 @@ test("R2 输入法确认、换行、工具导航和单次发送", async ({ page 
   await expect(add).toBeInViewport();
   expect(await add.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   await expect(page.getByTestId(deviceId)).toBeInViewport();
+  await expect(page.getByTestId("chat-task-workbench-goal-headline")).toBeHidden();
+  await expect(page.getByTestId("chat-composer-tools-agent")).toContainText(/助手 · 自动匹配|Assistant · Auto/);
+  await expect(page.getByTestId("chat-skill-mount")).toContainText("#");
+  await expect(page.getByTestId("chat-decision-trigger")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("r2-touch-tools.png") });
   await page.keyboard.press("Escape");
   await expect(input).toHaveValue(draft + "\n仅列出三个步骤");
@@ -115,6 +119,7 @@ test("R2 技能检索、空结果恢复和麦克风选项", async ({ page }, tes
   await expect(first).toBeVisible({ timeout: 30_000 });
   await search.press("ArrowDown");
   await expect(first).toBeFocused();
+  await expect(picker.getByTestId("chat-skill-key-hint")).toContainText("Esc");
   await page.keyboard.press("ArrowUp");
   await expect(search).toBeFocused();
   await search.fill("NoMatchingSkill".repeat(36));
@@ -123,6 +128,9 @@ test("R2 技能检索、空结果恢复和麦克风选项", async ({ page }, tes
   await expect(empty).toBeVisible();
   expect(await empty.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await expect(page.getByTestId("chat-skill-mount-cancel")).toBeInViewport();
+  await picker.getByTestId("chat-skill-categories").getByRole("button").last().click();
+  await expect(first).toBeVisible();
+  await expect(search).toHaveValue("NoMatchingSkill".repeat(36));
   await picker.getByRole("button", { name: "清除搜索" }).click();
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
@@ -145,4 +153,66 @@ test("R2 技能检索、空结果恢复和麦克风选项", async ({ page }, tes
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(tools).toBeFocused();
+  const arrow = page.getByTestId("chat-mic-devices-toggle");
+  await arrow.click();
+  await expect(menu).toBeVisible();
+  const devices = menu.getByRole("menuitemradio");
+  const heights = await devices.evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
+  expect(new Set(heights).size).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(arrow).toBeFocused();
+  const input = page.getByTestId("copilotkit-v2-input");
+  await input.fill("#");
+  await expect(picker.getByTestId("chat-skill-example")).toContainText("#");
+  await input.fill("确定试点活动方案");
+  await page.setViewportSize({ width: 390, height: 780 });
+  const heading = page.getByTestId("chat-task-workbench-goal-headline");
+  await expect(heading).toBeVisible();
+  await tools.click();
+  await expect(heading).toBeHidden();
+  await expect(input).toBeInViewport();
+  await page.getByTestId("chat-decision-trigger").click();
+  await page.getByTestId("chat-decision-dialog").locator("textarea").first().fill("先试点哪所学校？");
+  await page.getByTestId("chat-decision-use-draft").click();
+  await expect(input).toHaveValue(/先试点哪所学校/);
+  await page.getByTestId("chat-decision-exit").click();
+  await expect(input).toHaveValue("确定试点活动方案");
+  await expect(heading).toBeVisible();
+});
+
+test("#8823 · cancelling the first recording and testing the level never opens a transcription connection", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await openFreshThread(page);
+  const sockets: string[] = [];
+  page.on("websocket", socket => {
+    if (new URL(socket.url()).pathname.endsWith("/chat/asr-draft")) sockets.push(socket.url());
+  });
+  // Provide a silent synthetic track. This test never opens physical audio input.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      value: async () => {
+        const audio = new AudioContext();
+        const stream = audio.createMediaStreamDestination().stream;
+        const track = stream.getAudioTracks()[0]!;
+        const stop = track.stop.bind(track);
+        document.body.dataset.micTest = "opened";
+        track.stop = () => { stop(); document.body.dataset.micTest = track.readyState; void audio.close(); };
+        return stream;
+      },
+    });
+  });
+  const mic = page.getByTestId("chat-task-workbench-composer-mic");
+  await mic.click();
+  await expect(page.getByRole("dialog").filter({ has: page.getByTestId("chat-mic-cancel-start") })).toContainText(/额度|credits/);
+  await page.getByTestId("chat-mic-cancel-start").click();
+  expect(await page.locator("body").getAttribute("data-mic-test")).toBeNull();
+  await page.getByTestId("chat-mic-devices-toggle").click();
+  await page.getByTestId("chat-mic-level-test").click();
+  await expect(page.locator("body")).toHaveAttribute("data-mic-test", "opened");
+  await expect(page.locator("meter")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("body")).toHaveAttribute("data-mic-test", "ended");
+  await expect(mic).toHaveAttribute("aria-pressed", "false");
+  expect(sockets).toEqual([]);
 });

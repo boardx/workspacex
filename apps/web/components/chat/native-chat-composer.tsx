@@ -2,7 +2,7 @@
 
 /** Shared canonical composer surface. Controllers keep all transport, voice, permission and queue state. */
 import { chatComposerSurface } from "@/components/chat/chat-composer-style";
-import { useContext, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useChatEntryLayout } from "./chat-entry-layout";
 import { OrganizationDecisionReference } from "./organization-decision-reference";
 import { cn } from "@/lib/utils";
@@ -56,6 +56,13 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
   const voiceDraftInProgress = dictating || voice.phase === "stopping" || voice.phase === "paused";
   const hasDraft = inputDraft.length > 0 || attach.attachments.length > 0;
   const decisionInTools = !centered || hasDraft;
+  const [decisionDraft, setDecisionDraft] = useState<{ before: string; generated: string; scope: string } | null>(null);
+  // An edited decision is ordinary text. Never replace a user's edits on exit.
+  const canExitDecision = decisionDraft !== null && decisionDraft.scope === decisionDraftScope && decisionDraft.generated === inputDraft;
+  useEffect(() => {
+    if (decisionDraft && !canExitDecision) setDecisionDraft(null);
+  }, [canExitDecision, decisionDraft]);
+  const [skillKeyboard, setSkillKeyboard] = useState(false);
   const effectiveSkillThreadId = initialChatThreadId ?? (isGuestLocal ? threadId : null);
   const effectiveSkillSessionToken = sessionToken ?? (isGuestLocal ? "guest-local-offline" : null);
   const effectiveSkillOrgId = orgId ?? (isGuestLocal ? "guest-local-org" : null);
@@ -67,6 +74,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
       sendBlockedReason={sendDisabledReason && sendDisabledReason !== EMPTY_INPUT_REASON ? t(sendDisabledReason) : undefined}
       inputDraft={inputDraft}
       onDraft={(draft) => {
+        if (mainChat) setDecisionDraft({ before: inputDraft, generated: draft, scope: decisionDraftScope });
         setInputDraft(draft);
         if (emptySendHint) setEmptySendHint(false);
       }}
@@ -87,8 +95,8 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
       orgId={effectiveSkillOrgId}
       bearer={effectiveSkillSessionToken}
       mentionQuery={skillMention?.query ?? null}
-      /* issue #2046（CK-P2）——v2 轨道触发符 `/`（对齐 Claude Code），旧轨道缺省仍是 `#`。 */
-      mentionTriggerChar="/"
+      keyboardLaunch={skillKeyboard}
+      mentionTriggerChar={skillMention && inputDraft[skillMention.start] === "#" ? "#" : "/"}
       onMentionMounted={onSkillMentionMounted}
       openRequest={skillOpenRequest}
       onTriggerStateChange={setSkillTrigger}
@@ -226,6 +234,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
           <ComposerIconButton
             menuItem={mainChat}
             label={t(mainChat ? "chatComposer.chooseSkill" : "chatComposer.skills")}
+            detail={mainChat && effectiveSkillThreadId !== null ? t("chatComposer.skillsHint") : undefined}
             title={
               effectiveSkillThreadId === null || effectiveSkillSessionToken === null
                 ? t("chatComposer.skillsUnavailable", { reason: effectiveSkillSessionToken === null ? t("chatComposer.loginRequired") : t("chatComposer.conversationRequired") })
@@ -239,7 +248,10 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
             aria-haspopup="dialog"
             disabled={!canWrite || archived || effectiveSkillThreadId === null || effectiveSkillSessionToken === null || !skillTrigger.canOpen}
             badge={skillTrigger.mountedCount}
-            onClick={() => setSkillOpenRequest((n) => n + 1)}
+            onClick={(event) => {
+              setSkillKeyboard(event.detail === 0);
+              setSkillOpenRequest((n) => n + 1);
+            }}
           >
             {mainChat ? <Sparkles aria-hidden className="h-4 w-4" /> : <PenLine aria-hidden className="h-4 w-4" />}
           </ComposerIconButton>
@@ -302,6 +314,17 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
                 <button type="button" className="rounded-control p-1 transition-colors duration-fast hover:bg-muted" onClick={() => setPasteBlocked(false)}>{t("common.close")}</button>
               </div>
             )}
+            {canExitDecision && decisionDraft && (
+              <button type="button" data-testid="chat-decision-exit" disabled={voiceDraftInProgress || runIsRunning}
+                className="transition-colors duration-fast self-start rounded-control bg-muted px-2 py-1 text-12 text-card-foreground hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => {
+                  setInputDraft(decisionDraft.before);
+                  setDecisionDraft(null);
+                  composerInputRef.current?.focus();
+                }}>
+                {t("chatComposer.leaveDecision")}
+              </button>
+            )}
             {!showInlineDecision && decision ? <div className="self-start">{decision}</div> : null}
             {/*
               issue #3373 —— 待发附件住进 composer 卡片内部、输入框正上方，视觉上属于
@@ -355,13 +378,18 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
                       disabled={!canWrite || archived}
                     >
                       {fileAndSkill}
-                      {showInlineDecision && decisionInTools ? decision : null}
+                      {showInlineDecision && decisionInTools && decision ? (
+                        <div role="group" aria-label={t("chatComposer.taskMode")} className="mt-1 border-t border-border-subtle pt-1">
+                          <div className="px-2.5 text-11 text-muted-foreground">{t("chatComposer.taskMode")}</div>
+                          {decision}
+                        </div>
+                      ) : null}
                       <div aria-hidden className="my-1 h-px bg-border-subtle" />
                       {!focusedSkill && !selectedAgent ? (
                         <ComposerIconButton
                           menuItem
                           className="[@container(width>28rem)]:hidden"
-                          label={t("chatPicker.auto")}
+                          label={t("chatComposer.autoAssistant")}
                           data-testid="chat-composer-tools-agent"
                           aria-haspopup="listbox"
                           aria-expanded={pickerOpen}
