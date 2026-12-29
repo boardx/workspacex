@@ -54,7 +54,13 @@ test("issue #2046：上传附件随消息发出后右栏「材料」出现；@ �
   const overview = page.getByTestId("chat-session-overview");
   await expect(inspector).toBeHidden();
   await open.click();
+  const artifactsGroup = overview.getByTestId("chat-overview-toggle-artifacts");
+  await expect(artifactsGroup).toHaveAttribute("aria-expanded", "false", { timeout: 30_000 });
+  await artifactsGroup.click();
   await expect(overview.getByText(/生成的文件会出现在这里|Generated files will appear here/)).toBeVisible({ timeout: 30_000 });
+  const sourcesGroup = overview.getByTestId("chat-overview-toggle-sources");
+  await expect(sourcesGroup).toHaveAttribute("aria-expanded", "false", { timeout: 30_000 });
+  await sourcesGroup.click();
   await expect(overview.getByText(/可上传文件或拖入材料|Upload files or drop them here/)).toBeVisible();
 
   /* ═══════════ ② 上传附件 → 随消息发出 → 材料列表出现该文件 ═══════════ */
