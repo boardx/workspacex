@@ -173,11 +173,11 @@ describe("CopilotKitV2Shell — issue #3356 对话列表分页", () => {
 
     const empty = await screen.findByTestId("chat-task-workbench-thread-search-empty", {}, { timeout: 3000 });
     expect(empty.textContent).toContain("查无此题");
-    expect(empty).toHaveTextContent("「新对话」");
+    expect(empty).toHaveTextContent("试试更短的词");
     expect(screen.queryByText(/还没有对话/)).toBeNull();
     listPersonalThreads.mockResolvedValue(page("更早", ["t-00"], null));
     const search = screen.getByRole("searchbox", { name: "搜索对话标题" });
-    fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
+    fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
     expect(await screen.findByText("t-00")).toBeVisible();
