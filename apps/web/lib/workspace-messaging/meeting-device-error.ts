@@ -3,6 +3,12 @@ export function mediaCaptureError(kind: "audio" | "video", error: unknown): stri
   const label = kind === "audio" ? "麦克风" : "摄像头";
   const name = error && typeof error === "object" && "name" in error ? error.name : undefined;
   switch (name) {
+    case "NotSupportedError":
+      return window.isSecureContext === false
+        ? "请使用 HTTPS 安全连接后再开启" + label + "。"
+        : "当前浏览器不支持访问" + label + "，请更换支持音视频的浏览器。";
+    case "AbortError":
+      return label + "启动中断，请重新连接设备后重试。";
     case "NotAllowedError":
     case "SecurityError":
       return `未获${label}权限。请在浏览器的站点设置和系统隐私设置中允许访问后重试。`;

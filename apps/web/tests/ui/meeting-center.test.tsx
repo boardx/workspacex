@@ -1,6 +1,7 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MeetingCenter } from "@/components/workspace-messaging/meeting/center";
+import { dateKey, offsetDate } from "@/components/workspace-messaging/meeting/center/schedule";
 import { meetingCode } from "@/components/workspace-messaging/meeting/meeting-code";
 import { ApiError } from "@/lib/api-client";
 import type { HuddleSession, MeetingPlan } from "@/lib/workspace-messaging/meeting-api";
@@ -277,5 +278,305 @@ describe("独立会议中心", () => {
     expect(props.report).toHaveBeenCalledWith(live.huddleId);
     click("refresh-meetings");
     expect(props.refreshRooms).toHaveBeenCalledOnce();
+  });
+});
+
+const crossDay: MeetingPlan = {
+  ...plan,
+  startsAt: new Date(2039, 0, 31, 23, 45).toISOString(),
+};
+const previous = {
+  ...live,
+  huddleId: "ended",
+  planId: "old",
+  title: "历史周报",
+  active: false,
+  endedAt: new Date().toISOString(),
+  participants: [{ userId: "history", displayName: "李悠" }],
+};
+const participant = {
+  userId: "u",
+  displayName: "林晨",
+  color: "blue",
+  muted: true,
+  cameraOn: false,
+  handRaised: false,
+  screenSharing: false,
+  speaking: false,
+  seatIndex: 0,
+  joinedAt: live.startedAt,
+};
+
+describe("日程与报告查找", () => {
+  it("matches grouped full-width meeting numbers in reservations and ended session reports", async () => {
+    api.listMeetingPlans.mockResolvedValue([plan]);
+    api.listMeetings.mockResolvedValue([previous]);
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("event-p");
+    click("open-query");
+    const grouped = (id: string) =>
+      meetingCode(id)
+        .replaceAll(" ", "-")
+        .replace(/\d/g, (n) => String.fromCharCode(65296 + Number(n)));
+    fill("plan-query", grouped("p"));
+    expect(screen.getByTestId("event-p")).toBeVisible();
+    expect(screen.queryByTestId("past-ended")).toBeNull();
+    fill("plan-query", grouped("old"));
+    expect(screen.queryByTestId("event-p")).toBeNull();
+    click("past-ended");
+    expect(props.report).toHaveBeenCalledWith("ended");
+  });
+
+  it("finds meetings by agenda notes and current speakers without merging fields", async () => {
+    api.listMeetingPlans.mockResolvedValue([crossDay]);
+    render(<MeetingCenter {...props} active={[{ ...live, participants: [participant] }]} />);
+    await screen.findByText("会议结束后，可在这里查看报告。");
+    click("open-query");
+    fill("plan-query", "汇总评审意见");
+    expect(screen.getByTestId("event-p")).toBeVisible();
+    expect(screen.queryByTestId("event-live")).toBeNull();
+    fill("plan-query", "林 晨");
+    expect(screen.getByTestId("event-live")).toBeVisible();
+    expect(screen.queryByTestId("event-p")).toBeNull();
+    fill("plan-query", "评审研发组");
+    expect(screen.getByTestId("empty")).toHaveTextContent("没有匹配");
+  });
+
+  it("filters the report archive independently and recovers from no results", async () => {
+    api.listMeetings.mockResolvedValue([previous, { ...previous, huddleId: "second", participants: [] }]);
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("all-reports");
+    click("open-query");
+    fill("plan-query", "周报");
+    click("all-reports");
+    fill("history-query", "李悠");
+    expect(screen.getByTestId("history-ended")).toBeVisible();
+    expect(screen.queryByTestId("history-second")).toBeNull();
+    fill("history-query", "不存在");
+    click("clear-history");
+    click("history-second");
+    expect(props.report).toHaveBeenCalledWith("second");
+    expect(screen.getByTestId("plan-query")).toHaveValue("周报");
+  });
+
+  it("jumps to the next scheduled date and marks only the occupied days across midnight", async () => {
+    api.listMeetingPlans.mockResolvedValue([
+      { ...crossDay, planId: "later", startsAt: new Date(2039, 2, 1).toISOString() },
+      crossDay,
+      { ...crossDay, planId: "exact", durationMinutes: 15 },
+    ]);
+    render(<MeetingCenter {...props} />);
+    expect(await screen.findByTestId("next-plan")).toHaveTextContent("1月31日 23:45");
+    click("next-plan");
+    expect(screen.getByTestId("date-2039-01-31")).toHaveAccessibleName(/2039年1月31日.*2 场会议/);
+    expect(screen.getByTestId("event-p")).toHaveTextContent("次日 00:15");
+    click("after");
+    expect(screen.getByTestId("event-p")).toHaveTextContent("1月31日");
+    expect(screen.queryByTestId("event-exact")).toBeNull();
+    expect(screen.getByTestId("date-2039-02-01")).toHaveAttribute("data-has", "true");
+    expect(screen.getByTestId("date-2039-02-01")).toHaveAccessibleName(/1 场会议/);
+  });
+
+  it("clamps the selected day when paging a month and supports keyboard navigation across weeks", async () => {
+    api.listMeetingPlans.mockResolvedValue([crossDay]);
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("next-plan");
+    click("next-plan");
+    click("next-month");
+    expect(screen.getByTestId("date-2039-02-28")).toHaveAttribute("aria-pressed", "true");
+    click("prev-month");
+    const target = screen.getByTestId("date-2039-01-28");
+    target.focus();
+    fireEvent.keyDown(target, { key: "ArrowDown" });
+    expect(screen.getByTestId("date-2039-02-04")).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "PageUp" });
+    expect(screen.getByTestId("date-2039-01-04")).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(screen.getByTestId("date-2039-01-03")).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    const home = screen.getByTestId("date-2039-01-03").getAttribute("aria-pressed");
+    expect(document.activeElement).toHaveAccessibleName(/星期一/);
+    expect(home).toBe("true");
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    expect(document.activeElement).toHaveAccessibleName(/星期日/);
+  });
+
+  it("distinguishes imminent meetings from those waiting to start", async () => {
+    api.listMeetingPlans.mockResolvedValue([
+      plan,
+      { ...plan, planId: "soon", startsAt: new Date(Date.now() + 30 * 60000).toISOString() },
+    ]);
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("event-p");
+    click("open-query");
+    fill("plan-query", plan.title);
+    expect(screen.getByTestId("countdown-p")).toHaveTextContent("等待开始");
+    expect(screen.getByTestId("countdown-soon")).toHaveTextContent("30 分钟后");
+  });
+});
+
+describe("快速入会与预约管理", () => {
+  it("filters long room lists, clears a hidden selection and offers an audio-first preview", async () => {
+    const rooms = [
+      ...props.rooms,
+      ...Array.from({ length: 6 }, (_, i) => ({ roomId: "room-" + i, name: "部门" + i })),
+    ];
+    render(<MeetingCenter {...props} rooms={rooms} />);
+    await screen.findByTestId("empty");
+    click("open-quick");
+    fill("quick-room", "r");
+    fill("quick-room-filter", "部门１");
+    expect(screen.getByTestId("quick-next")).toBeDisabled();
+    expect(screen.getByTestId("quick-room")).toHaveValue("");
+    expect(within(screen.getByTestId("quick-room")).getAllByRole("option")).toHaveLength(2);
+    fill("quick-room", "room-1");
+    click("quick-audio");
+    expect(props.open).not.toHaveBeenCalled();
+    click("quick-next");
+    expect(props.open).toHaveBeenCalledWith({ roomId: "room-1", name: "部门1", mode: "audio" });
+    click("open-schedule");
+    fill("schedule-room-filter", "研发组");
+    expect(within(screen.getByTestId("schedule-room")).getAllByRole("option")).toHaveLength(2);
+  });
+
+  it("offers exact session preview in an occupied room but never upgrades a nonmeeting call", async () => {
+    const ui = render(<MeetingCenter {...props} active={[{ ...live, meeting: undefined }]} />);
+    await screen.findByTestId("empty");
+    click("open-quick");
+    fill("quick-room", "r");
+    expect(screen.getByTestId("quick-next")).toBeDisabled();
+    expect(screen.queryByTestId("quick-existing")).toBeNull();
+    ui.rerender(<MeetingCenter {...props} active={[live]} />);
+    expect(screen.getByRole("status")).toHaveTextContent(live.title);
+    click("quick-existing");
+    expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ expectedId: "live", roomId: "r" }));
+  });
+
+  it("only resolves exact same-origin invite links and rejects conflicting or stale pasted invitations", async () => {
+    const code = meetingCode("reservation");
+    const link = window.location.origin + "/workspace/messages?room=r&meeting=live";
+    const text = "设计评审\n会议号 " + code + "\n研发组 · 仅原会话成员可加入\n";
+    render(<MeetingCenter {...props} active={[live]} />);
+    await screen.findByText("会议结束后，可在这里查看报告。");
+    click("open-join");
+    for (const wrong of [
+      link.replace(window.location.origin, "https://external.invalid"),
+      link.replace("room=r", "room=other"),
+      link.replace("messages", "other"),
+      link.replace("live", "closed"),
+      link + "&room=r",
+      link + "\n" + link,
+    ]) {
+      fill("join-id", text + wrong);
+      click("join-next");
+      expect(screen.getByRole("alert")).toBeVisible();
+      expect(props.open).not.toHaveBeenCalled();
+    }
+    fill("join-id", text.replace(code, "999 999 999") + link);
+    click("join-next");
+    expect(screen.getByRole("alert")).toHaveTextContent("不一致");
+    expect(props.open).not.toHaveBeenCalled();
+    fill("join-id", link);
+    click("join-next");
+    expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ expectedId: "live" }));
+    byCode(text + link);
+    expect(props.open).toHaveBeenCalledTimes(2);
+    byCode("会议号：" + code.replaceAll(" ", "－"));
+    expect(props.open).toHaveBeenCalledTimes(3);
+  });
+
+  it("recognizes one labeled number inline with the start time but rejects a second number", async () => {
+    render(<MeetingCenter {...props} active={[live]} />);
+    await screen.findByText("会议结束后，可在这里查看报告。");
+    const code = meetingCode("reservation").replaceAll(" ", "-");
+    const invite = "邀请你参加会议 会议号 " + code + "，16:00 开始";
+    click("open-join");
+    for (const ambiguous of [invite + "，会议号 999-999-999", invite + " / 888 888 888"]) {
+      fill("join-id", ambiguous);
+      click("join-next");
+      expect(screen.getByRole("alert")).toHaveTextContent("单份邀请");
+      expect(props.open).not.toHaveBeenCalled();
+    }
+    fill("join-id", invite);
+    click("join-next");
+    expect(props.open).toHaveBeenCalledWith(expect.objectContaining({expectedId: "live"}));
+  });
+
+  it("copies and reuses a scheduled invitation without disclosing notes, even with a blocked clipboard", async () => {
+    const writeText = vi.fn().mockRejectedValueOnce(new Error("denied")).mockResolvedValueOnce(undefined);
+    vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
+    try {
+      api.listMeetingPlans.mockResolvedValue([plan]);
+      render(<MeetingCenter {...props} />);
+      await screen.findByTestId("event-p");
+      click("detail-p");
+      click("copy-invite");
+      const invite = ((await screen.findByLabelText("会议邀请")) as HTMLTextAreaElement).value;
+      expect(invite).toContain("会议号 " + meetingCode("p"));
+      expect(invite).toContain("研发组");
+      expect(invite).toContain(plan.title);
+      expect(invite).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
+      expect(invite).not.toContain(plan.note);
+      click("copy-invite");
+      await screen.findByText("邀请已复制");
+      expect(writeText).toHaveBeenLastCalledWith(invite);
+      fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+      byCode(invite);
+      expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ planId: "p" }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("warns about room conflicts, skips consecutive blockers and permits adjacent reservations", async () => {
+    const item = { ...crossDay, startsAt: new Date(2039, 0, 31, 23, 30).toISOString() };
+    api.listMeetingPlans.mockResolvedValue([
+      { ...item, planId: "next", startsAt: new Date(2039, 1, 1, 0, 5).toISOString() },
+      { ...item, planId: "other", roomId: "another", startsAt: new Date(2039, 1, 1, 0, 35).toISOString() },
+      item,
+    ]);
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("empty");
+    click("open-schedule");
+    fill("schedule-room", "r");
+    fill("schedule-date", "2039-01-31");
+    fill("schedule-time", "23:00");
+    expect(screen.queryByTestId("schedule-conflict")).toBeNull();
+    fill("schedule-time", "23:45");
+    expect(screen.getByText(/预计 次日 00:15/)).toBeVisible();
+    expect(screen.getByTestId("schedule-conflict")).toHaveTextContent(item.title);
+    expect(screen.getByTestId("next-free")).toHaveTextContent("2月1日 00:35");
+    expect(api.createMeetingPlan).not.toHaveBeenCalled();
+    click("next-free");
+    expect(screen.getByTestId("schedule-date")).toHaveValue("2039-02-01");
+    expect(screen.getByTestId("schedule-time")).toHaveValue("00:35");
+    expect(screen.queryByTestId("schedule-conflict")).toBeNull();
+  });
+
+  it("preserves draft fields through close, avoids self conflicts and supports deliberate discard", async () => {
+    api.listMeetingPlans.mockResolvedValue([crossDay]);
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("next-plan");
+    click("next-plan");
+    click("detail-p");
+    click("edit-event");
+    expect(screen.queryByTestId("schedule-conflict")).toBeNull();
+    fill("schedule-title", "变更标题");
+    click("schedule-tomorrow");
+    const tomorrow = offsetDate(dateKey(new Date()), 1);
+    expect(screen.getByTestId("schedule-date")).toHaveValue(tomorrow);
+    expect(screen.getByTestId("schedule-time")).toHaveValue("23:45");
+    click("cancel-dialog");
+    click("keep-draft");
+    expect(screen.getByTestId("schedule-title")).toHaveValue("变更标题");
+    expect(screen.getByTestId("schedule-date")).toHaveValue(tomorrow);
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    click("discard-draft");
+    expect(screen.queryByTestId("schedule-form")).toBeNull();
+    expect(api.updateMeetingPlan).not.toHaveBeenCalled();
+    click("detail-p");
+    click("edit-event");
+    click("cancel-dialog");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

@@ -75,3 +75,79 @@ it("keeps peers mounted while sharing and warns before camera resumes", () => {
   expect(screen.getAllByTestId("meeting-tile")[1]).toBe(tiles[1]);
   expect(screen.getByTestId("meeting-transcript")).toBeVisible();
 });
+
+it("restores a camera pin after sharing, follows the chosen source and resets zoom on handoff", () => {
+  const { state, update } = setup();
+  const tiles = screen.getAllByTestId("meeting-tile");
+  const button = (name: string) => screen.getByRole("button", { name });
+  fireEvent.click(button("固定 小林"));
+  const peer = state.session.participants[1]!;
+  peer.screenSharing = true;
+  update();
+  expect(tiles[1]).toHaveAttribute("data-primary", "true");
+  state.media.sharing = true;
+  update();
+  const source = screen.getByLabelText("选择共享画面");
+  expect(source).toHaveValue("b");
+  for (let i = 0; i < 8; i++) fireEvent.click(button("放大共享画面"));
+  expect(button("放大共享画面")).toBeDisabled();
+  expect(screen.getByLabelText(/方向键滚动/)).toHaveAttribute("tabindex", "0");
+  fireEvent.click(button("隐藏参会人画面"));
+  expect(tiles[0]?.parentElement).toHaveAttribute("data-solo", "true");
+  fireEvent.change(source, { target: { value: "a" } });
+  expect(screen.getByText("100%")).toBeVisible();
+  expect(button("缩小共享画面")).toBeDisabled();
+  expect(tiles[0]?.parentElement).toHaveAttribute("data-solo", "false");
+  expect(tiles[0]).toHaveAttribute("data-primary", "true");
+  fireEvent.click(button("放大共享画面"));
+  fireEvent.click(button("适应窗口"));
+  expect(screen.queryByLabelText(/方向键滚动/)).toBeNull();
+  fireEvent.click(button("固定 小林的共享画面"));
+  state.media.sharing = false;
+  update();
+  expect(tiles[1]).toHaveAttribute("data-primary", "true");
+  fireEvent.click(button("切换到宫格视图"));
+  fireEvent.click(button("查看共享"));
+  expect(tiles[1]).toHaveAttribute("data-primary", "true");
+  peer.screenSharing = false;
+  update();
+  expect(tiles[0]).toHaveAttribute("data-primary", "true");
+  expect(button("取消固定 小林")).toHaveAttribute("aria-pressed", "true");
+});
+
+it("supports accessible shortcuts and caption sizes without hijacking input or dialogs", () => {
+  setup();
+  const stage = screen.getByTestId("meeting-stage");
+  const alt = (code: string, target = stage) => fireEvent.keyDown(target, { code, altKey: true });
+  alt("KeyV");
+  expect(screen.getByLabelText("切换到宫格视图")).toBeVisible();
+  alt("KeyC");
+  fireEvent.click(screen.getByLabelText("切换字幕字号，当前标准"));
+  expect(screen.getByLabelText("切换字幕字号，当前大")).toBeVisible();
+  alt("KeyP");
+  alt("KeyC", screen.getByLabelText("搜索参会人"));
+  fireEvent.click(screen.getByTestId("meeting-invite"));
+  alt("KeyC");
+  expect(screen.getByLabelText("切换字幕字号，当前大")).toBeInTheDocument();
+});
+
+it("filters raised, open-mic and sharing attendees, clears empty search and pins to the stage", () => {
+  const { state, update } = setup();
+  const peer = state.session.participants[1]!;
+  peer.handRaised = true;
+  peer.muted = false;
+  peer.screenSharing = true;
+  update();
+  fireEvent.click(screen.getByTestId("meeting-members"));
+  const filter = screen.getByLabelText("按参会状态筛选");
+  for (const value of ["已举手", "已开麦", "共享中"]) {
+    fireEvent.change(filter, { target: { value } });
+    expect(screen.getByRole("heading", { name: /1 \/ 2/ })).toBeVisible();
+    expect(screen.getByLabelText("固定成员 小陈")).toBeVisible();
+  }
+  fireEvent.change(screen.getByLabelText("搜索参会人"), { target: { value: "林" } });
+  fireEvent.click(screen.getByText(/没有匹配成员/));
+  fireEvent.click(screen.getByLabelText("固定成员 小林（我）"));
+  expect(screen.getAllByTestId("meeting-tile")[0]).toHaveAttribute("data-primary", "true");
+  expect(screen.getByLabelText("取消固定成员 小林（我）")).toHaveAttribute("aria-pressed", "true");
+});

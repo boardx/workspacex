@@ -24,10 +24,14 @@ import { ActionIcon } from "./artwork";
 import { Calendar } from "./calendar";
 import { CopyCode, Details, Join, Quick, Reservation } from "./dialogs";
 import {
+  agendaDays,
   clock,
   dateKey,
   endLabel,
+  matchesEntry,
+  matchesReport,
   offsetDate,
+  searchKey,
   scheduleEntries,
   shortDate,
   useSchedule,
@@ -55,7 +59,7 @@ interface Props {
 type Dialog = "quick" | "join" | "schedule" | "reports" | { entryId: string; edit?: MeetingPlan };
 const actions = [
   ["quick", "快速会议", "立即发起会议", 0],
-  ["join", "加入会议", "输入会议号", 1],
+  ["join", "加入会议", "输入会议号或链接", 1],
   ["schedule", "预约会议", "安排未来会议", 2],
 ] as const;
 
@@ -97,6 +101,7 @@ function AgendaEvent({
   details,
   resuming,
   showDate,
+  now,
 }: {
   entry: Entry;
   selfId: string;
@@ -104,9 +109,11 @@ function AgendaEvent({
   details: () => void;
   resuming: boolean;
   showDate: boolean;
+  now: Date;
 }) {
   const { live, plan } = entry;
   const owner = plan?.createdByUserId === selfId;
+  const minutes = Math.ceil((+entry.start - +now) / 60000);
   return (
     <article className="mc-event" data-live={!!live} data-testid={"event-" + entry.id}>
       <div className="mc-slot">
@@ -120,6 +127,11 @@ function AgendaEvent({
             <button title={entry.title} data-testid={"detail-" + entry.id} onClick={details}>
               {entry.title}
             </button>
+            {plan && minutes <= 60 && +now < +entry.start + plan.durationMinutes * 60000 && (
+              <span className="mc-on-air mc-upcoming" data-testid={"countdown-" + entry.id}>
+                {minutes <= 0 ? "等待开始" : minutes + " 分钟后"}
+              </span>
+            )}
             {live && (
               <span className="mc-on-air">
                 <AudioLines size={14} />
@@ -218,25 +230,24 @@ function Center({
   const selected = typeof dialog === "object" ? entries.find((e) => e.id === dialog.entryId) : undefined;
   // Preserve the editor through a transient refresh failure. A successful
   // refresh that confirms cancellation still dismisses the stale form.
-  const editing = typeof dialog === "object" && dialog.edit
-    ? selected?.plan ?? (snapshot?.plansFailed ? dialog.edit : undefined)
-    : undefined;
-  const term = query.trim().toLowerCase().replace(/\s+/g, "");
-  const matches = (s: string) => s.toLowerCase().replace(/\s+/g, "").includes(term);
-  const visible = entries.filter((e) =>
-    term
-      ? matches([e.title, e.roomName, e.code].join(" "))
-      : dateKey(e.start) === day || (!!e.live && day === today),
-  );
-  const past = history.filter((m) =>
-    term
-      ? matches(m.title) || m.participants.some((p) => matches(p.displayName))
-      : dateKey(new Date(m.startedAt)) === day,
-  );
-  const marks = new Set([
-    ...entries.map((e) => dateKey(e.start)),
-    ...history.map((m) => dateKey(new Date(m.startedAt))),
-  ]);
+  const editing =
+    typeof dialog === "object" && dialog.edit
+      ? (selected?.plan ?? (snapshot?.plansFailed ? dialog.edit : undefined))
+      : undefined;
+  const term = searchKey(query);
+  const marks = new Map<string, number>();
+  const mark = (d: string) => marks.set(d, (marks.get(d) ?? 0) + 1);
+  const visible = entries.filter((entry) => {
+    const days = agendaDays(entry, today);
+    days.forEach(mark);
+    return term ? matchesEntry(entry, term) : days.includes(day);
+  });
+  const past = history.filter((m) => {
+    const date = dateKey(new Date(m.startedAt));
+    mark(date);
+    return term ? matchesReport(m, term) : date === day;
+  });
+  const next = entries.find((entry) => entry.plan && +entry.start > +now && dateKey(entry.start) > day);
   const failed = snapshot?.plansFailed || snapshot?.historyFailed;
   const occupied = new Set(active.filter((a) => a.active).map((a) => a.roomId));
   const close = () => show(undefined);
@@ -334,7 +345,7 @@ function Center({
                     data-testid="plan-query"
                     autoFocus
                     value={query}
-                    placeholder="搜索主题、会议号或会话"
+                    placeholder="主题、会议号、会话、说明或参会人"
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Escape") changeDay(day);
@@ -413,6 +424,16 @@ function Center({
                 <div className="mc-blank" data-testid="empty">
                   <CalendarDays size={34} />
                   {term ? "没有匹配的会议" : "当天没有会议安排"}
+                  {!term && next && (
+                    <button
+                      data-testid="next-plan"
+                      className="mc-next"
+                      onClick={() => changeDay(dateKey(next.start))}
+                    >
+                      下一场预约　{shortDate(dateKey(next.start))} {clock(next.start)}
+                      <ChevronRight size={15} />
+                    </button>
+                  )}
                   {term ? (
                     <button className="mc-secondary" data-testid="clear-query" onClick={() => setQuery("")}>
                       清空搜索
@@ -436,6 +457,7 @@ function Center({
                     key={e.id}
                     entry={e}
                     selfId={selfId}
+                    now={now}
                     showDate={!!term || dateKey(e.start) !== day}
                     visit={() => visit(e)}
                     details={() => show({ entryId: e.id })}
@@ -493,11 +515,13 @@ function Center({
       {dialog === "quick" && (
         <Quick
           rooms={rooms}
+          entries={entries}
+          visit={visit}
           occupied={occupied}
           close={close}
-          open={(r) => {
+          open={(r, mode) => {
             close();
-            open({ roomId: r.roomId, name: r.name, mode: "video" });
+            open({ roomId: r.roomId, name: r.name, mode });
           }}
         />
       )}
@@ -511,28 +535,13 @@ function Center({
           visit={visit}
         />
       )}
-      {dialog === "reports" && (
-        <Modal title="会议报告" close={close}>
-          <div className="mc-history-list">
-            {history.map((item) => (
-              <ReportLink
-                key={item.huddleId}
-                item={item}
-                context="history"
-                report={(id) => {
-                  close();
-                  report(id);
-                }}
-              />
-            ))}
-          </div>
-        </Modal>
-      )}
+      {dialog === "reports" && <HistoryDialog history={history} close={close} report={report} />}
       {(dialog === "schedule" || editing) && (
         <Reservation
           token={token}
           day={day}
           plan={editing}
+          plans={snapshot?.plans ?? []}
           rooms={rooms}
           close={close}
           saved={(p) => {
@@ -576,5 +585,54 @@ function Center({
         </Modal>
       )}
     </div>
+  );
+}
+
+function HistoryDialog({
+  history,
+  close,
+  report,
+}: {
+  history: MeetingSummary[];
+  close: () => void;
+  report: Props["report"];
+}) {
+  const [query, setQuery] = useState("");
+  const term = searchKey(query);
+  const results = history.filter((m) => !term || matchesReport(m, term));
+  return (
+    <Modal title="会议报告" close={close}>
+      <div className="mc-fields">
+        <input
+          type="search"
+          data-testid="history-query"
+          value={query}
+          aria-label="搜索会议报告"
+          placeholder="搜索主题、会议号或参会人"
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {!results.length && (
+          <p role="status">
+            没有匹配的会议报告　
+            <button className="mc-next" data-testid="clear-history" onClick={() => setQuery("")}>
+              清空搜索
+            </button>
+          </p>
+        )}
+      </div>
+      <div className="mc-history-list">
+        {results.map((item) => (
+          <ReportLink
+            key={item.huddleId}
+            item={item}
+            context="history"
+            report={(id) => {
+              close();
+              report(id);
+            }}
+          />
+        ))}
+      </div>
+    </Modal>
   );
 }

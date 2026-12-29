@@ -587,3 +587,45 @@
     padding-inline: 7px;
   }
 }
+
+.wx-report .wr-transcript-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+.wx-report :is(.wr-task-filter, .wr-transcript-actions select, .wr-transcript-actions button) {
+  border: 1px solid var(--wr-border);
+  color: var(--wr-muted);
+  background: #fff;
+  border-radius: 7px;
+  font-size: 12px;
+  height: 30px;
+  padding: 0 7px;
+}
+.wx-report .wr-transcript-actions select {
+  flex: 1;
+  min-width: 0;
+}
+.wx-report .wr-transcript-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wx-report .wr-transcript-actions button:disabled {
+  opacity: .5;
+}
+.wx-report .wr-transcript-actions button:enabled:hover {
+  color: var(--wr-accent);
+  border-color: var(--wr-accent);
+}
+.wx-report .wr-quote mark {
+  background: #ffedb5;
+  color: #5d4200;
+  border-radius: 2px;
+}
+.wx-report :is(.wr-owner, .wr-due) {
+  overflow-wrap: anywhere;
+}
+.wx-report .wr-paper h2:has(.wr-task-filter) {
+  flex-wrap: wrap;
+}
