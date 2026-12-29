@@ -1,8 +1,9 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { readThreadDetails, readThreadFiles, useThreadDiscovery } from "@/components/chat/thread-discovery";
 import { shortTime } from "@/components/chat/thread-list-shell";
 import { displayThreadTitle } from "@/lib/thread-title-display";
+import { observeChatPrivacy } from "@/lib/chat/history-privacy";
 import { listMessages, listThreadArtifacts, listThreadAttachments, type ListPersonalThreadsOut } from "@/lib/live-chat";
 
 vi.mock("@/lib/live-chat", () => ({
@@ -19,6 +20,70 @@ const page = (text: string, id: string, nextCursor: string | null = null) => ({
 });
 
 describe("authorized conversation discovery", () => {
+  it("drops completed hits when another view observes a revocation without any activity change", async () => {
+    const read = vi.mocked(listMessages).mockReset();
+    const bearer = "observed-session";
+    observeChatPrivacy("t", bearer, 1);
+    read.mockResolvedValueOnce({ ...page("internal", "revoked"), privacyEpoch: 1 })
+      .mockResolvedValueOnce({ ...page("public", "visible"), privacyEpoch: 2 });
+    const threads: ListPersonalThreadsOut = {
+      groups: [{ label: "今天", cards: [{
+        id: "t", title: "t", status: "done", subtitle: "", badges: [], pinned: false,
+        artifactCount: 0, lastActivityAt: "2026-12-10T00:00:00Z", visibilityScope: "private",
+      }] }], nextCursor: null, capabilities: [],
+    };
+    const { result } = renderHook(() => useThreadDiscovery({
+      threads, bearer, local: false, project: null, query: "internal", body: true, filter: "all", current: "t",
+    }));
+    await waitFor(() => expect(result.current.groups[0]?.cards).toHaveLength(1));
+    act(() => observeChatPrivacy("t", bearer, 2));
+    expect(result.current.groups[0]?.cards).toHaveLength(0);
+    await waitFor(() => expect(result.current.data.get("t")?.latest).toBe("public"));
+    expect(result.current.groups[0]?.cards).toHaveLength(0);
+  });
+
+  it("discards all search excerpts if the privacy boundary changes between pages", async () => {
+    const read = vi.mocked(listMessages).mockReset();
+    read.mockResolvedValueOnce({ ...page("internal", "revoked", "next"), privacyEpoch: 0 })
+      .mockResolvedValueOnce({ ...page("public", "visible"), privacyEpoch: 1 });
+    const signal = new AbortController().signal;
+    await expect(readThreadDetails("t", { bearer: "session", local: false }, signal, "internal"))
+      .rejects.toThrow("对话可见范围已更新");
+  });
+
+  it("keeps completed hits and in-flight work across equivalent polling results", async () => {
+    const read = vi.mocked(listMessages).mockReset();
+    let release!: () => void;
+    const delayed = new Promise<void>(resolve => { release = resolve; });
+    read.mockImplementation(async id => {
+      if (id !== "one") await delayed;
+      return page("match", id);
+    });
+    const list = (stamp = "2026-12-10T00:00:00Z"): ListPersonalThreadsOut => ({
+      groups: [{ label: "今天", cards: ["one", "two", "three", "four"].map(id => ({
+        id, title: id, status: "done" as const, subtitle: "", badges: [], pinned: false,
+        artifactCount: 0, lastActivityAt: stamp, visibilityScope: "private" as const,
+      })) }], nextCursor: null, capabilities: [],
+    });
+    const { result, rerender } = renderHook((threads: ListPersonalThreadsOut) => useThreadDiscovery({
+      threads, bearer: "session", local: false, project: null, query: "match", body: true, filter: "all", current: "one",
+    }), { initialProps: list() });
+    await waitFor(() => expect(result.current.data.size).toBe(1));
+    expect(read).toHaveBeenCalledTimes(3);
+    const signal = read.mock.calls[1]?.[1]?.signal;
+    rerender(list());
+    expect(signal?.aborted).toBe(false);
+    expect(result.current.data.get("one")?.hits).toHaveLength(1);
+    await act(async () => { release(); });
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    expect(result.current.groups[0]?.cards).toHaveLength(4);
+    expect(read).toHaveBeenCalledTimes(4);
+    rerender(list("2026-12-10T01:00:00Z"));
+    expect(result.current.data.size).toBe(0);
+    await waitFor(() => expect(result.current.data.size).toBe(4));
+    expect(read).toHaveBeenCalledTimes(8);
+  });
+
   it("keeps the first task through a legacy retry and searches across message pages", async () => {
     const read = vi.mocked(listMessages).mockReset();
     read.mockResolvedValueOnce(page("收集样本。另附图表", "m1", "other"))
@@ -31,44 +96,6 @@ describe("authorized conversation discovery", () => {
     expect(detail.latest).toBe("WX体验1229");
     expect(read).toHaveBeenLastCalledWith("allowed", { cursor: "final", limit: 100, signal }, "session");
     expect(displayThreadTitle(legacy)).toBeUndefined();
-  });
-
-  it("discards earlier excerpts when the privacy epoch advances between pages", async () => {
-    const read = vi.mocked(listMessages).mockReset();
-    read.mockResolvedValueOnce({ ...page("internal", "m1", "other"), privacyEpoch: 1 })
-      .mockResolvedValueOnce({ ...page("visible", "m2"), privacyEpoch: 2 });
-    await expect(readThreadDetails("allowed", { bearer: "session", local: false },
-      new AbortController().signal, "internal")).rejects.toThrow("对话可见范围已更新");
-  });
-
-  it("keeps completed hits and in-flight reads on equivalent list refreshes, but refreshes changed activity", async () => {
-    const read = vi.mocked(listMessages).mockReset();
-    let finish!: (value: ReturnType<typeof page>) => void;
-    read.mockResolvedValueOnce(page("match", "m1"))
-      .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
-      .mockResolvedValue(page("changed", "m3"));
-    const list = (lastActivityAt: string): ListPersonalThreadsOut => ({
-      groups: [{ label: "今天", cards: ["t1", "t2"].map(id => ({
-        id, title: id, status: "done", subtitle: "", badges: [], pinned: false,
-        artifactCount: 0, lastActivityAt, visibilityScope: "private",
-      })) }], nextCursor: null, capabilities: [],
-    });
-    const now = "2026-12-10T00:00:00Z";
-    const { result, rerender } = renderHook((threads: ListPersonalThreadsOut) => useThreadDiscovery({
-      threads, bearer: "session", local: false, project: null, query: "match", body: true, filter: "all", current: "t1",
-    }), { initialProps: list(now) });
-    await waitFor(() => expect(result.current.data.has("t1")).toBe(true));
-    rerender(list(now));
-    expect(result.current.data.has("t1")).toBe(true);
-    expect(read.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
-    finish(page("match", "m2"));
-    await waitFor(() => expect(result.current.groups[0]?.cards).toHaveLength(2));
-    rerender(list(now));
-    expect(read).toHaveBeenCalledTimes(2);
-    rerender(list("2026-12-10T00:00:01Z"));
-    expect(result.current.groups[0]?.cards).toHaveLength(0);
-    await waitFor(() => expect(result.current.pending).toBe(false));
-    expect(read).toHaveBeenCalledTimes(4);
   });
 
   it("does not reuse a body result if the next session is denied access", async () => {

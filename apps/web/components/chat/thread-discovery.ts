@@ -5,12 +5,13 @@ import { listMessages, listThreadArtifacts, listThreadAttachments, type ThreadCa
 import { getGuestThreadRecord, hydrateGuestThreadDetailFromCore } from "@/lib/guest-chat-store";
 import { displayThreadTitle, isRetryInstruction } from "@/lib/thread-title-display";
 import { highlightChatMessage } from "@/lib/chat-message-focus";
+import { chatPrivacyEpoch, subscribeChatPrivacy } from "@/lib/chat/history-privacy";
 
 export type SearchFilter = "all" | "failed" | "files";
 type Scope = { bearer: string; local: boolean };
 type Message = { id: string; text: string; human: boolean; run: string | null };
 type Excerpt = { id: string; text: string };
-type Details = { files?: { count: number; types: string }; first?: string; latest?: string; hits: Excerpt[]; run?: string };
+type Details = { files?: { count: number; types: string }; first?: string; latest?: string; hits: Excerpt[]; run?: string; privacyEpoch?: number };
 type Group = { label: string; cards: ThreadCard[] };
 const normalize = (text: string) => text.normalize("NFKC").toLowerCase();
 const clip = (text: string, start: number) => {
@@ -73,14 +74,17 @@ export async function readThreadDetails(
   }
   // Reuse the access-checked message reader. Never retain whole histories or write a search index.
   let cursor: string | undefined;
-  let epoch: number | undefined;
   const seen = new Set<string>();
   do {
     signal.throwIfAborted();
     const page = await listMessages(id, { cursor, limit: firstOnly ? 10 : 100, signal }, scope.bearer);
     signal.throwIfAborted();
-    if (cursor && page.privacyEpoch !== epoch) throw new Error("对话可见范围已更新，请重新读取。");
-    epoch = page.privacyEpoch;
+    // A page may legitimately advance the boundary. Never mix it with excerpts
+    // from the previous one, including when a legacy page omitted the epoch.
+    if (cursor !== undefined && page.privacyEpoch !== result.privacyEpoch) {
+      throw new Error("对话可见范围已更新，请重新读取。");
+    }
+    result.privacyEpoch = page.privacyEpoch;
     for (const m of page.messages) {
       consume({ id: m.id, text: m.text, human: m.authorKind === "human", run: m.agentRunId });
       if (firstOnly && result.first) return result;
@@ -90,17 +94,6 @@ export async function readThreadDetails(
     if (cursor) seen.add(cursor);
   } while (cursor);
   return result;
-}
-
-// Polls replace card objects every ten seconds. Keep the scan independent from
-// display-only changes while still rendering the latest card metadata.
-function sameWork(previous: ThreadCard[], next: ThreadCard[]) {
-  return previous.length === next.length && previous.every((card, i) => {
-    const other = next[i]!;
-    return card.id === other.id && card.lastActivityAt === other.lastActivityAt &&
-      card.visibilityScope === other.visibilityScope && card.artifactCount === other.artifactCount &&
-      isRetryInstruction(card.title) === isRetryInstruction(other.title);
-  });
 }
 
 export function useThreadDiscovery({
@@ -158,22 +151,40 @@ export function useThreadDiscovery({
     }
     const work = source.flatMap(group => group.cards)
       .filter(card => filter === "files" || (body && query) || isRetryInstruction(card.title));
-    return { source, work };
-  }, [body, query, groups, legacy, owner, filter]);
-
-  const previous = React.useRef(search.work);
-  const cards = sameWork(previous.current, search.work) ? previous.current : search.work;
-  React.useEffect(() => { previous.current = cards; }, [cards]);
-  const scan = React.useMemo(() => ({ cards, owner, body, query, filter }), [cards, owner, body, query, filter]);
-  const [state, setState] = React.useState<{ scan: typeof scan; data: Map<string, Details | null> }>();
-  React.useEffect(() => {
-    const { cards, owner, body, query, filter } = scan;
-    if (!owner.bearer || !cards.length) return;
-    const work = cards.slice();
+    // A ten-second poll replaces all card objects. Keep a scan alive across
+    // equivalent pages, but never across a change of visibility or activity.
+    const signature = JSON.stringify(work.map(card => [
+      card.id, card.lastActivityAt, card.visibilityScope, card.status, card.artifactCount, isRetryInstruction(card.title),
+    ]));
     const index = work.findIndex(card => card.id === selected.current);
     if (index > 0) work.unshift(...work.splice(index, 1));
+    return { source, work, signature };
+  }, [body, query, groups, legacy, owner, filter]);
+
+  const workRef = React.useRef(search.work);
+  React.useEffect(() => { workRef.current = search.work; }, [search.work]);
+  const [revision, refresh] = React.useReducer((value: number) => value + 1, 0);
+  const scan = React.useMemo(() => ({ signature: search.signature, owner, body, query, filter, revision }),
+    [search.signature, owner, body, query, filter, revision]);
+  const [state, setState] = React.useState<{ scan: typeof scan; data: Map<string, Details | null> }>();
+  React.useEffect(() => {
+    const { owner, body, query, filter } = scan;
+    const work = workRef.current;
+    if (!owner.bearer || !work.length) return;
     const abort = new AbortController();
     const data = new Map<string, Details | null>();
+    // Another view may observe a revocation after a hit was already returned.
+    // Do not let a stable list signature keep those excerpts alive.
+    const unsubscribe = owner.local ? undefined : subscribeChatPrivacy(() => {
+      for (const [id, detail] of data) {
+        const known = chatPrivacyEpoch(id, owner.bearer);
+        if (detail && "privacyEpoch" in detail && known !== undefined && detail.privacyEpoch !== known) {
+          abort.abort();
+          refresh();
+          return;
+        }
+      }
+    });
     let next = 0;
     async function fetchNext() {
       while (next < work.length && !abort.signal.aborted) {
@@ -196,7 +207,7 @@ export function useThreadDiscovery({
     // Bound simultaneous requests, even after loading multiple pages of history.
     void fetchNext();
     void fetchNext();
-    return () => abort.abort();
+    return () => { unsubscribe?.(); abort.abort(); };
   }, [scan]);
   const data = state?.scan === scan ? state.data : new Map<string, Details | null>();
   const visible = search.source.map(group => ({
