@@ -1,26 +1,43 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import * as React from "react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  Activity,
+  BrainCircuit,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  FileSpreadsheet,
+  HelpCircle,
+  LayoutGrid,
+  MessageSquarePlus,
+  RefreshCw,
+  Sparkles,
+  Wand2,
+} from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { distillModuleInsightsToBrain } from "@/lib/kg-cross-module-distill";
+import type { LinkedTranscriptBoard } from "@/lib/transcript-whiteboard-bridge";
+import {
+  formatTranscriptTimestamp,
+  synthesizeLocalTranscriptFallback,
+  type PersonalTranscriptionSegment,
+  type PersonalTranscriptionSynthesisOutput,
+  type TranscriptCanvasTemplateId,
+  type TranscriptSkillDeliverable,
+  type TranscriptSummaryTemplateId,
+} from "@/lib/transcript-local-synthesis";
 
-export type SynthesisStudioTab = "summary" | "skills" | "canvas";
+export type SynthesisStudioTab = "pulse" | "summary" | "skills" | "canvas";
 
-export type SummaryTemplateKey =
-  | "executive_brief"
-  | "action_items"
-  | "decision_log"
-  | "interview_insights"
-  | "workshop_synthesis"
-  | "bilingual_summary";
-
-export type CanvasTemplateKey =
-  | "mind_map"
-  | "affinity_diagram"
-  | "swot"
-  | "customer_journey"
-  | "action_board"
-  | "flowchart";
+export type SummaryTemplateKey = TranscriptSummaryTemplateId;
+export type CanvasTemplateKey = TranscriptCanvasTemplateId;
 
 export interface SynthesisSkillOption {
   skillId: string;
@@ -29,17 +46,15 @@ export interface SynthesisSkillOption {
   orgId: string;
   tags: string[];
   enabled: boolean;
+  recommendedScore?: number;
+  mountableInChat?: boolean;
 }
 
-interface ParsedUiSegment {
-  id: string;
-  speaker: string;
-  text: string;
-  timestampMs: number;
-  label: string;
-}
-
-const SUMMARY_TEMPLATES: Array<{ id: SummaryTemplateKey; label: string; labelZh: string }> = [
+const SUMMARY_TEMPLATE_META: ReadonlyArray<{
+  readonly id: SummaryTemplateKey;
+  readonly label: string;
+  readonly labelZh: string;
+}> = [
   { id: "executive_brief", label: "Executive Brief", labelZh: "高管摘要" },
   { id: "action_items", label: "Action Items", labelZh: "行动待办" },
   { id: "decision_log", label: "Decision Log", labelZh: "决策日志" },
@@ -48,7 +63,13 @@ const SUMMARY_TEMPLATES: Array<{ id: SummaryTemplateKey; label: string; labelZh:
   { id: "bilingual_summary", label: "Bilingual", labelZh: "中英双语摘要" },
 ];
 
-const CANVAS_TEMPLATES: Array<{ id: CanvasTemplateKey; label: string; labelZh: string; desc: string; descZh: string }> = [
+const CANVAS_TEMPLATE_META: ReadonlyArray<{
+  readonly id: CanvasTemplateKey;
+  readonly label: string;
+  readonly labelZh: string;
+  readonly desc: string;
+  readonly descZh: string;
+}> = [
   { id: "mind_map", label: "Mind Map", labelZh: "思维导图", desc: "Topic branches radiating from session core", descZh: "围绕核心议题发散的主题分支" },
   { id: "affinity_diagram", label: "Affinity Diagram", labelZh: "亲和图聚类", desc: "Cluster decisions, actions & risks", descZh: "自动聚类决策、行动与风险项" },
   { id: "swot", label: "SWOT Matrix", labelZh: "SWOT 战略矩阵", desc: "4-quadrant strategic assessment", descZh: "优势、劣势、机会与威胁四象限评估" },
@@ -57,71 +78,14 @@ const CANVAS_TEMPLATES: Array<{ id: CanvasTemplateKey; label: string; labelZh: s
   { id: "flowchart", label: "Flowchart", labelZh: "业务流程图", desc: "Process & decision sequence flow", descZh: "关键流程与决策分叉路径图" },
 ];
 
-function formatTs(ms: number): string {
-  const sec = Math.max(0, Math.floor(ms / 1000));
-  const hrs = Math.floor(sec / 3600);
-  const mins = Math.floor((sec % 3600) / 60);
-  const rem = sec % 60;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return hrs > 0 ? `[${pad(hrs)}:${pad(mins)}:${pad(rem)}]` : `[${pad(mins)}:${pad(rem)}]`;
-}
-
-function parseTs(raw: string): number {
-  const parts = raw.split(":").map(Number);
-  if (parts.some((n) => !Number.isFinite(n))) return 0;
-  if (parts.length === 3) return (parts[0]! * 3600 + parts[1]! * 60 + parts[2]!) * 1000;
-  if (parts.length === 2) return (parts[0]! * 60 + parts[1]!) * 1000;
-  return 0;
-}
-
-function parseUiSegments(raw: string): ParsedUiSegment[] {
-  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const out: ParsedUiSegment[] = [];
-  for (let i = 0; i < Math.min(lines.length, 1000); i++) {
-    let body = lines[i]!;
-    let timestampMs = 0;
-    const tsMatch = /^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*(.*)$/.exec(body);
-    if (tsMatch) {
-      timestampMs = parseTs(tsMatch[1]!);
-      body = tsMatch[2]!.trim();
-    }
-    let speaker = "Speaker";
-    let text = body;
-    const spMatch = /^([^\s:：]{1,30})[:：]\s*(.+)$/.exec(body);
-    if (spMatch) {
-      speaker = spMatch[1]!.trim();
-      text = spMatch[2]!.trim();
-    }
-    if (!text) continue;
-    out.push({ id: `seg-${out.length + 1}`, speaker, text, timestampMs, label: formatTs(timestampMs) });
-  }
-  return out;
-}
-
-function safeMermaidText(text: string): string {
-  return text.replace(/["[\]()]/g, " ").replace(/\s+/g, " ").trim().slice(0, 56) || "Node";
-}
-
-function buildPreviewMermaid(template: CanvasTemplateKey, title: string, segments: readonly ParsedUiSegment[]): string {
-  const dir = template === "mind_map" || template === "customer_journey" ? "LR" : "TD";
-  const lines = [`flowchart ${dir}`, `  root["${safeMermaidText(title)}"]`];
-  const sample = segments.slice(0, 6);
-  sample.forEach((s, idx) => {
-    const id = `n${idx + 1}`;
-    lines.push(`  ${id}["${safeMermaidText(s.text)}"]`);
-    lines.push(template === "customer_journey" || template === "flowchart" ? `  ${idx === 0 ? "root" : `n${idx}`} --> ${id}` : `  root --> ${id}`);
-  });
-  return lines.join("\n");
-}
-
 /** Multi-org tenant-isolated WorkspaceX Skill filter for Transcript Synthesis Studio. */
 export function filterSynthesisSkills(
-  skills: readonly SynthesisSkillOption[],
+  catalog: readonly SynthesisSkillOption[],
   options: { orgId: string; query?: string },
 ): SynthesisSkillOption[] {
   const q = options.query?.trim().toLowerCase() ?? "";
   const out: SynthesisSkillOption[] = [];
-  for (const s of skills) {
+  for (const s of catalog) {
     if (!s.enabled) continue;
     if (s.orgId !== "platform" && s.orgId !== options.orgId) continue;
     if (q) {
@@ -135,251 +99,783 @@ export function filterSynthesisSkills(
 
 export interface TranscriptSynthesisStudioProps {
   orgId: string;
+  locale?: "zh-CN" | "en-US" | string;
+  sessionId?: string;
+  sessionToken?: string | null;
   title: string;
   finalizedText: string;
+  durationMs?: number;
+  liveSegments?: readonly PersonalTranscriptionSegment[];
+  synthesis?: PersonalTranscriptionSynthesisOutput | null;
+  synthesizing?: boolean;
+  enableLivePulse?: boolean;
+  isRecording?: boolean;
+  autoPulseEnabled?: boolean;
+  onToggleAutoPulse?: () => void;
+  onRefreshSynthesis?: () => void;
+  initialSummaryTemplate?: SummaryTemplateKey;
+  initialCanvasTemplate?: CanvasTemplateKey;
+  onSummaryTemplateChange?: (templateId: SummaryTemplateKey) => void;
+  onCanvasTemplateChange?: (templateId: CanvasTemplateKey) => void;
   skills: SynthesisSkillOption[];
+  skillsLoading?: boolean;
+  skillDeliverable?: TranscriptSkillDeliverable | null;
+  runningSkillId?: string | null;
+  openingChatSkillId?: string | null;
   onJumpToTimestamp?: (timestampMs: number) => void;
   onRunSkill: (skillId: string, options: { redactPii: boolean }) => void;
+  onOpenSkillInChat?: (skillId: string, options: { redactPii: boolean }) => void;
   onCreateCanvas: (templateId: CanvasTemplateKey, mermaid: string) => void;
+  creatingCanvas?: boolean;
+  linkedBoards?: readonly LinkedTranscriptBoard[];
   onExportMarkdown?: (markdown: string) => void;
+  onExportActionsCsv?: (csv: string) => void;
 }
 
-/** 3-Tab Post-Transcript Synthesis Studio: Smart Summary, Run WorkspaceX Skills & Canvas Templates. */
+function groupBadgeTone(group: string): "neutral" | "success" | "warning" | "danger" {
+  if (group === "decisions" || group === "q_s") return "success";
+  if (group === "actions" || group === "q_o") return "warning";
+  if (group === "risks" || group === "q_w" || group === "q_t") return "danger";
+  return "neutral";
+}
+
+/**
+ * Post-Transcript & Live Pulse Intelligence Studio:
+ * Live Pulse (optional 4th tab in live workspace), Smart Summary, Run WorkspaceX Skills & Canvas Whiteboard Bridge.
+ */
 export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps) {
   const i18n = useI18n();
-  const isZh = i18n.hasProvider ? i18n.locale === "zh-CN" : false;
-  const [activeTab, setActiveTab] = useState<SynthesisStudioTab>("summary");
-  const [summaryTemplate, setSummaryTemplate] = useState<SummaryTemplateKey>("executive_brief");
-  const [canvasTemplate, setCanvasTemplate] = useState<CanvasTemplateKey>("mind_map");
+  const isZh = props.locale
+    ? props.locale === "zh-CN"
+    : i18n.hasProvider
+      ? i18n.locale === "zh-CN"
+      : false;
+
+  const [activeTab, setActiveTab] = useState<SynthesisStudioTab>(() =>
+    props.enableLivePulse && props.isRecording ? "pulse" : "summary",
+  );
+  const [summaryTemplate, setSummaryTemplate] = useState<SummaryTemplateKey>(
+    props.initialSummaryTemplate ?? "executive_brief",
+  );
+  const [canvasTemplate, setCanvasTemplate] = useState<CanvasTemplateKey>(
+    props.initialCanvasTemplate ?? "mind_map",
+  );
+  const [showMermaidCode, setShowMermaidCode] = useState(false);
   const [skillQuery, setSkillQuery] = useState("");
   const [redactPii, setRedactPii] = useState(false);
   const [distilling, setDistilling] = useState(false);
   const [distilledCount, setDistilledCount] = useState<number | null>(null);
+  const [copiedDeliverable, setCopiedDeliverable] = useState(false);
 
-  const segments = useMemo(() => parseUiSegments(props.finalizedText), [props.finalizedText]);
-  const hasText = segments.length > 0;
+  const wasRecordingRef = React.useRef(Boolean(props.isRecording));
+  React.useEffect(() => {
+    if (props.enableLivePulse && props.isRecording && !wasRecordingRef.current) {
+      setActiveTab("pulse");
+    }
+    wasRecordingRef.current = Boolean(props.isRecording);
+  }, [props.enableLivePulse, props.isRecording]);
+
+  const computedFallback = useMemo(
+    () =>
+      synthesizeLocalTranscriptFallback({
+        sessionId: props.sessionId ?? "local-session",
+        title: props.title,
+        finalizedText: props.finalizedText,
+        durationMs: props.durationMs,
+        isLiveSnapshot: props.isRecording,
+        input: {
+          mode: activeTab === "pulse" ? "live_pulse" : "full_summary",
+          templateId: summaryTemplate,
+          canvasTemplateId: canvasTemplate,
+          redactPii,
+          locale: isZh ? "zh-CN" : "en-US",
+          liveSegments: props.liveSegments ? [...props.liveSegments] : undefined,
+        },
+      }),
+    [
+      props.sessionId,
+      props.title,
+      props.finalizedText,
+      props.durationMs,
+      props.isRecording,
+      props.liveSegments,
+      activeTab,
+      summaryTemplate,
+      canvasTemplate,
+      redactPii,
+      isZh,
+    ],
+  );
+
+  const activeSynthesis =
+    props.synthesis &&
+    props.synthesis.templateId === summaryTemplate &&
+    props.synthesis.canvas.templateId === canvasTemplate &&
+    props.synthesis.hasContent === computedFallback.hasContent
+      ? props.synthesis
+      : computedFallback;
+
+  const hasText = activeSynthesis.hasContent;
 
   const visibleSkills = useMemo(
     () => filterSynthesisSkills(props.skills, { orgId: props.orgId, query: skillQuery }),
     [props.skills, props.orgId, skillQuery],
   );
 
-  const mermaidPreview = useMemo(
-    () => buildPreviewMermaid(canvasTemplate, props.title, segments),
-    [canvasTemplate, props.title, segments],
-  );
+  const activeDeliverable = props.skillDeliverable ?? activeSynthesis.skillDeliverable;
 
-  const summaryMarkdown = useMemo(() => {
-    const lines = [`# ${props.title} (${summaryTemplate})`, ""];
-    for (const s of segments.slice(0, 10)) {
-      lines.push(`- ${s.label} ${s.speaker}: ${s.text}`);
+  const tabDefinitions = useMemo(() => {
+    const base: Array<{ readonly id: SynthesisStudioTab; readonly label: string }> = [
+      { id: "summary", label: isZh ? "智能摘要" : "Summary" },
+      { id: "skills", label: isZh ? "调用技能" : "Run Skills" },
+      { id: "canvas", label: isZh ? "画布模板" : "Canvas Templates" },
+    ];
+    if (!props.enableLivePulse) return base;
+    return [
+      { id: "pulse" as const, label: isZh ? "实时脉搏" : "Live Pulse" },
+      ...base,
+    ];
+  }, [props.enableLivePulse, isZh]);
+
+  function selectSummaryTemplate(next: SummaryTemplateKey) {
+    setSummaryTemplate(next);
+    props.onSummaryTemplateChange?.(next);
+  }
+
+  function selectCanvasTemplate(next: CanvasTemplateKey) {
+    setCanvasTemplate(next);
+    props.onCanvasTemplateChange?.(next);
+  }
+
+  const structuredBrainPayload = useMemo(() => {
+    if (!hasText) return "";
+    const parts: string[] = [activeSynthesis.oneLineDigest];
+    for (const d of activeSynthesis.decisions.slice(0, 4)) {
+      parts.push(`${formatTranscriptTimestamp(d.timestampMs)} ${d.text}`);
     }
-    return `${lines.join("\n")}\n`;
-  }, [props.title, summaryTemplate, segments]);
+    for (const a of activeSynthesis.actionItems.slice(0, 4)) {
+      parts.push(`${formatTranscriptTimestamp(a.timestampMs)} @${a.owner ?? "Owner"}: ${a.text}`);
+    }
+    if (parts.length <= 1) {
+      for (const b of activeSynthesis.bullets.slice(0, 4)) {
+        parts.push(`${formatTranscriptTimestamp(b.timestampMs)} ${b.text}`);
+      }
+    }
+    return parts.join("\n");
+  }, [hasText, activeSynthesis]);
 
   return (
-    <section aria-label={isZh ? "转写智能提炼工作台" : "Transcript Synthesis Studio"} className="space-y-4 rounded-xl border border-border bg-card p-5 text-foreground">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-        <div>
-          <h2 className="text-base font-semibold">{isZh ? "转写智能提炼工作台" : "Transcript Synthesis Studio"}</h2>
-          <p className="text-xs text-muted-foreground">
-            {isZh
-              ? "基于定稿逐字稿生成结构化摘要、调用 WorkspaceX 技能、生成画布或沉淀至知识大脑。"
-              : "Summarize finalized transcript, run WorkspaceX Skills, or generate structured Canvas templates."}
-          </p>
+    <section
+      data-testid="rec-synthesis-studio"
+      aria-label={isZh ? "转写智能提炼工作台" : "Transcript Synthesis Studio"}
+      className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5"
+    >
+      <header className="flex flex-col gap-3 border-b border-border pb-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Sparkles aria-hidden className="size-4 shrink-0 text-primary" />
+              <h2 className="text-16 font-semibold text-foreground">
+                {isZh ? "转写智能提炼工作台" : "Transcript Synthesis Studio"}
+              </h2>
+              {props.isRecording && (
+                <Badge tone="warning">
+                  {isZh ? "实时增量中" : "Live Sync"}
+                </Badge>
+              )}
+              {activeSynthesis.engine === "llm" && (
+                <Badge tone="success">AI</Badge>
+              )}
+            </div>
+            <p className="mt-1 text-12 text-muted-foreground">
+              {isZh
+                ? "仅基于已确认定稿文本提炼摘要、生成可编辑白板画布或调用组织技能（自动排除临时流式字）。"
+                : "Synthesizes confirmed transcript only—excluding unfinalized interim words—into summaries, Canvas boards, and Skills."}
+            </p>
+          </div>
+          {props.onRefreshSynthesis && hasText && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="rec-pulse-refresh"
+              disabled={Boolean(props.synthesizing)}
+              onClick={props.onRefreshSynthesis}
+            >
+              <RefreshCw aria-hidden className={`size-3.5 ${props.synthesizing ? "motion-safe:animate-spin" : ""}`} />
+              {isZh ? "立即提炼" : "Refresh"}
+            </Button>
+          )}
         </div>
-        <nav role="tablist" aria-label={isZh ? "转写提炼模式" : "Synthesis studio modes"} className="flex items-center gap-2">
-          {(
-            [
-              { id: "summary", label: isZh ? "智能摘要" : "Summary" },
-              { id: "skills", label: isZh ? "调用技能" : "Run Skills" },
-              { id: "canvas", label: isZh ? "画布模板" : "Canvas Templates" },
-            ] as const
-          ).map((tab) => (
-            <button
+
+        <nav
+          role="tablist"
+          aria-label={isZh ? "转写提炼模式" : "Synthesis studio modes"}
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {tabDefinitions.map((tab) => (
+            <Button
               key={tab.id}
               type="button"
               role="tab"
+              size="sm"
+              variant={activeTab === tab.id ? "primary" : "secondary"}
               aria-selected={activeTab === tab.id}
+              data-testid={`rec-synthesis-tab-${tab.id}`}
               onClick={() => setActiveTab(tab.id)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                activeTab === tab.id
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-              }`}
             >
               {tab.label}
-            </button>
+            </Button>
           ))}
         </nav>
       </header>
 
       {!hasText ? (
-        <p className="rounded-lg border border-border bg-muted px-4 py-6 text-center text-xs text-muted-foreground">
-          {isZh
-            ? "暂无定稿转写内容。完成或暂停录音后，即可提取摘要、调用技能或沉淀至知识大脑。"
-            : "No finalized transcript yet. Finish or pause recording to summarize, run Skills, or build a Canvas board."}
-        </p>
+        <div
+          data-testid="rec-synthesis-empty"
+          className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/40 px-4 py-8 text-center"
+        >
+          <Activity aria-hidden className="size-6 text-muted-foreground" />
+          <p className="text-13 text-muted-foreground">
+            {isZh
+              ? "暂无定稿转写内容。开始录音产出定稿句或完成校对后，即可实时追踪议题、生成画布看板或调用技能。"
+              : "No finalized transcript yet. Finish or pause recording to summarize, run Skills, or build a Canvas board."}
+          </p>
+        </div>
       ) : (
         <>
-          {activeTab === "summary" && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5">
-                  {SUMMARY_TEMPLATES.map((tpl) => (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => setSummaryTemplate(tpl.id)}
-                      className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                        summaryTemplate === tpl.id
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-background text-muted-foreground hover:bg-muted"
-                      }`}
-                    >
-                      {isZh ? tpl.labelZh : tpl.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
+          {activeTab === "pulse" && (
+            <div data-testid="rec-pulse-panel" className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
+                <span className="text-12 text-muted-foreground">
+                  {isZh
+                    ? `已跟踪 ${activeSynthesis.segments.length} 段定稿原声 · 引用覆盖率 ${activeSynthesis.citationCoveragePct}%`
+                    : `Tracking ${activeSynthesis.segments.length} confirmed segments · ${activeSynthesis.citationCoveragePct}% cited`}
+                </span>
+                {props.onToggleAutoPulse && (
+                  <Button
                     type="button"
+                    size="xs"
+                    variant={props.autoPulseEnabled ? "primary" : "outline"}
+                    data-testid="rec-pulse-auto-toggle"
+                    onClick={props.onToggleAutoPulse}
+                  >
+                    {props.autoPulseEnabled
+                      ? isZh ? "自动脉搏已开启" : "Auto Pulse On"
+                      : isZh ? "自动脉搏已暂停" : "Auto Pulse Off"}
+                  </Button>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-border bg-background p-3">
+                <p className="text-12 font-medium text-foreground">{activeSynthesis.oneLineDigest}</p>
+              </div>
+
+              {activeSynthesis.chapters.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-12 font-semibold text-muted-foreground">
+                    {isZh ? "实时议题时间线" : "Live Topic Chapters"}
+                  </h3>
+                  <ul data-testid="rec-pulse-chapters" className="flex flex-col gap-2">
+                    {activeSynthesis.chapters.map((chap) => (
+                      <li
+                        key={chap.chapterId}
+                        className="flex items-start gap-2 rounded-lg border border-border bg-background p-2.5 text-12"
+                      >
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="secondary"
+                          onClick={() => props.onJumpToTimestamp?.(chap.startMs)}
+                          className="shrink-0 font-mono"
+                        >
+                          {formatTranscriptTimestamp(chap.startMs)}
+                        </Button>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-foreground">{`${isZh ? "议题" : "Topic"} · ${chap.title}`}</p>
+                          <p className="mt-0.5 text-12 text-muted-foreground">{`${isZh ? "要点：" : "Notes: "}${chap.summary}`}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {(activeSynthesis.decisions.length > 0 || activeSynthesis.actionItems.length > 0) && (
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-12 font-semibold text-muted-foreground">
+                    {isZh ? "实时捕捉的决策与行动项" : "Captured Decisions & Action Items"}
+                  </h3>
+                  <ul data-testid="rec-pulse-actions" className="flex flex-col gap-2">
+                    {activeSynthesis.decisions.map((d, idx) => (
+                      <li key={`dec-${idx}`} className="flex items-start gap-2 rounded-lg border border-border bg-background p-2.5 text-12">
+                        <Badge tone="success">{isZh ? "决策" : "Decision"}</Badge>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          onClick={() => props.onJumpToTimestamp?.(d.timestampMs)}
+                          className="shrink-0 font-mono"
+                        >
+                          {formatTranscriptTimestamp(d.timestampMs)}
+                        </Button>
+                        <span className="min-w-0 flex-1 text-foreground">
+                          {`${d.owner ?? "Speaker"}: ${d.text}`}
+                        </span>
+                      </li>
+                    ))}
+                    {activeSynthesis.actionItems.map((a, idx) => (
+                      <li key={`act-${idx}`} className="flex items-start gap-2 rounded-lg border border-border bg-background p-2.5 text-12">
+                        <Badge tone="warning">{a.owner ? `@${a.owner}` : isZh ? "待办" : "Action"}</Badge>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          onClick={() => props.onJumpToTimestamp?.(a.timestampMs)}
+                          className="shrink-0 font-mono"
+                        >
+                          {formatTranscriptTimestamp(a.timestampMs)}
+                        </Button>
+                        <span className="min-w-0 flex-1 text-foreground">
+                          {`${a.owner ?? "Speaker"}: ${a.text}`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {activeSynthesis.openQuestions.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <h3 className="flex items-center gap-1.5 text-12 font-semibold text-muted-foreground">
+                    <HelpCircle aria-hidden className="size-3.5 text-primary" />
+                    {isZh ? "建议追问与待澄清提示" : "Suggested Follow-up Prompts"}
+                  </h3>
+                  <ul data-testid="rec-pulse-questions" className="flex flex-col gap-2">
+                    {activeSynthesis.openQuestions.map((q, idx) => (
+                      <li key={`q-${idx}`} className="flex items-start gap-2 rounded-lg border border-border bg-muted/30 p-2.5 text-12">
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="secondary"
+                          onClick={() => props.onJumpToTimestamp?.(q.timestampMs)}
+                          className="shrink-0 font-mono"
+                        >
+                          {formatTranscriptTimestamp(q.timestampMs)}
+                        </Button>
+                        <span className="min-w-0 flex-1 text-foreground">{q.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === "summary" && (
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap gap-1.5">
+                {SUMMARY_TEMPLATE_META.map((tpl) => (
+                  <Button
+                    key={tpl.id}
+                    type="button"
+                    size="xs"
+                    variant={summaryTemplate === tpl.id ? "primary" : "outline"}
+                    onClick={() => selectSummaryTemplate(tpl.id)}
+                  >
+                    {isZh ? tpl.labelZh : tpl.label}
+                  </Button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p data-testid="active-summary-template" className="text-12 text-muted-foreground">
+                  {isZh
+                    ? `当前模板：${summaryTemplate} · 引用 ${activeSynthesis.segments.length} 段原声锚点`
+                    : `Active template: ${summaryTemplate} · ${activeSynthesis.segments.length} cited segments`}
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
                     data-testid="synthesis-distill-to-brain"
                     disabled={distilling}
                     onClick={() => {
                       setDistilling(true);
                       void distillModuleInsightsToBrain({
                         sourceKind: "transcript",
-                        sourceRef: `rec-${props.title}`,
+                        sourceRef: props.sessionId ?? `rec-${props.title}`,
                         sourceTitle: props.title,
-                        text: props.finalizedText,
+                        text: structuredBrainPayload || props.finalizedText,
+                        sessionToken: props.sessionToken,
                       })
                         .then((res) => {
                           if (res.ok) setDistilledCount(res.claimsWritten);
                         })
                         .finally(() => setDistilling(false));
                     }}
-                    className="rounded-md border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:bg-disabled disabled:text-disabled-foreground"
                   >
+                    <BrainCircuit aria-hidden className="size-3.5" />
                     {distilling
                       ? isZh ? "沉淀中…" : "Saving…"
                       : distilledCount !== null
                         ? isZh ? `已沉淀 ${distilledCount} 条至大脑` : `Saved ${distilledCount} to Brain`
-                        : isZh ? "沉淀至知识大脑" : "Save to Brain"}
-                  </button>
-                  {props.onExportMarkdown && (
-                    <button
+                        : isZh ? "沉淀结论至大脑" : "Save to Brain"}
+                  </Button>
+                  {props.onExportActionsCsv && activeSynthesis.actionItems.length > 0 && (
+                    <Button
                       type="button"
-                      onClick={() => props.onExportMarkdown?.(summaryMarkdown)}
-                      className="rounded-md border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                      size="xs"
+                      variant="outline"
+                      data-testid="rec-export-actions-csv"
+                      onClick={() => props.onExportActionsCsv?.(activeSynthesis.actionsCsv)}
                     >
-                      {isZh ? "导出 Markdown" : "Export Markdown"}
-                    </button>
+                      <FileSpreadsheet aria-hidden className="size-3.5" />
+                      {isZh ? "导出待办 CSV" : "Actions CSV"}
+                    </Button>
+                  )}
+                  {props.onExportMarkdown && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => props.onExportMarkdown?.(activeSynthesis.markdown)}
+                    >
+                      <Download aria-hidden className="size-3.5" />
+                      {isZh ? "导出纪要 Markdown" : "Export Markdown"}
+                    </Button>
                   )}
                 </div>
               </div>
 
-              <p data-testid="active-summary-template" className="text-xs text-muted-foreground">
-                {isZh
-                  ? `当前模板：${summaryTemplate} · 共引用 ${segments.length} 段原声锚点`
-                  : `Active template: ${summaryTemplate} · ${segments.length} cited segments`}
-              </p>
+              <div
+                data-testid="rec-summary-digest"
+                className="rounded-lg border border-border bg-muted/40 p-3 text-12 leading-5 text-foreground"
+              >
+                {activeSynthesis.oneLineDigest}
+              </div>
 
-              <ul data-testid="summary-bullets" className="space-y-2">
-                {segments.slice(0, 12).map((seg) => (
-                  <li key={seg.id} className="flex items-start gap-2 rounded-lg border border-border p-3 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => props.onJumpToTimestamp?.(seg.timestampMs)}
-                      className="shrink-0 rounded bg-muted px-2 py-0.5 font-mono text-xs text-primary transition-colors hover:bg-accent"
-                    >
-                      {seg.label}
-                    </button>
-                    <div>
-                      <span className="font-semibold">{seg.speaker}: </span>
-                      <span>{seg.text}</span>
-                    </div>
-                  </li>
-                ))}
+              {activeSynthesis.speakers.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeSynthesis.speakers.map((sp) => (
+                    <Badge key={sp.speaker} tone="neutral">
+                      {sp.speaker} · {sp.sharePct}%
+                    </Badge>
+                  ))}
+                </div>
+              )}
+
+              <ul data-testid="summary-bullets" className="flex max-h-96 flex-col gap-2 overflow-y-auto pr-1">
+                {(() => {
+                  const decisionIds = new Set(activeSynthesis.decisions.map((d) => d.segmentId));
+                  const actionMap = new Map(activeSynthesis.actionItems.map((a) => [a.segmentId, a]));
+                  const riskIds = new Set(activeSynthesis.risks.map((r) => r.segmentId));
+                  const items =
+                    summaryTemplate === "action_items" && activeSynthesis.actionItems.length > 0
+                      ? activeSynthesis.actionItems
+                      : summaryTemplate === "decision_log" && activeSynthesis.decisions.length > 0
+                        ? activeSynthesis.decisions
+                        : summaryTemplate === "interview_insights" && activeSynthesis.risks.length > 0
+                          ? [...activeSynthesis.risks, ...activeSynthesis.bullets.filter((b) => !riskIds.has(b.segmentId))]
+                          : activeSynthesis.bullets;
+
+                  return items.slice(0, 14).map((seg, idx) => {
+                    const isDec = decisionIds.has(seg.segmentId);
+                    const actItem = actionMap.get(seg.segmentId);
+                    const isRisk = riskIds.has(seg.segmentId);
+                    return (
+                      <li
+                        key={`${seg.segmentId}-${idx}`}
+                        className="flex items-start gap-2 rounded-lg border border-border bg-background p-3 text-12"
+                      >
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="secondary"
+                          onClick={() => props.onJumpToTimestamp?.(seg.timestampMs)}
+                          className="shrink-0 font-mono"
+                        >
+                          {formatTranscriptTimestamp(seg.timestampMs)}
+                        </Button>
+                        <p className="min-w-0 flex-1 text-foreground">
+                          <span className="mr-1.5 inline-flex flex-wrap items-center gap-1 align-middle">
+                            {isDec && <Badge tone="success">{isZh ? "决策" : "Decision"}</Badge>}
+                            {actItem && (
+                              <Badge tone="warning">
+                                {actItem.owner ? `@${actItem.owner}` : isZh ? "待办" : "Action"}
+                              </Badge>
+                            )}
+                            {isRisk && <Badge tone="danger">{isZh ? "痛点" : "Risk"}</Badge>}
+                          </span>
+                          <span>{`${seg.owner ?? "Speaker"}: ${seg.text}`}</span>
+                        </p>
+                      </li>
+                    );
+                  });
+                })()}
               </ul>
             </div>
           )}
 
           {activeTab === "skills" && (
-            <div className="space-y-4">
+            <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <input
+                <Input
                   aria-label={isZh ? "搜索技能" : "Search skills"}
                   type="search"
                   value={skillQuery}
                   onChange={(e) => setSkillQuery(e.target.value)}
                   placeholder={isZh ? "搜索 WorkspaceX 技能…" : "Search WorkspaceX Skills..."}
-                  className="min-w-[220px] flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs text-foreground"
+                  className="h-9 min-w-44 flex-1 text-12"
                 />
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <label className="flex cursor-pointer items-center gap-2 text-12 text-muted-foreground">
                   <input
                     type="checkbox"
                     checked={redactPii}
                     onChange={(e) => setRedactPii(e.target.checked)}
+                    className="rounded-sm border-input focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   {isZh ? "调用技能前自动脱敏 PII" : "Redact PII before invoking Skill"}
                 </label>
               </div>
 
-              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {visibleSkills.map((sk) => (
-                  <li key={sk.skillId} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
-                    <div>
-                      <p className="text-sm font-medium">{sk.name}</p>
-                      <p className="text-xs text-muted-foreground">{sk.description}</p>
-                    </div>
-                    <button
-                      type="button"
-                      data-testid={`run-skill-${sk.skillId}`}
-                      onClick={() => props.onRunSkill(sk.skillId, { redactPii })}
-                      className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              {props.skillsLoading ? (
+                <div data-testid="rec-skills-loading" className="flex flex-col gap-2 motion-safe:animate-pulse">
+                  <div className="h-16 rounded-lg bg-muted" />
+                  <div className="h-16 rounded-lg bg-muted" />
+                </div>
+              ) : visibleSkills.length === 0 ? (
+                <div
+                  data-testid="rec-skills-empty"
+                  className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-muted/30 p-6 text-center"
+                >
+                  <Wand2 aria-hidden className="size-5 text-muted-foreground" />
+                  <p className="text-12 text-muted-foreground">
+                    {skillQuery.trim()
+                      ? isZh ? "没有匹配的技能，请尝试更换搜索词。" : "No matching Skills found."
+                      : isZh
+                        ? "当前组织暂无已启用的技能。前往技能中心启用或创建技能后，可在此一键提炼或带入对话。"
+                        : "No enabled Skills in this organization yet. Open Skill Center to enable or author Skills."}
+                  </p>
+                  <Button asChild size="xs" variant="outline">
+                    <Link href="/skill">{isZh ? "前往技能中心" : "Open Skill Center"}</Link>
+                  </Button>
+                </div>
+              ) : (
+                <ul className="grid grid-cols-1 gap-2.5">
+                  {visibleSkills.slice(0, 12).map((sk) => (
+                    <li
+                      key={sk.skillId}
+                      className="flex flex-col justify-between gap-2.5 rounded-lg border border-border bg-background p-3 sm:flex-row sm:items-center"
                     >
-                      {isZh ? "运行技能" : "Run Skill"}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-13 font-medium text-foreground">{sk.name}</p>
+                          {(sk.recommendedScore ?? 0) > 0 && (
+                            <Badge tone="success">{isZh ? "智能推荐" : "Recommended"}</Badge>
+                          )}
+                        </div>
+                        <p className="mt-0.5 line-clamp-2 text-12 text-muted-foreground">{sk.description}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="primary"
+                          data-testid={`run-skill-${sk.skillId}`}
+                          disabled={props.runningSkillId === sk.skillId}
+                          onClick={() => props.onRunSkill(sk.skillId, { redactPii })}
+                        >
+                          {props.runningSkillId === sk.skillId
+                            ? isZh ? "生成中…" : "Running…"
+                            : isZh ? "运行技能" : "Run Skill"}
+                        </Button>
+                        {props.onOpenSkillInChat && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            data-testid={`chat-skill-${sk.skillId}`}
+                            disabled={props.openingChatSkillId === sk.skillId}
+                            onClick={() => props.onOpenSkillInChat?.(sk.skillId, { redactPii })}
+                          >
+                            <MessageSquarePlus aria-hidden className="size-3.5" />
+                            {props.openingChatSkillId === sk.skillId
+                              ? isZh ? "跳转中…" : "Opening…"
+                              : isZh ? "进对话深加工" : "In Chat"}
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {activeDeliverable && (
+                <div
+                  data-testid="rec-skill-deliverable"
+                  className="flex flex-col gap-2.5 rounded-lg border border-primary/40 bg-muted/30 p-3.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Badge tone="success">{activeDeliverable.skillName}</Badge>
+                      {activeDeliverable.redactedPii && (
+                        <Badge tone="neutral">{isZh ? "已脱敏" : "PII Redacted"}</Badge>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(activeDeliverable.markdown).then(() => {
+                            setCopiedDeliverable(true);
+                            window.setTimeout(() => setCopiedDeliverable(false), 1500);
+                          });
+                        }}
+                      >
+                        {copiedDeliverable ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
+                        {copiedDeliverable ? (isZh ? "已复制" : "Copied") : (isZh ? "复制结果" : "Copy")}
+                      </Button>
+                      {props.onExportMarkdown && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          onClick={() => props.onExportMarkdown?.(activeDeliverable.markdown)}
+                        >
+                          <Download aria-hidden className="size-3.5" />
+                          .md
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-background p-3 font-sans text-12 leading-5 text-foreground">
+                    {activeDeliverable.markdown}
+                  </pre>
+                </div>
+              )}
             </div>
           )}
 
           {activeTab === "canvas" && (
-            <div className="space-y-4">
+            <div className="flex flex-col gap-4">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {CANVAS_TEMPLATES.map((tpl) => (
-                  <button
+                {CANVAS_TEMPLATE_META.map((tpl) => (
+                  <Button
                     key={tpl.id}
                     type="button"
+                    variant={canvasTemplate === tpl.id ? "secondary" : "outline"}
                     data-testid={`canvas-tpl-${tpl.id}`}
-                    onClick={() => setCanvasTemplate(tpl.id)}
-                    className={`rounded-lg border p-3 text-left transition-colors ${
-                      canvasTemplate === tpl.id
-                        ? "border-primary bg-muted text-foreground"
-                        : "border-border bg-background text-muted-foreground hover:bg-muted"
+                    onClick={() => selectCanvasTemplate(tpl.id)}
+                    className={`flex h-auto flex-col items-start justify-start gap-0.5 p-2.5 text-left whitespace-normal ${
+                      canvasTemplate === tpl.id ? "border border-primary ring-1 ring-primary" : ""
                     }`}
                   >
-                    <p className="text-xs font-semibold">{isZh ? tpl.labelZh : tpl.label}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{isZh ? tpl.descZh : tpl.desc}</p>
-                  </button>
+                    <span className="text-12 font-semibold text-foreground">
+                      {isZh ? tpl.labelZh : tpl.label}
+                    </span>
+                    <span className="text-11 text-muted-foreground">
+                      {isZh ? tpl.descZh : tpl.desc}
+                    </span>
+                  </Button>
                 ))}
               </div>
 
-              <pre data-testid="canvas-mermaid-preview" className="overflow-x-auto rounded-lg border border-border bg-muted p-3 text-xs">
-                {mermaidPreview}
-              </pre>
+              <div
+                data-testid="rec-canvas-visual-preview"
+                className="flex flex-col gap-2.5 rounded-lg border border-border bg-muted/30 p-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-12 font-medium text-foreground">
+                    <LayoutGrid aria-hidden className="size-3.5 text-primary" />
+                    {isZh
+                      ? `可视化画布预览（${activeSynthesis.canvas.nodes.length} 张便签 · ${activeSynthesis.canvas.edges.length} 条连线）`
+                      : `Visual Board Preview (${activeSynthesis.canvas.nodes.length} cards · ${activeSynthesis.canvas.edges.length} links)`}
+                  </span>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => setShowMermaidCode((v) => !v)}
+                  >
+                    {showMermaidCode
+                      ? isZh ? "收起 Mermaid 源码" : "Hide Mermaid"
+                      : isZh ? "查看 Mermaid 源码" : "View Mermaid"}
+                  </Button>
+                </div>
+
+                <div className="grid max-h-60 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+                  {activeSynthesis.canvas.nodes.map((node, idx) => (
+                    <div
+                      key={node.id}
+                      className="flex flex-col gap-1 rounded-md border border-border bg-card p-2.5 text-12 shadow-sm"
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <Badge tone={groupBadgeTone(node.group)}>{node.group}</Badge>
+                        {node.timestampMs !== undefined && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            onClick={() => props.onJumpToTimestamp?.(node.timestampMs!)}
+                            className="h-5 px-1.5 font-mono text-11"
+                          >
+                            {formatTranscriptTimestamp(node.timestampMs)}
+                          </Button>
+                        )}
+                      </div>
+                      <p className="line-clamp-3 text-foreground">
+                        {`#${idx + 1} ${node.label}`}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <pre
+                  data-testid="canvas-mermaid-preview"
+                  className={`${showMermaidCode ? "block" : "sr-only"} overflow-x-auto rounded-md border border-border bg-background p-2.5 text-11 text-muted-foreground`}
+                >
+                  {activeSynthesis.canvas.mermaid}
+                </pre>
+              </div>
+
+              {props.linkedBoards && props.linkedBoards.length > 0 && (
+                <div data-testid="rec-linked-boards" className="flex flex-col gap-1.5">
+                  <span className="text-11 font-medium text-muted-foreground">
+                    {isZh ? "本场录音已生成的白板" : "Linked Whiteboards"}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {props.linkedBoards.map((board) => (
+                      <Button key={board.boardId} asChild size="xs" variant="outline">
+                        <Link href={board.url}>
+                          <ExternalLink aria-hidden className="size-3" />
+                          <span className="max-w-48 truncate">{board.title}</span>
+                        </Link>
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="flex justify-end">
-                <button
+                <Button
                   type="button"
-                  onClick={() => props.onCreateCanvas(canvasTemplate, mermaidPreview)}
-                  className="rounded-md bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                  size="sm"
+                  variant="primary"
+                  data-testid="rec-create-whiteboard"
+                  disabled={Boolean(props.creatingCanvas)}
+                  onClick={() =>
+                    props.onCreateCanvas(canvasTemplate, activeSynthesis.canvas.mermaid)
+                  }
                 >
-                  {isZh ? "生成画布看板" : "Create Canvas Board"}
-                </button>
+                  <LayoutGrid aria-hidden className="size-4" />
+                  {props.creatingCanvas
+                    ? isZh ? "正在生成白板…" : "Creating Whiteboard…"
+                    : isZh ? "在白板中打开共创" : "Create Canvas Board"}
+                </Button>
               </div>
             </div>
           )}

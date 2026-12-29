@@ -3,8 +3,11 @@ import { useBrowserTitle } from "@/components/system/browser-title";
 import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS } from "@/components/ui/resource-card";
 
 import * as React from "react";
+import Link from "next/link";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuContent, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
-import { ArrowRight, CalendarDays, CircleCheck, Clock3, Mic, MoreHorizontal, Pencil, SearchX, Square, Trash2, X } from "lucide-react";
+import { ArrowRight, CalendarDays, CircleCheck, Clock3, LayoutGrid, Mic, MoreHorizontal, Pencil, SearchX, Square, Trash2, X } from "lucide-react";
+import type { PersonalTranscriptionSegment } from "@/lib/transcript-local-synthesis";
+import { readLinkedTranscriptBoards } from "@/lib/transcript-whiteboard-bridge";
 import { WorkflowActionButton } from "@/components/research-studio/research-workflow-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -82,11 +85,19 @@ export function TranscriptionHistory(props: HistoryProps) {
   const session = useOptionalSession()?.session;
   // Reset the entire recording lifetime on an identity change, but keep it on token refresh.
   const owner = session ? JSON.stringify([session.currentOrgId, session.userId]) : "anonymous";
-  return <PersonalHistory key={owner} {...props} sessionToken={session?.sessionToken ?? null} />;
+  return (
+    <PersonalHistory
+      key={owner}
+      {...props}
+      sessionToken={session?.sessionToken ?? null}
+      orgId={session?.currentOrgId ?? null}
+      userId={session?.userId ?? null}
+    />
+  );
 }
 
-function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false, initialSessionId = null, sessionToken }:
-  HistoryProps & { sessionToken: string | null }) {
+function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false, initialSessionId = null, sessionToken, orgId, userId }:
+  HistoryProps & { sessionToken: string | null; orgId: string | null; userId: string | null }) {
   const { t, locale } = useI18n();
   const edition = useEdition();
   const localeRef = React.useRef(locale);
@@ -171,6 +182,10 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   // A background list refresh can change its data source while a note is open.
   // Keep the source on the detail itself so drafts never cross storage boundaries.
   const [activeSession, setActiveSession] = React.useState<(PersonalTranscriptionDetail & { localOnly?: true }) | null>(null);
+  const [liveSegments, setLiveSegments] = React.useState<readonly PersonalTranscriptionSegment[]>([]);
+  React.useEffect(() => {
+    setLiveSegments([]);
+  }, [activeSession?.sessionId]);
   const [term, setTerm] = React.useState<{ sessionId: string; correction: PersonalTermCorrection }>();
   const canCorrect = Boolean(sessionToken) && !isGuest && !activeSession?.localOnly;
   const correction = canCorrect && term && term.sessionId === activeSession?.sessionId ? term.correction : undefined;
@@ -514,6 +529,19 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
               pendingText.current = { id: activeSession.sessionId, original, content };
             }
             setInterimSegment("");
+            if (event.text.trim()) {
+              setLiveSegments((prev) => [
+                ...prev,
+                {
+                  segmentId: event.segmentId,
+                  ordinal: event.ordinal,
+                  speaker: "Speaker",
+                  text: event.text.trim(),
+                  startMs: event.startMs,
+                  endMs: event.endMs,
+                },
+              ]);
+            }
             setActiveSession((current) => appendFinalEvent(current, event));
           },
           onLevel: (level) => { if (current() && !failed) setInputLevel(level); },
@@ -699,7 +727,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   useBrowserTitle(activeSession?.name || t("navigation.recording"));
 
   if (activeSession) {
-    return <RealtimeTranscriptionWorkspace sessionToken={sessionToken} localOnly={activeSession.localOnly} signInRequired={guestFallback === "signIn"} projectLinkFailed={operationError === "PROJECT_LINK_FAILED"} session={activeSession} streamState={streamState}
+    return <RealtimeTranscriptionWorkspace sessionToken={sessionToken} orgId={orgId} userId={userId} projectId={projectId} liveSegments={liveSegments} localOnly={activeSession.localOnly} signInRequired={guestFallback === "signIn"} projectLinkFailed={operationError === "PROJECT_LINK_FAILED"} session={activeSession} streamState={streamState}
       cloudNote={cloudNote}
       onRetrySave={pendingText.current && !reconnecting && (streamState === "idle" || streamState === "error")
         ? () => void refreshCompleted(activeSession.sessionId) : undefined}
@@ -932,6 +960,7 @@ function HistoryCard({
           : ["neutral", t("rec.history.resume"), t("rec.history.reviewHint")] as const;
   const action = t(stopping ? "rec.workspace.stopping" : "rec.history.open");
   const date = Number.isFinite(updatedAt) ? dateFormat.format(updatedAt) : null;
+  const linkedBoards = React.useMemo(() => readLinkedTranscriptBoards(item.id), [item.id]);
   return (
     <StudioHistoryCard testId={`rec-history-card-${item.id}`} title={item.title}
       status={<Badge tone={tone}>{label}</Badge>}
@@ -943,6 +972,16 @@ function HistoryCard({
         {date && <time className="inline-flex items-center gap-1 tabular-nums" dateTime={item.updatedAt} title={t("rec.history.updated", { time: date })}>
           <CalendarDays aria-hidden className="size-3.5" />{date}
         </time>}
+        {linkedBoards.length > 0 && (
+          <Link
+            href={linkedBoards[0]!.url}
+            data-testid={`rec-history-board-${item.id}`}
+            className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-11 font-medium text-primary transition-colors hover:bg-accent"
+          >
+            <LayoutGrid aria-hidden className="size-3" />
+            {t("rec.history.linkedBoardCount", { count: linkedBoards.length })}
+          </Link>
+        )}
       </>}
       primaryAction={<WorkflowActionButton loading={loading || stopping} data-rec-open={item.id} data-testid={`rec-history-open-${item.id}`}
         variant="outline" aria-label={`${action} · ${item.title}`} onClick={() => onOpen(item)}>

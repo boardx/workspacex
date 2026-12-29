@@ -131,6 +131,8 @@ import { PERSONAL_TRANSCRIPTION_REPOSITORY } from "../application/recording/pers
 import { PgPersonalTranscriptionRepository } from "../infrastructure/recording/pg-personal-transcription-repository";
 import { ASR_USAGE_METER, REALTIME_ASR_TICKET_STORE } from "../application/recording/personal-realtime-asr";
 import { configuredAsrUsageMeter, PgRealtimeAsrTicketStore } from "../infrastructure/recording/pg-realtime-asr-repository";
+import { TRANSCRIPT_SYNTHESIS_MODEL_PORT } from "../application/recording/personal-transcription-synthesis";
+import { ConfiguredTranscriptSynthesisModel } from "../infrastructure/recording/configured-transcript-synthesis-model";
 
 export const kernelResearchInterviewProviders: Provider[] = [
   {provide: INTERVIEW_CUSTOM_EXPERT_LIBRARY, useFactory:(db:DatabasePort)=>new PgCustomExpertLibrary(db),inject:[DATABASE_PORT]},
@@ -543,6 +545,7 @@ export const kernelResearchInterviewProviders: Provider[] = [
       inject: [DATABASE_PORT],
     },
   { provide: REALTIME_ASR_TICKET_STORE, useFactory: (db: DatabasePort) => new PgRealtimeAsrTicketStore(db), inject: [DATABASE_PORT] },
+  { provide: TRANSCRIPT_SYNTHESIS_MODEL_PORT, useFactory: () => new ConfiguredTranscriptSynthesisModel(process.env) },
   { provide: ASR_USAGE_METER, useFactory: (db: DatabasePort) => configuredAsrUsageMeter(db,process.env), inject: [DATABASE_PORT] },
   // #466: the realtime ASR upstream. ONE adapter, selected explicitly by
     // `KERNEL_ASR_PROVIDER`; unconfigured means `ASR_NOT_CONFIGURED` reaches the browser,

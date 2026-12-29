@@ -18,6 +18,13 @@ const NAME_LIMIT = personalRealtimeTranscription.operations.createPersonalTransc
 const TAG_LIMITS = tagInputLimits(personalRealtimeTranscription.operations.createPersonalTranscription.in.shape.tags);
 
 
+const SCENARIO_PRESET_ITEMS = [
+  { id: "general_meeting", labelKey: "rec.scenario.general_meeting", tagZh: "会议", tagEn: "meeting" },
+  { id: "user_interview", labelKey: "rec.scenario.user_interview", tagZh: "访谈", tagEn: "interview" },
+  { id: "workshop_brainstorm", labelKey: "rec.scenario.workshop_brainstorm", tagZh: "共创", tagEn: "workshop" },
+  { id: "quick_memo", labelKey: "rec.scenario.quick_memo", tagZh: "速记", tagEn: "memo" },
+] as const;
+
 export interface NewTranscriptionDraft {
   readonly name: string;
   readonly tags: readonly string[];
@@ -34,7 +41,8 @@ export function CreateTranscriptionDialog({
   /** 已有标签词表（`标签 → 用量`），给输入框做建议；不给就没有建议。 */
   knownTags?: ReadonlyMap<string, number>;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [selectedScenario, setSelectedScenario] = React.useState<string | null>(null);
   const [name, setName] = React.useState("");
   const nameTouched = React.useRef(false);
   const openedAt = React.useRef<Date | null>(null);
@@ -67,6 +75,7 @@ export function CreateTranscriptionDialog({
   function reset() {
     nameTouched.current = false;
     openedAt.current = null;
+    setSelectedScenario(null);
     setName("");
     setTags([]);
     setTagDraft("");
@@ -137,6 +146,40 @@ export function CreateTranscriptionDialog({
             onKeyDown={event => {
               if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault();
             }}>
+            <div className="flex flex-col gap-1.5" data-testid="rec-scenario-presets">
+              <span className="text-12 font-medium text-muted-foreground">{t("rec.scenario.label")}</span>
+              <div className="flex flex-wrap gap-1.5">
+                {SCENARIO_PRESET_ITEMS.map((preset) => {
+                  const presetTag = locale === "zh-CN" ? preset.tagZh : preset.tagEn;
+                  const active = selectedScenario === preset.id;
+                  return (
+                    <Button
+                      key={preset.id}
+                      type="button"
+                      size="xs"
+                      disabled={submitting}
+                      variant={active ? "primary" : "outline"}
+                      data-testid={`rec-scenario-${preset.id.replace(/_/g, "-")}`}
+                      onClick={() => {
+                        setSubmitError(false);
+                        setSelectedScenario(preset.id);
+                        setTags((prev) =>
+                          prev.includes(presetTag) || prev.length >= (TAG_LIMITS.maxTags ?? 5)
+                            ? prev
+                            : [...prev, presetTag],
+                        );
+                        if (!nameTouched.current) {
+                          const ts = NAME_TIMESTAMP.format(openedAt.current ?? new Date());
+                          setName(`${t(preset.labelKey)} ${ts}`.slice(0, NAME_LIMIT ?? 100));
+                        }
+                      }}
+                    >
+                      {t(preset.labelKey)}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-3">
                 <Label htmlFor="rec-create-name" className="text-13 text-card-foreground">{t("rec.create.name")}</Label>

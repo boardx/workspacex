@@ -31,6 +31,121 @@ export const PersonalTranscriptionDetail = PersonalTranscriptionSummary.extend({
   content: z.string(),
 }).strict();
 
+export const TranscriptionScenarioPreset = z.enum([
+  "general_meeting",
+  "user_interview",
+  "workshop_brainstorm",
+  "quick_memo",
+]);
+
+export const TranscriptSummaryTemplateId = z.enum([
+  "executive_brief",
+  "action_items",
+  "decision_log",
+  "interview_insights",
+  "workshop_synthesis",
+  "bilingual_summary",
+]);
+
+export const TranscriptCanvasTemplateId = z.enum([
+  "mind_map",
+  "affinity_diagram",
+  "swot",
+  "customer_journey",
+  "action_board",
+  "flowchart",
+]);
+
+export const PersonalTranscriptionSegment = z.object({
+  segmentId: z.string().min(1),
+  ordinal: z.number().int().positive(),
+  speaker: z.string().min(1).max(80),
+  text: z.string().min(1),
+  startMs: z.number().int().nonnegative(),
+  endMs: z.number().int().nonnegative(),
+}).strict();
+
+export const CitedTranscriptInsightItem = z.object({
+  text: z.string().min(1),
+  segmentId: z.string().min(1),
+  timestampMs: z.number().int().nonnegative(),
+  owner: z.string().max(80).optional(),
+  category: z.enum(["bullet", "decision", "action", "risk", "question"]).optional(),
+}).strict();
+
+export const TranscriptTopicChapter = z.object({
+  chapterId: z.string().min(1),
+  title: z.string().min(1),
+  summary: z.string().min(1),
+  startMs: z.number().int().nonnegative(),
+  endMs: z.number().int().nonnegative(),
+  segmentId: z.string().min(1),
+  segmentCount: z.number().int().positive(),
+}).strict();
+
+export const TranscriptCanvasNode = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  group: z.string().min(1),
+  x: z.number(),
+  y: z.number(),
+  sourceSegmentId: z.string().optional(),
+  timestampMs: z.number().int().nonnegative().optional(),
+}).strict();
+
+export const TranscriptCanvasEdge = z.object({
+  from: z.string().min(1),
+  to: z.string().min(1),
+  label: z.string().optional(),
+}).strict();
+
+export const GeneratedTranscriptCanvas = z.object({
+  templateId: TranscriptCanvasTemplateId,
+  title: z.string().min(1),
+  nodes: z.array(TranscriptCanvasNode),
+  edges: z.array(TranscriptCanvasEdge),
+  mermaid: z.string(),
+}).strict();
+
+export const TranscriptSkillDeliverable = z.object({
+  skillId: z.string().min(1),
+  skillName: z.string().min(1),
+  title: z.string().min(1),
+  markdown: z.string(),
+  highlights: z.array(CitedTranscriptInsightItem),
+  invocationHash: z.string().min(1),
+  redactedPii: z.boolean(),
+}).strict();
+
+export const PersonalTranscriptionSynthesisOutput = z.object({
+  sessionId: z.string().min(1),
+  mode: z.enum(["live_pulse", "full_summary", "skill_brief"]),
+  engine: z.enum(["llm", "deterministic"]),
+  cacheKey: z.string().min(1),
+  isLiveSnapshot: z.boolean(),
+  hasContent: z.boolean(),
+  templateId: TranscriptSummaryTemplateId,
+  totalDurationMs: z.number().int().nonnegative(),
+  oneLineDigest: z.string(),
+  segments: z.array(PersonalTranscriptionSegment),
+  chapters: z.array(TranscriptTopicChapter),
+  bullets: z.array(CitedTranscriptInsightItem),
+  decisions: z.array(CitedTranscriptInsightItem),
+  actionItems: z.array(CitedTranscriptInsightItem),
+  risks: z.array(CitedTranscriptInsightItem),
+  openQuestions: z.array(CitedTranscriptInsightItem),
+  speakers: z.array(z.object({
+    speaker: z.string().min(1),
+    turns: z.number().int().nonnegative(),
+    sharePct: z.number().min(0).max(100),
+  }).strict()),
+  canvas: GeneratedTranscriptCanvas,
+  skillDeliverable: TranscriptSkillDeliverable.nullable(),
+  markdown: z.string(),
+  actionsCsv: z.string(),
+  citationCoveragePct: z.number().min(0).max(100),
+}).strict();
+
 export const PersonalTranscriptionError = z.enum([
   "AUTH_REQUIRED",
   "ORG_MEMBERSHIP_REQUIRED",
@@ -220,6 +335,30 @@ export const operations = {
       "CAPTURE_ALREADY_ACTIVE",
       "QUOTA_EXCEEDED",
       "ASR_NOT_CONFIGURED",
+    ] as const,
+  },
+  synthesizePersonalTranscription: {
+    method: "POST",
+    path: "/recording/realtime-asr/sessions/:sessionId/synthesize",
+    in: z.object({
+      sessionId: z.string().min(1),
+      mode: z.enum(["live_pulse", "full_summary", "skill_brief"]).default("full_summary"),
+      templateId: TranscriptSummaryTemplateId.default("executive_brief"),
+      canvasTemplateId: TranscriptCanvasTemplateId.default("mind_map"),
+      scenario: TranscriptionScenarioPreset.optional(),
+      skillId: z.string().min(1).max(120).optional(),
+      skillName: z.string().min(1).max(120).optional(),
+      skillInstructions: z.string().max(4000).optional(),
+      redactPii: z.boolean().default(false),
+      locale: z.enum(["zh-CN", "en-US"]).default("zh-CN"),
+      liveSegments: z.array(PersonalTranscriptionSegment).max(2000).optional(),
+    }).strict(),
+    out: PersonalTranscriptionSynthesisOutput,
+    err: [
+      "AUTH_REQUIRED",
+      "ORG_MEMBERSHIP_REQUIRED",
+      "TRANSCRIPTION_NOT_FOUND",
+      "VALIDATION_FAILED",
     ] as const,
   },
 } as const;

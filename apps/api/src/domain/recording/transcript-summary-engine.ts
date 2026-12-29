@@ -99,6 +99,9 @@ export function parseTranscriptSegments(rawText: string): TranscriptSegment[] {
 const ACTION_RE = /^(?:action|todo|next step|待办|行动项)\s*[:：]/i;
 const DECISION_RE = /^(?:decision|decided|agreed|结论|决策|决议)\s*[:：]/i;
 const RISK_RE = /^(?:risk|blocker|concern|pain point|风险|阻塞|痛点)\s*[:：]/i;
+const SPOKEN_DECISION_RE = /(?:我们决定|最终决定|拍板|达成一致|确认采用|结论是|定下来|we decided to|agreed to|final decision is|consensus is)/i;
+const SPOKEN_ACTION_RE = /(?:接下来由|会后由|负责跟进|请.{1,16}在.{1,12}前|下周[一二三四五六日天]?前完成|周五前完成|尽快输出|will follow up|will handle|take ownership of|action item is)/i;
+const SPOKEN_RISK_RE = /(?:主要风险是|最大的痛点|目前的卡点|担心的是|隐患在于|瓶颈是|main blocker is|biggest pain point|major risk is|concerned that)/i;
 const OWNER_RE = /@([^\s,，。:：]+)/;
 
 /** Generates an evidence-anchored structured summary for any of the 6 supported templates. */
@@ -142,9 +145,20 @@ export function summarizeTranscript(
     };
 
     bullets.push(item);
-    if (DECISION_RE.test(seg.text)) decisions.push(item);
-    if (ACTION_RE.test(seg.text)) actionItems.push(item);
-    if (RISK_RE.test(seg.text)) risks.push(item);
+    const explicitDecision = DECISION_RE.test(seg.text);
+    const explicitAction = ACTION_RE.test(seg.text);
+    const explicitRisk = RISK_RE.test(seg.text);
+    if (explicitDecision) {
+      decisions.push(item);
+    } else if (explicitAction) {
+      actionItems.push(item);
+    } else if (explicitRisk) {
+      risks.push(item);
+    } else {
+      if (SPOKEN_DECISION_RE.test(seg.text)) decisions.push(item);
+      else if (SPOKEN_ACTION_RE.test(seg.text)) actionItems.push(item);
+      if (SPOKEN_RISK_RE.test(seg.text)) risks.push(item);
+    }
   }
 
   const totalTurns = segments.length;
