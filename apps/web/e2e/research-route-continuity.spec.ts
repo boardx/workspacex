@@ -2,16 +2,22 @@ import { test, expect } from "@playwright/test";
 import { research } from "@repo/contracts";
 import { runtimeFixture } from "../tests/guided-runtime-fixture";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("wsx.sessionToken", "research-route-test-identity");
+    localStorage.setItem("wsx.session", JSON.stringify({ version: 1, userId: "route-test-user", orgs: ["route-test-org"], currentOrgId: "route-test-org", expiresAt: "2099-01-01T00:00:00Z" }));
+  });
+  await page.route("**/identity/me**", route => route.fulfill({ json: {
+    org: { id: "route-test-org", name: "研究测试", kind: "enterprise", team: null, avatarUrl: null },
+    orgRole: "lead", projectRole: null, teamId: null, groupId: null, displayName: "研究员", avatarUrl: null,
+  } }));
+});
+
 test("real research routes retain data and edits while revalidating read-only backend changes", async ({ page }, info) => {
   let state = runtimeFixture("report", "route-continuity");
   let commands = 0, reads = 0;
   let release: (() => void) | undefined;
   let gate: Promise<void> | undefined;
-  await page.addInitScript(() => {
-    localStorage.setItem("wsx.sessionToken", "research-route-test-identity");
-    localStorage.setItem("wsx.session", JSON.stringify({ version: 1, userId: "route-test-user", orgs: ["route-test-org"], currentOrgId: "route-test-org", expiresAt: "2099-01-01T00:00:00Z" }));
-  });
-  await page.route("**/identity/**", route => route.fulfill({ status: 503, contentType: "application/json", body: '{"reasonCode":"CONTROLLED_TEST_DEPENDENCY"}' }));
   await page.route("**/research/guided-sessions/route-continuity**", async route => {
     const path = new URL(route.request().url()).pathname;
     if (route.request().method() === "POST") { commands++; await route.fulfill({ status: 500, body: "unexpected command" }); return; }
@@ -61,11 +67,6 @@ test("report citation opens the same source and returns to the original sentence
   base.presentation = { title: "政策速览", summary: "本期政策" };
   base.verifiedExcerpt = "政策原文的可核验段落";
   state.report!.summary = "政策依据。[[source:source1]]";
-  await page.addInitScript(() => {
-    localStorage.setItem("wsx.sessionToken", "research-route-test-identity");
-    localStorage.setItem("wsx.session", JSON.stringify({ version: 1, userId: "route-test-user", orgs: ["route-test-org"], currentOrgId: "route-test-org", expiresAt: "2099-01-01T00:00:00Z" }));
-  });
-  await page.route("**/identity/**", route => route.fulfill({ status: 503, json: { reasonCode: "CONTROLLED_TEST_DEPENDENCY" } }));
   await page.route("**/research/guided-sessions/citation-roundtrip**", route => {
     const path = new URL(route.request().url()).pathname;
     const session = { sessionId: state.sessionId, title: state.brief.topic, brief: state.brief,
@@ -78,6 +79,8 @@ test("report citation opens the same source and returns to the original sentence
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await citation.focus();
+    await expect(page.getByRole("tooltip")).toContainText("Official policy");
+    await expect(page.getByRole("tooltip")).toBeInViewport({ ratio: 1 });
     await page.keyboard.press("Enter");
     const list = page.getByTestId("guided-research-source-workspace");
     await expect(list.getByRole("listitem")).toHaveCount(1);
@@ -92,4 +95,35 @@ test("report citation opens the same source and returns to the original sentence
     await expect(citation).toBeFocused();
     await page.screenshot({ path: info.outputPath(`report-${width}.png`) });
   }
+});
+
+test("home finds interrupted research by title and the new brief can be recovered on reload", async ({ page }, info) => {
+  const brief = { topic: "江西赣南脐橙", goal: "核对渠道和价格", region: "", timeRange: "", focus: "" };
+  const session = research.GuidedResearchSession.parse({
+    sessionId: "interrupted", title: brief.topic, brief, stage: "failed", resumeStage: "researching",
+    status: "failed", progress: 100, sourceCount: 18, reportId: null, createdAt: "2026-12-19", updatedAt: "2026-12-19",
+  });
+  await page.route("**/research/guided-sessions**", route => route.fulfill({ json: { items: [session] } }));
+  await page.goto("/research");
+  const card = page.getByTestId("research-history-interrupted");
+  await expect(card).toContainText("流程中断");
+  await page.getByTestId("research-history-search").fill("脐橙  赣南");
+  await page.getByRole("button", { name: "需要处理 1 项研究" }).click();
+  await expect(card.getByRole("link", { name: brief.topic })).toHaveAttribute("href", /interrupted/);
+  await expect(card.getByRole("link", { name: "查看中断原因" })).toBeVisible();
+  await expect(card.getByRole("progressbar")).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("home-interrupted.png") });
+  await page.getByTestId("research-create").click();
+  const goal = page.getByRole("textbox", { name: "研究目标", exact: true });
+  await page.getByRole("button", { name: "试用示例" }).click();
+  const example = await goal.inputValue();
+  expect(example).toContain("2024");
+  await page.getByRole("button", { name: "暂存文字到此标签页" }).click();
+  await expect(page.getByText("文字已暂存于此标签页")).toBeVisible();
+  await page.reload();
+  await expect(goal).toHaveValue("");
+  await page.getByRole("button", { name: "恢复文字" }).click();
+  await expect(goal).toHaveValue(example);
+  await expect(page.getByTestId("research-confirm-brief")).toBeEnabled();
+  await page.screenshot({ path: info.outputPath("intake-restored.png"), fullPage: true });
 });
