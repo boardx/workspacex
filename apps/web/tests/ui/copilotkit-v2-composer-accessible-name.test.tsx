@@ -135,7 +135,7 @@ describe("v2 composer 的可及名（issue #3022 ②）", () => {
     expect(input).toHaveAttribute("placeholder", "输入问题，或拖入文件…");
     expect(within(actions).getByTestId("chat-decision-trigger")).toHaveAccessibleName("帮我决策");
     expect(within(actions).getAllByRole("button")).toHaveLength(5);
-    expect(screen.getByTestId("chat-task-workbench-capability-picker-name")).toHaveTextContent("自动匹配");
+    expect(screen.getByTestId("chat-task-workbench-capability-picker-name")).toHaveTextContent("自动选择助手");
     fireEvent.change(input, { target: { value: "明天的安排" } });
     expect(actions).toHaveClass("invisible");
     const tools = screen.getByTestId("chat-composer-tools");
@@ -165,7 +165,7 @@ describe("v2 composer 的可及名（issue #3022 ②）", () => {
     fireEvent.click(tools);
     const attach = screen.getByRole("button", { name: "添加文件" });
     expect(attach).toHaveFocus();
-    expect(screen.getByRole("button", { name: "选择技能" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^添加技能/ })).toBeVisible();
     fireEvent.keyDown(attach, { key: "Escape" });
     expect(tools).toHaveFocus();
     expect(tools).toHaveAttribute("aria-expanded", "false");

@@ -275,11 +275,24 @@
   }
 }
 
-/* The inline rating editor contains a text submit button, unlike adjacent icon actions. */
+/* Keep each rating control in DOM tab order. The editor takes its own visual row
+   so a long draft does not push the audio and artifact controls out of alignment. */
+.chat-workspace-messages [data-testid="copilot-assistant-toolbar"] > div:has([data-testid="chat-message-rating-reason"]) {
+  width: 100%;
+}
+.chat-workspace-messages [data-testid="copilot-assistant-toolbar"] [data-testid="chat-message-rating"] {
+  display: contents;
+}
+.chat-workspace-messages [data-testid="copilot-assistant-toolbar"] :is([data-testid="chat-message-rating-reason"], [data-testid="chat-message-rating-error"]) {
+  order: 1;
+  flex-basis: 100%;
+  min-width: 0;
+  padding-top: 0.375rem;
+}
 .chat-workspace-messages [data-testid="copilot-assistant-toolbar"]:has([data-testid="chat-message-rating-reason"], [data-testid="chat-message-rating-error"]) {
   opacity: 1;
 }
-.chat-workspace-messages [data-testid="copilot-assistant-toolbar"] [data-testid="chat-message-rating-reason-submit"] {
+.chat-workspace-messages [data-testid="copilot-assistant-toolbar"] :is([data-testid="chat-message-rating-reason-submit"], [data-testid="chat-message-rating-collapse"]) {
   width: auto;
   min-height: 2rem;
   flex: none;
@@ -288,13 +301,19 @@
   color: hsl(var(--secondary-foreground));
   font-size: 0.8125rem;
 }
+.chat-workspace-messages [data-testid="copilot-assistant-toolbar"] [data-testid="chat-message-rating-collapse"] {
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+}
 .chat-workspace-messages [data-testid="chat-message-rating-reason-input"] {
-  min-height: 2rem;
+  field-sizing: content;
+  min-height: calc(2lh + 1.125rem);
+  max-height: calc(5lh + 1.125rem);
+  overflow-y: auto;
   font-size: 0.875rem;
 }
 @media (pointer: coarse) {
-  .chat-workspace-messages [data-testid="copilot-assistant-toolbar"] [data-testid="chat-message-rating-reason-submit"],
-  .chat-workspace-messages [data-testid="chat-message-rating-reason-input"] {
+  .chat-workspace-messages [data-testid="copilot-assistant-toolbar"] :is([data-testid="chat-message-rating-reason-submit"], [data-testid="chat-message-rating-collapse"]) {
     min-height: 2.25rem;
   }
   .chat-workspace-messages [data-testid="chat-message-rating-reason-input"] {

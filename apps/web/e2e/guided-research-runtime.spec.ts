@@ -88,7 +88,7 @@ test("research persists the confirmed-question pipeline through the real UI, API
   await page.setViewportSize({ width: 1280, height: 900 });
   const reportResponse = page.waitForResponse(response => response.url().endsWith("/runtime/commands/stream")
     && response.request().postDataJSON()?.node === "outline" && response.request().postDataJSON()?.action === "generate_report");
-  await page.getByRole("button", { name: "生成报告", exact: true }).click();
+  await page.getByRole("button", { name: "确认计划，开始研究", exact: true }).click();
   const streamResponse = await reportResponse;
   expect(streamResponse.headers()["content-type"]).toContain("application/x-ndjson");
   await expect(page).toHaveURL(/\/research\/[^/]+\/report$/);
@@ -340,15 +340,15 @@ test("research persists the confirmed-question pipeline through the real UI, API
   await expect(page.getByTestId("shell-rail")).toBeVisible();
   await expect(page.getByTestId("research-home-page")).toBeVisible();
   await expect(page).toHaveURL(/\/research$/);
-  await page.getByText("研究状态筛选", { exact: true }).click();
   const activeSummary = page.getByRole("button", { name: /进行中 \d+ 项研究/ });
   await activeSummary.click();
   await expect(activeSummary).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: researchName, exact: true })).toBeVisible();
   await page.getByTestId("research-history-search").fill("不存在的研究");
   await expect(page.getByTestId("research-history-empty")).toContainText("当前状态筛选与搜索条件下没有研究");
-  await page.getByRole("button", { name: "清除状态筛选", exact: true }).click();
-  await expect(page.getByRole("button", { name: "清除状态筛选", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "全部 0 项研究", exact: true }).click();
+  await expect(activeSummary).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("research-history-search")).toHaveValue("不存在的研究");
   await page.getByTestId("research-history-search").fill("");
   await page.screenshot({ path: testInfo.outputPath("research-home-status-filter.png"), fullPage: true });
   await page.reload();

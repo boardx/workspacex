@@ -693,6 +693,9 @@ importers:
       three:
         specifier: 0.180.0
         version: 0.180.0
+      tldts:
+        specifier: 7.4.9
+        version: 7.4.9
       yaml:
         specifier: ^2.5.0
         version: 2.9.0

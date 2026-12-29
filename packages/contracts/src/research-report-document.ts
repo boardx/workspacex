@@ -135,10 +135,27 @@ export function researchReportDocument(report: ReportContent, sources: Source[],
   return { title: report.title, summary, headings, ...(introduction ? { introduction } : {}), ...(conclusion ? { conclusion } : {}), sections, references, ...(unresolvedReferences ? { unresolvedReferences } : {}) };
 }
 
+// The reader and exported files use the report language and a stable time
+// zone, independent of the browser/server locale and the export worker host.
+export function researchReportStamp(state: Pick<GuidedResearchRuntime, "version" | "brief" | "reportTimeline" | "reportEditedAt">) {
+  const zh = C.guidedResearchReportFraming(state.brief).language === "Chinese";
+  const validation = state.reportTimeline?.find(step => step.stage === "validation" && step.status === "completed");
+  const labels = [(zh ? "工作区 v" : "Workspace v") + state.version];
+  for (const [label, value] of [[zh ? "生成于" : "Generated", validation?.finishedAt], [zh ? "修改于" : "Edited", state.reportEditedAt]] as const) {
+    if (!value || !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/u.test(value)) continue;
+    const instant = Date.parse(value);
+    if (!Number.isFinite(instant)) continue;
+    const time = new Date(instant + (zh ? 8 : 0) * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
+    labels.push(label + " " + time + (zh ? " UTC+8" : " UTC"));
+  }
+  return labels.join(" · ");
+}
+
 function escapeMarkdown(text: string): string { return text.replace(/[\\`*_[\]<>]/g, "\\$&").replace(/[\r\n]+/g, " "); }
-export function researchReportMarkdown(document: ReportDocument, _partial = false, _excludedEvidenceBatches = 0): string {
+export function researchReportMarkdown(document: ReportDocument & { stamp?: string }, _partial = false, _excludedEvidenceBatches = 0): string {
   const footnotes = (text: string) => transformReportOutsideCode(text, (part) => part.replace(/\[(\d+)\]\(#research-reference-\1\)/g, (_match, number: string) => `[^${number}]`));
   const blocks = [`# ${escapeMarkdown(document.title)}`];
+  if (document.stamp) blocks.push(escapeMarkdown(document.stamp));
   const headings = document.headings ?? C.guidedResearchReportFraming({ topic: document.title, goal: document.summary, focus: document.introduction ?? "" }).headings;
   if (document.summary) blocks.push(`## ${headings.summary}`, footnotes(document.summary));
   if (document.introduction) blocks.push(`## ${headings.introduction}`, footnotes(document.introduction));

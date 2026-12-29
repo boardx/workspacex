@@ -163,7 +163,9 @@ export class MeetingAsr {
       onPartial: (text) => this.transcript(session, text, false),
       onFinal: (text) => this.transcript(session, text, true),
       onBackpressure: () => this.fail(session, "网络拥堵，会议转录已暂停，请重新开启。"),
-      onError: (reason) => this.fail(session, ASR_DRAFT_ERROR_TEXT[reason]),
+      onError: (reason) => this.fail(session, reason === "CREDIT_REQUIRED"
+        ? "我的转录因额度不足已暂停。请按账户提示处理，恢复额度后重试。"
+        : ASR_DRAFT_ERROR_TEXT[reason]),
       onFinished: () => {},
     }, { sessionToken, signal, capture: () => this.capture(session) });
   }

@@ -52,8 +52,9 @@ import {
   type ArtifactItem, type ArtifactTab, type ArtifactTabState,
 } from "@/lib/chat-workbench/artifact-tabs";
 import { onOpenFileInRightPanel, onOpenInRightPanel } from "@/lib/chat-workbench/panel-document";
+import { OverviewHint, OverviewMenu } from "./chat-overview-actions";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Check, Copy, CornerUpLeft, Download, Maximize2, Minimize2, RefreshCw, Search, X } from "lucide-react";
+import { ArrowLeft, Check, Copy, CornerUpLeft, Download, FoldHorizontal, Maximize, Search, UnfoldHorizontal, X } from "lucide-react";
 import { scrollToAnchor } from "@/lib/chat-workbench/scroll-to-anchor";
 
 const mobileQuery = "(max-width: 767px)";
@@ -351,7 +352,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
   const [overview, setOverview] = React.useState(true);
   const [searching, setSearching] = React.useState(false);
   const [query, setQuery] = React.useState("");
-  const [folded, setFolded] = React.useState({ artifacts: false, sources: false });
+  const [folded, setFolded] = React.useState<{ artifacts?: boolean; sources?: boolean }>({});
   const searchButton = React.useRef<HTMLButtonElement>(null);
   const searchInput = React.useRef<HTMLInputElement>(null);
   const overviewList = React.useRef<HTMLDivElement>(null);
@@ -362,7 +363,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     setOverview(true);
     setSearching(false);
     setQuery("");
-    setFolded({ artifacts: false, sources: false });
+    setFolded({});
     scrollPosition.current = 0;
     revealUpload.current = false;
     if (overviewList.current) overviewList.current.scrollTop = 0;
@@ -645,7 +646,16 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     ? effectiveWidth >= overviewRange.max
     : effectiveWidth >= Math.min(480, previewWidth);
   // A temporary reading width must not overwrite the user's own divider setting.
+  const [resetFrom, setResetFrom] = React.useState<{ width: number; reading: boolean } | null>(null);
+  React.useEffect(() => { if (!docked || !sizable) setResetFrom(null); }, [docked, sizable]);
+  const resetWidth = (next: number) => {
+    if (effectiveWidth === next) return;
+    setResetFrom({ width: width ?? overviewRange.reset, reading: readingWidth });
+    setReadingWidth(false);
+    applyWidth(next);
+  };
   const toggleWide = () => {
+    setResetFrom(null);
     if (!docked) return applyWidth(isWidePanel ? OVERVIEW_WIDTH : previewWidth);
     if (isWidePanel && !readingWidth) return applyWidth(overviewRange.reset);
     setReadingWidth(!readingWidth);
@@ -735,8 +745,9 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
   const totalArtifacts = visibleDrafts.length + visibleGenerated.length;
   const hitCount = totalArtifacts + sourceCount;
   const overviewBusy = loading || generated.loading;
-  const hideArtifacts = docked && !term && folded.artifacts;
-  const hideSources = docked && !term && folded.sources;
+  // The initial state follows the loaded data. Explicit choices survive refresh and search.
+  const hideArtifacts = docked && !term && (folded.artifacts ?? (!totalArtifacts && !overviewBusy && !artifactsError && !generated.loadFailed));
+  const hideSources = docked && !term && (folded.sources ?? (!sourceCount && !loading && !materialsError && !uploadDisabledReason));
   const headerButton = "grid h-8 w-8 shrink-0 place-items-center rounded-control text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-disabled-foreground";
   const overviewSection = docked ? "mb-7" : "border-t border-border-subtle py-4";
   const overviewHeading = cn("flex items-center gap-2",
@@ -749,7 +760,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       {docked && !term ? <button type="button" aria-expanded={!hidden} aria-controls={overviewId + key}
         data-testid={`chat-overview-toggle-${key}`}
         className="flex h-8 items-center gap-1 rounded-control transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={() => setFolded((previous) => ({ ...previous, [key]: !previous[key] }))}>
+        onClick={() => setFolded((previous) => ({ ...previous, [key]: !hidden }))}>
         {label}
         <ChevronRight className={cn("h-3.5 w-3.5", !hidden && "rotate-90")} aria-hidden />
       </button> : label}
@@ -766,6 +777,116 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       requestAnimationFrame(() => highlightChatMessage(messageId));
     }
   };
+
+  const artifactsSection = showOverview && (
+    <section key="artifacts" className={overviewSection} hidden={Boolean(term && !totalArtifacts && !overviewBusy && !artifactsError && !generated.loadFailed)}>
+      <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
+        {sectionHeading("artifacts", !overviewBusy && !artifactsError && !generated.loadFailed ? totalArtifacts : 0, hideArtifacts)}
+        {hasSelection && <button type="button" title={t("chatInspector.artifacts.viewAll")}
+          aria-label={t("chatInspector.artifacts.viewAll")}
+          className="grid h-7 w-7 place-items-center rounded-control text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => { setGeneratedPreview(false); setArtifactListMode(true); selectTab("artifacts"); }}>
+          <History aria-hidden className="h-4 w-4" />
+        </button>}
+      </div>
+      <div id={overviewId + "artifacts"} hidden={hideArtifacts}>
+        {!term && !loading && !artifactsError && totalArtifacts === 0 && (!threadId || generated.count === 0) && (
+          <p className="pb-2 leading-relaxed text-muted-foreground">{t("chatInspector.overview.artifactsEmpty")}</p>
+        )}
+        {visibleDrafts.map((item) => (
+          <OverviewFileRow key={item.artifactId} name={stripCanvasFenceIdentity(item.title)} kind="text" wrapName={docked}
+            detail={<>{t(`chatInspector.artifacts.mode.${item.mode}`)}
+              {item.version !== null && t("chatInspector.artifacts.version", { version: item.version })}</>}
+            onPreview={() => { selectTab("artifacts"); openArtifactInPanel(item); }} />
+        ))}
+        {visibleGenerated.map((artifact) => {
+          const latest = artifact.versions.at(-1);
+          if (!latest) return <OverviewFileRow key={artifact.artifactId} name={artifact.name}
+            kind="file" wrapName={docked} detail={t("chatInspector.overview.unavailable")} />;
+          const kind = artifact.kind === "docx" ? "doc" : artifact.kind === "png" ? "image" : artifact.kind === "pdf" ? "pdf" : "file";
+          return <OverviewFileRow key={artifact.artifactId} name={artifact.name} kind={kind} wrapName={docked}
+            detail={[artifact.kind === "other" ? null : artifact.kind.toUpperCase(),
+              formatBytes(latest.sizeBytes),
+              t("artifactVersions.version", { version: latest.version }),
+            ].filter(Boolean).join(" · ") || t("chatInspector.previewItem")}
+            onPreview={() => {
+              generated.selectArtifact(artifact.artifactId);
+              setGeneratedPreview(true);
+              setArtifactListMode(true);
+              selectTab("artifacts");
+            }} />;
+        })}
+        {(loading || (generated.loading && generated.count === null)) && (
+          <p role="status" className="text-muted-foreground">{t("artifactVersions.loading")}</p>
+        )}
+        {generated.loadFailed && (
+          <div className="text-muted-foreground" role="alert">
+            <p>{t("artifactVersions.loadFailed")}</p>
+            <OverviewRow label={t("ui.retry")} onClick={generated.refreshList} />
+          </div>
+        )}
+        {artifactsError && <OverviewRow label={t("ui.retry")} onClick={onRetry} />}
+      </div>
+    </section>
+  );
+  const sourcesSection = showOverview && (
+    <section key="sources" className={overviewSection} hidden={Boolean(term && !sourceCount && !overviewBusy && !materialsError)}>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        {sectionHeading("sources", !loading && !materialsError ? sourceCount : 0, hideSources)}
+        <RightPanelDirectUploadButton onUploadFiles={uploadToOverview} disabled={!canUpload} />
+      </div>
+      <div id={overviewId + "sources"} hidden={hideSources}>
+        {directMaterials.length > 0 && (
+          <div ref={directList} data-testid="chat-overview-direct-materials">
+            {directMaterials.map((item) => (
+              <RightPanelMaterialCard compact
+                key={item.id}
+                item={item}
+                onPreview={threadId ? () => {
+                  selectTab("artifacts");
+                  openInPanelTab({ kind: "file", id: `material:${item.id}`, title: item.filename, threadId, attachmentId: item.id, mime: item.mime });
+                } : undefined}
+                onRemove={() => rightPanelMaterials.removeItem(item.id)}
+              />
+            ))}
+          </div>
+        )}
+        {!term && !loading && !materialsError && sourceCount === 0 && (
+          <p className="pb-2 leading-relaxed text-muted-foreground">
+            {uploadDisabledReason ?? t("chatInspector.overview.sourcesEmpty")}
+          </p>
+        )}
+        {threadMaterials.map((item) => (
+          <RightPanelMaterialCard compact
+            key={item.id}
+            onLocate={docked && item.messageId ? () => locateMessage(item.messageId) : undefined}
+            item={{
+              id: item.id,
+              filename: item.filename,
+              mime: item.mime,
+              bytes: item.bytes,
+              createdAt: item.createdAt,
+              uploadState: "ready",
+              extractionStatus: item.extractionStatus,
+              extractionError: item.extractionError,
+              extractedExcerpt: (item as ChatAttachment & { extractedExcerpt?: string | null }).extractedExcerpt ?? null,
+            }}
+            onPreview={threadId ? () => {
+              selectTab("artifacts");
+              openInPanelTab({ kind: "file", id: `material:${item.id}`, title: item.filename, threadId, attachmentId: item.id, mime: item.mime });
+            } : undefined}
+          />
+        ))}
+        {citations.map((citation) => (
+          <OverviewRow key={`${citation.messageId}:${citation.citationId}`} label={citation.sourceFullName} Icon={Link2}
+            detail={t("chatInspector.locateCitation")} onClick={() => locateMessage(citation.messageId)} />
+        ))}
+        {missingSource && <p role="status" className="text-12 text-muted-foreground">{t("chatInspector.missingSource")}</p>}
+        {loading && <p role="status" className="text-muted-foreground">{t("chatInspector.materials.loading")}</p>}
+        {materialsError && <OverviewRow label={t("ui.retry")} onClick={onRetry} />}
+      </div>
+    </section>
+  );
 
   const inspector = (
     <aside
@@ -808,10 +929,12 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
         <PanelResizeHandle
           edge="left"
           width={effectiveWidth}
-          onWidthChange={(next) => { setReadingWidth(false); applyWidth(next); }}
+          onWidthChange={(next) => { setResetFrom(null); setReadingWidth(false); applyWidth(next); }}
           label={t(docked ? "chatInspector.overview.resize" : "chatInspector.resize")}
           {...(docked && {
             hint: t("chatInspector.overview.resizeHint"),
+            limits: { min: t("chatInspector.overview.minimum"), max: t("chatInspector.overview.maximum") },
+            onResetWidth: () => resetWidth(overviewRange.reset),
             pixels: overviewRange,
             onWidthPreview: setDragWidth,
             controls: overviewId,
@@ -839,30 +962,31 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
             </button>)}
           <div className="flex shrink-0 items-center gap-1">
             {docked && showOverview && <>
-              <button type="button" ref={searchButton} className={cn(headerButton, searching && "bg-muted text-foreground")}
-                data-testid="chat-overview-search-toggle" onClick={toggleSearch}
-                aria-expanded={searching} aria-label={t("chatInspector.overview.find")} title={t("chatInspector.overview.find")}>
-                <Search aria-hidden className="h-4 w-4" />
-              </button>
-              {hasSelection && <button type="button" className={headerButton}
-                aria-label={t("chatInspector.overview.refresh")} title={t("chatInspector.overview.refresh")}
-                data-testid="chat-overview-refresh" disabled={overviewBusy}
-                onClick={() => { onRetry(); generated.refreshList(); generated.refreshProgress(); }}>
-                <RefreshCw aria-hidden className={cn("h-4 w-4", overviewBusy && "motion-safe:animate-spin")} />
-              </button>}
+              <OverviewHint label={t("chatInspector.overview.find")}>
+                <button type="button" ref={searchButton} className={cn(headerButton, searching && "bg-muted text-foreground")}
+                  data-testid="chat-overview-search-toggle" onClick={toggleSearch}
+                  aria-expanded={searching} aria-label={t("chatInspector.overview.find")} title={t("chatInspector.overview.find")}>
+                  <Search aria-hidden className="h-4 w-4" />
+                </button>
+              </OverviewHint>
+              {hasSelection && <OverviewMenu busy={overviewBusy}
+                onRefresh={() => { onRetry(); generated.refreshList(); generated.refreshProgress(); }} />}
             </>}
             {!collapsed && !mobile && (!docked || overviewRange.max > overviewRange.reset) ? (
-              <button
-                type="button"
-                data-testid="chat-inspector-toggle-wide"
-                aria-label={t(isWidePanel ? "chatInspector.overview.restore" : "chatInspector.overview.widen")}
-                title={t(isWidePanel ? "chatInspector.overview.restore" : "chatInspector.overview.widen")}
-                onClick={toggleWide}
-                className={headerButton}
-              >
-                {isWidePanel ? <Minimize2 aria-hidden className="h-3.5 w-3.5" /> : <Maximize2 aria-hidden className="h-3.5 w-3.5" />}
-              </button>
+              <OverviewHint label={t(isWidePanel ? "chatInspector.overview.restore" : "chatInspector.overview.widen")}>
+                <button
+                  type="button"
+                  data-testid="chat-inspector-toggle-wide"
+                  aria-label={t(isWidePanel ? "chatInspector.overview.restore" : "chatInspector.overview.widen")}
+                  title={t(isWidePanel ? "chatInspector.overview.restore" : "chatInspector.overview.widen")}
+                  onClick={toggleWide}
+                  className={headerButton}
+                >
+                  {isWidePanel ? <FoldHorizontal aria-hidden className="size-4" /> : <UnfoldHorizontal aria-hidden className="size-4" />}
+                </button>
+              </OverviewHint>
             ) : null}
+            {/* Auto-focus lands here. A Radix tooltip would consume the first Escape. */}
             {overviewToggle}
           </div>
         </div>
@@ -962,6 +1086,19 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
         )}
       </div>}
 
+      {docked && sizable && resetFrom && dragWidth === null && (
+        <div className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-control bg-muted px-2 text-12">
+          <span role="status">{t("chatInspector.overview.reset", { width: effectiveWidth })}</span>
+          <button type="button" data-testid="chat-overview-undo-width"
+            className="transition-colors duration-fast min-h-7 rounded-control px-2 font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => {
+              applyWidth(resetFrom.width);
+              setReadingWidth(resetFrom.reading);
+              setResetFrom(null);
+              inspectorRef.current?.querySelector<HTMLElement>('[role="separator"]')?.focus();
+            }}>{t("chatInspector.overview.undo")}</button>
+        </div>
+      )}
       {docked && showOverview && searching && (
         <div className="mx-5 mb-1 flex shrink-0 items-center gap-1">
           <Input ref={searchInput} value={query} data-testid="chat-overview-search" type="text" role="searchbox"
@@ -982,111 +1119,8 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
               {hitCount ? t("chatInspector.overview.matches", { count: hitCount }) : t("chatInspector.overview.noMatches")}
             </p>
           )}
-          <section className={overviewSection} hidden={Boolean(term && !totalArtifacts && !overviewBusy && !artifactsError && !generated.loadFailed)}>
-            <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
-              {sectionHeading("artifacts", !overviewBusy && !artifactsError && !generated.loadFailed ? totalArtifacts : 0, hideArtifacts)}
-              {hasSelection && <button type="button" title={t("chatInspector.artifacts.viewAll")}
-                aria-label={t("chatInspector.artifacts.viewAll")}
-                className="grid h-7 w-7 place-items-center rounded-control text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => { setGeneratedPreview(false); setArtifactListMode(true); selectTab("artifacts"); }}>
-                <History aria-hidden className="h-4 w-4" />
-              </button>}
-            </div>
-            <div id={overviewId + "artifacts"} hidden={hideArtifacts}>
-              {!term && !loading && !artifactsError && totalArtifacts === 0 && (!threadId || generated.count === 0) && (
-                <p className="pb-2 leading-relaxed text-muted-foreground">{t("chatInspector.overview.artifactsEmpty")}</p>
-              )}
-              {visibleDrafts.map((item) => (
-                <OverviewFileRow key={item.artifactId} name={stripCanvasFenceIdentity(item.title)} kind="text" wrapName={docked}
-                  detail={<>{t(`chatInspector.artifacts.mode.${item.mode}`)}
-                    {item.version !== null && t("chatInspector.artifacts.version", { version: item.version })}</>}
-                  onPreview={() => { selectTab("artifacts"); openArtifactInPanel(item); }} />
-              ))}
-              {visibleGenerated.map((artifact) => {
-                const latest = artifact.versions.at(-1);
-                if (!latest) return <OverviewFileRow key={artifact.artifactId} name={artifact.name}
-                  kind="file" wrapName={docked} detail={t("chatInspector.overview.unavailable")} />;
-                const kind = artifact.kind === "docx" ? "doc" : artifact.kind === "png" ? "image" : artifact.kind === "pdf" ? "pdf" : "file";
-                return <OverviewFileRow key={artifact.artifactId} name={artifact.name} kind={kind} wrapName={docked}
-                  detail={[artifact.kind === "other" ? null : artifact.kind.toUpperCase(),
-                    formatBytes(latest.sizeBytes),
-                    t("artifactVersions.version", { version: latest.version }),
-                  ].filter(Boolean).join(" · ") || t("chatInspector.previewItem")}
-                  onPreview={() => {
-                    generated.selectArtifact(artifact.artifactId);
-                    setGeneratedPreview(true);
-                    setArtifactListMode(true);
-                    selectTab("artifacts");
-                  }} />;
-              })}
-              {(loading || (generated.loading && generated.count === null)) && (
-                <p role="status" className="text-muted-foreground">{t("artifactVersions.loading")}</p>
-              )}
-              {generated.loadFailed && (
-                <div className="text-muted-foreground" role="alert">
-                  <p>{t("artifactVersions.loadFailed")}</p>
-                  <OverviewRow label={t("ui.retry")} onClick={generated.refreshList} />
-                </div>
-              )}
-              {artifactsError && <OverviewRow label={t("ui.retry")} onClick={onRetry} />}
-            </div>
-          </section>
-          <section className={overviewSection} hidden={Boolean(term && !sourceCount && !overviewBusy && !materialsError)}>
-            <div className="mb-2 flex items-center justify-between gap-2">
-              {sectionHeading("sources", !loading && !materialsError ? sourceCount : 0, hideSources)}
-              <RightPanelDirectUploadButton onUploadFiles={uploadToOverview} disabled={!canUpload} />
-            </div>
-            <div id={overviewId + "sources"} hidden={hideSources}>
-              {directMaterials.length > 0 && (
-                <div ref={directList} data-testid="chat-overview-direct-materials">
-                  {directMaterials.map((item) => (
-                    <RightPanelMaterialCard compact
-                      key={item.id}
-                      item={item}
-                      onPreview={threadId ? () => {
-                        selectTab("artifacts");
-                        openInPanelTab({ kind: "file", id: `material:${item.id}`, title: item.filename, threadId, attachmentId: item.id, mime: item.mime });
-                      } : undefined}
-                      onRemove={() => rightPanelMaterials.removeItem(item.id)}
-                    />
-                  ))}
-                </div>
-              )}
-              {!term && !loading && !materialsError && sourceCount === 0 && (
-                <p className="pb-2 leading-relaxed text-muted-foreground">
-                  {uploadDisabledReason ?? t("chatInspector.overview.sourcesEmpty")}
-                </p>
-              )}
-              {threadMaterials.map((item) => (
-                <RightPanelMaterialCard compact
-                  key={item.id}
-                  onLocate={docked && item.messageId ? () => locateMessage(item.messageId) : undefined}
-                  item={{
-                    id: item.id,
-                    filename: item.filename,
-                    mime: item.mime,
-                    bytes: item.bytes,
-                    createdAt: item.createdAt,
-                    uploadState: "ready",
-                    extractionStatus: item.extractionStatus,
-                    extractionError: item.extractionError,
-                    extractedExcerpt: (item as ChatAttachment & { extractedExcerpt?: string | null }).extractedExcerpt ?? null,
-                  }}
-                  onPreview={threadId ? () => {
-                    selectTab("artifacts");
-                    openInPanelTab({ kind: "file", id: `material:${item.id}`, title: item.filename, threadId, attachmentId: item.id, mime: item.mime });
-                  } : undefined}
-                />
-              ))}
-              {citations.map((citation) => (
-                <OverviewRow key={`${citation.messageId}:${citation.citationId}`} label={citation.sourceFullName} Icon={Link2}
-                  detail={t("chatInspector.locateCitation")} onClick={() => locateMessage(citation.messageId)} />
-              ))}
-              {missingSource && <p role="status" className="text-12 text-muted-foreground">{t("chatInspector.missingSource")}</p>}
-              {loading && <p role="status" className="text-muted-foreground">{t("chatInspector.materials.loading")}</p>}
-              {materialsError && <OverviewRow label={t("ui.retry")} onClick={onRetry} />}
-            </div>
-          </section>
+          {docked && sourceCount > 0 && !totalArtifacts
+            ? [sourcesSection, artifactsSection] : [artifactsSection, sourcesSection]}
           {!term && hasSelection && (roster !== undefined || showKnowledge) && <section className={overviewSection}>
             {roster !== undefined && <OverviewRow Icon={Bot} label={t("chatInspector.assistants")}
               detail={roster.roster?.agents[0]?.name} onClick={() => selectTab("roster")} />}
@@ -1433,10 +1467,10 @@ function ArtifactDetail({
             onClick={onEnlarge}
             data-testid="chat-inspector-artifact-enlarge"
             aria-label={translate("chatInspector.enlarge")}
-            title={translate("chatInspector.enlarge")}
+            title={translate("chatInspector.overview.document")}
             className={actionClass}
           >
-            <Maximize2 className="size-3.5" aria-hidden />
+            <Maximize className="size-3.5" aria-hidden />
           </button>
         ) : null}
       </div>

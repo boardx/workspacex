@@ -19,6 +19,7 @@
  */
 import * as React from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cancelPendingAttachment } from "@/lib/live-chat";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { upload } = vi.hoisted(() => ({ upload: vi.fn() }));
@@ -41,6 +42,7 @@ beforeEach(() => {
   revoked.length = 0;
   urlSeq = 0;
   upload.mockReset();
+  vi.mocked(cancelPendingAttachment).mockClear();
   URL.createObjectURL = vi.fn((blob: Blob) => {
     urlSeq += 1;
     const url = `blob:mock/${urlSeq}`;
@@ -210,4 +212,29 @@ describe("composer 内联附件条（#3373）", () => {
     expect(screen.queryByTestId(`chat-attachment-retry-${localId}`)).toBeNull();
     expect(screen.getByTestId("chat-attachment-disabled-reason")).toHaveTextContent("该对话已归档");
   });
+});
+
+it("keeps the original upload ids and order until undo expires, and excludes removed files immediately", async () => {
+  upload.mockImplementation((_t: string, file: File) => Promise.resolve(uploaded(file.name, file)));
+  render(<Harness compact />);
+  await pick([pdf("one.pdf"), pdf("two.pdf")]);
+  await waitFor(() => expect(ctl.uploadedIds).toEqual(["one.pdf", "two.pdf"]));
+  vi.useFakeTimers();
+  try {
+    const removeFirst = () => fireEvent.click(screen.getAllByTestId(/^chat-attachment-remove-/)[0]!);
+    removeFirst();
+    expect(ctl.uploadedIds).toEqual(["two.pdf"]);
+    fireEvent.click(screen.getByTestId("chat-attachment-undo"));
+    expect(ctl.uploadedIds).toEqual(["one.pdf", "two.pdf"]);
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(cancelPendingAttachment).not.toHaveBeenCalled();
+    removeFirst();
+    await act(async () => { await vi.advanceTimersByTimeAsync(7_100); });
+    expect(cancelPendingAttachment).toHaveBeenCalledTimes(1);
+    expect(cancelPendingAttachment).toHaveBeenCalledWith("thread-1", "one.pdf", undefined);
+    expect(screen.queryByTestId("chat-attachment-undo")).toBeNull();
+    expect(ctl.uploadedIds).toEqual(["two.pdf"]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -6,13 +6,15 @@ import {
   FileSpreadsheet, FileText, Loader2, Plus, Presentation, ScanText, Trash2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { SourceMenu } from "./chat-overview-actions";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
 import { apiRequest } from "@/lib/api-client";
 import { ingestEdgeKgText } from "@/lib/edge-knowledge-graph-api";
 import { isCloudWebRuntime } from "@/lib/model-routing-policy";
 import { uploadAttachment, type ChatAttachment } from "@/lib/live-chat";
-import { formatBytes, iconKindForMime, type AttachmentIconKind } from "@/lib/chat-attachment-format";
+import { useBeginSourceUpload } from "./chat-upload-progress";
+import { attachmentTextStatus, formatBytes, iconKindForMime, type AttachmentIconKind } from "@/lib/chat-attachment-format";
 
 export interface RightPanelMaterialItem {
   readonly id: string;
@@ -20,7 +22,7 @@ export interface RightPanelMaterialItem {
   readonly mime: string;
   readonly bytes: number;
   readonly createdAt: string;
-  readonly uploadState: "uploading" | "ready" | "error";
+  readonly uploadState: "uploading" | "ready" | "local-preview" | "error";
   readonly uploadError?: string | null;
   readonly extractionStatus?: "pending" | "processing" | "extracted" | "failed" | "unsupported";
   readonly extractionError?: string | null;
@@ -106,16 +108,27 @@ function readStoredMaterials(threadId: string): RightPanelMaterialItem[] {
     return parsed.filter(
       (item): item is RightPanelMaterialItem =>
         Boolean(item && typeof item === "object" && typeof (item as RightPanelMaterialItem).id === "string"),
-    );
+    ).map((item): RightPanelMaterialItem => {
+      // Older clients saved offline excerpts as "ready" with an optimistic id.
+      // A server upload always replaces this id with the returned attachment id.
+      if (item.uploadState === "ready" && item.extractedExcerpt && /^rp-\d{13}-[a-z0-9]{0,6}$/.test(item.id)) {
+        return { ...item, uploadState: "local-preview" };
+      }
+      return item;
+    });
   } catch {
     return [];
   }
 }
 
+function canStoreMaterial(item: RightPanelMaterialItem) {
+  return item.uploadState === "ready" || item.uploadState === "local-preview";
+}
+
 function writeStoredMaterials(threadId: string, items: readonly RightPanelMaterialItem[]): void {
   if (typeof window === "undefined") return;
   try {
-    const persistable = items.filter((item) => item.uploadState === "ready").slice(0, MAX_LOCAL_ITEMS);
+    const persistable = items.filter(canStoreMaterial).slice(0, MAX_LOCAL_ITEMS);
     window.localStorage.setItem(storageKey(threadId), JSON.stringify(persistable));
   } catch {
     /* ignore storage quota errors */
@@ -138,6 +151,7 @@ export function useRightPanelDirectMaterials(
   threadId: string | null,
   bearer?: string,
 ) {
+  const beginUpload = useBeginSourceUpload();
   const effectiveThreadId = threadId && threadId.trim().length > 0 ? threadId : DRAFT_THREAD_SCOPE;
   // Async callbacks belong to the thread that started the operation. A panel survives
   // navigation, so its current React state may already contain a different thread's rows.
@@ -165,7 +179,7 @@ export function useRightPanelDirectMaterials(
         writeStoredMaterials(threadId, rows);
         writeStoredMaterials(DRAFT_THREAD_SCOPE, []);
         const uploading = pending.current.get(DRAFT_THREAD_SCOPE);
-        if (uploading) pending.current.set(DRAFT_THREAD_SCOPE, uploading.filter((row) => row.uploadState !== "ready"));
+        if (uploading) pending.current.set(DRAFT_THREAD_SCOPE, uploading.filter((row) => !canStoreMaterial(row)));
       }
     }
     visible.current = { owner: effectiveThreadId, rows };
@@ -181,7 +195,7 @@ export function useRightPanelDirectMaterials(
       : pending.current.get(effectiveThreadId) ?? readStoredMaterials(effectiveThreadId);
     const rows = change(previous);
     if (rows === previous) return;
-    if (rows.some((row) => row.uploadState === "uploading")) pending.current.set(effectiveThreadId, rows);
+    if (rows.some((row) => !canStoreMaterial(row))) pending.current.set(effectiveThreadId, rows);
     else pending.current.delete(effectiveThreadId);
     writeStoredMaterials(effectiveThreadId, rows);
     if (active) {
@@ -248,6 +262,7 @@ export function useRightPanelDirectMaterials(
     async (fileList: FileList | null) => {
       if (!fileList || fileList.length === 0) return;
       const files = Array.from(fileList);
+      const report = beginUpload(effectiveThreadId, files.length);
       for (const file of files) {
         if (!mountedRef.current) return;
         const tempId = `rp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -262,6 +277,7 @@ export function useRightPanelDirectMaterials(
         };
         changeRows((rows) => [optimistic, ...rows]);
 
+        let succeeded = false;
         try {
           const uploaded = (await uploadAttachment(effectiveThreadId, file, bearer)) as ChatAttachment & {
             extractedExcerpt?: string | null;
@@ -285,6 +301,7 @@ export function useRightPanelDirectMaterials(
             kgClaimsIngested: uploaded.kgClaimsIngested ?? null,
           };
           updateItem(tempId, readyItem);
+          succeeded = true;
           if (nextStatus === "extracted" && localExcerpt && !uploaded.kgClaimsIngested && !isCloudWebRuntime()) {
             void ingestEdgeKgText({
               scopeKind: "chat_session",
@@ -313,7 +330,7 @@ export function useRightPanelDirectMaterials(
               mime: file.type || "application/octet-stream",
               bytes: file.size,
               createdAt: new Date().toISOString(),
-              uploadState: "ready",
+              uploadState: "local-preview",
               extractionStatus: "extracted",
               extractedExcerpt: localExcerpt,
             };
@@ -341,10 +358,12 @@ export function useRightPanelDirectMaterials(
               extractionStatus: "failed",
             });
           }
+        } finally {
+          if (mountedRef.current) report(succeeded);
         }
       }
     },
-    [bearer, changeRows, effectiveThreadId, pollExtraction, updateItem],
+    [beginUpload, bearer, changeRows, effectiveThreadId, pollExtraction, updateItem],
   );
 
   const removeItem = React.useCallback(
@@ -420,7 +439,11 @@ export function RightPanelMaterialCard({
   const [expanded, setExpanded] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const Icon = TYPE_ICON[iconKindForMime(item.mime)];
+  const textStatus = attachmentTextStatus(item.mime, item.extractionStatus);
   const isImage = item.mime.startsWith("image/");
+  const isRecording = /^(audio|video)\//i.test(item.mime);
+  const excerptLabel = isImage ? "chatInspector.overview.recognition"
+    : isRecording ? "chatInspector.overview.transcript" : "chatInspector.overview.original";
 
   const statusBadge = (() => {
     if (item.uploadState === "uploading") {
@@ -438,11 +461,18 @@ export function RightPanelMaterialCard({
         </span>
       );
     }
+    if (item.uploadState === "local-preview") {
+      return (
+        <span className="text-11 font-medium text-warning" data-testid="chat-material-local-preview">
+          {t("chatAttachments.localPreviewOnly")}
+        </span>
+      );
+    }
     if (item.extractionStatus === "processing" || item.extractionStatus === "pending") {
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-10 font-medium text-warning">
           <Loader2 aria-hidden className="h-2.5 w-2.5 animate-spin" />
-          {isZh ? (isImage ? "OCR 转录中…" : "文本提取中…") : (isImage ? "Running OCR…" : "Extracting text…")}
+          {textStatus && t(textStatus)}
         </span>
       );
     }
@@ -450,14 +480,14 @@ export function RightPanelMaterialCard({
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-10 font-medium text-success">
           <ScanText aria-hidden className="h-2.5 w-2.5" />
-          {isZh ? (isImage ? "OCR 已转录" : "文本已转录") : (isImage ? "OCR Ready" : "Text Extracted")}
+          {textStatus && t(textStatus)}
         </span>
       );
     }
     if (item.extractionStatus === "failed") {
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-destructive/15 px-2 py-0.5 text-10 font-medium text-destructive">
-          {isZh ? "转录未完成" : "OCR Failed"}
+          {textStatus && t(textStatus)}
         </span>
       );
     }
@@ -473,6 +503,7 @@ export function RightPanelMaterialCard({
 
   const metadata = (
     <>
+      {item.uploadState === "ready" && <span>{t("chatAttachments.scopeChat")}</span>}
       <span>{formatBytes(item.bytes)}</span>
       {statusBadge}
       {item.kgClaimsIngested && item.kgClaimsIngested > 0 ? (
@@ -482,12 +513,14 @@ export function RightPanelMaterialCard({
       ) : null}
     </>
   );
-  const remove = onRemove && (
+  const removeHint = t(item.uploadState === "ready" ? "chatAttachments.removeChat"
+    : item.uploadState === "local-preview" ? "chatAttachments.removeLocalPreview" : "chatAttachments.remove");
+  const remove = onRemove && (compact ? <SourceMenu name={item.filename} onRemove={onRemove} /> :
     <button
       type="button"
       onClick={onRemove}
-      title={isZh ? "移除" : "Remove"}
-      aria-label={compact ? t("chatInspector.overview.removeFile", { name: item.filename }) : isZh ? "移除" : "Remove"}
+      title={removeHint}
+      aria-label={isZh ? "移除" : "Remove"}
       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Trash2 aria-hidden className="h-3.5 w-3.5" />
@@ -547,7 +580,7 @@ export function RightPanelMaterialCard({
               className="inline-flex items-center gap-1 text-11 font-medium text-foreground transition-colors duration-fast hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ScanText aria-hidden className="h-3 w-3 text-primary" />
-              <span>{isZh ? "OCR / 文本转录内容" : "OCR / Extracted Text"}</span>
+              <span>{t(excerptLabel)}</span>
               {expanded ? <ChevronUp aria-hidden className="h-3 w-3" /> : <ChevronDown aria-hidden className="h-3 w-3" />}
             </button>
             <button

@@ -24,10 +24,9 @@ export function navigateComposerOptions(event: KeyboardEvent<HTMLElement>, selec
 
 /** 工具入口和二级选择器共用互斥槽。收起时保留子树，让决策弹窗继续持有草稿。 */
 export function ChatComposerTools({
-  triggerRef, attachmentCount, attachmentOpen, disabled, children,
+  triggerRef, attachmentOpen, disabled, children,
 }: {
   triggerRef: RefObject<HTMLButtonElement>;
-  attachmentCount: number;
   attachmentOpen: boolean;
   disabled: boolean;
   children: ReactNode;
@@ -82,8 +81,6 @@ export function ChatComposerTools({
         aria-expanded={open}
         aria-haspopup="dialog"
         disabled={disabled}
-        badge={attachmentCount}
-        badgeTestId="chat-attachment-count"
         onClick={() => setOpen((value) => !value)}
       >
         <Plus aria-hidden className="h-5 w-5" />
@@ -104,7 +101,7 @@ export function ChatComposerTools({
       >
         {children}
         <p className="mt-1 hidden border-t border-border-subtle px-2.5 py-2 text-11 text-muted-foreground sm:block">
-          {t("chatComposer.shortcuts")}
+          {t("chatEntry.pasteText")}
         </p>
       </div>
     </div>

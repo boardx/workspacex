@@ -67,9 +67,14 @@ export function MessageRating({
   const [error, setError] = React.useState<string | null>(null);
 
   const trigger = React.useRef<HTMLButtonElement>(null);
-  const editor = React.useRef<HTMLInputElement>(null);
+  const editor = React.useRef<HTMLTextAreaElement>(null);
   const reasonId = React.useId();
   const inFlight = React.useRef(false);
+  const collapse = () => {
+    if (inFlight.current) return;
+    setPendingDown(false);
+    trigger.current?.focus();
+  };
   React.useEffect(() => {
     if (pendingDown) editor.current?.focus();
   }, [pendingDown]);
@@ -140,22 +145,23 @@ export function MessageRating({
       {pendingDown && (
         <div
           id={reasonId}
-          className="flex min-w-0 flex-wrap items-center gap-1.5"
+          className="flex min-w-0 flex-wrap items-center gap-2"
           data-testid="chat-message-rating-reason"
           onKeyDown={(event) => {
             if (event.key !== "Escape" || busy || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
             event.preventDefault();
             event.stopPropagation();
-            setPendingDown(false);
-            trigger.current?.focus();
+            collapse();
           }}
         >
-          <input
+          <textarea
+            rows={2}
+            aria-describedby={reasonId + "-scope"}
             ref={editor}
             readOnly={busy}
             value={reason}
             onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
               event.preventDefault();
               event.stopPropagation();
               if (!busy && !event.repeat) void send("down", reason.trim() || null);
@@ -164,8 +170,16 @@ export function MessageRating({
             placeholder={t("chatInteractions.ratingPlaceholder")}
             aria-label={t("chatInteractions.ratingReason")}
             data-testid="chat-message-rating-reason-input"
-            className="h-6 min-w-0 flex-1 rounded border border-border-subtle bg-panel px-1.5 text-10"
+            className="w-full min-w-0 resize-none rounded-control border border-input bg-panel px-3 py-2 text-14 leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
+          <span id={reasonId + "-scope"} className="min-w-0 grow basis-52 text-12 text-muted-foreground">
+            {t("chatInteractions.ratingScope")}
+          </span>
+          <button type="button" disabled={busy} onClick={collapse}
+            data-testid="chat-message-rating-collapse"
+            className="transition-colors duration-fast rounded-control px-2 text-13 text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {t("chatInteractions.collapseRating")}
+          </button>
           <button
             type="button"
             disabled={busy}

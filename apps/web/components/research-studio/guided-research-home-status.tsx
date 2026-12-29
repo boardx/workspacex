@@ -15,9 +15,19 @@ const STAGE_PRESENTATION: Record<GuidedResearchSession["resumeStage"], {
   brief: { label: "research.stage.brief", step: 1, action: "research.action.brief" },
   directions: { label: "research.stage.plan", step: 2, action: "research.action.plan" },
   outline: { label: "research.stage.plan", step: 2, action: "research.action.plan" },
-  researching: { label: "research.stage.report", step: 3, action: "research.action.generate" },
-  report: { label: "research.stage.report", step: 3, action: "research.action.report" },
+  researching: { label: "research.home.collecting", step: 3, action: "research.action.generate" },
+  report: { label: "research.stage.report", step: 3, action: "research.action.generate" },
 };
+
+function requiresEvidence(session: GuidedResearchSession) {
+  // Zero sources is expected while collecting. Only a report needs sources to be readable.
+  return session.resumeStage === "report" && session.sourceCount === 0;
+}
+
+function homeStatus(session: GuidedResearchSession): GuidedResearchHomeFilter {
+  if (session.status === "completed") return "completed";
+  return session.status === "failed" || requiresEvidence(session) ? "attention" : "active";
+}
 
 export function guidedResearchHomePresentation(session: GuidedResearchSession, locale: Locale = DEFAULT_LOCALE) {
   const t = (key: MessageKey) => translate(locale, key);
@@ -25,16 +35,14 @@ export function guidedResearchHomePresentation(session: GuidedResearchSession, l
   const completed = session.status === "completed";
   const failed = session.status === "failed";
   const evidenceRequired = session.resumeStage === "researching" || session.resumeStage === "report";
-  // Zero sources is the normal start of `researching` while collection runs; only a report with no
-  // sources is an evidence gap that needs attention (mod-user-research SKILL, issue #4026).
-  const missingEvidence = session.resumeStage === "report" && session.sourceCount === 0;
+  const missingEvidence = requiresEvidence(session);
   return {
     ...stage,
     label: t(stage.label),
     step: completed ? 3 : stage.step,
-    action: t(completed ? "research.action.report" : failed ? "research.action.recover" : stage.action),
+    action: t(completed ? "research.action.report" : failed ? "research.action.recover" : missingEvidence ? "research.home.checkEvidence" : stage.action),
     missingEvidence,
-    attention: failed || missingEvidence,
+    attention: homeStatus(session) === "attention",
     attentionLabel: failed ? t("research.status.interrupted") : missingEvidence ? t("research.status.gap") : null,
     statusLabel: t(completed ? "ui.completed" : failed ? "research.status.failed" : stage.label),
     statusTone: "neutral" as const,
@@ -46,10 +54,7 @@ export function guidedResearchHomePresentation(session: GuidedResearchSession, l
 }
 
 export function guidedResearchMatchesHomeFilter(session: GuidedResearchSession, filter: GuidedResearchHomeFilter | undefined) {
-  if (filter === "active") return session.status === "active";
-  if (filter === "attention") return guidedResearchHomePresentation(session).attention;
-  if (filter === "completed") return session.status === "completed";
-  return true;
+  return !filter || homeStatus(session) === filter;
 }
 
 export function GuidedResearchHomeSummary({ sessions, selectedFilter, onFilterChange }: {
@@ -58,14 +63,13 @@ export function GuidedResearchHomeSummary({ sessions, selectedFilter, onFilterCh
   onFilterChange: (filter: GuidedResearchHomeFilter | undefined) => void;
 }) {
   const { t } = useI18n();
-  const active = sessions.filter((session) => guidedResearchMatchesHomeFilter(session, "active")).length;
-  const attention = sessions.filter((session) => guidedResearchHomePresentation(session).attention).length;
-  const completed = sessions.filter((session) => session.status === "completed").length;
+  const counts = { active: 0, attention: 0, completed: 0 };
+  for (const session of sessions) counts[homeStatus(session)]++;
   const items = [
     { id: undefined, label: t("research.summary.all"), count: sessions.length },
-    { id: "active", label: t("ui.inProgress"), count: active },
-    { id: "attention", label: t("research.summary.attention"), count: attention },
-    { id: "completed", label: t("ui.completed"), count: completed },
+    { id: "active", label: t("ui.inProgress"), count: counts.active },
+    { id: "attention", label: t("research.summary.attention"), count: counts.attention },
+    { id: "completed", label: t("ui.completed"), count: counts.completed },
   ] as const;
   return <section data-testid="research-home-summary" aria-label={t("research.summary.label")} className="flex flex-wrap gap-x-3 sm:gap-x-6">
     {items.map(({ id, label, count }) => <Button

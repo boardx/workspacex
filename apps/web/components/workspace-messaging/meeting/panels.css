@@ -1,0 +1,39 @@
+.mt-chat .mt-audience {
+  margin: 8px 16px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--mp-subtle);
+}
+.mt-audience b {
+  display: block;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.mt-chat .mp-status button {
+  text-decoration: underline;
+}
+.mt-transcript .mt-live-line {
+  gap: 6px;
+  line-height: 1.4;
+}
+.mt-transcript .mt-live-line button {
+  flex-shrink: 0;
+}
+.mt-members .mt-raised:not(:empty) {
+  margin-top: 8px;
+  background: var(--mp-mute);
+  color: var(--mp-green);
+  padding: 8px 10px;
+  font-size: 13px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.mt-members > div[role="group"] {
+  gap: 7px;
+}
+.mt-members .mt-person b {
+  font-weight: 500;
+}
+.mt-members > div[role="group"] > svg {
+  flex-shrink: 0;
+}

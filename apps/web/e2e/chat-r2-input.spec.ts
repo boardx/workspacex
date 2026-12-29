@@ -5,6 +5,48 @@ import { awaitAssistantReply, bearerOf, listPersistedMessages, snapshotMessageId
 test.setTimeout(180_000);
 const deviceId = "chat-task-workbench-composer-mic-devices";
 
+test("草稿示例、预览撤销和组合键发送", async ({ page }) => {
+  test.setTimeout(240_000);
+  const thread = await openFreshThread(page);
+  const token = await bearerOf(page);
+  const before = await snapshotMessageIds(page, thread, token);
+  const id = (name: string) => page.getByTestId(name);
+  const input = id("copilotkit-v2-input");
+  const menu = async (action: string) => {
+    await id("chat-composer-tools").click();
+    await id("draft-" + action).click();
+  };
+  await id("chat-task-workbench-template-research").click();
+  await expect.poll(() => input.evaluate((el: HTMLTextAreaElement) =>
+    el.value.slice(el.selectionStart, el.selectionEnd))).toEqual("当前");
+  await page.keyboard.insertText("水果");
+  const original = await input.inputValue();
+  expect(original).toContain("水果市场");
+  await menu("example");
+  await id("draft-area").fill("赣州");
+  await id("draft-range").fill("最近三个月");
+  await id("draft-apply").click();
+  const extended = await input.inputValue();
+  expect(extended.startsWith(original)).toBe(true);
+  expect(extended).toContain("赣州 · 最近三个月");
+  await menu("preview");
+  await expect(id("draft-text")).toHaveJSProperty("textContent", extended);
+  await page.keyboard.press("Escape");
+  await menu("clear");
+  await expect(input).toHaveValue("");
+  await id("draft-undo").click();
+  await expect(input).toHaveValue(extended);
+  await menu("keys");
+  await input.press("End");
+  await input.press("Enter");
+  await expect(input).toHaveValue(extended + "\n");
+  await page.keyboard.insertText("只给出研究提纲。");
+  expect(await snapshotMessageIds(page, thread, token)).toEqual(before);
+  await input.press("Control+Enter");
+  const reply = await awaitAssistantReply(page, thread, token, before);
+  expect(reply.text.trim()).not.toBe("");
+});
+
 test("R2 输入法确认、换行、工具导航和单次发送", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   const thread = await openFreshThread(page);
@@ -45,9 +87,16 @@ test("R2 输入法确认、换行、工具导航和单次发送", async ({ page 
   await expect(tools).toBeFocused();
   await page.setViewportSize({ width: 390, height: 780 });
   await tools.click();
+  await expect(page.getByTestId("chat-task-workbench-goal-headline")).toBeHidden();
+  await expect(page.getByTestId("chat-composer-tools-agent")).toContainText(/助手 · 自动匹配|Assistant · Auto/);
+  await expect(page.getByTestId("chat-skill-mount")).toContainText("#");
+  await expect(page.getByTestId("chat-decision-trigger")).toBeVisible();
   await expect(add).toBeInViewport();
   expect(await add.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await page.keyboard.press("End");
   await expect(page.getByTestId(deviceId)).toBeInViewport();
+  await page.keyboard.press("Home");
+  await expect(add).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath("r2-touch-tools.png") });
   await page.keyboard.press("Escape");
   await expect(input).toHaveValue(draft + "\n仅列出三个步骤");
@@ -67,6 +116,10 @@ test("R2 粘贴附件、识别长文件名、本地预览与移除", async ({ pa
   const list = page.getByTestId("chat-attachment-list");
   const draft = "比较两份活动计划";
   const filename = "school-football-plan-".repeat(4) + "final.txt";
+  const posts: string[] = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/chat/threads/" + thread + "/attachments")) posts.push(request.url());
+  });
   await input.fill(draft);
   await expect(page.getByTestId("chat-composer-tools")).toBeEnabled();
   const uploaded = page.waitForResponse((response) => response.request().method() === "POST"
@@ -86,6 +139,21 @@ test("R2 粘贴附件、识别长文件名、本地预览与移除", async ({ pa
   const first = list.locator("li").filter({ hasText: "school-football-plan" });
   await expect(first.getByTestId("chat-attachment-extension")).toHaveText(".txt");
   await expect(first.getByTestId("chat-attachment-extension")).toBeInViewport();
+  const version = first.getByTestId("chat-attachment-version");
+  await expect(version).toContainText("final");
+  await expect(version).toBeInViewport();
+  await expect(first).toContainText(/仅本次|This message/);
+  await expect(first).toContainText(/可供助手读取|Ready for the assistant/);
+  await expect(page.getByTestId("chat-attachment-count")).toHaveText("2");
+  await expect(page.getByTestId("chat-composer-tools").getByTestId("chat-attachment-count")).toHaveCount(0);
+  const boxes = await list.locator('[data-testid^="chat-attachment-remove-"]').evaluateAll(buttons =>
+    buttons.map(button => {
+      const { x, width, height } = button.getBoundingClientRect();
+      return { x, width, height };
+    }));
+  expect(boxes).toHaveLength(2);
+  expect(boxes[0]?.x).toEqual(boxes[1]?.x);
+  expect(boxes.every(button => button.width >= 44 && button.height >= 44)).toBe(true);
   expect(await list.evaluate((node) => getComputedStyle(node).overflowY)).toBe("auto");
   expect(await list.evaluate((node) => node.getBoundingClientRect().height <= innerHeight * 0.24 + 1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("r2-attachments.png") });
@@ -97,10 +165,35 @@ test("R2 粘贴附件、识别长文件名、本地预览与移除", async ({ pa
   await first.locator('[data-testid^="chat-attachment-remove-"]').click();
   await expect(first).toHaveCount(0);
   await expect(input).toBeFocused();
+  await page.getByTestId("chat-attachment-undo").click();
+  await expect(list.locator("li").first()).toContainText(filename);
+  await expect(list.locator("li").last()).toContainText("second.txt");
+  expect(posts).toHaveLength(2);
+  await first.locator('[data-testid^="chat-attachment-remove-"]').click();
+  await expect(first).toHaveCount(0);
   await list.locator('[data-testid^="chat-attachment-remove-"]').click();
   await expect(list).toHaveCount(0);
   await expect(input).toBeFocused();
   await expect(input).toHaveValue(draft);
+  // Undo both removals, then verify keyboard access beyond the initial scrollport.
+  await page.getByTestId("chat-attachment-undo").click();
+  await page.getByTestId("chat-attachment-undo").click();
+  await expect(list.locator("li")).toHaveCount(2);
+  expect(posts).toHaveLength(2);
+  await input.evaluate(node => {
+    const transfer = new DataTransfer();
+    for (let i = 0; i < 3; i++) transfer.items.add(new File(["草稿"], "extra-" + i + ".txt", { type: "text/plain" }));
+    node.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer }));
+  });
+  await expect(list.locator('li[data-status="uploaded"]')).toHaveCount(5);
+  await expect(page.getByTestId("chat-attachment-below")).toBeVisible();
+  await list.locator("li").last().locator("button").first().focus();
+  await expect(page.getByTestId("chat-attachment-above")).toBeVisible();
+  await expect.poll(() => list.evaluate(node => {
+    const row = node.lastElementChild!.getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    return row.top >= box.top - 1 && row.bottom <= box.bottom + 1;
+  })).toBe(true);
 });
 
 test("R2 技能检索、空结果恢复和麦克风选项", async ({ page }, testInfo) => {
@@ -115,6 +208,7 @@ test("R2 技能检索、空结果恢复和麦克风选项", async ({ page }, tes
   await expect(first).toBeVisible({ timeout: 30_000 });
   await search.press("ArrowDown");
   await expect(first).toBeFocused();
+  await expect(picker.getByTestId("chat-skill-key-hint")).toContainText("Esc");
   await page.keyboard.press("ArrowUp");
   await expect(search).toBeFocused();
   await search.fill("NoMatchingSkill".repeat(36));
@@ -123,6 +217,9 @@ test("R2 技能检索、空结果恢复和麦克风选项", async ({ page }, tes
   await expect(empty).toBeVisible();
   expect(await empty.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await expect(page.getByTestId("chat-skill-mount-cancel")).toBeInViewport();
+  await picker.getByTestId("chat-skill-categories").getByRole("button").last().click();
+  await expect(first).toBeVisible();
+  await expect(search).toHaveValue("NoMatchingSkill".repeat(36));
   await picker.getByRole("button", { name: "清除搜索" }).click();
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
@@ -145,4 +242,66 @@ test("R2 技能检索、空结果恢复和麦克风选项", async ({ page }, tes
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(tools).toBeFocused();
+  const arrow = page.getByTestId("chat-mic-devices-toggle");
+  await arrow.click();
+  await expect(menu).toBeVisible();
+  const devices = menu.getByRole("menuitemradio");
+  const heights = await devices.evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
+  expect(new Set(heights).size).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(arrow).toBeFocused();
+  const input = page.getByTestId("copilotkit-v2-input");
+  await input.fill("#");
+  await expect(picker.getByTestId("chat-skill-example")).toContainText("#");
+  await input.fill("确定试点活动方案");
+  await page.setViewportSize({ width: 390, height: 780 });
+  const heading = page.getByTestId("chat-task-workbench-goal-headline");
+  await expect(heading).toBeVisible();
+  await tools.click();
+  await expect(heading).toBeHidden();
+  await expect(input).toBeInViewport();
+  await page.getByTestId("chat-decision-trigger").click();
+  await page.getByTestId("chat-decision-dialog").locator("textarea").first().fill("先试点哪所学校？");
+  await page.getByTestId("chat-decision-use-draft").click();
+  await expect(input).toHaveValue(/先试点哪所学校/);
+  await page.getByTestId("chat-decision-exit").click();
+  await expect(input).toHaveValue("确定试点活动方案");
+  await expect(heading).toBeVisible();
+});
+
+test("#8823 · cancelling the first recording and testing the level never opens a transcription connection", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await openFreshThread(page);
+  const sockets: string[] = [];
+  page.on("websocket", socket => {
+    if (new URL(socket.url()).pathname.endsWith("/chat/asr-draft")) sockets.push(socket.url());
+  });
+  // Provide a silent synthetic track. This test never opens physical audio input.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      value: async () => {
+        const audio = new AudioContext();
+        const stream = audio.createMediaStreamDestination().stream;
+        const track = stream.getAudioTracks()[0]!;
+        const stop = track.stop.bind(track);
+        document.body.dataset.micTest = "opened";
+        track.stop = () => { stop(); document.body.dataset.micTest = track.readyState; void audio.close(); };
+        return stream;
+      },
+    });
+  });
+  const mic = page.getByTestId("chat-task-workbench-composer-mic");
+  await mic.click();
+  await expect(page.getByRole("dialog").filter({ has: page.getByTestId("chat-mic-cancel-start") })).toContainText(/额度|credits/);
+  await page.getByTestId("chat-mic-cancel-start").click();
+  expect(await page.locator("body").getAttribute("data-mic-test")).toBeNull();
+  await page.getByTestId("chat-mic-devices-toggle").click();
+  await page.getByTestId("chat-mic-level-test").click();
+  await expect(page.locator("body")).toHaveAttribute("data-mic-test", "opened");
+  await expect(page.locator("meter")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("body")).toHaveAttribute("data-mic-test", "ended");
+  await expect(mic).toHaveAttribute("aria-pressed", "false");
+  expect(sockets).toEqual([]);
 });

@@ -6,6 +6,14 @@ import { describe, expect, it } from "vitest";
 import { detectComposerMention } from "@/lib/composer-mention-detection";
 
 describe("detectComposerMention", () => {
+  it("支持 # 技能快捷方式，忽略链接片段和 Markdown 多级标题", () => {
+    expect(detectComposerMention("#", 1)).toEqual({ kind: "skill", start: 0, query: "" });
+    expect(detectComposerMention("比较 #调研", 6)).toEqual({ kind: "skill", start: 3, query: "调研" });
+    expect(detectComposerMention("example.org#one", 15)).toBeNull();
+    expect(detectComposerMention("##", 2)).toBeNull();
+    expect(detectComposerMention("# 方案", 4)).toBeNull();
+  });
+
   it("行首的 / 触发 skill mention，query 是 / 到光标之间的文字", () => {
     expect(detectComposerMention("/假设", 3)).toEqual({ kind: "skill", start: 0, query: "假设" });
   });

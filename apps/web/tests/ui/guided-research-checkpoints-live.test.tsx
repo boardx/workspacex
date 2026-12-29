@@ -38,11 +38,11 @@ describe("human confirmation in the durable model-backed workflow", () => {
     fireEvent.change(field, { target: { value: "" } });
     expect(screen.getByRole("button", { name: "保存计划" })).toBeDisabled();
     fireEvent.change(field, { target: { value: "人工编辑章节" } });
-    expect(screen.getByRole("button", { name: "生成报告" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "确认计划，开始研究" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "保存计划" }));
     fireEvent.click(screen.getByRole("button", { name: "确认保存" }));
     await waitFor(() => expect(vi.mocked(executeResearchRuntime).mock.calls.map(([input]) => input)).toContainEqual(expect.objectContaining({ node: "outline", action: "save", draft: { node: "outline", value: [expect.objectContaining({ title: "人工编辑章节" })] } })));
-    await waitFor(() => expect(screen.getByRole("button", { name: "生成报告" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "确认计划，开始研究" })).toBeEnabled());
     expect(executeResearchRuntime).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText("确认计划，开始研究"));
     await waitFor(() => expect(vi.mocked(executeResearchRuntime).mock.calls.map(([input]) => input)).toContainEqual(expect.objectContaining({ node: "outline", action: "generate_report", draft: { node: "outline", value: [expect.objectContaining({ title: "人工编辑章节" })] } })));
