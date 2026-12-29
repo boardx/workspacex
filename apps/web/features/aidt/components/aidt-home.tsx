@@ -48,7 +48,7 @@ function AidtHostedHome() {
   const destination = selection?.scope === key ? selection.destination : null;
   const [groupQuery, setGroupQuery] = React.useState("");
   const groupSearch = React.useRef<HTMLInputElement>(null);
-  React.useEffect(() => { setCreationScope(null); select(null); }, [key]);
+  React.useEffect(() => { setCreationScope(null); select(null); setGroupQuery(""); }, [key]);
   React.useEffect(() => {
     if (!enabled || isGuestLocal || !hasIdentity || !orgId || !userId || !bearer) return;
     let active = true;
@@ -82,7 +82,7 @@ function AidtHostedHome() {
       <AidtSheetBrand />
       <QuickLanguageToggle testId="aidt-home-language-toggle" className="min-h-9 min-w-9 rounded-control px-2 text-12" />
     </header>
-    <div className={`${layout.content} ${layout.home} space-y-6`} id="aidt-groups">
+    <div className={`${layout.content} space-y-6`} id="aidt-groups">
       <header className={layout.hero}>
         <div>
           <p className="font-medium">{t("aidtHost.home.eyebrow")}</p>

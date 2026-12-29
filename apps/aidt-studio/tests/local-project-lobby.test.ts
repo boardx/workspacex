@@ -555,3 +555,43 @@ test('keeps assigned edits after a failed save and prevents writes while the ros
   expect(by('.lp-assign fieldset').disabled).toBe(true);
   expect(by('.lp-assign form [role=alert]').textContent).toContain('刷新');
 });
+
+test('the group header refreshes without losing filters and links managers to this roster', async () => {
+  const view = setup();
+  const data = { ...empty, projects: [p], workshops: [group] };
+  view.api.mockResolvedValueOnce(data).mockResolvedValueOnce({
+    ...data, workshops: [group, { ...group, id: 'w2', teamName: '第二组' }],
+  });
+  await view.refresh();
+  view.render();
+  by('[data-enter-project=p]').click();
+  input('#lobby-search', '走访');
+  by('.lp-header [data-refresh-groups]').click();
+  await vi.waitFor(() => expect(view.api).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(document.querySelectorAll('.lp-group')).toHaveLength(1));
+  expect(by('#lobby-search').value).toBe('走访');
+  by('[data-clear]').click();
+  expect(document.querySelectorAll('.lp-group')).toHaveLength(2);
+  by('.lp-header [data-tab=members]').click();
+  expect(location.hash).toBe('#project-p?members=1');
+  expect(by('.lp-header [data-refresh-groups]')).toBeNull();
+  expect(by('.lp-roster')).toBeTruthy();
+});
+
+test('group card distinguishes membership from recently opened, and retains keyboard focus after filtering', async () => {
+  const view = setup();
+  const project = { ...p, roles: { founder: '林晓', admins: [], accounts: { 'Chris Wu': 'device' } } };
+  view.api.mockResolvedValueOnce({ ...empty, projects: [project], workshops: [group] });
+  await view.refresh();
+  view.render();
+  by('[data-enter-project=p]').click();
+  expect(by('.lp-header [data-tab=members]')).toBeNull();
+  expect(by('.lp-badge').textContent).toBe('我的小组');
+  by('.lp-group [data-tag-pick]').click();
+  expect(document.activeElement).toBe(by('.lp-tag-filter [aria-pressed=true]'));
+  by('[data-status=done]').click();
+  expect(document.activeElement).toBe(by('[data-status=done]'));
+  expect(by('.lp-results').textContent).toBe('没有符合条件的结果');
+  by('[data-clear]').click();
+  expect(by('.lp-group time').getAttribute('datetime')).toBe(group.updatedAt);
+});

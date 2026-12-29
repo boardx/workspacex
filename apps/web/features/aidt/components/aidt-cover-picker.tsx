@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { useIsLocalEdition } from "@/lib/edition";
 import { fileToImageSrc } from "@/lib/prototype-image-upload";
 import { cn } from "@/lib/utils";
-import { DT_STEP_COLORS as colors, groupLabel, hashString, projectLandscape } from "../../../../aidt-studio/web/localProjectArtwork";
+import { groupCoverArtwork, hashString, projectLandscape } from "../../../../aidt-studio/web/localProjectArtwork";
 import formStyles from "./aidt-group-form.module.css";
 
 type Cover = { name: string; value: string; variant?: "project" | "group" };
+const coverLimitMB = 20;
 
 function ProjectLandscape({ hash, className }: { hash: number; className: string }) {
   const { sky, transform, sun, hills, waves, birds } = projectLandscape(hash);
@@ -28,8 +29,8 @@ function ProjectLandscape({ hash, className }: { hash: number; className: string
   </svg>;
 }
 
-export function AidtCoverPreview({ name, value, variant, mine, seed, className }: Cover & {
-  mine?: boolean; seed?: string; className?: string;
+export function AidtCoverPreview({ name, value, variant, className }: Cover & {
+  className?: string;
 }) {
   const [failed, setFailed] = React.useState<string | null>(null);
   const style = cn("block aspect-video w-full object-cover", className);
@@ -38,16 +39,11 @@ export function AidtCoverPreview({ name, value, variant, mine, seed, className }
     return <img className={style} alt="" src={value} loading="lazy" onError={() => setFailed(value)} />;
   }
   const title = name.trim();
-  const hash = hashString(seed ?? title);
-  if (variant === "project") return <ProjectLandscape hash={hash} className={style} />;
-  const [from, to] = mine ? colors[5] : colors[hash % colors.length]!;
-  const { glyph, size } = groupLabel(title);
+  if (variant === "project") return <ProjectLandscape hash={hashString(title)} className={style} />;
+  const { colors: [from, to], glyph, size, shapes } = groupCoverArtwork(title, title);
   return <svg viewBox="0 0 640 360" fill="white" aria-hidden="true" className={style}
     style={{ background: `linear-gradient(to bottom right, ${from}, ${to})` }}>
-    <polygon points="498,-30 602,30 602,150 498,210 394,150 394,30" opacity=".12" />
-    <polygon points="560,180 629,220 629,300 560,340 491,300 491,220" opacity=".1" />
-    <polygon points="99,210 177,255 177,345 99,390 21,345 21,255" opacity=".08" />
-    <polygon points="330,-6 370,17 370,63 330,86 290,63 290,17" opacity=".1" />
+    {shapes.map(shape => <polygon key={shape.points} {...shape} />)}
     <text x="54" y="226" fontSize={size} fontWeight="800" opacity=".92">
       {glyph}
     </text>
@@ -89,9 +85,8 @@ async function generate(name: string, local: boolean, signal: AbortSignal, tags?
   throw new Error("COVER_UNAVAILABLE");
 }
 
-export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, onBusy, tags, mine }: Cover & {
+export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, onBusy, tags }: Cover & {
   tags?: readonly string[];
-  mine?: boolean;
   onChange: (dataUrl: string) => void; disabled: boolean; en: boolean; onBusy: (busy: boolean) => void;
 }) {
   const local = useIsLocalEdition();
@@ -121,7 +116,7 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
     }, 300_000);
     try {
       const image = file ?? await generate(title, local, controller.signal, tags);
-      if (typeof image !== "string" && (!/^image\/(?:png|jpeg|webp)$/i.test(image.type) || !image.size || image.size > 20 * 1024 * 1024)) {
+      if (typeof image !== "string" && (!/^image\/(?:png|jpeg|webp)$/i.test(image.type) || !image.size || image.size > coverLimitMB * 1024 * 1024)) {
         throw new Error("INVALID_COVER");
       }
       const thumbnail = typeof image === "string" ? image : AidtCover.parse(await fileToImageSrc(image));
@@ -136,7 +131,7 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
           : "图片服务暂不可用，请联系管理员检查图片模型和计费配置。");
       }
       setError(file
-        ? en ? "Choose a valid JPG, PNG or WebP up to 20 MB." : "请选择不超过 20 MB 的有效 JPG、PNG 或 WebP 图片。"
+        ? en ? `Choose a valid JPG, PNG or WebP up to ${coverLimitMB} MB.` : `请选择不超过 ${coverLimitMB} MB 的有效 JPG、PNG 或 WebP 图片。`
         : local
           ? en ? "Check your local image model and drawing runtime in Models." : "请在模型管理中检查本地图片模型及绘图运行时。"
           : en ? "No image was generated. Upload an image or use the default cover." : "未能生成封面，请上传图片或使用默认封面。");
@@ -149,10 +144,11 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
   }
 
   return <div className={group ? formStyles.cover : "space-y-2"} aria-busy={busy}>
-    <AidtCoverPreview name={name} value={value} variant={variant} mine={mine} className={group ? formStyles.preview : "max-w-sm rounded-card"} />
+    <AidtCoverPreview name={name.trim() || (group ? en ? "New group" : "新建小组" : en ? "New project" : "新建项目")}
+      value={value} variant={variant} className={group ? formStyles.preview : "max-w-sm rounded-card"} />
     <div className={group ? formStyles.tools : "space-y-2"}>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="primary" disabled={disabled || busy} onClick={() => void prepare()}>
+        <Button type="button" size="sm" variant="primary" disabled={disabled || busy || !name.trim()} onClick={() => void prepare()}>
           {!group && <Sparkles aria-hidden className="mr-1 h-3.5 w-3.5" />}{en ? "Generate with AI" : "AI 生成封面"}
         </Button>
         <Button type="button" size="sm" variant={group ? "ghost" : "outline"} disabled={disabled || busy} onClick={() => input.current?.click()}>
@@ -178,6 +174,9 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
           : en ? "The configured engine uses the group name and tags." : "独立引擎根据小组名称和标签生成封面。"
         : local ? en ? "AI uses the name on this device." : "AI 根据名称在本机生成封面。"
           : en ? "The configured engine uses the name." : "独立引擎根据名称生成封面。"}</p>}
+      {!busy && !error && <p className="text-12 text-muted-foreground">
+        {en ? `Upload JPG, PNG or WebP up to ${coverLimitMB} MB.` : `支持上传 JPG、PNG 或 WebP 图片，最大 ${coverLimitMB} MB。`}
+      </p>}
       {error && <p role="alert" className="text-12 text-destructive">{error}</p>}
     </div>
   </div>;

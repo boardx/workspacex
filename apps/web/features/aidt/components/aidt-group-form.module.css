@@ -59,7 +59,7 @@
 .tools { display: grid; gap: 6px; min-width: 0; }
 .tools > p { line-height: 1.5; }
 .tools button { min-height: 32px; border-radius: 8px; }
-.tools button[data-wsx-button="primary"]:enabled { background: var(--group-accent); color: white; }
+.tools button[data-wsx-button="primary"]:enabled, .artwork button[data-wsx-button="primary"]:enabled { background: var(--group-accent); color: white; }
 .roster {
   grid-area: roster;
   min-height: 310px;
@@ -71,6 +71,7 @@
 .directory {
   position: absolute;
   inset: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -81,7 +82,10 @@
 .search { position: relative; }
 .search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--group-subtle); }
 .search input { padding-left: 35px; }
-.people { overflow-y: auto; min-height: 0; scrollbar-width: thin; }
+.select-shown { align-self: flex-start; padding: 2px 4px; color: var(--group-accent); font-size: 12px; }
+.select-shown:disabled { color: var(--group-subtle); cursor: not-allowed; }
+.select-shown:enabled:hover { text-decoration: underline; }
+.people { overflow-y: auto; min-height: 48px; scrollbar-width: thin; }
 .person {
   display: flex;
   align-items: center;
@@ -124,13 +128,27 @@
 .suggestions button:enabled:hover, .filters button:hover { text-decoration: underline; }
 .create { display: flex; align-items: center; gap: 6px; padding: 10px 16px; border-radius: 10px; font-size: 14px; font-weight: 600; }
 .filters { gap: 12px; margin-bottom: 20px; }
-.filters input { max-width: 320px; }
+.filters > div { min-width: 0; }
+.group-search { position: relative; width: min(100%, 320px); }
+.group-search svg { position: absolute; top: 50%; left: 12px; transform: translateY(-50%); pointer-events: none; color: hsl(var(--muted-foreground)); }
+.group-search input { height: 40px; padding-left: 36px; font-size: 14px; }
 .filters button { min-height: 30px; font-size: 13px; background: hsl(var(--muted)); }
 .create, .filters button[aria-pressed="true"] {
   background: hsl(var(--card-foreground));
   color: hsl(var(--card));
 }
-.tags button, .suggestions button { background: hsl(var(--muted)); }
+.create:enabled:hover { filter: brightness(1.2); }
+.filters .filter-tags button { min-height: 24px; padding: 3px 8px; border-radius: 6px; font-size: 12px; }
+.filters .filter-tags button:is(:hover,[aria-pressed="true"]) { background: hsl(var(--border)); color: hsl(var(--card-foreground)); }
+.filters .clear-filters { background: transparent; }
+.results { margin-left: auto; color: hsl(var(--muted-foreground)); font-size: 13px; }
+@media (max-width: 640px) {
+  .group-search { width: 100%; }
+  .filters { gap: 8px; }
+}
+.tags button { color: var(--group-accent); background: var(--group-tint); font-weight: 500; }
+.suggestions button { padding: 2px 8px; background: hsl(var(--muted)); font-weight: 500; }
+.suggestions button:disabled { opacity: .45; cursor: not-allowed; }
 .footer {
   border-top: 1px solid var(--group-line);
   display: flex;
@@ -182,8 +200,8 @@
   .dialog { --group-inset: 18px; }
   .heading { padding-block: 14px; }
   .content[data-roster="true"] { display: block; }
-  .roster { min-height: 0; border-left: none; background: transparent; }
-  .directory { position: static; padding-bottom: 0; gap: 8px; }
+  .roster { min-height: 0; border-left: none; border-top: 1px solid var(--group-line); }
+  .directory { position: static; gap: 8px; }
   .people { max-height: 186px; }
   .footer { padding-block: 12px; }
   .footer button[type="submit"] { flex: 1; }

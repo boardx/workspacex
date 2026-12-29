@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AidtGroupSummary } from "@repo/contracts/aidt-groups";
+import { AIDT_GROUP_MEMBER_LIMIT, type AidtGroupSummary } from "@repo/contracts/aidt-groups";
 import { AidtGroupForm } from "@/features/aidt/components/aidt-group-form";
 import { AidtProjectGroups } from "@/features/aidt/components/aidt-project-groups";
 
@@ -57,6 +57,41 @@ beforeEach(() => {
 });
 
 describe("AIDT 项目小组", () => {
+  it("标题行保留建组和邀请，七步说明可从项目小组标签查看，空列表仍能刷新", async () => {
+    mocks.request.mockResolvedValueOnce({ groups: [] });
+    render(<AidtProjectGroups {...project} userId="owner" owner />);
+    expect(await screen.findByText("项目里还没有小组")).toBeVisible();
+    const heading = within(screen.getByRole("heading", { level: 1 }).closest("header")!);
+    expect(heading.getByRole("button", { name: "刷新小组" })).toBeEnabled();
+    expect(heading.getByRole("link", { name: "邀请项目成员" })).toHaveAttribute("href", "/aidt/p1?members=1");
+    expect(heading.getByRole("button", { name: "新建小组" })).toBeEnabled();
+    expect(screen.getByRole("link", { name: "项目小组" })).toHaveAttribute("title", expect.stringContaining("第七步"));
+  });
+
+  it("从卡片标签筛选后可继续搜索小组资料、查看动态计数和清除条件，清除后焦点回到搜索框", async () => {
+    mocks.request.mockResolvedValueOnce({ groups: [
+      { ...group, tags: ["访谈"], description: "护士", task: "Research", scenario: "夜班" }, other,
+    ] });
+    render(<AidtProjectGroups {...project} userId="owner" owner readOnly />);
+    const search = await screen.findByRole("searchbox");
+    expect(screen.getByRole("status")).toHaveTextContent("共 2 个小组");
+    expect(screen.getByText("当前项目只读")).toBeVisible();
+    fireEvent.click(within(screen.getAllByRole("listitem")[0]!).getByRole("button", { name: "#访谈" }));
+    expect(screen.getByRole("status")).toHaveTextContent("找到 1 个小组");
+    for (const value of ["护士", " research ", "夜班"]) {
+      fireEvent.change(search, { target: { value } });
+      expect(screen.getByRole("listitem")).toHaveTextContent("一组");
+    }
+    fireEvent.change(search, { target: { value: "二组" } });
+    expect(screen.getByRole("status")).toHaveTextContent("没有符合条件的结果");
+    fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "清除筛选" })).toBeNull();
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+  });
+
   it("已建组的项目管理员有邀请快捷入口，卡片写明编辑小组", async () => {
     mocks.request.mockResolvedValueOnce({ groups: [group] });
     render(<AidtProjectGroups {...project} userId="student" owner={false} admin />);
@@ -200,6 +235,45 @@ describe("AIDT 项目小组", () => {
       groups={[]} saving={false} onCancel={vi.fn()} onSave={vi.fn()}>{null}</AidtGroupForm>);
     fireEvent.click(await screen.findByRole("checkbox", { name: "王同学" }));
     expect(screen.getByText(/join automatically/)).toHaveTextContent("only an in-app notification");
+  });
+
+  it("仅批量切换搜索结果中的可选成员，保留锁定和筛选外的已选成员", async () => {
+    const locked = { ...group, memberIds: ["owner", "alice", "bob"] };
+    mocks.members.mockResolvedValueOnce({ members: [...project.projectMembers,
+      { userId: "peer", displayName: "黄同学", role: "collaborator", aidtAdmin: true },
+      { userId: "elsewhere", displayName: "徐同学", role: "collaborator" },
+    ] });
+    const save = vi.fn();
+    render(<AidtGroupForm en={false} projectId="p1" owner={false} userId="alice" canAssign existing={locked}
+      groups={[locked, { ...other, memberIds: ["elsewhere"] }]} saving={false} onCancel={vi.fn()} onSave={save}>{null}</AidtGroupForm>);
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: "同学" } });
+    fireEvent.click(screen.getByRole("button", { name: "全选所示成员" }));
+    expect(screen.getByText("4 / 6")).toBeVisible();
+    for (const name of ["徐同学", "黄同学"]) {
+      expect(screen.getByRole("checkbox", { name })).not.toBeChecked();
+    }
+    fireEvent.change(search, { target: { value: "王" } });
+    fireEvent.click(screen.getByRole("button", { name: "取消选中所示成员" }));
+    fireEvent.change(search, { target: { value: "陈" } });
+    expect(screen.getByRole("button", { name: "全选所示成员" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(save.mock.calls[0]?.[0].memberIds).toEqual(["owner", "alice", "student"]);
+  });
+
+  it("批选超过人数上限时不截断名单，缩小范围后可选，满员时仍可取消", async () => {
+    const existing = { ...group, memberIds: Array.from({ length: AIDT_GROUP_MEMBER_LIMIT - 1 }, (_, i) => String(i)) };
+    render(<AidtGroupForm en projectId="p1" owner userId="owner" canAssign existing={existing}
+      groups={[existing]} saving={false} onCancel={vi.fn()} onSave={vi.fn()}>{null}</AidtGroupForm>);
+    const search = await screen.findByRole("searchbox");
+    expect(screen.getByRole("button", { name: "Select shown" })).toBeDisabled();
+    fireEvent.change(search, { target: { value: "周" } });
+    fireEvent.click(screen.getByRole("button", { name: "Select shown" }));
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getByRole("checkbox", { name: "王同学" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Deselect shown" }));
+    expect(screen.getByRole("checkbox", { name: "周同学" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "王同学" })).toBeEnabled();
   });
 
   it("负责人建组时直接填写描述、标签并选择组员，保存后在卡片回显", async () => {

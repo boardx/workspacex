@@ -353,3 +353,163 @@ async fn founder_can_link_an_existing_member_without_promoting_them() {
     app.request_as(MEMBER, Method::PATCH, &path, promote("乙", &list), 403)
         .await;
 }
+
+async fn scoped_project(app: &Fixture) -> String {
+    let project = setup(app).await;
+    app.request_as(
+        OWNER,
+        Method::PATCH,
+        &format!("{project}?orgId=school"),
+        json!({"assignUnscoped":true}),
+        200,
+    )
+    .await;
+    project
+}
+
+async fn scoped_group(app: &Fixture, project: &str, name: &str, members: &[&str]) -> String {
+    let groups = format!("{project}/groups");
+    let created = app
+        .request_as(
+            OWNER,
+            Method::POST,
+            &format!("{groups}?orgId=school"),
+            json!({"teamName":name, "members":members}),
+            200,
+        )
+        .await;
+    format!("{groups}/{}", created["workshop"]["id"].as_str().unwrap())
+}
+
+#[tokio::test]
+async fn join_rejects_invalid_actors_bodies_and_out_of_scope_groups() {
+    let app = Fixture::start().await;
+    let project = scoped_project(&app).await;
+    let group = scoped_group(&app, &project, "海洋", &["甲"]).await;
+    let join = format!("{group}/join?orgId=school");
+    let unbound = "d".repeat(64);
+    for actor in ["", "device", "bad-key", &unbound, ADMIN, OWNER] {
+        app.request_as(actor, Method::POST, &join, json!({}), 403)
+            .await;
+    }
+    for body in [
+        Value::Null,
+        json!([]),
+        json!({"members":["乙"]}),
+        json!({"name":"丙"}),
+    ] {
+        app.request_as(MEMBER, Method::POST, &join, body, 400).await;
+    }
+    app.request_as(
+        MEMBER,
+        Method::POST,
+        &format!("{group}/join"),
+        json!({}),
+        400,
+    )
+    .await;
+    app.request_as(
+        MEMBER,
+        Method::POST,
+        &format!("{group}/join?orgId=other"),
+        json!({}),
+        404,
+    )
+    .await;
+    let old = app
+        .scoped(
+            "school",
+            Method::POST,
+            "",
+            json!({"title":"旧项目", "members":["丙"]}),
+        )
+        .await;
+    let old_path = format!("/{}", old["project"]["id"].as_str().unwrap());
+    let old_group = scoped_group(&app, &old_path, "旧小组", &[]).await;
+    let wrong_parent = old_group.replace(&old_path, &project);
+    for (path, code) in [(old_group, 403), (wrong_parent, 404)] {
+        app.request_as(
+            MEMBER,
+            Method::POST,
+            &format!("{path}/join?orgId=school"),
+            json!({}),
+            code,
+        )
+        .await;
+    }
+    let broken = app.state.store.data_dir.join("invalid.json");
+    fs::write(&broken, b"broken").unwrap();
+    app.request_as(MEMBER, Method::POST, &join, json!({}), 409)
+        .await;
+}
+
+#[tokio::test]
+async fn join_only_appends_the_bound_member_and_respects_removal() {
+    let mut app = Fixture::start().await;
+    let project = scoped_project(&app).await;
+    let group = scoped_group(&app, &project, "海洋", &["甲"]).await;
+    let join = format!("{group}/join?orgId=school");
+    let edit = format!("{group}?orgId=school");
+    app.request_as(
+        MEMBER,
+        Method::PATCH,
+        &edit,
+        json!({"members":["甲","丙"]}),
+        403,
+    )
+    .await;
+    let joined = app
+        .request_as(MEMBER, Method::POST, &join, json!({}), 200)
+        .await;
+    assert_eq!(joined["orgId"], "school");
+    assert_eq!(joined["workshops"][0]["memberNames"], json!(["甲", "丙"]));
+    app.restart().await;
+    let saved = app.scoped("school", Method::GET, "", Value::Null).await;
+    assert_eq!(saved["workshops"], joined["workshops"]);
+    assert_eq!(
+        app.request_as(MEMBER, Method::POST, &join, json!({}), 200)
+            .await,
+        joined
+    );
+    app.request_as(MEMBER, Method::PATCH, &edit, json!({"members":["丙"]}), 403)
+        .await;
+    let removed = app
+        .request_as(
+            OWNER,
+            Method::PATCH,
+            &format!("{project}?orgId=school"),
+            json!({"removeMember":"丙"}),
+            200,
+        )
+        .await;
+    assert_eq!(removed["workshops"][0]["memberNames"], json!(["甲"]));
+    app.request_as(MEMBER, Method::POST, &join, json!({}), 403)
+        .await;
+}
+
+#[tokio::test]
+async fn concurrent_joins_in_one_project_only_assign_the_member_once() {
+    let app = Fixture::start().await;
+    let project = scoped_project(&app).await;
+    let first = scoped_group(&app, &project, "海洋", &[]).await;
+    let second = scoped_group(&app, &project, "星空", &[]).await;
+    let join = |path: &str| {
+        app.client
+            .post(app.url(&format!("/api/local-projects{path}/join?orgId=school")))
+            .header("x-aidt-local-actor", MEMBER)
+            .json(&json!({}))
+            .send()
+    };
+    let (a, b) = tokio::join!(join(&first), join(&second));
+    let mut codes = [a.unwrap().status().as_u16(), b.unwrap().status().as_u16()];
+    codes.sort();
+    assert_eq!(codes, [200, 409]);
+    let saved = app.scoped("school", Method::GET, "", Value::Null).await;
+    let memberships = saved["workshops"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| g["memberNames"].as_array().unwrap().contains(&json!("丙")))
+        .count();
+    assert_eq!(memberships, 1);
+}

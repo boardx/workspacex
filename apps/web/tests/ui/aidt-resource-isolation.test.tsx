@@ -212,6 +212,39 @@ it("removes the project members page immediately when the actor changes", async 
   expect(mocks.groups.mock.lastCall![0].projectMembers).toBe(members);
 });
 
+it("restores group filters only after a fresh membership check and never across actors", async () => {
+  mocks.search = "";
+  const group = { id: "g", name: "通勤组", memberIds: [], revision: 1, canOpen: false,
+    updatedAt: "2026-12-25T00:00:00Z", completedSteps: 1, reported: false, tags: ["访谈"] };
+  mocks.request.mockResolvedValue({ groups: [group, { ...group, id: "h", name: "阅读组", tags: ["阅读"] }] });
+  const { rerender } = render(<AidtProjectWorkspace projectId="group" />);
+  fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "通勤" } });
+  fireEvent.click(screen.getByRole("button", { name: "进行中" }));
+  fireEvent.click(screen.getByRole("button", { name: "#阅读" }));
+  expect(screen.getByRole("link", { name: "邀请项目成员" })).toBeVisible();
+  const access = deferred<unknown>();
+  mocks.membership.mockReturnValueOnce(access.promise);
+  fireEvent.click(screen.getByRole("button", { name: "刷新小组" }));
+  expect(screen.queryByTestId("aidt-project-groups")).toBeNull();
+  await waitFor(() => expect(mocks.membership).toHaveBeenCalledTimes(2));
+  expect(mocks.request).toHaveBeenCalledTimes(1);
+  await act(async () => { access.resolve({ role: "collaborator", members }); });
+  expect(await screen.findByRole("searchbox")).toHaveValue("通勤");
+  expect(screen.getByRole("button", { name: "进行中" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "#阅读" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText("没有符合条件的结果")).toBeVisible();
+  expect(screen.queryByRole("link", { name: "邀请项目成员" })).toBeNull();
+  expect(mocks.request).toHaveBeenCalledTimes(2);
+  mocks.session = { ...mocks.session, userId: "student-b" };
+  rerender(<AidtProjectWorkspace projectId="group" />);
+  expect(await screen.findByRole("searchbox")).toHaveValue("");
+  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  mocks.membership.mockResolvedValueOnce(null);
+  fireEvent.click(screen.getByRole("button", { name: "刷新小组" }));
+  expect(await screen.findByTestId("aidt-access-denied")).toBeVisible();
+  expect(mocks.request).toHaveBeenCalledTimes(3);
+});
+
 it("rechecks read-only status and project roles on explicit refresh, including loss of access", async () => {
   mocks.search = "members=1";
   mocks.find.mockResolvedValueOnce({ ...project, status: "archived", readOnlyReason: "archived" });

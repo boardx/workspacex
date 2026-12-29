@@ -10318,7 +10318,7 @@ async function loadDirectory() {
     await go(-1);
   } else if (hash === '#lobby' || viewParam === 'workshop') {
     await go(-2);
-  } else if (!isEmbeddedInWorkspaceX && !allCoreModelsReady && !onboardingCompleted) {
+  } else if (!isEmbeddedInWorkspaceX && !isEmbeddedRuntime() && !allCoreModelsReady && !onboardingCompleted) {
     onboardingFirstLaunch = true;
     await go(8);
   } else {
@@ -10326,8 +10326,8 @@ async function loadDirectory() {
     render();
   }
 
-  // Always prompt to download default TTS engine (Qwen3-TTS Q5_K) on startup when not installed
-  if (!isEmbeddedInWorkspaceX && !hasLocalVoice && page !== 8 && viewParam !== 'academy') {
+  // Only a standalone Studio launch should prompt for the optional TTS model.
+  if (!isEmbeddedInWorkspaceX && !isEmbeddedRuntime() && !hasLocalVoice && page !== 8 && viewParam !== 'academy') {
     showQwenTtsStartupPrompt();
   }
 }

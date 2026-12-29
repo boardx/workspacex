@@ -15,7 +15,7 @@ import { aidtStep, isAidtProject } from "@/features/aidt/lib/project-aidt";
 import { AidtEntityHistory } from "./aidt-entity-history";
 import { AidtEntityId } from "@repo/contracts/aidt-stages";
 import { AidtProjectOrgAccess } from "./aidt-project-org-access";
-import { AidtProjectGroups } from "./aidt-project-groups";
+import { AidtProjectGroups, type AidtGroupFilters } from "./aidt-project-groups";
 import { AidtDesktopProjects, useAidtSessionGeneration } from "./aidt-desktop-projects";
 import { isAidtModuleEnabled } from "@/features/aidt/lib/aidt-module-config";
 import { readAidtProjectMembership, resolveAidtMembership, type AidtProjectMembership } from "@/features/aidt/lib/aidt-project-membership";
@@ -60,7 +60,12 @@ function AidtHostedWorkspace({ projectId, hasGroupEngine, scope: key, session }:
     });
   }, [key, userId]);
   const [revision, setRevision] = React.useState(0);
-  function refreshProject() {
+  // Keep only filter input while membership is checked. The keyed workspace
+  // discards it on identity/project changes, and the next load consumes it once.
+  const [refreshFilters, setRefreshFilters] = React.useState<AidtGroupFilters>();
+  React.useEffect(() => { if (load) setRefreshFilters(undefined); }, [load]);
+  function refreshProject(filters?: AidtGroupFilters) {
+    setRefreshFilters(filters);
     // Only an explicit roster refresh may keep the one-time invite link mounted.
     // Identity and project changes replace the keyed workspace entirely.
     const keepRoster = search.get("members") === "1";
@@ -116,7 +121,7 @@ function AidtHostedWorkspace({ projectId, hasGroupEngine, scope: key, session }:
       projectMembers={current.membership?.members ?? []} onProjectMembersChange={onProjectMembersChange}
       orgId={orgId} userId={userId} sessionToken={bearer}
       owner={current.membership?.role === "owner"} admin={current.membership?.role === "admin"}
-      onRefreshProject={refreshProject} refreshing={current.refreshing} readOnlyLabel={readOnlyLabel}
+      initialFilters={refreshFilters} onRefreshProject={refreshProject} refreshing={current.refreshing} readOnlyLabel={readOnlyLabel}
       readOnly={current.overview.status !== "active" || current.project.status !== "active" || current.project.readOnlyReason !== null} />;
   }
   return <div className="flex h-full min-h-0 flex-col bg-card" data-testid="aidt-project-workspace">

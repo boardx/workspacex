@@ -34,6 +34,10 @@ pub fn routes() -> Router<Arc<AppState>> {
             "/api/local-projects/:project/groups/:group",
             patch(edit_group).delete(remove_group),
         )
+        .route(
+            "/api/local-projects/:project/groups/:group/join",
+            post(join_group),
+        )
 }
 
 fn invalid(message: impl Into<String>) -> Response {
@@ -100,13 +104,19 @@ struct Project {
     members: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     roles: Option<Roles>,
-    // Existing free-form tags are not course names. Preserve them on edits.
+    // Keep the original on-disk format for single courses. Never reinterpret
+    // pre-existing free-form tags as course names.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     course_tag: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    course_tags: Vec<String>,
     tags: Vec<String>,
     cover_url: String,
     updated_at: String,
 }
+
+// One of the 20 Web project tag slots is reserved for the AIDT profile.
+const MAX_PROJECT_LABELS: usize = 19;
 
 impl Project {
     fn new(id: String, org_id: Option<String>) -> Self {
@@ -117,10 +127,62 @@ impl Project {
             members: Vec::new(),
             roles: None,
             course_tag: String::new(),
+            course_tags: Vec::new(),
             tags: Vec::new(),
             cover_url: String::new(),
             updated_at: String::new(),
         }
+    }
+
+    fn update_courses(&mut self, body: &Value) -> Result<()> {
+        let values = match (body.get("courseTag"), body.get("courseTags")) {
+            (None, None) => return Ok(()),
+            (Some(_), Some(_)) => return Err(invalid("请只提交一份课程标签")),
+            (Some(value), None) => {
+                // A legacy editor does not know about additional courses.
+                if !self.course_tags.is_empty() {
+                    return Err(json_err(
+                        StatusCode::CONFLICT,
+                        "项目有多个课程标签，请升级客户端后重试",
+                    ));
+                }
+                std::slice::from_ref(value)
+            }
+            (None, Some(value)) => value
+                .as_array()
+                .ok_or_else(|| invalid("课程标签格式无效"))?
+                .as_slice(),
+        };
+        if values.len() > MAX_PROJECT_LABELS {
+            return Err(invalid("最多添加 19 个课程标签"));
+        }
+        let mut courses = Vec::new();
+        for value in values {
+            let label = value
+                .as_str()
+                .ok_or_else(|| invalid("课程标签格式无效"))?
+                .trim();
+            if label.is_empty() {
+                if body.get("courseTag").is_some() {
+                    continue; // Legacy explicit clear.
+                }
+                return Err(invalid("课程标签不能为空"));
+            }
+            // AidtCourseTag uses 40 UTF-16 units including the reserved “课程：” prefix.
+            if label.encode_utf16().count() > 37 || label.chars().any(char::is_control) {
+                return Err(invalid("课程标签最多 37 个字符，不能包含控制字符"));
+            }
+            if !courses.iter().any(|existing| existing == label) {
+                courses.push(label.to_owned());
+            }
+        }
+        self.course_tag = if courses.len() == 1 {
+            courses.remove(0)
+        } else {
+            String::new()
+        };
+        self.course_tags = courses;
+        Ok(())
     }
 
     fn check_roster(&self, roster: &[String]) -> std::result::Result<(), String> {
@@ -471,6 +533,7 @@ impl Catalog {
                 members: roster.clone(),
                 roles: None,
                 course_tag: String::new(),
+                course_tags: Vec::new(),
                 tags: ws["tags"]
                     .as_array()
                     .map(|tags| normalize_tags(tags))
@@ -780,17 +843,6 @@ fn save_project(
             roles.check_edit(headers, &body)?;
         }
         p.title = field(&body, "title", &p.title, "请填写项目名称")?;
-        if let Some(value) = body.get("courseTag") {
-            let course = value
-                .as_str()
-                .ok_or_else(|| invalid("课程标签格式无效"))?
-                .trim();
-            // AidtCourseTag uses 40 UTF-16 units including the reserved “课程：” prefix.
-            if course.encode_utf16().count() > 37 || course.chars().any(char::is_control) {
-                return Err(invalid("课程标签最多 37 个字符，不能包含控制字符"));
-            }
-            p.course_tag = course.to_owned();
-        }
         let requested = members(&body)?;
         if let Some(roster) = &requested {
             check_previous(&body, &p.members)?;
@@ -817,6 +869,13 @@ fn save_project(
         p.update_roster(headers, requested, &body)?;
         if let Some(tags) = body["tags"].as_array() {
             p.tags = normalize_tags(tags);
+        }
+        p.update_courses(&body)?;
+        if (body.get("courseTags").is_some() || body.get("tags").is_some())
+            && p.tags.len() + p.course_tags.len() + usize::from(!p.course_tag.is_empty())
+                > MAX_PROJECT_LABELS
+        {
+            return Err(invalid("课程和其他标签合计最多 19 个"));
         }
         p.updated_at = Utc::now().to_rfc3339();
         p.save(store, cover_image(&body)?)?;
@@ -954,6 +1013,45 @@ fn save_group(
         let mut out = Catalog::read(store, catalog.org_id)?.response();
         out["workshop"] = ws;
         Ok(Json(out))
+    })
+}
+
+async fn join_group(
+    State(state): State<Arc<AppState>>,
+    Path((pid, wid)): Path<(String, String)>,
+    Query(scope): Query<ProjectScope>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> ApiResult {
+    if scope.org_id.is_none() || body != json!({}) {
+        return Err(invalid("请在当前组织中以本人身份加入小组"));
+    }
+    with_catalog(&state, scope.org_id, |store, catalog| {
+        let project = catalog.project(&pid)?;
+        catalog.group(&pid, &wid)?;
+        let member = project.joining_member(&headers)?;
+        if catalog.unreadable_groups > 0 {
+            return Err(json_err(
+                StatusCode::CONFLICT,
+                "暂时无法确认小组归属，请先恢复无法读取的工作坊",
+            ));
+        }
+        let mut ws = store
+            .load_workshop(&wid)
+            .ok_or_else(|| storage("无法打开小组工作坊"))?;
+        let mut roster = names(&ws, ws["members"].as_str().unwrap_or_default());
+        if roster.contains(member) {
+            return Ok(Json(catalog.response()));
+        }
+        roster.push(member.clone());
+        project.check_roster(&roster).map_err(invalid)?;
+        project
+            .check_assignment(&catalog.groups, &wid, &roster)
+            .map_err(|message| json_err(StatusCode::CONFLICT, message))?;
+        ws["localProjectId"] = json!(pid);
+        ws["members"] = json!(roster.join(", "));
+        persist_workshop(store, &mut ws)?;
+        Ok(Json(Catalog::read(store, catalog.org_id)?.response()))
     })
 }
 

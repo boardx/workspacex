@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { AidtCoverPicker, AidtCoverPreview } from "@/features/aidt/components/aidt-cover-picker";
 import { EditionProvider } from "@/lib/edition";
 import { fileToImageSrc } from "@/lib/prototype-image-upload";
-import { projectArtwork } from "../../../aidt-studio/web/localProjectArtwork";
+import { groupCoverArtwork, projectArtwork } from "../../../aidt-studio/web/localProjectArtwork";
 
 vi.mock("@/lib/prototype-image-upload", () => ({ fileToImageSrc: vi.fn() }));
 const jpeg = "data:image/jpeg;base64," + btoa("\xff\xd8\xff\xe0\x00\xff\xd9");
@@ -43,6 +43,21 @@ it.each(["第二组", "  小组一  ", "A&B <访谈> 🌅"])("matches the offlin
   expect(local.firstElementChild?.isEqualNode(web.firstElementChild)).toBe(true);
 });
 
+it("uses the Studio group cover geometry and palette for the same group name", () => {
+  const name = "通勤观察组";
+  const { container } = render(<AidtCoverPreview name={name} value="" />);
+  const svg = container.querySelector("svg")!;
+  const { colors, glyph, shapes } = groupCoverArtwork(name, name);
+  expect(svg.querySelector("text")).toHaveTextContent(glyph);
+  expect(Array.from(svg.querySelectorAll("polygon"), el => el.getAttribute("points")))
+    .toEqual(shapes.map(shape => shape.points));
+  const style = document.createElement("div").style;
+  for (const color of colors) {
+    style.color = color;
+    expect(svg.style.background).toContain(style.color);
+  }
+});
+
 it("retains the group number and never renders an untrusted remote URL as a preview", () => {
   const { container, rerender } = render(<AidtCoverPreview name="Group 123" value="https://example.com/cover.png" />);
   expect(container.querySelector("text")).toHaveTextContent("123");
@@ -63,6 +78,18 @@ it("encodes uploaded images locally and restores the default without submitting 
   fireEvent.click(screen.getByRole("button", { name: "默认封面" }));
   expect(onChange).toHaveBeenLastCalledWith("");
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each(["project", "group"] as const)("requires a name for AI but allows an upload on a blank %s", variant => {
+  const picker = (name: string) => <AidtCoverPicker variant={variant} name={name} value="" en={false}
+    onChange={vi.fn()} onBusy={vi.fn()} disabled={false} />;
+  const { rerender } = render(picker("   "));
+  const generate = screen.getByRole("button", { name: "AI 生成封面" });
+  expect(generate).toBeDisabled();
+  expect(screen.getByRole("button", { name: "上传图片" })).toBeEnabled();
+  expect(screen.getByText(/JPG、PNG 或 WebP.*20 MB/)).toBeVisible();
+  rerender(picker("社区出行"));
+  expect(generate).toBeEnabled();
 });
 
 it("keeps a local generation on the device and reads only a generated image from the same gateway", async () => {
