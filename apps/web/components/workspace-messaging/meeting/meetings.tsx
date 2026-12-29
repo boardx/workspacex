@@ -12,12 +12,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MEETING_ALREADY_JOINED } from "@repo/contracts/workspace-messaging";
+import { MEETING_ALREADY_JOINED, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST } from "@repo/contracts/workspace-messaging";
 import { ApiError } from "@/lib/api-client";
 import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 import { listActiveHuddles } from "@/lib/workspace-messaging/api";
 import { joinMeeting, leaveMeeting, listMeetings, type HuddleSession } from "@/lib/workspace-messaging/meeting-api";
 import { MeetingCall } from "@/lib/workspace-messaging/meeting-call";
+import { MeetingTaskProvider } from "./meeting-task-provider";
 import { Modal } from "./common";
 import { Lobby, type Intent } from "./lobby";
 import { History, Report } from "./report";
@@ -102,6 +103,7 @@ export interface MeetingControls {
   open: (intent: Intent) => void;
   history: (roomId: string) => void;
   resume: () => void;
+  report: (id: string) => void;
 }
 interface Props {
   token: string;
@@ -112,9 +114,9 @@ interface Props {
   connected: boolean;
   onRoom: (room: string | null) => void;
   onShared: (room: string) => void;
-  selectLinkedRoom: (room: string) => void;
+  selectLinkedRoom?: (room: string) => void;
   joinSpatial: (invitation: HuddleSession) => Promise<void>;
-  beforeJoin: () => void;
+  beforeJoin?: () => void;
   blocked: boolean;
 }
 
@@ -181,6 +183,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
   React.useImperativeHandle(ref, () => ({
     open,
     resume: () => minimize(false),
+    report: setReport,
     history: (room) => {
       if (local || room.startsWith("local-")) setNeedsCloud(true);
       else setHistory(room);
@@ -188,7 +191,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
   }));
   const linkedRoom = new URLSearchParams(query).get("room");
   React.useEffect(() => {
-    if (linkedRoom) selectLinkedRoom(linkedRoom);
+    if (linkedRoom) selectLinkedRoom?.(linkedRoom);
   }, [linkedRoom, selectLinkedRoom]);
   React.useEffect(() => {
     const params = new URLSearchParams(query);
@@ -244,6 +247,8 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
         setIntent({
           roomId,
           expectedId: meeting.huddleId,
+          codeId: meeting.planId ?? meeting.huddleId,
+          roomName: meeting.roomName,
           mode: meeting.mode === "audio" ? "audio" : "video",
           name: meeting.title,
           count: meeting.participants.length,
@@ -264,14 +269,20 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
   async function enter(stream: MediaStream, title: string, record: boolean, mirrorPreview: boolean) {
     if (!client || !intent || !connected || current.current)
       throw new Error("会议服务尚未连接，请稍后重试。");
-    beforeJoin();
+    beforeJoin?.();
     const gen = generation.current;
     const meeting = await joinMeeting(token, intent.roomId, {
       mode: intent.mode,
       title,
       expectedId: intent.expectedId,
+      ...(intent.planId && { planId: intent.planId }),
+      ...(!intent.expectedId && { createOnly: true }),
       record,
     }).catch((e: unknown) => {
+      if (e instanceof ApiError && e.reasonCode === MEETING_PLAN_CONFLICT)
+        throw new Error("会议状态已变化，请返回日程刷新后选择正在进行的会议。");
+      if (e instanceof ApiError && intent.planId && (e.reasonCode === MEETING_PLAN_PAST || e.reasonCode === "ROOM_NOT_FOUND"))
+        throw new Error("会议预约已过期、已取消或不可访问，请返回日程刷新。");
       if (e instanceof ApiError && e.reasonCode === MEETING_ALREADY_JOINED)
         throw new Error("会议中已有该账号，请从原设备离会后重试。");
       throw e;
@@ -300,7 +311,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
     setIntent(undefined);
   }
   return (
-    <>
+    <MeetingTaskProvider key={selfId}>
       <React.Suspense fallback={null}>
         <MeetingLinks onChange={setQuery} />
       </React.Suspense>
@@ -351,7 +362,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       )}
       {intent && (
         <Lobby
-          key={intent.expectedId ?? intent.roomId}
+          key={intent.expectedId ?? intent.planId ?? intent.roomId}
           name={name}
           intent={intent}
           ready={!!client && connected}
@@ -386,6 +397,6 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
           shared={onShared}
         />
       )}
-    </>
+    </MeetingTaskProvider>
   );
 });

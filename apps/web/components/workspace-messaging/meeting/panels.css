@@ -37,3 +37,57 @@
 .mt-members > div[role="group"] > svg {
   flex-shrink: 0;
 }
+.mt-aside .mt-texts article[data-cited="true"] {
+  background: #2a3954;
+  border-radius: 9px;
+  padding: 8px;
+  margin-inline: -8px;
+}
+.mt-summary h3, .mt-summary .mt-citation {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.mt-summary h3 {
+  display: flex;
+}
+.mt-summary h3 svg, .mt-summary .mt-citation {
+  color: var(--mt-blue);
+}
+.mt-summary .mt-citation {
+  font-size: 12px;
+  gap: 0;
+  padding: 3px;
+}
+.mt-summary .mt-citation:hover {
+  text-decoration: underline;
+}
+.mt-action {
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.mt-action label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.mt-action input {
+  accent-color: var(--mt-blue);
+  margin-top: 4px;
+  flex: none;
+}
+.mt-action input:checked + span {
+  text-decoration: line-through;
+  color: var(--sub);
+}
+.mt-action small {
+  padding-left: 21px;
+}
+.mt-chat input:focus-visible, .mt-live-line input:focus-visible {
+  outline: 2px solid var(--mt-blue);
+}
+.mt-aside .mp-primary {
+  background: #3266eb;
+}
+.mt-aside .mp-primary:hover { background: #2353cb; }

@@ -3,7 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   AudioLines, BookOpenCheck, Bot, BotMessageSquare, Boxes, Brain, CirclePause, ClipboardList, Compass, Cpu,
   CreditCard, FilePenLine, FileText, FolderKanban, Frame, Globe, House, LayoutTemplate, ListChecks,
-  ListTodo, ListTree, MicVocal, Network, PenTool, Presentation, Puzzle, ReceiptText, Send, ShieldCheck, Users, Workflow,
+  ListTodo, ListTree, MicVocal, Network, PenTool, Presentation, Puzzle, ReceiptText, Send, ShieldCheck, Users, Video, Workflow,
 } from "lucide-react";
 
 /**
@@ -133,6 +133,7 @@ const SCOPED_NAV_KEYS: Record<string, (viewer: NavViewer) => boolean> = {
   admin: (v) => v.orgRole === "admin",
   "platform-admin": (v) => v.platformOperator === true,
   "workspace-messaging": (v) => v.workspaceMessaging === true,
+  "workspace-meetings": (v) => v.workspaceMessaging === true,
   // Temporarily hidden from the sidebar.
   tasks: () => false,
   workflows: () => false,
@@ -172,6 +173,7 @@ export const NAV_SEGMENTS: NavSegment[] = [
       // 束: chat
       { key: "chat", label: "对话", href: "/chat", icon: BotMessageSquare, ucRefs: ["08-chat/uc-8-1", "08-chat/uc-8-2"] },
       { key: "workspace-messaging", label: "消息", href: "/workspace/messages", icon: Send, ucRefs: ["22-desktop-collaboration/UC-COM-01", "22-desktop-collaboration/UC-COM-02"] },
+      { key: "workspace-meetings", label: "会议", href: "/workspace/meetings", icon: Video, ucRefs: [] },
     ],
   },
   {

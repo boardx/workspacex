@@ -339,6 +339,7 @@ export const zhCN = {
   "navigation.home": "首页",
   "navigation.chat": "对话",
   "navigation.workspace-messaging": "消息",
+  "navigation.workspace-meetings": "会议",
   "workspaceFriends.onlineRequired": "切到在线工作区后可查找同组织同事。",
   "workspaceFriends.refresh": "刷新",
   "workspaceFriends.search": "查找同事",

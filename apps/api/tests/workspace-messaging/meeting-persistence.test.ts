@@ -23,6 +23,11 @@ describe("meeting attendance, consent and transcript persistence", () => {
     name: randomUUID(), kind: "public_channel", memberUserIds: [guest.userId, observer.userId],
   })).roomId;
 
+  const reservation = (roomId: string) => ({
+    roomId, title: "产品周会", startsAt: new Date(Date.now() + 3_600_000).toISOString(),
+    durationMinutes: 30, note: "比较两个方案",
+  });
+
   beforeAll(async () => {
     await migrateOnce();
     await seedOrg({ orgId, projectId: orgId + "-project" });
@@ -30,6 +35,108 @@ describe("meeting attendance, consent and transcript persistence", () => {
   });
 
   afterAll(async () => { await db.close(); });
+
+  it("uses current room membership for the calendar and reserves mutations for the organizer", async () => {
+    const input = reservation(await room());
+    const { roomId } = input;
+    const plan = await api.createMeetingPlan(host, input);
+    const { planId } = plan;
+    expect(plan).toMatchObject({ ...input, createdByUserId: host.userId });
+    expect((await api.listMeetingPlans(guest)).items).toContainEqual(plan);
+    expect((await api.listMeetingPlans(outsider)).items).toEqual([]);
+    await expect(api.createMeetingPlan(outsider, input)).rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(api.updateMeetingPlan(guest, { ...input, planId })).rejects.toThrow("FORBIDDEN");
+    await expect(api.cancelMeetingPlan(guest, planId)).rejects.toThrow("FORBIDDEN");
+    await expect(api.startOrJoinHuddle(guest, { ...video, roomId, planId })).rejects.toThrow("FORBIDDEN");
+    await expect(api.updateMeetingPlan(host, { ...input, roomId: await room(), planId })).rejects.toThrow("ROOM_NOT_FOUND");
+    await db.withTenant(toOrgId("other"), async (tx) => {
+      await tx.query("SET LOCAL ROLE app_rw");
+      expect((await tx.query("SELECT 1 FROM workspace_meeting_plans WHERE plan_id = $1", [planId])).rows).toEqual([]);
+    });
+    const updated = await api.updateMeetingPlan(host, { ...input, title: "设计评审", planId });
+    expect(updated).toEqual({ ...plan, title: "设计评审" });
+    await api.leaveChannel(guest, roomId);
+    expect((await api.listMeetingPlans(guest)).items).not.toContainEqual(updated);
+    await expect(api.cancelMeetingPlan(guest, planId)).rejects.toThrow("ROOM_NOT_FOUND");
+    await api.cancelMeetingPlan(host, planId);
+    expect((await api.listMeetingPlans(host)).items).not.toContainEqual(updated);
+    await expect(api.startOrJoinHuddle(host, { ...video, roomId, planId })).rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(api.updateMeetingPlan(host, { ...input, planId })).rejects.toThrow("ROOM_NOT_FOUND");
+    expect(presence.getHuddle(orgId, roomId)).toBeNull();
+  });
+
+  it("serializes overlapping reservations across services and allows adjacent slots", async () => {
+    const input = reservation(await room());
+    const second = new PgWorkspaceMessaging(db, new WorkspacePresenceRegistry());
+    await expect(api.createMeetingPlan(host, { ...input, startsAt: new Date(0).toISOString() }))
+      .rejects.toThrow("MEETING_PLAN_PAST");
+    const pair = await Promise.allSettled([
+      api.createMeetingPlan(host, input),
+      second.createMeetingPlan(guest, input),
+    ]);
+    expect(pair.filter((p) => p.status === "fulfilled")).toHaveLength(1);
+    expect(pair.find((p) => p.status === "rejected")).toMatchObject({ reason: { reasonCode: "MEETING_PLAN_CONFLICT" } });
+    const nextStart = new Date(Date.parse(input.startsAt) + input.durationMinutes * 60_000).toISOString();
+    const next = await api.createMeetingPlan(host, { ...input, startsAt: nextStart });
+    await expect(api.updateMeetingPlan(host, { ...input, planId: next.planId })).rejects.toThrow("MEETING_PLAN_CONFLICT");
+    expect((await second.listMeetingPlans(observer)).items).toContainEqual(next);
+    await api.cancelMeetingPlan(host, next.planId);
+  });
+
+  it("consumes only the selected plan and prevents a quick start from entering another session", async () => {
+    const input = reservation(await room());
+    const { roomId } = input;
+    const { planId } = await api.createMeetingPlan(host, input);
+    const start = { ...video, roomId, planId, createOnly: true };
+    const other = await api.startOrJoinHuddle(guest, { ...video, roomId, createOnly: true });
+    await expect(api.startOrJoinHuddle(host, start)).rejects.toThrow("MEETING_PLAN_CONFLICT");
+    await expect(api.startOrJoinHuddle(host, { ...video, roomId, createOnly: true })).rejects.toThrow("MEETING_PLAN_CONFLICT");
+    await expect(api.startOrJoinHuddle(host, { ...video, roomId, planId })).rejects.toThrow("MEETING_PLAN_CONFLICT");
+    await api.endMeeting(guest, other.huddleId);
+    await expect(api.startOrJoinHuddle(host, { ...start, roomId: await room() })).rejects.toThrow("ROOM_NOT_FOUND");
+    const live = await api.startOrJoinHuddle(host, { ...start, title: "别的会议" });
+    expect(live).toMatchObject({ planId, title: input.title });
+    expect((await api.listMeetingPlans(host)).items.map((p) => p.planId)).not.toContain(planId);
+    const joined = await api.startOrJoinHuddle(guest, { ...video, roomId, expectedId: live.huddleId });
+    expect(joined.planId).toBe(planId);
+    await expect(api.cancelMeetingPlan(host, planId)).rejects.toThrow("ROOM_NOT_FOUND");
+    await api.endMeeting(host, live.huddleId);
+    expect(MeetingDetail.parse(await api.getMeeting(guest, live.huddleId)).planId).toBe(planId);
+    await expect(api.startOrJoinHuddle(host, start)).rejects.toThrow("ROOM_NOT_FOUND");
+  });
+
+  it("commits only one of a race to cancel or start the same reservation", async () => {
+    const roomId = await room();
+    const { planId } = await api.createMeetingPlan(host, reservation(roomId));
+    const [started, cancelled] = await Promise.allSettled([
+      api.startOrJoinHuddle(host, { ...video, roomId, planId, createOnly: true }),
+      api.cancelMeetingPlan(host, planId),
+    ]);
+    expect([started, cancelled].filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect([started, cancelled].find((r) => r.status === "rejected")).toMatchObject({ reason: { reasonCode: "ROOM_NOT_FOUND" } });
+    expect((await api.listMeetingPlans(host)).items.map((p) => p.planId)).not.toContain(planId);
+    if (started.status === "fulfilled") {
+      expect(presence.getHuddle(orgId, roomId)?.planId).toBe(planId);
+      await api.endMeeting(host, started.value.huddleId);
+    } else {
+      expect(presence.getHuddle(orgId, roomId)).toBeNull();
+      expect((await api.listMeetings(host, roomId)).items).toEqual([]);
+    }
+  });
+
+  it("prevents starting an expired reservation or one whose organizer left the room", async () => {
+    const input = reservation(await room());
+    const { roomId } = input;
+    const first = await api.createMeetingPlan(guest, input);
+    await api.leaveChannel(guest, roomId);
+    expect((await api.listMeetingPlans(host)).items).not.toContainEqual(first);
+    const { planId } = await api.createMeetingPlan(host, input);
+    await db.withTenant(orgId, (tx) => tx.query(
+      "UPDATE workspace_meeting_plans SET starts_at = now() - interval '1 day' WHERE plan_id = $1", [planId],
+    ));
+    await expect(api.startOrJoinHuddle(host, { ...video, roomId, planId })).rejects.toThrow("MEETING_PLAN_PAST");
+    expect((await api.listMeetingPlans(host)).items.map((p) => p.planId)).not.toContain(planId);
+  });
 
   it("rejects a second device even during transport recovery and preserves the first device's consent", async () => {
     const roomId = await room();

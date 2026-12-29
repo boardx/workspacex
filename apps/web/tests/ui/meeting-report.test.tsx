@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api-client";
 import { History, Report } from "@/components/workspace-messaging/meeting/report";
+import { MeetingTaskProvider, useMeetingTasks } from "@/components/workspace-messaging/meeting/meeting-task-provider";
+import { meetingDigest } from "@/lib/workspace-messaging/meeting-report";
 
 const { getMeeting, listMeetings, sendRoomMessage } = vi.hoisted(() => ({
   getMeeting: vi.fn(),
@@ -34,6 +36,8 @@ const detail = {
     displayName,
     text: "我来跟进。",
     startMs: 1000 * i,
+    endMs: 1000 * i + 500,
+    sequence: i + 1,
   })),
 };
 
@@ -58,6 +62,28 @@ afterEach(() => {
 function openReport() {
   return render(<Report id="meeting" token="token" close={vi.fn()} shared={vi.fn()} />);
 }
+
+it("会中勾选带入报告，相同文字和段号的不同发言人和不同会议互相隔离", async () => {
+  const [first] = meetingDigest(detail.segments).tasks;
+  function LiveTask() {
+    const { toggleTask } = useMeetingTasks(detail.huddleId);
+    return <button onClick={() => toggleTask(first!)}>完成第一项</button>;
+  }
+  const tree = (id?: string) => (
+    <MeetingTaskProvider>
+      {id ? <Report key={id} id={id} token="token" close={vi.fn()} shared={vi.fn()} /> : <LiveTask />}
+    </MeetingTaskProvider>
+  );
+  const view = render(tree());
+  fireEvent.click(screen.getByText("完成第一项"));
+  view.rerender(tree("meeting"));
+  const tasks = await screen.findAllByRole("checkbox");
+  expect(tasks[0]).toBeChecked();
+  expect(tasks[1]).not.toBeChecked();
+  getMeeting.mockResolvedValueOnce({ ...detail, huddleId: "other" });
+  view.rerender(tree("other"));
+  expect((await screen.findAllByRole("checkbox"))[0]).not.toBeChecked();
+});
 
 it("结束事件先于持久化或请求临时失败时自动恢复，不暴露进行中的报告", async () => {
   vi.useFakeTimers();
@@ -205,6 +231,19 @@ it("历史列表按主题或姓名筛选并跳过进行中的会议", async () =
   fireEvent.change(screen.getByLabelText("搜索历史会议"), { target: { value: "丙" } });
   expect(screen.queryByText("项目周会")).toBeNull();
   expect(screen.getByText("会议中断", { exact: false })).toBeVisible();
+});
+
+it("同一段里一项待办是另一项的前缀时，可以单独勾选", async () => {
+  getMeeting.mockResolvedValue({
+    ...detail,
+    segments: [{ ...detail.segments[0], text: "我来整理方案并发给大家。我来整理方案" }],
+  });
+  render(<Report id="meeting" token="token" close={vi.fn()} shared={vi.fn()} />);
+  const tasks = await screen.findAllByRole("checkbox");
+  expect(tasks).toHaveLength(2);
+  fireEvent.click(tasks[0]!);
+  expect(tasks[0]).toBeChecked();
+  expect(tasks[1]).not.toBeChecked();
 });
 
 it("同一句承诺由两个人分别提出时，勾选和 Markdown 导出只影响对应的人", async () => {

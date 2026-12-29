@@ -81,6 +81,21 @@ describe("meeting lobby", () => {
     expect(mocks.getUserMedia).not.toHaveBeenCalled();
   });
 
+  it("keeps the scheduled title and the same meeting number for the host and joiner", () => {
+    const plan = { ...intent, roomName: "研发组", planId: "scheduled" };
+    const view = render(<Lobby name="我" intent={plan} ready join={mocks.join} close={vi.fn()} />);
+    expect(screen.getByLabelText("会议主题")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("会议主题")).toHaveValue(intent.name);
+    expect(screen.getByText("研发组")).toBeVisible();
+    const code = screen.getByTestId("lobby-meeting-code").textContent;
+    expect(code).toMatch(/\d{3} \d{3} \d{3}/);
+    view.rerender(
+      <Lobby name="我" intent={{ ...intent, expectedId: "live", codeId: plan.planId }} ready join={mocks.join} close={vi.fn()} />,
+    );
+    expect(screen.getByTestId("lobby-meeting-code").textContent).toBe(code);
+    expect(mocks.getUserMedia).not.toHaveBeenCalled();
+  });
+
   it("retains each failed permission, clears only the recovered camera error and releases it", async () => {
     const track = camera("camera");
     mocks.getUserMedia

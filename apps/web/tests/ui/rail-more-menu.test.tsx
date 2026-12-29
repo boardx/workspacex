@@ -34,7 +34,8 @@ describe("IconRail 带名称的应用导航", () => {
     renderRail();
     const shortcuts = screen.getByTestId("rail-scroll").querySelectorAll("a");
     expect(Array.from(shortcuts, (node) => node.dataset.testid)).toEqual([
-      "rail-home", "rail-chat", "rail-whiteboard", "rail-research", "rail-interview", "rail-recording",
+      "rail-home", "rail-chat", "rail-workspace-messaging", "rail-workspace-meetings",
+      "rail-whiteboard", "rail-research", "rail-interview", "rail-recording",
     ]);
     openApps();
     expect(screen.getByTestId("rail-catalog-survey")).toHaveAttribute("href", "/studio/survey");

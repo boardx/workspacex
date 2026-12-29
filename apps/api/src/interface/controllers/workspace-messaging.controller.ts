@@ -5,30 +5,17 @@ import {
   WORKSPACE_MESSAGING,
   WorkspaceMessagingError,
   type WorkspaceMessaging,
-  type WorkspaceMessagingErrorCode,
 } from "../../application/workspace-messaging/messaging";
 import type { Principal } from "../../domain/principal";
 import { CurrentPrincipal } from "../current-principal.decorator";
 import { ZodBodyPipe } from "../pipes/zod-body.pipe";
+import { statusByError } from "./workspace-messaging-errors";
 
 const ops = C.operations;
 
 function validated<T extends z.ZodTypeAny>(schema: T, input: unknown): z.infer<T> {
   return new ZodBodyPipe(schema).transform(input) as z.infer<T>;
 }
-
-const statusByError: Record<WorkspaceMessagingErrorCode, number> = {
-  NO_ORGANIZATION_ACCESS: 403,
-  COLLEAGUE_NOT_FOUND: 404,
-  SELF_TARGET: 400,
-  ROOM_NOT_FOUND: 404,
-  MEETING_ALREADY_JOINED: 409,
-  MESSAGE_NOT_FOUND: 404,
-  MESSAGE_ID_CONFLICT: 409,
-  SEQUENCE_OUT_OF_RANGE: 400,
-  CHANNEL_NAME_CONFLICT: 409,
-  FORBIDDEN: 403,
-};
 
 @Controller()
 export class WorkspaceMessagingController {
@@ -193,6 +180,28 @@ export class WorkspaceMessagingController {
   @Get(ops.listActiveHuddles.path)
   listActiveHuddles(@CurrentPrincipal() principal: Principal) {
     return this.respond(() => this.messaging.listActiveHuddles(principal));
+  }
+
+  @Get(ops.listMeetingPlans.path)
+  listMeetingPlans(@CurrentPrincipal() principal: Principal) {
+    return this.respond(() => this.messaging.listMeetingPlans(principal));
+  }
+
+  @Post(ops.createMeetingPlan.path)
+  createMeetingPlan(@CurrentPrincipal() principal: Principal, @Body(new ZodBodyPipe(ops.createMeetingPlan.in)) body: C.PlanInput) {
+    return this.respond(() => this.messaging.createMeetingPlan(principal, body));
+  }
+
+  @Patch(ops.updateMeetingPlan.path)
+  updateMeetingPlan(@CurrentPrincipal() principal: Principal, @Param("planId") planId: string, @Body() body: Record<string, unknown>) {
+    const input = validated(ops.updateMeetingPlan.in, { ...body, planId });
+    return this.respond(() => this.messaging.updateMeetingPlan(principal, input));
+  }
+
+  @Delete(ops.cancelMeetingPlan.path)
+  cancelMeetingPlan(@CurrentPrincipal() principal: Principal, @Param("planId") planId: string) {
+    const input = validated(ops.cancelMeetingPlan.in, { planId });
+    return this.respond(() => this.messaging.cancelMeetingPlan(principal, input.planId));
   }
 
   @Get(ops.listMeetings.path)

@@ -9,7 +9,7 @@ import {
   Grid2x2,
   Hand,
   LayoutPanelTop,
-  LockKeyhole,
+  ShieldCheck,
   MessageCircle,
   Mic,
   MicOff,
@@ -31,6 +31,7 @@ import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 import type { MeetingCall } from "@/lib/workspace-messaging/meeting-call";
 import { DeviceChooser, elapsed, initials, Modal } from "./common";
 import { MeetingVideo } from "./meeting-video";
+import { meetingCode } from "./meeting-code";
 import { Panels, type Tab } from "./panels";
 
 function Audio({ stream }: { stream: MediaStream }) {
@@ -138,7 +139,6 @@ function Tile({
       </button>
       <span className="mt-name">
         {p.screenSharing && <b>共享中</b>}
-        {host && <small>主持人</small>}
         {p.handRaised && <Hand size={15} />}{" "}
         {p.muted ? (
           <MicOff size={15} />
@@ -157,6 +157,7 @@ function Tile({
           {p.displayName}
           {mine ? "（我）" : ""}
         </span>
+        {host && <small>主持人</small>}
       </span>
     </div>
   );
@@ -187,7 +188,7 @@ function Tool({
     <div className="mt-tool">
       <button
         disabled={disabled}
-        className={active ? "active" : off ? "off" : ""}
+        className={(id === "meeting-share" ? "mt-share " : "") + (active ? "active" : off ? "off" : "")}
         data-testid={id}
         aria-pressed={active}
         onClick={click}
@@ -208,20 +209,23 @@ function Tool({
     </div>
   );
 }
-function Invite({ id, room, title, roomName, close }: {
-  id: string; room: string; title: string; roomName: string; close: () => void;
+function Invite({ id, code, room, title, roomName, close }: {
+  id: string; code: string; room: string; title: string; roomName: string; close: () => void;
 }) {
   const link = new URL("/workspace/messages", window.location.href);
   link.searchParams.set("room", room);
   link.searchParams.set("meeting", id);
-  const [copied, setCopied] = React.useState<"link" | "text">();
+  type CopyKind = "link" | "text" | "code";
+  const [copied, setCopied] = React.useState<CopyKind>();
   const [failed, setFailed] = React.useState(false);
-  const copy = async (kind: "link" | "text") => {
+  const copy = async (kind: CopyKind) => {
     setFailed(false);
     setCopied(undefined);
     try {
       await navigator.clipboard.writeText(
-        kind === "link" ? link.href : [title, roomName + " · 仅原会话成员可加入", link.href].join("\n"),
+        kind === "code" ? code : kind === "link" ? link.href : [
+          title, "会议号 " + code, roomName + " · 仅原会话成员可加入", link.href,
+        ].join("\n"),
       );
       setCopied(kind);
     } catch {
@@ -232,14 +236,21 @@ function Invite({ id, room, title, roomName, close }: {
     <Modal title="邀请成员" close={close}>
       <div className="mp-copy">
         <strong>{title}</strong>
-        <p>{roomName} · 仅原会话成员可凭链接加入会议。</p>
+        <p>{roomName} · 仅原会话成员可凭会议号或链接加入会议。</p>
+        <div className="mt-code">
+          <span>会议号 <b>{code}</b></span>
+          <button className="mp-secondary" data-testid="meeting-copy-code" onClick={() => void copy("code")}>
+            {copied === "code" ? <Check size={15} /> : <Copy size={15} />}
+            {copied === "code" ? "已复制" : "复制会议号"}
+          </button>
+        </div>
         <input
           aria-label="会议链接"
           readOnly
           value={link.href}
           onClick={(e) => e.currentTarget.select()}
         />
-        {failed && <p>请选中上方链接手动复制。</p>}
+        {failed && <p>无法访问剪贴板，请选中会议号或链接手动复制。</p>}
       </div>
       <footer>
         <button className="mp-secondary" onClick={close}>
@@ -289,7 +300,7 @@ export function Stage({
   const { session, media, segments } = state;
   const { selfId } = call;
   const [tab, select] = React.useState<Tab | undefined>(() =>
-    window.innerWidth >= 800 ? "转录" : undefined,
+    window.innerWidth >= 960 ? "转录" : undefined,
   );
   const [dialog, setDialog] = React.useState<
     "end" | "invite" | "consent" | "audioinput" | "videoinput" | "devices"
@@ -297,7 +308,8 @@ export function Stage({
   const [pin, setPin] = React.useState<string>();
   const [speaker, setSpeaker] = React.useState<string>();
   const [view, setView] = React.useState<"auto" | "grid" | "speaker">("auto");
-  const [captions, setCaptions] = React.useState(false);
+  const [captions, setCaptions] = React.useState(state.record);
+  const [autoHidden, setAutoHidden] = React.useState(false);
   const [now, setNow] = React.useState(Date.now);
   const lastSpeaker = React.useRef(0);
   const speaking = React.useCallback((id: string) => {
@@ -321,6 +333,9 @@ export function Stage({
   const sharing = people.filter((p) => p.screenSharing);
   const presenter = sharing[0];
   const presenting = !!presenter;
+  // Never discard unfinished messages or switch away from active controls.
+  const showingPanel = tab !== "转录" || !presenting || !autoHidden;
+  const openTab = showingPanel ? tab : undefined;
   const wasHost = React.useRef(host);
   const [handoff, setHandoff] = React.useState(false);
   React.useEffect(() => {
@@ -330,6 +345,7 @@ export function Stage({
   React.useEffect(() => {
     // A second screen or a handoff must not override the viewer's choice.
     setView("auto");
+    setAutoHidden(presenting);
   }, [presenting]);
   const pinned = people.find((p) => p.userId === pin);
   React.useEffect(() => {
@@ -345,15 +361,16 @@ export function Stage({
   const remote = live.at(-1);
   const latest = segments.at(-1);
   const caption = state.interim
-    ? "我 · " + state.interim
-    : remote
-      ? remote.name + " · " + remote.text
-      : latest && now - Date.parse(session.startedAt) - latest.endMs < 5000
-        ? latest.displayName + " · " + latest.text
-        : "";
+    ? { name: "我", text: state.interim }
+    : remote ?? (latest && now - Date.parse(session.startedAt) - latest.endMs < 5000
+      ? { name: latest.displayName, text: latest.text } : null);
   const invite = () => setDialog("invite");
   const close = () => setDialog(undefined);
-  const toggleTab = (t: Tab) => select(tab === t ? undefined : t);
+  const changeTab = (t?: Tab) => {
+    setAutoHidden(false);
+    select(t);
+  };
+  const toggleTab = (t: Tab) => changeTab(openTab === t ? undefined : t);
   const toggleMic = () => void call.media.setMic(!media.mic);
   const tile = (p: HuddleParticipant) => {
     const mine = p.userId === selfId;
@@ -432,6 +449,7 @@ export function Stage({
           <button aria-label={camAction} title={camAction} onClick={() => void call.media.setCamera(!media.cam)}>
             {media.cam ? <Camera size={17} /> : <VideoOff size={17} />}
           </button>
+          {media.sharing && media.cam && <span>摄像头已暂停，停止共享后恢复</span>}
           {media.sharing && (
             <button className="mt-stop" onClick={() => void call.media.setShare(false)}>
               停止我的共享
@@ -444,51 +462,51 @@ export function Stage({
         <Modal full title={session.title} close={() => minimize(true)}>
           <div className="mt-room" data-testid="meeting-stage">
             {audio}
+            <header className="mt-bar">
+              <div className="mt-bar-left">
+                <ShieldCheck size={19} />
+                <b title={session.title}>{session.title}</b>
+                <span className="mt-time">{duration}</span>
+                {state.record && (
+                  <button
+                    className="mt-rec"
+                    data-live={state.listening && !state.asrError}
+                    onClick={() => changeTab("转录")}
+                  >
+                    <i />
+                    {recordingStatus}
+                  </button>
+                )}
+              </div>
+              <div className="mt-bar-right">
+                <button className="mt-devices" aria-label="设备设置" onClick={() => setDialog("devices")}>
+                  <Settings2 />
+                </button>
+                <div className="mt-layout">
+                  <button
+                    aria-label={"切换到" + nextView}
+                    title={"切换到" + nextView}
+                    disabled={people.length < 2}
+                    onClick={() => {
+                      setPin(undefined);
+                      setView(focused ? "grid" : "speaker");
+                    }}
+                  >
+                    {focused ? <Grid2x2 size={16} /> : <LayoutPanelTop size={16} />}
+                    <span>{nextView === "演讲者视图" ? "发言人视图" : nextView}</span>
+                  </button>
+                </div>
+                <button
+                  data-testid="minimize-meeting"
+                  aria-label="最小化"
+                  onClick={() => minimize(true)}
+                >
+                  <Minimize2 size={17} />
+                </button>
+              </div>
+            </header>
             <div className="mt-content">
               <div className="mt-main">
-                <header className="mt-bar">
-                  <div className="mt-bar-left">
-                    <LockKeyhole size={15} />
-                    <b title={session.title}>{session.title}</b>
-                    <span className="mt-time">{duration}</span>
-                    {state.record && (
-                      <button
-                        className="mt-rec"
-                        data-live={state.listening && !state.asrError}
-                        onClick={() => select("转录")}
-                      >
-                        <i />
-                        {recordingStatus}
-                      </button>
-                    )}
-                  </div>
-                  <div className="mt-bar-right">
-                    <button className="mt-devices" aria-label="设备设置" onClick={() => setDialog("devices")}>
-                      <Settings2 />
-                    </button>
-                    <div className="mt-layout">
-                      <button
-                        aria-label={"切换到" + nextView}
-                        title={"切换到" + nextView}
-                        disabled={people.length < 2}
-                        onClick={() => {
-                          setPin(undefined);
-                          setView(focused ? "grid" : "speaker");
-                        }}
-                      >
-                        {focused ? <Grid2x2 size={16} /> : <LayoutPanelTop size={16} />}
-                        <span>切换到{nextView}</span>
-                      </button>
-                    </div>
-                    <button
-                      data-testid="minimize-meeting"
-                      aria-label="最小化"
-                      onClick={() => minimize(true)}
-                    >
-                      <Minimize2 size={17} />
-                    </button>
-                  </div>
-                </header>
                 {handoff && host && (
                   <div className="mp-status" role="status">
                     你已接任主持人，可以结束全体会议。 <button onClick={() => setHandoff(false)}>知道了</button>
@@ -508,6 +526,19 @@ export function Stage({
                     <button onClick={() => void call.flush()}>重试</button>
                   </div>
                 )}
+                {presenting && (
+                  <div className="mt-sharing" data-testid="meeting-sharing">
+                    <MonitorUp size={17} />
+                    <span role="status">
+                      {media.sharing
+                        ? media.cam ? "正在共享，摄像头已暂停，停止共享后恢复" : "正在共享屏幕，摄像头已关闭"
+                        : sharing.length === 1 ? presenter.displayName + " 正在共享屏幕" : sharing.length + " 人正在共享屏幕"}
+                    </span>
+                    {media.sharing && (
+                      <button onClick={() => void call.media.setShare(false)}>停止我的共享</button>
+                    )}
+                  </div>
+                )}
                 <div className="mt-canvas">
                     {/* Keep the same video elements mounted when pinning or changing layout. */}
                     <div
@@ -515,8 +546,9 @@ export function Stage({
                       data-count={people.length}
                       style={
                         focused ? {
-                          gridTemplateColumns: "repeat(" + Math.min(people.length - 1, 6) + ", minmax(0,1fr))",
-                        } : people.length > 4
+                          "--mt-peers": Math.min(people.length - 1, 6),
+                          "--mt-bands": Math.ceil((people.length - 1) / 6),
+                        } as React.CSSProperties : people.length > 4
                           ? {
                               gridTemplateColumns:
                                 "repeat(" + Math.ceil(Math.sqrt(people.length)) + ",minmax(0,1fr))",
@@ -531,20 +563,21 @@ export function Stage({
                       {people.map(tile)}
                     </div>
                 </div>
-                  {captions && (
-                    <div className="mt-captions" aria-live="polite">
-                      <span>{caption || "等待已开启转录的成员发言…"}</span>
-                    </div>
-                  )}
+                {captions && (
+                  <div className="mt-captions" aria-live="polite">
+                    {caption ? <><b>{caption.name}</b><span>{caption.text}</span></> : "等待已开启转录的成员发言…"}
+                  </div>
+                )}
               </div>
               {tab && (
                 <Panels
+                  hidden={!showingPanel}
                   live={live}
                   state={state}
                   token={token}
                   selfId={selfId}
                   tab={tab}
-                  select={select}
+                  select={changeTab}
                   invite={invite}
                   consent={
                     <button
@@ -593,14 +626,14 @@ export function Stage({
                   hands={raised}
                   icon={<Users />}
                   click={() => toggleTab("成员")}
-                  active={tab === "成员"}
+                  active={openTab === "成员"}
                 />
                 <Tool
                   id="meeting-chat"
                   label="聊天"
                   icon={<MessageCircle />}
                   click={() => toggleTab("聊天")}
-                  active={tab === "聊天"}
+                  active={openTab === "聊天"}
                 />
                 <Tool
                   id="meeting-captions"
@@ -614,7 +647,7 @@ export function Stage({
                   label="实时转录"
                   icon={<Speech />}
                   click={() => toggleTab("转录")}
-                  active={tab === "转录"}
+                  active={openTab === "转录" || openTab === "纪要"}
                 />
                 <Tool
                   id="meeting-hand"
@@ -625,7 +658,7 @@ export function Stage({
                 />
               </div>
               <button className="mt-end" data-testid="meeting-end" onClick={() => setDialog("end")}>
-                {host ? <><span className="mt-leave-label">离开或</span>结束</> : "离开"}
+                {host ? "结束会议" : "离开会议"}
               </button>
             </footer>
           </div>
@@ -663,7 +696,10 @@ export function Stage({
               </footer>
             </Modal>
           )}
-          {dialog === "invite" && <Invite id={session.huddleId} room={session.roomId} roomName={session.roomName} title={session.title} close={close} />}
+          {dialog === "invite" && (
+            <Invite id={session.huddleId} code={meetingCode(session.planId ?? session.huddleId)}
+              room={session.roomId} roomName={session.roomName} title={session.title} close={close} />
+          )}
           {dialog === "devices" && (
             <Modal title="设备设置" close={close}>
               <div className="mp-copy mt-device-actions">

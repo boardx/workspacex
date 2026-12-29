@@ -814,6 +814,7 @@ function WorkspaceMessagingHub({
         mode: (ongoing?.mode ?? mode) === "audio" ? "audio" : "video",
         name: ongoing?.title ?? name,
         expectedId: ongoing?.huddleId,
+        codeId: ongoing?.planId,
         count: ongoing?.participants.length,
       });
       return;
