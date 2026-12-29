@@ -136,7 +136,8 @@ export function useRunTrace(agent: AbstractAgent, threadId: string | null) {
         setToolCallMessageIds((previous) => previous.has(event.toolCallId) ? previous : new Set(previous).add(event.toolCallId));
         bind(event.toolCallId);
       },
-      onTextMessageContentEvent: ({ event }) => { timing.current?.first(event.delta); },
+      onTextMessageContentEvent: ({ event }) => { timing.current?.first(event.delta, currentRun.current); },
+      onRunFinishedEvent: () => { timing.current = null; },
       onTextMessageStartEvent: ({ event }) => { bind(event.messageId); },
       onRunErrorEvent: ({ event }) => {
         if (dispositionOf(event.code) !== "settled") return;

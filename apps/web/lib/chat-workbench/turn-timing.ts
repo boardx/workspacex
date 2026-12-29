@@ -16,10 +16,14 @@ export function trackTurnTiming(submitted: number) {
   let dispatched: number | undefined;
   let firstText = false;
   let running = false;
-  let terminal = false;
+  let terminal: string | undefined;
   let runId: string | undefined;
-  function first(delta: string) {
-    if (!terminal && !firstText && delta.trim()) {
+  // For non-streaming replies the journal can finish before AG-UI sends
+  // its first content frame. Only that same successful run may still sample.
+  function first(delta: string, sourceRunId: string | null) {
+    if (dispatched === undefined || (runId && runId !== sourceRunId)) return;
+    if (terminal && terminal !== "succeeded") return;
+    if (!firstText && delta.trim()) {
       firstText = true;
       recordTurnPhase("first-text", submitted);
     }
@@ -31,16 +35,16 @@ export function trackTurnTiming(submitted: number) {
     },
     first,
     event(event: ExecutionEvent) {
-      if (terminal || dispatched === undefined || (runId && runId !== event.runId)) return;
+      if (dispatched === undefined || (runId && runId !== event.runId)) return;
       runId = event.runId;
-      if (event.kind === "text_delta") first(event.delta);
-      if (event.kind !== "status") return;
+      if (event.kind === "text_delta") first(event.delta, event.runId);
+      if (terminal || event.kind !== "status") return;
       if (event.status === "running" && !running) {
         running = true;
         recordTurnPhase("accept", dispatched);
       }
       if (["succeeded", "failed", "cancelled"].includes(event.status)) {
-        terminal = true;
+        terminal = event.status;
         recordTurnPhase("complete", submitted);
       }
     },
