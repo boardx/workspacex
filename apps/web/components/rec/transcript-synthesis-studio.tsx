@@ -14,6 +14,7 @@ import {
   HelpCircle,
   LayoutGrid,
   MessageSquarePlus,
+  Quote,
   RefreshCw,
   Sparkles,
   Wand2,
@@ -24,6 +25,11 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { distillModuleInsightsToBrain } from "@/lib/kg-cross-module-distill";
 import type { LinkedTranscriptBoard } from "@/lib/transcript-whiteboard-bridge";
+import {
+  TranscriptFollowUpAndQaPanel,
+  TranscriptPyramidBriefCard,
+  TranscriptRoiAndGovernanceBar,
+} from "@/components/rec/transcript-executive-copilot-cards";
 import {
   formatTranscriptTimestamp,
   synthesizeLocalTranscriptFallback,
@@ -128,6 +134,8 @@ export interface TranscriptSynthesisStudioProps {
   onCreateCanvas: (templateId: CanvasTemplateKey, mermaid: string) => void;
   creatingCanvas?: boolean;
   linkedBoards?: readonly LinkedTranscriptBoard[];
+  askingQuestion?: boolean;
+  onAskQuestion?: (question: string) => void;
   onExportMarkdown?: (markdown: string) => void;
   onExportActionsCsv?: (csv: string) => void;
 }
@@ -166,6 +174,9 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
   const [distilling, setDistilling] = useState(false);
   const [distilledCount, setDistilledCount] = useState<number | null>(null);
   const [copiedDeliverable, setCopiedDeliverable] = useState(false);
+  const [showVerbatimQuotes, setShowVerbatimQuotes] = useState(false);
+  const [selectedOwnerFilter, setSelectedOwnerFilter] = useState<string>("all");
+  const [localQuestion, setLocalQuestion] = useState<string>("");
 
   const wasRecordingRef = React.useRef(Boolean(props.isRecording));
   React.useEffect(() => {
@@ -189,6 +200,7 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
           canvasTemplateId: canvasTemplate,
           redactPii,
           locale: isZh ? "zh-CN" : "en-US",
+          ...(localQuestion ? { question: localQuestion } : {}),
           liveSegments: props.liveSegments ? [...props.liveSegments] : undefined,
         },
       }),
@@ -203,17 +215,26 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
       summaryTemplate,
       canvasTemplate,
       redactPii,
+      localQuestion,
       isZh,
     ],
   );
 
-  const activeSynthesis =
+  const baseActiveSynthesis =
     props.synthesis &&
     props.synthesis.templateId === summaryTemplate &&
     props.synthesis.canvas.templateId === canvasTemplate &&
     props.synthesis.hasContent === computedFallback.hasContent
       ? props.synthesis
       : computedFallback;
+
+  const activeSynthesis = useMemo(
+    () =>
+      localQuestion && !baseActiveSynthesis.qaAnswer && computedFallback.qaAnswer
+        ? { ...baseActiveSynthesis, qaAnswer: computedFallback.qaAnswer }
+        : baseActiveSynthesis,
+    [localQuestion, baseActiveSynthesis, computedFallback.qaAnswer],
+  );
 
   const hasText = activeSynthesis.hasContent;
 
@@ -249,12 +270,31 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
 
   const structuredBrainPayload = useMemo(() => {
     if (!hasText) return "";
-    const parts: string[] = [activeSynthesis.oneLineDigest];
-    for (const d of activeSynthesis.decisions.slice(0, 4)) {
-      parts.push(`${formatTranscriptTimestamp(d.timestampMs)} ${d.text}`);
+    const parts: string[] = [
+      activeSynthesis.executiveBrief.governingThought || activeSynthesis.oneLineDigest,
+    ];
+    if (activeSynthesis.executiveBrief.situation) {
+      parts.push(`S: ${activeSynthesis.executiveBrief.situation}`);
     }
-    for (const a of activeSynthesis.actionItems.slice(0, 4)) {
-      parts.push(`${formatTranscriptTimestamp(a.timestampMs)} @${a.owner ?? "Owner"}: ${a.text}`);
+    if (activeSynthesis.executiveBrief.complication) {
+      parts.push(`C: ${activeSynthesis.executiveBrief.complication}`);
+    }
+    if (activeSynthesis.executiveBrief.resolution) {
+      parts.push(`R: ${activeSynthesis.executiveBrief.resolution}`);
+    }
+    for (const d of activeSynthesis.decisions.slice(0, 5)) {
+      parts.push(`[${d.priority ?? "P1"}] ${formatTranscriptTimestamp(d.timestampMs)} ${d.text}`);
+    }
+    for (const a of activeSynthesis.actionItems.slice(0, 5)) {
+      parts.push(
+        `[${a.priority ?? "P1"}] ${formatTranscriptTimestamp(a.timestampMs)} @${a.owner ?? "Owner"}${a.dueWindow ? ` (${a.dueWindow})` : ""}: ${a.text}`,
+      );
+    }
+    for (const r of activeSynthesis.risks.slice(0, 4)) {
+      parts.push(`[${(r.raidCategory ?? "risk").toUpperCase()}] ${formatTranscriptTimestamp(r.timestampMs)} ${r.text}`);
+    }
+    for (const h of activeSynthesis.hmwQuestions.slice(0, 3)) {
+      parts.push(`${formatTranscriptTimestamp(h.timestampMs)} ${h.text}`);
     }
     if (parts.length <= 1) {
       for (const b of activeSynthesis.bullets.slice(0, 4)) {
@@ -263,6 +303,34 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
     }
     return parts.join("\n");
   }, [hasText, activeSynthesis]);
+
+  const distinctOwners = useMemo(() => {
+    const set = new Set<string>();
+    for (const a of activeSynthesis.actionItems) {
+      if (a.owner && a.owner !== "Speaker") set.add(a.owner);
+    }
+    for (const d of activeSynthesis.decisions) {
+      if (d.owner && d.owner !== "Speaker") set.add(d.owner);
+    }
+    return Array.from(set);
+  }, [activeSynthesis.actionItems, activeSynthesis.decisions]);
+
+  React.useEffect(() => {
+    function handleAltTab(event: KeyboardEvent) {
+      if (!event.altKey || event.metaKey || event.ctrlKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+        return;
+      }
+      const idx = Number(event.key) - 1;
+      if (idx >= 0 && idx < tabDefinitions.length) {
+        event.preventDefault();
+        setActiveTab(tabDefinitions[idx]!.id);
+      }
+    }
+    window.addEventListener("keydown", handleAltTab);
+    return () => window.removeEventListener("keydown", handleAltTab);
+  }, [tabDefinitions]);
 
   return (
     <section
@@ -344,6 +412,8 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
         </div>
       ) : (
         <>
+          <TranscriptRoiAndGovernanceBar synthesis={activeSynthesis} isZh={isZh} />
+
           {activeTab === "pulse" && (
             <div data-testid="rec-pulse-panel" className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
@@ -523,7 +593,7 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
                         ? isZh ? `已沉淀 ${distilledCount} 条至大脑` : `Saved ${distilledCount} to Brain`
                         : isZh ? "沉淀结论至大脑" : "Save to Brain"}
                   </Button>
-                  {props.onExportActionsCsv && activeSynthesis.actionItems.length > 0 && (
+              {props.onExportActionsCsv && (activeSynthesis.actionItems.length > 0 || activeSynthesis.risks.length > 0) && (
                     <Button
                       type="button"
                       size="xs"
@@ -532,7 +602,7 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
                       onClick={() => props.onExportActionsCsv?.(activeSynthesis.actionsCsv)}
                     >
                       <FileSpreadsheet aria-hidden className="size-3.5" />
-                      {isZh ? "导出待办 CSV" : "Actions CSV"}
+                      {isZh ? "导出 RAID/待办 CSV" : "RAID & Actions CSV"}
                     </Button>
                   )}
                   {props.onExportMarkdown && (
@@ -540,14 +610,44 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
                       type="button"
                       size="xs"
                       variant="outline"
+                      data-testid="rec-export-summary-md"
                       onClick={() => props.onExportMarkdown?.(activeSynthesis.markdown)}
                     >
                       <Download aria-hidden className="size-3.5" />
-                      {isZh ? "导出纪要 Markdown" : "Export Markdown"}
+                      {isZh ? "导出高管备忘录 .md" : "Export Markdown"}
                     </Button>
                   )}
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant={showVerbatimQuotes ? "primary" : "outline"}
+                    data-testid="rec-toggle-verbatim"
+                    onClick={() => setShowVerbatimQuotes((prev) => !prev)}
+                  >
+                    <Quote aria-hidden className="size-3.5" />
+                    {showVerbatimQuotes
+                      ? isZh ? "收起原话引文" : "Hide Verbatim"
+                      : isZh ? "核验原话引文" : "Verify Quotes"}
+                  </Button>
                 </div>
               </div>
+
+              <TranscriptPyramidBriefCard
+                synthesis={activeSynthesis}
+                isZh={isZh}
+                onJumpToTimestamp={props.onJumpToTimestamp}
+              />
+
+              <TranscriptFollowUpAndQaPanel
+                synthesis={activeSynthesis}
+                isZh={isZh}
+                asking={props.askingQuestion}
+                onAskQuestion={(q) => {
+                  setLocalQuestion(q);
+                  props.onAskQuestion?.(q);
+                }}
+                onJumpToTimestamp={props.onJumpToTimestamp}
+              />
 
               <div
                 data-testid="rec-summary-digest"
@@ -556,60 +656,125 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
                 {activeSynthesis.oneLineDigest}
               </div>
 
-              {activeSynthesis.speakers.length > 1 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {activeSynthesis.speakers.map((sp) => (
-                    <Badge key={sp.speaker} tone="neutral">
-                      {sp.speaker} · {sp.sharePct}%
-                    </Badge>
-                  ))}
+              {(activeSynthesis.speakers.length > 1 || distinctOwners.length > 1) && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {activeSynthesis.speakers.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {activeSynthesis.speakers.map((sp) => (
+                        <Badge key={sp.speaker} tone="neutral">
+                          {sp.speaker} · {sp.sharePct}%
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                  {distinctOwners.length > 1 && (
+                    <div data-testid="rec-owner-filter-bar" className="flex flex-wrap items-center gap-1">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant={selectedOwnerFilter === "all" ? "secondary" : "ghost"}
+                        data-testid="rec-owner-filter-all"
+                        onClick={() => setSelectedOwnerFilter("all")}
+                      >
+                        {isZh ? "全部责任人" : "All Owners"}
+                      </Button>
+                      {distinctOwners.slice(0, 5).map((owner) => (
+                        <Button
+                          key={owner}
+                          type="button"
+                          size="xs"
+                          variant={selectedOwnerFilter === owner ? "secondary" : "ghost"}
+                          onClick={() =>
+                            setSelectedOwnerFilter((cur) => (cur === owner ? "all" : owner))
+                          }
+                        >
+                          {`@${owner}`}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
               <ul data-testid="summary-bullets" className="flex max-h-96 flex-col gap-2 overflow-y-auto pr-1">
                 {(() => {
-                  const decisionIds = new Set(activeSynthesis.decisions.map((d) => d.segmentId));
+                  const decisionMap = new Map(activeSynthesis.decisions.map((d) => [d.segmentId, d]));
                   const actionMap = new Map(activeSynthesis.actionItems.map((a) => [a.segmentId, a]));
-                  const riskIds = new Set(activeSynthesis.risks.map((r) => r.segmentId));
-                  const items =
+                  const riskMap = new Map(activeSynthesis.risks.map((r) => [r.segmentId, r]));
+                  const baseItems =
                     summaryTemplate === "action_items" && activeSynthesis.actionItems.length > 0
                       ? activeSynthesis.actionItems
                       : summaryTemplate === "decision_log" && activeSynthesis.decisions.length > 0
                         ? activeSynthesis.decisions
                         : summaryTemplate === "interview_insights" && activeSynthesis.risks.length > 0
-                          ? [...activeSynthesis.risks, ...activeSynthesis.bullets.filter((b) => !riskIds.has(b.segmentId))]
+                          ? [...activeSynthesis.risks, ...activeSynthesis.bullets.filter((b) => !riskMap.has(b.segmentId))]
                           : activeSynthesis.bullets;
 
+                  const items =
+                    selectedOwnerFilter === "all"
+                      ? baseItems
+                      : baseItems.filter((it) => it.owner === selectedOwnerFilter);
+
                   return items.slice(0, 14).map((seg, idx) => {
-                    const isDec = decisionIds.has(seg.segmentId);
+                    const decItem = decisionMap.get(seg.segmentId);
                     const actItem = actionMap.get(seg.segmentId);
-                    const isRisk = riskIds.has(seg.segmentId);
+                    const riskItem = riskMap.get(seg.segmentId);
+                    const priority = actItem?.priority ?? decItem?.priority ?? riskItem?.priority ?? seg.priority;
+                    const dueWindow = actItem?.dueWindow ?? seg.dueWindow;
+                    const raidCat = riskItem?.raidCategory ?? seg.raidCategory;
+
                     return (
                       <li
                         key={`${seg.segmentId}-${idx}`}
-                        className="flex items-start gap-2 rounded-lg border border-border bg-background p-3 text-12"
+                        className="flex flex-col gap-1.5 rounded-lg border border-border bg-background p-3 text-12"
                       >
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="secondary"
-                          onClick={() => props.onJumpToTimestamp?.(seg.timestampMs)}
-                          className="shrink-0 font-mono"
-                        >
-                          {formatTranscriptTimestamp(seg.timestampMs)}
-                        </Button>
-                        <p className="min-w-0 flex-1 text-foreground">
-                          <span className="mr-1.5 inline-flex flex-wrap items-center gap-1 align-middle">
-                            {isDec && <Badge tone="success">{isZh ? "决策" : "Decision"}</Badge>}
-                            {actItem && (
-                              <Badge tone="warning">
-                                {actItem.owner ? `@${actItem.owner}` : isZh ? "待办" : "Action"}
-                              </Badge>
-                            )}
-                            {isRisk && <Badge tone="danger">{isZh ? "痛点" : "Risk"}</Badge>}
-                          </span>
-                          <span>{`${seg.owner ?? "Speaker"}: ${seg.text}`}</span>
-                        </p>
+                        <div className="flex items-start gap-2">
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="secondary"
+                            onClick={() => props.onJumpToTimestamp?.(seg.timestampMs)}
+                            className="shrink-0 font-mono"
+                          >
+                            {formatTranscriptTimestamp(seg.timestampMs)}
+                          </Button>
+                          <p className="min-w-0 flex-1 text-foreground">
+                            <span className="mr-1.5 inline-flex flex-wrap items-center gap-1 align-middle">
+                              {priority && (
+                                <Badge tone={priority === "P0" ? "danger" : priority === "P1" ? "warning" : "neutral"}>
+                                  {priority}
+                                </Badge>
+                              )}
+                              {decItem && <Badge tone="success">{isZh ? "决策" : "Decision"}</Badge>}
+                              {actItem && (
+                                <Badge tone="warning">
+                                  {actItem.owner ? `@${actItem.owner}` : isZh ? "待办" : "Action"}
+                                </Badge>
+                              )}
+                              {dueWindow && (
+                                <Badge tone="neutral">{`${isZh ? "截止 " : "Due "}${dueWindow}`}</Badge>
+                              )}
+                              {riskItem && (
+                                <Badge tone="danger">
+                                  {raidCat
+                                    ? raidCat.toUpperCase()
+                                    : isZh
+                                      ? "痛点"
+                                      : "Risk"}
+                                </Badge>
+                              )}
+                            </span>
+                            <span>{`${seg.owner ?? "Speaker"}: ${seg.text}`}</span>
+                          </p>
+                        </div>
+                        {showVerbatimQuotes && seg.verbatimQuote && (
+                          <p
+                            data-testid={`rec-verbatim-quote-${idx}`}
+                            className="ml-14 rounded border-l-2 border-primary/50 bg-muted/30 px-2.5 py-1 text-11 text-muted-foreground"
+                          >
+                            {`${isZh ? "原话核验：" : "Verbatim Proof: "}「${seg.verbatimQuote}」`}
+                          </p>
+                        )}
                       </li>
                     );
                   });

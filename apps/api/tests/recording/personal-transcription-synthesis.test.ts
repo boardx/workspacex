@@ -6,6 +6,7 @@ import {
   synthesizePersonalTranscription,
   type TranscriptSynthesisModelPort,
 } from "../../src/application/recording/personal-transcription-synthesis";
+import { ConfiguredTranscriptSynthesisModel } from "../../src/infrastructure/recording/configured-transcript-synthesis-model";
 import {
   PersonalTranscriptionNotFound,
   PersonalTranscriptionOrgMembershipRequired,
@@ -210,7 +211,98 @@ describe("synthesizePersonalTranscription (Realtime Pulse + Post-Session + Canva
     expect(out.oneLineDigest).toBe("LLM 提炼的一句话核心纪要");
     expect(out.decisions).toHaveLength(1);
     expect(out.decisions[0]?.text).toBe("采用双栏响应式转写工作台");
+    expect(out.decisions[0]?.verbatimQuote).toBeTruthy();
+    expect(out.governance.rejectedHallucinationsCount).toBe(1);
+    expect(out.governance.verifiedCitationsCount).toBeGreaterThanOrEqual(5);
     expect(out.citationCoveragePct).toBe(100);
+  });
+
+  it("synthesizes 10-persona enterprise fields: Pyramid Governing Thought, RAID taxonomy, IDEO HMW, Follow-up IM/Email, Shannon Inclusion Score & Grounded Q&A", async () => {
+    const enterpriseRecord: PersonalTranscriptionDetail = {
+      ...sampleRecord,
+      sessionId: "personal-transcription-10p",
+      name: "麦肯锡 × 埃森哲联合执委会",
+      content: [
+        "[00:15] Dr. Arthur Vance (McKinsey): 华东区履约成本攀升至 14.8%，侵蚀 1.6 亿年度利润。",
+        "[00:52] Elena Rostova (Accenture): 外部依赖（Dependency）：税务电子发票网关 API 配额依赖服务商在周四 18:00 前完成白名单审批。",
+        "[01:30] Maya Lin (IDEO): 痛点非常集中：老人自助挂号倒计时只有 30 秒，输错即退回首页。",
+        "[02:05] Dr. Arthur Vance (McKinsey): 决策：正式拍板启动 3+1 区域中心仓统仓共配方案，目标 6 个月释放 1.1 亿元现金流。",
+        "[02:45] Elena Rostova (Accenture): 待办（P0）：周工在明天 20:00 前完成 4,200 条异常税号清洗脚本重跑，联系 sec-ops@corp.example.com 或 sk-1234567890abcdef1234。",
+      ].join("\n"),
+    };
+
+    const deps = createFakeDeps({ records: [enterpriseRecord] });
+    const out = await synthesizePersonalTranscription(
+      deps,
+      { userId: USER_1, orgId: ORG_A },
+      C.operations.synthesizePersonalTranscription.in.parse({
+        sessionId: enterpriseRecord.sessionId,
+        mode: "full_summary",
+        templateId: "executive_brief",
+        canvasTemplateId: "affinity_diagram",
+        question: "区域中心仓方案的现金流目标是多少？",
+        redactPii: true,
+        locale: "zh-CN",
+      }),
+    );
+
+    // Multi-word & parenthesized real-world speakers preserved
+    expect(out.speakers.map((s) => s.speaker)).toEqual(
+      expect.arrayContaining([
+        "Dr. Arthur Vance (McKinsey)",
+        "Elena Rostova (Accenture)",
+        "Maya Lin (IDEO)",
+      ]),
+    );
+    // McKinsey Pyramid Brief
+    expect(out.executiveBrief.governingThought).toContain("1.1 亿元");
+    expect(out.executiveBrief.situation).toContain("14.8%");
+    // Accenture RAID + Priority + Due Window + CSV
+    expect(out.risks.some((r) => r.raidCategory === "dependency")).toBe(true);
+    expect(out.actionItems.some((a) => a.priority === "P0" && a.dueWindow?.includes("明天"))).toBe(true);
+    expect(out.actionsCsv).toContain("RAID_DEPENDENCY");
+    expect(out.actionsCsv).toContain("ACTION");
+    // IDEO HMW + 4-column Affinity Canvas
+    expect(out.hmwQuestions.length).toBeGreaterThanOrEqual(1);
+    expect(out.hmwQuestions[0]?.text).toContain("HMW");
+    expect(out.canvas.nodes.some((n) => n.group === "hmw")).toBe(true);
+    // IBM PII + Secret redaction & SHA-256 governance
+    expect(out.governance.piiRedactedCount).toBeGreaterThanOrEqual(2);
+    expect(out.governance.transcriptSha256.length).toBeGreaterThanOrEqual(8);
+    expect(out.markdown).not.toContain("sec-ops@corp.example.com");
+    expect(out.markdown).not.toContain("sk-1234567890abcdef1234");
+    // Microsoft Follow-up IM & Formal Email
+    expect(out.followUpDraft.imMessage).toContain("会后同步");
+    expect(out.followUpDraft.emailBody).toContain("1.1 亿元");
+    // Steelcase Inclusion Balance & Sequoia Time-Saved ROI
+    expect(out.meetingDynamics.participationBalanceScore).toBeGreaterThan(70);
+    expect(out.meetingDynamics.estimatedMinutesSaved).toBeGreaterThanOrEqual(8);
+    // OpenAI Grounded Q&A
+    expect(out.qaAnswer).not.toBeNull();
+    expect(out.qaAnswer?.answer).toContain("1.1 亿元");
+    expect(out.qaAnswer?.citations.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("resolves Bailian flagship qwen3.8-max endpoint from DASHSCOPE_* env vars and enables Bailian low-latency extensions on .maas.aliyuncs.com", () => {
+    const adapter = new ConfiguredTranscriptSynthesisModel({
+      DASHSCOPE_API_KEY: "sk-test-bailian-key",
+      DASHSCOPE_BASE_URL: "https://llm-demo.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+      DASHSCOPE_MODEL: "qwen3.8-max",
+    });
+
+    expect(adapter.isAvailable()).toBe(true);
+    const resolved = adapter.resolveEndpoint();
+    expect(resolved).toEqual({
+      provider: "dashscope",
+      baseUrl: "https://llm-demo.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+      apiKey: "sk-test-bailian-key",
+      modelId: "qwen3.8-max",
+      bailianExtensionsEnabled: true,
+    });
+    expect(adapter.getModelMetadata()).toEqual({
+      provider: "dashscope",
+      modelId: "qwen3.8-max",
+    });
   });
 
   it("enforces strict tenant membership and session ownership boundaries", async () => {

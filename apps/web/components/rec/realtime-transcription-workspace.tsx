@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
-import { ArrowDown, ArrowLeft, BrainCircuit, Check, ChevronDown, ChevronUp, Copy, Download, FileText, ListOrdered, Mic, PanelRightClose, PanelRightOpen, Pencil, Search, Square, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, BrainCircuit, Check, ChevronDown, ChevronUp, Copy, Download, FileText, ListOrdered, Mic, PanelRightClose, PanelRightOpen, Pencil, Search, Square, Star, X } from "lucide-react";
 import { distillModuleInsightsToBrain } from "@/lib/kg-cross-module-distill";
 import { personalRealtimeTranscription as C } from "@repo/contracts";
 import type { z } from "zod";
@@ -155,6 +155,19 @@ function TranscriptionSession({
   const [runningSkillId, setRunningSkillId] = React.useState<string | null>(null);
   const [openingChatSkillId, setOpeningChatSkillId] = React.useState<string | null>(null);
   const [creatingCanvas, setCreatingCanvas] = React.useState(false);
+  const [askingQuestion, setAskingQuestion] = React.useState(false);
+  const [timelineSpeakerFilter, setTimelineSpeakerFilter] = React.useState<string>("all");
+  const [timelineFocusOnly, setTimelineFocusOnly] = React.useState<"all" | "starred" | "insights">("all");
+  const [starredSegmentIds, setStarredSegmentIds] = React.useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = window.localStorage.getItem(`wsx.rec.starred.${session.sessionId}`);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
   const [linkedBoards, setLinkedBoards] = React.useState<readonly LinkedTranscriptBoard[]>(() =>
     readLinkedTranscriptBoards(session.sessionId),
   );
@@ -166,9 +179,32 @@ function TranscriptionSession({
     setSkillDeliverable(null);
     setRemoteSynthesis(null);
     setHighlightedSegmentId(null);
+    setTimelineSpeakerFilter("all");
+    setTimelineFocusOnly("all");
+    try {
+      const raw = window.localStorage.getItem(`wsx.rec.starred.${session.sessionId}`);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      setStarredSegmentIds(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : []);
+    } catch {
+      setStarredSegmentIds([]);
+    }
     lastPulseAtRef.current = 0;
     lastPulsedSegmentCountRef.current = 0;
   }, [session.sessionId]);
+
+  function toggleStarSegment(segmentId: string) {
+    setStarredSegmentIds((prev) => {
+      const next = prev.includes(segmentId)
+        ? prev.filter((id) => id !== segmentId)
+        : [...prev, segmentId];
+      try {
+        window.localStorage.setItem(`wsx.rec.starred.${session.sessionId}`, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota issues
+      }
+      return next;
+    });
+  }
 
   React.useEffect(() => {
     setRemoteSynthesis(null);
@@ -328,6 +364,31 @@ function TranscriptionSession({
       const el = document.querySelector<HTMLElement>(`[data-segment-id="${best.segmentId}"]`);
       el?.scrollIntoView?.({ behavior: "smooth", block: "center" });
     }, 40);
+  }
+
+  async function handleAskQuestion(question: string) {
+    const q = question.trim();
+    if (!q || !sessionToken || localOnly) return;
+    setAskingQuestion(true);
+    try {
+      const res = await synthesizePersonalTranscription(
+        session.sessionId,
+        {
+          mode: streamState === "recording" ? "live_pulse" : "full_summary",
+          templateId: summaryTemplate,
+          canvasTemplateId: canvasTemplate,
+          question: q,
+          locale: locale === "zh-CN" ? "zh-CN" : "en-US",
+          ...(liveSegments.length > 0 ? { liveSegments: [...liveSegments] } : {}),
+        },
+        sessionToken,
+      );
+      setRemoteSynthesis(res);
+    } catch {
+      // Studio automatically computes offline grounded answer when remote unavailable
+    } finally {
+      setAskingQuestion(false);
+    }
   }
 
   async function handleRunSkillInline(skillId: string, options: { redactPii: boolean }) {
@@ -1071,8 +1132,104 @@ function TranscriptionSession({
                 className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg bg-card p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {readingView === "timeline" && !searchQuery.trim() && timelineSegments.length > 0 ? (
                   <div data-testid="rec-timeline-list" className="flex flex-col gap-2.5 p-1">
-                    {timelineSegments.map((seg) => {
+                    <div
+                      data-testid="rec-timeline-filter-bar"
+                      className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5"
+                    >
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant={timelineSpeakerFilter === "all" && timelineFocusOnly === "all" ? "secondary" : "ghost"}
+                          data-testid="rec-speaker-filter-all"
+                          onClick={() => {
+                            setTimelineSpeakerFilter("all");
+                            setTimelineFocusOnly("all");
+                          }}
+                        >
+                          {locale === "zh-CN" ? "全部原声" : "All"}
+                        </Button>
+                        {effectiveSynthesis.speakers.length > 1 &&
+                          effectiveSynthesis.speakers.slice(0, 6).map((sp, sIdx) => (
+                            <Button
+                              key={sp.speaker}
+                              type="button"
+                              size="xs"
+                              variant={timelineSpeakerFilter === sp.speaker ? "primary" : "ghost"}
+                              data-testid={`rec-speaker-filter-${sIdx}`}
+                              onClick={() =>
+                                setTimelineSpeakerFilter((cur) => (cur === sp.speaker ? "all" : sp.speaker))
+                              }
+                            >
+                              {`${sp.speaker} (${sp.turns})`}
+                            </Button>
+                          ))}
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant={timelineFocusOnly === "insights" ? "primary" : "ghost"}
+                          data-testid="rec-filter-insights"
+                          onClick={() =>
+                            setTimelineFocusOnly((cur) => (cur === "insights" ? "all" : "insights"))
+                          }
+                        >
+                          {locale === "zh-CN" ? "决策与待办" : "Key Insights"}
+                        </Button>
+                        {starredSegmentIds.length > 0 && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant={timelineFocusOnly === "starred" ? "primary" : "ghost"}
+                            data-testid="rec-filter-starred"
+                            onClick={() =>
+                              setTimelineFocusOnly((cur) => (cur === "starred" ? "all" : "starred"))
+                            }
+                          >
+                            <Star aria-hidden className="size-3 fill-current" />
+                            {`${locale === "zh-CN" ? "星标" : "Starred"} (${starredSegmentIds.length})`}
+                          </Button>
+                        )}
+                      </div>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        data-testid="rec-pin-latest-moment"
+                        onClick={() => {
+                          const latest = timelineSegments[timelineSegments.length - 1];
+                          if (latest) {
+                            if (!starredSegmentIds.includes(latest.segmentId)) {
+                              toggleStarSegment(latest.segmentId);
+                            }
+                            setHighlightedSegmentId(latest.segmentId);
+                          }
+                        }}
+                      >
+                        <Star aria-hidden className="size-3" />
+                        {locale === "zh-CN" ? "标记最新重点" : "Star Latest"}
+                      </Button>
+                    </div>
+
+                    {timelineSegments
+                      .filter((seg) => {
+                        if (timelineSpeakerFilter !== "all" && seg.speaker !== timelineSpeakerFilter) {
+                          return false;
+                        }
+                        if (timelineFocusOnly === "starred") {
+                          return starredSegmentIds.includes(seg.segmentId);
+                        }
+                        if (timelineFocusOnly === "insights") {
+                          return (
+                            effectiveSynthesis.decisions.some((d) => d.segmentId === seg.segmentId) ||
+                            effectiveSynthesis.actionItems.some((a) => a.segmentId === seg.segmentId) ||
+                            effectiveSynthesis.risks.some((r) => r.segmentId === seg.segmentId)
+                          );
+                        }
+                        return true;
+                      })
+                      .map((seg) => {
                       const isHighlighted = highlightedSegmentId === seg.segmentId;
+                      const isStarred = starredSegmentIds.includes(seg.segmentId);
                       const isDec = effectiveSynthesis.decisions.some((d) => d.segmentId === seg.segmentId);
                       const isAct = effectiveSynthesis.actionItems.some((a) => a.segmentId === seg.segmentId);
                       const isRisk = effectiveSynthesis.risks.some((r) => r.segmentId === seg.segmentId);
@@ -1098,6 +1255,21 @@ function TranscriptionSession({
                               {isAct && <Badge tone="warning">{locale === "zh-CN" ? "待办" : "Action"}</Badge>}
                               {isRisk && <Badge tone="danger">{locale === "zh-CN" ? "痛点" : "Risk"}</Badge>}
                             </div>
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant={isStarred ? "secondary" : "ghost"}
+                              data-testid={`rec-star-seg-${seg.ordinal}`}
+                              aria-pressed={isStarred}
+                              aria-label={locale === "zh-CN" ? "星标重点原声" : "Star key moment"}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleStarSegment(seg.segmentId);
+                              }}
+                              className="h-6 px-1.5"
+                            >
+                              <Star aria-hidden className={`size-3.5 ${isStarred ? "fill-current text-primary" : "text-muted-foreground"}`} />
+                            </Button>
                           </div>
                           <p className="whitespace-pre-wrap break-words text-14 leading-7 text-foreground [overflow-wrap:anywhere]">
                             {seg.text}
@@ -1200,6 +1372,8 @@ function TranscriptionSession({
               onCreateCanvas={(tpl) => void handleCreateWhiteboard(tpl)}
               creatingCanvas={creatingCanvas}
               linkedBoards={linkedBoards}
+              askingQuestion={askingQuestion}
+              onAskQuestion={(q) => void handleAskQuestion(q)}
               onExportMarkdown={(md) => {
                 const safe = (session.name || "transcript-summary").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 72);
                 triggerTextDownload(`${safe}-summary.md`, md, "text/markdown;charset=utf-8");

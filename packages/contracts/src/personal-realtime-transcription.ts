@@ -65,12 +65,21 @@ export const PersonalTranscriptionSegment = z.object({
   endMs: z.number().int().nonnegative(),
 }).strict();
 
+export const TranscriptInsightPriority = z.enum(["P0", "P1", "P2"]);
+
+export const TranscriptRaidCategory = z.enum(["risk", "assumption", "issue", "dependency"]);
+
 export const CitedTranscriptInsightItem = z.object({
   text: z.string().min(1),
   segmentId: z.string().min(1),
   timestampMs: z.number().int().nonnegative(),
   owner: z.string().max(80).optional(),
-  category: z.enum(["bullet", "decision", "action", "risk", "question"]).optional(),
+  category: z.enum(["bullet", "decision", "action", "risk", "question", "hmw"]).optional(),
+  verbatimQuote: z.string().max(400).optional(),
+  confidence: z.enum(["verified", "inferred"]).optional(),
+  priority: TranscriptInsightPriority.optional(),
+  dueWindow: z.string().max(80).optional(),
+  raidCategory: TranscriptRaidCategory.optional(),
 }).strict();
 
 export const TranscriptTopicChapter = z.object({
@@ -117,6 +126,45 @@ export const TranscriptSkillDeliverable = z.object({
   redactedPii: z.boolean(),
 }).strict();
 
+export const TranscriptExecutiveBrief = z.object({
+  governingThought: z.string(),
+  situation: z.string(),
+  complication: z.string(),
+  resolution: z.string(),
+}).strict();
+
+export const TranscriptFollowUpDraft = z.object({
+  imMessage: z.string(),
+  emailSubject: z.string(),
+  emailBody: z.string(),
+}).strict();
+
+export const TranscriptMeetingDynamics = z.object({
+  participationBalanceScore: z.number().min(0).max(100),
+  balanceLabel: z.enum(["balanced", "moderate", "dominant", "solo"]),
+  dominantSpeaker: z.string().nullable(),
+  charsPerMinute: z.number().nonnegative(),
+  estimatedMinutesSaved: z.number().nonnegative(),
+}).strict();
+
+export const TranscriptGovernanceProof = z.object({
+  transcriptSha256: z.string().min(8),
+  verifiedCitationsCount: z.number().int().nonnegative(),
+  rejectedHallucinationsCount: z.number().int().nonnegative(),
+  piiRedactedCount: z.number().int().nonnegative(),
+  interimExcluded: z.literal(true),
+  modelProvider: z.string(),
+  modelId: z.string(),
+  latencyMs: z.number().int().nonnegative(),
+}).strict();
+
+export const TranscriptGroundedQaAnswer = z.object({
+  question: z.string().min(1),
+  answer: z.string().min(1),
+  citations: z.array(CitedTranscriptInsightItem),
+  engine: z.enum(["llm", "deterministic"]),
+}).strict();
+
 export const PersonalTranscriptionSynthesisOutput = z.object({
   sessionId: z.string().min(1),
   mode: z.enum(["live_pulse", "full_summary", "skill_brief"]),
@@ -127,6 +175,7 @@ export const PersonalTranscriptionSynthesisOutput = z.object({
   templateId: TranscriptSummaryTemplateId,
   totalDurationMs: z.number().int().nonnegative(),
   oneLineDigest: z.string(),
+  executiveBrief: TranscriptExecutiveBrief,
   segments: z.array(PersonalTranscriptionSegment),
   chapters: z.array(TranscriptTopicChapter),
   bullets: z.array(CitedTranscriptInsightItem),
@@ -134,6 +183,11 @@ export const PersonalTranscriptionSynthesisOutput = z.object({
   actionItems: z.array(CitedTranscriptInsightItem),
   risks: z.array(CitedTranscriptInsightItem),
   openQuestions: z.array(CitedTranscriptInsightItem),
+  hmwQuestions: z.array(CitedTranscriptInsightItem),
+  followUpDraft: TranscriptFollowUpDraft,
+  meetingDynamics: TranscriptMeetingDynamics,
+  governance: TranscriptGovernanceProof,
+  qaAnswer: TranscriptGroundedQaAnswer.nullable(),
   speakers: z.array(z.object({
     speaker: z.string().min(1),
     turns: z.number().int().nonnegative(),
@@ -351,6 +405,7 @@ export const operations = {
       skillInstructions: z.string().max(4000).optional(),
       redactPii: z.boolean().default(false),
       locale: z.enum(["zh-CN", "en-US"]).default("zh-CN"),
+      question: z.string().trim().min(1).max(500).optional(),
       liveSegments: z.array(PersonalTranscriptionSegment).max(2000).optional(),
     }).strict(),
     out: PersonalTranscriptionSynthesisOutput,

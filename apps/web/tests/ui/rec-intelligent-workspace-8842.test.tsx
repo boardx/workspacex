@@ -263,4 +263,51 @@ describe("Refactored Intelligent Recording & Transcription Workspace (#8842)", (
       expect.objectContaining({ skillId: "sk-interview-jtbd" }),
     );
   });
+
+  it("renders 10-persona flagship capabilities: Governance/ROI bar, Pyramid Brief, HMW, Verbatim Quotes, Grounded Q&A, Follow-up Drafts, Speaker Filter & Starred Key Moments", async () => {
+    render(
+      <RealtimeTranscriptionWorkspace
+        session={SAMPLE_SESSION}
+        streamState="idle"
+        onBack={vi.fn()}
+        onStart={vi.fn()}
+        onStop={vi.fn()}
+      />,
+    );
+
+    // Governance, Inclusion Balance & ROI Bar
+    expect(screen.getByTestId("rec-trust-governance-bar")).toHaveTextContent("预计节省整理");
+    expect(screen.getByTestId("rec-trust-governance-bar")).toHaveTextContent("发言均衡度");
+
+    // McKinsey Pyramid Brief & IDEO HMW cards
+    expect(screen.getByTestId("rec-pyramid-brief-card")).toBeInTheDocument();
+    expect(screen.getByTestId("rec-governing-thought")).toHaveTextContent("客户增长与产品需求评审");
+    expect(screen.getByTestId("rec-hmw-list")).toHaveTextContent("HMW");
+
+    // Anthropic inline Verbatim Quote verification toggle
+    fireEvent.click(screen.getByTestId("rec-toggle-verbatim"));
+    expect(screen.getByTestId("rec-verbatim-quote-0")).toHaveTextContent("原话核验：");
+
+    // OpenAI Interactive Ask-This-Recording Grounded Q&A
+    fireEvent.change(screen.getByTestId("rec-ask-input"), {
+      target: { value: "谁负责周五前完成白板落盘验证？" },
+    });
+    fireEvent.click(screen.getByTestId("rec-ask-submit"));
+    const qaAnswer = await screen.findByTestId("rec-ask-answer");
+    expect(qaAnswer).toHaveTextContent("小沈");
+
+    // Microsoft 1-click Follow-up IM & Formal Email drafts
+    fireEvent.click(screen.getByTestId("rec-followup-toggle"));
+    expect(screen.getByTestId("rec-followup-card")).toHaveTextContent("会后同步");
+    fireEvent.click(screen.getByTestId("rec-followup-mode-email"));
+    expect(screen.getByTestId("rec-followup-card")).toHaveTextContent("高管纪要与行动矩阵");
+
+    // Google Timeline Speaker Filter & Starred Key Moments
+    fireEvent.click(screen.getByTestId("rec-view-timeline"));
+    expect(screen.getByTestId("rec-timeline-filter-bar")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("rec-star-seg-2"));
+    fireEvent.click(screen.getByTestId("rec-filter-starred"));
+    expect(screen.getByTestId("rec-timeline-seg-2")).toBeInTheDocument();
+    expect(screen.queryByTestId("rec-timeline-seg-1")).not.toBeInTheDocument();
+  });
 });

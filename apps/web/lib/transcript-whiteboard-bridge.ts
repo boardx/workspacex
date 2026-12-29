@@ -43,7 +43,11 @@ function groupFillColor(group: string): string {
     case "risks":
     case "q_w":
     case "q_t":
+    case "threats":
       return "#FEE2E2";
+    case "hmw":
+    case "opportunities":
+      return "#EDE9FE";
     default:
       return "#F3F4F6";
   }
