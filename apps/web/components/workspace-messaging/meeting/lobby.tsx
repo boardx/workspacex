@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { playNotificationChime } from "@/lib/workspace-messaging/audio-cues";
 import { mediaCaptureError } from "@/lib/workspace-messaging/meeting-device-error";
+import { meetingCode } from "./meeting-code";
 import { DeviceChooser, Modal, Video } from "./common";
 
 export interface Intent {
@@ -22,6 +23,9 @@ export interface Intent {
   name: string;
   mode: "video" | "audio";
   expectedId?: string;
+  planId?: string;
+  roomName?: string;
+  codeId?: string;
   count?: number;
 }
 
@@ -40,8 +44,10 @@ export function Lobby({
 }) {
   const id = React.useId();
   const mode = intent.mode === "video" ? "视频会议" : "语音会议";
+  const readOnly = !!(intent.expectedId || intent.planId);
+  const codeId = intent.codeId ?? intent.planId ?? intent.expectedId;
   const [title, setTitle] = React.useState(
-    intent.expectedId ? intent.name : (intent.name + " · " + mode).slice(0, 160),
+    readOnly ? intent.name : (intent.name + " · " + mode).slice(0, 160),
   );
   const [record, setRecord] = React.useState(false);
   const [mirror, setMirror] = React.useState(true);
@@ -134,7 +140,7 @@ export function Lobby({
   };
   return (
     <Modal
-      title={(intent.expectedId ? "加入" : "发起") + mode}
+      title={intent.expectedId ? "入会预览" : intent.planId ? "开始预约会议" : "发起" + mode}
       close={() => !busy && close()}
       wide
     >
@@ -144,7 +150,10 @@ export function Lobby({
             {cam && stream ? (
               <Video stream={stream} mirror={mirror} />
             ) : (
-              <span className="mp-initial">{name.slice(0, 2)}</span>
+              <div className="mp-off-preview">
+                <span className="mp-initial">{name.slice(0, 2)}</span>
+                <span>{pending.video ? "等待摄像头授权…" : "摄像头已关闭"}</span>
+              </div>
             )}
             <span className="mp-self">{name}（我）</span>
             {cam && (
@@ -216,24 +225,27 @@ export function Lobby({
         </div>
         <div className="mp-settings">
           <label>
-            会议主题{intent.expectedId ? "（只读）" : "（必填）"}
+            会议主题{readOnly ? "（只读）" : "（必填）"}
             <textarea
               aria-label="会议主题"
               value={title}
               onChange={(e) => setTitle(e.target.value.replace(/[\r\n]+/g, " "))}
               rows={2}
               maxLength={160}
-              required={!intent.expectedId}
+              required={!readOnly}
               aria-invalid={invalid}
               aria-describedby={invalid ? id + "-title" : undefined}
-              readOnly={!!intent.expectedId}
+              readOnly={readOnly}
               disabled={busy}
             />
           </label>
           {invalid && <span role="alert" className="mp-warning" id={id + "-title"}>请输入会议主题，不能只填空格。</span>}
+          {codeId && <p data-testid="lobby-meeting-code" className="mp-meeting-code">会议号　{meetingCode(codeId)}</p>}
           <div className="mp-setting-line mp-invited">
             <Users size={17} />
-            {intent.count ? intent.count + " 人正在会议中" : "邀请范围为当前会话"}
+            <div>{intent.count ? intent.count + " 人正在会议中" : "开始后通知会话成员"}
+              {intent.roomName && <p>{intent.roomName}</p>}
+            </div>
           </div>
           {intent.mode === "audio" && <p>关闭摄像头也可听会并观看他人视频，入会后可自行开镜。</p>}
           <div className="mp-setting-line">

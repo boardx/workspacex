@@ -2,6 +2,9 @@
 import * as React from "react";
 import {
   ArrowDown,
+  ChevronRight,
+  ListChecks,
+  Target,
   Hand,
   LockKeyhole,
   Mic,
@@ -17,6 +20,7 @@ import { meetingDigest, segmentKey } from "@/lib/workspace-messaging/meeting-rep
 import type { LiveCaption } from "./use-live-captions";
 import type { CallState } from "@/lib/workspace-messaging/meeting-call";
 import { elapsed, initials } from "./common";
+import { useMeetingTasks } from "./meeting-task-provider";
 import "./panels.css";
 
 const tabs = ["转录", "纪要", "成员", "聊天"] as const;
@@ -114,7 +118,19 @@ function Chat({ token, roomId, roomName }: { token: string; roomId: string; room
     </div>
   );
 }
-function Notes({ state, pending }: { state: CallState; pending: boolean }) {
+function Notes({ state, pending, jump }: {
+  state: CallState;
+  pending: boolean;
+  jump: (key: string) => void;
+}) {
+  const { checked, toggleTask } = useMeetingTasks(state.session.huddleId);
+  const cite = (source: CallState["segments"][number]) => (
+    <button className="mt-citation"
+      aria-label={"定位原文 " + elapsed(source.startMs) + " · " + source.displayName}
+      onClick={() => jump(segmentKey(source))}>
+      {elapsed(source.startMs)}<ChevronRight size={12} />
+    </button>
+  );
   const report = React.useMemo(() => meetingDigest(state.segments), [state.segments]);
   const latestMs = state.segments.reduce((ms, s) => Math.max(ms, s.endMs), 0);
   return (
@@ -131,27 +147,38 @@ function Notes({ state, pending }: { state: CallState; pending: boolean }) {
         <>
           <h3>讨论要点</h3>
           {report.highlights.map((r) => (
-            <p key={r.key}>{r.text}</p>
+            <p key={r.key}>{r.text} {cite(r.source)}</p>
           ))}
-          <h3>关键决策 · {report.decisions.length}</h3>
+          <h3><Target size={16} /> 关键决策 · {report.decisions.length}</h3>
           {report.decisions.map((r) => (
-            <p key={r.key}>{r.text}</p>
+            <p key={r.key}>{r.text} {cite(r.source)}</p>
           ))}
-          <h3>待办事项 · {report.tasks.length}</h3>
+          <h3><ListChecks size={16} /> 待办事项 · {report.tasks.filter(checked).length} / {report.tasks.length}</h3>
           {report.tasks.map((r) => (
-            <p key={r.key}>
-              {r.text} · {r.owner}
-            </p>
+            <div className="mt-action" key={r.key}>
+              <label>
+                <input type="checkbox" checked={checked(r)} onChange={() => toggleTask(r)} />
+                <span>{r.text}</span>
+              </label>
+              <small>{r.owner} · {r.due} {cite(r.source)}</small>
+            </div>
           ))}
         </>
       )}
     </div>
   );
 }
-function Transcript({ state, selfId, live }: { live: LiveCaption[]; state: CallState; selfId: string }) {
+function Transcript({ state, selfId, live, cited, clear, hidden }: {
+  hidden?: boolean;
+  live: LiveCaption[];
+  state: CallState;
+  selfId: string;
+  cited?: string;
+  clear: () => void;
+}) {
   const [search, setSearch] = React.useState(false);
   const [q, setQ] = React.useState("");
-  const [paused, setPaused] = React.useState(false);
+  const [paused, setPaused] = React.useState(!!cited);
   const list = React.useRef<HTMLDivElement>(null);
   const self = state.session.participants.find((p) => p.userId === selfId)?.displayName ?? "我";
   const keyword = q.trim().toLowerCase();
@@ -163,9 +190,12 @@ function Transcript({ state, selfId, live }: { live: LiveCaption[]; state: CallS
   const following = () => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
   };
+  React.useLayoutEffect(() => {
+    if (cited) list.current?.querySelector("[data-cited=true]")?.scrollIntoView?.({ block: "center" });
+  }, [cited]);
   React.useEffect(() => {
-    if (!paused && !keyword) following();
-  }, [state.interim, confirming, state.segments, live, paused, keyword]);
+    if (!hidden && !cited && !paused && !keyword) following();
+  }, [state.interim, confirming, state.segments, live, paused, keyword, cited, hidden]);
   return (
     <div className="mt-transcript">
       <div className="mt-live-line">
@@ -196,6 +226,7 @@ function Transcript({ state, selfId, live }: { live: LiveCaption[]; state: CallS
           aria-label={search ? "关闭搜索" : "搜索转录"}
           onClick={() => {
             setQ("");
+            clear();
             setSearch(!search);
           }}
         >
@@ -223,6 +254,7 @@ function Transcript({ state, selfId, live }: { live: LiveCaption[]; state: CallS
         {segments.map((s, i) => (
           <article
             key={segmentKey(s)}
+            data-cited={segmentKey(s) === cited}
             className={!recognizing && !confirming && i === segments.length - 1 ? "latest" : ""}
           >
             <div className="mt-person">
@@ -271,10 +303,11 @@ function Transcript({ state, selfId, live }: { live: LiveCaption[]; state: CallS
           </article>
         )}
       </div>
-      {paused && !keyword && (
+      {(paused || cited) && !keyword && (
         <button
           className="mt-jump"
           onClick={() => {
+            clear();
             setPaused(false);
             following();
           }}
@@ -296,6 +329,7 @@ function Transcript({ state, selfId, live }: { live: LiveCaption[]; state: CallS
 }
 
 export function Panels({
+  hidden,
   token,
   state,
   tab,
@@ -305,6 +339,7 @@ export function Panels({
   consent,
   live,
 }: {
+  hidden?: boolean;
   live: LiveCaption[];
   consent: React.ReactNode;
   token: string;
@@ -315,14 +350,15 @@ export function Panels({
   invite: () => void;
 }) {
   const { session } = state;
+  const [cited, setCited] = React.useState<string>();
   const raised = session.participants.filter((p) => p.handRaised);
   const members = [...raised, ...session.participants.filter((p) => !p.handRaised)];
   return (
-    <aside className="mt-aside" aria-label="会议侧栏">
+    <aside className="mt-aside" hidden={hidden} aria-label="会议侧栏">
       <header>
         {tabs.map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => select(t)}>
-            {t}
+          <button key={t} aria-pressed={tab === t} onClick={() => { setCited(undefined); select(t); }}>
+            {t === "转录" ? "实时转录" : t === "纪要" ? "会议纪要" : t}
           </button>
         ))}
         <button aria-label="关闭侧栏" onClick={() => select()}>
@@ -330,9 +366,10 @@ export function Panels({
         </button>
       </header>
       {tab === "转录" ? (
-        <Transcript live={live} state={state} selfId={selfId} />
+        <Transcript hidden={hidden} live={live} state={state} selfId={selfId} cited={cited} clear={() => setCited(undefined)} />
       ) : tab === "纪要" ? (
-        <Notes state={state} pending={!!(state.interim || state.confirming || live.length)} />
+        <Notes state={state} pending={!!(state.interim || state.confirming || live.length)}
+          jump={(key) => { setCited(key); select("转录"); }} />
       ) : tab === "聊天" ? (
         <Chat key={session.roomId} token={token} roomId={session.roomId} roomName={session.roomName} />
       ) : (
@@ -350,7 +387,7 @@ export function Panels({
               p.handRaised && "已举手",
               p.record && "已同意转录",
               p.muted ? "已静音" : "麦克风已开",
-              p.cameraOn ? "摄像头已开" : "摄像头已关",
+              p.cameraOn ? (p.screenSharing ? "摄像头已暂停" : "摄像头已开") : "摄像头已关",
               p.screenSharing && "正在共享屏幕",
             ].filter(Boolean).join("，");
             return (
@@ -363,7 +400,7 @@ export function Panels({
                 {p.handRaised && <Hand aria-hidden />}
                 {p.record && <small>已授权转录</small>}
                 {p.muted ? <MicOff aria-hidden /> : <Mic aria-hidden />}
-                {p.cameraOn ? <Video aria-hidden /> : <VideoOff aria-hidden />}
+                {p.cameraOn && !p.screenSharing ? <Video aria-hidden /> : <VideoOff aria-hidden />}
               </div>
             );
           })}

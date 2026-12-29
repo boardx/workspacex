@@ -6,6 +6,20 @@ const boardId = "15b49333-e896-4793-bf6f-3afa4c6c658e";
 const requestId = "bea748fc-493b-44d5-86a9-2a055cf5d391";
 
 describe("workspace messaging contract", () => {
+  it("validates room-scoped meeting reservations and forbids caller-supplied identity", () => {
+    const plan = { roomId, title: " 评审 ", startsAt: "2027-01-01T14:30:00+08:00", durationMinutes: 45, note: " 方案一 " };
+    const schema = operations.createMeetingPlan.in;
+    expect(schema.parse(plan)).toMatchObject({ title: "评审", note: "方案一" });
+    for (const patch of [{ title: " " }, { startsAt: "14:30" }, { durationMinutes: 0 }, { durationMinutes: 1.2 },
+      { note: "x".repeat(501) }, { planId: requestId }, { createdByUserId: "other" }, { orgId: "other" }, { huddleId: requestId }]) {
+      expect(schema.safeParse({ ...plan, ...patch }).success).toBe(false);
+    }
+    expect(operations.updateMeetingPlan.in.safeParse({ ...plan, planId: requestId }).success).toBe(true);
+    expect(operations.cancelMeetingPlan.in.safeParse({ planId: "bad" }).success).toBe(false);
+    expect(operations.startOrJoinHuddle.in.parse({ roomId, record: false, mode: "video", planId: requestId, createOnly: true }))
+      .toMatchObject({ planId: requestId, createOnly: true });
+  });
+
   it("accepts only final speaker text and meeting-relative timestamps from clients", () => {
     const input = { huddleId: requestId, segmentId: "s1", text: " 确认上线 ", startMs: 40, endMs: 120 };
     const schema = operations.appendMeetingSegment.in;

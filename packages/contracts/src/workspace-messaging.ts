@@ -154,12 +154,32 @@ export const HuddleSession = z.object({
   startedAt: timestamp,
   participants: z.array(HuddleParticipant),
   meeting: z.literal(true).optional(),
+  planId: resourceId.optional(),
 }).strict();
 export type HuddleSession = z.infer<typeof HuddleSession>;
 
 /** The remote ASR stop can take 20 seconds after receiving the end event. */
 export const MEETING_FINALIZATION_MS = 30_000;
 export const MEETING_ALREADY_JOINED = "MEETING_ALREADY_JOINED";
+export const MEETING_PLAN_CONFLICT = "MEETING_PLAN_CONFLICT";
+export const MEETING_PLAN_PAST = "MEETING_PLAN_PAST";
+
+export const MeetingPlanInput = z.object({
+  roomId: resourceId,
+  title: HuddleSession.shape.title.trim().min(1),
+  startsAt: timestamp,
+  durationMinutes: z.number().int().min(1).max(1440),
+  note: z.string().trim().max(500),
+}).strict();
+export type MeetingPlanInput = z.infer<typeof MeetingPlanInput>;
+const planQuery = z.object({ planId: resourceId }).strict();
+export const MeetingPlan = MeetingPlanInput.extend({
+  ...planQuery.shape,
+  createdByUserId: memberId,
+  huddleId: resourceId.nullable().optional(),
+});
+export type MeetingPlan = z.infer<typeof MeetingPlan>;
+
 /** Only final text from this caller's own opted-in microphone is accepted. */
 export const MeetingSegmentInput = z.object({
   segmentId: z.string().trim().min(1).max(200),
@@ -172,6 +192,7 @@ const meetingSpeaker = z.object({ userId: memberId, displayName: z.string() }).s
 export const MeetingSegment = MeetingSegmentInput.extend({ ...meetingSpeaker.shape, sequence });
 export type MeetingSegment = z.infer<typeof MeetingSegment>;
 export const MeetingSummary = z.object({
+  planId: resourceId.optional(),
   huddleId: resourceId,
   roomId: resourceId,
   title: HuddleSession.shape.title,
@@ -445,6 +466,8 @@ export const operations = {
     in: z.object({
       roomId: resourceId,
       expectedId: resourceId.optional(),
+      planId: resourceId.optional(),
+      createOnly: z.boolean().optional(),
       record: z.boolean().optional(),
       title: z.string().trim().max(160).optional(),
       mode: z.enum(["audio", "video", "3d"]).optional(),
@@ -452,7 +475,7 @@ export const operations = {
       seatIndex: z.number().int().min(0).max(15).optional(),
     }).strict(),
     out: HuddleSession,
-    err: [...roomReadErrors, MEETING_ALREADY_JOINED] as const,
+    err: [...roomReadErrors, MEETING_ALREADY_JOINED, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST, "FORBIDDEN"] as const,
   },
   updateHuddleParticipant: {
     method: "PATCH", path: "/messaging/rooms/:roomId/huddle/me",
@@ -483,6 +506,30 @@ export const operations = {
     in: z.object({}).strict(),
     out: z.object({ items: z.array(HuddleSession) }).strict(),
     err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS"] as const,
+  },
+  listMeetingPlans: {
+    method: "GET", path: "/messaging/meeting-plans",
+    in: z.object({}).strict(),
+    out: z.object({ items: z.array(MeetingPlan) }).strict(),
+    err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS"] as const,
+  },
+  createMeetingPlan: {
+    method: "POST", path: "/messaging/meeting-plans",
+    in: MeetingPlanInput,
+    out: MeetingPlan,
+    err: [...roomReadErrors, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST] as const,
+  },
+  updateMeetingPlan: {
+    method: "PATCH", path: "/messaging/meeting-plans/:planId",
+    in: MeetingPlanInput.extend(planQuery.shape),
+    out: MeetingPlan,
+    err: [...roomReadErrors, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST, "FORBIDDEN"] as const,
+  },
+  cancelMeetingPlan: {
+    method: "DELETE", path: "/messaging/meeting-plans/:planId",
+    in: planQuery,
+    out: z.object({ ok: z.literal(true) }).strict(),
+    err: [...roomReadErrors, "FORBIDDEN"] as const,
   },
   listMeetings: {
     method: "GET", path: "/messaging/meetings",

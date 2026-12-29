@@ -224,22 +224,54 @@
   margin-left: auto;
 }
 .mp-lobby {
-  width: 816px;
+  width: 846px;
+  --mp-green: #3266eb;
+  --mp-edge: #e2e6ed;
+  --mp-subtle: #535e71;
+  --mp-mute: #f5f7fa;
+  color: #1c2231;
+}
+.mp-lobby .mp-primary {
+  height: 40px;
+  min-width: 112px;
+  background: var(--mp-green);
+}
+.mp-lobby .mp-primary:hover {
+  background: #2353cb;
+}
+.mp-lobby > section > header {
+  border-bottom: 1px solid var(--mp-edge);
+}
+.mp-off-preview {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding-bottom: 30px;
+  color: #d8e2f2;
+  font-size: 12px;
+}
+.mp-lobby .mp-meeting-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+.mp-lobby .mp-invited {
+  overflow-wrap: anywhere;
+  gap: 9px;
 }
 .mp-lobby-body {
   display: grid;
   grid-template-columns: 1.35fr 1fr;
-  padding: 4px 24px 24px;
+  padding: 24px 26px;
   gap: 26px;
 }
 .mp-preview {
   position: relative;
-  background: #23242a;
+  background: linear-gradient(135deg, #19263a, #354968);
   border-radius: 12px;
   display: grid;
   place-items: center;
   width: 100%;
-  height: 253px;
+  height: 278px;
   overflow: hidden;
   container-type: size;
 }
@@ -317,7 +349,8 @@
   background: #171717;
 }
 .mp-device-row button[aria-pressed="false"] {
-  background: #b63630;
+  color: #c43731;
+  background: white;
 }
 .mp-device-row svg {
   width: 19px;
@@ -457,7 +490,7 @@
   .mp-lobby-body {
     grid-template-columns: 1fr;
     gap: 16px;
-    padding: 0 18px 15px;
+    padding: 14px 18px 15px;
   }
   .mp-preview {
     height: clamp(125px, 23dvh, 240px);
@@ -554,7 +587,9 @@
   height: 44px;
 }
 .mp-device-caption button {
-  min-height: 32px;
+  min-height: 36px;
+  flex: 1;
+  border: 1px solid var(--mp-edge);
   padding: 0 6px;
   border-radius: 7px;
 }

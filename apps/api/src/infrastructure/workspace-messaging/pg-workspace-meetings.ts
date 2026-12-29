@@ -10,6 +10,7 @@ import { toOrgId } from "../../domain/org-id";
 import type { Principal } from "../../domain/principal";
 
 interface MeetingRow {
+  plan_id: string | null;
   huddle_id: string;
   room_id: string;
   title: string;
@@ -28,7 +29,7 @@ const meetingScope = `
  WHERE m.org_id = $1`;
 
 const selectMeeting = `
-  SELECT m.huddle_id, m.room_id, m.title, m.started_by_user_id, m.started_at, m.ended_at,
+  SELECT m.huddle_id, m.room_id, m.title, m.plan_id, m.started_by_user_id, m.started_at, m.ended_at,
          (SELECT jsonb_agg(jsonb_build_object('userId', p.user_id, 'displayName', p.display_name)
                   ORDER BY p.joined_at, p.user_id)
             FROM workspace_meeting_participants p
@@ -41,6 +42,7 @@ function summary(row: MeetingRow, registryStartedAt: number, live: C.HuddleSessi
   const interrupted = !row.ended_at && row.started_at.getTime() < registryStartedAt && live?.huddleId !== row.huddle_id;
   return {
     huddleId: row.huddle_id, roomId: row.room_id, title: row.title,
+    ...(row.plan_id && { planId: row.plan_id }),
     startedByUserId: row.started_by_user_id,
     startedAt: row.started_at.toISOString(), endedAt: row.ended_at?.toISOString() ?? null,
     ...(interrupted && { interrupted: true as const }),
@@ -58,6 +60,41 @@ async function roomAudience(tx: TenantSession, orgId: string, roomId: string) {
 
 function missing(): never {
   throw new WorkspaceMessagingError("ROOM_NOT_FOUND");
+}
+
+type PlanRow = Omit<C.MeetingPlan, "startsAt"> & { startsAt: Date };
+const planFields = `
+  p.plan_id AS "planId", p.room_id AS "roomId", p.created_by_user_id AS "createdByUserId",
+  p.title, p.starts_at AS "startsAt", p.duration_minutes AS "durationMinutes", p.note`;
+const planScope = `
+  FROM workspace_meeting_plans p
+  JOIN workspace_rooms r ON r.org_id = p.org_id AND r.room_id = p.room_id AND NOT r.archived
+  JOIN workspace_room_members viewer ON viewer.org_id = p.org_id AND viewer.room_id = p.room_id
+ WHERE p.org_id = $1 AND viewer.user_id = $2`;
+
+function projectPlan(row: PlanRow): C.MeetingPlan {
+  return { ...row, startsAt: row.startsAt.toISOString() };
+}
+
+// This row lock serializes cancellation, edits and starting a reservation.
+// A consumed plan cannot be used to create another live meeting.
+async function ownedPlan(tx: TenantSession, actor: Principal, planId: string, roomId?: string) {
+  const { rows } = await tx.query<PlanRow>(
+    `SELECT ${planFields} ${planScope} AND p.plan_id = $3 FOR UPDATE OF p`,
+    [actor.orgId, actor.userId, planId],
+  );
+  const plan = rows[0];
+  if (!plan || (roomId && roomId !== plan.roomId)) missing();
+  if (plan.createdByUserId !== actor.userId) throw new WorkspaceMessagingError("FORBIDDEN");
+  return plan;
+}
+
+async function removePlan(tx: TenantSession, actor: Principal, planId: string) {
+  const { rows } = await tx.query(
+    "DELETE FROM workspace_meeting_plans WHERE org_id = $1 AND plan_id = $2 AND created_by_user_id = $3 RETURNING plan_id",
+    [actor.orgId, planId, actor.userId],
+  );
+  if (!rows.length) missing();
 }
 
 /** Live media is scoped to the existing process-local huddle registry. Only
@@ -90,12 +127,81 @@ export class PgWorkspaceMeetings {
     }
   }
 
+  async listMeetingPlans(actor: Principal) {
+    return this.db.withTenant(actor.orgId, async (tx) => {
+      const { rows } = await tx.query<PlanRow>(
+        `SELECT ${planFields} ${planScope}
+           AND p.starts_at + p.duration_minutes * interval '1 minute' > now()
+         ORDER BY p.starts_at, p.plan_id`,
+        [actor.orgId, actor.userId],
+      );
+      return { items: rows.map(projectPlan) };
+    });
+  }
+
+  createMeetingPlan(actor: Principal, input: C.MeetingPlanInput) {
+    return this.savePlan(actor, input);
+  }
+
+  updateMeetingPlan(actor: Principal, input: z.infer<typeof C.operations.updateMeetingPlan.in>) {
+    return this.savePlan(actor, input, input.planId);
+  }
+
+  private savePlan(actor: Principal, input: C.MeetingPlanInput, planId?: string) {
+    const { orgId, userId } = actor;
+    const { roomId, title, startsAt, durationMinutes, note } = input;
+    return this.db.withTenant(orgId, async (tx) => {
+      // Lock even an empty room before checking overlaps, including across API
+      // instances. Adjacent reservations do not overlap.
+      const member = await tx.query(
+        `SELECT 1 FROM workspace_rooms r
+           JOIN workspace_room_members viewer ON viewer.org_id = r.org_id AND viewer.room_id = r.room_id
+          WHERE r.org_id = $1 AND r.room_id = $2 AND viewer.user_id = $3 AND NOT r.archived
+          FOR NO KEY UPDATE OF r FOR SHARE OF viewer`,
+        [orgId, roomId, userId],
+      );
+      if (!member.rows.length) missing();
+      if (planId) await ownedPlan(tx, actor, planId, roomId);
+      if (Date.parse(startsAt) <= Date.now()) throw new WorkspaceMessagingError("MEETING_PLAN_PAST");
+      const conflict = await tx.query(
+        `SELECT 1 FROM workspace_meeting_plans
+          WHERE org_id = $1 AND room_id = $2 AND plan_id IS DISTINCT FROM $3::uuid
+            AND starts_at < $4::timestamptz + $5::integer * interval '1 minute'
+            AND starts_at + duration_minutes * interval '1 minute' > $4::timestamptz LIMIT 1`,
+        [orgId, roomId, planId ?? null, startsAt, durationMinutes],
+      );
+      if (conflict.rows.length) throw new WorkspaceMessagingError("MEETING_PLAN_CONFLICT");
+      const values = [orgId, roomId, userId, title, startsAt, durationMinutes, note];
+      const { rows } = planId
+        ? await tx.query<PlanRow>(
+            `UPDATE workspace_meeting_plans p SET title = $4, starts_at = $5, duration_minutes = $6, note = $7
+              WHERE org_id = $1 AND room_id = $2 AND created_by_user_id = $3 AND plan_id = $8
+              RETURNING ${planFields}`, [...values, planId],
+          )
+        : await tx.query<PlanRow>(
+            `INSERT INTO workspace_meeting_plans AS p (org_id, room_id, created_by_user_id, title, starts_at, duration_minutes, note)
+             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${planFields}`, values,
+          );
+      if (!rows[0]) missing();
+      return projectPlan(rows[0]);
+    });
+  }
+
+  async cancelMeetingPlan(actor: Principal, planId: string) {
+    return this.db.withTenant(actor.orgId, async (tx) => {
+      await ownedPlan(tx, actor, planId);
+      await removePlan(tx, actor, planId);
+      return { ok: true as const };
+    });
+  }
+
   async startOrJoinHuddle(actor: Principal, input: z.infer<typeof C.operations.startOrJoinHuddle.in>) {
     const { orgId, userId } = actor;
-    const { roomId, expectedId, record } = input;
+    const { roomId, expectedId, record, planId, createOnly } = input;
     const meeting = record !== undefined;
     const result = await this.mutate(actor, roomId, async () => {
       const current = this.presence.getHuddle(orgId, roomId);
+      if ((planId || createOnly) && !meeting) missing();
       if (expectedId && current?.huddleId !== expectedId) missing();
       if (meeting && input.mode !== "video" && input.mode !== "audio") missing();
       if (current && Boolean(current.meeting) !== meeting) missing();
@@ -114,6 +220,9 @@ export class PgWorkspaceMeetings {
           if (meeting || room.kind !== "public_channel") missing();
           audience.push(userId);
         }
+        if (current && (createOnly || (planId && planId !== current.planId))) {
+          throw new WorkspaceMessagingError("MEETING_PLAN_CONFLICT");
+        }
         // WS transport recovery does not call join again. A second explicit join
         // must not overwrite the active device's recording consent or media state.
         if (meeting && current?.participants.some((p) => p.userId === userId)) {
@@ -123,9 +232,18 @@ export class PgWorkspaceMeetings {
         const next = this.presence.prepareHuddleJoin(orgId, roomId, room.name || "私聊讨论室", user, input);
         if (meeting) {
           if (!current) {
+            if (planId) {
+              const plan = await ownedPlan(tx, actor, planId, roomId);
+              if (plan.startsAt.getTime() + plan.durationMinutes * 60_000 <= Date.now()) {
+                throw new WorkspaceMessagingError("MEETING_PLAN_PAST");
+              }
+              await removePlan(tx, actor, planId);
+              next.planId = plan.planId;
+              next.title = plan.title;
+            }
             await tx.query(
-              `INSERT INTO workspace_meetings (org_id, huddle_id, room_id, title, started_by_user_id, started_at)
-               VALUES ($1, $2, $3, $4, $5, $6)`, [orgId, next.huddleId, roomId, next.title, userId, next.startedAt],
+              `INSERT INTO workspace_meetings (org_id, huddle_id, room_id, title, started_by_user_id, started_at, plan_id)
+               VALUES ($1, $2, $3, $4, $5, $6, $7)`, [orgId, next.huddleId, roomId, next.title, userId, next.startedAt, next.planId ?? null],
             );
           }
           await tx.query(

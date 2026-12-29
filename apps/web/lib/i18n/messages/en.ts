@@ -338,6 +338,7 @@ export const en: Record<keyof typeof zhCN, string> = {
   "navigation.home": "Home",
   "navigation.chat": "Chats",
   "navigation.workspace-messaging": "Messages",
+  "navigation.workspace-meetings": "Meetings",
   "workspaceFriends.onlineRequired": "Switch to the online workspace to find colleagues.",
   "workspaceFriends.refresh": "Refresh",
   "workspaceFriends.search": "Find colleagues",

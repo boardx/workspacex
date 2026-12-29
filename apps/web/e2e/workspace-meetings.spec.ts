@@ -128,6 +128,15 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
     const first = await frameTime();
     await expect.poll(frameTime).toBeGreaterThan(Math.max(0, first) + 0.25);
     await expect(member.locator(".mt-speaker")).toBeVisible();
+    await expect.poll(() => member.locator(".mt-tile video").evaluateAll((videos) =>
+      videos.filter((node) => {
+        const video = node as HTMLVideoElement;
+        const rect = video.getBoundingClientRect();
+        return video.readyState >= 2 && !video.paused && rect.width >= 100 && rect.height >= 75
+          && rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+      }).length,
+    )).toBe(3);
+    await shot(member, "shared-speaker");
     await member.getByRole("button", { name: "切换到宫格视图" }).click();
     await expect(member.locator(".mt-grid")).toBeVisible();
     await expect(shared).toBeVisible();
@@ -213,5 +222,89 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
     throw error;
   } finally {
     await Promise.all(contexts.map((c) => c.close()));
+  }
+});
+
+test("独立会议中心：预约持久化、按原会议号加入并从首页回看报告", async ({
+  page: lead,
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(210000);
+  const member = await browser.newPage({ baseURL, locale: "zh-CN", viewport: { width: 1440, height: 900 } });
+  const tid = (id: string) => lead.getByTestId(id);
+  const title = "研发团队周会 " + Date.now();
+  try {
+    const [headers] = await Promise.all([
+      signIn(lead, users.email, users.password),
+      signIn(member, users.memberEmail, users.memberPassword),
+    ]);
+    const response = await lead.request.post("/__fullstack_api/messaging/channels", {
+      headers,
+      data: { name: "周会验收-" + Date.now(), kind: "private_channel", memberUserIds: [users.memberUserId] },
+    });
+    expect(response.ok()).toBeTruthy();
+    const { roomId } = await response.json();
+    await expect(tid("rail-workspace-messaging")).toBeVisible({ timeout: 60000 });
+    await tid("rail-workspace-meetings").click();
+    await expect(tid("meeting-home")).toBeVisible({ timeout: 45000 });
+    await tid("open-quick").click();
+    await tid("quick-room").selectOption(roomId);
+    await tid("quick-next").click();
+    await expect(tid("meeting-lobby")).toBeVisible();
+    await expect(tid("lobby-cam")).toHaveAttribute("aria-pressed", "false");
+    await lead.getByRole("button", { name: "取消", exact: true }).click();
+
+    await tid("open-schedule").click();
+    await tid("schedule-room").selectOption(roomId);
+    await tid("schedule-title").fill(title);
+    const tomorrow = await lead.evaluate(() => {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+    });
+    await tid("schedule-date").fill(tomorrow);
+    await tid("schedule-time").fill("14:00");
+    await tid("schedule-save").click();
+    const entry = lead.getByTestId(/^event-/).filter({ hasText: title });
+    await expect(entry).toBeVisible();
+    const code = (await entry.innerText()).match(/\d{3} \d{3} \d{3}/)?.[0];
+    if (!code) throw new Error("缺少预约会议号");
+    await lead.reload();
+    await tid("open-query").click();
+    await tid("plan-query").fill(title);
+    await expect(entry).toContainText(code);
+    await lead.screenshot({ path: testInfo.outputPath("agenda.png") });
+    await entry.getByTestId(/^enter-/).click();
+    await expect(tid("lobby-meeting-code")).toContainText(code);
+    await expect(lead.getByLabel("会议主题")).toHaveValue(title);
+    await tid("join-meeting").click();
+    await expect(tid("meeting-stage")).toBeVisible();
+
+    await member.goto("/workspace/meetings");
+    await expect(member.getByTestId(/^event-/).filter({ hasText: title })).toContainText(code);
+    await member.getByTestId("open-join").click();
+    await member.getByTestId("join-id").fill(code.replaceAll(" ", ""));
+    await member.getByTestId("join-next").click();
+    await expect(member.getByTestId("lobby-meeting-code")).toContainText(code);
+    await member.getByTestId("join-meeting").click();
+    for (const page of [lead, member]) await expect(page.getByTestId("meeting-tile")).toHaveCount(2);
+    await tid("meeting-end").click();
+    await tid("end-for-all").click();
+    await expect(tid("meeting-report")).toContainText(title);
+    await tid("report-back").click();
+    await lead.reload();
+    await tid("open-query").click();
+    await tid("plan-query").fill(title);
+    await expect(lead.getByTestId(/^past-/).filter({ hasText: title })).toBeVisible();
+    await expect(entry).toHaveCount(0);
+    await lead.getByTestId(/^report-/).filter({ hasText: title }).click();
+    await expect(tid("meeting-report")).toContainText(title);
+  } catch (error) {
+    await lead.screenshot({ path: testInfo.outputPath("center-error.png") });
+    await member.screenshot({ path: testInfo.outputPath("member-error.png") });
+    throw error;
+  } finally {
+    await member.close();
   }
 });

@@ -10,6 +10,10 @@ import {
   Download,
   FileText,
   LockKeyhole,
+  ListChecks,
+  Hash,
+  Target,
+  MessageSquareText,
   Search,
   Send,
   Sparkles,
@@ -32,6 +36,8 @@ import {
   localMeetingSummary,
 } from "@/lib/workspace-messaging/meeting-report";
 import { elapsed, initials, Modal } from "./common";
+import { meetingCode } from "./meeting-code";
+import { useMeetingTasks } from "./meeting-task-provider";
 
 const retryDelays = [400, 1000, 2000];
 const noDecisions = "未识别到明确决策。";
@@ -239,9 +245,10 @@ function ReportContent({
   const [share, setShare] = React.useState<"idle" | "sending" | "sent" | "error">("idle");
   const lastSend = React.useRef<{ text: string; id: string }>();
   const [ai, setAi] = React.useState<string | null>();
-  const [done, setDone] = React.useState<Set<string>>(() => new Set());
+  const { checked, toggleTask } = useMeetingTasks(m.huddleId);
   const transcript = React.useRef<HTMLDivElement>(null);
   const report = React.useMemo(() => meetingDigest(m.segments), [m.segments]);
+  const completed = report.tasks.filter(checked).length;
   const speakers = new Set(m.segments.map((s) => s.userId)).size;
   const coverage = m.participants.length + " 人参会 · " + speakers + " 人有定稿";
   const term = query.toLowerCase().trim();
@@ -350,7 +357,7 @@ function ReportContent({
       "## 待办事项",
       ...report.tasks.map(
         (r) =>
-          "- [" + (done.has(r.key) ? "x" : " ") + "] " +
+          "- [" + (checked(r) ? "x" : " ") + "] " +
           r.text + " · " + r.owner + " · " + r.due + source(r.source),
       ),
       ...(!report.tasks.length ? [noTasks] : []),
@@ -373,7 +380,7 @@ function ReportContent({
           <div className="wr-start">
             <button className="wr-btn wr-back" data-testid="report-back" onClick={close}>
               <ArrowLeft size={16} />
-              返回消息
+              返回
             </button>
             <span className="wr-crumb">
               <FileText size={16} />
@@ -439,6 +446,10 @@ function ReportContent({
                   {length}
                 </span>
                 <span>
+                  <Hash size={15} aria-label="会议号" />
+                  {meetingCode(m.planId ?? m.huddleId)}
+                </span>
+                <span className="wr-people">
                   <Users size={15} />
                   {coverage} · {m.participants.map((p) => p.displayName).join("、")}
                 </span>
@@ -448,7 +459,7 @@ function ReportContent({
                   <FileText />
                   <h2>{settling ? "会议已结束，正在核对转录记录…" : "没有可整理的发言"}</h2>
                   <p>仅记录已同意转录、开麦且识别成功的发言。</p>
-                  {settling && <p>可以先返回消息，稍后从历史会议查看报告。</p>}
+                  {settling && <p>可以先返回，稍后从历史会议查看报告。</p>}
                 </div>
               ) : (
                 <>
@@ -479,7 +490,7 @@ function ReportContent({
                   </section>
                   <section>
                     <h2>
-                      关键决策 <small>{report.decisions.length}</small>
+                      <Target size={18} /> 关键决策 <small>{report.decisions.length}</small>
                     </h2>
                     {report.decisions.map((r) => (
                       <div className="wr-point" key={r.key}>
@@ -490,7 +501,10 @@ function ReportContent({
                   </section>
                   <section>
                     <h2>
-                      待办事项 <small>{report.tasks.length}</small>
+                      <ListChecks size={18} /> 待办事项 <small>{completed} / {report.tasks.length}</small>
+                      {!!report.tasks.length && (
+                        <progress value={completed} max={report.tasks.length} aria-label="待办进度" />
+                      )}
                     </h2>
                     {!report.tasks.length ? (
                       <p>{noTasks}</p>
@@ -504,17 +518,11 @@ function ReportContent({
                         </div>
                         {report.tasks.map((r) => (
                           <div className="wr-task" key={r.key}>
-                            <label className="wr-todo" data-done={done.has(r.key)}>
+                            <label className="wr-todo" data-done={checked(r)}>
                               <input
                                 type="checkbox"
-                                checked={done.has(r.key)}
-                                onChange={() =>
-                                  setDone((prev) => {
-                                    const next = new Set(prev);
-                                    if (!next.delete(r.key)) next.add(r.key);
-                                    return next;
-                                  })
-                                }
+                                checked={checked(r)}
+                                onChange={() => toggleTask(r)}
                               />
                               {r.text}
                             </label>
@@ -536,7 +544,7 @@ function ReportContent({
                       ))}
                     </section>
                   )}
-                  <footer>报告只包含已授权转录的发言。待办勾选仅用于本次导出，请结合原文核对。</footer>
+                  <footer>报告只包含已授权转录的发言。待办勾选会随报告导出，刷新页面后清除。</footer>
                 </>
               )}
             </article>
@@ -545,7 +553,7 @@ function ReportContent({
             <aside className="wr-transcript" aria-label="逐字稿">
               <div className="wr-tools">
                 <h2>
-                  逐字稿
+                  <MessageSquareText size={18} /> 逐字稿
                   <small aria-live="polite">
                     {term && "命中 " + matched.length + " / "}共 {m.segments.length} 条
                   </small>
@@ -556,7 +564,11 @@ function ReportContent({
                     placeholder="搜索发言人或关键词"
                     aria-label="搜索逐字稿"
                     value={query}
-                    onChange={(e) => setQuery(e.target.value)}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setActive("");
+                      if (transcript.current) transcript.current.scrollTop = 0;
+                    }}
                   />
                   {query && (
                     <button aria-label="清除搜索" onClick={() => setQuery("")}>
@@ -572,6 +584,7 @@ function ReportContent({
                     <div>
                       <div className="wr-speaker">
                         <strong>{s.displayName}</strong>
+                        {s.userId === m.startedByUserId && <small>发起人</small>}
                         <time>{elapsed(s.startMs)}</time>
                       </div>
                       <p>{s.text}</p>

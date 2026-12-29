@@ -3,7 +3,7 @@
 export const MEETING_PATH = "src/infrastructure/workspace-messaging/pg-workspace-meetings.ts";
 
 const permitted = new Set([
-  "workspace_meetings", "workspace_meeting_participants", "workspace_meeting_segments",
+  "workspace_meetings", "workspace_meeting_plans", "workspace_meeting_participants", "workspace_meeting_segments",
   "workspace_rooms", "workspace_room_members", "credentials",
 ]);
 
@@ -29,5 +29,16 @@ export function checkMeetingBoundary(source, tenantTables) {
   if (!sql.includes("me.recording_allowed AND me.left_at IS NULL") ||
       !sql.includes("${meetingScope} AND m.huddle_id = $3 FOR UPDATE OF m, me") ||
       !sql.includes("!member.allowed")) errors.push("segment append requires locked attendee consent");
+  const plans = sql.slice(sql.indexOf("async listMeetingPlans("), sql.indexOf("createMeetingPlan(actor:"));
+  const bookings = sql.slice(sql.indexOf("private savePlan("), sql.indexOf("async cancelMeetingPlan("));
+  if (!sql.includes("JOIN workspace_room_members viewer ON viewer.org_id = p.org_id AND viewer.room_id = p.room_id WHERE p.org_id = $1 AND viewer.user_id = $2") ||
+      !plans.includes("${planScope}") || !plans.includes("[actor.orgId, actor.userId]") ||
+      !bookings.includes("r.org_id = $1 AND r.room_id = $2 AND viewer.user_id = $3 AND NOT r.archived") ||
+      !bookings.includes("if (planId) await ownedPlan(tx, actor, planId, roomId)") ||
+      !sql.includes("${planScope} AND p.plan_id = $3 FOR UPDATE OF p") ||
+      !sql.includes("plan.createdByUserId !== actor.userId") ||
+      !sql.includes("DELETE FROM workspace_meeting_plans WHERE org_id = $1 AND plan_id = $2 AND created_by_user_id = $3")) {
+    errors.push("meeting reservations require current room membership and owner-only mutation");
+  }
   return errors;
 }

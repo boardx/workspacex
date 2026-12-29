@@ -116,3 +116,17 @@ it("names the original chat audience and lets a failed load recover to the empty
   expect(await screen.findByText("这个会话还没有消息")).toBeVisible();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+it("jumps from a decision to the exact finalized speaker segment", () => {
+  const state = meeting();
+  state.segments = ["a", "b"].map((userId, i) => ({
+    userId, segmentId: "1", displayName: userId === "a" ? "小林" : "小陈",
+    sequence: i + 1, text: "决定今天提交。", startMs: i * 1000, endMs: i * 1000 + 800,
+  }));
+  const view = render(panel("纪要", state));
+  fireEvent.click(screen.getAllByRole("button", { name: /定位原文.*小陈/ })[0]!);
+  view.rerender(panel("转录", state));
+  const lines = screen.getByTestId("meeting-transcript").querySelectorAll("article");
+  expect(lines[0]).not.toHaveAttribute("data-cited", "true");
+  expect(lines[1]).toHaveAttribute("data-cited", "true");
+});
