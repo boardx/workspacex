@@ -173,9 +173,8 @@ describe("CopilotKitV2Shell — issue #3356 对话列表分页", () => {
 
     const empty = await screen.findByTestId("chat-task-workbench-thread-search-empty", {}, { timeout: 3000 });
     expect(empty.textContent).toContain("查无此题");
-    // 会红的形状：空响应掉进「还没有对话，点上面『新建对话』」那一档——对一个
-    // 有 187 条历史对话的用户说"你还没有对话"。
-    expect(screen.queryByText(/还没有对话，点上面/)).toBeNull();
+    expect(empty).toHaveTextContent("「新对话」");
+    expect(screen.queryByText(/还没有对话/)).toBeNull();
     listPersonalThreads.mockResolvedValue(page("更早", ["t-00"], null));
     const search = screen.getByRole("searchbox", { name: "搜索对话标题" });
     fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
@@ -205,7 +204,7 @@ it("offers a retry instead of claiming the user's conversation list is empty", a
   render(<CopilotKitV2Shell initialThreadId={null} />);
   const error = await screen.findByTestId("copilotkit-v2-thread-list-error");
   expect(error).toHaveAttribute("role", "alert");
-  expect(screen.queryByText(/还没有对话，点上面/)).toBeNull();
+  expect(screen.queryByText(/还没有对话/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "重试" }));
   expect(await screen.findByText("t-00")).toBeVisible();
   expect(screen.queryByTestId("copilotkit-v2-thread-list-error")).toBeNull();

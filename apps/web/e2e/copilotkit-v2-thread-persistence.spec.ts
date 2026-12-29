@@ -157,6 +157,51 @@ test("#6531 English New conversation keeps a draft until the first send, even wi
   await expect(page.getByTestId("copilotkit-v2-messages")).not.toContainText(marker);
 });
 
+test("新对话和历史对话分别保留输入，返回草稿并首发后清空", async ({ page }) => {
+  await login(page);
+  await warmUpCopilotRuntimeRoute(page);
+  const oldId = await openAuthoritativeFreshThread(page);
+  const oldCard = page.getByTestId(`chat-thread-${oldId}`);
+  const create = page.getByTestId("chat-thread-create");
+  const input = page.getByTestId("copilotkit-v2-input");
+  const previous = "老对话的追问";
+  const draft = `整理调研提纲 ${Date.now()}\n  先列 3 个问题`;
+  const writes: string[] = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "POST" && /\/(?:threads\/mutate|agent\/[^/]+\/run)$/.test(path)) writes.push(path);
+  });
+  async function openDraft() {
+    await expect(create).toHaveAccessibleName("新对话");
+    await create.click();
+    await expect(create).toHaveAccessibleName("新对话");
+    await expect(create).not.toHaveAttribute("aria-busy", "true");
+    await expect(page).toHaveURL(/\/chat$/);
+    await expect(input).toBeFocused();
+  }
+  await expect(oldCard).toHaveAttribute("aria-current", "page");
+  await input.fill(previous);
+  await openDraft();
+  await expect(input).toHaveValue("");
+  await input.fill(draft);
+  await oldCard.click();
+  await expect(input).toHaveValue(previous);
+  await openDraft();
+  await expect(input).toHaveValue(draft);
+  expect(writes).toEqual([]);
+  await page.getByTestId("copilotkit-v2-send").click();
+  await expect(page).toHaveURL(/\/chat\/[^/]+$/);
+  const sentId = new URL(page.url()).pathname.split("/").pop()!;
+  expect(sentId).not.toBe(oldId);
+  const saved = await awaitStoredHumanMessage(page, sentId, draft);
+  expect(saved.filter(message => message.authorKind === "human")).toHaveLength(1);
+  await openDraft();
+  await expect(input).toHaveValue("");
+  await oldCard.click();
+  await expect(input).toHaveValue(previous);
+  expect(await storedMessages(page, oldId)).toHaveLength(0);
+});
+
 test("移除已上传的附件再发文字，沿用本次上传的线程", async ({ page }) => {
   await login(page);
   await warmUpCopilotRuntimeRoute(page);

@@ -1454,7 +1454,7 @@ export function CopilotKitV2Shell({
             起，铃铛不在这里了——它挂在全局图标导航栏底部（`components/shell/rail-notifications.tsx`）。
             铃铛顺带承担的「对话列表保鲜」那半边留在本文件：它属于聊天外壳，不该跟着搬走。 */}
         <div className="flex shrink-0 flex-col gap-0.5 px-3">
-          <NewThreadButton onClick={handleCreate} disabled={!bearer} label={t("chatEntry.newConversation")} />
+          <NewThreadButton onClick={handleCreate} disabled={!bearer} label={t("chatEntry.untitled")} />
           {/* issue #2039（第 3 轮 gap #2，fidelity P2）——个人对话上下文如实说明，
               与旧轨道 `personal-chat-screen.tsx` 同一句文案，不画假项目名填空。 */}
           {projectId ? <p className="text-10 text-muted-foreground">{t("chatEntry.projectHint")}</p> : null}
@@ -1527,7 +1527,7 @@ export function CopilotKitV2Shell({
                前者要告诉用户是「这个词」没匹配上，不是他的对话丢了。
                ⚠ #3356：这一档必须排在「一条对话都没有」前面。搜索改成服务端查询之后，
                  搜不到的响应本身就是空列表（`cards.length === 0`），旧的排序会让它掉进
-                 「还没有对话，点上面『新建对话』」——对一个有 187 条历史对话的用户说
+                 「还没有对话」——对一个有 187 条历史对话的用户说
                  "你还没有对话"，正是这次要避免的那种谎。
                ⚠ 文案措辞也跟着改了：搜索现在查的是全部历史，不是手上这一页，
                  所以"没搜到"这次是真的没有。 */

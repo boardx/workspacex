@@ -125,7 +125,10 @@ test.describe("Round E18: Real Browser Zero-Login 10-Module Core E2E", () => {
       const path = new URL(request.url()).pathname;
       if (request.method() === "POST" && /\/(?:threads\/mutate|agent\/[^/]+\/run)$/.test(path)) writes.push(path);
     });
+    await expect(create).toHaveAccessibleName("新对话");
     await create.click();
+    await expect(create).toHaveAccessibleName("新对话");
+    await expect(create).not.toHaveAttribute("aria-busy", "true");
     await input.fill("   ");
     await input.press("Enter");
     await input.fill("先写草稿，稍后再发");
