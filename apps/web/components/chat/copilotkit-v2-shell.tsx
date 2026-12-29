@@ -4,6 +4,7 @@ import { useBrowserTitle } from "@/components/system/browser-title";
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { useChatPrivacyEpoch } from "@/lib/chat/use-history-privacy";
+import { ChatUploadProgress } from "./chat-upload-progress";
 import { ChatEntryContext } from "./chat-entry-layout";
 import { ChatConversationHeader } from "./chat-conversation-header";
 import { useChatSessionPane } from "./use-chat-session-pane";
@@ -1400,6 +1401,7 @@ export function CopilotKitV2Shell({
   const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.messages.length > 0 && threadDetail.thread.createdBy === session?.userId && <ChatShareButton key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} compact={splitLayout && threadShareTarget === undefined} />;
   return (
     <ChatEntryContext.Provider value={entryLayout}>
+    <ChatUploadProgress>
     <div ref={layoutRef} data-chat-layout={splitLayout || undefined}
       className="relative flex h-full min-h-0 w-full min-w-0 flex-col md:flex-row">
       {!singleConversation && <>
@@ -1824,6 +1826,7 @@ export function CopilotKitV2Shell({
         />
       ) : null}
     </div>
+    </ChatUploadProgress>
     </ChatEntryContext.Provider>
   );
 }

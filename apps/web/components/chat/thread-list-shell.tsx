@@ -7,6 +7,7 @@ import { MoreHorizontal, Pencil, Pin, SquarePen, Trash2 } from "lucide-react";
 import { WorkspaceXWordmark } from "@/components/shell/workspacex-logo";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import { ThreadUploadProgress } from "./chat-upload-progress";
 import type { ThreadCard } from "@/lib/live-chat";
 
 /**
@@ -331,6 +332,7 @@ export function ThreadCardButton({
         <span data-testid="chat-task-workbench-thread-title" className="min-w-0 flex-1 truncate text-14 font-normal">
           {title}
         </span>
+        <ThreadUploadProgress threadId={card.id} />
         <ThreadMeta card={card} />
       </button>
       {onTogglePin !== undefined ? (

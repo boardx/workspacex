@@ -67,6 +67,10 @@ test("R2 粘贴附件、识别长文件名、本地预览与移除", async ({ pa
   const list = page.getByTestId("chat-attachment-list");
   const draft = "比较两份活动计划";
   const filename = "school-football-plan-".repeat(4) + "final.txt";
+  const posts: string[] = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/chat/threads/" + thread + "/attachments")) posts.push(request.url());
+  });
   await input.fill(draft);
   await expect(page.getByTestId("chat-composer-tools")).toBeEnabled();
   const uploaded = page.waitForResponse((response) => response.request().method() === "POST"
@@ -86,6 +90,21 @@ test("R2 粘贴附件、识别长文件名、本地预览与移除", async ({ pa
   const first = list.locator("li").filter({ hasText: "school-football-plan" });
   await expect(first.getByTestId("chat-attachment-extension")).toHaveText(".txt");
   await expect(first.getByTestId("chat-attachment-extension")).toBeInViewport();
+  const version = first.getByTestId("chat-attachment-version");
+  await expect(version).toContainText("final");
+  await expect(version).toBeInViewport();
+  await expect(first).toContainText(/仅本次|This message/);
+  await expect(first).toContainText(/可供助手读取|Ready for the assistant/);
+  await expect(page.getByTestId("chat-attachment-count")).toHaveText("2");
+  await expect(page.getByTestId("chat-composer-tools").getByTestId("chat-attachment-count")).toHaveCount(0);
+  const boxes = await list.locator('[data-testid^="chat-attachment-remove-"]').evaluateAll(buttons =>
+    buttons.map(button => {
+      const { x, width, height } = button.getBoundingClientRect();
+      return { x, width, height };
+    }));
+  expect(boxes).toHaveLength(2);
+  expect(boxes[0]?.x).toEqual(boxes[1]?.x);
+  expect(boxes.every(button => button.width >= 44 && button.height >= 44)).toBe(true);
   expect(await list.evaluate((node) => getComputedStyle(node).overflowY)).toBe("auto");
   expect(await list.evaluate((node) => node.getBoundingClientRect().height <= innerHeight * 0.24 + 1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("r2-attachments.png") });
@@ -97,10 +116,35 @@ test("R2 粘贴附件、识别长文件名、本地预览与移除", async ({ pa
   await first.locator('[data-testid^="chat-attachment-remove-"]').click();
   await expect(first).toHaveCount(0);
   await expect(input).toBeFocused();
+  await page.getByTestId("chat-attachment-undo").click();
+  await expect(list.locator("li").first()).toContainText(filename);
+  await expect(list.locator("li").last()).toContainText("second.txt");
+  expect(posts).toHaveLength(2);
+  await first.locator('[data-testid^="chat-attachment-remove-"]').click();
+  await expect(first).toHaveCount(0);
   await list.locator('[data-testid^="chat-attachment-remove-"]').click();
   await expect(list).toHaveCount(0);
   await expect(input).toBeFocused();
   await expect(input).toHaveValue(draft);
+  // Undo both removals, then verify keyboard access beyond the initial scrollport.
+  await page.getByTestId("chat-attachment-undo").click();
+  await page.getByTestId("chat-attachment-undo").click();
+  await expect(list.locator("li")).toHaveCount(2);
+  expect(posts).toHaveLength(2);
+  await input.evaluate(node => {
+    const transfer = new DataTransfer();
+    for (let i = 0; i < 3; i++) transfer.items.add(new File(["草稿"], "extra-" + i + ".txt", { type: "text/plain" }));
+    node.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer }));
+  });
+  await expect(list.locator('li[data-status="uploaded"]')).toHaveCount(5);
+  await expect(page.getByTestId("chat-attachment-below")).toBeVisible();
+  await list.locator("li").last().locator("button").first().focus();
+  await expect(page.getByTestId("chat-attachment-above")).toBeVisible();
+  await expect.poll(() => list.evaluate(node => {
+    const row = node.lastElementChild!.getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    return row.top >= box.top - 1 && row.bottom <= box.bottom + 1;
+  })).toBe(true);
 });
 
 test("R2 技能检索、空结果恢复和麦克风选项", async ({ page }, testInfo) => {

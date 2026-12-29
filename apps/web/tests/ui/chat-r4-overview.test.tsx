@@ -1,3 +1,4 @@
+import { ChatUploadProgress, ThreadUploadProgress } from "@/components/chat/chat-upload-progress";
 import * as React from "react";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -105,6 +106,59 @@ it("retains a pending upload across navigation and discards its response after r
   await act(async () => { release(attachment("pending")); await done; });
   rerender("thread-A");
   expect(result.current.items).toHaveLength(0);
+});
+
+it("reports failures on the originating row and clears its summary after the grace period", async () => {
+  vi.useFakeTimers();
+  upload.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(attachment("next"));
+  function Probe() {
+    const { uploadFiles } = useRightPanelDirectMaterials("thread-A");
+    return <button type="button" onClick={() => void uploadFiles(files("failed", "next"))}>upload</button>;
+  }
+  render(<ChatUploadProgress>
+    <Probe />
+    <ThreadUploadProgress threadId="thread-A" />
+    <ThreadUploadProgress threadId="thread-B" />
+  </ChatUploadProgress>);
+  await act(async () => { fireEvent.click(screen.getByText("upload")); });
+  const progress = screen.getByTestId("chat-thread-upload-progress");
+  expect(progress).toHaveTextContent("1/2");
+  expect(progress).toHaveTextContent(/失败 1|1 failed/);
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_001); });
+  expect(screen.queryByTestId("chat-thread-upload-progress")).toBeNull();
+});
+
+it("keeps an offline text excerpt readable without offering a server preview after switching chats", async () => {
+  const fileList = files("offline");
+  Object.defineProperty(fileList[0]!, "text", { value: async () => "local-only excerpt" });
+  upload.mockRejectedValueOnce(new Error("offline"));
+  const { result, rerender } = renderHook((threadId: string) => useRightPanelDirectMaterials(threadId),
+    { initialProps: "thread-A" });
+  await act(async () => { await result.current.uploadFiles(fileList); });
+  expect(result.current.items[0]?.uploadState).toBe("local-preview");
+  rerender("thread-B");
+  expect(result.current.items).toHaveLength(0);
+  rerender("thread-A");
+  const saved = result.current.items[0]!;
+  expect(saved.uploadState).toBe("local-preview");
+  const preview = vi.fn();
+  render(<RightPanelMaterialCard compact item={saved} onPreview={preview} />);
+  const card = screen.getByTestId("right-panel-material-" + saved.id);
+  expect(card).toHaveTextContent(/仅本地预览，未上传|Local preview only/);
+  expect(card).not.toHaveTextContent(/会话可用|可供助手读取|This chat|Ready for the assistant/);
+  expect(screen.queryByRole("button", { name: /offline\.txt/ })).toBeNull();
+  fireEvent.click(card.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!);
+  expect(screen.getByText("local-only excerpt")).toBeVisible();
+  expect(preview).not.toHaveBeenCalled();
+});
+
+it("recognizes offline preview records persisted by older clients without altering normal uploads", () => {
+  window.localStorage.setItem("wsx.rightPanelMaterials.thread-A", JSON.stringify([
+    { ...attachment("rp-1798495200123-a4bbcc"), uploadState: "ready" },
+    { ...attachment("server-id"), uploadState: "ready" },
+  ]));
+  const { result } = renderHook(() => useRightPanelDirectMaterials("thread-A"));
+  expect(result.current.items.map(item => item.uploadState)).toEqual(["local-preview", "ready"]);
 });
 
 
