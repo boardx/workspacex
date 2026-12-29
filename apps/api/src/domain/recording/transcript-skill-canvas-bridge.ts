@@ -1,20 +1,15 @@
 import { createHash } from "node:crypto";
+import { personalRealtimeTranscription as C } from "@repo/contracts";
+import type { z } from "zod";
 import {
   formatTimestampLabel,
   type TranscriptSegment,
   type TranscriptSummaryResult,
 } from "./transcript-summary-engine";
 
-export const CANVAS_TEMPLATE_IDS = [
-  "mind_map",
-  "affinity_diagram",
-  "swot",
-  "customer_journey",
-  "action_board",
-  "flowchart",
-] as const;
+export const CANVAS_TEMPLATE_IDS = C.TranscriptCanvasTemplateId.options;
 
-export type TranscriptCanvasTemplateId = (typeof CANVAS_TEMPLATE_IDS)[number];
+export type TranscriptCanvasTemplateId = z.infer<typeof C.TranscriptCanvasTemplateId>;
 
 export interface TranscriptSkillCatalogEntry {
   skillId: string;
@@ -31,27 +26,9 @@ export interface RecommendedTranscriptSkill {
   matchedKeywords: string[];
 }
 
-export interface TranscriptCanvasNode {
-  id: string;
-  label: string;
-  group: string;
-  x: number;
-  y: number;
-  sourceSegmentId?: string;
-}
-
-export interface TranscriptCanvasEdge {
-  from: string;
-  to: string;
-}
-
-export interface GeneratedTranscriptCanvas {
-  templateId: TranscriptCanvasTemplateId;
-  title: string;
-  nodes: TranscriptCanvasNode[];
-  edges: TranscriptCanvasEdge[];
-  mermaid: string;
-}
+export type TranscriptCanvasNode = z.infer<typeof C.TranscriptCanvasNode>;
+export type TranscriptCanvasEdge = z.infer<typeof C.TranscriptCanvasEdge>;
+export type GeneratedTranscriptCanvas = z.infer<typeof C.GeneratedTranscriptCanvas>;
 
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const PHONE_RE = /(?:\+?\d{1,3}[-\s]?)?\d{3,4}[-\s]?\d{3,4}[-\s]?\d{3,4}/g;

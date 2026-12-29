@@ -1,13 +1,9 @@
-export const SUMMARY_TEMPLATE_IDS = [
-  "executive_brief",
-  "action_items",
-  "decision_log",
-  "interview_insights",
-  "workshop_synthesis",
-  "bilingual_summary",
-] as const;
+import { personalRealtimeTranscription as C } from "@repo/contracts";
+import type { z } from "zod";
 
-export type TranscriptSummaryTemplateId = (typeof SUMMARY_TEMPLATE_IDS)[number];
+export const SUMMARY_TEMPLATE_IDS = C.TranscriptSummaryTemplateId.options;
+
+export type TranscriptSummaryTemplateId = z.infer<typeof C.TranscriptSummaryTemplateId>;
 
 export interface TranscriptSegment {
   id: string;
