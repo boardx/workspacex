@@ -60,7 +60,14 @@ export function useHuddleVideo(
       onError: notice,
     });
     mesh.current = transport;
+    // A tab can close without React unmounting the stage. Notify the paired
+    // instance before the socket goes away, without leaving for every tab.
+    const onPageHide = (event: PageTransitionEvent) => {
+      if (!event.persisted) transport.close();
+    };
+    window.addEventListener("pagehide", onPageHide);
     return () => {
+      window.removeEventListener("pagehide", onPageHide);
       transport.close();
       mesh.current = undefined;
     };

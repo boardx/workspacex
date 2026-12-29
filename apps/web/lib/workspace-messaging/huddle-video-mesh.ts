@@ -89,7 +89,7 @@ export class HuddleVideoMesh {
   close() {
     this.unsubscribe();
     this.remote.clear();
-    for (const peer of this.peers.values()) this.reset(peer);
+    for (const peer of this.peers.values()) this.release(peer);
     this.peers.clear();
     this.tracks = {};
   }
@@ -105,6 +105,13 @@ export class HuddleVideoMesh {
     this.peers.set(id, peer);
     this.retry(peer, 15000);
     this.send(peer, "ready");
+  }
+
+  // The user may still be present in another tab. Retire only this pair of
+  // connection keys so the other end can discover a replacement immediately.
+  private release(peer: Peer) {
+    if (peer.remoteKey) this.send(peer, "bye");
+    this.reset(peer);
   }
 
   private reset(peer: Peer) {
@@ -126,7 +133,7 @@ export class HuddleVideoMesh {
       if (peer.pc && (peer.active.camera || peer.active.screen)) {
         this.options.onError("参会者视频连接中断，正在重新连接。");
       }
-      this.reset(peer);
+      this.release(peer);
       this.connect(peer.id);
     }, delay);
   }
@@ -202,16 +209,21 @@ export class HuddleVideoMesh {
 
   private async receive(peer: Peer, frame: Record<string, unknown>) {
     const { action, key, toKey, description, candidate } = frame;
-    if (this.peers.get(peer.id) !== peer || typeof key !== "string") return;
-    // A new page or a reconnect can reuse the same user and huddle IDs.
-    if (action !== "ready" && toKey !== peer.key) return;
+    if (this.peers.get(peer.id) !== peer || typeof key !== "string" || !key) return;
+    // Signals fan out to every tab for a user. Only the initial ready can be
+    // unaddressed. Pin the first handshake even while waiting for an offer.
+    if (toKey !== peer.key && !(action === "ready" && toKey === undefined)) return;
     const handshake = action === "ready" || action === "ack";
-    if (handshake && peer.remoteKey !== key) {
-      this.reset(peer);
+    if (handshake && !peer.remoteKey) {
       peer.remoteKey = key;
       this.retry(peer, 15000);
     }
     if (peer.remoteKey !== key) return;
+    if (action === "bye") {
+      this.reset(peer);
+      this.connect(peer.id);
+      return;
+    }
     peer.active = { camera: frame.camera === true, screen: frame.screen === true };
     this.display(peer);
     const offerer = this.options.selfId < peer.id;

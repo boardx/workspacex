@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 import type { GridStreams } from "../lib/workspace-messaging/huddle-video-mesh";
 import type { WorkspaceMessagingEvent, YjsConnectionState } from "../lib/workspace-messaging/yjs-client";
 
-test("会议宫格独立传输相机与共享画面，隔离会次并支持迟入会", async ({ page }) => {
+test("会议宫格独立传输镜头与共享，隔离会次并支持迟入会和多标签页接管", async ({ page }) => {
   const require = createRequire(path.resolve(__dirname, "../package.json"));
   const { build } = require(require.resolve("esbuild", { paths: [require.resolve("tsx")] }));
   const result = await build({
@@ -27,25 +27,31 @@ test("会议宫格独立传输相机与共享画面，隔离会次并支持迟�
     type Signal = Extract<WorkspaceMessagingEvent, { type: "huddle-signal" }>;
     const listeners = new Map<string, (event: WorkspaceMessagingEvent) => void>();
     const states = new Map<string, (state: YjsConnectionState) => void>();
+    const users = new Map<string, string>();
     const pending: { target: string; event: Signal }[] = [];
     let hold = true;
     const room = { roomId: "room-1", huddleId: "huddle-1" };
     const errors: string[] = [];
     const received = new Map<string, GridStreams | undefined>();
-    function member(selfId: string) {
+    // The gateway targets a user, so every open tab for that user gets the signal.
+    function deliver(target: string, event: Signal) {
+      for (const [tab, listener] of listeners) if (users.get(tab) === target) listener(event);
+    }
+    function member(selfId: string, tab = selfId) {
+      users.set(tab, selfId);
       return new HuddleVideoMesh({
         ...room, selfId,
-        onChange: (streams) => received.set(selfId, streams.get("alice")),
+        onChange: (streams) => received.set(tab, streams.get("alice")),
         onError: (message) => errors.push(message),
         client: {
           connectionState: "connected",
           onEvent(listener) {
-            listeners.set(selfId, listener);
-            return () => listeners.delete(selfId);
+            listeners.set(tab, listener);
+            return () => listeners.delete(tab);
           },
           onState(listener) {
-            states.set(selfId, listener);
-            return () => states.delete(selfId);
+            states.set(tab, listener);
+            return () => states.delete(tab);
           },
           sendHuddleSignal(roomId, signalType, payload, target) {
             if (!target || roomId !== room.roomId || payload.gridHuddleId !== room.huddleId) {
@@ -53,7 +59,7 @@ test("会议宫格独立传输相机与共享画面，隔离会次并支持迟�
             }
             const event: Signal = structuredClone({ type: "huddle-signal", roomId, fromUserId: selfId, signalType, payload });
             if (hold) pending.push({ target, event });
-            else setTimeout(() => listeners.get(target)?.(event), 0);
+            else setTimeout(() => deliver(target, event), 0);
           },
         },
       });
@@ -72,7 +78,7 @@ test("会议宫格独立传输相机与共享画面，隔离会次并支持迟�
     await new Promise(requestAnimationFrame);
     const ignored = pending.length === before[0] && pcs.length === before[1];
     hold = false;
-    for (const { target, event } of pending) listeners.get(target)!(event);
+    for (const { target, event } of pending) deliver(target, event);
 
     function source(color: string) {
       const canvas = document.createElement("canvas");
@@ -126,6 +132,27 @@ test("会议宫格独立传输相机与共享画面，隔离会次并支持迟�
     alice.setTrack("camera", camera.track);
     alice.setTrack("screen", screen.track);
     await expectFrames("RG", "bob");
+    const original = received.get("bob")!;
+    const originalPCs = [...pcs];
+    const otherPublisher = member("alice", "alice-2");
+    const otherViewer = member("bob", "bob-2");
+    otherPublisher.syncPeers(["bob"]);
+    otherViewer.syncPeers(["alice"]);
+    for (const tab of ["alice-2", "bob-2", "alice", "bob"]) states.get(tab)!("connected");
+    // Another tab may have received Bob's initial broadcast and answered it.
+    for (const action of ["ack", "bye"]) {
+      deliver("bob", {
+        ...ready, fromUserId: "alice", signalType: "answer",
+        payload: { ...ready.payload, key: "other-alice", toKey: ready.payload.key, action },
+      });
+    }
+    camera.recolor("blue");
+    await expectFrames("BG", "bob");
+    if (received.get("bob") !== original || originalPCs.some(pc => pc.connectionState !== "connected")) {
+      throw new Error("同账号的另一标签页替换了原有视频连接");
+    }
+    otherViewer.close();
+    otherPublisher.close();
     camera.stop();
     alice.setTrack("camera", null);
     screen.recolor("blue"); // The surviving source must still deliver fresh frames.
@@ -145,8 +172,16 @@ test("会议宫格独立传输相机与共享画面，隔离会次并支持迟�
     reopened.recolor("red");
     await expectFrames("R-", "bob", "ada");
 
+    // Minimizing the original stage releases its pair without removing Alice.
+    const next = member("alice", "alice-3");
+    const replacement = source("blue");
+    next.setTrack("screen", replacement.track);
+    next.syncPeers(["bob", "ada"]);
     alice.close();
     reopened.stop();
+    await expectFrames("-B", "bob", "ada");
+    next.close();
+    replacement.stop();
     bob.syncPeers(["ada"]);
     ada.syncPeers(["bob"]);
     const removed = !received.get("bob") && !received.get("ada");
