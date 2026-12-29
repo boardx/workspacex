@@ -1,4 +1,4 @@
-import { workshopSteps } from './groupProgress';
+import { completedWorkshopSteps, workshopSteps } from './groupProgress';
 import { escHtml as escapeHtml } from './activity';
 import { t } from './i18n';
 import { DT_STEP_COLORS, groupLabel, hashString } from './localProjectArtwork';
@@ -20,7 +20,10 @@ export function defaultCoverDataUri(seed: string, label: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-export function renderHexProgressHtml(done: number, total = workshopSteps): string {
+/** Workshop summaries report design activities and final report approval separately. */
+export function renderWorkshopProgress(design: number, reportConfirmed: boolean): string {
+  const done = completedWorkshopSteps(design, reportConfirmed);
+  const total = workshopSteps;
   const items = Array.from({ length: total }, (_, i) => {
     const on = i < done;
     return `<svg class="hexp-cell ${on ? 'is-on' : ''}" viewBox="0 0 24 26" aria-hidden="true"><polygon points="12,1 23,7 23,19 12,25 1,19 1,7"/>${on ? '<path d="M7.5 13.2l3 3 6-6.4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' : `<text x="12" y="16.6" text-anchor="middle">${i + 1}</text>`}</svg>`;

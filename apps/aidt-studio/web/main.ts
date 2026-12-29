@@ -14,8 +14,8 @@ import { createWorkspacePrototypes, hasWorkspacePrototypes, openWorkspaceModel }
 import { printWorkshop } from './browserPrint';
 import './style.css';
 import './workshopActions.css';
-import { completedWorkshopSteps, workshopSteps } from './groupProgress';
-import { defaultCoverDataUri, renderHexProgressHtml } from './groupArtwork';
+import { completedWorkshopSteps } from './groupProgress';
+import { defaultCoverDataUri, renderWorkshopProgress } from './groupArtwork';
 import { DT_STEP_COLORS, hashString } from './localProjectArtwork';
 import { createLocalProjectLobby, showDirectoryRetry } from './localProjectLobby';
 import './composerToolbar.css';
@@ -936,7 +936,7 @@ function canNarrate() {
 }
 function replayIntro(idx: number) {
   if (canNarrate()) playStepOpeningVoice(idx);
-  else showQwenTtsStartupPrompt();
+  else showQwenTtsStartupPrompt(true);
 }
 function isCatalogModelInstalled(model?: ModelCatalogItem | null) {
   return Boolean(model && (model.installed || model.status === 'completed' || model.status === 'installed'));
@@ -3641,7 +3641,7 @@ function renderLobbyTeamGridHtml(list: WorkshopSummary[], query: string): string
               }
               ${tags.length ? `<div class="pcard-tags">${tags.map((tg) => `<button type="button" class="pcard-tag" data-tag-pick="${escapeHtml(tg)}">#${escapeHtml(tg)}</button>`).join('')}</div>` : ''}
               <div class="pcard-foot">
-                ${renderHexProgressHtml(completedWorkshopSteps(done, w.reportConfirmed), workshopSteps)}
+                ${renderWorkshopProgress(done, w.reportConfirmed)}
                 <span class="team-updated">${escapeHtml(formatUpdatedDate(w.updatedAt))}</span>
               </div>
               <div class="team-card-actions pcard-actions">
@@ -9819,7 +9819,8 @@ function escapeHtml(s: string): string {
 // --- Bootstrap ---
 let globalShortcutsRegistered = false;
 
-function showQwenTtsStartupPrompt() {
+function showQwenTtsStartupPrompt(explicit = false) {
+  try { if (!explicit && sessionStorage.getItem('aidt.voice.later')) return; } catch { /* Optional. */ }
   if (document.getElementById('aidt-qwen-tts-prompt-overlay')) return;
   const qwenModel = modelCatalog.find((m) => m.id === 'qwen3-tts-q5-k');
   const overlay = document.createElement('div');
@@ -10065,8 +10066,6 @@ async function loadDirectory() {
     page = -2;
     render();
   }
-
-  try { if (sessionStorage.getItem('aidt.voice.later')) return; } catch { /* Optional. */ }
 
   // Only a standalone Studio launch should prompt for the optional TTS model.
   if (!isEmbeddedInWorkspaceX && !isEmbeddedRuntime() && !hasLocalVoice && page !== 8 && viewParam !== 'academy') {

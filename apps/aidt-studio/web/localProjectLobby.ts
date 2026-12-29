@@ -8,8 +8,7 @@ import { showConfirmDialog, showToast } from './ui';
 import { requestLocalActor, type LocalActor } from './localProjectDirectory';
 import { projectAccess, type ProjectRoles } from './localProjectRoles';
 import { icon } from './localProjectIcons';
-import { completedWorkshopSteps, designSteps } from './groupProgress';
-import { defaultCoverDataUri, renderHexProgressHtml } from './groupArtwork';
+import { defaultCoverDataUri, renderWorkshopProgress } from './groupArtwork';
 import { projectArtwork } from './localProjectArtwork';
 import './localProjectLobby.css';
 
@@ -111,12 +110,13 @@ function groupCard(group: Group, project: Project, active?: string, actor?: Loca
   const name = groupName(group);
   const details = group.localGroupDetails;
   const id = esc(group.id);
+  const renderHexProgressHtml = (design: number) => renderWorkshopProgress(design, group.reportConfirmed);
   const label = t('进入工作坊', 'Open workshop');
   const current = active === group.id;
   const names = group.memberNames;
   const count = t(`${names.length} 人`, `${names.length} member${names.length === 1 ? '' : 's'}`);
-  const done = completedWorkshopSteps(group.confirmedCount, group.reportConfirmed);
-  const reported = group.reportConfirmed ? t('已成稿', 'Report done') : done === designSteps ? t('待确认报告', 'Report pending') : '';
+  const done = Math.min(6, group.confirmedCount);
+  const reported = group.reportConfirmed ? t('已成稿', 'Report done') : done === 6 ? t('待确认报告', 'Report pending') : '';
   return `<article class="lp-card lp-group" data-current="${current}">
     <button type="button" class="lp-open" data-enter-ws="${id}" aria-label="${label} · ${esc(name)}">
       ${cover(name, group.coverUrl, true)}
