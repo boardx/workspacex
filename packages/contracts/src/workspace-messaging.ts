@@ -240,6 +240,13 @@ export const WorkspaceYjsClientFrame = z.discriminatedUnion("type", [
   }).strict(),
   z.object({ type: z.literal("typing"), roomId: resourceId, isTyping: z.boolean() }).strict(),
   z.object({
+    type: z.literal("meeting-attendance"),
+    roomId: resourceId,
+    huddleId: resourceId,
+    joinedAt: timestamp,
+    action: z.enum(["attach", "leave"]),
+  }).strict(),
+  z.object({
     type: z.literal("huddle-signal"),
     roomId: resourceId,
     targetUserId: memberId.optional(),
@@ -287,6 +294,7 @@ export const WorkspaceMessagingEvent = z.discriminatedUnion("type", [
     kind: z.string().max(40),
     title: z.string().max(500),
     roomId: resourceId.nullable().optional(),
+    huddleId: resourceId.optional(),
   }).strict(),
   z.object({ type: z.literal("pong"), ts: z.number().int().nonnegative() }).strict(),
 ]);
@@ -466,7 +474,7 @@ export const operations = {
   },
   leaveHuddle: {
     method: "POST", path: "/messaging/rooms/:roomId/huddle/leave",
-    in: z.object({ roomId: resourceId, expectedId: resourceId.optional() }).strict(),
+    in: z.object({ roomId: resourceId, expectedId: resourceId.optional(), expectedJoinedAt: timestamp.optional() }).strict(),
     out: z.object({ roomId: resourceId, huddle: HuddleSession.nullable() }).strict(),
     err: roomReadErrors,
   },

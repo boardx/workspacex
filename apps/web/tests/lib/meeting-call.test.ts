@@ -49,8 +49,8 @@ vi.mock("@/lib/workspace-messaging/meeting-media", () => ({
   },
 }));
 
+const startedAt = new Date().toISOString();
 function meeting(record = true): HuddleSession {
-  const startedAt = new Date().toISOString();
   return {
     huddleId: "call-1",
     roomId: "room",
@@ -82,9 +82,11 @@ const calls: MeetingCall[] = [];
 function setup(record = true) {
   const session = meeting(record);
   const finished = vi.fn();
+  const attendance = vi.fn();
   let event!: Parameters<WorkspaceYjsClient["onEvent"]>[0];
   let state!: Parameters<WorkspaceYjsClient["onState"]>[0];
   const client = {
+    meetingAttendance: attendance,
     onEvent: (cb: typeof event) => {
       event = cb;
       return vi.fn();
@@ -101,6 +103,7 @@ function setup(record = true) {
   return {
     call,
     finished,
+    attendance,
     state,
     session,
     publish: (huddle: HuddleSession | null) => event({ type: "huddle-updated", roomId: "room", huddle }),
@@ -237,6 +240,24 @@ it("retries a failed revocation after reconnect without restarting capture", asy
   expect(start).toHaveBeenCalledOnce();
 });
 
+it("attaches only this join on initial connect and reconnect, and rejects an obsolete local seat", async () => {
+  const f = setup();
+  await tick();
+  f.state("offline");
+  await vi.advanceTimersByTimeAsync(5_000);
+  f.state("connected");
+  expect(f.attendance.mock.calls).toEqual([
+    ["room", "call-1", startedAt, "attach"],
+    ["room", "call-1", startedAt, "attach"],
+  ]);
+  const replacement = meeting();
+  replacement.participants[0]!.joinedAt = new Date(Date.parse(startedAt) + 1).toISOString();
+  f.publish(replacement);
+  expect(f.finished).toHaveBeenCalledWith(undefined, expect.stringContaining("已不在"));
+  expect(f.attendance).toHaveBeenLastCalledWith("room", "call-1", startedAt, "leave");
+  expect(api.leaveMeeting).not.toHaveBeenCalled();
+});
+
 it("can abandon a hung exit, releases immediately and never calls finished", async () => {
   const f = setup();
   await tick();
@@ -246,9 +267,28 @@ it("can abandon a hung exit, releases immediately and never calls finished", asy
   f.call.abandon();
   expect(api.endMeeting.mock.calls[0]![2].aborted).toBe(true);
   expect(api.leaveMeeting).toHaveBeenCalledOnce();
-  expect(api.leaveMeeting).toHaveBeenCalledWith("token", "room", "call-1");
+  expect(api.leaveMeeting).toHaveBeenCalledWith("token", "room", "call-1", undefined, startedAt);
+  expect(f.attendance).toHaveBeenLastCalledWith("room", "call-1", startedAt, "leave");
   await finishing;
   expect(f.finished).not.toHaveBeenCalled();
+});
+
+it("sends a keepalive POST scoped to the current join on pagehide", async () => {
+  const real = await vi.importActual<typeof import("@/lib/workspace-messaging/meeting-api")>("@/lib/workspace-messaging/meeting-api");
+  const roomId = "33333333-3333-4333-8333-333333333333";
+  const huddleId = "55555555-5555-4555-8555-555555555555";
+  const fetch = vi.fn(async () => Response.json({ roomId, huddle: null }));
+  vi.stubGlobal("fetch", fetch);
+  vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:3200");
+  try {
+    await real.leaveMeeting("token", roomId, huddleId, undefined, startedAt);
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/huddle/leave"), expect.objectContaining({
+      keepalive: true, method: "POST", body: JSON.stringify({ expectedId: huddleId, expectedJoinedAt: startedAt }),
+    }));
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
 });
 
 it("retries an end after failed upload without ending twice or uploading discarded speech", async () => {

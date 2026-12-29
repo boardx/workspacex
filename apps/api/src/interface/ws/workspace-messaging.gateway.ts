@@ -366,6 +366,9 @@ export function attachWorkspaceMessagingGateway(
               }
               break;
             }
+            case "meeting-attendance":
+              deps.presence.meetingAttendance(principal.orgId, principal.userId, connId, frame);
+              break;
             case "huddle-signal": {
               const sanitized = sanitizeHuddlePayload(frame.signalType, frame.payload);
               if (!sanitized) break;

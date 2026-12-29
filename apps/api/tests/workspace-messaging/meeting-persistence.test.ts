@@ -176,14 +176,20 @@ describe("meeting attendance, consent and transcript persistence", () => {
     await api.endMeeting(host, huddleId);
   });
 
-  it("allows WS reconnects and ends the durable meeting when the final socket stays disconnected", async () => {
+  it("allows WS reconnects and ends the durable meeting despite an unrelated online tab", async () => {
     const roomId = await room();
-    const { huddleId } = await api.startOrJoinHuddle(host, { ...video, roomId });
+    const { huddleId, participants } = await api.startOrJoinHuddle(host, { ...video, roomId });
+    const attach = (id: string) => presence.meetingAttendance(orgId, host.userId, id, {
+      type: "meeting-attendance", roomId, huddleId, joinedAt: participants[0]!.joinedAt, action: "attach",
+    });
+    presence.connect(orgId, host.userId, "host", "messages");
+    presence.connect(orgId, host.userId, "host", "a");
+    attach("a");
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     try {
-      presence.connect(orgId, host.userId, "host", "a");
       presence.disconnect(orgId, host.userId, "a");
       presence.connect(orgId, host.userId, "host", "b");
+      attach("b");
       await vi.advanceTimersByTimeAsync(15_000);
       expect(presence.getHuddle(orgId, roomId)).toBeTruthy();
       presence.disconnect(orgId, host.userId, "b");
@@ -193,6 +199,20 @@ describe("meeting attendance, consent and transcript persistence", () => {
     }
     await vi.waitFor(() => expect(presence.getHuddle(orgId, roomId)).toBeNull(), { timeout: 5000 });
     expect((await api.getMeeting(host, huddleId)).endedAt).toBeTruthy();
+    presence.disconnect(orgId, host.userId, "messages");
+  });
+
+  it("ignores a delayed pagehide POST after the same user has rejoined the same meeting", async () => {
+    const roomId = await room();
+    const { huddleId } = await api.startOrJoinHuddle(host, { ...video, roomId });
+    const join = () => api.startOrJoinHuddle(guest, { ...video, roomId, expectedId: huddleId });
+    const previous = (await join()).participants.find((p) => p.userId === guest.userId)!;
+    await api.leaveHuddle(guest, roomId, huddleId, previous.joinedAt);
+    const current = (await join()).participants.find((p) => p.userId === guest.userId)!;
+    expect(current.joinedAt).not.toBe(previous.joinedAt);
+    await api.leaveHuddle(guest, roomId, huddleId, previous.joinedAt);
+    expect((await api.getMeeting(host, huddleId)).session?.participants).toContainEqual(current);
+    await api.endMeeting(host, huddleId);
   });
 
   it("shows interrupted history without fabricating an end time or reopening writes after a restart", async () => {

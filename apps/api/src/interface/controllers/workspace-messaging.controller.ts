@@ -187,7 +187,7 @@ export class WorkspaceMessagingController {
   @Post(ops.leaveHuddle.path)
   leaveHuddle(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
     const parsed = validated(ops.leaveHuddle.in, { ...body, roomId });
-    return this.respond(() => this.messaging.leaveHuddle(principal, parsed.roomId, parsed.expectedId));
+    return this.respond(() => this.messaging.leaveHuddle(principal, parsed.roomId, parsed.expectedId, parsed.expectedJoinedAt));
   }
 
   @Get(ops.listActiveHuddles.path)

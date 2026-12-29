@@ -22,6 +22,7 @@ export interface LiveNotificationToast {
   kind: string;
   title: string;
   roomId?: string | null;
+  huddleId?: string;
 }
 
 /**
@@ -113,6 +114,7 @@ export function useNotificationCenter(sessionToken: string | null | undefined, o
               kind: event.kind,
               title: event.title,
               roomId: event.roomId ?? null,
+              huddleId: event.huddleId,
             });
           }
         });

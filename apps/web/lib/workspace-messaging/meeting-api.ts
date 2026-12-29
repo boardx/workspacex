@@ -42,10 +42,10 @@ export function setMeetingRecording(sessionToken: string, roomId: string, huddle
   return updateSelf(sessionToken, roomId, huddleId, { record }, signal);
 }
 
-export async function leaveMeeting(sessionToken: string, roomId: string, huddleId: string, signal?: AbortSignal): Promise<void> {
+export async function leaveMeeting(sessionToken: string, roomId: string, huddleId: string, signal?: AbortSignal, expectedJoinedAt?: string): Promise<void> {
   const op = ops.leaveHuddle;
   const res = await apiRequest<unknown>(roomPath(op.path, roomId), {
-    sessionToken, signal, method: op.method, body: { expectedId: huddleId },
+    sessionToken, signal, keepalive: !signal, method: op.method, body: { expectedId: huddleId, expectedJoinedAt },
   });
   op.out.parse(res);
 }

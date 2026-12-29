@@ -58,12 +58,13 @@ export class MeetingCall {
   private after = 0;
   private pendingRevoke = false;
   private finishMode?: FinishMode;
+  private readonly joinedAt: string;
   readonly media: MeetingMedia;
 
   constructor(
     private token: string,
     readonly selfId: string,
-    client: WorkspaceYjsClient,
+    private readonly client: WorkspaceYjsClient,
     session: HuddleSession,
     stream: MediaStream,
     record: boolean,
@@ -75,6 +76,7 @@ export class MeetingCall {
       stream.getTracks().forEach((track) => track.stop());
       throw new Error("会议已结束或你已离会。");
     }
+    this.joinedAt = self.joinedAt;
     this.state = {
       session,
       media: { local: stream, remote: new Map(), mic: false, cam: false, sharing: false, error: null },
@@ -112,12 +114,16 @@ export class MeetingCall {
     });
     const offState = client.onState((state) => {
       this.connection("socket", state === "connected");
-      if (state === "connected") void this.refresh();
+      if (state === "connected" && !this.disposed && !this.finishMode) {
+        client.meetingAttendance(roomId, huddleId, this.joinedAt, "attach");
+        void this.refresh();
+      }
     });
     this.unsubscribe = () => {
       offEvent();
       offState();
     };
+    client.meetingAttendance(roomId, huddleId, this.joinedAt, "attach");
     void this.media.start(
       stream,
       session.participants.map((p) => p.userId),
@@ -158,6 +164,8 @@ export class MeetingCall {
 
   private disconnect(reason: string) {
     if (this.disposed) return;
+    const { roomId, huddleId } = this.state.session;
+    this.client.meetingAttendance(roomId, huddleId, this.joinedAt, "leave");
     this.dispose();
     this.finished(undefined, reason);
   }
@@ -255,7 +263,8 @@ export class MeetingCall {
       return;
     }
     const self = session.participants.find((p) => p.userId === this.selfId);
-    if (!self) return this.disconnect("你已不在本次会议中，音视频和转录已关闭。");
+    if (!self || self.joinedAt !== this.joinedAt)
+      return this.disconnect("你已不在本次会议中，音视频和转录已关闭。");
     this.revision++;
     // A remote opt-out takes effect immediately. An opt-in elsewhere never starts this device.
     if (self.record === false && (this.state.record || this.asr)) {
@@ -423,7 +432,7 @@ export class MeetingCall {
       await this.request((signal) =>
         mode === "end"
           ? endMeeting(this.token, huddleId, signal).then(() => {})
-          : leaveMeeting(this.token, roomId, huddleId, signal),
+          : leaveMeeting(this.token, roomId, huddleId, signal, this.joinedAt),
       );
       return mode === "end" ? "ended" : "left";
     } catch (error) {
@@ -491,8 +500,11 @@ export class MeetingCall {
   abandon(): void {
     if (this.disposed) return;
     const { roomId, huddleId } = this.state.session;
+    // A shared notifications socket may survive pagehide. Send both departures
+    // before navigation, scoped to this join so a late POST cannot evict a rejoin.
+    this.client.meetingAttendance(roomId, huddleId, this.joinedAt, "leave");
     this.dispose();
-    void leaveMeeting(this.token, roomId, huddleId).catch(() => {});
+    void leaveMeeting(this.token, roomId, huddleId, undefined, this.joinedAt).catch(() => {});
   }
   dispose() {
     if (this.disposed) return;

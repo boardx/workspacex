@@ -11,7 +11,13 @@ export type HuddleTheme = z.infer<typeof C.HuddleTheme>;
 export type WorkspaceMessagingEvent = z.infer<typeof C.WorkspaceMessagingEvent>;
 type HuddleOptions = Omit<z.infer<typeof C.operations.startOrJoinHuddle.in>, "roomId">;
 type HuddleUser = Pick<HuddleParticipant, "userId" | "displayName"> & { avatarUrl: string | null };
-type MeetingDeparture = (orgId: string, roomId: string, userId: string, huddleId: string) => Promise<void>;
+type MeetingDeparture = (orgId: string, roomId: string, userId: string, huddleId: string, stillAbsent: () => boolean) => Promise<void>;
+type MeetingAttendance = Extract<C.WorkspaceYjsClientFrame, { type: "meeting-attendance" }>;
+type MeetingConnection = { connId?: string; expiry?: NodeJS.Timeout };
+
+function attendanceKey(orgId: string, huddleId: string, userId: string) {
+  return JSON.stringify([orgId, huddleId, userId]);
+}
 
 export interface PresenceRecord {
   userId: string;
@@ -55,9 +61,49 @@ export class WorkspacePresenceRegistry {
   private readonly huddles = new Map<string, Map<string, HuddleSession>>(); // orgId -> roomId -> HuddleSession
   private readonly listeners = new Set<OrgEventListener>();
   private meetingDeparture?: MeetingDeparture;
+  private readonly meetingConnections = new Map<string, MeetingConnection>();
 
   onMeetingDeparture(handler: MeetingDeparture) {
     this.meetingDeparture = handler;
+  }
+
+  private unbindMeeting(orgId: string, huddleId: string, userId: string) {
+    const key = attendanceKey(orgId, huddleId, userId);
+    clearTimeout(this.meetingConnections.get(key)?.expiry);
+    this.meetingConnections.delete(key);
+  }
+
+  private trackMeeting(orgId: string, { huddleId, roomId }: HuddleSession, userId: string, connId?: string, graceMs = 15_000) {
+    const depart = this.meetingDeparture;
+    if (!depart) return;
+    this.unbindMeeting(orgId, huddleId, userId);
+    const key = attendanceKey(orgId, huddleId, userId);
+    const tracking: MeetingConnection = { connId };
+    this.meetingConnections.set(key, tracking);
+    if (connId) return;
+    // A reconnect or an explicit rejoin invalidates even an expiry that was
+    // already queued behind another room mutation.
+    const stillAbsent = () => this.meetingConnections.get(key) === tracking;
+    const expire = () => {
+      if (!stillAbsent()) return;
+      void depart(orgId, roomId, userId, huddleId, stillAbsent).catch(() => {
+        if (stillAbsent()) tracking.expiry = setTimeout(expire, 15_000).unref();
+      });
+    };
+    if (graceMs === 0) expire();
+    else tracking.expiry = setTimeout(expire, graceMs).unref();
+  }
+
+  meetingAttendance(orgId: string, userId: string, connId: string, frame: MeetingAttendance) {
+    const session = this.getHuddle(orgId, frame.roomId);
+    if (!session?.meeting || session.huddleId !== frame.huddleId) return;
+    const participant = session.participants.find((p) => p.userId === userId);
+    if (participant?.joinedAt !== frame.joinedAt || !this.connections.get(orgId)?.get(userId)?.has(connId)) return;
+    if (frame.action === "attach") {
+      this.trackMeeting(orgId, session, userId, connId);
+    } else if (this.meetingConnections.get(attendanceKey(orgId, session.huddleId, userId))?.connId === connId) {
+      this.trackMeeting(orgId, session, userId, undefined, 0);
+    }
   }
 
   isConnected(orgId: string, userId: string) {
@@ -119,6 +165,14 @@ export class WorkspacePresenceRegistry {
   }
 
   disconnect(orgId: string, userId: string, connId: string): void {
+    // Other tabs (including the notification rail) can keep this account online.
+    // Only the socket attached to a specific meeting owns its seat.
+    const orgHuddles = this.huddles.get(orgId);
+    for (const session of orgHuddles?.values() ?? []) {
+      if (!session.meeting) continue;
+      const key = attendanceKey(orgId, session.huddleId, userId);
+      if (this.meetingConnections.get(key)?.connId === connId) this.trackMeeting(orgId, session, userId);
+    }
     const orgConns = this.connections.get(orgId);
     const userConns = orgConns?.get(userId);
     if (userConns) {
@@ -144,24 +198,11 @@ export class WorkspacePresenceRegistry {
         statusText: offline.statusText,
       });
     }
-    // Also clean user out of any active huddles in this org if all tabs disconnected
-    const orgHuddles = this.huddles.get(orgId);
+    // Legacy audio and 3D huddles retain their account-wide lifecycle.
     if (orgHuddles) {
       for (const [roomId, session] of orgHuddles.entries()) {
-        if (session.participants.some((p) => p.userId === userId)) {
-          if (session.meeting && this.meetingDeparture) {
-            // A transport reconnect (including sleep/wake) is not an explicit leave.
-            const expire = () => {
-              if (this.isConnected(orgId, userId) || this.getHuddle(orgId, roomId)?.huddleId !== session.huddleId) return;
-              void this.meetingDeparture?.(orgId, roomId, userId, session.huddleId).catch(() => {
-                setTimeout(expire, 15_000).unref();
-              });
-            };
-            setTimeout(expire, 15_000).unref();
-          } else {
-            this.leaveHuddle(orgId, roomId, userId);
-          }
-        }
+        if (session.meeting && this.meetingDeparture) continue;
+        if (session.participants.some((p) => p.userId === userId)) this.leaveHuddle(orgId, roomId, userId);
       }
     }
   }
@@ -291,6 +332,8 @@ export class WorkspacePresenceRegistry {
       this.huddles.set(orgId, orgHuddles);
     }
     orgHuddles.set(roomId, nextSession);
+    // Also recover a tab that closes between its HTTP join and initial WS attach.
+    if (nextSession.meeting) this.trackMeeting(orgId, nextSession, user.userId, undefined, 45_000);
     this.updatePresence(orgId, user.userId, user.displayName, { presence: "in_huddle", activeRoomId: roomId });
     this.emit(orgId, { type: "huddle-updated", roomId, huddle: nextSession }, audience);
     return nextSession;
@@ -335,6 +378,7 @@ export class WorkspacePresenceRegistry {
     if (!session) return null;
     const remaining = session.participants.filter((p) => p.userId !== userId);
     if (remaining.length === session.participants.length) return session;
+    if (session.meeting) this.unbindMeeting(orgId, session.huddleId, userId);
     if (!remaining.length) {
       this.endHuddle(orgId, roomId, audience);
       return null;
@@ -355,7 +399,10 @@ export class WorkspacePresenceRegistry {
     if (!session) return;
     this.huddles.get(orgId)!.delete(roomId);
     this.emit(orgId, { type: "huddle-updated", roomId, huddle: null }, audience);
-    for (const participant of session.participants) this.restorePresence(orgId, participant.userId, roomId);
+    for (const participant of session.participants) {
+      if (session.meeting) this.unbindMeeting(orgId, session.huddleId, participant.userId);
+      this.restorePresence(orgId, participant.userId, roomId);
+    }
   }
 
   private restorePresence(orgId: string, userId: string, roomId: string) {

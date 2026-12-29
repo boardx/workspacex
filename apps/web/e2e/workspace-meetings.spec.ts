@@ -75,12 +75,15 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
     await tid("meeting-invite").click();
     const link = await lead.getByLabel("会议链接").inputValue();
     await lead.getByRole("button", { name: "关闭", exact: true }).last().click();
-    await Promise.all(
-      [member, admin].map(async (p) => {
-        await p.goto(link);
-        await join(p, false);
-      }),
-    );
+    // One attendee follows the link. Another opens the persisted invitation
+    // from the rail on the messages page after the meeting has started.
+    await Promise.all([member.goto(link), admin.goto("/workspace/messages")]);
+    await admin.getByTestId("task-notifications-trigger").click({ timeout: 30000 });
+    const invite = admin.locator('[data-testid="notification-item"][data-kind="huddle"]').first();
+    await expect(invite).toContainText("视频会议", { timeout: 20000 });
+    await invite.getByRole("button").first().click();
+    await expect(admin.getByLabel("会议主题")).toHaveValue("产品周会 · 项目进展");
+    await Promise.all([join(member, false), join(admin, false)]);
     for (const p of pages) {
       await expect(p.getByTestId("meeting-tile")).toHaveCount(3, { timeout: 25000 });
       await expect
@@ -151,6 +154,9 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
     await tid("end-for-all").click();
     await expect(tid("meeting-report")).toBeVisible();
     await expect(lead.locator(".wr-quote")).toHaveCount(0);
+    await admin.goto(link);
+    await expect(admin.getByText("会议已结束或你没有此会话的访问权限。")).toBeVisible();
+    await expect(admin.getByTestId("meeting-lobby")).toHaveCount(0);
   } catch (error) {
     await Promise.all(
       pages.map(async (p, i) => {

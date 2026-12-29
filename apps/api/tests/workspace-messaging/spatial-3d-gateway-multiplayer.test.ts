@@ -152,6 +152,34 @@ describe("3D Multiplayer /messaging/yjs WebSocket Gateway (R05-R08)", () => {
     expect(eve.received.some((f) => f.type === "huddle-signal")).toBe(false);
   });
 
+  it("accepts pagehide only on the attached meeting socket and leaves other tabs online", async () => {
+    const { port, presence, principalsMap } = await startTestGateway();
+    const orgId = toOrgId("org-meeting-tabs");
+    const roomId = "33333333-3333-4333-8333-333333333333";
+    const userId = "alice";
+    principalsMap.set(userId, { orgId, userId });
+    const meeting = await connectPeer(port, userId);
+    const messages = await connectPeer(port, userId);
+    presence.onMeetingDeparture(async (org, room, user, _id, absent) => {
+      if (absent()) presence.leaveHuddle(org, room, user);
+    });
+    const session = presence.startOrJoinHuddle(orgId, roomId, "demo", { userId, displayName: userId, avatarUrl: null },
+      { mode: "audio", record: false });
+    const send = async (peer: typeof meeting, action: "attach" | "leave", ts: number) => {
+      peer.ws.send(JSON.stringify({
+        type: "meeting-attendance", roomId, huddleId: session.huddleId, joinedAt: session.participants[0]!.joinedAt, action,
+      }));
+      peer.ws.send(JSON.stringify({ type: "ping", ts }));
+      await expect.poll(() => peer.received.some((f) => f.type === "pong" && f.ts === ts)).toBe(true);
+    };
+    await send(meeting, "attach", 1);
+    await send(messages, "leave", 2);
+    expect(presence.getHuddle(orgId, roomId)).toBeTruthy();
+    await send(meeting, "leave", 3);
+    expect(presence.getHuddle(orgId, roomId)).toBeNull();
+    expect(presence.getPresence(orgId, userId)?.presence).toBe("online");
+  });
+
   it("sanitizes 3D huddle-signal payloads: rejects NaN/Infinity and clamps out-of-bounds coords", () => {
     expect(sanitizeHuddlePayload("seat", { x: Number.NaN, z: 1, yaw: 0 })).toBeNull();
     expect(sanitizeHuddlePayload("seat", { x: 1, z: Number.POSITIVE_INFINITY, yaw: 0 })).toBeNull();

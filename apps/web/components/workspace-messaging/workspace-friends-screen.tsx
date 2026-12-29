@@ -386,24 +386,16 @@ function WorkspaceMessagingHub({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // Deep-link support (?room=...&huddle=1)
+  // A room link alone (including legacy ?huddle=1) is never authority to create a meeting.
+  const selectLinkedRoom = React.useCallback((roomId: string) => {
+    setTarget({ kind: "channel", roomId });
+  }, []);
+  // The direct-room directory may arrive after the invitation.
   React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const roomParam = params.get("room");
-    const huddleParam = params.get("huddle");
-    if (roomParam) {
-      setTarget({ kind: "channel", roomId: roomParam });
-      if (huddleParam === "1" && !params.has("meeting") && !params.has("report") && !localOnly) {
-        void startOrJoinHuddle(sessionToken, roomParam, { mode: "3d" })
-          .then((h) => {
-            setJoinedHuddle(h);
-            setHuddleExpanded(true);
-          })
-          .catch(() => {});
-      }
-    }
-  }, [sessionToken, localOnly]);
+    if (target?.kind !== "channel") return;
+    const direct = directRooms.find((room) => room.roomId === target.roomId);
+    if (direct) setTarget({ kind: "direct", roomId: direct.roomId, peer: direct.peer });
+  }, [target, directRooms]);
 
   // Subscribe active room in Yjs client
   React.useEffect(() => {
@@ -858,6 +850,13 @@ function WorkspaceMessagingHub({
         connected={connectionState === "connected"}
         local={localOnly}
         blocked={!!joinedHuddle}
+        selectLinkedRoom={selectLinkedRoom}
+        joinSpatial={async (invitation) => {
+          const options = { mode: invitation.mode, expectedId: invitation.huddleId };
+          const session = await startOrJoinHuddle(sessionToken, invitation.roomId, options);
+          setJoinedHuddle(session);
+          setHuddleExpanded(true);
+        }}
         beforeJoin={() => voiceMeshRef.current?.leave()}
         onRoom={(roomId) => {
           setMeetingRoom(roomId);

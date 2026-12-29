@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { Box, ChevronDown, History as Past, Phone, Video } from "lucide-react";
 import { EditionSwitch } from "@/components/shell/edition-switch";
 import { Button } from "@/components/ui/button";
@@ -111,14 +112,29 @@ interface Props {
   connected: boolean;
   onRoom: (room: string | null) => void;
   onShared: (room: string) => void;
+  selectLinkedRoom: (room: string) => void;
+  joinSpatial: (invitation: HuddleSession) => Promise<void>;
   beforeJoin: () => void;
   blocked: boolean;
 }
+
+/** Subscribe inside a Suspense boundary so query-only navigation works on the messages page too. */
+function MeetingLinks({ onChange }: { onChange: (query: string) => void }) {
+  const query = useSearchParams()?.toString() ?? "";
+  React.useEffect(() => {
+    onChange(query);
+  }, [query, onChange]);
+  return null;
+}
+
 export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetings(
-  { token, selfId, name, local, client, connected, onRoom, onShared, beforeJoin, blocked },
+  { token, selfId, name, local, client, connected, onRoom, onShared, beforeJoin, blocked, selectLinkedRoom, joinSpatial },
   ref,
 ) {
   const [intent, setIntent] = React.useState<Intent>();
+  const [query, setQuery] = React.useState("");
+  const [spatial, setSpatial] = React.useState<HuddleSession>();
+  const [joiningSpatial, setJoiningSpatial] = React.useState(false);
   const [history, setHistory] = React.useState("");
   const [report, setReport] = React.useState("");
   const [message, setMessage] = React.useState("");
@@ -169,8 +185,12 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       else setHistory(room);
     },
   }));
+  const linkedRoom = new URLSearchParams(query).get("room");
   React.useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
+    if (linkedRoom) selectLinkedRoom(linkedRoom);
+  }, [linkedRoom, selectLinkedRoom]);
+  React.useEffect(() => {
+    const params = new URLSearchParams(query);
     const roomId = params.get("room"),
       expectedId = params.get("meeting"),
       reportId = params.get("report");
@@ -183,13 +203,28 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       setReport(reportId);
       return;
     }
+    if (current.current) {
+      minimize(false);
+      return;
+    }
+    if (blocked) {
+      setMessage("请先离开正在参加的 3D 会议。");
+      return;
+    }
     let ignore = false;
+    setMessage("");
+    setSpatial(undefined);
+    setIntent(undefined);
     void listActiveHuddles(token)
       .then(({ items }) => {
-        if (ignore) return;
-        const meeting = items.find((m) => m.roomId === roomId && m.huddleId === expectedId && m.meeting);
+        if (ignore || current.current) return;
+        const meeting = items.find((m) => m.active && m.roomId === roomId && m.huddleId === expectedId);
         if (!meeting) {
           setMessage("会议已结束或你没有此会话的访问权限。");
+          return;
+        }
+        if (!meeting.meeting) {
+          setSpatial(meeting);
           return;
         }
         setIntent({
@@ -202,11 +237,18 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       })
       .catch(() => {
         if (!ignore) setMessage("无法读取邀请，请检查网络并重新打开链接。");
+      })
+      .finally(() => {
+        // Consume just this invitation so clicking the same notification again reopens its preview.
+        const url = new URL(window.location.href);
+        if (ignore || url.searchParams.toString() !== query) return;
+        url.searchParams.delete("meeting");
+        window.history.replaceState(null, "", url);
       });
     return () => {
       ignore = true;
     };
-  }, [local, token]);
+  }, [local, token, query, blocked]);
   async function enter(stream: MediaStream, title: string, record: boolean) {
     if (!client || !intent || !connected || current.current)
       throw new Error("会议服务尚未连接，请稍后重试。");
@@ -244,6 +286,27 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
   }
   return (
     <>
+      <React.Suspense fallback={null}>
+        <MeetingLinks onChange={setQuery} />
+      </React.Suspense>
+      {spatial && (
+        <Modal title="加入 3D 会议" close={() => !joiningSpatial && setSpatial(undefined)}>
+          <p className="mp-copy">{spatial.title}</p>
+          <footer>
+            <button className="mp-primary" disabled={joiningSpatial} onClick={async () => {
+              setJoiningSpatial(true);
+              try {
+                await joinSpatial(spatial);
+              } catch {
+                setMessage("未能加入，请确认会议仍在进行且网络连接正常。");
+              } finally {
+                setSpatial(undefined);
+                setJoiningSpatial(false);
+              }
+            }}>加入会议</button>
+          </footer>
+        </Modal>
+      )}
       {needsCloud && (
         <Dialog open onOpenChange={setNeedsCloud}>
           <DialogContent>
@@ -267,6 +330,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       )}
       {intent && (
         <Lobby
+          key={intent.expectedId ?? intent.roomId}
           name={name}
           intent={intent}
           ready={!!client && connected}
@@ -290,6 +354,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       )}
       {report && (
         <Report
+          key={report}
           token={token}
           id={report}
           close={() => {

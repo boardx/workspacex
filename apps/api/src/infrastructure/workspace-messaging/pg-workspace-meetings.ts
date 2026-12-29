@@ -71,8 +71,8 @@ export class PgWorkspaceMeetings {
     protected readonly presence: WorkspacePresenceRegistry,
     protected readonly notifications?: NotificationPublisher,
   ) {
-    presence.onMeetingDeparture(async (orgId, roomId, userId, huddleId) => {
-      await this.depart({ orgId: toOrgId(orgId), userId }, roomId, huddleId, true);
+    presence.onMeetingDeparture(async (orgId, roomId, userId, huddleId, stillAbsent) => {
+      await this.depart({ orgId: toOrgId(orgId), userId }, roomId, huddleId, undefined, stillAbsent);
     });
   }
 
@@ -181,17 +181,18 @@ export class PgWorkspaceMeetings {
     });
   }
 
-  leaveHuddle(actor: Principal, roomId: string, expectedId?: string) {
-    return this.depart(actor, roomId, expectedId, false);
+  leaveHuddle(actor: Principal, roomId: string, expectedId?: string, expectedJoinedAt?: string) {
+    return this.depart(actor, roomId, expectedId, expectedJoinedAt);
   }
 
-  private depart(actor: Principal, roomId: string, expectedId: string | undefined, disconnected: boolean) {
+  private depart(actor: Principal, roomId: string, expectedId?: string, expectedJoinedAt?: string, stillAbsent?: () => boolean) {
     const { orgId, userId } = actor;
     return this.mutate(actor, roomId, async () => {
       const current = this.presence.getHuddle(orgId, roomId);
-      if (!current || (disconnected && this.presence.isConnected(orgId, userId))) return { roomId, huddle: null };
+      if (!current || (stillAbsent && !stillAbsent())) return { roomId, huddle: null };
       if (current.meeting ? expectedId !== current.huddleId : expectedId !== undefined) missing();
-      if (!current.participants.some((p) => p.userId === userId)) return { roomId, huddle: null };
+      const participant = current.participants.find((p) => p.userId === userId);
+      if (!participant || (expectedJoinedAt && participant.joinedAt !== expectedJoinedAt)) return { roomId, huddle: null };
       const audience = await this.db.withTenant(orgId, async (tx) => {
         if (current.meeting) {
           if (current.participants.length === 1) {
