@@ -62,6 +62,7 @@ it("本地音量表检测静音、过载与恢复，停止时断开分析器且�
   const close = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("AudioContext", class {
     state = "running";
+    sampleRate = 48000;
     createMediaStreamSource = () => source;
     createAnalyser = () => analyser;
     close = close;
@@ -69,6 +70,7 @@ it("本地音量表检测静音、过载与恢复，停止时断开分析器且�
   const view = render(<MicrophoneMeter track={microphone()} />);
   expect(source.connect).toHaveBeenCalledOnce();
   expect(source.connect).toHaveBeenCalledWith(analyser);
+  expect(analyser.fftSize).toBe(8192); // Cover the full interval, including short sounds.
   act(() => vi.advanceTimersByTime(5000));
   expect(screen.getByRole("status")).toHaveTextContent("未检测到声音");
   sample = 1;
