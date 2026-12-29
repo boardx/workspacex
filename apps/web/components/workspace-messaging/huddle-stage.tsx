@@ -145,7 +145,7 @@ export function HuddleStage({
   }, [session.participants, session.startedAt, aiFacilitatorEnabled, captionsOn, recapBusy]);
 
   const micStreamRef = React.useRef<MediaStream | null>(null);
-  const micRequest = React.useRef(0);
+  const micRequest = React.useRef<symbol | null>(null);
   const { local, remote, toggle } = useHuddleVideo(
     session, selfUserId, yjsClient, onUpdateMe, () => setStageView("grid"), setMediaNotice,
   );
@@ -192,7 +192,7 @@ export function HuddleStage({
   // Clean up local media tracks on unmount
   React.useEffect(() => {
     return () => {
-      micRequest.current++;
+      micRequest.current = null;
       if (micRafRef.current !== null) {
         cancelAnimationFrame(micRafRef.current);
         micRafRef.current = null;
@@ -259,7 +259,8 @@ export function HuddleStage({
 
   // Mic toggle backed by WebRtcVoiceMesh (with local Web Audio meter fallback when mesh is unavailable)
   const toggleMic = async () => {
-    const request = ++micRequest.current;
+    const request = Symbol();
+    micRequest.current = request;
     const nextMuted = !muted;
     setMediaNotice(null);
     if (voiceMeshRef.current) {
