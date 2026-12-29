@@ -299,7 +299,9 @@ export function useChatAttachments(opts: {
   const previousThreadIdRef = React.useRef(threadId);
   const uploads = React.useRef(new Map<string, {threadId: string; bearer?: string; serverId?: string}>());
   const removals = React.useRef(new Set<string>());
-  const cancelling = React.useRef(new Set<string>());
+  const cancelling = React.useRef(new Map<string, Promise<boolean>>());
+  // A replacement reserves its predecessor's slot until the server confirms DELETE.
+  const replacements = React.useRef(new Map<string, string>());
   React.useEffect(() => {
     // 切线程：清空本地附件态（不影响服务端已落的 pending 行，那些随线程/未挂而存在）。
     // ⚠ "还没有线程"（空串）→ 按需解析出真实 id 不是切线程，是同一段对话刚刚有了
@@ -307,6 +309,7 @@ export function useChatAttachments(opts: {
     const previous = previousThreadIdRef.current;
     previousThreadIdRef.current = threadId;
     if (previous === "" || previous === threadId) return;
+    replacements.current.clear();
     setAttachments([]);
     setBanner(null);
     setConfirmingId(null);
@@ -316,25 +319,29 @@ export function useChatAttachments(opts: {
     setAttachments((cur) => cur.map((a) => (a.localId === localId ? { ...a, ...next } : a)));
   }, []);
 
-  const cancelUploaded = React.useCallback(async (localId: string) => {
+  const cancelUploaded = React.useCallback((localId: string): Promise<boolean> => {
+    const pending = cancelling.current.get(localId);
+    if (pending) return pending;
     const origin = uploads.current.get(localId);
-    if (!origin?.serverId || cancelling.current.has(localId)) return;
+    if (!origin?.serverId) return Promise.resolve(false);
     if (isLocalAttachmentId(origin.serverId)) {
       setAttachments(cur => cur.filter(a => a.localId !== localId));
       uploads.current.delete(localId); removals.current.delete(localId);
-      return;
+      return Promise.resolve(true);
     }
-    cancelling.current.add(localId);
     patch(localId, {removing: true, removalRequested: true, removalError: undefined, removalCopy: undefined});
-    try {
-      await cancelPendingAttachment(origin.threadId, origin.serverId, origin.bearer);
+    const cancellation = cancelPendingAttachment(origin.threadId, origin.serverId, origin.bearer).then(() => {
       setAttachments(cur => cur.filter(a => a.localId !== localId));
       uploads.current.delete(localId); removals.current.delete(localId);
-    } catch (error) {
+      return true;
+    }, (error: unknown) => {
       const display = attachmentCopy(error instanceof ApiError && error.status === 409
         ? "chatAttachments.alreadySent" : "chatAttachments.removeFailed");
       patch(localId, {removing: false, removalError: display.text, removalCopy: display.copy});
-    } finally { cancelling.current.delete(localId); }
+      return false;
+    }).finally(() => { cancelling.current.delete(localId); });
+    cancelling.current.set(localId, cancellation);
+    return cancellation;
   }, [patch]);
 
   // Delay only the existing cancellation call. A retry after a server error still
@@ -346,6 +353,10 @@ export function useChatAttachments(opts: {
     }
     deferred.current.clear();
   }, [cancelUploaded]);
+  React.useEffect(() => {
+    const waiting = replacements.current;
+    return () => waiting.clear();
+  }, []);
   React.useEffect(() => {
     window.addEventListener("pagehide", commitRemovals);
     return () => {
@@ -477,7 +488,8 @@ export function useChatAttachments(opts: {
     const list = Array.from(files);
     if (list.length === 0) return;
 
-    let running = attachmentsRef.current.filter(a => !a.undoPosition || a.removalError).length;
+    const visible = attachmentsRef.current.filter(a => !a.undoPosition || a.removalError).length;
+    let running = visible;
     let nextBanner: BannerState | null = null;
     const toUpload: Array<{ localId: string; file: File }> = [];
     const added: LiveAttachment[] = [];
@@ -503,12 +515,37 @@ export function useChatAttachments(opts: {
       running += 1;
     }
 
-    if (running + deferred.current.size > MAX_ATTACHMENTS) commitRemovals();
     setBanner(nextBanner);
-    if (added.length > 0) setAttachments((cur) => cur.concat(added)); // 纯合并，StrictMode 调几次结果都一样
-    // 真实网络请求在此触发，且只在这一条真实调用路径上触发一次（不在任何 setState updater 里）。
-    queueMicrotask(() => { for (const u of toUpload) void doUpload(u.localId, u.file); });
-  }, [commitRemovals, doUpload]);
+    if (!added.length) return;
+    // Reserve the visible rows before a second pick, even within one render.
+    const reserved = new Set(replacements.current.values());
+    const hidden = attachmentsRef.current.filter(a => a.undoPosition && !a.removalError && !reserved.has(a.localId))
+      .sort((a, b) => a.undoPosition! - b.undoPosition!);
+    const free = Math.max(0, MAX_ATTACHMENTS - visible - hidden.length);
+    attachmentsRef.current = attachmentsRef.current.concat(added);
+    setAttachments((cur) => cur.concat(added));
+    for (const [index, { localId, file }] of toUpload.entries()) {
+      const previous = hidden[index - free];
+      if (!previous) {
+        queueMicrotask(() => void doUpload(localId, file));
+        continue;
+      }
+      // Only end the undo windows needed for this batch. A timer may already
+      // have fired, in which case cancelUploaded joins the in-flight request.
+      replacements.current.set(localId, previous.localId);
+      window.clearTimeout(deferred.current.get(previous.localId));
+      deferred.current.delete(previous.localId);
+      void cancelUploaded(previous.localId).then((released) => {
+        if (!replacements.current.delete(localId)) return;
+        if (!released || !canWriteRef.current) {
+          setAttachments(cur => cur.filter(a => a.localId !== localId));
+          if (!released) setBanner({ kind: "count", ...attachmentCopy("chatAttachments.countBanner", { count: MAX_ATTACHMENTS }) });
+          return;
+        }
+        void doUpload(localId, file);
+      });
+    }
+  }, [cancelUploaded, doUpload]);
 
   const retry = React.useCallback((localId: string) => {
     if (!canWriteRef.current) return;
@@ -530,13 +567,14 @@ export function useChatAttachments(opts: {
     removals.current.add(localId);
     patch(localId, {removalRequested: true});
     if (uploads.current.get(localId)?.serverId) await cancelUploaded(localId);
-    else if (target.status !== "uploading") {
+    else if (replacements.current.delete(localId) || target.status !== "uploading") {
       setAttachments(cur => cur.filter(a => a.localId !== localId));
       uploads.current.delete(localId); removals.current.delete(localId);
     }
   }, [cancelUploaded, patch]);
 
   const clear = React.useCallback(() => {
+    replacements.current.clear();
     commitRemovals();
     setAttachments([]);
     setBanner(null);
