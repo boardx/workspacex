@@ -136,10 +136,11 @@ test("提交任务→切走→切回：run 事件流不可用时，恢复仍靠�
     }, { timeout: 60_000, intervals: [250, 500, 1_000] })
     .toBe(true);
 
-  // 切到另一条会话：真实路由导航，面板整体卸载——内存里的在途 run 状态到此全丢。
+  // 切回无会话的草稿，确认旧面板和在途消息已从当前视图卸载。
   await page.getByTestId("chat-thread-create").click();
-  await page.waitForURL(/\/chat\/[^/]+$/);
-  await expect(page).not.toHaveURL(firstThreadUrl);
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page.getByTestId("copilotkit-v2-empty")).toBeVisible();
+  await expect(page.getByTestId(`chat-thread-${firstThreadId}`)).toHaveAttribute("data-selected", "false");
 
   // Arm the observer before remounting. Requiring a real nonterminal response after
   // remount prevents a completed hydration path from masquerading as run recovery.

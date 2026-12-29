@@ -24,16 +24,18 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
  * 慢过 4 秒，兜底依然会触发）。改成重试软导航后，`assign` 断言全部替换成"`push`
  * 被再次调用"——兜底不再触碰 `window.location`，左栏因此不会重新挂载。
  */
-const { push, replace, listPersonalThreads, getThread, deleteThread, listThreadArtifacts, listThreadAttachments, listCapabilities, createPersonalThread, sessionState } = vi.hoisted(() => ({
+const { push, replace, listPersonalThreads, listThreads, getThread, deleteThread, listThreadArtifacts, listThreadAttachments, listCapabilities, createPersonalThread, createThread, sessionState } = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   listPersonalThreads: vi.fn(),
+  listThreads: vi.fn(),
   getThread: vi.fn(),
   deleteThread: vi.fn(),
   listThreadArtifacts: vi.fn(),
   listThreadAttachments: vi.fn(),
   listCapabilities: vi.fn(),
   createPersonalThread: vi.fn(),
+  createThread: vi.fn(),
   sessionState: {
     sessionToken: "provider-bearer",
     currentOrgId: "org-current",
@@ -50,21 +52,24 @@ vi.mock("@/components/session/session-provider", async (importOriginal) => ({
 }));
 vi.mock("@/lib/live-chat", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/live-chat")>()),
-  listPersonalThreads, getThread, deleteThread, listThreadArtifacts, listThreadAttachments, createPersonalThread,
+  listPersonalThreads, listThreads, getThread, deleteThread, listThreadArtifacts, listThreadAttachments, createPersonalThread, createThread,
 }));
 vi.mock("@/lib/live-capabilities", () => ({ listCapabilities }));
 vi.mock("@/components/chat/copilotkit-v2-panel", () => ({
-  CopilotKitV2Panel: ({ canWrite, canDecide, chatThreadId, onLeaveUnavailableThread }: {
+  CopilotKitV2Panel: vi.fn(({ canWrite, canDecide, chatThreadId, onLeaveUnavailableThread }: {
     canWrite: boolean; canDecide: boolean; chatThreadId: string | null; onLeaveUnavailableThread: () => void;
-  }) => <div data-testid="stub-copilotkit-v2-panel" data-can-write={String(canWrite)} data-can-decide={String(canDecide)}>
+  }) => <div data-testid="stub-copilotkit-v2-panel" data-thread-id={chatThreadId} data-can-write={String(canWrite)} data-can-decide={String(canDecide)}>
+    <textarea data-chat-input aria-label="Draft" />
     {chatThreadId && <button onClick={onLeaveUnavailableThread}>Leave unavailable conversation</button>}
-  </div>,
+  </div>),
 }));
 vi.mock("@/components/chat/chat-roster-panel", () => ({ RosterPanel: () => null }));
 vi.mock("@/components/chat/chat-task-inspector", () => ({ ChatTaskInspector: () => null }));
 vi.mock("@/components/chat/chat-artifact-preview-dialog", () => ({ ChatArtifactPreviewDialog: () => null }));
 
 import { I18nProvider } from "@/lib/i18n/provider";
+import * as guestStore from "@/lib/guest-chat-store";
+import { CopilotKitV2Panel } from "@/components/chat/copilotkit-v2-panel";
 import { CopilotKitV2Shell } from "@/components/chat/copilotkit-v2-shell";
 import { CHAT_SESSION_WIDTH, panelWidthStorageKey } from "@/lib/chat-workbench/panel-width";
 
@@ -92,8 +97,13 @@ beforeEach(() => {
   deleteThread.mockResolvedValue(undefined);
   listPersonalThreads.mockReset();
   listPersonalThreads.mockResolvedValue(TWO_THREADS);
+  listThreads.mockReset().mockResolvedValue(TWO_THREADS);
+  createThread.mockReset();
   createPersonalThread.mockReset();
   sessionState.sessionToken = "provider-bearer";
+  sessionState.userId = "user-current";
+  sessionState.currentOrgId = "org-current";
+  sessionState.orgIds = [sessionState.currentOrgId];
 });
 
 afterEach(() => {
@@ -537,132 +547,263 @@ describe("CopilotKitV2Shell — 第五轮（issue #2511）：兜底计时器与�
   });
 });
 
-describe("CopilotKitV2Shell — explicit new conversation isolation", () => {
-  it("reuses an owned empty conversation, then creates when a stale card hides a sent message", async () => {
-    const list = { groups: [{ label: "今天", cards: [THREAD_A, EMPTY_TOP] }], capabilities: ["thread.mutate"] };
-    listPersonalThreads.mockResolvedValue(list);
-    const emptyDetail = {
-      thread: { id: EMPTY_TOP.id, projectId: null, groupId: null, visibilityScope: "private", archived: false, createdBy: "user-current" },
-      messages: [], rightTabs: [], capabilities: ["composer.send"],
-    };
-    getThread.mockResolvedValue(emptyDetail);
-    createPersonalThread.mockResolvedValue({ threadId: "thr-after-send", version: 0, auditEventId: "ae", impactScope: null });
+describe("新建对话只打开草稿", () => {
+  const panel = () => screen.getByTestId("stub-copilotkit-v2-panel");
+  const newChat = () => fireEvent.click(screen.getByTestId("chat-thread-create"));
+  // 模拟面板收到 chat_thread_id；保留旧实例的回调以复现慢请求晚到。
+  function firstResponse() {
+    const resolve = vi.mocked(CopilotKitV2Panel).mock.lastCall?.[0]?.onThreadResolved;
+    if (!resolve) throw new Error("Missing onThreadResolved");
+    return resolve;
+  }
 
+  it("个人对话在空白页连续点新建不复用历史空会话、不建档，也能关掉移动端列表", async () => {
+    listPersonalThreads.mockResolvedValue({ ...TWO_THREADS, groups: [{ label: "今天", cards: [EMPTY_TOP] }] });
     render(<CopilotKitV2Shell initialThreadId={null} />);
-    await screen.findByTestId(`chat-thread-${EMPTY_TOP.id}`);
+    const oldCard = await screen.findByTestId(`chat-thread-${EMPTY_TOP.id}`);
     const toggle = screen.getByTestId("copilotkit-v2-mobile-list-toggle");
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByTestId("chat-task-workbench-thread-search").parentElement?.querySelector("kbd")).toHaveTextContent(/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K");
-    const button = screen.getByTestId("chat-thread-create");
-    fireEvent.click(button);
-    await waitFor(() => expect(push).toHaveBeenCalledWith(`/chat/${EMPTY_TOP.id}`));
+    const draft = panel();
+    const input = within(draft).getByRole("textbox", { name: "Draft" });
+    fireEvent.change(input, { target: { value: "还没写完" } });
+    newChat();
+    newChat();
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(input).toHaveValue("还没写完");
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(toggle);
-    fireEvent.click(screen.getByTestId(`chat-thread-${EMPTY_TOP.id}`));
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(createPersonalThread).not.toHaveBeenCalled();
-
-    // Another tab has sent a message while the list still advertises an empty card.
-    getThread.mockResolvedValue({ ...emptyDetail, messages: [{ id: "msg-sent", citations: [] }] });
-    fireEvent.click(button);
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/chat/thr-after-send"));
-    expect(createPersonalThread).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows the English default title without overriding automatic naming", async () => {
-    createPersonalThread.mockResolvedValue({ threadId: EMPTY_TOP.id, version: 0, auditEventId: "ae", impactScope: null });
-    render(<I18nProvider initialLocale="en"><CopilotKitV2Shell initialThreadId={null} /></I18nProvider>);
-    await screen.findByTestId(`chat-thread-${THREAD_A.id}`);
-    listPersonalThreads.mockResolvedValueOnce(TWO_THREADS).mockResolvedValueOnce({
-      groups: [{ label: "Today", cards: [EMPTY_TOP] }], capabilities: ["thread.mutate"],
-    });
-    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
-    expect(await screen.findByTestId(`chat-thread-${EMPTY_TOP.id}`)).toHaveTextContent("New conversation");
-    expect(createPersonalThread).toHaveBeenCalledWith(null, "provider-bearer");
-  });
-
-  it("discards an in-flight empty-thread check after the session changes", async () => {
-    const list = { groups: [{ label: "今天", cards: [EMPTY_TOP] }], capabilities: ["thread.mutate"] };
-    listPersonalThreads.mockResolvedValue(list);
-    let finishCheck: (detail: unknown) => void = () => {};
-    getThread.mockImplementationOnce(() => new Promise((resolve) => { finishCheck = resolve; }));
-    const view = render(<CopilotKitV2Shell initialThreadId={null} />);
-    await screen.findByTestId(`chat-thread-${EMPTY_TOP.id}`);
-    fireEvent.click(screen.getByTestId("chat-thread-create"));
-    await waitFor(() => expect(getThread).toHaveBeenCalledWith(EMPTY_TOP.id, null, "provider-bearer"));
-
-    sessionState.sessionToken = "replacement-bearer";
-    view.rerender(<CopilotKitV2Shell initialThreadId={null} />);
-    await act(async () => finishCheck({
-      thread: { id: EMPTY_TOP.id, projectId: null, visibilityScope: "private", archived: false, createdBy: "user-current" },
-      messages: [], rightTabs: [], capabilities: ["composer.send"],
-    }));
+    expect(oldCard).toHaveAttribute("data-selected", "false");
+    expect(panel()).toBe(draft);
+    expect(panel()).not.toHaveAttribute("data-thread-id");
+    expect(listPersonalThreads).toHaveBeenCalledTimes(1);
+    expect(getThread).not.toHaveBeenCalled();
     expect(createPersonalThread).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
-    expect(screen.getByTestId("chat-thread-create")).toBeEnabled();
   });
 
-  it("discards an in-flight empty-thread check after a newer sidebar selection", async () => {
-    const list = { groups: [{ label: "今天", cards: [EMPTY_TOP, THREAD_A] }], capabilities: ["thread.mutate"] };
-    listPersonalThreads.mockResolvedValue(list);
-    let finishCheck: (detail: unknown) => void = () => {};
-    getThread.mockImplementationOnce(() => new Promise((resolve) => { finishCheck = resolve; }));
-    render(<CopilotKitV2Shell initialThreadId={null} />);
-    await screen.findByTestId(`chat-thread-${EMPTY_TOP.id}`);
-    fireEvent.click(screen.getByTestId("chat-thread-create"));
-    await waitFor(() => expect(getThread).toHaveBeenCalledWith(EMPTY_TOP.id, null, "provider-bearer"));
-
-    fireEvent.click(screen.getByTestId(`chat-thread-${THREAD_A.id}`));
-    await act(async () => finishCheck({
-      thread: { id: EMPTY_TOP.id, projectId: null, visibilityScope: "private", archived: false, createdBy: "user-current" },
-      messages: [], rightTabs: [], capabilities: ["composer.send"],
-    }));
+  it("已有会话切回草稿后只导航一次，首发不卸载流式面板，再次新建清掉已解析的线程", async () => {
+    const writeUrl = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+    render(<CopilotKitV2Shell initialThreadId={THREAD_A.id} />);
+    const a = await screen.findByTestId(`chat-thread-${THREAD_A.id}`);
+    const previous = panel();
+    newChat();
+    const draft = panel();
+    expect(draft).not.toBe(previous);
+    expect(draft).not.toHaveAttribute("data-thread-id");
+    expect(a).toHaveAttribute("data-selected", "false");
+    newChat();
+    expect(panel()).toBe(draft);
+    expect(push.mock.calls).toEqual([["/chat"]]);
     expect(createPersonalThread).not.toHaveBeenCalled();
-    expect(push.mock.calls).toEqual([[`/chat/${THREAD_A.id}`]]);
-    expect(screen.getByTestId("chat-thread-create")).toBeEnabled();
+
+    const sent = { ...THREAD_B, id: "thr-first-send" };
+    listPersonalThreads.mockResolvedValue({ ...TWO_THREADS, groups: [{ label: "今天", cards: [sent, THREAD_A] }] });
+    await act(async () => firstResponse()(sent.id));
+    expect(writeUrl.mock.lastCall?.[2]).toBe(`/chat/${sent.id}`);
+    expect(panel()).toBe(draft);
+    expect(panel()).toHaveAttribute("data-thread-id", sent.id);
+    const sentCard = await screen.findByTestId(`chat-thread-${sent.id}`);
+    expect(sentCard).toHaveAttribute("data-selected", "true");
+
+    newChat();
+    expect(panel()).not.toBe(draft);
+    expect(panel()).not.toHaveAttribute("data-thread-id");
+    expect(sentCard).toHaveAttribute("data-selected", "false");
+    expect(push.mock.calls).toEqual([["/chat"], ["/chat"]]);
+    expect(createPersonalThread).not.toHaveBeenCalled();
   });
 
-  it("(d) 列表仍在读（threads 为 null）时连续点两次「新建」⇒ 只建一条，第二次点击被 pending 挡住", async () => {
-    // 独立 bearer：`threadListCache`（issue #2402）是模块级、按 bearer 分 key 的——
-    // 用默认 `provider-bearer` 会读到本文件前面用例留下的缓存，`threads` 不再是
-    // `null`，骨架帧断言就假阳性通过了。换一个没人用过的 bearer 才能保证这次挂载
-    // 真的从零开始、`loading` 骨架帧真实出现。
-    sessionState.sessionToken = "create-while-loading-bearer";
-    let resolveList: (value: typeof TWO_THREADS) => void = () => {};
-    listPersonalThreads.mockImplementationOnce(() => new Promise((resolve) => { resolveList = resolve; }));
-    let resolveCreate: (value: { threadId: string; version: number; auditEventId: string; impactScope: string | null }) => void = () => {};
-    createPersonalThread.mockImplementation(() => new Promise((resolve) => { resolveCreate = resolve; }));
-
+  it("首发已提交但还没收到线程 ID 时点新建，旧回执不能抢走第二份草稿", async () => {
+    const writeUrl = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
     render(<CopilotKitV2Shell initialThreadId={null} />);
-    // 列表还没回来：骨架态，不是"零对话"假空态（issue #2039 第 3 轮 gap #3）。
+    await screen.findByTestId(`chat-thread-${THREAD_A.id}`);
+    const sending = panel();
+    const late = firstResponse();
+    const submit = vi.mocked(CopilotKitV2Panel).mock.lastCall?.[0]?.onDraftSubmitted;
+    if (!submit) throw new Error("Missing onDraftSubmitted");
+    act(() => submit());
+    newChat();
+    const next = panel();
+    expect(next).not.toBe(sending);
+    const input = within(next).getByRole("textbox", { name: "Draft" });
+    fireEvent.change(input, { target: { value: "第二份草稿" } });
+    newChat();
+    await act(async () => late("thr-first-request"));
+    expect(panel()).toBe(next);
+    expect(panel()).not.toHaveAttribute("data-thread-id");
+    expect(input).toHaveValue("第二份草稿");
+    expect(writeUrl).not.toHaveBeenCalled();
+    expect(createPersonalThread).not.toHaveBeenCalled();
+    await act(async () => firstResponse()("thr-second-request"));
+    expect(panel()).toHaveAttribute("data-thread-id", "thr-second-request");
+    expect(writeUrl.mock.lastCall?.[2]).toBe("/chat/thr-second-request");
+  });
+
+  it("删除当前会话的请求晚于新建操作完成，移除旧卡片且不跳转到其他会话", async () => {
+    let finishDelete!: () => void;
+    deleteThread.mockImplementationOnce(() => new Promise<void>((resolve) => { finishDelete = resolve; }));
+    render(<CopilotKitV2Shell initialThreadId={THREAD_A.id} />);
+    const a = await screen.findByTestId(`chat-thread-${THREAD_A.id}`);
+    const wrapper = a.closest<HTMLElement>('[data-testid="chat-thread-selection-actions"]');
+    if (!wrapper) throw new Error("thread A card wrapper not found");
+    fireEvent.pointerDown(within(wrapper).getByTestId("chat-thread-card-menu-trigger"), { button: 0 });
+    fireEvent.click(screen.getByTestId("chat-thread-delete"));
+    fireEvent.click(screen.getByTestId("chat-thread-delete-submit"));
+    await waitFor(() => expect(deleteThread).toHaveBeenCalledTimes(1));
+    newChat();
+    const draft = panel();
+    listPersonalThreads.mockResolvedValue({ ...TWO_THREADS, groups: [{ label: "今天", cards: [THREAD_B] }] });
+    await act(async () => finishDelete());
+    expect(screen.queryByTestId("chat-thread-delete-confirm")).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`chat-thread-${THREAD_A.id}`)).not.toBeInTheDocument();
+    expect(screen.getByTestId(`chat-thread-${THREAD_B.id}`)).toHaveAttribute("data-selected", "false");
+    expect(panel()).toBe(draft);
+    expect(panel()).not.toHaveAttribute("data-thread-id");
+    expect(push.mock.calls).toEqual([["/chat"]]);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("旧草稿的首发回调不能抢回后选的会话或新的空白面板", async () => {
+    const writeUrl = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+    render(<CopilotKitV2Shell initialThreadId={null} />);
+    const card = await screen.findByTestId(`chat-thread-${THREAD_A.id}`);
+    const late = firstResponse();
+    fireEvent.click(card);
+    await act(async () => late("thr-too-late"));
+    expect(panel()).toHaveAttribute("data-thread-id", THREAD_A.id);
+    expect(card).toHaveAttribute("data-selected", "true");
+    newChat();
+    await act(async () => late("thr-too-late"));
+    expect(panel()).not.toHaveAttribute("data-thread-id");
+    expect(writeUrl).not.toHaveBeenCalled();
+    expect(push.mock.calls).toEqual([[`/chat/${THREAD_A.id}`], ["/chat"]]);
+  });
+
+  it.each([
+    ["provider-bearer", "second-bearer"],
+    ["guest-local-offline", "provider-bearer"],
+    ["provider-bearer", "guest-local-offline"],
+  ])("从 %s 切换到 %s 后拒收上一账号的首发回执", async (before, after) => {
+    const writeUrl = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+    vi.spyOn(guestStore, "hydrateGuestThreadsFromCore").mockResolvedValue(false);
+    vi.spyOn(guestStore, "hydrateGuestThreadDetailFromCore").mockResolvedValue(null);
+    sessionState.sessionToken = before;
+    const view = render(<CopilotKitV2Shell initialThreadId={null} />);
+    const late = firstResponse();
+    sessionState.sessionToken = after;
+    sessionState.userId = "user-after-switch";
+    sessionState.currentOrgId = "org-after-switch";
+    sessionState.orgIds = [sessionState.currentOrgId];
+    view.rerender(<CopilotKitV2Shell initialThreadId={null} />);
+    await act(async () => late("thr-other-account"));
+    expect(panel()).not.toHaveAttribute("data-thread-id");
+    expect(writeUrl).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(getThread).not.toHaveBeenCalled();
+    expect(screen.getByTestId("chat-thread-create")).toBeEnabled();
+    await act(async () => firstResponse()("thr-current-account"));
+    expect(panel()).toHaveAttribute("data-thread-id", "thr-current-account");
+  });
+
+  it("项目对话首发前不创建，导航和首发地址保留项目，旧导航计时器不会推回空白页", async () => {
+    const writeUrl = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+    render(<CopilotKitV2Shell initialThreadId={THREAD_A.id} projectId="p-1" />);
+    await screen.findByTestId(`chat-thread-${THREAD_A.id}`);
+    vi.useFakeTimers();
+    newChat();
+    newChat();
+    expect(panel()).not.toHaveAttribute("data-thread-id");
+    expect(createThread).not.toHaveBeenCalled();
+    expect(createPersonalThread).not.toHaveBeenCalled();
+    expect(listThreads).toHaveBeenCalledTimes(1);
+    await act(async () => firstResponse()(THREAD_B.id));
+    expect(writeUrl.mock.lastCall?.[2]).toBe(`/chat/${THREAD_B.id}?projectId=p-1`);
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_100); });
+    expect(push.mock.calls).toEqual([["/chat?projectId=p-1"]]);
+    expect(panel()).toHaveAttribute("data-thread-id", THREAD_B.id);
+  });
+
+  it("本地离线连续点新建不改历史，保留 guest 路由，首发才选中新会话", async () => {
+    sessionState.sessionToken = "guest-local-offline";
+    const writeUrl = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+    vi.spyOn(guestStore, "hydrateGuestThreadsFromCore").mockResolvedValue(false);
+    vi.spyOn(guestStore, "hydrateGuestThreadDetailFromCore").mockResolvedValue(null);
+    const { threadId } = guestStore.createGuestThread("已有本地对话");
+    const history = window.localStorage.getItem(guestStore.GUEST_CHAT_THREADS_STORAGE_KEY);
+    const create = vi.spyOn(guestStore, "createGuestThread");
+    try {
+      render(<CopilotKitV2Shell initialThreadId={threadId} />);
+      const card = await screen.findByTestId(`chat-thread-${threadId}`);
+      newChat();
+      const draft = panel();
+      newChat();
+      newChat();
+      expect(card).toHaveAttribute("data-selected", "false");
+      expect(panel()).toBe(draft);
+      expect(panel()).not.toHaveAttribute("data-thread-id");
+      expect(push.mock.calls).toEqual([["/chat?guest=1"]]);
+      expect(create).not.toHaveBeenCalled();
+      expect(window.localStorage.getItem(guestStore.GUEST_CHAT_THREADS_STORAGE_KEY)).toBe(history);
+      expect(createPersonalThread).not.toHaveBeenCalled();
+      guestStore.syncGuestThreadMessages("local-thr-first", [{ id: "m1", role: "user", content: "整理报告" }]);
+      await act(async () => firstResponse()("local-thr-first"));
+      expect(writeUrl.mock.lastCall?.[2]).toBe("/chat/local-thr-first?guest=1");
+      expect(panel()).toBe(draft);
+      expect(panel()).toHaveAttribute("data-thread-id", "local-thr-first");
+      const sent = await screen.findByTestId("chat-thread-local-thr-first");
+      expect(sent).toHaveAttribute("data-selected", "true");
+      expect(sent).toHaveTextContent("整理报告");
+    } finally {
+      window.localStorage.removeItem(guestStore.GUEST_CHAT_THREADS_STORAGE_KEY);
+    }
+  });
+
+  it("新建清除搜索词和已提交的筛选条件，让首发会话可见", async () => {
+    vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+    const unfiltered = [THREAD_A];
+    listPersonalThreads.mockImplementation(({ q }) => Promise.resolve({
+      ...TWO_THREADS, groups: q ? [] : [{ label: "今天", cards: [...unfiltered] }],
+    }));
+    render(<CopilotKitV2Shell initialThreadId={null} />);
+    await screen.findByTestId(`chat-thread-${THREAD_A.id}`);
+    const search = screen.getByTestId("chat-task-workbench-thread-search");
+    fireEvent.change(search, { target: { value: "不匹配" } });
+    await screen.findByTestId("chat-task-workbench-thread-search-empty");
+    newChat();
+    expect(search).toHaveValue("");
+    await screen.findByTestId(`chat-thread-${THREAD_A.id}`);
+    expect(listPersonalThreads.mock.lastCall?.[0].q).toBeNull();
+    expect(createPersonalThread).not.toHaveBeenCalled();
+    unfiltered.unshift(THREAD_B);
+    await act(async () => firstResponse()(THREAD_B.id));
+    expect(await screen.findByTestId(`chat-thread-${THREAD_B.id}`)).toHaveAttribute("data-selected", "true");
+  });
+
+  it("英文历史中的空对话保留默认标题，新建不会选中或覆盖它", async () => {
+    listPersonalThreads.mockResolvedValue({ ...TWO_THREADS, groups: [{ label: "Today", cards: [EMPTY_TOP] }] });
+    render(<I18nProvider initialLocale="en"><CopilotKitV2Shell initialThreadId={null} /></I18nProvider>);
+    const oldCard = await screen.findByTestId(`chat-thread-${EMPTY_TOP.id}`);
+    expect(oldCard).toHaveTextContent("New conversation");
+    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    expect(oldCard).toHaveAttribute("data-selected", "false");
+    expect(createPersonalThread).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("首次列表仍在加载时连续点新建也不触发创建或重复拉取", async () => {
+    sessionState.sessionToken = "create-while-loading-bearer";
+    let resolveList!: (value: typeof TWO_THREADS) => void;
+    listPersonalThreads.mockImplementationOnce(() => new Promise((resolve) => { resolveList = resolve; }));
+    render(<CopilotKitV2Shell initialThreadId={null} />);
     await screen.findByTestId("loading");
-
-    const button = screen.getByTestId("chat-thread-create");
-    fireEvent.click(button);
-    fireEvent.click(button); // 紧接着再点一次——按钮此刻应已因 `createPending` 变 disabled
-
-    await waitFor(() => expect(createPersonalThread).toHaveBeenCalledTimes(1));
-
-    // 让首次列表读取回来，再让 create 回来，全程只应该有一次 create + 一次导航。
+    newChat();
+    newChat();
     resolveList(TWO_THREADS);
     await screen.findByTestId(`chat-thread-${THREAD_A.id}`);
-    resolveCreate({ threadId: "thr-new-d", version: 0, auditEventId: "ae-d", impactScope: null });
-
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/chat/thr-new-d"));
-    expect(push).toHaveBeenCalledTimes(1);
-    expect(createPersonalThread).toHaveBeenCalledTimes(1);
-  });
-
-  it("(e) createPersonalThread 失败 ⇒ 不导航、不产生假成功，失败落地为可见错误", async () => {
-    createPersonalThread.mockRejectedValue(new Error("网络错误"));
-
-    render(<CopilotKitV2Shell initialThreadId={null} />);
-    await screen.findByTestId(`chat-thread-${THREAD_A.id}`); // TWO_THREADS 顶卡是 THREAD_A（done），走 create 分支
-
-    fireEvent.click(screen.getByTestId("chat-thread-create"));
-
-    await screen.findByTestId("copilotkit-v2-create-thread-error");
+    expect(listPersonalThreads).toHaveBeenCalledTimes(1);
+    expect(createPersonalThread).not.toHaveBeenCalled();
+    expect(panel()).not.toHaveAttribute("data-thread-id");
     expect(push).not.toHaveBeenCalled();
   });
 });

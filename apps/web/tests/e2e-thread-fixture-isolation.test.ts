@@ -8,18 +8,9 @@ import {
 } from "../e2e/support/authoritative-thread";
 
 /**
- * issue #3118 的反证。
- *
- * 被证明的命题：**「点『新建对话』按钮 ⇒ 拿到一条干净的新线程」不成立**，
- * 因此每一个靠点按钮建线程的 e2e helper 都可能落到别的用例刚建出来的线程上；
- * 换成权威端口（`POST /chat/threads/mutate`，`op: "create"`）之后不会。
- *
- * ## 为什么这层能证明，不用起真栈
- *
- * 复用规则完全长在前端 `copilotkit-v2-shell.tsx` 的 `handleCreate` 里，且只有一条：
- * 「分组最上面那条 `status === "not-started"` 就直接进那一条，否则才建新的」。
- * 本文件的 `FakeChatBackend.clickCreateButton()` 逐字实现这一条（见其头注的源码引用），
- * 于是「按钮」与「端口」的差别在这一层就是确定的、可复现的，不依赖并发时序。
+ * 保留 #3118 的历史反例。旧版按钮复用空会话，曾让两条测试共享同一条线程。
+ * #8805 起按钮只打开草稿，首发前没有 ID。需要持久化空线程的测试仍应显式调用创建接口。
+ * 这里模拟旧版行为，当前按钮语义由 copilotkit-v2-shell-thread-switch 和浏览器回归覆盖。
  *
  * ⚠ 纪律（AGENTS.md「红 ≠ 跑过」）：本文件里每一条「修复前会红」的分支都**真的执行了
  * 旧路径**并断言它坏（`expect(...).toBe(sameId)`），不是只断言新路径好——只断言新路径好
@@ -35,18 +26,7 @@ interface FakeThread {
   readonly createdAt: number;
 }
 
-/**
- * 产品线程列表 + 那颗按钮的复用语义的确定性替身。
- *
- * `clickCreateButton` 逐字对应 `apps/web/components/chat/copilotkit-v2-shell.tsx`
- * 的 `handleCreate`：
- *
- * ```ts
- * const topCard = threads?.groups[0]?.cards[0];
- * if (topCard?.status === "not-started") { …进那一条，直接 return… }
- * const result = await createWorkbenchThread(projectId);
- * ```
- */
+/** 旧版线程列表和复用行为的确定性替身。 */
 class FakeChatBackend {
   private readonly threads: FakeThread[] = [];
   private nextId = 1;
@@ -64,7 +44,7 @@ class FakeChatBackend {
     return thread.id;
   }
 
-  /** UI「新建对话」按钮：顶部已是空线程就复用它（#2094 裁决，产品的正确行为）。 */
+  /** 旧版「新建对话」会复用顶部空线程（#2094）。 */
   clickCreateButton(): string {
     const topCard = [...this.threads].sort((a, b) => b.createdAt - a.createdAt)[0];
     if (topCard?.status === "not-started") return topCard.id;

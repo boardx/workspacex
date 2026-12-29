@@ -101,12 +101,20 @@ test("real voice audio, interrupt, persisted hangup and remote disconnect cleanu
   await page.getByTestId("agent-detail-start-chat").click();
   await expect(page.getByTestId("copilotkit-v2-input")).toBeVisible();
   await page.getByTestId("chat-thread-create").click();
-  await page.waitForURL(url => /^\/chat\/[^/]+$/.test(url.pathname));
-  const threadId = decodeURIComponent(new URL(page.url()).pathname.split("/").at(-1)!);
-  expect(await messages(page, threadId)).toHaveLength(0);
+  await expect(page).toHaveURL(url => url.pathname === "/chat");
+  await expect(page.getByTestId("copilotkit-v2-thread-list").locator('[aria-current="page"]')).toHaveCount(0);
   const baselineIds = new Set((await observation(page)).map(connection => connection.id));
 
+  // Voice allocates a thread to authorize the call, but only binds the URL on persisted hangup.
+  const creation = page.waitForResponse(response => response.request().method() === "POST"
+    && new URL(response.url()).pathname.endsWith("/chat/threads/mutate")
+    && response.request().postDataJSON()?.op === "create");
   await page.getByTestId("chat-composer-realtime-voice").click();
+  const created = await creation;
+  expect(created.ok()).toBe(true);
+  const { threadId } = await created.json() as { threadId: string };
+  expect(threadId).toBeTruthy();
+  expect(await messages(page, threadId)).toHaveLength(0);
   await expect(page.getByTestId("realtime-voice-title")).toHaveText("与产品经理实时对话");
   await expect(page.getByTestId("realtime-voice-status")).toHaveAttribute("data-phase", "live", { timeout: 30_000 });
   await expect(page.getByTestId("realtime-voice-caption-user")).toContainText(OMNI_SAMPLE_USER_TRANSCRIPT);
@@ -132,6 +140,7 @@ test("real voice audio, interrupt, persisted hangup and remote disconnect cleanu
   await picture(page, info, "02-interrupted-and-muted");
   await page.getByTestId("realtime-voice-hangup").click();
   await expect(page.getByTestId("realtime-voice-session")).toHaveCount(0);
+  await expect(page).toHaveURL(url => url.pathname === `/chat/${encodeURIComponent(threadId)}`);
   await expect.poll(async () => (await messages(page, threadId)).filter(message => message.authorKind === "human" && message.text === OMNI_SAMPLE_USER_TRANSCRIPT).length).toBeGreaterThan(0);
   await expect.poll(async () => (await messages(page, threadId)).some(message => message.authorKind === "agent" && message.agentId === product!.agentId && message.text.includes("我是产品经理"))).toBe(true);
   await expect(page.getByTestId("copilotkit-v2-messages")).toContainText(OMNI_SAMPLE_USER_TRANSCRIPT);

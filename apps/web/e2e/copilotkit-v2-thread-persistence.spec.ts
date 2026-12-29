@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { CHAT_READ_E2E } from "./chat-read-fixture";
+import { login, warmUpCopilotRuntimeRoute } from "./chat-task-workbench-fixture";
+import { awaitStoredHumanMessage, storedMessages } from "./support/chat-path-coverage";
 import { createThreadViaApi, openAuthoritativeFreshThread } from "./support/authoritative-thread";
 
 /**
@@ -24,26 +25,6 @@ import { createThreadViaApi, openAuthoritativeFreshThread } from "./support/auth
  * 消息区包含发送的原始文字，不需要额外解析 wire 帧。
  */
 test.setTimeout(300_000);
-
-async function login(page: Page): Promise<void> {
-  await page.goto("/login");
-  await page.getByTestId("login-email").fill(CHAT_READ_E2E.email);
-  await page.getByTestId("login-password").fill(CHAT_READ_E2E.password);
-  await page.getByTestId("login-submit").click();
-  await page.waitForURL(/\/home$/);
-}
-
-async function warmUpCopilotRuntimeRoute(page: Page): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        const res = await page.request.get("/api/copilotkit/info");
-        return res.status();
-      },
-      { timeout: 60_000, intervals: [500, 1_000, 2_000] },
-    )
-    .toBe(200);
-}
 
 /**
  * 新建/切换到一条**空线程**之后，等这块面板真的可以接收输入了再打字。
@@ -133,30 +114,77 @@ test("发消息→整页刷新→消息仍在（URL 绑定的持久化 chatThrea
   await expect(page.getByTestId("copilotkit-v2-messages")).toContainText(marker, { timeout: 30_000 });
 });
 
-test("#6531 English new conversation reuses the existing empty draft", async ({ page }) => {
+test("#6531 English New conversation keeps a draft until the first send, even with an empty thread", async ({ page }) => {
   await login(page);
+  await warmUpCopilotRuntimeRoute(page);
   await page.context().addCookies([{ name: "workspacex-locale", value: "en", url: page.url() }]);
-  await page.goto("/chat");
-  const create = page.getByRole("button", { name: "New conversation", exact: true });
-  await create.click();
-  await expect(page).toHaveURL(/\/chat\/[^/]+$/);
-  await waitForEmptyThreadReady(page);
-  const emptyThreadUrl = page.url();
-  const emptyThreadId = new URL(emptyThreadUrl).pathname.split("/").pop()!;
-  await expect(page.getByTestId(`chat-thread-${emptyThreadId}`)).toContainText("New conversation");
-
-  let duplicateCreates = 0;
+  const emptyThreadId = await openAuthoritativeFreshThread(page);
+  const oldCard = page.getByTestId(`chat-thread-${emptyThreadId}`);
+  await expect(oldCard).toHaveAttribute("aria-current", "page");
+  await expect(oldCard).toContainText("New conversation");
+  const create = page.getByTestId("chat-thread-create");
+  await expect(create).toHaveAccessibleName("New conversation");
+  const input = page.getByTestId("copilotkit-v2-input");
+  const marker = `First send from a draft ${Date.now()}`;
+  let creates = 0;
   page.on("request", (request) => {
     if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/chat/threads/mutate")
-      && request.postDataJSON()?.op === "create") duplicateCreates++;
+      && request.postDataJSON()?.op === "create") creates++;
   });
-  const checkedDraft = page.waitForResponse((response) =>
-    response.request().method() === "GET" && new URL(response.url()).pathname.endsWith(`/chat/threads/${emptyThreadId}`));
-  await create.click();
-  expect((await checkedDraft).ok()).toBe(true);
-  await expect(create).toBeEnabled();
-  await expect(page).toHaveURL(emptyThreadUrl);
-  expect(duplicateCreates).toBe(0);
+  for (let click = 0; click < 3; click++) {
+    await create.click();
+    await expect(page).toHaveURL(/\/chat$/);
+    await waitForEmptyThreadReady(page);
+    await expect(oldCard).toHaveAttribute("data-selected", "false");
+    await expect(page.getByTestId("copilotkit-v2-thread-list").locator('[aria-current="page"]')).toHaveCount(0);
+    await expect(create).toBeEnabled();
+    if (click === 0) await input.fill(marker);
+    await expect(input).toHaveValue(marker);
+  }
+  expect(creates).toBe(0);
+  await page.getByTestId("copilotkit-v2-send").click();
+  await expect(page).toHaveURL(/\/chat\/[^/]+$/);
+  const sentId = new URL(page.url()).pathname.split("/").pop()!;
+  expect(sentId).not.toBe(emptyThreadId);
+  await expect(page.getByTestId(`chat-thread-${sentId}`)).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("copilotkit-v2-messages")).toContainText(marker, { timeout: 60_000 });
+  const saved = await awaitStoredHumanMessage(page, sentId, marker);
+  expect(saved.filter(message => message.authorKind === "human")).toHaveLength(1);
+  expect(await storedMessages(page, emptyThreadId)).toHaveLength(0);
+  await oldCard.click();
+  await expect(page).toHaveURL(`/chat/${emptyThreadId}`);
+  await waitForEmptyThreadReady(page);
+  await expect(page.getByTestId("copilotkit-v2-messages")).not.toContainText(marker);
+});
+
+test("移除已上传的附件再发文字，沿用本次上传的线程", async ({ page }) => {
+  await login(page);
+  await warmUpCopilotRuntimeRoute(page);
+  await page.goto("/chat");
+  await waitForEmptyThreadReady(page);
+  await page.getByTestId("chat-composer-tools").click();
+  await page.getByTestId("chat-attachment-input").click();
+  const portal = page.getByTestId("chat-attach-material-portal");
+  await expect(portal).toBeVisible();
+  const upload = page.waitForResponse(response => response.request().method() === "POST"
+    && /\/chat\/threads\/[^/]+\/attachments$/.test(new URL(response.url()).pathname));
+  await page.getByTestId("chat-attachment-file-input").setInputFiles({
+    name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("不随本轮发送"),
+  });
+  const response = await upload;
+  expect(response.status()).toBe(201);
+  const id = new URL(response.url()).pathname.split("/").at(-2)!;
+  await page.getByTestId("chat-attach-material-confirm").click();
+  await expect(portal).toHaveCount(0);
+  const list = page.getByTestId("chat-attachment-list");
+  await list.locator('[data-testid^="chat-attachment-remove-"]').click({ timeout: 15_000 });
+  await expect(list).toHaveCount(0);
+  const marker = `仅发送文字 ${Date.now()}`;
+  await page.getByTestId("copilotkit-v2-input").fill(marker);
+  await page.getByTestId("copilotkit-v2-send").click();
+  await expect(page).toHaveURL(`/chat/${id}`);
+  const saved = await awaitStoredHumanMessage(page, id, marker);
+  expect(saved.filter(message => message.authorKind === "human")).toHaveLength(1);
 });
 
 test("新建对话→线程列表出现两条→切换回第一条→历史正确恢复", async ({ page }) => {
@@ -170,13 +198,13 @@ test("新建对话→线程列表出现两条→切换回第一条→历史正�
   const firstThreadUrl = page.url();
   const firstThreadId = firstThreadUrl.split("/").pop()!;
 
-  // 新建对话：侧栏「+ 新建对话」按钮，走真实 `POST /chat/threads/mutate` + 导航。
+  // 新建先回草稿，首次发送后才会有可切换的真实会话。
   await page.getByTestId("chat-thread-create").click();
-  await page.waitForURL(/\/chat\/[^/]+$/);
-  await expect(page).not.toHaveURL(firstThreadUrl);
+  await expect(page).toHaveURL(/\/chat$/);
   await waitForEmptyThreadReady(page);
   const secondMarker = `DA-2021-线程二-${Date.now()}`;
   await sendAndWaitEcho(page, secondMarker);
+  await expect(page).toHaveURL(/\/chat\/[^/]+$/);
   const secondThreadUrl = page.url();
   const secondThreadId = secondThreadUrl.split("/").pop()!;
   expect(secondThreadId).not.toBe(firstThreadId);
@@ -256,11 +284,12 @@ test("已选中某条线程时切换到另一条 ⇒ 不发生整页硬导航，
   const firstThreadId = firstThreadUrl.split("/").pop()!;
 
   await page.getByTestId("chat-thread-create").click();
-  await page.waitForURL(/\/chat\/[^/]+$/);
+  await expect(page).toHaveURL(/\/chat$/);
   await waitForEmptyThreadReady(page);
   const secondMarker = `DA-2402-左栏B-${Date.now()}`;
   await sendAndWaitEcho(page, secondMarker);
-  const secondThreadUrl = page.url();
+  await expect(page).toHaveURL(/\/chat\/[^/]+$/);
+  await expect(page).not.toHaveURL(firstThreadUrl);
 
   await expect(page.getByTestId(`chat-thread-${firstThreadId}`)).toBeVisible();
 
@@ -315,5 +344,4 @@ test("已选中某条线程时切换到另一条 ⇒ 不发生整页硬导航，
 
   // 反证：不是"读到了点什么就当作对"——第二条线程的用户原话不该混进第一条。
   await expect(page.getByTestId("copilotkit-v2-messages")).not.toContainText(secondMarker);
-  void secondThreadUrl; // 仅用于建第二条线程留下真实痕迹，不需要再断言其地址栏
 });
