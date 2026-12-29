@@ -266,7 +266,9 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
     });
     if (gen !== generation.current || !meeting.meeting) {
       stream.getTracks().forEach((t) => t.stop());
-      if (meeting.meeting) await leaveMeeting(token, intent.roomId, meeting.huddleId);
+      const seat = meeting.participants.find((participant) => participant.userId === selfId);
+      if (meeting.meeting && seat)
+        await leaveMeeting(token, intent.roomId, meeting.huddleId, undefined, seat.joinedAt);
       throw new Error("会议已变化，请重新选择会议。");
     }
     const instance = new MeetingCall(token, selfId, client, meeting, stream, record, (id, reason) => {

@@ -285,7 +285,7 @@ function ReportContent({
       ...report.decisions.map((r) => "- " + r.text + " (" + elapsed(r.source.startMs) + ")"),
       "## 待办事项",
       ...report.tasks.map(
-        (r) => "- [" + (done.has(r.text) ? "x" : " ") + "] " + r.text + " · " + r.owner + " · " + r.due,
+        (r) => "- [" + (done.has(r.key) ? "x" : " ") + "] " + r.text + " · " + r.owner + " · " + r.due,
       ),
       "## 待确认",
       ...report.questions.map((r) => "- " + r.text),
@@ -430,14 +430,14 @@ function ReportContent({
                         </div>
                         {report.tasks.map((r) => (
                           <div className="wr-task" key={r.key}>
-                            <label className="wr-todo" data-done={done.has(r.text)}>
+                            <label className="wr-todo" data-done={done.has(r.key)}>
                               <input
                                 type="checkbox"
-                                checked={done.has(r.text)}
+                                checked={done.has(r.key)}
                                 onChange={() =>
                                   setDone((prev) => {
                                     const next = new Set(prev);
-                                    if (!next.delete(r.text)) next.add(r.text);
+                                    if (!next.delete(r.key)) next.add(r.key);
                                     return next;
                                   })
                                 }

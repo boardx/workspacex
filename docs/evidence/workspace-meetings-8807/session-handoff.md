@@ -4,7 +4,7 @@
 
 - 在原有 fullstack-smoke 测试环境中运行 `workspace-friends` 项目下的 `workspace-meetings.spec.ts`。测试需要三个独立的已初始化账号，语音回环必须开启临时结果。此次本机运行使用独立 PGlite、文件会话、真实 HTTP 和 WebSocket、Next 开发服务器、回环语音服务及 Chromium 虚拟设备。
 - `apps/web/e2e/meeting-media.spec.ts` 使用同一浏览器进程内的三套真实 WebRTC 连接和内存信令，针对媒体引擎验证音视频与重连。
-- `pnpm --filter web exec vitest run tests/lib/meeting-call.test.ts tests/lib/meeting-asr.test.ts tests/lib/meeting-report.test.ts tests/ui/workspace-messaging-preview.test.tsx tests/ui/workspace-messaging-yjs-3d.test.ts tests/ui/meeting-notifications.test.tsx`
+- `pnpm --filter web exec vitest run tests/lib/meeting-call.test.ts tests/lib/meeting-asr.test.ts tests/lib/meeting-report.test.ts tests/ui/workspace-messaging-preview.test.tsx tests/ui/workspace-messaging-yjs-3d.test.ts tests/ui/meeting-notifications.test.tsx tests/ui/meeting-report.test.tsx`
 - `node --test apps/api/scripts/tests/meeting-boundary.test.mjs` 和 `node apps/api/scripts/lint-permission-paths.mjs` 检查会议读写的权限边界。
 - `pnpm --filter @repo/api exec vitest run tests/workspace-messaging` 需要独立的测试库。契约与表结构必须同步上线，包含迁移 `20261229010000_workspace_meetings.sql`。
 
