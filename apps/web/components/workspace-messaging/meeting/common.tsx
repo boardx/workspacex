@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import { mediaCaptureError } from "@/lib/workspace-messaging/meeting-device-error";
+import { MeetingVideo } from "./meeting-video";
 
 export function initials(displayName: string) {
   const parts = displayName.trim().split(/\s+/);
@@ -64,32 +65,8 @@ export function Modal({
   );
 }
 
-export function Video({
-  stream,
-  mirror,
-  share,
-}: {
-  stream: MediaStream;
-  mirror?: boolean;
-  share?: boolean;
-}) {
-  const video = React.useRef<HTMLVideoElement>(null);
-  React.useEffect(() => {
-    const node = video.current!;
-    node.srcObject = stream;
-    return () => {
-      node.srcObject = null;
-    };
-  }, [stream]);
-  return (
-    <video
-      ref={video}
-      autoPlay
-      playsInline
-      muted
-      className={"mp-video" + (share ? " share" : mirror ? " mirror" : "")}
-    />
-  );
+export function Video({ stream, mirror }: { stream: MediaStream; mirror: boolean }) {
+  return <MeetingVideo track={stream.getVideoTracks()[0]} mirror={mirror} mine share={false} />;
 }
 
 export function DeviceChooser({
@@ -109,35 +86,46 @@ export function DeviceChooser({
   const [id, setId] = React.useState(activeId ?? "");
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [scan, rescan] = React.useReducer((v: number) => v + 1, 0);
+  const [scanError, setScanError] = React.useState("");
+  const mounted = React.useRef(false);
   React.useEffect(() => {
+    mounted.current = true;
     const media = navigator.mediaDevices;
     let version = 0;
     const refresh = async () => {
       const request = ++version;
+      setOptions(undefined);
+      setScanError("");
+      setError("");
       try {
+        if (!media?.enumerateDevices) throw new DOMException("", "NotSupportedError");
         const all = await media.enumerateDevices();
         if (request !== version) return;
         const choices = all.filter((d) => d.kind === kind && d.deviceId);
         setOptions(choices);
         setId((current) => choices.some((d) => d.deviceId === current) ? current : choices[0]?.deviceId ?? "");
-      } catch {
-        if (request === version) setOptions([]);
+      } catch (reason) {
+        if (request !== version) return;
+        setOptions([]);
+        setScanError(mediaCaptureError(kind === "audioinput" ? "audio" : "video", reason));
       }
     };
     void refresh();
     media?.addEventListener?.("devicechange", refresh);
     return () => {
+      mounted.current = false;
       ++version;
       media?.removeEventListener?.("devicechange", refresh);
     };
-  }, [kind]);
+  }, [kind, scan]);
   const label = kind === "audioinput" ? "麦克风" : "摄像头";
   const apply = async () => {
     setBusy(true);
     setError("");
     try {
       await change(id);
-      close();
+      if (mounted.current) close();
     } catch (reason) {
       setError(mediaCaptureError(kind === "audioinput" ? "audio" : "video", reason));
     } finally {
@@ -155,15 +143,20 @@ export function DeviceChooser({
             <select value={id} disabled={busy} onChange={(e) => { setId(e.target.value); setError(""); }}>
               {options.map((o, i) => (
                 <option key={o.deviceId} value={o.deviceId}>
-                  {o.label || label + (i + 1)}{enabled && o.deviceId === activeId ? "（使用中）" : ""}
+                  {o.label || label}
+                  {(!o.label || options.some((d) => d.deviceId !== o.deviceId && d.label === o.label)) && " " + (i + 1)}
+                  {enabled && o.deviceId === activeId ? "（使用中）" : ""}
                 </option>
               ))}
             </select>
           </label>
         ) : (
-          <p>请先连接设备并允许访问{label}。</p>
+          <p role="status">{scanError || "请先连接设备并允许访问" + label + "。若浏览器隐藏设备，请先返回并开启" + label + "。"}</p>
         )}
-        {error && <p role="alert">{error}</p>}
+        <button className="mp-refresh" disabled={busy || !options} onClick={rescan}>
+          <RefreshCw size={14} /> 重新检测
+        </button>
+        {error && <p role="alert">{error}{enabled && " 仍使用原设备。"}</p>}
       </div>
       <footer>
         <button className="mp-secondary" onClick={close}>

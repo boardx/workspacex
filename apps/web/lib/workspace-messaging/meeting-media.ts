@@ -2,6 +2,7 @@
 
 import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
 import { mediaCaptureError } from "./meeting-device-error";
+import { cameraQuality, captureMeetingTrack, type CameraQuality } from "./meeting-capture";
 import type { WorkspaceYjsClient } from "./yjs-client";
 
 export interface MeetingMediaState {
@@ -49,6 +50,7 @@ export class MeetingMedia {
   private readonly devices: Partial<Record<Device, MediaStreamTrack>> = {};
   private readonly deviceErrors: Partial<Record<"mic" | "cam", string>> = {};
   private readonly requests = { mic: 0, cam: 0, screen: 0 };
+  private cameraQuality: CameraQuality = "hd";
   private local = new MediaStream();
   private error: string | null = null;
   private disposed = false;
@@ -157,8 +159,34 @@ export class MeetingMedia {
 
   private adopt(kind: Device, track: MediaStreamTrack) {
     this.devices[kind] = track;
+    if (kind === "cam") this.cameraQuality = cameraQuality(track);
+    if (kind === "mic") {
+      if ("contentHint" in track) track.contentHint = "speech";
+      const updateMute = () => {
+        if (this.disposed || this.devices.mic !== track) return;
+        if (track.muted) this.deviceErrors.mic = "麦克风输入暂停，请检查设备静音键或切换麦克风。";
+        else delete this.deviceErrors.mic;
+      };
+      updateMute();
+      const refresh = () => {
+        if (this.devices.mic !== track) return;
+        updateMute();
+        this.emit();
+      };
+      track.addEventListener("mute", refresh);
+      track.addEventListener("unmute", refresh);
+    }
     track.addEventListener("ended", () => {
-      if (this.devices[kind] === track) void this.capture(kind, false);
+      if (this.disposed || this.devices[kind] !== track) return;
+      if (kind === "screen") {
+        void this.capture(kind, false);
+        return;
+      }
+      // A USB device may disappear while another one is opening. Don't
+      // invalidate the user's pending replacement request in that case.
+      delete this.devices[kind];
+      this.deviceErrors[kind] = (kind === "mic" ? "麦克风" : "摄像头") + "已断开，请重新连接或选择其他设备。";
+      void this.publishDevices();
     }, { once: true });
   }
 
@@ -168,20 +196,17 @@ export class MeetingMedia {
     const previous = this.devices[kind];
     if (enabled) {
       if (previous && !deviceId) return;
-      const selection = deviceId ? { deviceId: { exact: deviceId } } : {};
       try {
-        const stream = kind === "screen"
-          ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
-          : await navigator.mediaDevices.getUserMedia(kind === "mic"
-            ? { audio: { ...selection, echoCancellation: true, noiseSuppression: true } }
-            : { video: { ...selection, width: { ideal: 640 }, frameRate: { ideal: 20 } } });
-        const track = stream.getTracks()[0];
+        const track = kind === "screen"
+          ? (await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })).getTracks()[0]
+          : await captureMeetingTrack(kind === "mic" ? "audio" : "video", deviceId, this.cameraQuality);
         if (!track) throw new Error("No capture track");
         if (this.disposed || request !== this.requests[kind]) {
           track.stop();
           return;
         }
         if (kind === "screen" && "contentHint" in track) track.contentHint = "detail";
+        if (kind !== "screen") delete this.deviceErrors[kind];
         this.adopt(kind, track);
       } catch (error) {
         if (!this.disposed && request === this.requests[kind]) {
@@ -203,10 +228,14 @@ export class MeetingMedia {
       }
     } else {
       delete this.devices[kind];
+      if (kind !== "screen") delete this.deviceErrors[kind];
     }
     previous?.stop();
-    if (kind !== "screen") delete this.deviceErrors[kind];
     this.error = null;
+    await this.publishDevices();
+  }
+
+  private async publishDevices() {
     this.updateLocal();
     await Promise.all([...this.peers.values()].map(async (peer) => {
       const pc = peer.pc;

@@ -32,9 +32,11 @@ class Stream {
 }
 
 function camera(deviceId: string) {
-  return {
-    kind: "video", label: deviceId, stop: vi.fn(), getSettings: () => ({ deviceId }),
-  } as unknown as MediaStreamTrack;
+  return Object.assign(new EventTarget(), {
+    kind: "video", label: deviceId, enabled: true, readyState: "live", stop: vi.fn(),
+    getSettings: () => ({ deviceId }), getConstraints: () => ({ deviceId: { exact: deviceId } }),
+    applyConstraints: vi.fn().mockResolvedValue(undefined),
+  }) as unknown as MediaStreamTrack;
 }
 
 const intent = { roomId: "room", name: "产品周会", mode: "video" } as const;
@@ -50,6 +52,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close ??= function () { this.open = false; };
   vi.stubGlobal("RTCPeerConnection", class {});
   vi.stubGlobal("MediaStream", Stream);
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   vi.stubGlobal("navigator", { mediaDevices: {
     getUserMedia: mocks.getUserMedia, enumerateDevices: mocks.enumerateDevices,
   } });
@@ -59,6 +62,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, "", "/");
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -129,13 +133,17 @@ describe("meeting lobby", () => {
     start();
     fireEvent.click(screen.getByTestId("lobby-cam"));
     fireEvent.click(await screen.findByRole("button", { name: /选择摄像头，已开启 cam2/ }));
-    const select = await screen.findByRole("combobox");
+    const select = await screen.findByRole("combobox", { name: "摄像头" });
     expect(select).toHaveValue("cam2");
     const change = screen.getByRole("button", { name: "切换摄像头" });
     expect(change).toBeDisabled();
     fireEvent.change(select, { target: { value: "cam1" } });
     fireEvent.click(change);
-    await waitFor(() => expect(mocks.getUserMedia).toHaveBeenCalledWith({ video: { deviceId: { exact: "cam1" } } }));
+    await waitFor(() => expect(mocks.getUserMedia).toHaveBeenCalledWith({
+      video: {
+        deviceId: { exact: "cam1" }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24 },
+      },
+    }));
     expect(current.stop).not.toHaveBeenCalled();
     expect(screen.getByTestId("lobby-cam")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getAllByText(/摄像头可能被占用/).length).toBeGreaterThan(0);
@@ -152,6 +160,101 @@ describe("meeting lobby", () => {
     view.unmount();
     await act(async () => release(new Stream([track])));
     expect(track.stop).toHaveBeenCalledOnce();
+  });
+
+  it("显示题目字数和开麦后转录提示，不主动访问设备", () => {
+    start();
+    fireEvent.change(screen.getByLabelText("会议主题"), { target: { value: "例会" } });
+    expect(screen.getByText("2/160")).toBeVisible();
+    fireEvent.click(screen.getByTestId("lobby-record"));
+    expect(screen.getByText(/开麦后转录/)).toBeVisible();
+    expect(mocks.getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it("复制连续九位会议号，剪贴板被拒绝时保留可选号码", async () => {
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error());
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<Lobby name="我" intent={{ ...intent, planId: "plan" }} ready join={mocks.join} close={vi.fn()} />);
+    const digits = screen.getByTestId("lobby-meeting-code").textContent?.replace(/\D/g, "");
+    fireEvent.click(screen.getByTestId("lobby-code-copy"));
+    expect(await screen.findByText("已复制")).toBeVisible();
+    expect(writeText).toHaveBeenCalledWith(digits);
+    fireEvent.click(screen.getByTestId("lobby-code-copy"));
+    expect(await screen.findByText("请手动复制")).toBeVisible();
+    expect(screen.getByTestId("lobby-meeting-code")).toBeVisible();
+  });
+
+  it("跳过挂起的摄像头请求，迟到授权不能打开摄像头", async () => {
+    let release!: (stream: Stream) => void;
+    const late = camera("late");
+    mocks.getUserMedia.mockReturnValue(new Promise<Stream>((resolve) => { release = resolve; }));
+    start();
+    fireEvent.click(screen.getByTestId("lobby-cam"));
+    fireEvent.click(screen.getByTestId("lobby-skip-request"));
+    expect(screen.getByTestId("join-meeting")).toBeEnabled();
+    await act(async () => release(new Stream([late])));
+    expect(late.stop).toHaveBeenCalledOnce();
+    expect(screen.getByTestId("lobby-cam")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByTestId("join-meeting"));
+    expect(mocks.join.mock.calls[0]?.[0].getTracks()).toHaveLength(0);
+  });
+
+  it("设备重扫可找回同名摄像头，取消切换后迟到的流不覆盖原设备", async () => {
+    const current = camera("USB 摄像头");
+    const late = camera("2");
+    let release!: (stream: Stream) => void;
+    mocks.enumerateDevices.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { kind: "videoinput", deviceId: current.label, label: "USB" },
+      { kind: "videoinput", deviceId: "2", label: "USB" },
+    ]);
+    mocks.getUserMedia.mockResolvedValueOnce(new Stream([current]))
+      .mockReturnValueOnce(new Promise<Stream>((resolve) => { release = resolve; }));
+    start();
+    fireEvent.click(screen.getByTestId("lobby-cam"));
+    fireEvent.click(await screen.findByText(current.label));
+    expect(await screen.findByText(/请先连接设备/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "重新检测" }));
+    const select = await screen.findByRole("combobox", { name: "摄像头" });
+    expect(screen.getByRole("option", { name: "USB 1（使用中）" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "USB 2" })).toBeDefined();
+    fireEvent.change(select, { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "切换摄像头" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "取消" }).at(-1)!);
+    await act(async () => release(new Stream([late])));
+    expect(late.stop).toHaveBeenCalledOnce();
+    expect(current.stop).not.toHaveBeenCalled();
+    expect(screen.getByText(current.label)).toBeVisible();
+  });
+
+  it("按设备重试，在同一摄像头切低流量，不因开麦重播预览", async () => {
+    const current = camera("前置摄像头");
+    const mic = Object.assign(camera("耳麦"), { kind: "audio" });
+    mocks.getUserMedia.mockRejectedValueOnce(new DOMException("", "AbortError"))
+      .mockResolvedValueOnce(new Stream([current])).mockResolvedValueOnce(new Stream([mic]));
+    const view = start();
+    fireEvent.click(screen.getByTestId("lobby-cam"));
+    fireEvent.click(await screen.findByRole("button", { name: "重试摄像头" }));
+    const quality = await screen.findByTestId("lobby-video-quality");
+    const player = view.container.querySelector("video")!;
+    const bound = player.srcObject;
+    fireEvent.change(quality, { target: { value: "economy" } });
+    await waitFor(() => expect(quality).toHaveValue("economy"));
+    expect(current.applyConstraints).toHaveBeenCalledWith({
+      width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 },
+      deviceId: { exact: current.label },
+    });
+    fireEvent.click(screen.getByTestId("lobby-mic"));
+    expect(await screen.findByText("耳麦")).toBeVisible();
+    expect(view.container.querySelector("video")?.srcObject).toBe(bound);
+    expect(screen.getByText(/开麦 · 开启视频入会/)).toBeVisible();
+  });
+
+  it("浏览器不支持采集时说明原因，仍能听会", async () => {
+    vi.stubGlobal("navigator", {});
+    start();
+    fireEvent.click(screen.getByTestId("lobby-mic"));
+    expect(await screen.findByText(/当前浏览器不支持访问麦克风|HTTPS 安全连接/)).toBeVisible();
+    expect(screen.getByTestId("join-meeting")).toBeEnabled();
   });
 });
 

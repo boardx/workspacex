@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as local from "@/lib/local-dictation";
 import { MeetingAsr } from "@/lib/workspace-messaging/meeting-asr";
 
 vi.mock("@/lib/api-client", () => ({
@@ -73,6 +74,7 @@ beforeEach(() => {
 afterEach(() => {
   sessions.splice(0).forEach((session) => session.destroy());
   Socket.instances = [];
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.useRealTimers();
@@ -274,5 +276,71 @@ it.each(["missing", "unavailable"])("never sends local speech elsewhere when the
   await expect(f.asr.start(f.track)).rejects.toThrow(/模型/);
   expect(f.onError).toHaveBeenCalledOnce();
   expect(f.addModule).not.toHaveBeenCalled();
+  expect(Socket.instances).toHaveLength(0);
+});
+
+it("coalesces repeated partials but keeps a correction and the next identical utterance", async () => {
+  const f = setup();
+  await f.asr.start(f.track);
+  const socket = Socket.instances[0]!;
+  for (const draft of ["预算", " 预算 ", "预审", "预审"]) socket.receive("asr.partial", draft);
+  socket.receive("asr.final", "预审");
+  socket.receive("asr.partial", "预审");
+  expect(f.onInterim.mock.calls).toEqual([["预算"], ["预审"], [""], ["预审"]]);
+  expect(f.onFinal).toHaveBeenCalledOnce();
+});
+
+it("resets the utterance anchor after the recognizer withdraws a draft", async () => {
+  vi.useFakeTimers();
+  const f = setup();
+  await f.asr.start(f.track);
+  const socket = Socket.instances[0]!;
+  socket.receive("asr.partial", "误识别");
+  socket.receive("asr.partial", " ");
+  vi.advanceTimersByTime(6000);
+  const at = Date.now();
+  socket.receive("asr.partial", "下周");
+  vi.advanceTimersByTime(900);
+  socket.receive("asr.final", "下周上线。");
+  expect(f.onFinal).toHaveBeenCalledWith(expect.objectContaining({ text: "下周上线。", at }));
+});
+
+it("warns that the last words are unconfirmed if disconnected mid-utterance", async () => {
+  const f = setup();
+  await f.asr.start(f.track);
+  const socket = Socket.instances[0]!;
+  socket.receive("asr.partial", "我来");
+  socket.close();
+  await vi.waitFor(() => expect(f.onError).toHaveBeenCalledWith(expect.stringContaining("最后一句尚未确认")));
+  expect(f.onFinal).not.toHaveBeenCalled();
+  expect(f.onInterim).toHaveBeenLastCalledWith("");
+});
+
+function localSetup() {
+  vi.spyOn(local, "requiresLocalDictation").mockReturnValue(true);
+  vi.spyOn(local, "desktopDictationRoute").mockResolvedValue("local");
+  vi.spyOn(local, "prepareLocalDictation").mockResolvedValue("ready");
+  return setup();
+}
+
+it("accepts a final during drain but rejects obsolete local callbacks after a restart", async () => {
+  const f = localSetup();
+  const provider = vi.spyOn(local, "localDictation").mockImplementation((_rate, _language, listener) => ({
+    push: vi.fn(), cancel: vi.fn(), finish: async () => listener.transcript("末句", true),
+  }));
+  await f.asr.start(f.track);
+  await f.asr.stop();
+  await f.asr.start(f.track);
+  provider.mock.calls[0]![2].transcript("旧回调", true);
+  expect(f.onFinal).toHaveBeenCalledOnce();
+  expect(f.onFinal).toHaveBeenCalledWith(expect.objectContaining({ text: "末句" }));
+});
+
+it("releases the borrowed PCM graph when the local engine fails to initialize", async () => {
+  const f = localSetup();
+  vi.spyOn(local, "localDictation").mockImplementation(() => { throw new Error("初始化失败"); });
+  await expect(f.asr.start(f.track)).rejects.toThrow();
+  expect(f.close).toHaveBeenCalledOnce();
+  expect(f.track.stop).not.toHaveBeenCalled();
   expect(Socket.instances).toHaveLength(0);
 });

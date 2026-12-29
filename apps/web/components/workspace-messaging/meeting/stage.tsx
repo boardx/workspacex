@@ -34,36 +34,9 @@ import { MeetingVideo } from "./meeting-video";
 import { meetingCode } from "./meeting-code";
 import { Panels, type Tab } from "./panels";
 
-function Audio({ stream }: { stream: MediaStream }) {
-  const ref = React.useRef<HTMLAudioElement>(null);
-  const [blocked, setBlocked] = React.useState(false);
-  const play = React.useCallback(() => {
-    void ref.current
-      ?.play()
-      .then(() => setBlocked(false))
-      .catch((e) => {
-        if (e.name === "NotAllowedError") setBlocked(true);
-      });
-  }, []);
-  React.useEffect(() => {
-    const el = ref.current!;
-    el.srcObject = stream;
-    play();
-    return () => {
-      el.srcObject = null;
-    };
-  }, [stream, play]);
-  return (
-    <>
-      <audio ref={ref} autoPlay />
-      {blocked && (
-        <button className="mp-primary mt-unblock" onClick={play}>
-          点击播放会议声音
-        </button>
-      )}
-    </>
-  );
-}
+import { MeetingAudio as Audio } from "./meeting-audio";
+import { CaptionBar, FullScreenButton, PresentationTools, useStageView } from "./stage-controls";
+import { useChatDraft } from "./meeting-chat";
 
 function Tile({
   p,
@@ -75,6 +48,7 @@ function Tile({
   speaking,
   media,
   primary,
+  zoom,
   host,
 }: {
   p: HuddleParticipant;
@@ -86,6 +60,7 @@ function Tile({
   speaking: (id: string) => void;
   media: MeetingCall["media"];
   primary: boolean;
+  zoom: number;
   host: boolean;
 }) {
   const [voice, setVoice] = React.useState(false);
@@ -120,7 +95,11 @@ function Tile({
       data-sharing={p.screenSharing}
     >
       {video || p.cameraOn || p.screenSharing ? (
-        <MeetingVideo media={media} userId={p.userId} track={video} mine={mine} mirror={mirror} share={p.screenSharing} />
+        <div className="mt-media" data-zoomed={zoom > 100}
+          role={zoom > 100 ? "region" : undefined} aria-label={zoom > 100 ? "共享画面，使用方向键滚动查看" : undefined}
+          tabIndex={zoom > 100 ? 0 : undefined} style={{ "--mt-zoom": zoom + "%" } as React.CSSProperties}>
+          <MeetingVideo media={media} userId={p.userId} track={video} mine={mine} mirror={mirror} share={p.screenSharing} />
+        </div>
       ) : (
         <span className="mp-initial" data-tone={p.seatIndex % 4}>
           {initials(p.displayName)}
@@ -190,6 +169,8 @@ function Tool({
         disabled={disabled}
         className={(id === "meeting-share" ? "mt-share " : "") + (active ? "active" : off ? "off" : "")}
         data-testid={id}
+        title={id === "meeting-members" ? "成员 (Alt+P)" : id === "meeting-captions" ? "字幕 (Alt+C)" : undefined}
+        aria-keyshortcuts={id === "meeting-members" ? "Alt+P" : id === "meeting-captions" ? "Alt+C" : undefined}
         aria-pressed={active}
         onClick={click}
       >
@@ -305,9 +286,8 @@ export function Stage({
   const [dialog, setDialog] = React.useState<
     "end" | "invite" | "consent" | "audioinput" | "videoinput" | "devices"
   >();
-  const [pin, setPin] = React.useState<string>();
+  const draft = useChatDraft(token, session.roomId);
   const [speaker, setSpeaker] = React.useState<string>();
-  const [view, setView] = React.useState<"auto" | "grid" | "speaker">("auto");
   const [captions, setCaptions] = React.useState(state.record);
   const [autoHidden, setAutoHidden] = React.useState(false);
   const [now, setNow] = React.useState(Date.now);
@@ -330,8 +310,8 @@ export function Stage({
   const host = hostId === selfId;
   const successor = people.filter((p) => p.userId !== selfId).sort((a, b) => a.seatIndex - b.seatIndex)[0];
   const raised = people.filter((p) => p.handRaised).length;
-  const sharing = people.filter((p) => p.screenSharing);
-  const presenter = sharing[0];
+  const layout = useStageView(people, speaker);
+  const { screens: sharing, presenter, focused, primary, pin, togglePin } = layout;
   const presenting = !!presenter;
   // Never discard unfinished messages or switch away from active controls.
   const showingPanel = tab !== "转录" || !presenting || !autoHidden;
@@ -343,19 +323,8 @@ export function Stage({
     wasHost.current = host;
   }, [host]);
   React.useEffect(() => {
-    // A second screen or a handoff must not override the viewer's choice.
-    setView("auto");
     setAutoHidden(presenting);
   }, [presenting]);
-  const pinned = people.find((p) => p.userId === pin);
-  React.useEffect(() => {
-    if (pin && !pinned) setPin(undefined);
-  }, [pin, pinned]);
-  const primary =
-    pinned ??
-    (view !== "grid" ? presenter : undefined) ??
-    (view === "speaker" ? (people.find((p) => p.userId === speaker) ?? people[0]) : undefined);
-  const focused = !!primary && people.length > 1;
   const nextView = focused ? "宫格视图" : presenter ? "共享视图" : "演讲者视图";
   const live = useLiveCaptions(client, state, selfId, now);
   const remote = live.at(-1);
@@ -385,7 +354,8 @@ export function Stage({
         mirror={mirror}
         stream={mine ? media.local : media.remote.get(p.userId)}
         focus={pin === p.userId}
-        toggle={() => setPin(pin === p.userId ? undefined : p.userId)}
+        toggle={() => togglePin(p.userId)}
+        zoom={p.userId === layout.viewing ? layout.zoom : 100}
         speaking={speaking}
       />
     );
@@ -460,7 +430,15 @@ export function Stage({
         </div>
       ) : (
         <Modal full title={session.title} close={() => minimize(true)}>
-          <div className="mt-room" data-testid="meeting-stage">
+          <div className="mt-room" data-testid="meeting-stage" onKeyDown={(e) => {
+            if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.nativeEvent.isComposing || dialog ||
+                (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest("input,textarea,select")))) return;
+            if (e.code === "KeyV") layout.toggleLayout();
+            else if (e.code === "KeyC") setCaptions(!captions);
+            else if (e.code === "KeyP") toggleTab("成员");
+            else return;
+            e.preventDefault();
+          }}>
             {audio}
             <header className="mt-bar">
               <div className="mt-bar-left">
@@ -485,17 +463,16 @@ export function Stage({
                 <div className="mt-layout">
                   <button
                     aria-label={"切换到" + nextView}
-                    title={"切换到" + nextView}
+                    title={"切换到" + nextView + " (Alt+V)"}
+                    aria-keyshortcuts="Alt+V"
                     disabled={people.length < 2}
-                    onClick={() => {
-                      setPin(undefined);
-                      setView(focused ? "grid" : "speaker");
-                    }}
+                    onClick={layout.toggleLayout}
                   >
                     {focused ? <Grid2x2 size={16} /> : <LayoutPanelTop size={16} />}
                     <span>{nextView === "演讲者视图" ? "发言人视图" : nextView}</span>
                   </button>
                 </div>
+                <FullScreenButton />
                 <button
                   data-testid="minimize-meeting"
                   aria-label="最小化"
@@ -534,6 +511,7 @@ export function Stage({
                         ? media.cam ? "正在共享，摄像头已暂停，停止共享后恢复" : "正在共享屏幕，摄像头已关闭"
                         : sharing.length === 1 ? presenter.displayName + " 正在共享屏幕" : sharing.length + " 人正在共享屏幕"}
                     </span>
+                    <PresentationTools layout={layout} />
                     {media.sharing && (
                       <button onClick={() => void call.media.setShare(false)}>停止我的共享</button>
                     )}
@@ -544,6 +522,7 @@ export function Stage({
                     <div
                       className={focused ? "mt-speaker" : "mt-grid"}
                       data-count={people.length}
+                      data-solo={layout.solo && !!layout.viewing}
                       style={
                         focused ? {
                           "--mt-peers": Math.min(people.length - 1, 6),
@@ -564,14 +543,18 @@ export function Stage({
                     </div>
                 </div>
                 {captions && (
-                  <div className="mt-captions" aria-live="polite">
+                  <CaptionBar>
                     {caption ? <><b>{caption.name}</b><span>{caption.text}</span></> : "等待已开启转录的成员发言…"}
-                  </div>
+                  </CaptionBar>
                 )}
               </div>
               {tab && (
                 <Panels
                   hidden={!showingPanel}
+                  draft={draft}
+                  pin={pin}
+                  togglePin={people.length > 1 ? togglePin : undefined}
+                  participants={people}
                   live={live}
                   state={state}
                   token={token}

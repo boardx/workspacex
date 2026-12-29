@@ -1,0 +1,45 @@
+export type CameraQuality = "hd" | "economy";
+
+export function cameraConstraints(quality: CameraQuality) {
+  // Avoid exact video constraints. Low-resolution and virtual cameras should
+  // still work, and actual decoded size is shown separately in the preview.
+  const hd = quality === "hd";
+  return {
+    width: { ideal: hd ? 1280 : 640 },
+    height: { ideal: hd ? 720 : 360 },
+    frameRate: { ideal: hd ? 24 : 15 },
+  };
+}
+
+export function cameraQuality(track: MediaStreamTrack): CameraQuality {
+  const width = track.getConstraints?.().width;
+  return typeof width === "object" && width.ideal === cameraConstraints("economy").width.ideal
+    ? "economy" : "hd";
+}
+
+const voice: MediaTrackConstraints = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+  channelCount: { ideal: 1 },
+  sampleRate: { ideal: 48000 },
+};
+
+export async function captureMeetingTrack(
+  kind: "audio" | "video",
+  id?: string,
+  quality: CameraQuality = "hd",
+): Promise<MediaStreamTrack> {
+  if (!navigator.mediaDevices?.getUserMedia) throw new DOMException("", "NotSupportedError");
+  const stream = await navigator.mediaDevices.getUserMedia({
+    [kind]: {
+      ...(kind === "audio" ? voice : cameraConstraints(quality)),
+      ...(id ? { deviceId: { exact: id } } : {}),
+    },
+  });
+  const tracks = stream.getTracks();
+  const track = tracks.find((t) => t.kind === kind && t.readyState === "live" && t.enabled);
+  for (const other of tracks) if (other !== track) other.stop();
+  if (!track) throw new DOMException("", "AbortError");
+  return track;
+}

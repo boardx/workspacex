@@ -80,3 +80,43 @@ describe("会议报告", () => {
     );
   });
 });
+
+it("不把推测、否定、条件和延后拍板误作明确承诺", () => {
+  const digest = meetingDigest([
+    phrase("我们未达成一致。我们不决定上线。下次再决定。"),
+    phrase("我不会负责。建议我来提交。如果有时间我会跟进。"),
+    phrase("If approved we will follow up. I won't follow up."),
+  ]);
+  expect(digest.decisions).toHaveLength(0);
+  expect(digest.tasks).toHaveLength(0);
+});
+
+it("提取敲定、拍板、投票和选型的明确结论并保留引用", () => {
+  const source = phrase("已敲定上线时间。拍板采用 A。一致通过方案。确认选用 B。");
+  expect(meetingDigest([source]).decisions.map((r) => r.source)).toEqual(Array(4).fill(source));
+});
+
+it("完整保留口述截止时刻与相对日期，不自行换算日期", () => {
+  const digest = meetingDigest([
+    phrase("我来跟进，下周五下午三点半前提交。"),
+    phrase("我来提交，2026-12-31 17:30 前交付。"),
+    phrase("我会在这星期四下班前提交。"),
+  ]);
+  expect(digest.tasks.map((r) => r.due)).toEqual(["下周五下午三点半前", "2026-12-31 17:30 前", "这星期四下班前"]);
+});
+
+it("明确点名的负责人和原发言人分开显示，未匹配到发言人的名字保留待确认", () => {
+  const source = phrase("由小林负责验收。由小周负责巡检。", "小陈");
+  const tasks = meetingDigest([phrase("收到。", "小林"), source]).tasks;
+  expect(tasks).toMatchObject([{ source, owner: "小林" }, { source, owner: "待确认" }]);
+});
+
+it("转述时点名优先于我来，重名待确认，否定结论不算通过", () => {
+  const source = phrase("我来说明，由小林负责验收。由我负责检查。我们没达成一致。方案并非一致通过。", "小陈");
+  const peer = phrase("收到。", "小林");
+  const digest = meetingDigest([source, peer]);
+  expect(digest.tasks.map((task) => task.owner)).toEqual(["小林", "小陈"]);
+  expect(digest.decisions).toHaveLength(0);
+  const ambiguous = meetingDigest([source, peer, { ...peer, userId: "another" }]);
+  expect(ambiguous.tasks[0]?.owner).toBe("待确认");
+});

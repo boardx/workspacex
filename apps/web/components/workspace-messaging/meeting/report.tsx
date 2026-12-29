@@ -37,6 +37,7 @@ import {
 } from "@/lib/workspace-messaging/meeting-report";
 import { elapsed, initials, Modal } from "./common";
 import { meetingCode } from "./meeting-code";
+import { CopyTranscript, SpeakerFilter, highlight, quote, useTranscriptSearch } from "./transcript-tools";
 import { useMeetingTasks } from "./meeting-task-provider";
 
 const retryDelays = [400, 1000, 2000];
@@ -82,9 +83,11 @@ export function History({
     return () => ac.abort();
   }, [token, roomId, retry]);
   const term = query.trim().toLowerCase();
+  const code = term.replace(/[\s-]/g, "");
   const matches = items?.filter(
     (m) =>
       m.title.toLowerCase().includes(term) ||
+      (/^\d{9}$/.test(code) && meetingCode(m.planId ?? m.huddleId).replaceAll(" ", "") === code) ||
       m.participants.some((p) => p.displayName.toLowerCase().includes(term)),
   );
   return (
@@ -95,7 +98,7 @@ export function History({
           <input
             type="search"
             aria-label="搜索历史会议"
-            placeholder="搜索会议主题或参会人"
+            placeholder="搜索会议主题、参会人或会议号"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -122,7 +125,7 @@ export function History({
               <span>
                 {m.title}
                 <small>
-                  {date(m.startedAt)} · {m.participants.length} 人 ·{" "}
+                  {meetingCode(m.planId ?? m.huddleId)} · {date(m.startedAt)} · {m.participants.length} 人 ·{" "}
                   {m.endedAt ? elapsed(Date.parse(m.endedAt) - Date.parse(m.startedAt)) : "会议中断"}
                 </small>
               </span>
@@ -237,7 +240,8 @@ function ReportContent({
   shared: (roomId: string) => void;
   settling: boolean;
 }) {
-  const [query, setQuery] = React.useState("");
+  const { query, setQuery, speaker, setSpeaker, term, matched, reset } = useTranscriptSearch(m.segments);
+  const [taskFilter, setTaskFilter] = React.useState("全部待办");
   const [active, setActive] = React.useState("");
   const [mobile, setMobile] = React.useState(false);
   const [confirm, setConfirm] = React.useState(false);
@@ -249,12 +253,16 @@ function ReportContent({
   const transcript = React.useRef<HTMLDivElement>(null);
   const report = React.useMemo(() => meetingDigest(m.segments), [m.segments]);
   const completed = report.tasks.filter(checked).length;
+  const tasks = report.tasks.filter((task) =>
+    taskFilter === "全部待办" || checked(task) === (taskFilter === "已完成"),
+  );
   const speakers = new Set(m.segments.map((s) => s.userId)).size;
   const coverage = m.participants.length + " 人参会 · " + speakers + " 人有定稿";
-  const term = query.toLowerCase().trim();
-  const matched = m.segments.filter((s) =>
-    (s.displayName + " " + s.text).toLowerCase().includes(term),
-  );
+  const lines = React.useMemo(() => matched.map(quote).join("\n"), [matched]);
+  const scrollToTop = () => {
+    setActive("");
+    if (transcript.current) transcript.current.scrollTop = 0;
+  };
   const length = m.endedAt ? elapsed(Date.parse(m.endedAt) - Date.parse(m.startedAt)) : "会议中断";
   React.useEffect(() => {
     if (settling || !m.segments.length) return;
@@ -282,10 +290,10 @@ function ReportContent({
       aria-pressed={active === segmentKey(s)}
       onClick={() => {
         setMobile(true);
-        setQuery("");
+        reset();
         setActive(segmentKey(s));
         requestAnimationFrame(() =>
-          transcript.current?.querySelector("[data-active=true]")?.scrollIntoView({ block: "center" }),
+          transcript.current?.querySelector("[data-active=true]")?.scrollIntoView?.({ block: "center" }),
         );
       }}
     >
@@ -294,7 +302,6 @@ function ReportContent({
       <ChevronRight size={12} />
     </button>
   );
-  const quote = (s: MeetingSegment) => elapsed(s.startMs) + " " + s.displayName + "  " + s.text;
   const summary = ai ?? report.highlights.map((r) => r.text).join(" ");
   // Snapshot at opt-in so late AI output can't silently replace a reviewed excerpt.
   function shareExcerpt() {
@@ -367,9 +374,25 @@ function ReportContent({
       "## 逐字稿",
       ...m.segments.map(quote),
     ].join("\n\n");
+    save(content, ".md", "text/markdown");
+  }
+  function saveTranscript() {
+    const filtered = !!(speaker || term);
+    const scope = filtered ? "筛选结果" : "逐字稿";
+    const content = [
+      m.title + " · " + scope + (settling ? "（草稿）" : ""),
+      date(m.startedAt) + " · " + meetingCode(m.planId ?? m.huddleId),
+      "包含 " + matched.length + " / " + m.segments.length + " 条定稿",
+      ...(settling ? ["最后的发言仍在同步，定稿后请重新保存。"] : []),
+      "",
+      lines,
+    ].join("\n");
+    save("\uFEFF" + content, "-" + scope + ".txt", "text/plain");
+  }
+  function save(content: string, suffix: string, type: string) {
     const a = document.createElement("a");
-    a.download = m.title.replace(/[\\/:*?"<>|]/g, "-") + (settling ? "-草稿.md" : ".md");
-    a.href = URL.createObjectURL(new Blob([content], { type: "text/markdown;charset=utf-8" }));
+    a.download = m.title.replace(/[\\/:*?"<>|]/g, "-") + (settling ? "-草稿" : "") + suffix;
+    a.href = URL.createObjectURL(new Blob([content], { type: type + ";charset=utf-8" }));
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
@@ -503,11 +526,21 @@ function ReportContent({
                     <h2>
                       <ListChecks size={18} /> 待办事项 <small>{completed} / {report.tasks.length}</small>
                       {!!report.tasks.length && (
-                        <progress value={completed} max={report.tasks.length} aria-label="待办进度" />
+                        <>
+                          <progress value={completed} max={report.tasks.length} aria-label="待办进度" />
+                          <select className="wr-task-filter" aria-label="按待办状态筛选"
+                            value={taskFilter} onChange={(e) => setTaskFilter(e.target.value)}>
+                            {["全部待办", "未完成", "已完成"].map((label) => (
+                              <option key={label}>{label}</option>
+                            ))}
+                          </select>
+                        </>
                       )}
                     </h2>
                     {!report.tasks.length ? (
                       <p>{noTasks}</p>
+                    ) : !tasks.length ? (
+                      <p role="status">{taskFilter === "未完成" ? "全部待办已完成" : "还没有已完成的待办"}</p>
                     ) : (
                       <div className="wr-table">
                         <div className="wr-task wr-head">
@@ -516,7 +549,7 @@ function ReportContent({
                           <span>期限</span>
                           <span>原文</span>
                         </div>
-                        {report.tasks.map((r) => (
+                        {tasks.map((r) => (
                           <div className="wr-task" key={r.key}>
                             <label className="wr-todo" data-done={checked(r)}>
                               <input
@@ -555,7 +588,7 @@ function ReportContent({
                 <h2>
                   <MessageSquareText size={18} /> 逐字稿
                   <small aria-live="polite">
-                    {term && "命中 " + matched.length + " / "}共 {m.segments.length} 条
+                    {(term || speaker) && "命中 " + matched.length + " / "}共 {m.segments.length} 条
                   </small>
                 </h2>
                 <div className="wr-input">
@@ -566,15 +599,23 @@ function ReportContent({
                     value={query}
                     onChange={(e) => {
                       setQuery(e.target.value);
-                      setActive("");
-                      if (transcript.current) transcript.current.scrollTop = 0;
+                      scrollToTop();
                     }}
                   />
                   {query && (
-                    <button aria-label="清除搜索" onClick={() => setQuery("")}>
+                    <button aria-label="清除搜索" onClick={() => { setQuery(""); scrollToTop(); }}>
                       <X size={16} />
                     </button>
                   )}
+                </div>
+                <div className="wr-transcript-actions">
+                  <SpeakerFilter segments={m.segments} speaker={speaker}
+                    change={(id) => { setSpeaker(id); scrollToTop(); }} />
+                  <CopyTranscript text={lines} label="复制当前逐字稿" />
+                  <button onClick={saveTranscript} aria-label="保存当前逐字稿 TXT"
+                    title="仅保存当前筛选结果" disabled={!matched.length}>
+                    <Download size={14} /> TXT
+                  </button>
                 </div>
               </div>
               <div className="wr-scroll" ref={transcript}>
@@ -583,11 +624,11 @@ function ReportContent({
                     <span className="wr-initial">{initials(s.displayName)}</span>
                     <div>
                       <div className="wr-speaker">
-                        <strong>{s.displayName}</strong>
+                        <strong>{highlight(s.displayName, term)}</strong>
                         {s.userId === m.startedByUserId && <small>发起人</small>}
                         <time>{elapsed(s.startMs)}</time>
                       </div>
-                      <p>{s.text}</p>
+                      <p>{highlight(s.text, term)}</p>
                     </div>
                   </div>
                 ))}

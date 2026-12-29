@@ -2,6 +2,7 @@ import * as React from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api-client";
+import { meetingCode } from "@/components/workspace-messaging/meeting/meeting-code";
 import { History, Report } from "@/components/workspace-messaging/meeting/report";
 import { MeetingTaskProvider, useMeetingTasks } from "@/components/workspace-messaging/meeting/meeting-task-provider";
 import { meetingDigest } from "@/lib/workspace-messaging/meeting-report";
@@ -283,4 +284,97 @@ it("同一句承诺由两个人分别提出时，勾选和 Markdown 导出只影
   expect(markdown).toContain("## 关键决策\n\n未识别到明确决策。");
   expect(markdown).toContain("## 待确认\n\n未识别到待确认事项。");
   expect(markdown).toContain("我来跟进。 (乙 · 00:00:01)");
+});
+
+it("按带空格、连字符或连续数字的预约会议号查找历史报告", async () => {
+  const planId = "appointment";
+  listMeetings.mockResolvedValueOnce([detail, { ...detail, huddleId: "second", title: "验收", planId }]);
+  const open = vi.fn();
+  render(<History token="token" roomId="room" close={vi.fn()} open={open} />);
+  const input = await screen.findByLabelText("搜索历史会议");
+  for (const gap of ["", "-", " "]) {
+    fireEvent.change(input, { target: { value: meetingCode(planId).replaceAll(" ", gap) } });
+    expect(screen.queryByText("项目周会")).toBeNull();
+    expect(screen.getByText("验收")).toBeVisible();
+  }
+  fireEvent.click(screen.getByText("验收"));
+  expect(open).toHaveBeenCalledWith("second");
+});
+
+it("待办按完成状态过滤，进度保持全量，勾选最后一项后提示完成", async () => {
+  openReport();
+  const filter = await screen.findByLabelText("按待办状态筛选");
+  fireEvent.change(filter, { target: { value: "已完成" } });
+  expect(screen.getByText("还没有已完成的待办")).toBeVisible();
+  fireEvent.change(filter, { target: { value: "未完成" } });
+  fireEvent.click(screen.getAllByRole("checkbox")[0]!);
+  expect(screen.getByLabelText("待办进度")).toHaveAttribute("max", "2");
+  expect(screen.getByLabelText("待办进度")).toHaveAttribute("value", "1");
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(screen.getByText("全部待办已完成")).toBeVisible();
+  fireEvent.change(filter, { target: { value: "已完成" } });
+  expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+});
+
+it("按人和关键词交叉筛选并高亮，点击其他人的原文引用时自动解除筛选", async () => {
+  vi.stubGlobal("requestAnimationFrame", vi.fn());
+  openReport();
+  const filter = await screen.findByLabelText("按发言人筛选");
+  fireEvent.change(filter, { target: { value: "speaker-0" } });
+  const query = screen.getByLabelText("搜索逐字稿");
+  fireEvent.change(query, { target: { value: "跟进" } });
+  const transcript = screen.getByLabelText("逐字稿");
+  expect(transcript).toHaveTextContent("命中 1 / 共 2 条");
+  expect(transcript.querySelector("mark")).toHaveTextContent("跟进");
+  fireEvent.click(screen.getAllByRole("button", { name: /定位原文.*乙/ })[0]!);
+  expect(filter).toHaveValue("");
+  expect(query).toHaveValue("");
+  expect(transcript.querySelectorAll(".wr-quote")).toHaveLength(2);
+  expect(transcript.querySelector("[data-active=true]")).toHaveTextContent("乙");
+});
+
+it("复制当前逐字稿仅含筛选结果和时间，空结果时禁用复制和 TXT", async () => {
+  openReport();
+  const filter = await screen.findByLabelText("按发言人筛选");
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  fireEvent.change(filter, { target: { value: "speaker-1" } });
+  fireEvent.click(screen.getByLabelText("复制当前逐字稿"));
+  expect(writeText).toHaveBeenCalledWith("00:00:01 乙  我来跟进。");
+  const copy = await screen.findByText("已复制");
+  fireEvent.change(screen.getByLabelText("搜索逐字稿"), { target: { value: "无结果" } });
+  expect(copy.closest("button")).toBeDisabled();
+  expect(screen.getByLabelText("保存当前逐字稿 TXT")).toBeDisabled();
+});
+
+it("TXT 保存严格限定筛选结果，包含会议时间、会议号和原文时间戳", async () => {
+  openReport();
+  const filter = await screen.findByLabelText("按发言人筛选");
+  fireEvent.change(filter, { target: { value: "speaker-1" } });
+  let file: Blob | undefined;
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL(blob: Blob) { file = blob; return "blob:transcript"; }
+    static revokeObjectURL() {}
+  });
+  let filename = "";
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    filename = this.download;
+  });
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByLabelText("保存当前逐字稿 TXT"));
+  vi.advanceTimersByTime(1000);
+  vi.useRealTimers();
+  expect(filename).toBe("项目周会-筛选结果.txt");
+  expect(file?.type).toBe("text/plain;charset=utf-8");
+  const text = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = reject;
+    reader.readAsText(file!);
+  });
+  expect(text).toContain("2026");
+  expect(text).toContain(meetingCode(detail.huddleId));
+  expect(text).toContain("包含 1 / 2 条定稿");
+  expect(text).toContain("00:00:01 乙  我来跟进。");
+  expect(text).not.toContain("甲");
 });

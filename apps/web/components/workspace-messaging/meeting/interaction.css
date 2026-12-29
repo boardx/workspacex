@@ -1,0 +1,87 @@
+.mt-chat textarea,
+.mt-members .mt-filter :is(input, select) {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  min-width: 0;
+  padding: 6px;
+  font-size: 14px;
+  border: 0;
+  flex: 1;
+}
+.mt-chat textarea {
+  resize: vertical;
+  min-height: 40px;
+  max-height: 20vh;
+}
+.mt-chat textarea::placeholder,
+.mt-members .mt-filter input::placeholder {
+  color: var(--sub);
+}
+.mt-chat time {
+  font-size: 12px;
+  color: var(--sub);
+  margin-left: 8px;
+}
+.mt-chat > div > p span {
+  display: block;
+  white-space: pre-wrap;
+}
+.mt-chat .mt-latest,
+.mt-members .mt-clear {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  color: var(--mp-green);
+  font-size: 13px;
+  margin: 8px auto;
+}
+.mt-members .mt-filter {
+  display: flex;
+  gap: 6px;
+  margin: 12px 0;
+  color-scheme: dark;
+}
+.mt-members .mt-filter :is(input, select) {
+  border: 1px solid var(--mp-edge);
+  border-radius: 6px;
+}
+.mt-members .mt-filter select {
+  flex: none;
+}
+.mt-members > div[role="group"] {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mt-members > div .mt-person {
+  flex: 1 0 70px;
+  min-width: 0;
+  overflow: hidden;
+}
+.mt-members .mt-person b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mt-members .mt-member-pin {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  border-radius: 6px;
+}
+.mt-members .mt-member-pin:hover,
+.mt-members .mt-member-pin[aria-pressed="true"] {
+  color: var(--mp-green);
+  background: #ffffff15;
+}
+
+.mt-room .mt-chat textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.mt-chat form:focus-within {
+  border-color: var(--mt-blue);
+}
