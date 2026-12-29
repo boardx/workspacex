@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { FileText, Loader2, RefreshCw } from "lucide-react";
+import { ChevronDown, FileText, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -36,6 +36,21 @@ export function AgentArtifactVersionsView({ state, embedded = false, documentPre
   const { t } = useI18n();
   const inputId = React.useId();
   const { artifact, selected, artifacts, loading, loadFailed, revision, notice } = state;
+  const [editingKey, setEditingKey] = React.useState<string | null>(null);
+  const editorOpen = !documentPreview || editingKey === state.draftKey;
+  const editToggle = React.useRef<HTMLButtonElement>(null);
+  const scrollBeforeEdit = React.useRef<number | null>(null);
+  React.useLayoutEffect(() => {
+    const toggle = editToggle.current;
+    if (!toggle || scrollBeforeEdit.current === null) return;
+    if (editorOpen) {
+      document.getElementById(inputId)?.focus();
+      return;
+    }
+    const panel = toggle.closest('[role="tabpanel"]');
+    if (panel) panel.scrollTop = scrollBeforeEdit.current;
+    scrollBeforeEdit.current = null;
+  }, [inputId, editorOpen]);
   if (embedded && !loading && !loadFailed && artifacts.length === 0 && !notice) return null;
 
   const latest = artifact?.versions.at(-1);
@@ -97,14 +112,28 @@ export function AgentArtifactVersionsView({ state, embedded = false, documentPre
         <summary className="cursor-pointer rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("artifactVersions.changeNote")}</summary>
         <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{selected.changeNote}</p>
       </details>}
-      {state.canEdit && <div className="space-y-2">
+      {state.canEdit && documentPreview && (
+        <Button ref={editToggle} type="button" variant="ghost" size="sm"
+          className="h-auto min-h-8 max-w-full flex-wrap whitespace-normal text-left"
+          data-testid="chat-preview-edit" aria-expanded={editorOpen} aria-controls={inputId + "-editor"}
+          onClick={(event) => {
+            if (!editorOpen) scrollBeforeEdit.current = event.currentTarget.closest('[role="tabpanel"]')?.scrollTop ?? 0;
+            setEditingKey(editorOpen ? null : state.draftKey);
+          }}>
+          <ChevronDown className={cn("size-4", editorOpen && "rotate-180")} aria-hidden />
+          {t(editorOpen ? "chatInspector.overview.collapseEditor" : "chatInspector.overview.edit")}
+          {!editorOpen && state.instruction.trim() && (
+            <span className="text-11 text-muted-foreground">{t("chatInspector.overview.draft")}</span>
+          )}
+        </Button>
+      )}
+      {state.canEdit && <div id={inputId + "-editor"} hidden={!editorOpen} className="space-y-2">
         <Label htmlFor={inputId}>{t("artifactVersions.editLabel", { version: selected.version })}</Label>
         <Textarea
           id={inputId} data-testid="artifact-edit-instruction" value={state.instruction}
           onChange={(event) => state.updateInstruction(event.target.value)}
           placeholder={t("artifactVersions.editPlaceholder")} disabled={state.submitting || Boolean(revision)}
         />
-        {state.submissionError && <p role="alert" className="text-13 text-destructive">{t(state.submissionError)}</p>}
         <Button variant="primary" data-testid="artifact-continue" size="sm" onClick={() => void state.submit()}
           disabled={!state.instruction.trim() || state.submitting || Boolean(revision)}
         >
@@ -112,6 +141,7 @@ export function AgentArtifactVersionsView({ state, embedded = false, documentPre
           {t(state.submitting ? "artifactVersions.submitting" : "artifactVersions.generate")}
         </Button>
       </div>}
+      {state.canEdit && state.submissionError && <p role="alert" className="text-13 text-destructive">{t(state.submissionError)}</p>}
     </>}
     {notice && <div className="space-y-1 rounded-container border border-border-subtle px-3 py-2" role="status">
       <p className="text-13">{t(notice.key)}</p>

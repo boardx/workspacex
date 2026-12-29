@@ -59,7 +59,8 @@ test.describe("R5 移动端", () => {
     const menu = id("chat-thread-selection-actions").filter({ has: current }).getByTestId("chat-thread-card-menu-trigger");
     const draft = "先保留这段还没有发送的想法。";
     await editor.fill(draft);
-    for (const control of [toggle, id("chat-context-toggle"), id("chat-share-open"), id("chat-task-workbench-mobile-open")]) {
+    await expect(id("chat-share-open")).toHaveCount(0); // No messages to share yet.
+    for (const control of [toggle, id("chat-context-toggle"), id("chat-task-workbench-mobile-open")]) {
       await expect(control).toBeInViewport({ ratio: 1 });
       expect(await control.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(40);
     }

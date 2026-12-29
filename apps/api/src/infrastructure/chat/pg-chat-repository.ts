@@ -86,6 +86,13 @@ interface ThreadDbRow {
   version: number;
 }
 
+// Only filter history, before pagination. The upload endpoint must still be able
+// to resolve the reserved ID, even if all its pending files have been removed.
+const IN_THREAD_HISTORY = `(NOT t.attachment_draft OR EXISTS (
+  SELECT 1 FROM chat_messages m
+   WHERE m.org_id = t.org_id AND m.thread_id = t.id AND m.author_kind = 'human'
+))`;
+
 export class PgChatRepository implements ChatRepository, ChatCitationWriter {
   constructor(private readonly db: DatabasePort) {}
 
@@ -229,6 +236,7 @@ export class PgChatRepository implements ChatRepository, ChatCitationWriter {
                 ) AS transcribing
            FROM chat_threads t
           WHERE t.org_id = $1 AND t.project_id = $2
+            AND ${IN_THREAD_HISTORY}
             AND ($3::boolean OR NOT t.archived)
           ORDER BY t.last_activity_at DESC, t.id`,
         [orgId, projectId, opts.includeArchived],
@@ -278,6 +286,7 @@ export class PgChatRepository implements ChatRepository, ChatCitationWriter {
                 ) AS transcribing
            FROM chat_threads t
           WHERE t.org_id = $1 AND t.project_id IS NULL AND t.created_by = $2
+            AND ${IN_THREAD_HISTORY}
             AND ($3::boolean OR NOT t.archived)
             AND ($4::boolean IS NULL OR (t.pinned, t.last_activity_at, t.id) < ($4::boolean, $5::timestamptz, $6::text))
             -- ⚠ 子串包含用 position(lower(...))，不用 ILIKE 拼通配符：拼进模式串会把
@@ -371,11 +380,12 @@ export class PgChatRepository implements ChatRepository, ChatCitationWriter {
       await s.query(
         `INSERT INTO chat_threads
            (id, org_id, project_id, group_id, visibility_scope, title, created_by,
-            title_source)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+            title_source, attachment_draft)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [
           input.threadId, input.orgId, input.projectId, input.groupId,
           input.visibilityScope, input.title, input.createdBy, input.titleSource,
+          input.attachmentDraft ?? false,
         ],
       );
     });

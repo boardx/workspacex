@@ -2,6 +2,7 @@
 import { useI18n } from "@/lib/i18n/provider";
 import { localizeNavigation } from "@/lib/i18n/navigation";
 import Link from "next/link";
+import { openChatDraft } from "@/lib/chat-draft-navigation";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { isNavDestination, navSegmentsForViewer } from "@/lib/navigation";
@@ -199,7 +200,7 @@ export function IconRail({
                             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                             event.preventDefault();
                             destination.open();
-                          } : undefined}
+                          } : item.href === "/chat" ? openChatDraft : undefined}
                           data-testid={`rail-${item.key}`}
                           aria-current={active ? "page" : undefined}
                           aria-label={previewUnread ? t("shell.nav.withUnread", { label: item.label, unread: previewUnread.unreadLabel }) : item.label}

@@ -54,7 +54,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
   const edition = useEdition();
   const dictating = speech.listening || speech.connecting;
   const voiceDraftInProgress = dictating || voice.phase === "stopping" || voice.phase === "paused";
-  const hasDraft = inputDraft.length > 0 || attach.attachments.length > 0;
+  const hasDraft = inputDraft.trim().length > 0 || attach.attachments.length > 0;
   const decisionInTools = !centered || hasDraft;
   const effectiveSkillThreadId = initialChatThreadId ?? (isGuestLocal ? threadId : null);
   const effectiveSkillSessionToken = sessionToken ?? (isGuestLocal ? "guest-local-offline" : null);
