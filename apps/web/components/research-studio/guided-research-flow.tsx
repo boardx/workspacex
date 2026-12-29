@@ -8,14 +8,14 @@ import { tagInputLimits, research as researchTagContract } from "@repo/contracts
 import * as React from "react";
 import { ResearchIntake, CREATE_DRAFT_KEY } from "./research-intake";
 import { type HistorySort } from "@/components/studio/studio-history";
-import { ResearchHistoryCard } from "./research-history-card";
+import { GuidedResearchHistoryCard } from "./research-history-card";
 import { ResearchPrototypeTips } from "./research-prototype-tips";
 import { GuidedResearchSixStepShell } from "./guided-research-six-step-shell";
 import { StudioHistoryManagement } from "@/components/studio/studio-history-management";
 import { GuidedResearchLive } from "./guided-research-live";
 import { ResearchLoading, ResearchProgress } from "./guided-research-presentation";
 import {
-  ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, Circle, Download,
+  ArrowLeft, ArrowRight, ArrowUpDown, BookOpen, Check, CheckCircle2, Circle, Download,
   FileSearch, FileText, Globe2, GripVertical, ListTree, Loader2, Pencil,
   LockKeyhole, Plus, Search, Sparkles, Target, Trash2, Mic, Upload,
 } from "lucide-react";
@@ -75,7 +75,7 @@ import { GuidedResearchSkillAssistant } from "./guided-research-skill-assistant"
 import { GuidedResearchStepLayout } from "./guided-research-step-layout";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { aggregateTags, matchesQuery, matchesTags, sameTag, searchPlaceholder } from "@/lib/tag-utils";
-import { GuidedResearchCardProgress, GuidedResearchHomeSummary, guidedResearchHomePresentation, guidedResearchMatchesHomeFilter, type GuidedResearchHomeFilter } from "./guided-research-home-status";
+import { GuidedResearchHomeSummary, guidedResearchMatchesHomeFilter, type GuidedResearchHomeFilter } from "./guided-research-home-status";
 
 const SESSION_REQUIRED_STEPS: readonly GuidedResearchStep[] = ["directions", "outline", "search", "report"];
 const WORKFLOW_STEP_INDEX: Record<Exclude<GuidedResearchStep, "home">, number> = {
@@ -386,14 +386,23 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
         <a href={createHref} onClick={startResearch}><Plus className="size-4" aria-hidden />{t("research.home.create")}</a>
       </WorkflowActionButton>}
     />
-    <label className="relative block w-full sm:max-w-md">
-      <span className="sr-only">{t("research.home.search")}</span>
-      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-      <Input ref={searchInput} data-testid="research-history-search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)}
-        placeholder={searchPlaceholder(t("research.business"), locale)} className="h-9 pl-9" />
-    </label>
-    <div className="flex flex-wrap items-center gap-3"><TagFilterBar tags={tagOptions} selected={selectedTags} onChange={setSelectedTags} prefix="research-history" business={t("research.business")} /><Button variant="ghost" className="ml-auto" data-testid="research-history-sort" aria-label={t("research.home.sort", { sort: t(sort === "recent" ? "research.home.recent" : "research.home.oldest") })} onClick={() => setSort(sort === "recent" ? "oldest" : "recent")}>{t(sort === "recent" ? "research.home.recent" : "research.home.oldest")}</Button></div>
-    {history && history.length > 0 && <GuidedResearchHomeSummary sessions={history} selectedFilter={statusFilter} onFilterChange={setStatusFilter} />}
+    <div className="flex flex-col-reverse gap-x-4 gap-y-2 border-b border-border-subtle lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
+      {history && history.length > 0 && <GuidedResearchHomeSummary sessions={history} selectedFilter={statusFilter} onFilterChange={setStatusFilter} />}
+      <div className="flex items-center gap-2 pb-2 lg:ml-auto">
+        <label className="relative min-w-0 flex-1 lg:w-56">
+          <span className="sr-only">{t("research.home.search")}</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input ref={searchInput} data-testid="research-history-search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)}
+            placeholder={searchPlaceholder(t("research.business"), locale)} className="h-9 pl-9" />
+        </label>
+        <Button variant="ghost" className="shrink-0 px-2" data-testid="research-history-sort"
+          aria-label={t("research.home.sort", { sort: t(sort === "recent" ? "research.home.recent" : "research.home.oldest") })}
+          onClick={() => setSort(sort === "recent" ? "oldest" : "recent")}>
+          <ArrowUpDown className="size-4" aria-hidden />{t(sort === "recent" ? "research.home.recent" : "research.home.oldest")}
+        </Button>
+      </div>
+    </div>
+    <TagFilterBar tags={tagOptions} selected={selectedTags} onChange={setSelectedTags} prefix="research-history" business={t("research.business")} />
     {notice && <p role="status" data-testid="research-history-saved" className="text-12 text-success">{t(notice === "updated" ? "research.home.updated" : "research.home.removed")}</p>}
     <section ref={historyRegion} tabIndex={-1} aria-busy={history === null && !loadFailed} className="space-y-3" data-testid="research-history" aria-label={t("research.home.history")}>
       {history === null && !loadFailed && <div data-testid="research-history-loading" className={`${RESOURCE_GRID_CLASS} animate-pulse`}>{[1,2,3,4].map(key => <div key={key} className="h-64 rounded-lg bg-muted" />)}</div>}
@@ -411,32 +420,43 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
           ) : null}
         </div>
       )}
-      {visible.length > 0 && <div className={RESOURCE_GRID_CLASS}>{visible.map(item => {
-        const presentation = guidedResearchHomePresentation(item, locale);
-        const completed = item.status === "completed";
-        const nextStep = completed ? "report" : stageToStep(item.resumeStage);
-        const hasUpdateDate = Number.isFinite(Date.parse(item.updatedAt));
-        return <ResearchHistoryCard key={item.sessionId} testId={`research-history-${item.sessionId}`} title={item.title}
-        status={<Badge tone={presentation.statusTone}>{presentation.statusLabel}</Badge>}
-        description={item.brief.goal} tags={item.tags}
-        metadata={<>
-          <span>{t("research.sources.count", { count: item.sourceCount })}</span>
-          <time dateTime={hasUpdateDate ? item.updatedAt : undefined}>
-            {hasUpdateDate ? t("research.home.updatedAt", { date: new Date(item.updatedAt).toLocaleDateString(locale) }) : t("research.home.unknownUpdate")}
-          </time>
-        </>}
-        primaryAction={<WorkflowActionButton variant="outline" asChild data-testid={`${completed ? "research-view" : "research-continue"}-${item.sessionId}`}>
-          <a href={withProjectId(guidedResearchRoute(item.sessionId, stageForStep(nextStep)), projectId)} onClick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            onNavigate(nextStep, item.sessionId);
-          }}>{presentation.action}</a>
-        </WorkflowActionButton>}
-        management={<StudioHistoryManagement tagLimits={tagInputLimits(researchTagContract.GuidedResearchMetadata.shape.tags)} business={t("research.business")} prefix="research" id={item.sessionId} name={item.title} tags={item.tags} knownTags={tagUsage} deleteDescription={t("research.home.deleteDescription")}
-          onSave={async draft => { const saved = await updateGuidedResearchMetadata(item.sessionId, { title: draft.name, tags: [...draft.tags] }); setHistory(current => current?.map(row => row.sessionId === saved.sessionId ? saved : row) ?? null); setNotice("updated"); setRevision(value => value + 1); }}
-          onDelete={async () => { await deleteGuidedResearchSession(item.sessionId); setHistory(current => current?.filter(row => row.sessionId !== item.sessionId) ?? null); setNotice("removed"); }} />}>
-        <GuidedResearchCardProgress session={item} />
-      </ResearchHistoryCard>; })}</div>}
+      {visible.length > 0 && (
+        <div className={cn(RESOURCE_GRID_CLASS, "gap-5", history?.length === 1 && "sm:grid-cols-1 lg:grid-cols-1")}>
+          {visible.map(item => {
+            const nextStep = item.status === "completed" ? "report" : stageToStep(item.resumeStage);
+            return <GuidedResearchHistoryCard
+              key={item.sessionId}
+              session={item}
+              single={history?.length === 1}
+              href={withProjectId(guidedResearchRoute(item.sessionId, stageForStep(nextStep)), projectId)}
+              onNavigate={() => onNavigate(nextStep, item.sessionId)}
+              management={
+                <StudioHistoryManagement
+                  tagLimits={tagInputLimits(researchTagContract.GuidedResearchMetadata.shape.tags)}
+                  business={t("research.business")}
+                  prefix="research"
+                  id={item.sessionId}
+                  name={item.title}
+                  tags={item.tags}
+                  knownTags={tagUsage}
+                  deleteDescription={t("research.home.deleteDescription")}
+                  onSave={async draft => {
+                    const saved = await updateGuidedResearchMetadata(item.sessionId, { title: draft.name, tags: [...draft.tags] });
+                    setHistory(current => current?.map(row => row.sessionId === saved.sessionId ? saved : row) ?? null);
+                    setNotice("updated");
+                    setRevision(value => value + 1);
+                  }}
+                  onDelete={async () => {
+                    await deleteGuidedResearchSession(item.sessionId);
+                    setHistory(current => current?.filter(row => row.sessionId !== item.sessionId) ?? null);
+                    setNotice("removed");
+                  }}
+                />
+              }
+            />;
+          })}
+        </div>
+      )}
     </section>
   </section>;
 }

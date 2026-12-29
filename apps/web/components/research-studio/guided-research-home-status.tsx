@@ -1,10 +1,8 @@
 import { useI18n } from "@/lib/i18n/provider";
 import { translate, type MessageKey } from "@/lib/i18n/messages";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
-import { AlertTriangle, CheckCircle2, CircleDot, FileCheck2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { GuidedResearchSession } from "@/lib/guided-research-api";
-import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 
 export type GuidedResearchHomeFilter = "active" | "attention" | "completed";
@@ -35,6 +33,7 @@ export function guidedResearchHomePresentation(session: GuidedResearchSession, l
     label: t(stage.label),
     step: completed ? 3 : stage.step,
     action: t(completed ? "research.action.report" : failed ? "research.action.recover" : stage.action),
+    missingEvidence,
     attention: failed || missingEvidence,
     attentionLabel: failed ? t("research.status.interrupted") : missingEvidence ? t("research.status.gap") : null,
     statusLabel: t(completed ? "ui.completed" : failed ? "research.status.failed" : stage.label),
@@ -63,43 +62,23 @@ export function GuidedResearchHomeSummary({ sessions, selectedFilter, onFilterCh
   const attention = sessions.filter((session) => guidedResearchHomePresentation(session).attention).length;
   const completed = sessions.filter((session) => session.status === "completed").length;
   const items = [
-    { id: "active" as const, label: t("ui.inProgress"), value: active, icon: CircleDot },
-    { id: "attention" as const, label: t("research.summary.attention"), value: attention, icon: AlertTriangle },
-    { id: "completed" as const, label: t("ui.completed"), value: completed, icon: CheckCircle2 },
-  ];
-  return <section data-testid="research-home-summary" aria-label={t("research.summary.label")} className="flex flex-wrap items-center gap-2">
-    {items.map(({ id, label, value, icon: Icon }) => <button
-      key={id}
+    { id: undefined, label: t("research.summary.all"), count: sessions.length },
+    { id: "active", label: t("ui.inProgress"), count: active },
+    { id: "attention", label: t("research.summary.attention"), count: attention },
+    { id: "completed", label: t("ui.completed"), count: completed },
+  ] as const;
+  return <section data-testid="research-home-summary" aria-label={t("research.summary.label")} className="flex flex-wrap gap-x-3 sm:gap-x-6">
+    {items.map(({ id, label, count }) => <Button
+      key={id ?? "all"}
       type="button"
-      aria-label={t("research.summary.count", { label, count: value })}
+      variant="ghost"
+      aria-label={t("research.summary.count", { label, count })}
       aria-pressed={selectedFilter === id}
       onClick={() => onFilterChange(selectedFilter === id ? undefined : id)}
-      className={cn(
-        "flex min-h-9 items-center gap-2 rounded-control border bg-card px-2.5 py-1 text-left text-12 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-        selectedFilter === id ? "border-primary bg-accent" : "border-border",
-      )}
+      className={cn("h-11 gap-1 rounded-none border-b-2 border-transparent px-0 text-12 hover:bg-transparent sm:gap-2 sm:text-14",
+        selectedFilter === id && "border-primary font-semibold text-card-foreground")}
     >
-      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <span>{label}</span><span className="font-semibold tabular-nums">{value}</span>
-    </button>)}
+      {label}<span className="rounded-md bg-muted px-1.5 text-11 text-muted-foreground">{count}</span>
+    </Button>)}
   </section>;
-}
-
-export function GuidedResearchCardProgress({ session }: { session: GuidedResearchSession }) {
-  const { t, locale } = useI18n();
-  const presentation = guidedResearchHomePresentation(session, locale);
-  return <div className="space-y-2" data-testid={`research-stage-${session.sessionId}`}>
-    <div className="flex items-center justify-between gap-3">
-      <div className="flex items-center gap-2">
-        <FileCheck2 className="size-3.5 text-muted-foreground" aria-hidden />
-        <span className="text-12 font-medium">{presentation.label}</span>
-      </div>
-      <span className="text-11 text-muted-foreground">{t("research.step.count", { step: presentation.step })}</span>
-    </div>
-    <Progress value={presentation.step} max={3} label={t("research.step.progress", { step: presentation.step, label: presentation.label })} tone="primary" />
-    {presentation.attention && <div className="flex items-center justify-between gap-3">
-      <span className="text-11 text-muted-foreground">{presentation.evidenceLabel}</span>
-      {presentation.attentionLabel && <Badge tone="neutral">{presentation.attentionLabel}</Badge>}
-    </div>}
-  </div>;
 }
