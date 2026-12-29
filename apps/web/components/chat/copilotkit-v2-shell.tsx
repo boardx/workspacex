@@ -1551,7 +1551,7 @@ export function CopilotKitV2Shell({
                 {t("chatEntry.clearSearch")}
               </Button>
             </div>
-          ) : cards.length === 0 ? (
+          ) : visibleCardCount === 0 ? (
             <p className="px-1 py-2 text-11 text-muted-foreground">{t("chatEntry.emptyList")}</p>
           ) : (
             renderGroups.map((group) => (
