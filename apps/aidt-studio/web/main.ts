@@ -10066,9 +10066,10 @@ async function loadDirectory() {
     render();
   }
 
-  // An explicit request from the voice controls can still open setup after dismissal.
-  if (!isEmbeddedInWorkspaceX && !hasLocalVoice && page !== 8 && viewParam !== 'academy') {
-    try { if (sessionStorage.getItem('aidt.voice.later')) return; } catch { /* Optional. */ }
+  try { if (sessionStorage.getItem('aidt.voice.later')) return; } catch { /* Optional. */ }
+
+  // Only a standalone Studio launch should prompt for the optional TTS model.
+  if (!isEmbeddedInWorkspaceX && !isEmbeddedRuntime() && !hasLocalVoice && page !== 8 && viewParam !== 'academy') {
     showQwenTtsStartupPrompt();
   }
 }

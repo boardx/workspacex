@@ -8,7 +8,7 @@ import { showConfirmDialog, showToast } from './ui';
 import { requestLocalActor, type LocalActor } from './localProjectDirectory';
 import { projectAccess, type ProjectRoles } from './localProjectRoles';
 import { icon } from './localProjectIcons';
-import { completedWorkshopSteps, workshopSteps } from './groupProgress';
+import { completedWorkshopSteps, designSteps } from './groupProgress';
 import { defaultCoverDataUri, renderHexProgressHtml } from './groupArtwork';
 import { projectArtwork } from './localProjectArtwork';
 import './localProjectLobby.css';
@@ -115,8 +115,8 @@ function groupCard(group: Group, project: Project, active?: string, actor?: Loca
   const current = active === group.id;
   const names = group.memberNames;
   const count = t(`${names.length} 人`, `${names.length} member${names.length === 1 ? '' : 's'}`);
-  const done = Math.min(6, group.confirmedCount);
-  const reported = group.reportConfirmed ? t('已成稿', 'Report done') : done === 6 ? t('待确认报告', 'Report pending') : '';
+  const done = completedWorkshopSteps(group.confirmedCount, group.reportConfirmed);
+  const reported = group.reportConfirmed ? t('已成稿', 'Report done') : done === designSteps ? t('待确认报告', 'Report pending') : '';
   return `<article class="lp-card lp-group" data-current="${current}">
     <button type="button" class="lp-open" data-enter-ws="${id}" aria-label="${label} · ${esc(name)}">
       ${cover(name, group.coverUrl, true)}
@@ -133,7 +133,7 @@ function groupCard(group: Group, project: Project, active?: string, actor?: Loca
         <span>${esc(names.slice(0, 3).join(t('、', ', '))) || t('暂无成员', 'No members yet')}${names.length > 3 ? '…' : ''}</span>
         ${names.length > 3 ? `<button type="button" data-expand="${id}" aria-expanded="false">${count}</button>` : `<span>${count}</span>`}
       </div>
-      <div class="lp-stats">${renderHexProgressHtml(completedWorkshopSteps(done, group.reportConfirmed), workshopSteps)}${reported ? `<span>${reported}</span>` : ''}
+      <div class="lp-stats">${renderHexProgressHtml(done)}${reported ? `<span>${reported}</span>` : ''}
         <time>${esc(group.updatedAt?.slice(0, 10))}</time>
       </div>
       <footer>
