@@ -128,7 +128,6 @@ function groupCard(group: Group, project: Project, active: string | undefined, a
   const name = groupName(group);
   const details = group.localGroupDetails;
   const id = esc(group.id);
-  const renderHexProgressHtml = (design: number) => renderWorkshopProgress(design, group.reportConfirmed);
   const label = t('进入工作坊', 'Open workshop');
   const current = active === group.id;
   const names = group.memberNames;
@@ -151,7 +150,7 @@ function groupCard(group: Group, project: Project, active: string | undefined, a
         <span>${esc(names.slice(0, 3).join(t('、', ', '))) || t('暂无成员', 'No members yet')}${names.length > 3 ? '…' : ''}</span>
         ${names.length > 3 ? `<button type="button" data-expand="${id}" aria-expanded="false">${count}</button>` : `<span>${count}</span>`}
       </div>
-      <div class="lp-stats">${renderHexProgressHtml(done)}${reported ? `<span>${reported}</span>` : ''}
+      <div class="lp-stats">${renderWorkshopProgress(done, group.reportConfirmed)}${reported ? `<span>${reported}</span>` : ''}
         <time datetime="${esc(group.updatedAt)}">${groupUpdatedTime(group.updatedAt)}</time>
       </div>
       <footer>
