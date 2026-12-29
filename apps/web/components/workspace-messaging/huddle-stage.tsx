@@ -31,6 +31,7 @@ import { useWorkspaceYjsEvent, useYjsHuddleWhiteboard, useYjsSharedNotes } from 
 import { WebRtcVoiceMesh } from "@/lib/workspace-messaging/webrtc-voice-mesh";
 import { computeSpatialAudioGain } from "@/lib/workspace-messaging/audio-cues";
 import type { SpatialReactionBurst } from "./spatial-meeting-scene";
+import { HuddleVideo, useHuddleVideo } from "./huddle-video";
 import { UserPresenceAvatar } from "./presence-badge";
 import { WorkspaceXButterflyLoader } from "@/components/shell/workspacex-butterfly-loader";
 
@@ -54,7 +55,7 @@ const noop = () => {};
  * Zoom + 3D Spatial Huddle Stage:
  * - Switches seamlessly between 3D Spatial Room, 2D Shared Whiteboard, and Zoom Participant Grid
  * - Real Web Audio mic level detection (graceful fallback when mic unavailable)
- * - Camera / Screen Share preview
+ * - Independent local and remote camera / screen share tracks
  * - Yjs-synced reaction bursts, seat positions, shared whiteboard, and Y.Text meeting notes
  */
 export function HuddleStage({
@@ -95,6 +96,12 @@ export function HuddleStage({
   const [captionsOn, setCaptionsOn] = React.useState(false);
   const [elapsedSec, setElapsedSec] = React.useState(0);
   const [recapBusy, setRecapBusy] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!mediaNotice) return;
+    const timer = setTimeout(() => setMediaNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [mediaNotice]);
 
   // Live Zoom-style meeting duration timer
   React.useEffect(() => {
@@ -137,18 +144,22 @@ export function HuddleStage({
     ];
   }, [session.participants, session.startedAt, aiFacilitatorEnabled, captionsOn, recapBusy]);
 
-  const localVideoRef = React.useRef<HTMLVideoElement>(null);
-  const localStreamRef = React.useRef<MediaStream | null>(null);
-  const screenStreamRef = React.useRef<MediaStream | null>(null);
-  const screenVideoRef = React.useRef<HTMLVideoElement>(null);
+  const micStreamRef = React.useRef<MediaStream | null>(null);
+  const { local, remote, toggle } = useHuddleVideo(
+    session, selfUserId, yjsClient, onUpdateMe, () => setStageView("grid"), setMediaNotice,
+  );
 
   const { text: sharedNotes, updateText: setSharedNotes } = useYjsSharedNotes(yjsClient, session.roomId);
   const { objects: boardObjects, setBoardObjects } = useYjsHuddleWhiteboard(yjsClient, session.roomId);
 
   const me = session.participants.find((p) => p.userId === selfUserId);
   const muted = me?.muted ?? true;
-  const cameraOn = me?.cameraOn ?? false;
-  const screenSharing = me?.screenSharing ?? false;
+  const cameraOn = !!local.camera;
+  const screenSharing = !!local.screen;
+  const shares = session.participants.flatMap((p) => {
+    const stream = p.userId === selfUserId ? local.screen : remote.get(p.userId)?.screen;
+    return stream ? [{ user: p, stream }] : [];
+  });
   const handRaised = me?.handRaised ?? false;
   const mySeat = me?.seatIndex ?? 0;
 
@@ -186,10 +197,8 @@ export function HuddleStage({
       }
       void micAudioCtxRef.current?.close().catch(() => {});
       micAudioCtxRef.current = null;
-      localStreamRef.current?.getTracks().forEach((t) => t.stop());
-      localStreamRef.current = null;
-      screenStreamRef.current?.getTracks().forEach((t) => t.stop());
-      screenStreamRef.current = null;
+      micStreamRef.current?.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
     };
   }, []);
 
@@ -200,12 +209,13 @@ export function HuddleStage({
   // Connect real multi-party WebRtcVoiceMesh for 3D Huddle audio & keep peers synced
   React.useEffect(() => {
     if (!yjsClient) return;
+    let active = true;
     const mesh = new WebRtcVoiceMesh(
       session.roomId,
       selfUserId,
       yjsClient,
       (speaking) => {
-        void onUpdateMe({ speaking });
+        if (active) void onUpdateMe({ speaking });
       },
     );
     const unsub = mesh.subscribe((st) => {
@@ -216,6 +226,7 @@ export function HuddleStage({
     const peerIds = session.participants.map((p) => p.userId).filter((id) => id !== selfUserId);
     void mesh.join(peerIds, { startMuted: muted });
     return () => {
+      active = false;
       unsub();
       voiceMeshRef.current = null;
       mesh.leave();
@@ -240,8 +251,8 @@ export function HuddleStage({
       void micAudioCtxRef.current.close().catch(() => {});
       micAudioCtxRef.current = null;
     }
-    localStreamRef.current?.getAudioTracks().forEach((t) => t.stop());
-    localStreamRef.current = null;
+    micStreamRef.current?.getAudioTracks().forEach((t) => t.stop());
+    micStreamRef.current = null;
   };
 
   // Mic toggle backed by WebRtcVoiceMesh (with local Web Audio meter fallback when mesh is unavailable)
@@ -258,7 +269,7 @@ export function HuddleStage({
       try {
         stopMicMeter();
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        localStreamRef.current = stream;
+        micStreamRef.current = stream;
         const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
         if (AudioCtx) {
           const ctx = new AudioCtx();
@@ -269,7 +280,7 @@ export function HuddleStage({
           source.connect(analyser);
           const data = new Uint8Array(analyser.frequencyBinCount);
           const sample = () => {
-            if (!localStreamRef.current || micAudioCtxRef.current !== ctx) {
+            if (!micStreamRef.current || micAudioCtxRef.current !== ctx) {
               return;
             }
             analyser.getByteFrequencyData(data);
@@ -287,45 +298,6 @@ export function HuddleStage({
       setAudioLevel(0);
     }
     await onUpdateMe({ muted: nextMuted, speaking: !nextMuted });
-  };
-
-  const toggleCamera = async () => {
-    const nextCam = !cameraOn;
-    setMediaNotice(null);
-    if (nextCam && typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        localStreamRef.current = stream;
-        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-      } catch {
-        setMediaNotice("摄像头权限不可用，已保持头像模式。");
-      }
-    } else if (!nextCam) {
-      localStreamRef.current?.getVideoTracks().forEach((t) => t.stop());
-    }
-    await onUpdateMe({ cameraOn: nextCam });
-  };
-
-  const toggleScreenShare = async () => {
-    const nextShare = !screenSharing;
-    setMediaNotice(null);
-    if (nextShare && typeof navigator !== "undefined" && navigator.mediaDevices?.getDisplayMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-        screenStreamRef.current = stream;
-        if (screenVideoRef.current) screenVideoRef.current.srcObject = stream;
-        stream.getVideoTracks()[0]?.addEventListener("ended", () => {
-          void onUpdateMe({ screenSharing: false });
-        });
-      } catch {
-        setMediaNotice("已取消屏幕共享。");
-        return;
-      }
-    } else if (!nextShare) {
-      screenStreamRef.current?.getTracks().forEach((t) => t.stop());
-      screenStreamRef.current = null;
-    }
-    await onUpdateMe({ screenSharing: nextShare });
   };
 
   const sendReaction = (emoji: string) => {
@@ -424,7 +396,12 @@ export function HuddleStage({
           >
             <FileText className="h-3.5 w-3.5" aria-hidden />协作纪要
           </Button>
-          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={onMinimize}>
+          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => {
+            if (cameraOn || screenSharing) {
+              void onUpdateMe({ cameraOn: false, screenSharing: false }).catch(() => {});
+            }
+            onMinimize();
+          }}>
             收起回到聊天
           </Button>
         </div>
@@ -474,66 +451,72 @@ export function HuddleStage({
           )}
 
           {stageView === "grid" && (
-            <div className="grid h-full auto-rows-fr grid-cols-1 gap-3 overflow-y-auto p-4 sm:grid-cols-2 lg:grid-cols-3">
-              {screenSharing && (
-                <div className="relative col-span-full flex min-h-56 items-center justify-center overflow-hidden rounded-xl border border-primary/40 bg-black">
-                  <video ref={screenVideoRef} autoPlay playsInline muted className="h-full max-h-80 w-full object-contain" />
+            <div className="flex h-full min-h-0 flex-col gap-3 overflow-auto p-4">
+              {shares.map(({ user, stream }) => (
+                <div key={user.userId} className="relative min-h-56 flex-1 overflow-hidden rounded-xl bg-black">
+                  <HuddleVideo stream={stream} source="screen" name={user.displayName} />
                   <span className="absolute left-3 top-3 rounded-md bg-black/70 px-2 py-0.5 text-xs text-white">
-                    正在共享屏幕
+                    {user.userId === selfUserId ? "正在共享屏幕" : user.displayName + " 正在共享屏幕"}
                   </span>
                 </div>
-              )}
-              {session.participants.map((p) => {
-                const spatial = computeSpatialAudioGain(mySeat, p.seatIndex);
-                const isSelf = p.userId === selfUserId;
-                return (
-                  <div
-                    key={p.userId}
-                    className={cn(
-                      "relative flex flex-col items-center justify-center rounded-xl border bg-card p-5 transition-all",
-                      p.speaking && !p.muted ? "border-success ring-2 ring-success/30" : "border-border",
-                    )}
-                  >
-                    {isSelf && cameraOn ? (
-                      <video
-                        ref={localVideoRef}
-                        autoPlay
-                        playsInline
-                        muted
-                        className="mb-2 h-28 w-44 rounded-lg bg-black object-cover"
-                      />
-                    ) : (
-                      <UserPresenceAvatar
-                        userId={p.userId}
-                        displayName={p.displayName}
-                        avatarUrl={p.avatarUrl}
-                        presence="in_huddle"
-                        size="lg"
-                      />
-                    )}
-                    <div className="mt-2.5 flex items-center gap-1.5 text-sm font-medium">
-                      <span>{p.displayName}{isSelf ? " (我)" : ""}</span>
-                      {p.handRaised && <span title="举手">✋</span>}
-                    </div>
-                    <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
-                      <span>座位 #{p.seatIndex + 1}</span>
-                      {!isSelf && (
-                        <span className="inline-flex items-center gap-0.5" title="3D 空间音频衰减增益">
-                          <Volume2 className="h-3 w-3" />{Math.round(spatial.gain * 100)}%
-                        </span>
-                      )}
-                    </div>
-                    <span
+              ))}
+              <div className={cn("grid gap-3", shares.length
+                ? "shrink-0 auto-cols-[minmax(14rem,18rem)] grid-flow-col justify-[safe_center] overflow-x-auto"
+                : "flex-1 auto-rows-fr grid-cols-1",
+                !shares.length && session.participants.length > 1 && "sm:grid-cols-2",
+                !shares.length && session.participants.length > 4 && "lg:grid-cols-3",
+              )}>
+                {session.participants.map((p) => {
+                  const spatial = computeSpatialAudioGain(mySeat, p.seatIndex);
+                  const isSelf = p.userId === selfUserId;
+                  const camera = isSelf ? local.camera : remote.get(p.userId)?.camera;
+                  return (
+                    <div
+                      key={p.userId}
                       className={cn(
-                        "absolute right-2.5 top-2.5 rounded-full p-1",
-                        p.muted ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success",
+                        "relative flex min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl border",
+                        shares.length ? "h-36" : "min-h-48",
+                        camera ? "bg-black text-white" : "bg-card",
+                        p.speaking && !p.muted ? "border-success ring-2 ring-success/30" : "border-border",
                       )}
                     >
-                      {p.muted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-                    </span>
-                  </div>
-                );
-              })}
+                      {camera ? (
+                        <HuddleVideo stream={camera} source="camera" name={p.displayName} />
+                      ) : (
+                        <UserPresenceAvatar
+                          userId={p.userId}
+                          displayName={p.displayName}
+                          avatarUrl={p.avatarUrl}
+                          presence="in_huddle"
+                          size="lg"
+                        />
+                      )}
+                      <div className={cn(camera ? "absolute bottom-2 left-2 max-w-[90%] rounded-md bg-black/70 px-2 py-1" : "mt-2.5")}>
+                        <div className="flex items-center gap-1.5 text-sm font-medium">
+                          <span className="truncate">{p.displayName}{isSelf ? " (我)" : ""}</span>
+                          {p.handRaised && <span title="举手">✋</span>}
+                        </div>
+                        <div className={cn("mt-1 flex items-center gap-2 text-[11px]", !camera && "text-muted-foreground")}>
+                          <span>座位 #{p.seatIndex + 1}</span>
+                          {!isSelf && (
+                            <span className="inline-flex items-center gap-0.5" title="3D 空间音频衰减增益">
+                              <Volume2 className="h-3 w-3" />{Math.round(spatial.gain * 100)}%
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <span
+                        className={cn(
+                          "absolute right-2.5 top-2.5 rounded-full p-1",
+                          camera ? "bg-black/70 text-white" : p.muted ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success",
+                        )}
+                      >
+                        {p.muted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -604,7 +587,7 @@ export function HuddleStage({
           type="button"
           size="sm"
           variant={cameraOn ? "primary" : "outline"}
-          onClick={() => void toggleCamera()}
+          onClick={() => void toggle("camera")}
           className="gap-1.5"
         >
           {cameraOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
@@ -615,7 +598,7 @@ export function HuddleStage({
           type="button"
           size="sm"
           variant={screenSharing ? "primary" : "outline"}
-          onClick={() => void toggleScreenShare()}
+          onClick={() => void toggle("screen")}
           className="gap-1.5"
         >
           <MonitorUp className="h-4 w-4" />

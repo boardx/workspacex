@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
@@ -97,6 +98,67 @@ describe("3D Multiplayer /messaging/yjs WebSocket Gateway (R05-R08)", () => {
 
     const reaction = sanitizeHuddlePayload("reaction", { emoji: "🎉".repeat(20) });
     expect(String(reaction?.emoji).length).toBeLessThanOrEqual(12);
+  });
+
+  it("relays grid SDP and ICE only between distinct participants in the exact live huddle", async () => {
+    const { port, principalsMap, presence } = await startTestGateway();
+    const orgId = toOrgId("org-grid");
+    const roomId = "11111111-1111-4111-8111-111111111111";
+    const otherRoom = "22222222-2222-4222-8222-222222222222";
+    principalsMap.set("alice", { orgId, userId: "alice" });
+    principalsMap.set("bob", { orgId, userId: "bob" });
+    principalsMap.set("other-org", { orgId: toOrgId("other-org"), userId: "bob" });
+    const alice = await connectPeer(port, "alice");
+    const secondTab = await connectPeer(port, "alice");
+    const bob = await connectPeer(port, "bob");
+    const otherOrg = await connectPeer(port, "other-org");
+    const peers = [alice, secondTab, bob, otherOrg];
+    // Wait for earlier frames on each socket without timing the network.
+    async function flush({ ws }: typeof alice) {
+      const pong = once(ws, "pong");
+      ws.ping();
+      await pong;
+    }
+    for (const peer of peers) peer.ws.send(JSON.stringify({ type: "subscribe", roomIds: [roomId, otherRoom] }));
+    await Promise.all(peers.map(flush));
+
+    const join = (userId: string) =>
+      presence.startOrJoinHuddle(orgId, roomId, "Grid", { userId, displayName: userId, avatarUrl: null });
+    const previousId = join("alice").huddleId;
+    presence.leaveHuddle(orgId, roomId, "alice");
+    const gridHuddleId = join("alice").huddleId;
+    join("bob");
+    const offer = { type: "huddle-signal", roomId, targetUserId: "bob", signalType: "offer", payload: { gridHuddleId } };
+    for (const invalid of [
+      { ...offer, roomId: otherRoom },
+      { ...offer, payload: { gridHuddleId: previousId } },
+      { ...offer, payload: { gridHuddleId: null } },
+      { ...offer, targetUserId: undefined },
+      { ...offer, targetUserId: "alice" },
+    ]) alice.ws.send(JSON.stringify(invalid));
+    alice.ws.send(JSON.stringify(offer));
+    bob.ws.send(JSON.stringify({ ...offer, targetUserId: "alice", signalType: "answer" }));
+    alice.ws.send(JSON.stringify({ ...offer, signalType: "ice", payload: { gridHuddleId, candidate: "candidate:1" } }));
+    await Promise.all([flush(alice), flush(bob)]);
+
+    presence.leaveHuddle(orgId, roomId, "bob");
+    alice.ws.send(JSON.stringify(offer));
+    bob.ws.send(JSON.stringify({ ...offer, targetUserId: "alice", signalType: "ice" }));
+    // Legacy signaling has no grid marker and keeps its existing route.
+    alice.ws.send(JSON.stringify({ ...offer, payload: { sdp: "legacy" } }));
+    await Promise.all([flush(alice), flush(bob)]);
+    await Promise.all(peers.map(flush));
+
+    const signals = (peer: typeof alice) => peer.received.filter((m) => m.type === "huddle-signal");
+    expect(signals(bob)).toEqual([
+      { type: "huddle-signal", roomId, fromUserId: "alice", signalType: "offer", payload: { gridHuddleId } },
+      { type: "huddle-signal", roomId, fromUserId: "alice", signalType: "ice", payload: { gridHuddleId, candidate: "candidate:1" } },
+      { type: "huddle-signal", roomId, fromUserId: "alice", signalType: "offer", payload: { sdp: "legacy" } },
+    ]);
+    const answer = { type: "huddle-signal", roomId, fromUserId: "bob", signalType: "answer", payload: { gridHuddleId } };
+    expect(signals(alice)).toEqual([answer]);
+    expect(signals(secondTab)).toEqual([answer]);
+    expect(signals(otherOrg)).toEqual([]);
   });
 
   it("enforces strict room-scoped broadcast isolation & cross-org isolation on huddle-signal and yjs-update", async () => {

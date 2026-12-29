@@ -33,7 +33,7 @@ interface PeerChannel {
   pannerNode: StereoPannerNode | null;
 }
 
-function resolveDefaultIceServers(): RTCIceServer[] {
+export function resolveDefaultIceServers(): RTCIceServer[] {
   const custom = typeof process !== "undefined" ? process.env.NEXT_PUBLIC_WEBRTC_ICE_SERVERS : undefined;
   if (custom) {
     try {
@@ -158,6 +158,7 @@ export class WebRtcVoiceMesh {
     if (this.yjsClient) {
       this.offSignal = this.yjsClient.onEvent((ev) => {
         if (ev.type !== "huddle-signal" || ev.roomId !== this.roomId || ev.fromUserId === this.selfUserId) return;
+        if ("gridHuddleId" in ev.payload) return;
         if (ev.signalType === "offer" || ev.signalType === "answer" || ev.signalType === "ice") {
           void this.handleSignal(ev.fromUserId, ev.signalType, ev.payload);
         }

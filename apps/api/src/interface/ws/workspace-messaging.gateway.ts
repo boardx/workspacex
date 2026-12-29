@@ -367,6 +367,17 @@ export function attachWorkspaceMessagingGateway(
               break;
             }
             case "huddle-signal": {
+              if ("gridHuddleId" in frame.payload) {
+                const { targetUserId } = frame;
+                if (!targetUserId || targetUserId === principal.userId) break;
+                const huddle = deps.presence.getHuddle(principal.orgId, frame.roomId);
+                if (
+                  !huddle?.active ||
+                  huddle.huddleId !== frame.payload.gridHuddleId ||
+                  !huddle.participants.some((p) => p.userId === principal.userId) ||
+                  !huddle.participants.some((p) => p.userId === targetUserId)
+                ) break;
+              }
               const sanitized = sanitizeHuddlePayload(frame.signalType, frame.payload);
               if (!sanitized) break;
               const targets = frame.targetUserId ? [frame.targetUserId] : undefined;

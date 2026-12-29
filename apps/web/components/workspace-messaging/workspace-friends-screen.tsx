@@ -637,8 +637,10 @@ function WorkspaceMessagingHub({
         return event.huddle ? [...without, event.huddle] : without;
       });
       if (joinedHuddle?.roomId === event.roomId) {
-        setJoinedHuddle(event.huddle);
-        if (!event.huddle) setHuddleExpanded(false);
+        const current = event.huddle?.huddleId === joinedHuddle.huddleId &&
+          event.huddle.participants.some((p) => p.userId === selfUserId) ? event.huddle : null;
+        setJoinedHuddle(current);
+        if (!current) setHuddleExpanded(false);
       }
     }
   });
@@ -905,12 +907,16 @@ function WorkspaceMessagingHub({
       <main className={cn("flex min-w-0 flex-1 flex-col", !target && "hidden md:flex")}>
         {joinedHuddle && huddleExpanded ? (
           <HuddleStage
+            key={joinedHuddle.huddleId}
             session={joinedHuddle}
             selfUserId={selfUserId}
             yjsClient={yjsClient}
             onUpdateMe={async (patch) => {
               const updated = await updateHuddleParticipant(sessionToken, joinedHuddle.roomId, patch);
-              setJoinedHuddle(updated);
+              setJoinedHuddle((current) =>
+                current?.huddleId === joinedHuddle.huddleId && updated.huddleId === current.huddleId
+                  ? updated : current,
+              );
             }}
             onLeave={async () => {
               await leaveHuddle(sessionToken, joinedHuddle.roomId);
