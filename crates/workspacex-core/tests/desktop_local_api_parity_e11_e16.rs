@@ -625,6 +625,72 @@ async fn local_asr_saves_tail_and_continues_after_failure_without_stale_cleanup(
 }
 
 #[tokio::test]
+async fn d09_attachment_reservation_enters_only_its_owners_history_on_first_send() {
+    let ws = TempWorkspace::new("d09-attachment-draft");
+    let login = Router::new().route("/api/auth/login", axum::routing::post(
+        |Json(body): Json<Value>| async move { Json(json!({"sessionToken": body["account"]})) },
+    ));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, login).await.unwrap() });
+    let mut config = ws.base_config(None);
+    config.web_upstream = Some("http://127.0.0.1:3100".into());
+    let gw = start_gateway(config).await.unwrap();
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    client.post(format!("{}/_core/mode", gw.url))
+        .json(&json!({"mode":"local-only","cloud_origin":origin}))
+        .send().await.unwrap().error_for_status().unwrap();
+    let threads = format!("{}/api/chat/threads", gw.url);
+    let owner = "synthetic-account-a";
+    let other = "synthetic-account-b";
+    for account in [owner, other] {
+        client.post(format!("{}/api/auth/login", gw.url)).json(&json!({"account":account}))
+            .send().await.unwrap().error_for_status().unwrap();
+    }
+    for (id, reason) in [("empty", None), ("reserved", Some("attachment-draft"))] {
+        client.post(format!("{threads}/mutate")).bearer_auth(owner)
+            .json(&json!({
+                "op": "create", "threadId": id, "reason": reason, "projectId": null,
+                "title": null, "groupId": null, "visibilityScope": "private"
+            }))
+            .send().await.unwrap().error_for_status().unwrap();
+    }
+    let history = |token: &str| {
+        let request = client.get(&threads).bearer_auth(token);
+        async move {
+            let page: Value = request.send().await.unwrap().error_for_status().unwrap()
+                .json().await.unwrap();
+            page["groups"].as_array().unwrap().iter()
+                .flat_map(|group| group["cards"].as_array().unwrap())
+                .map(|card| card["id"].as_str().unwrap().to_owned())
+                .collect::<BTreeSet<_>>()
+        }
+    };
+    assert_eq!(history(owner).await, BTreeSet::from(["empty".to_owned()]));
+    assert!(history(other).await.is_empty());
+    let files = format!("{threads}/reserved/attachments");
+    let upload: Value = client.post(&files).bearer_auth(owner)
+        .header("content-type", "multipart/form-data; boundary=wsx")
+        .body(concat!(
+            "--wsx\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note.txt\"\r\n",
+            "Content-Type: text/plain\r\n\r\ndraft\r\n--wsx--\r\n",
+        ))
+        .send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
+    assert_eq!(history(owner).await, BTreeSet::from(["empty".to_owned()]));
+    client.delete(format!("{files}/{}", upload["id"].as_str().unwrap())).bearer_auth(owner)
+        .send().await.unwrap().error_for_status().unwrap();
+    assert_eq!(history(owner).await, BTreeSet::from(["empty".to_owned()]));
+    let send = |token: &str| client.post(format!("{threads}/reserved/messages"))
+        .bearer_auth(token).json(&json!({"text":"first question"}));
+    assert_eq!(send(other).send().await.unwrap().status(), StatusCode::NOT_FOUND);
+    assert_eq!(send(owner).send().await.unwrap().status(), StatusCode::CREATED);
+    assert_eq!(history(owner).await, BTreeSet::from(["empty".to_owned(), "reserved".to_owned()]));
+    assert!(history(other).await.is_empty());
+    gw.shutdown().await;
+    server.abort();
+}
+
+#[tokio::test]
 async fn d09_personal_thread_detail_and_stream_share_owner_and_archive_checks() {
     let ws = TempWorkspace::new("d09-detail");
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

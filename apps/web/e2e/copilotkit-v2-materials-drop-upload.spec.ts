@@ -43,6 +43,9 @@ test("issue #3347：右栏拖入来源，输入框拖入附件，发送后两份
   const overview = page.getByTestId("chat-session-overview");
   await expand.click();
   await expect(overview.getByTestId("chat-materials-upload-trigger")).toBeEnabled();
+  const sourcesGroup = overview.getByTestId("chat-overview-toggle-sources");
+  await expect(sourcesGroup).toHaveAttribute("aria-expanded", "false", { timeout: 30_000 });
+  await sourcesGroup.click();
   await expect(overview.getByText(/可上传文件或拖入材料|Upload files or drop them here/)).toBeVisible();
 
   const uploads: string[] = [];

@@ -123,12 +123,28 @@ test("三人会议按名单和会次互传真实音视频，支持晚入会、�
       return audio === 6 && video === 6 && carolTracks().every((n) => n === 2);
     });
     const traffic = await audioVideoCounts();
+    // A successful handshake isn't proof that a receiver can display a frame.
+    // Reconnect only the affected pair and ignore a timeout from the old tile.
+    const stalled = states.get("alice")!.remote.get("bob")!.getVideoTracks()[0]!;
+    const unaffected = states.get("alice")!.remote.get("carol");
+    alice.reconnectVideo("bob", stalled);
+    await waitFor("受阻的视频恢复", () => {
+      const next = states.get("alice")?.remote.get("bob")?.getVideoTracks()[0];
+      return !!next && next !== stalled && (players.get("alicebob")?.videoWidth ?? 0) > 0;
+    });
+    const recovered = states.get("alice")!.remote.get("bob");
+    alice.reconnectVideo("bob", stalled);
+    const isolated = states.get("alice")!.remote.get("carol") === unaffected &&
+      states.get("alice")!.remote.get("bob") === recovered;
     const local = () => states.get("carol")!.local;
     const original = local().getTracks();
     await carol.setMic(true, local().getAudioTracks()[0]!.getSettings().deviceId);
     await carol.setCamera(true, local().getVideoTracks()[0]!.getSettings().deviceId);
     const switched = original.every((t) => t.readyState === "ended");
     const camera = local().getVideoTracks()[0];
+    const rejected = await carol.setCamera(true, "missing-camera")
+      .then(() => false, () => true);
+    const preserved = rejected && local().getVideoTracks()[0] === camera && camera?.readyState === "live";
     await carol.setShare(true);
     const screen = local().getVideoTracks()[0];
     const sharing = states.get("carol")!.sharing && !!screen && screen !== camera;
@@ -153,10 +169,10 @@ test("三人会议按名单和会次互传真实音视频，支持晚入会、�
     for (const engine of [alice, bob, rejoined]) engine.dispose();
     const released = tracks.every((t) => t.readyState === "ended") &&
       pcs.every((pc) => pc.connectionState === "closed") && !sockets.size && !listeners.size;
-    return { ignored, traffic, switched, sharing, restored, stable, removed, released };
+    return { ignored, traffic, isolated, switched, preserved, sharing, restored, stable, removed, released };
   });
   expect(observed).toEqual({
-    ignored: true, traffic: { audio: 6, video: 6 }, switched: true, sharing: true,
+    ignored: true, traffic: { audio: 6, video: 6 }, isolated: true, switched: true, preserved: true, sharing: true,
     restored: true, stable: true, removed: true, released: true,
   });
 });

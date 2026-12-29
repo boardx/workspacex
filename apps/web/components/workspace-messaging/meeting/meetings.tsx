@@ -16,7 +16,7 @@ import { MEETING_ALREADY_JOINED } from "@repo/contracts/workspace-messaging";
 import { ApiError } from "@/lib/api-client";
 import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 import { listActiveHuddles } from "@/lib/workspace-messaging/api";
-import { joinMeeting, leaveMeeting, type HuddleSession } from "@/lib/workspace-messaging/meeting-api";
+import { joinMeeting, leaveMeeting, listMeetings, type HuddleSession } from "@/lib/workspace-messaging/meeting-api";
 import { MeetingCall } from "@/lib/workspace-messaging/meeting-call";
 import { Modal } from "./common";
 import { Lobby, type Intent } from "./lobby";
@@ -58,7 +58,7 @@ export function MeetingMenu({
             : active
               ? (zh ? "加入会议" : "Join") + " (" + active.participants.length + ")"
               : zh
-                ? "发起会议"
+                ? "会议"
                 : "Meet"}
           <ChevronDown className="h-3 w-3" />
         </Button>
@@ -76,15 +76,15 @@ export function MeetingMenu({
           <>
             <DropdownMenuItem data-testid="start-video" onSelect={() => start("video")}>
               <Video size={16} />
-              {zh ? "视频会议" : "Video meeting"}
+              {zh ? "发起视频会议" : "Start video meeting"}
             </DropdownMenuItem>
             <DropdownMenuItem data-testid="start-audio" onSelect={() => start("audio")}>
               <Phone size={16} />
-              {zh ? "语音会议" : "Audio meeting"}
+              {zh ? "发起语音会议" : "Start audio meeting"}
             </DropdownMenuItem>
             <DropdownMenuItem data-testid="room-start-3d-huddle" onSelect={() => start("3d")}>
               <Box size={16} />
-              {zh ? "3D 会议" : "3D meeting"}
+              {zh ? "发起 3D 会议" : "Start 3D meeting"}
             </DropdownMenuItem>
           </>
         )}
@@ -137,10 +137,11 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
   const [joiningSpatial, setJoiningSpatial] = React.useState(false);
   const [history, setHistory] = React.useState("");
   const [report, setReport] = React.useState("");
-  const [message, setMessage] = React.useState("");
+  const [message, setMessage] = React.useState<string | { endedMeeting: string }>("");
   const [needsCloud, setNeedsCloud] = React.useState(false);
   const [mini, minimize] = React.useState(false);
   const [call, setCall] = React.useState<MeetingCall>();
+  const [mirror, setMirror] = React.useState(true);
   const current = React.useRef<MeetingCall>();
   const generation = React.useRef(0);
   const onRoomRef = React.useRef(onRoom);
@@ -211,16 +212,29 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       setMessage("请先离开正在参加的 3D 会议。");
       return;
     }
-    let ignore = false;
+    const request = new AbortController();
     setMessage("");
     setSpatial(undefined);
     setIntent(undefined);
     void listActiveHuddles(token)
-      .then(({ items }) => {
-        if (ignore || current.current) return;
+      .then(async ({ items }) => {
+        if (request.signal.aborted || current.current) return;
         const meeting = items.find((m) => m.active && m.roomId === roomId && m.huddleId === expectedId);
         if (!meeting) {
-          setMessage("会议已结束或你没有此会话的访问权限。");
+          // Only the server's attendee-scoped history can confirm that this invitation ended.
+          let ended = false;
+          try {
+            const past = await listMeetings(token, roomId, request.signal);
+            ended = past.some((m) =>
+              m.roomId === roomId && m.huddleId === expectedId && !!(m.endedAt || m.interrupted),
+            );
+          } catch {
+            // Missing access and inaccessible history must not disclose meeting details.
+          }
+          if (request.signal.aborted || current.current) return;
+          setMessage(ended && expectedId
+            ? { endedMeeting: expectedId }
+            : "会议已结束或你没有此会话的访问权限。");
           return;
         }
         if (!meeting.meeting) {
@@ -236,20 +250,18 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
         });
       })
       .catch(() => {
-        if (!ignore) setMessage("无法读取邀请，请检查网络并重新打开链接。");
+        if (!request.signal.aborted) setMessage("无法读取邀请，请检查网络并重新打开链接。");
       })
       .finally(() => {
         // Consume just this invitation so clicking the same notification again reopens its preview.
         const url = new URL(window.location.href);
-        if (ignore || url.searchParams.toString() !== query) return;
+        if (request.signal.aborted || url.searchParams.toString() !== query) return;
         url.searchParams.delete("meeting");
         window.history.replaceState(null, "", url);
       });
-    return () => {
-      ignore = true;
-    };
+    return () => request.abort();
   }, [local, token, query, blocked]);
-  async function enter(stream: MediaStream, title: string, record: boolean) {
+  async function enter(stream: MediaStream, title: string, record: boolean, mirrorPreview: boolean) {
     if (!client || !intent || !connected || current.current)
       throw new Error("会议服务尚未连接，请稍后重试。");
     beforeJoin();
@@ -281,6 +293,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       if (id) setReport(id);
     });
     current.current = instance;
+    setMirror(mirrorPreview);
     setCall(instance);
     minimize(false);
     onRoom(intent.roomId);
@@ -322,11 +335,17 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       )}
       {message && (
         <Modal title="会议提示" close={() => setMessage("")}>
-          <div className="mp-copy">{message}</div>
+          <div className="mp-copy">{typeof message === "string" ? message : "会议已结束，你可以查看会后报告。"}</div>
           <footer>
-            <button className="mp-primary" onClick={() => setMessage("")}>
-              知道了
+            <button className={typeof message === "string" ? "mp-primary" : "mp-secondary"} onClick={() => setMessage("")}>
+              {typeof message === "string" ? "知道了" : "返回会话"}
             </button>
+            {typeof message !== "string" && (
+              <button className="mp-primary" onClick={() => {
+                setReport(message.endedMeeting);
+                setMessage("");
+              }}>查看会议报告</button>
+            )}
           </footer>
         </Modal>
       )}
@@ -342,6 +361,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       )}
       {call && client && (
         <Stage
+          mirror={mirror}
           client={client}
           abandon={abandon}
           call={call}

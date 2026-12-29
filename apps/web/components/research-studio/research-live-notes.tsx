@@ -118,9 +118,18 @@ export function ResearchLiveNotes({state}: {state: GuidedResearchRuntime}) {
         </details> : <ul className="space-y-1 break-words text-sm">{searches.map(query => <li key={query}>{query}</li>)}</ul>)}
         </details>}
         {failed.map(({task}) => <p key={task.id} className="break-words text-sm text-muted-foreground">{t("research.notes.failedQuery")} · {task.query}</p>)}
-        {missing.map(({task}) => <p key={task.id} className="break-words rounded-md bg-muted/50 px-3 py-2 text-sm">
-          <strong>{t(task.status === "running" ? "research.notes.search" : "research.notes.gap")}</strong> · {task.searchAttempts?.at(-1)?.query || task.query}
-        </p>)}
+        {missing.map(({task}) => {
+          const query = task.searchAttempts?.at(-1)?.query || task.query;
+          const topic = state.brief.topic.trim();
+          const suffix = topic && query.startsWith(topic) ? query.slice(topic.length).replace(/^[\s:：·—-]+/u, "") : "";
+          return <div key={task.id} className="break-words rounded-md bg-muted/50 px-3 py-2 text-sm">
+            <strong>{t("research.notes.search")}</strong> · {suffix || query}
+            {suffix && !searches.includes(query) && <details>
+              <summary className="mt-1 cursor-pointer text-muted-foreground">{t("research.review.original")}</summary>
+              <p className="mt-1 select-all">{query}</p>
+            </details>}
+          </div>;
+        })}
       </section>;
     })}
     </>}

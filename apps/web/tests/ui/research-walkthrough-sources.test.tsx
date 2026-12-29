@@ -31,8 +31,8 @@ function comparisonFixture() {
 it("counts only browsable material and combines normalized sites with mutually exclusive coverage filters", () => {
   render(<GuidedResearchSourceWorkspace state={comparisonFixture()} actions={null} />);
   const sites = screen.getByRole("combobox", { name: "来源网站" });
-  const verified = screen.getByRole("checkbox", { name: "仅看已核验全文" });
-  const snippets = screen.getByRole("checkbox", { name: "仅摘要" });
+  const verified = screen.getByRole("radio", { name: "仅看已核验全文" });
+  const snippets = screen.getByRole("radio", { name: "仅摘要" });
   expect(screen.getByText("3 个来源")).toBeVisible();
   expect(screen.getByText("1 份已核验全文")).toBeVisible();
   expect(screen.getByText("2 个域名")).toBeVisible();
@@ -116,4 +116,36 @@ it.each([
   expect(link).toHaveAttribute("href", "https://www.example.org/grid");
   expect(link).toHaveAttribute("target", "_blank");
   expect(link).toHaveAttribute("rel", "noopener noreferrer");
+});
+
+it("uses canonical report numbers, independent coverage filters and exact passages, even after sorting", () => {
+  const state = comparisonFixture();
+  state.brief.timeRange = "2024 至 2025 年";
+  state.sources[0]!.url = "https://tw.trip.com/archive/";
+  state.sources[0]!.title = "2026 神仙湖热门景点";
+  state.sources[1]!.url = "https://hk.trip.com/grid#map";
+  state.questionEvidence = [
+    { sourceId: "grid", sectionId: "o1", questionId: "chapter:0/question:0", quote: "申请需附容量证明。", relevance: "direct" },
+    { sourceId: state.sources[0]!.id, sectionId: "o1", questionId: "chapter:0/question:0", quote: "周末的湖边", relevance: "context" },
+  ];
+  const references = [{ number: 1, title: "European grid code", url: "https://hk.trip.com/grid" }];
+  render(<GuidedResearchSourceWorkspace state={state} references={references} actions={null} />);
+  const rows = screen.getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("未在本报告中引用");
+  expect(rows[0]).toHaveTextContent("标题年份与研究范围不符");
+  expect(rows[0]).toHaveTextContent("链接可能指向首页或整期内容");
+  expect(rows[1]).toHaveTextContent("trip.com · 共 2 条");
+  expect(rows[1]).toHaveTextContent("原题 · European grid code");
+  expect(within(rows[1]!).getByLabelText("引用 1")).toBeVisible();
+  const usage = screen.getByRole("combobox", { name: "报告引用" });
+  fireEvent.change(usage, { target: { value: "cited" } });
+  expect(screen.getByRole("listitem")).toHaveTextContent("欧洲电网规范");
+  fireEvent.click(screen.getByRole("button", { name: /欧洲电网规范/ }));
+  expect(screen.getByRole("listitem")).toHaveTextContent("直接证据 · 有哪些准入要求？");
+  fireEvent.change(usage, { target: { value: "uncited" } });
+  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  fireEvent.change(screen.getByRole("combobox", { name: "与研究问题的关系" }), { target: { value: "context" } });
+  expect(screen.getByRole("listitem")).toHaveTextContent("神仙湖");
+  fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+  expect(screen.getAllByRole("listitem")).toHaveLength(3);
 });

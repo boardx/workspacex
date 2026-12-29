@@ -69,7 +69,7 @@ describe("reference research workflow", () => {
     render(<GuidedResearchLive sessionId="grs-live" onBack={vi.fn()}/>);
     fireEvent.click(await screen.findByRole("button",{name:/编辑计划 1/}));
     fireEvent.change(screen.getByRole("textbox",{name:"计划 1"}),{target:{value:"未保存计划"}});
-    expect(screen.getByRole("button",{name:"生成报告"})).toBeDisabled();
+    expect(screen.getByRole("button",{name:"确认计划，开始研究"})).toBeDisabled();
     expect(executeResearchRuntime).not.toHaveBeenCalled();
   });
 

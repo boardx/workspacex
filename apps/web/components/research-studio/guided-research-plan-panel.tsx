@@ -1,3 +1,5 @@
+import { ResearchPlanScope } from "./research-brief-scope";
+import type { GuidedResearchSession } from "@/lib/research-guest-runtime";
 import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
 import { ResearchLeaveGuard } from "./guided-research-six-step-shell";
@@ -84,8 +86,9 @@ export function ResearchPlanRecovery({ topic, goal, onViewBrief, disabled, retry
   </section>;
 }
 
-export function GuidedResearchPlanPanel({ topic, plan, onConfirm, disabled, onBack, loading = false }: {
+export function GuidedResearchPlanPanel({ topic, brief, plan, onConfirm, disabled, onBack, loading = false }: {
   topic?: string;
+  brief?: GuidedResearchSession["brief"];
   plan: React.ReactNode;
   onConfirm: () => void;
   disabled: boolean;
@@ -101,11 +104,13 @@ export function GuidedResearchPlanPanel({ topic, plan, onConfirm, disabled, onBa
   const { t } = useI18n();
   const requestLeave = React.useContext(ResearchLeaveGuard);
   return <PlanSurface topic={topic}>
+    {brief && <ResearchPlanScope brief={brief} />}
     {plan}
+    <p className="text-xs text-muted-foreground">{t("research.plan.execution")}</p>
     <WorkflowActionBar placement="footer" data-testid="research-plan-actions">
       {onBack && <WorkflowActionButton className="min-h-11 w-full rounded-full sm:w-auto" variant="outline" onClick={() => requestLeave(onBack)}>{t("research.previous")}</WorkflowActionButton>}
       <WorkflowActionButton variant="primary" className="min-h-11 w-full rounded-full research-start transition-colors sm:w-auto"
-        aria-description={t("research.plan.start")} aria-label={t("research.live.generate")} loading={loading} disabled={disabled}
+        aria-description={t("research.plan.execution")} loading={loading} disabled={disabled}
         icon={<ArrowRight className="size-4" aria-hidden />} onClick={onConfirm}>{t("research.plan.start")}</WorkflowActionButton>
     </WorkflowActionBar>
   </PlanSurface>;
