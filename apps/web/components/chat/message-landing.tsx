@@ -78,8 +78,8 @@ export function useMessageLanding(input: {
   const updateTitle = React.useCallback((messageId: string, title: string) => {
     setLandingState((current) => {
       const existing = current[messageId];
-      if (!existing || existing.status !== "form") return current;
-      return { ...current, [messageId]: { ...existing, title } };
+      if (!existing || (existing.status !== "form" && existing.status !== "error")) return current;
+      return { ...current, [messageId]: { status: "form", title } };
     });
   }, []);
 
@@ -96,7 +96,7 @@ export function useMessageLanding(input: {
 
   const submit = React.useCallback(async (message: LandableMessage) => {
     const entry = landingStateRef.current[message.id];
-    if (!entry || entry.status !== "form") return;
+    if (!entry || (entry.status !== "form" && entry.status !== "error")) return;
     const title = entry.title.trim();
     if (title === "") return;
     setLandingState((current) => ({ ...current, [message.id]: { status: "submitting", title } }));
@@ -114,7 +114,7 @@ export function useMessageLanding(input: {
     } catch (failure) {
       setLandingState((current) => ({
         ...current,
-        [message.id]: { status: "error", title, error: describeMessageFailure(failure, "落地为产物"), failure: { cause: failure } },
+        [message.id]: { status: "error", title, error: describeMessageFailure(failure, translate("zh-CN", "chatLanding.action")), failure: { cause: failure } },
       }));
     }
   }, [threadId, bearer, onArtifactLanded]);
@@ -195,7 +195,7 @@ export function MessageLandingPanel({
   if (state === undefined) return null;
 
   if (state.status === "done") {
-    return <LandedArtifactCard messageId={message.id} title={state.title} sourceText={message.text} />;
+    return <LandedArtifactCard messageId={message.id} title={state.title} sourceText={message.text} artifactId={state.artifactId} />;
   }
 
   const busy = state.status === "submitting";
@@ -249,8 +249,9 @@ export function MessageLandingPanel({
  *   不存在的页面就是判据明令禁止的「没有真实数据支撑的能力」。
  */
 function LandedArtifactCard({
-  messageId, title, sourceText,
+  messageId, title, sourceText, artifactId,
 }: {
+  artifactId: string;
   messageId: string;
   title: string;
   sourceText: string;
@@ -260,6 +261,7 @@ function LandedArtifactCard({
   return (
     <div
       className="flex w-full max-w-xs flex-col gap-1.5 rounded-md border border-border-subtle bg-card p-2"
+      data-artifact-id={artifactId}
       data-testid={`chat-land-artifact-done-${messageId}`}
     >
       <div className="flex items-center gap-1.5">
@@ -274,6 +276,7 @@ function LandedArtifactCard({
           variant="ghost"
           className="h-5 px-1.5 text-10"
           aria-expanded={expanded}
+          aria-controls={expanded ? `chat-land-artifact-content-${artifactId}` : undefined}
           data-testid={`chat-land-artifact-expand-${messageId}`}
           onClick={() => setExpanded((v) => !v)}
         >
@@ -283,6 +286,7 @@ function LandedArtifactCard({
       {expanded ? (
         <p
           className="whitespace-pre-wrap text-10 text-muted-foreground"
+          id={`chat-land-artifact-content-${artifactId}`}
           data-testid={`chat-land-artifact-content-${messageId}`}
         >
           {sourceText}

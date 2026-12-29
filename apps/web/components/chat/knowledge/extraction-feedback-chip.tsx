@@ -71,6 +71,7 @@ export function ExtractionFeedbackChip({
   messageId,
   statement,
   showEmptyNotice = true,
+  hasRememberAction = false,
 }: {
   readonly threadId: string;
   readonly messageId: string;
@@ -79,6 +80,7 @@ export function ExtractionFeedbackChip({
    * 没人解释的记忆术语。`false` ⇒ 没抽到东西时什么都不画（抽到了仍照常显示「已记下…」）。
    */
   readonly showEmptyNotice?: boolean;
+  readonly hasRememberAction?: boolean;
   /** 这条消息的原文：「记一条」把它预填进「记住」确认卡。不给 ⇒ 只显示说明，不给「记一条」。 */
   readonly statement?: string;
 }) {
@@ -168,7 +170,21 @@ export function ExtractionFeedbackChip({
   // UIUX r2 屏 4 #5：转交的控制消息（请求转交 / 转交草稿）不是陈述，不挂「没有记入记忆」这类说明。
   if (visible.length === 0 && claims.length === 0 && status === "empty" && isHandoffControlStatement(statement)) return null;
   if (visible.length === 0 && claims.length === 0 && status === "empty") {
+    const requested = /^(?:(?:请|帮我|请帮我|请你|麻烦你)\s*)?(?:记住|记下|记好|记一下|记到记忆里|记在记忆里|(?:please\s+)?remember\b)/i.test(rememberText);
+    if (hasRememberAction && requested) {
+      return <p role="status" data-testid="kg-extraction-empty" className="mt-1 text-12 text-muted-foreground">
+        {t("chatKnowledge.extraction.empty")}
+      </p>;
+    }
     if (!showEmptyNotice) return null;
+    if (hasRememberAction) {
+      return (
+        <details className="mt-1 text-12 text-muted-foreground">
+          <summary className="cursor-pointer">{t("chatKnowledge.recall.details")}</summary>
+          <p data-testid="kg-extraction-empty">{t("chatKnowledge.extraction.empty")}</p>
+        </details>
+      );
+    }
     return (
       <p
         className="mt-1 flex items-center gap-1 text-10 text-muted-foreground/70"

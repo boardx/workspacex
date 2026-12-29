@@ -20,6 +20,7 @@ import { createWorkbenchThread } from "@/lib/chat-workbench/project-scope";
 import { restoreFinalMessages } from "@/lib/chat-workbench/restore-final-messages";
 
 
+import { useQueueTiming } from "@/lib/chat-workbench/use-queue-timing";
 import { useThreadMessageQueue } from "@/lib/chat-workbench/use-thread-message-queue";
 import { useDispatchedQueueMessages } from "@/lib/chat-workbench/use-dispatched-queue-messages";
 
@@ -898,6 +899,7 @@ function useCopilotKitV2PanelController({
     return unsubscribe;
   }, [agent, isGuestLocal, onMessageSent]);
   const serverQueue = useThreadMessageQueue(isGuestLocal ? null : resolvedChatThreadId, selectedAgentId, getStoredSessionToken());
+  useQueueTiming(serverQueue.items);
   const queuedRunIds = useDispatchedQueueMessages(agent, serverQueue.items, isGuestLocal ? null : resolvedChatThreadId, getStoredSessionToken(), registerHydrated, bindTraceMessages);
   const [backgroundSuggestionRunId, setBackgroundSuggestionRunId] = React.useState<string | null>(null);
   useRunTraceTail({ observedRunId, observedRunIds: [...queuedRunIds, ...(runRestore.runId ? [runRestore.runId] : [])], threadId: isGuestLocal ? null : resolvedChatThreadId, bearer: getStoredSessionToken() ?? undefined,
@@ -1273,7 +1275,13 @@ function useCopilotKitV2PanelController({
    * 此前什么都听不到。这里只播**状态迁移**（开始/结束），不播每一帧耗时——
    * 每秒念一次"已耗时 7 秒"会把 live region 变成噪声源。
    */
+  const terminalRun = runTrace.liveSignal.event;
+  const currentReply = terminalRun?.status === "succeeded" && !runIsRunning
+    ? projectedMessages.filter(message => message.role === "assistant" && runTrace.messageRuns[message.id] === terminalRun.runId)
+      .map(message => typeof message.content === "string" ? message.content : "").filter(Boolean).join("\n")
+    : "";
   useChatRunAnnouncements({
+    answer: currentReply,
     scope: JSON.stringify([draftSession?.currentOrgId ?? orgId, draftSession?.userId, resolvedChatThreadId ?? threadId]),
     busy: runIsRunning, waiting: pendingPermission !== null,
     hasError: Boolean(error), locale: displayLocale, live: runTrace.liveSignal, restored: runRestore,
@@ -1304,6 +1312,7 @@ function useCopilotKitV2PanelController({
   const cloudOffline = offline && !isGuestLocal && isCloudWebRuntime();
   const sendIsBlocked = cloudOffline || !canWrite || archived || runIsRunning || attach.hasUploading;
 
+  const { startTiming } = runTrace;
   const send = React.useCallback(
     async (
       override?: string,
@@ -1357,6 +1366,7 @@ function useCopilotKitV2PanelController({
       }
 
       if (chatThreadIdRef.current === null) onDraftSubmitted?.();
+      const submittedAt = performance.now();
       const sendAttempt = attemptErrors.begin(false, runTrace.liveSignal.generation);
       const acceptedBefore = acceptedRunEpoch.current;
       sendFailedRef.current = false; setRecoveryDiagnostic(null);
@@ -1466,6 +1476,7 @@ function useCopilotKitV2PanelController({
           hostAttempt.context.started(clientMessageId, text, sentAttachments.map(file => file.mime));
           prepareHostAcceptance({attempt:hostAttempt,threadId:chatThreadId,clientMessageId,actorId:draftSession.userId,text,sessionToken:draftSession.sessionToken});
         }
+        startTiming(submittedAt);
         await copilotkit.runAgent({ agent, forwardedProps });
         if (isGuestLocal) {
           const guestTid = chatThreadIdRef.current ?? initialChatThreadId ?? threadId;
@@ -1522,7 +1533,7 @@ function useCopilotKitV2PanelController({
         return acceptedRunEpoch.current > acceptedBefore;
       }
     },
-    [attemptErrors, runTrace.liveSignal.generation, agent, copilotkit, attachmentPrompt, inputDraft, setInputDraft, attach, attachmentThreadId, onDraftSubmitted, onMessageSent, acceptedRunEpoch, projectId, resolveAttachmentThreadId, realtimeContext, sendIsBlocked, scrollMessagesToBottom, prepareHostSend,prepareHostAcceptance,cancelHostAcceptance,draftSession?.userId,draftSession?.sessionToken,isGuestLocal,isLocalAttachmentMode,initialChatThreadId,threadId],
+    [attemptErrors, startTiming, runTrace.liveSignal.generation, agent, copilotkit, attachmentPrompt, inputDraft, setInputDraft, attach, attachmentThreadId, onDraftSubmitted, onMessageSent, acceptedRunEpoch, projectId, resolveAttachmentThreadId, realtimeContext, sendIsBlocked, scrollMessagesToBottom, prepareHostSend,prepareHostAcceptance,cancelHostAcceptance,draftSession?.userId,draftSession?.sessionToken,isGuestLocal,isLocalAttachmentMode,initialChatThreadId,threadId],
 
   );
 

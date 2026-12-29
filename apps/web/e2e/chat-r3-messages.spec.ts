@@ -124,3 +124,37 @@ test.describe("R3 触屏阅读", () => {
     await test.info().attach("R3-360-touch", { body: await page.screenshot({ path: test.info().outputPath("r3-360-touch.png") }), contentType: "image/png" });
   });
 });
+
+test("R03 短答首字、键盘更多操作和保存草稿", async ({ page }) => {
+  const thread = await openFreshEchoAgentThread(page);
+  const marker = "42";
+  const prompt = "只回答计算结果：6 × 7";
+  await sendInV2AndAwaitStoredReply(page, thread, prompt, marker);
+  const reply = page.getByTestId("copilot-assistant-message").filter({ hasText: marker });
+  await expect(reply.locator(".chat-markdown")).toHaveText(marker);
+  const more = reply.getByTestId("chat-reply-more");
+  await expect(more).toHaveAttribute("aria-expanded", "false", { timeout: 30_000 });
+  await expect(reply.getByTestId("chat-message-copy")).toBeVisible();
+  await expect(reply.getByTestId("chat-message-rating-up")).toBeVisible();
+  const read = reply.getByTestId("assistant-read-aloud-btn");
+  await expect(read).toBeHidden();
+  await more.press("Enter");
+  await expect(read).toBeVisible();
+  await read.press("Escape");
+  await expect(more).toBeFocused();
+  await more.press("Space");
+  const save = reply.locator('[data-testid^="chat-land-artifact-open-"]');
+  await expect(save).toBeVisible();
+  await save.click();
+  const title = page.locator('[data-testid^="chat-land-artifact-title-"]');
+  await title.fill("R03 短答草稿");
+  const accepted = page.waitForResponse(r => r.request().method() === "POST" && /\/artifacts$/.test(r.url()));
+  await page.locator('[data-testid^="chat-land-artifact-submit-"]').click();
+  expect((await accepted).ok()).toBe(true);
+  await page.locator('[data-testid^="chat-land-artifact-expand-"]').click();
+  await expect(page.locator('[data-testid^="chat-land-artifact-content-"]')).toContainText(marker);
+  const samples = await page.evaluate(() => performance.getEntriesByType("measure")
+    .filter(x => x.name.startsWith("chat.turn.")).map(x => ({ name: x.name, ms: x.duration })));
+  expect(samples.map(x => x.name)).toEqual(expect.arrayContaining(["chat.turn.submit", "chat.turn.first-text", "chat.turn.complete"]));
+  await test.info().attach("chat-turn-timings", { body: JSON.stringify(samples), contentType: "application/json" });
+});

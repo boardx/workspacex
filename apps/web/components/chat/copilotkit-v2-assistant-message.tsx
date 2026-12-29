@@ -6,6 +6,7 @@ import type { ChatOwnedMessage } from "@/lib/chat-runtime-display";
 
 import { AgentIdentityRow, AssistantIdentityDrawnContext, shouldShowAssistantIdentity } from "./copilotkit-v2-agent-identity";
 import * as React from "react";
+import { requestsBriefReply, userFollowUps } from "@/lib/chat/reply-experience";
 import { useI18n } from "@/lib/i18n/provider";
 import { CitationList, PersistedMessageCitationScope } from "@/components/chat/message-citations";
 import { MessageRunContext, RunTraceCoveredContext, isDecisionTool, isInlineNoticeTool } from "@/lib/chat-workbench/trace-context";
@@ -23,10 +24,8 @@ import { MarkdownMessage } from "@/components/chat/markdown-message";
 import {
   CopilotKitV2CopyButton,
   useMessageToolbar,
-  CopilotKitV2ReadAloudButton,
   CopilotKitV2MessageExtraActions,
   useCopilotKitV2MessageActions,
-  CopilotKitV2MessageLandingTrigger,
   CopilotKitV2MessageLandingPanel,
 } from "@/components/chat/copilotkit-v2-message-actions";
 import { ProducedFileInlineCard } from "@/components/chat/produced-file-inline-card";
@@ -412,14 +411,7 @@ function V2AssistantMessageImpl({
         toolbar={toolbar}
         toolCallsView={V2ToolCallsView}
         additionalToolbarItems={
-          <>
-            <CopilotKitV2ReadAloudButton messageId={messageId} text={text} />
-            <CopilotKitV2MessageExtraActions messageId={messageId} projectId={artifactProjectId} />
-            {/* 2026-08-27（对照 Claude Design 原型）—— 「落地为产物」的触发器现在是
-                与复制/反馈/评分同一排的小图标，不再自成一行。真正打开后的表单/完成态
-                仍然是块级，见下方 `CopilotKitV2MessageLandingPanel`。 */}
-            <CopilotKitV2MessageLandingTrigger messageId={messageId} text={text} />
-          </>
+          <CopilotKitV2MessageExtraActions messageId={messageId} projectId={artifactProjectId} text={text} />
         }
       />
       <CitationList />
@@ -518,12 +510,14 @@ export interface LocalSuggestionChip {
 }
 
 export function FollowUpSuggestions({
-  suggestions,
+  prompt,
+  suggestions: rawSuggestions,
   isLoading,
   disabled,
   onSelect,
   localSuggestions = [],
 }: {
+  prompt?: { id: string; content?: unknown } | undefined;
   suggestions: readonly string[];
   isLoading: boolean;
   disabled: boolean;
@@ -536,9 +530,11 @@ export function FollowUpSuggestions({
     ? "rounded-control bg-muted text-13 text-secondary-foreground hover:bg-accent hover:text-accent-foreground"
     : "rounded-full border border-border-subtle bg-card text-12 text-background-foreground shadow-sm";
 
-  if (suggestions.length === 0 && !isLoading && localSuggestions.length === 0) return null;
+  const suggestions = userFollowUps(rawSuggestions);
+  const brief = typeof prompt?.content === "string" && requestsBriefReply(prompt.content);
+  if (suggestions.length === 0 && (brief || !isLoading) && localSuggestions.length === 0) return null;
 
-  return (
+  const choices = (
     <div
       data-testid="copilotkit-v2-suggestions"
       className="flex flex-wrap gap-2"
@@ -591,5 +587,12 @@ export function FollowUpSuggestions({
         </button>
       ))}
     </div>
+  );
+  if (!brief) return choices;
+  return (
+    <details key={prompt?.id} data-testid="chat-brief-follow-ups">
+      <summary className="cursor-pointer py-1 text-13 text-muted-foreground">{t("chatInteractions.suggestedQuestions")}</summary>
+      {choices}
+    </details>
   );
 }

@@ -970,8 +970,8 @@ function sendJson(res: import("node:http").ServerResponse, status: number, body:
 function defaultTurnReply(record: RunRecord): string {
   return `${skillEcho(record)}${record.contextEcho ?? ""}根据查询结果回答你："${record.userText}" —— 已查询当前时间，详情见工具结果。`;
 }
-
 function computeSpecialTurnReply(threadId: string, record: RunRecord): string | null {
+  if (record.userText === "只回答计算结果：6 × 7") return "42";
   if (record.aidtHistoryProbe) return record.aidtHistoryProbe;
   const problem = loopbackAidtProblemReply(record.userText);
   if (problem) return problem;

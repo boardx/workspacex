@@ -85,17 +85,17 @@ export function AnswerKnowledgeFooter({
         whyButton.current?.focus();
       }}
     >
-      {recallDegraded ? (
+      {recallDegraded && (!compact || chips.length > 0) ? (
         <p role="status" className={mainChat ? "inline-flex items-center gap-1 text-12 text-warning" : "text-11 text-muted-foreground"} data-testid="kg-recall-degraded">
           {mainChat ? <AlertCircle aria-hidden className="h-3.5 w-3.5 shrink-0" /> : null}
-          {degradedChannels?.length
+          {compact ? t("chatInteractions.memoryImpact") : degradedChannels?.length
             ? t("chatKnowledge.recall.degradedChannels", { channels: new Intl.ListFormat(locale).format(
                 degradedChannels.map((channel) => retrievalChannelLabel(channel, locale)),
               ) })
             : t("chatKnowledge.recall.degraded")}
         </p>
       ) : null}
-      {recalled.length > 0 ? (
+      {recalled.length > 0 || (mainChat && recallDegraded) ? (
         <>
           {/* 引用 chips */}
           {chips.length > 0 ? (
@@ -190,7 +190,7 @@ export function AnswerKnowledgeFooter({
               />
             ) : null}
           </div>
-          {citedIds !== null && chips.length === 0 && !compact ? (
+          {recalled.length > 0 && citedIds !== null && chips.length === 0 && !compact ? (
             <p className="text-11 text-muted-foreground">{t("chatKnowledge.recall.noneCited")}</p>
           ) : null}
 
@@ -205,7 +205,7 @@ export function AnswerKnowledgeFooter({
             data-testid="kg-why-recall-toggle"
             onClick={() => setExpanded((v) => !v)}
           >
-            {compact ? t(chips.length ? "chatKnowledge.recall.details" : "chatKnowledge.recall.noneCitedShort") : t("chatKnowledge.recall.why")}
+            {compact ? t(chips.length || recallDegraded ? "chatKnowledge.recall.details" : "chatKnowledge.recall.noneCitedShort") : t("chatKnowledge.recall.why")}
             <ChevronDown aria-hidden className={`ml-1 h-3 w-3 transition-transform duration-base ${expanded ? "rotate-180" : ""}`} />
           </Button>
 
