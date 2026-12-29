@@ -21,6 +21,7 @@ const start = vi.fn();
 const stop = vi.fn();
 const destroy = vi.fn();
 const release = vi.fn();
+let changeMedia: ConstructorParameters<typeof MeetingMedia>[0]["onChange"];
 vi.mock("@/lib/workspace-messaging/meeting-asr", () => ({
   MeetingAsr: class {
     constructor(options: AsrOptions) {
@@ -33,7 +34,9 @@ vi.mock("@/lib/workspace-messaging/meeting-asr", () => ({
 }));
 vi.mock("@/lib/workspace-messaging/meeting-media", () => ({
   MeetingMedia: class {
-    constructor(private opts: ConstructorParameters<typeof MeetingMedia>[0]) {}
+    constructor(private opts: ConstructorParameters<typeof MeetingMedia>[0]) {
+      changeMedia = opts.onChange;
+    }
     start(local: MediaStream) {
       this.opts.onChange({
         local,
@@ -106,6 +109,11 @@ function setup(record = true) {
     attendance,
     state,
     session,
+    mute: () => changeMedia({
+      ...call.snapshot().media,
+      mic: false,
+      local: { getAudioTracks: () => [] } as unknown as MediaStream,
+    }),
     publish: (huddle: HuddleSession | null) => event({ type: "huddle-updated", roomId: "room", huddle }),
     final: (id = "first") => asrs[0]!.onFinal({ id, at: Date.now(), text: "已确认" }),
   };
@@ -126,7 +134,72 @@ beforeEach(() => {
   api.setMeetingRecording.mockImplementation(async (_token, _room, _id, enabled) => meeting(enabled));
   api.leaveMeeting.mockResolvedValue(undefined);
   api.endMeeting.mockResolvedValue({});
-  api.appendMeetingSegment.mockResolvedValue({});
+  api.appendMeetingSegment.mockImplementation(async (_token, _id, segment) => ({
+    ...segment, userId: "a", displayName: "a", sequence: 1,
+  }));
+});
+
+it("retries the current device state on the next healthy poll and clears only its failure notice", async () => {
+  const { call, mute } = setup();
+  await tick();
+  api.updateMeetingParticipant.mockRejectedValueOnce(new Error("offline"));
+  mute();
+  await tick();
+  expect(call.snapshot().notice).toContain("重试同步");
+  expect(api.updateMeetingParticipant).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(api.updateMeetingParticipant).toHaveBeenCalledTimes(3);
+  expect(api.updateMeetingParticipant.mock.calls[2]?.[3]).toMatchObject({ muted: true });
+  expect(call.snapshot().notice).toBe("");
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(api.updateMeetingParticipant).toHaveBeenCalledTimes(3);
+});
+
+it("keeps muted speech local while draining and merges the saved result without skipping a peer", async () => {
+  const f = setup();
+  await tick();
+  let finish!: () => void;
+  stop.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+  asrs[0]!.onInterim("未确认");
+  f.mute();
+  asrs[0]!.onInterim("");
+  expect(f.call.snapshot()).toMatchObject({
+    interim: "", confirming: { text: "未确认" }, listening: false, segments: [],
+  });
+  expect(api.appendMeetingSegment).not.toHaveBeenCalled();
+  api.appendMeetingSegment.mockImplementationOnce(async (_token, _id, segment) => ({
+    ...segment, userId: "a", displayName: "a", sequence: 2,
+  }));
+  f.final();
+  await tick();
+  const saved = f.call.snapshot().segments[0]!;
+  expect(saved.text).toBe("已确认");
+  expect(f.call.snapshot().confirming).toBeUndefined();
+  finish();
+  const peer = { ...saved, userId: "b", displayName: "b", sequence: 1 };
+  api.getMeeting.mockResolvedValueOnce({ session: f.session, segments: [peer, saved] });
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(api.getMeeting.mock.calls.at(-1)?.[3]).toBe(0);
+  expect(f.call.snapshot().segments).toEqual([peer, saved]);
+});
+
+it("drops unconfirmed text when a mute completes without a final or consent is revoked", async () => {
+  const f = setup();
+  await tick();
+  asrs[0]!.onInterim("未确认");
+  f.mute();
+  await tick();
+  expect(f.call.snapshot().confirming).toBeUndefined();
+  expect(api.appendMeetingSegment).not.toHaveBeenCalled();
+  const second = setup();
+  await tick();
+  stop.mockImplementationOnce(pending);
+  asrs[1]!.onInterim("撤销前");
+  second.mute();
+  expect(second.call.snapshot().confirming?.text).toBe("撤销前");
+  second.publish(meeting(false));
+  expect(second.call.snapshot().confirming).toBeUndefined();
+  expect(api.appendMeetingSegment).not.toHaveBeenCalled();
 });
 afterEach(() => {
   calls.splice(0).forEach((call) => call.dispose());

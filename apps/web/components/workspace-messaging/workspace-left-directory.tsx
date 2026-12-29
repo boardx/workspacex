@@ -47,6 +47,7 @@ export const WorkspaceLeftDirectory = React.memo(function WorkspaceLeftDirectory
   query,
   onQueryChange,
   activeHuddles,
+  meetingRoom,
   onStartOrJoinHuddle,
   channels,
   showPublicDirectory,
@@ -89,6 +90,7 @@ export const WorkspaceLeftDirectory = React.memo(function WorkspaceLeftDirectory
   query: string;
   onQueryChange: (q: string) => void;
   activeHuddles: readonly HuddleSession[];
+  meetingRoom?: string | null;
   onStartOrJoinHuddle: (roomId: string, mode: "audio" | "video" | "3d") => void;
   channels: readonly ChannelSummary[];
   showPublicDirectory: boolean;
@@ -258,7 +260,7 @@ export const WorkspaceLeftDirectory = React.memo(function WorkspaceLeftDirectory
                     </div>
                   </div>
                   <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[10px] font-medium text-primary-foreground">
-                    {isZh ? "加入" : "Join"}
+                    {meetingRoom === h.roomId ? (isZh ? "返回会议" : "Resume") : (isZh ? "加入" : "Join")}
                   </span>
                 </button>
               ))}
@@ -663,7 +665,7 @@ export const WorkspaceLeftDirectory = React.memo(function WorkspaceLeftDirectory
         <SelfPresencePicker
           userId={selfUserId}
           displayName={selfDisplayName}
-          presence={joinedHuddle ? "in_huddle" : selfStatus.presence}
+          presence={joinedHuddle || meetingRoom ? "in_huddle" : selfStatus.presence}
           statusEmoji={selfStatus.statusEmoji}
           statusText={selfStatus.statusText}
           onChange={onChangeSelfStatus}

@@ -371,10 +371,10 @@ function WorkspaceMessagingHub({
 
   const presenceFor = React.useCallback(
     (userId: string): WorkspacePresence => {
-      if (userId === selfUserId) return joinedHuddle ? "in_huddle" : selfStatus.presence;
+      if (userId === selfUserId) return joinedHuddle || meetingRoom ? "in_huddle" : selfStatus.presence;
       return presenceMap.get(userId)?.presence ?? "offline";
     },
-    [presenceMap, selfUserId, joinedHuddle, selfStatus.presence],
+    [presenceMap, selfUserId, joinedHuddle, meetingRoom, selfStatus.presence],
   );
 
   // Global Cmd+K / Ctrl+K shortcut for Quick Switcher
@@ -839,7 +839,7 @@ function WorkspaceMessagingHub({
   );
 
   return (
-    <div className="flex h-full min-h-0 w-full overflow-hidden bg-background" data-testid="workspace-messaging-hub">
+    <div className="wsx-messaging-hub flex h-full min-h-0 w-full overflow-hidden bg-background" data-testid="workspace-messaging-hub">
       <Meetings
         ref={meetingRef}
         token={sessionToken}
@@ -889,6 +889,7 @@ function WorkspaceMessagingHub({
           setDirectoryCursor(undefined);
         }}
         activeHuddles={activeHuddles}
+        meetingRoom={meetingRoom}
         onStartOrJoinHuddle={(roomId, mode) => void handleStartOrJoinHuddle(roomId, mode)}
         channels={channels}
         showPublicDirectory={showPublicDirectory}
