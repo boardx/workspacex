@@ -139,7 +139,7 @@ export class PgWorkspaceMeetings {
     });
   }
 
-  createMeetingPlan(actor: Principal, input: C.PlanInput) {
+  createMeetingPlan(actor: Principal, input: C.MeetingPlanInput) {
     return this.savePlan(actor, input);
   }
 
@@ -147,7 +147,7 @@ export class PgWorkspaceMeetings {
     return this.savePlan(actor, input, input.planId);
   }
 
-  private savePlan(actor: Principal, input: C.PlanInput, planId?: string) {
+  private savePlan(actor: Principal, input: C.MeetingPlanInput, planId?: string) {
     const { orgId, userId } = actor;
     const { roomId, title, startsAt, durationMinutes, note } = input;
     return this.db.withTenant(orgId, async (tx) => {

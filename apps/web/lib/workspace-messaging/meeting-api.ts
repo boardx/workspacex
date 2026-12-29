@@ -1,7 +1,7 @@
-import { operations as ops, type HuddleParticipant, type HuddleSession, type MeetingDetail, type MeetingPlan, type PlanInput, type MeetingSegment, type MeetingSegmentInput, type MeetingSummary } from "@repo/contracts/workspace-messaging";
+import { operations as ops, type HuddleParticipant, type HuddleSession, type MeetingDetail, type MeetingPlan, type MeetingPlanInput, type MeetingSegment, type MeetingSegmentInput, type MeetingSummary } from "@repo/contracts/workspace-messaging";
 import { apiRequest } from "@/lib/api-client";
 
-export type { HuddleParticipant, HuddleSession, MeetingDetail, MeetingPlan, PlanInput, MeetingSegment, MeetingSegmentInput, MeetingSummary };
+export type { HuddleParticipant, HuddleSession, MeetingDetail, MeetingPlan, MeetingPlanInput, MeetingSegment, MeetingSegmentInput, MeetingSummary };
 export { MEETING_FINALIZATION_MS, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST } from "@repo/contracts/workspace-messaging";
 
 export interface JoinMeetingOptions {
@@ -58,13 +58,13 @@ export async function listMeetingPlans(sessionToken: string, signal?: AbortSigna
   return op.out.parse(res).items;
 }
 
-export async function createMeetingPlan(sessionToken: string, input: PlanInput): Promise<MeetingPlan> {
+export async function createMeetingPlan(sessionToken: string, input: MeetingPlanInput): Promise<MeetingPlan> {
   const op = ops.createMeetingPlan;
   const res = await apiRequest<unknown>(op.path, { sessionToken, method: op.method, body: input });
   return op.out.parse(res);
 }
 
-export async function updateMeetingPlan(sessionToken: string, planId: string, input: PlanInput): Promise<MeetingPlan> {
+export async function updateMeetingPlan(sessionToken: string, planId: string, input: MeetingPlanInput): Promise<MeetingPlan> {
   const op = ops.updateMeetingPlan;
   const res = await apiRequest<unknown>(op.path.replace(":planId", encodeURIComponent(planId)), {
     sessionToken, method: op.method, body: input,

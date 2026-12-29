@@ -188,7 +188,7 @@ export class WorkspaceMessagingController {
   }
 
   @Post(ops.createMeetingPlan.path)
-  createMeetingPlan(@CurrentPrincipal() principal: Principal, @Body(new ZodBodyPipe(ops.createMeetingPlan.in)) body: C.PlanInput) {
+  createMeetingPlan(@CurrentPrincipal() principal: Principal, @Body(new ZodBodyPipe(ops.createMeetingPlan.in)) body: C.MeetingPlanInput) {
     return this.respond(() => this.messaging.createMeetingPlan(principal, body));
   }
 

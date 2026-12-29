@@ -164,16 +164,16 @@ export const MEETING_ALREADY_JOINED = "MEETING_ALREADY_JOINED";
 export const MEETING_PLAN_CONFLICT = "MEETING_PLAN_CONFLICT";
 export const MEETING_PLAN_PAST = "MEETING_PLAN_PAST";
 
-export const PlanInput = z.object({
+export const MeetingPlanInput = z.object({
   roomId: resourceId,
   title: HuddleSession.shape.title.trim().min(1),
   startsAt: timestamp,
   durationMinutes: z.number().int().min(1).max(1440),
   note: z.string().trim().max(500),
 }).strict();
-export type PlanInput = z.infer<typeof PlanInput>;
+export type MeetingPlanInput = z.infer<typeof MeetingPlanInput>;
 const planQuery = z.object({ planId: resourceId }).strict();
-export const MeetingPlan = PlanInput.extend({
+export const MeetingPlan = MeetingPlanInput.extend({
   ...planQuery.shape,
   createdByUserId: memberId,
   huddleId: resourceId.nullable().optional(),
@@ -515,13 +515,13 @@ export const operations = {
   },
   createMeetingPlan: {
     method: "POST", path: "/messaging/meeting-plans",
-    in: PlanInput,
+    in: MeetingPlanInput,
     out: MeetingPlan,
     err: [...roomReadErrors, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST] as const,
   },
   updateMeetingPlan: {
     method: "PATCH", path: "/messaging/meeting-plans/:planId",
-    in: PlanInput.extend(planQuery.shape),
+    in: MeetingPlanInput.extend(planQuery.shape),
     out: MeetingPlan,
     err: [...roomReadErrors, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST, "FORBIDDEN"] as const,
   },

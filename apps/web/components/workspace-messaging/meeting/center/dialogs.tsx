@@ -8,7 +8,7 @@ import {
   MEETING_PLAN_CONFLICT,
   MEETING_PLAN_PAST,
   type MeetingPlan,
-  type PlanInput,
+  type MeetingPlanInput,
 } from "@/lib/workspace-messaging/meeting-api";
 import { Modal } from "../common";
 import { clock, dateKey, endLabel, shortDate, weekDay, type Entry, type Room } from "./schedule";
@@ -225,7 +225,7 @@ export function Reservation({
     if (!title.trim()) return fail("请填写会议主题。");
     if (!plan && !rooms.some((r) => r.roomId === roomId)) return fail("请选择一个可用的团队会话。");
     if (!valid || +proposed <= Date.now()) return fail("请选择晚于当前时间的有效开始时间。");
-    const input: PlanInput = {
+    const input: MeetingPlanInput = {
       roomId,
       title: title.trim(),
       startsAt: proposed.toISOString(),
