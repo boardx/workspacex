@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { EarlyReportChapter } from "./guided-early-report-chapter";
 import { ownedRunCreditFailure } from "../agent-run/run-credit-failure";
 import {rethrowCreditConsumption} from "../billing/credit-consumption";
@@ -181,7 +182,10 @@ function applyDraft(state: ResearchRuntime, draft: RuntimeDraft) {
     const decision = draft.value.find((item) => item.id === source.id)?.decision ?? source.decision;
     return { ...source, decision: decision === "pending" && source.decision === "excluded" ? "excluded" : decision };
   });
-  if (draft.node === "report") { state.reportDraft = null; state.report = draft.value; state.reportStream = null; }
+  if (draft.node === "report") {
+    if (!isDeepStrictEqual(state.report, draft.value)) state.reportEditedAt = new Date().toISOString();
+    state.reportDraft = null; state.report = draft.value; state.reportStream = null;
+  }
 }
 export class GuidedRuntimeService {
   constructor(private readonly store: GuidedRuntimeStore, private readonly model: ModelCallPort, private readonly search: GuidedSearchPort,
@@ -266,6 +270,7 @@ export class GuidedRuntimeService {
     state.leaseUntil = null;
     const validation = state.reportTimeline?.find((item) => item.stage === "validation");
     const committingReport = validation?.status === "running" && Boolean(state.report || state.reportDraft) && !state.errorCode;
+    if (!state.report || committingReport) delete state.reportEditedAt;
     if (committingReport) updateReportTimeline(state, "validation", state.reportDraft ? "warning" : "completed", state.reportDraft ? { reasonCode: "RESEARCH_REPORT_QUALITY_INSUFFICIENT" } : {});
     diagnostic.phase = "final_persistence";
     try {

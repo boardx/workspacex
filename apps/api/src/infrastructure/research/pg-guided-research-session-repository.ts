@@ -21,6 +21,8 @@ interface Row {
   title: string;
   runtime_topic?: string | null;
   runtime_brief_generated?: boolean;
+  runtime_error?: string | null;
+  runtime_lease_until?: string | null;
   tags: string[];
   brief: GuidedResearchBrief;
   brief_version: number;
@@ -46,6 +48,10 @@ const COLLABORATOR_PROJECTION = `EXISTS (
 ) AS is_collaborator`;
 
 function project(row: Row): GuidedResearchSession {
+  // The runtime can stop after its last checkpoint, leaving the session active indefinitely.
+  // Mirror the detail page's error/lease checks without loading sources or altering the retry stage.
+  const interrupted = row.status === "active" && (row.runtime_error ||
+    (row.runtime_lease_until && Date.parse(row.runtime_lease_until) <= Date.now()));
   return {
     sessionId: row.id,
     title: row.runtime_brief_generated === undefined ? row.title : research.guidedResearchHeading({
@@ -59,7 +65,7 @@ function project(row: Row): GuidedResearchSession {
     outline: row.outline,
     stage: row.stage,
     resumeStage: row.resume_stage,
-    status: row.status,
+    status: interrupted ? "failed" : row.status,
     progress: row.progress,
     sourceCount: row.source_count,
     reportId: row.report_id,
@@ -180,6 +186,8 @@ export class PgGuidedResearchSessionRepository implements GuidedResearchSessionR
       const result = await session.query<Row>(
         `SELECT ${COLUMNS}, ${COLLABORATOR_PROJECTION},
             r.state->'brief'->>'topic' AS runtime_topic,
+            r.state->>'errorCode' AS runtime_error,
+            r.state->>'leaseUntil' AS runtime_lease_until,
             COALESCE(r.state->'generatedNodes' ? 'brief', false) AS runtime_brief_generated
           FROM guided_research_sessions g
           LEFT JOIN guided_research_runtime r ON r.org_id = g.org_id AND r.session_id = g.id

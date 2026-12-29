@@ -119,12 +119,12 @@ describe("guided research reference layout", () => {
     expect(screen.getByTestId("guided-research-plan-panel")).toHaveAttribute("data-reference-layout", "plan-workspace");
     expect(screen.getByText("计划 Markdown")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "核心问题" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "生成报告" })).toHaveClass("bg-primary");
+    expect(screen.getByRole("button", { name: "确认计划，开始研究" })).toHaveClass("bg-primary");
     expect(screen.getByRole("button", { name: "上一步" })).toHaveClass("bg-card");
     expect(screen.getByRole("button", { name: "上一步" })).not.toHaveClass("bg-primary");
     const footer = screen.getByTestId("research-plan-actions");
     expect(footer).toHaveAttribute("data-workflow-action-bar", "footer");
-    expect(footer.lastElementChild).toBe(screen.getByRole("button", { name: "生成报告" }));
+    expect(footer.lastElementChild).toBe(screen.getByRole("button", { name: "确认计划，开始研究" }));
   });
   it("keeps the topic canvas and assistant accessible without the plan step menu", () => {
     render(<GuidedResearchSixStepShell
@@ -204,7 +204,7 @@ describe("guided research reference layout", () => {
     expect(screen.getByTestId("guided-research-plan-panel")).toHaveAttribute("data-reference-layout", "plan-workspace");
     expect(screen.getByText("计划 Markdown")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "核心问题" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "生成报告" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "确认计划，开始研究" })).toBeDisabled();
   });
 
   it("uses plan language while the plan is being generated", () => {

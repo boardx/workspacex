@@ -3,6 +3,8 @@ import { PersistedResearchRuntimeSchema } from "../../src/application/research/g
 import { describe, expect, it, vi } from "vitest";
 import { research as C } from "@repo/contracts";
 import { GuidedRuntimeService, initialRuntime } from "../../src/application/research/guided-runtime-service";
+import { ResearchReportFileSource } from "../../src/application/research/research-report-file-source";
+import { guard } from "../../src/application/security/permission-filter";
 import { toOrgId } from "../../src/domain/org-id";
 import type { GuidedRuntimeStore, ResearchRuntime } from "../../src/application/research/guided-runtime-ports";
 
@@ -18,6 +20,50 @@ function fixture() {
 }
 
 describe("durable research orchestration", () => {
+  it("includes the stable workspace version and timestamps in the Markdown rendered for PDF and DOCX", async () => {
+    const f = fixture();
+    f.state.currentNode = "report";
+    f.state.availableNodes.push("report");
+    f.state.completed = true;
+    f.state.report = { title: "Report", summary: "Summary", sections: [{ sectionId: "o", body: "Results", sourceIds: [] }] };
+    f.state.reportTimeline = [{ id: "validation", stage: "validation", attempts: 1, status: "completed", finishedAt: "2026-01-01T00:00:00Z" }];
+    f.state.reportEditedAt = "2026-01-02T12:20:00Z";
+    const runtime = new GuidedRuntimeService(f.store, { complete: vi.fn() }, { search: vi.fn() }, { provider: "test", id: "test" });
+    const source = new ResearchReportFileSource({
+      sessions: { findVisible: async () => ({ item: guard({ kind: "research", id: f.actor.sessionId }, f.session), ownerUserId: f.actor.userId, isExplicitCollaborator: false }) },
+      runtime, decisions: { next: () => "research-read" },
+    });
+    const output = await source.read(f.actor, f.actor.sessionId);
+    expect(output.markdown).toContain(`Workspace v${f.state.version} · Generated 2026-01-01 00:00 UTC · Edited 2026-01-02 12:20 UTC`);
+    expect(output.reportHash).toBe(createHash("sha256").update(output.markdown).digest("hex"));
+  });
+
+  it("persists an edit timestamp only for report changes and clears it when restarting", async () => {
+    const f = fixture();
+    f.state.currentNode = "report";
+    f.state.availableNodes.push("report");
+    f.state.completed = true;
+    f.state.report = { title: "Report", summary: "Summary", sections: [{ sectionId: "o", body: "Results", sourceIds: [] }] };
+    const model = { complete: vi.fn().mockResolvedValue({ text: JSON.stringify({ assistantMessage: "Explanation" }) }) };
+    const service = new GuidedRuntimeService(f.store, model, { search: vi.fn() }, { provider: "test", id: "test" });
+    const command = { sessionId: f.actor.sessionId, expectedVersion: f.state.version, node: "report" as const };
+    const unchanged = await service.execute(f.actor, f.session, { ...command, action: "message", requestId: "ask", message: "Why?" });
+    expect(unchanged.errorCode).toBeNull();
+    expect(unchanged.reportEditedAt).toBeUndefined();
+    const draft = { node: "report" as const, value: { ...f.state.report, summary: "Revised summary" } };
+    const saved = await service.execute(f.actor, f.session, { ...command, action: "save", requestId: "edit", draft });
+    expect(saved.errorCode).toBeNull();
+    expect(saved.reportEditedAt).toEqual(expect.any(String));
+    expect(f.latest().reportEditedAt).toBe(saved.reportEditedAt);
+    const replay = await service.execute(f.actor, f.session, { ...command, action: "save", requestId: "save", draft });
+    expect(replay.reportEditedAt).toBe(saved.reportEditedAt);
+    const restarted = await service.execute(f.actor, f.session, {
+      ...command, action: "save", node: "brief", requestId: "restart", draft: { node: "brief", value: f.session.brief },
+    });
+    expect(restarted.report).toBeNull();
+    expect(restarted.reportEditedAt).toBeUndefined();
+  });
+
   it("supplements chapter evidence with scoped queries until three readable sources exist", async () => {
     const f = fixture();
     f.state.tasks = [{ id: "t", sectionId: "o", query: "Grid EU policy", status: "pending", attempts: 0, errorCode: null }];

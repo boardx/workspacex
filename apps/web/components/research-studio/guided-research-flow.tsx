@@ -7,7 +7,7 @@ import { tagInputLimits, research as researchTagContract } from "@repo/contracts
 
 import * as React from "react";
 import { ResearchIntake, CREATE_DRAFT_KEY } from "./research-intake";
-import { type HistorySort } from "@/components/studio/studio-history";
+import { useResearchHomeKey, useResearchHomeState } from "./use-research-home-state";
 import { GuidedResearchHistoryCard } from "./research-history-card";
 import { ResearchPrototypeTips } from "./research-prototype-tips";
 import { GuidedResearchSixStepShell } from "./guided-research-six-step-shell";
@@ -15,7 +15,7 @@ import { StudioHistoryManagement } from "@/components/studio/studio-history-mana
 import { GuidedResearchLive } from "./guided-research-live";
 import { ResearchLoading, ResearchProgress } from "./guided-research-presentation";
 import {
-  ArrowLeft, ArrowRight, ArrowUpDown, BookOpen, Check, CheckCircle2, Circle, Download,
+  ArrowLeft, ArrowRight, ArrowDown, ArrowUp, BookOpen, Check, CheckCircle2, Circle, Download,
   FileSearch, FileText, Globe2, GripVertical, ListTree, Loader2, Pencil,
   LockKeyhole, Plus, Search, Sparkles, Target, Trash2, Mic, Upload,
 } from "lucide-react";
@@ -75,7 +75,7 @@ import { GuidedResearchSkillAssistant } from "./guided-research-skill-assistant"
 import { GuidedResearchStepLayout } from "./guided-research-step-layout";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { aggregateTags, matchesQuery, matchesTags, sameTag, searchPlaceholder } from "@/lib/tag-utils";
-import { GuidedResearchHomeSummary, guidedResearchMatchesHomeFilter, type GuidedResearchHomeFilter } from "./guided-research-home-status";
+import { GuidedResearchHomeSummary, guidedResearchMatchesHomeFilter } from "./guided-research-home-status";
 
 const SESSION_REQUIRED_STEPS: readonly GuidedResearchStep[] = ["directions", "outline", "search", "report"];
 const WORKFLOW_STEP_INDEX: Record<Exclude<GuidedResearchStep, "home">, number> = {
@@ -177,6 +177,7 @@ export function GuidedResearchFlow({
   projectId?: string | null;
 }) {
   const { t } = useI18n();
+  const homeKey = useResearchHomeKey(projectId);
   const [restoredStep, setRestoredStep] = React.useState(() => clampSessionlessStep(step, sessionId));
   const [activeSessionId, setActiveSessionId] = React.useState(sessionId);
   const [activeVisualStage, setActiveVisualStage] = React.useState(visualStage);
@@ -253,7 +254,7 @@ export function GuidedResearchFlow({
       ) : (
         <>
           {entryPending && <p role="status">{t("research.intake.analyzing")}</p>}
-          {restoredStep === "home" && <ResearchHome onNavigate={navigate} projectId={projectId} />}
+          {restoredStep === "home" && <ResearchHome key={homeKey} homeKey={homeKey} onNavigate={navigate} projectId={projectId} />}
           {restoredStep === "brief" && <BriefScreen onPending={setEntryPending} projectId={projectId} sessionId={activeSessionId} session={sessionSnapshot} workflow={workflowSnapshot} onSession={setSessionSnapshot} onWorkflow={setWorkflowSnapshot} onNavigate={navigate} />}
           {restoredStep === "directions" && <DirectionsScreen sessionId={activeSessionId} session={sessionSnapshot} workflow={workflowSnapshot} onSession={setSessionSnapshot} onWorkflow={setWorkflowSnapshot} onNavigate={navigate} />}
           {restoredStep === "outline" && <OutlineScreen sessionId={activeSessionId} session={sessionSnapshot} workflow={workflowSnapshot} onSession={setSessionSnapshot} onWorkflow={setWorkflowSnapshot} onNavigate={navigate} />}
@@ -329,22 +330,22 @@ function PageHeading({ eyebrow, title, description, action }: { eyebrow: string;
   );
 }
 
-function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: GuidedResearchStep, sessionId?: string) => void; projectId?: string | null }) {
+function ResearchHome({ homeKey, onNavigate, projectId }: {
+  homeKey: string;
+  onNavigate: (step: GuidedResearchStep, sessionId?: string) => void;
+  projectId: string | null;
+}) {
   const { t, locale } = useI18n();
   const createHref = withProjectId("/research/new", projectId);
   const [history, setHistory] = React.useState<GuidedResearchSession[] | null>(null);
-  const historyRegion = React.useRef<HTMLElement>(null);
+  const { query, setQuery, sort, setSort, selectedTags, setSelectedTags, statusFilter, setStatusFilter, historyRegion, rememberList } = useResearchHomeState(homeKey, history !== null);
   const retryFocus = React.useRef(false);
   const [loadFailed, setLoadFailed] = React.useState(false);
   const startResearch = () => {
     clearResearchSkillState("pending-brief");
     window.sessionStorage.removeItem(CREATE_DRAFT_KEY);
   };
-  const [selectedTags, setSelectedTags] = React.useState<readonly string[]>([]);
-  const [statusFilter, setStatusFilter] = React.useState<GuidedResearchHomeFilter>();
   const searchInput = React.useRef<HTMLInputElement>(null);
-  const [query, setQuery] = React.useState("");
-  const [sort, setSort] = React.useState<HistorySort>("recent");
   const [revision, setRevision] = React.useState(0);
   const [notice, setNotice] = React.useState<"updated" | "removed" | null>(null);
   React.useEffect(() => {
@@ -362,17 +363,21 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
       retryFocus.current = false;
       if (document.activeElement === document.body) historyRegion.current?.focus();
     }
-  }, [history, loadFailed]);
+  }, [history, loadFailed, historyRegion]);
   const tagUsage = React.useMemo(() => aggregateTags(history ?? []), [history]);
   const tagOptions = React.useMemo(() => Array.from(tagUsage, ([tag, count]) => ({ tag, count })), [tagUsage]);
   React.useEffect(() => {
+    if (!history) return;
     setSelectedTags(current => {
       const next = current.flatMap(selected => tagOptions.find(option => sameTag(option.tag, selected))?.tag ?? []);
       return next.length === current.length && next.every((tag, index) => tag === current[index]) ? current : next;
     });
-  }, [tagOptions]);
-  const visible = (history ?? []).filter(item => guidedResearchMatchesHomeFilter(item, statusFilter) && matchesTags(item.tags, selectedTags) &&
-    matchesQuery(query, [item.title, item.brief.topic, item.brief.goal], item.tags))
+  }, [history, tagOptions, setSelectedTags]);
+  const keywords = query.trim().split(/\s+/).filter(Boolean);
+  const constrained = keywords.length > 0 || selectedTags.length > 0;
+  const matched = (history ?? []).filter(item => matchesTags(item.tags, selectedTags) &&
+    keywords.every(word => matchesQuery(word, [item.title, item.brief.topic, item.brief.goal], item.tags)));
+  const visible = matched.filter(item => guidedResearchMatchesHomeFilter(item, statusFilter))
     .sort((a, b) => (Date.parse(b.updatedAt) - Date.parse(a.updatedAt)) * (sort === "recent" ? 1 : -1));
   const resultCount = history === null ? undefined
     : visible.length !== history.length
@@ -387,7 +392,7 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
       </WorkflowActionButton>}
     />
     <div className="flex flex-col-reverse gap-x-4 gap-y-2 border-b border-border-subtle lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
-      {history && history.length > 0 && <GuidedResearchHomeSummary sessions={history} selectedFilter={statusFilter} onFilterChange={setStatusFilter} />}
+      {history && history.length > 0 && <GuidedResearchHomeSummary sessions={matched} selectedFilter={statusFilter} onFilterChange={setStatusFilter} />}
       <div className="flex items-center gap-2 pb-2 lg:ml-auto">
         <label className="relative min-w-0 flex-1 lg:w-56">
           <span className="sr-only">{t("research.home.search")}</span>
@@ -398,11 +403,13 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
         <Button variant="ghost" className="shrink-0 px-2" data-testid="research-history-sort"
           aria-label={t("research.home.sort", { sort: t(sort === "recent" ? "research.home.recent" : "research.home.oldest") })}
           onClick={() => setSort(sort === "recent" ? "oldest" : "recent")}>
-          <ArrowUpDown className="size-4" aria-hidden />{t(sort === "recent" ? "research.home.recent" : "research.home.oldest")}
+          {sort === "recent" ? <ArrowDown className="size-4" aria-hidden /> : <ArrowUp className="size-4" aria-hidden />}
+          {t(sort === "recent" ? "research.home.recent" : "research.home.oldest")}
         </Button>
       </div>
     </div>
     <TagFilterBar tags={tagOptions} selected={selectedTags} onChange={setSelectedTags} prefix="research-history" business={t("research.business")} />
+    {constrained && <p className="text-12 text-muted-foreground">{t("research.home.filteredCounts")}</p>}
     {notice && <p role="status" data-testid="research-history-saved" className="text-12 text-success">{t(notice === "updated" ? "research.home.updated" : "research.home.removed")}</p>}
     <section ref={historyRegion} tabIndex={-1} aria-busy={history === null && !loadFailed} className="space-y-3" data-testid="research-history" aria-label={t("research.home.history")}>
       {history === null && !loadFailed && <div data-testid="research-history-loading" className={`${RESOURCE_GRID_CLASS} animate-pulse`}>{[1,2,3,4].map(key => <div key={key} className="h-64 rounded-lg bg-muted" />)}</div>}
@@ -410,6 +417,12 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
       {history && visible.length === 0 && !loadFailed && (
         <div data-testid="research-history-empty" className="flex min-h-64 flex-col items-center justify-center gap-4 rounded-lg border border-dashed p-6 text-center text-12 text-muted-foreground">
           <p>{t(history.length ? statusFilter ? "research.home.noStatusMatches" : "research.home.noMatches" : "research.home.empty")}</p>
+          {statusFilter && constrained && matched.length > 0 && (
+            <Button variant="primary" onClick={() => {
+              setStatusFilter(undefined);
+              searchInput.current?.focus();
+            }}>{t("research.home.clearStatus")}</Button>
+          )}
           {statusFilter || selectedTags.length > 0 || query.trim() ? (
             <Button variant="outline" onClick={() => {
               setStatusFilter(undefined);
@@ -429,7 +442,10 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
               session={item}
               single={history?.length === 1}
               href={withProjectId(guidedResearchRoute(item.sessionId, stageForStep(nextStep)), projectId)}
-              onNavigate={() => onNavigate(nextStep, item.sessionId)}
+              onNavigate={() => {
+                rememberList();
+                onNavigate(nextStep, item.sessionId);
+              }}
               management={
                 <StudioHistoryManagement
                   tagLimits={tagInputLimits(researchTagContract.GuidedResearchMetadata.shape.tags)}
@@ -442,7 +458,10 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
                   deleteDescription={t("research.home.deleteDescription")}
                   onSave={async draft => {
                     const saved = await updateGuidedResearchMetadata(item.sessionId, { title: draft.name, tags: [...draft.tags] });
-                    setHistory(current => current?.map(row => row.sessionId === saved.sessionId ? saved : row) ?? null);
+                    // Only the list response includes the runtime interruption projection.
+                    setHistory(current => current?.map(row => row.sessionId === saved.sessionId
+                      ? { ...row, title: saved.title, tags: saved.tags, updatedAt: saved.updatedAt }
+                      : row) ?? null);
                     setNotice("updated");
                     setRevision(value => value + 1);
                   }}

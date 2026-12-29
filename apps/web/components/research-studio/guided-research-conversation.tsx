@@ -95,14 +95,14 @@ function EarlierQuestions({ items }: { items: Runtime["messages"] }) {
   </div>;
 }
 
-export function GuidedResearchConversation({ node, messages, message, onMessageChange, busy, processing, onSend, proposal, proposalEdited, onApply, preview, pendingText, failed, finishedReport = false, compact = false, embedded = false }: {
+export function GuidedResearchConversation({ node, messages, message, onMessageChange, busy, processing, synchronizing, onSend, proposal, proposalEdited, onApply, preview, pendingText, failed, finishedReport = false, compact = false, embedded = false }: {
   pendingText?: string;
   failed?: boolean;
   finishedReport?: boolean;
   compact?: boolean;
   embedded?: boolean;
   node: Runtime["currentNode"]; messages: Runtime["messages"]; message: string; onMessageChange: (value: string) => void;
-  busy: boolean; processing: boolean; onSend: (value: string) => void; proposal: Runtime["proposal"]; proposalEdited: boolean; onApply: () => void; preview: React.ReactNode;
+  busy: boolean; processing: boolean; synchronizing?: boolean; onSend: (value: string) => void; proposal: Runtime["proposal"]; proposalEdited: boolean; onApply: () => void; preview: React.ReactNode;
 }) {
   const { t } = useI18n();
   const messagesArea = React.useRef<HTMLDivElement>(null);
@@ -176,7 +176,7 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
           <CompactMessage item={latest} />
         </React.Fragment>;
       }) : messages.map(item => <div key={item.id} className="rounded-md bg-muted p-3 text-12"><span className="font-medium">{t(item.role === "user" ? "research.conversation.you" : "research.assistant.name")} · {t(`research.node.${item.node}`)}</span><p className="mt-1 whitespace-pre-wrap">{item.text}</p></div>)}
-      {proposal && <div className="rounded-md border border-primary p-3 text-12" data-testid="research-skill-suggestion"><p>{t("research.conversation.proposal", { label: t(`research.node.${node}`) })}</p><details className="my-2"><summary className="cursor-pointer">{t("research.conversation.viewSuggestion")}</summary><div className="max-h-48 overflow-auto py-2">{preview}</div></details><Button variant="primary" disabled={busy || proposalEdited} onClick={onApply}>{t(actions[proposal.action ?? "save"]!)}</Button>{proposalEdited && <p className="mt-2 text-muted-foreground">{t("research.conversation.edited")}</p>}</div>}
+      {proposal && <div className="rounded-md border border-primary p-3 text-12" data-testid="research-skill-suggestion"><p>{t("research.conversation.proposal", { label: t(`research.node.${node}`) })}</p><details className="my-2"><summary className="cursor-pointer">{t(finishedReport ? "research.reader.compare" : "research.conversation.viewSuggestion")}</summary><div className="max-h-48 overflow-auto py-2">{preview}</div></details><Button variant="primary" disabled={busy || proposalEdited} onClick={onApply}>{t(actions[proposal.action ?? "save"]!)}</Button>{proposalEdited && <p className="mt-2 text-muted-foreground">{t("research.conversation.edited")}</p>}</div>}
       {compact && pendingText && <p className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-3xl bg-muted px-5 py-3 text-sm leading-6">{pendingText}</p>}
       {compact && failed && !busy && !message && last?.role === "user" && last.node === node &&
         <button type="button" className="text-sm underline" onClick={() => insertPrompt(last.text)}>{t("research.conversation.restore")}</button>}
@@ -187,9 +187,11 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
     <div className="research-prompts mb-3 flex flex-wrap gap-2">{suggestions.map((prompt) => <Button key={prompt} variant="outline" size="sm" disabled={busy} className="h-auto whitespace-normal text-left text-12" onClick={() => insertPrompt(t(prompt))}>{t(prompt)}</Button>)}</div>
     {compact && !tooLong && message.trim().length >= messageLimit * 0.9 &&
       <output className="mb-1 self-end text-12 tabular-nums text-muted-foreground">{message.trim().length} / {messageLimit}</output>}
+    {finishedReport && !busy && message.trim() && <span className="mb-1 text-xs text-muted-foreground">{t("research.reader.scope")}</span>}
     <div className="flex items-end gap-2"><Textarea ref={composer} onFocus={() => { positionedCaret.current = true; }} aria-invalid={tooLong || undefined} aria-describedby={tooLong ? limitId : undefined} aria-label={t("research.conversation.label")} value={message} disabled={busy} onChange={(event) => onMessageChange(event.target.value)} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
       onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !composing.current && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); if (!event.repeat) send(); } }}
-      data-testid="research-skill-input" placeholder={t(compact && node === "report" ? "research.canvas.followUp" : placeholders[node])} rows={compact ? 1 : 3} /><Button variant="primary" disabled={busy || tooLong || !message.trim()} onClick={send} title={t("research.conversation.keyboard")} aria-label={t("research.conversation.send")}><Send className="size-4" aria-hidden /></Button></div>
+      data-testid="research-skill-input" placeholder={t(compact && busy ? (processing ? "research.conversation.answering" : synchronizing ? "research.reader.syncing" : "research.reader.blocked")
+        : compact && node === "report" ? "research.canvas.followUp" : placeholders[node])} rows={compact ? 1 : 3} /><Button variant="primary" disabled={busy || tooLong || !message.trim()} onClick={send} title={t("research.conversation.keyboard")} aria-label={t("research.conversation.send")}><Send className="size-4" aria-hidden /></Button></div>
     {tooLong && <p id={limitId} role="alert" className="mt-2 text-12 text-destructive">{t("research.conversation.limit", { count: messageLimit })}</p>}
     <p className="mt-2 text-12 text-muted-foreground">{t("research.conversation.keyboard")}</p>
   </section>;
