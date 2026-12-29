@@ -17,16 +17,40 @@ test.beforeEach(async ({ page }) => {
       "@/lib/i18n/provider": "data:text/javascript,export const useI18n=()=>({ locale:'zh-CN' })",
     },
     stdin: { resolveDir: web, loader: "tsx", contents: `
-      import { useState } from "react";
+      import { useEffect, useState } from "react";
       import { createRoot } from "react-dom/client";
       import { HuddleStage } from "./components/workspace-messaging/huddle-stage";
+      import { useHuddleSession } from "./components/workspace-messaging/use-huddle-session";
+      import { WebRtcVoiceMesh } from "./lib/workspace-messaging/webrtc-voice-mesh";
+      window.createVoiceMesh = (client) => new WebRtcVoiceMesh("room", "self", client);
       const root = createRoot(document.querySelector("main"));
+      const connection = {
+        connectionState: "connected",
+        onState(cb) {
+          const offline = () => cb("reconnecting");
+          window.addEventListener("offline", offline);
+          return () => window.removeEventListener("offline", offline);
+        },
+      };
       const session = { roomId: "room", huddleId: "meeting", title: "会议宫格", mode: "video", startedAt: new Date().toISOString() };
       function Meeting() {
         const [me, setMe] = useState({ userId: "self", displayName: "测试成员", muted: true, cameraOn: false, screenSharing: false, seatIndex: 0 });
+        // Leave HTTP intentionally never settles. The client must still release all inputs.
+        const { joinedHuddle, joinHuddle, exitHuddle, huddleNotice } = useHuddleSession(connection, () => new Promise(() => {}));
+        useEffect(() => {
+          void joinHuddle(Promise.resolve(session));
+          window.delayedRejoin = async () => {
+            let grant;
+            const joining = joinHuddle(new Promise(resolve => { grant = resolve; }));
+            window.dispatchEvent(new Event("offline"));
+            grant(session);
+            await joining;
+          };
+        }, [joinHuddle]);
+        if (!joinedHuddle) return <p role="status">{huddleNotice}</p>;
         return <HuddleStage session={{ ...session, participants: [me] }} selfUserId={me.userId} yjsClient={null}
           onUpdateMe={async patch => setMe(prev => ({ ...prev, ...patch }))}
-          onLeave={async () => root.unmount()} />;
+          onLeave={() => exitHuddle(session.roomId)} />;
       }
       root.render(<Meeting />);
     ` },
@@ -167,4 +191,47 @@ test("离会后才完成的屏幕授权会立即释放", async ({ page }) => {
   await page.getByRole("button", { name: "离开会议" }).click();
   await expect(page.getByTestId("workspace-huddle-stage")).toHaveCount(0);
   expect(await grant.evaluate(release => release())).toBe("ended");
+});
+
+test("会议信令断开时释放两路画面并提示重新加入", async ({ page }) => {
+  const streams = await page.evaluateHandle(() => {
+    const camera = document.createElement("canvas").captureStream();
+    const screen = document.createElement("canvas").captureStream();
+    navigator.mediaDevices.getUserMedia = async () => camera;
+    navigator.mediaDevices.getDisplayMedia = async () => screen;
+    return [camera, screen];
+  });
+  await page.getByRole("button", { name: "开启镜头" }).click();
+  await page.getByRole("button", { name: "共享屏幕" }).click();
+  await expect(page.locator("video")).toHaveCount(2);
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await expect(page.getByRole("status")).toContainText("重新加入");
+  await expect(page.locator("video")).toHaveCount(0);
+  expect(await streams.evaluate(list => list.map(s => s.getTracks()[0]!.readyState))).toEqual(["ended", "ended"]);
+  await page.evaluate(() => (window as unknown as { delayedRejoin(): Promise<void> }).delayedRejoin());
+  await expect(page.getByRole("status")).toContainText("重新加入");
+  await expect(page.getByTestId("workspace-huddle-stage")).toHaveCount(0);
+});
+
+test("离会后才完成的语音授权不会恢复采集或信令", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const stream = new AudioContext().createMediaStreamDestination().stream;
+    let grant!: (stream: MediaStream) => void;
+    let prompts = 0;
+    navigator.mediaDevices.getUserMedia = () => {
+      prompts++;
+      return new Promise<MediaStream>(resolve => { grant = resolve; });
+    };
+    let subscribed = false;
+    const { createVoiceMesh } = window as unknown as {
+      createVoiceMesh: (client: { onEvent: () => void }) => import("../lib/workspace-messaging/webrtc-voice-mesh").WebRtcVoiceMesh;
+    };
+    const voice = createVoiceMesh({ onEvent: () => { subscribed = true; } });
+    const pending = Promise.all([voice.join([], { startMuted: true }), voice.setMuted(false), voice.setMuted(false)]);
+    voice.leave();
+    grant(stream);
+    await pending;
+    return { prompts, subscribed, state: stream.getTracks()[0]!.readyState };
+  });
+  expect(result).toEqual({ prompts: 1, subscribed: false, state: "ended" });
 });

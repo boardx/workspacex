@@ -88,6 +88,8 @@ export function computeWorldSpatialAudio(
  * - Graceful offline/no-mic fallback so local-first sessions never crash
  */
 export class WebRtcVoiceMesh {
+  private generation = 0;
+  private pendingMic: { deviceId?: string; ready: Promise<void> } | null = null;
   private localStream: MediaStream | null = null;
   private audioCtx: AudioContext | null = null;
   private vadAnalyser: AnalyserNode | null = null;
@@ -149,11 +151,14 @@ export class WebRtcVoiceMesh {
 
   async join(peerUserIds: readonly string[], options?: { startMuted?: boolean; deviceId?: string }): Promise<void> {
     if (this.state.joined) return;
+    const generation = this.generation;
     const startMuted = options?.startMuted ?? false;
     this.emit({ joined: true, muted: startMuted, errorMessage: null, quality: "good" });
 
-    await this.acquireMicrophone(options?.deviceId ?? this.state.inputDeviceId ?? undefined, startMuted);
+    await this.acquireMicrophone(options?.deviceId ?? this.state.inputDeviceId ?? undefined);
+    if (generation !== this.generation) return;
     await this.refreshDevices();
+    if (generation !== this.generation) return;
 
     if (this.yjsClient) {
       this.offSignal = this.yjsClient.onEvent((ev) => {
@@ -200,15 +205,15 @@ export class WebRtcVoiceMesh {
   }
 
   async setMuted(muted: boolean): Promise<void> {
+    this.emit({ muted, speaking: muted ? false : this.state.speaking });
+    if (muted) this.onSpeakingChange?.(false);
     if (this.localStream) {
       for (const track of this.localStream.getAudioTracks()) {
         track.enabled = !muted;
       }
     } else if (!muted) {
-      await this.acquireMicrophone(this.state.inputDeviceId ?? undefined, false);
+      await this.acquireMicrophone(this.state.inputDeviceId ?? undefined);
     }
-    this.emit({ muted, speaking: muted ? false : this.state.speaking });
-    if (muted) this.onSpeakingChange?.(false);
   }
 
   setSpatialAudioEnabled(enabled: boolean): void {
@@ -224,7 +229,7 @@ export class WebRtcVoiceMesh {
   async switchInputDevice(deviceId: string): Promise<void> {
     this.emit({ inputDeviceId: deviceId });
     if (!this.state.joined) return;
-    await this.acquireMicrophone(deviceId, this.state.muted);
+    await this.acquireMicrophone(deviceId);
     const newTrack = this.localStream?.getAudioTracks()[0];
     if (newTrack) {
       for (const ch of this.peers.values()) {
@@ -254,6 +259,8 @@ export class WebRtcVoiceMesh {
   }
 
   leave(): void {
+    this.generation++;
+    this.pendingMic = null;
     if (this.statsTimer) {
       clearInterval(this.statsTimer);
       this.statsTimer = null;
@@ -293,13 +300,25 @@ export class WebRtcVoiceMesh {
     this.onSpeakingChange?.(false);
   }
 
-  private async acquireMicrophone(deviceId: string | undefined, muted: boolean): Promise<void> {
+  private async acquireMicrophone(deviceId: string | undefined): Promise<void> {
+    // An unmute click can arrive while the initial permission prompt is open.
+    if (this.pendingMic && this.pendingMic.deviceId === deviceId) return this.pendingMic.ready;
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       this.emit({ errorMessage: "当前环境无麦克风设备，已启用本地静音模式。" });
       return;
     }
+    const pending = { deviceId, ready: Promise.resolve() };
+    this.pendingMic = pending;
+    pending.ready = this.openMicrophone(pending);
+    await pending.ready;
+    if (this.pendingMic === pending) this.pendingMic = null;
+  }
+
+  private async openMicrophone(request: { deviceId?: string }): Promise<void> {
+    const { deviceId } = request;
     try {
       this.localStream?.getTracks().forEach((t) => t.stop());
+      this.localStream = null;
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           deviceId: deviceId ? { exact: deviceId } : undefined,
@@ -309,11 +328,16 @@ export class WebRtcVoiceMesh {
         },
         video: false,
       });
-      for (const track of stream.getAudioTracks()) track.enabled = !muted;
+      if (this.pendingMic !== request) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      for (const track of stream.getAudioTracks()) track.enabled = !this.state.muted;
       this.localStream = stream;
       this.setupVad(stream);
       this.emit({ errorMessage: null });
     } catch {
+      if (this.pendingMic !== request) return;
       this.emit({ errorMessage: "未授权麦克风，已保持只听模式（可点击麦克风重试）。" });
     }
   }

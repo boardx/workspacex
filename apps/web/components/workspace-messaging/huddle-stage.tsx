@@ -145,6 +145,7 @@ export function HuddleStage({
   }, [session.participants, session.startedAt, aiFacilitatorEnabled, captionsOn, recapBusy]);
 
   const micStreamRef = React.useRef<MediaStream | null>(null);
+  const micRequest = React.useRef(0);
   const { local, remote, toggle } = useHuddleVideo(
     session, selfUserId, yjsClient, onUpdateMe, () => setStageView("grid"), setMediaNotice,
   );
@@ -191,6 +192,7 @@ export function HuddleStage({
   // Clean up local media tracks on unmount
   React.useEffect(() => {
     return () => {
+      micRequest.current++;
       if (micRafRef.current !== null) {
         cancelAnimationFrame(micRafRef.current);
         micRafRef.current = null;
@@ -257,10 +259,12 @@ export function HuddleStage({
 
   // Mic toggle backed by WebRtcVoiceMesh (with local Web Audio meter fallback when mesh is unavailable)
   const toggleMic = async () => {
+    const request = ++micRequest.current;
     const nextMuted = !muted;
     setMediaNotice(null);
     if (voiceMeshRef.current) {
       await voiceMeshRef.current.setMuted(nextMuted);
+      if (request !== micRequest.current) return;
       if (nextMuted) setAudioLevel(0);
       await onUpdateMe({ muted: nextMuted, speaking: !nextMuted });
       return;
@@ -269,6 +273,10 @@ export function HuddleStage({
       try {
         stopMicMeter();
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (request !== micRequest.current) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
         micStreamRef.current = stream;
         const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
         if (AudioCtx) {
@@ -291,7 +299,8 @@ export function HuddleStage({
           micRafRef.current = requestAnimationFrame(sample);
         }
       } catch {
-        setMediaNotice("未检测到麦克风权限，已切换为静音状态模拟发言。");
+        if (request === micRequest.current) setMediaNotice("无法打开麦克风，请检查设备和浏览器权限。");
+        return;
       }
     } else if (nextMuted) {
       stopMicMeter();

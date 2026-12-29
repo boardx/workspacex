@@ -10,13 +10,14 @@
 | [共享方](host.png) · [接收方](peer.png) | 两个测试身份使用本地 WebSocket 网关和 WebRTC。Chromium 实际共享蓝色时钟标签页，采集来源为 `browser`，镜头为绿色虚拟摄像头。两端均解码 1240 × 682 的标签页及 640 × 480 的镜头，采样颜色符合各自来源。 |
 | 视图切换与关闭 | 接收方切换到白板并返回后，两路都继续播放。关闭共享标签后，双方只保留摄像头。另测权限拒绝、静音、离开后迟到授权的轨道回收。 |
 | 三人连接 | 三个 WebRTC 实例使用内存信令，迟入会者看到两路画面。独立开关一路后，另一路仍传输新的颜色帧。网关另以回环 WebSocket 验证目标、组织、参会人和会次。 |
+| 断线和离会 | 模拟离会请求一直不返回，检查宫格即时卸载、媒体轨道均已结束。模拟信令断开后检查重新加入提示。待授权的共享和麦克风在离会后获准也会释放，不恢复语音监听。 |
 
 ```sh
 pnpm --filter web exec playwright test --config e2e huddle-grid-media.spec.ts huddle-grid-remote.spec.ts --workers=1 --repeat-each=2
 pnpm --filter web exec vitest run tests/ui/spatial-3d-multiplayer-20rounds.test.tsx tests/ui/local-first-voice-3d.test.ts tests/ui/spatial-3d-office.test.ts tests/ui/workspace-messaging-yjs-3d.test.ts
 ```
 
-浏览器 8/8，相关 Web 12/12，`apps/api/tests/workspace-messaging/spatial-3d-gateway-multiplayer.test.ts` 5/5。额外检查的 `spatial-3d-usability-9plus.test.tsx` 在原版和本分支均为 4/5。原测试要求逐字匹配 `if (k === "escape")`，而办公室已增加输入框排除条件。此项不涉及会议宫格。
+浏览器测试和原生标签页实测并行执行时一次超时。保持断言与超时设置不变，单独运行两轮通过 12/12。相关 Web 12/12，`apps/api/tests/workspace-messaging/spatial-3d-gateway-multiplayer.test.ts` 5/5。额外检查的 `spatial-3d-usability-9plus.test.tsx` 在原版和本分支均为 4/5。原测试要求逐字匹配 `if (k === "escape")`，而办公室已增加输入框排除条件。此项不涉及会议宫格。
 
 ## 运行边界
 
