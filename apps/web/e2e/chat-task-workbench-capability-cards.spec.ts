@@ -43,8 +43,8 @@ test("TW-P0-2①：入口是「选择能力」且默认自动匹配、可展开"
     30_000,
   );
 
-  await expect(picker).toHaveText("自动匹配");
-  await expect(picker).toHaveAccessibleName("选择数字人（当前自动匹配）");
+  await expect(picker).toHaveText("自动选择助手");
+  await expect(picker).toHaveAccessibleName("自动选择助手");
 
   // 「默认自动匹配」是一个可机械判定的状态：未手选时入口须自陈处于自动匹配态。
   await expect(

@@ -982,6 +982,7 @@ export function CapabilityPicker({
         ref={anchorRef}
         type="button"
         data-testid="chat-task-workbench-capability-picker"
+        aria-description={selected ? undefined : t("chatPicker.autoTitle")}
         data-auto-match={selectedAgentId === null ? "true" : "false"}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -1005,6 +1006,7 @@ export function CapabilityPicker({
           ? <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground [@container(max-width:28rem)]:hidden" />
           : <span aria-hidden className="shrink-0 text-9">▾</span>}
       </button>
+      {!selected && !open && <span aria-hidden className="pointer-events-none absolute bottom-full right-0 z-30 mb-2 hidden w-52 rounded-lg border bg-popover p-2 text-12 shadow-sm [button:focus-visible+&]:block">{t("chatPicker.autoTitle")}</span>}
       <CapabilityPopover
         listings={listings}
         status={status}

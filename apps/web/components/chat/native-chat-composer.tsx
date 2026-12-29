@@ -15,6 +15,7 @@ import { QueueNextTurnAction } from "@/components/chat/workbench/queue-next-turn
 import { ChildCancellationNotice } from "@/components/chat/workbench/child-cancellation-notice";
 import { Loader2, ArrowUp, Bot, Mic, Paperclip, PenLine, Sparkles, Square } from "lucide-react";
 import { ComposerVoiceControl, describeVoiceDevice } from "@/components/chat/chat-composer-voice-control";
+import { useDraftTools } from "./use-draft-tools";
 import { ChatComposerTools } from "./chat-composer-tools";
 import { useChatPopoverSlot } from "./chat-popover-coordinator";
 import { ComposerIconButton } from "@/components/chat/chat-composer-icon-button";
@@ -54,6 +55,8 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
   const edition = useEdition();
   const dictating = speech.listening || speech.connecting;
   const voiceDraftInProgress = dictating || voice.phase === "stopping" || voice.phase === "paused";
+  const drafts = useDraftTools({ value: inputDraft, set: setInputDraft, editor: composerInputRef,
+    disabled: !canWrite || archived || voiceDraftInProgress });
   const hasDraft = inputDraft.length > 0 || attach.attachments.length > 0;
   const decisionInTools = !centered || hasDraft;
   const effectiveSkillThreadId = initialChatThreadId ?? (isGuestLocal ? threadId : null);
@@ -132,8 +135,10 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
         // 读到的控件名会跟着状态变。名字与旧屏 `chat-live-message-panel.tsx` 逐字相同，
         // 迁移过来的 e2e 可以直接用回 `getByRole("textbox", { name: "消息内容" })`。
         aria-label={t("chatComposer.messageContent")}
-        aria-description={mainChat && !archived ? t("chatComposer.shortcuts") : undefined}
-        aria-keyshortcuts={mainChat && !archived ? "Enter Shift+Enter" : undefined}
+        onFocus={() => drafts.focus(true)}
+        onBlur={() => drafts.focus(false)}
+        aria-description={mainChat && !archived ? drafts.hint : undefined}
+        aria-keyshortcuts={mainChat && !archived ? (drafts.modifier ? "Control+Enter Meta+Enter" : "Enter Shift+Enter") : undefined}
         onPaste={(event) => {
           // Snapshot before the browser clears clipboardData. Text-only paste stays native.
           if (!mainChat || !event.clipboardData.files.length) return;
@@ -183,7 +188,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
         onKeyDown={(e) => {
           // issue #2130（TW-P0-5①）—— 纯 Enter 发送，Shift+Enter 换行；输入法拼字中的
           // Enter（`isComposing`）是在确认候选词，不是要发送。
-          if (e.key === "Enter" && !e.shiftKey) {
+          if (e.key === "Enter" && !e.shiftKey && (!mainChat || !drafts.modifier || e.ctrlKey || e.metaKey)) {
             // WebKit can clear isComposing before the IME confirmation keyup.
             if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
             e.preventDefault();
@@ -206,7 +211,10 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
         <ComposerIconButton
           menuItem={mainChat}
           label={t(mainChat ? "chatComposer.addFile" : "chatComposer.materials")}
-          title={mainChat ? undefined : t("chatComposer.materials")}
+          title={mainChat ? t("chatEntry.pasteText") : t("chatComposer.materials")}
+          aria-label={t(mainChat ? "chatComposer.addFile" : "chatComposer.materials")}
+          aria-description={mainChat ? t("chatEntry.pasteText") : undefined}
+          detail={mainChat ? t("chatEntry.pasteText") : undefined}
           data-testid="chat-attachment-input"
           aria-haspopup="dialog"
           aria-expanded={attachOpen}
@@ -371,6 +379,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
                           <Bot aria-hidden className="h-4 w-4" />
                         </ComposerIconButton>
                       ) : null}
+                      {drafts.menu}
                       <ComposerIconButton
                         menuItem
                         label={t("chatComposer.inputDevice")}
@@ -487,6 +496,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
               </div>
             </div>
           </div>
+          {mainChat && drafts.detail}
           {attach.hasUploading && !archived ? (
             <ComposerStatusBar
               tone="neutral"
