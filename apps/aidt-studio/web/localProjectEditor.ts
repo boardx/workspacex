@@ -9,10 +9,20 @@ export interface EditorValues {
   members: string[];
   tags: string[];
   courseTag?: string;
+  courseTags?: string[];
   localGroupDetails?: { description?: string; task?: string; scenario?: string };
   /** Omitted keeps the saved cover. An empty string explicitly restores the default. */
   coverImage?: string;
 }
+
+export function projectCourses(project: Pick<EditorValues, 'courseTag' | 'courseTags'>): string[] {
+  return project.courseTags ?? (project.courseTag ? [project.courseTag] : []);
+}
+
+// Web reserves one of 20 slots for the AIDT profile, and the prefix "课程："
+// consumes three of the 40 UTF-16 units in each stored tag.
+const maxProjectLabels = 19;
+const maxCourseLength = 37;
 
 interface EditorOptions {
   kind: 'project' | 'group';
@@ -39,20 +49,21 @@ function rosterColumn(text: string) {
 }
 
 /** Preserve spaces in names and let a roster copied from a spreadsheet keep its row boundaries. */
-export function chipField(input: HTMLInputElement, initial: string[], isTag: boolean,
+export function chipField(input: HTMLInputElement, initial: string[], mode: false | 'tag' | { courseLimit: () => number },
   changed?: (values: Set<string>, skipped?: number) => void, existing?: ReadonlySet<string>) {
   const values = new Set<string>();
+  const course = typeof mode === 'object' ? mode : null;
   const box = input.parentElement!;
   const add = (value: string) => {
     if (values.has(value) || existing?.has(value)) return;
     values.add(value);
     const chip = document.createElement('span');
     chip.className = 'pm-tag';
-    chip.textContent = (isTag ? '#' : '') + value;
+    chip.textContent = (mode === 'tag' ? '#' : '') + value;
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = '×';
-    remove.setAttribute('aria-label', t('移除', 'Remove ') + value);
+    remove.setAttribute('aria-label', (course ? t('移除标签 ', 'Remove tag ') : t('移除', 'Remove ')) + value);
     remove.onclick = () => {
       values.delete(value);
       chip.remove();
@@ -64,19 +75,37 @@ export function chipField(input: HTMLInputElement, initial: string[], isTag: boo
     box.insertBefore(chip, input);
   };
   const commit = () => {
-    const pending = input.value.split(separator).map((s) => isTag ? s.trim().replace(/^#+/, '').trim() : s.trim()).filter(Boolean);
+    const pending = input.value.split(separator).map((s) => mode === 'tag' ? s.trim().replace(/^#+/, '').trim() :
+      course ? s.trim().replace(/\s+/g, ' ') : s.trim()).filter(Boolean);
     if (!pending.length) {
       input.value = '';
       input.setCustomValidity('');
       return true;
     }
-    if (isTag && (pending.some((v) => v.length > 32) || new Set([...values, ...pending]).size > 10)) {
+    if (mode === 'tag' && (pending.some((v) => v.length > 32) || new Set([...values, ...pending]).size > 10)) {
       input.setCustomValidity(t('最多添加 10 个标签，每个不超过 32 个字符。', 'Use up to 10 tags of 32 characters each.'));
       input.reportValidity();
       return false;
     }
     const previous = values.size;
-    pending.forEach(add);
+    if (course) {
+      const key = (v: string) => v.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+      const known = new Set([...values].map(key));
+      const fresh = pending.filter(v => {
+        const id = key(v);
+        if (known.has(id)) return false;
+        known.add(id);
+        return true;
+      });
+      const limit = course.courseLimit();
+      if (fresh.some(v => v.length > maxCourseLength || /\p{Cc}/u.test(v)) || values.size + fresh.length > limit) {
+        input.setCustomValidity(t(`最多添加 ${limit} 个课程标签，每个不超过 ${maxCourseLength} 个字符。`,
+          `Use up to ${limit} course tags of ${maxCourseLength} characters each.`));
+        input.reportValidity();
+        return false;
+      }
+      fresh.forEach(add);
+    } else pending.forEach(add);
     input.value = '';
     changed?.(values, previous + pending.length - values.size);
     input.setCustomValidity('');
@@ -98,7 +127,7 @@ export function chipField(input: HTMLInputElement, initial: string[], isTag: boo
     event.preventDefault();
     // A table contains complete names. Don't merge its first or last row with
     // a name the user typed before pasting, even in the middle of the input.
-    const column = isTag ? null : rosterColumn(text);
+    const column = mode ? null : rosterColumn(text);
     if (column !== null && !column.trim()) return;
     const pasted = column === null ? text : ',' + column + ',';
     input.setRangeText(pasted.replace(/[\r\n\t]+/g, ','), input.selectionStart ?? 0, input.selectionEnd ?? 0, 'end');
@@ -131,7 +160,8 @@ export function openLocalProjectEditor(options: EditorOptions) {
   const heading = group
     ? (existing ? t('编辑小组', 'Edit group') : t('新建小组', 'New group'))
     : (existing ? t('编辑项目', 'Edit project') : t('新建项目', 'New project'));
-  const showTags = group || !!existing;
+  const showTags = group || !!existing?.tags.length;
+  const initialCourses = !group && existing ? projectCourses(existing) : [];
   const details = existing?.localGroupDetails;
   const search = t('搜索成员姓名', 'Search by name');
   const icon = (path: string) => group ? '' :
@@ -199,12 +229,14 @@ export function openLocalProjectEditor(options: EditorOptions) {
               placeholder="${group ? t('例如，第 1 组', 'e.g. Group 1') : t('例如，校园服务设计', 'e.g. Campus service design')}">
             <small id="pm-name-count" aria-live="polite"></small>
           </label>
-          ${group ? coverPanel : `<label class="pm-field">
-            <span>${t('课程标签（可选）', 'Course tag (optional)')}</span>
-            <input id="pm-course" list="pm-course-tags" maxlength="37" value="${escHtml(existing?.courseTag)}"
-              placeholder="${t('选择或输入课程名称', 'Select or enter a course name')}">
+          ${group ? coverPanel : `<div class="pm-field">
+            <label for="pm-course">${t('课程标签（可选）', 'Course tag (optional)')}</label>
+            ${existing ? `<div class="pm-tags">
+              <input id="pm-course" list="pm-course-tags" placeholder="${t('输入课程后回车', 'Type a course and press Enter')}">
+            </div>` : `<input id="pm-course" list="pm-course-tags" maxlength="${maxCourseLength}"
+              placeholder="${t('选择或输入课程名称', 'Select or enter a course name')}">`}
             <datalist id="pm-course-tags">${(options.courseTags ?? []).map(tag => `<option value="${escHtml(tag)}"></option>`).join('')}</datalist>
-          </label>`}
+          </div>`}
           ${showTags ? `<div class="pm-fields">
             <div class="pm-field">
               <label for="pm-tag-input">${t('标签', 'Tags')}</label>
@@ -237,8 +269,13 @@ export function openLocalProjectEditor(options: EditorOptions) {
   const title = find<HTMLInputElement>('#pm-title');
   const tagInput = find<HTMLInputElement>('#pm-tag-input');
   const suggestions = dialog.querySelectorAll<HTMLButtonElement>('[data-sug]');
-  const tags = showTags ? chipField(tagInput, existing?.tags ?? [], true, values => {
+  const course = find<HTMLInputElement>('#pm-course');
+  const tags = showTags ? chipField(tagInput, existing?.tags ?? [], 'tag', values => {
+    course?.setCustomValidity('');
     suggestions.forEach(el => { el.disabled = values.has(el.dataset.sug!) || values.size >= 10; });
+  }) : null;
+  const courses = !group && existing ? chipField(course, initialCourses, {
+    courseLimit: () => maxProjectLabels - (tags?.values.size ?? 0),
   }) : null;
   const selected = () => selectedMembers(dialog, roster);
   const error = find('#pm-error');
@@ -251,7 +288,8 @@ export function openLocalProjectEditor(options: EditorOptions) {
 
   const discard = find('#pm-discard');
   const snapshot = () => JSON.stringify([
-    title.value, group ? find<HTMLTextAreaElement>('[name=description]').value : find<HTMLInputElement>('#pm-course').value,
+    title.value, group ? find<HTMLTextAreaElement>('[name=description]').value : course.value,
+    courses && [...courses.values],
     selected(), tags && [...tags.values], tagInput?.value, coverImage,
   ]);
   const initial = snapshot();
@@ -342,6 +380,7 @@ export function openLocalProjectEditor(options: EditorOptions) {
   const updateName = () => {
     title.setCustomValidity('');
     submit.disabled = !title.value.trim();
+    find<HTMLButtonElement>('#pm-gen').disabled = submit.disabled;
     find('#pm-name-count').textContent = title.value.length >= title.maxLength - 15 ? `${title.value.length} / ${title.maxLength}` : '';
     if (!(coverImage ?? existing?.coverUrl)) refreshCover();
   };
@@ -441,7 +480,13 @@ export function openLocalProjectEditor(options: EditorOptions) {
   };
   find<HTMLFormElement>('form').onsubmit = async (e) => {
     e.preventDefault();
-    if (!discard.hidden || submit.disabled || !requireName() || (tags && !tags.commit())) return;
+    if (!discard.hidden || submit.disabled || !requireName() || (tags && !tags.commit()) || (courses && !courses.commit())) return;
+    if (courses && courses.values.size + (tags?.values.size ?? 0) > maxProjectLabels) {
+      error.textContent = t('课程和其他标签合计最多 19 个。', 'Use up to 19 course and other tags in total.');
+      course.focus();
+      return;
+    }
+    const coursesChanged = courses && (courses.values.size !== initialCourses.length || initialCourses.some(c => !courses.values.has(c)));
     // PATCH replaces the whole object. Keep legacy task and scenario values when editing.
     const groupDetails = { ...details };
     if (group) {
@@ -459,7 +504,8 @@ export function openLocalProjectEditor(options: EditorOptions) {
         members: group ? selected() : existing?.members ?? [],
         tags: tags ? [...tags.values] : [],
         ...(group && (details || groupDetails.description) && { localGroupDetails: groupDetails }),
-        ...(!group && { courseTag: find<HTMLInputElement>('#pm-course').value.trim() }),
+        ...(!group && !existing && { courseTag: course.value.trim() }),
+        ...(courses && coursesChanged && { courseTags: [...courses.values] }),
         ...(coverImage !== undefined && { coverImage }),
       });
       saving = false;

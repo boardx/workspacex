@@ -3,8 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, Layers, Plus, RefreshCw, UsersRound } from "lucide-react";
+import { ArrowLeft, Layers, Plus, RefreshCw, Search, UsersRound } from "lucide-react";
 import { operations, type AidtGroupSummary } from "@repo/contracts/aidt-groups";
+import { groupResultLabel, groupSearchLabel, groupStepsHint, matchesGroupDetails } from "../../../../aidt-studio/web/projectDirectory";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { AidtFormDialogContent } from "./aidt-form-dialog";
@@ -23,6 +24,7 @@ import { AidtSheetBrand } from "./aidt-sheet-brand";
 import styles from "./aidt-projects.module.css";
 
 const directoryQuery = { includeCreator: "1" };
+export type AidtGroupFilters = { query: string; status: string; tag: string };
 
 type Props = {
   projectId: string;
@@ -37,12 +39,13 @@ type Props = {
   admin?: boolean;
   readOnly: boolean;
   readOnlyLabel?: string;
-  onRefreshProject?: () => void;
+  initialFilters?: AidtGroupFilters;
+  onRefreshProject?: (filters?: AidtGroupFilters) => void;
   refreshing?: boolean;
   hasGroupEngine?: boolean;
 };
 
-export function AidtProjectGroups({ projectId, projectName, projectTags, projectMembers, onProjectMembersChange, orgId, userId, sessionToken, owner, admin, readOnly, readOnlyLabel, onRefreshProject, refreshing, hasGroupEngine }: Props) {
+export function AidtProjectGroups({ projectId, projectName, projectTags, projectMembers, onProjectMembersChange, orgId, userId, sessionToken, owner, admin, readOnly, readOnlyLabel, initialFilters, onRefreshProject, refreshing, hasGroupEngine }: Props) {
   const { locale } = useI18n();
   const en = locale === "en";
   const search = useSearchParams();
@@ -57,9 +60,10 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
   const [revision, reload] = React.useReducer((value: number) => value + 1, 0);
   const [editor, setEditor] = React.useState<"new" | AidtGroupSummary | null>(null);
   const existing = editor && editor !== "new" ? editor : undefined;
-  const [query, setQuery] = React.useState("");
-  const [status, setStatus] = React.useState("all");
-  const [tag, setTag] = React.useState("");
+  const searchInput = React.useRef<HTMLInputElement>(null);
+  const [query, setQuery] = React.useState(initialFilters?.query ?? "");
+  const [status, setStatus] = React.useState(initialFilters?.status ?? "all");
+  const [tag, setTag] = React.useState(initialFilters?.tag ?? "");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState("");
   const canManage = (owner || !!admin) && !readOnly;
@@ -77,7 +81,10 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
     setError("");
     if (membersTab) return;
     void apiRequest<unknown>(listPath, { sessionToken, query: directoryQuery, signal: abort.signal }).then(data => {
-      if (!abort.signal.aborted) setDirectory(operations.list.out.parse(data).groups);
+      if (abort.signal.aborted) return;
+      const groups = operations.list.out.parse(data).groups;
+      setDirectory(groups);
+      setTag(current => current && groups.some(group => group.tags?.includes(current)) ? current : "");
     }).catch(() => { if (!abort.signal.aborted) setFailed(true); });
     return () => abort.abort();
   }, [projectId, listPath, sessionToken, revision, membersTab, groupId]);
@@ -91,15 +98,18 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
   const canCreate = !readOnly && (canManage || !myGroup || myGroup.creatorId !== undefined);
   const selected = groups.find(g => g.id === groupId);
   const tags = [...new Set(groups.flatMap(g => g.tags ?? []))];
-  const term = query.trim().toLowerCase();
+  const filtered = !!query.trim() || !!tag || status !== "all";
   const visible = groups.filter(group => {
     const done = group.completedSteps === 6 && group.reported;
     if (status !== "all" && (status === "done") !== done) return false;
     if (tag && !group.tags?.includes(tag)) return false;
-    return !term || [group.name, ...group.tags ?? [], ...group.memberIds.map(id => groupMemberName(membersById.get(id), en))]
-      .some(text => text.toLowerCase().includes(term));
+    return !query || matchesGroupDetails(query, group, group.memberIds.map(id => groupMemberName(membersById.get(id), en)));
   });
-  const searchLabel = en ? "Search groups, members or tags" : "搜索小组、成员或标签";
+  const searchLabel = groupSearchLabel(en);
+  function refreshGroups() {
+    if (onRefreshProject) onRefreshProject({ query, status, tag });
+    else reload();
+  }
   function clearFilters() { setQuery(""); setStatus("all"); setTag(""); }
   function closeEditor() { setEditor(null); setError(""); }
 
@@ -132,17 +142,27 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
     <header className={styles.bar}>
       <Link href="/aidt"><ArrowLeft size={16} />{en ? "My projects" : "我的项目"}</Link>
       <AidtSheetBrand />
-      <QuickLanguageToggle testId="aidt-project-language-toggle" />
+      <QuickLanguageToggle testId="aidt-project-language-toggle" className="min-h-9 min-w-9 text-12" />
     </header>
     <main className={styles.content}>
-      <div className={styles.hero}>
+      <header className={`${styles.hero} ${styles.detail}`}>
         <div>
           <p className={styles.kicker}>AIDT · {en ? "Project" : "项目"}</p>
           <h1>{projectName}</h1>
         </div>
-      </div>
+        {!membersTab && directory && <div className={styles.actions}>
+          <button type="button" className={styles.secondary} disabled={saving} onClick={refreshGroups}
+            aria-label={en ? "Refresh groups" : "刷新小组"}>
+            <RefreshCw size={15} aria-hidden />{en ? "Refresh" : "刷新"}
+          </button>
+          {canManage && <Link href={url + "?members=1"} className={styles.secondary}><UsersRound size={16} />{en ? "Invite project members" : "邀请项目成员"}</Link>}
+          {canCreate && <button type="button" className={formStyles.create} disabled={saving} onClick={() => { setError(""); setEditor("new"); }}>
+            <Plus size={17} aria-hidden />{en ? "New group" : "新建小组"}
+          </button>}
+        </div>}
+      </header>
       <nav className={styles.tabs} aria-label={en ? "Project" : "项目"}>
-        <Link href={url} aria-current={!membersTab ? "page" : undefined}><Layers size={17} />{en ? "Groups" : "项目小组"}</Link>
+        <Link href={url} title={groupStepsHint(en)} aria-current={!membersTab ? "page" : undefined}><Layers size={17} />{en ? "Groups" : "项目小组"}</Link>
         <Link href={url + "?members=1"} aria-current={membersTab ? "page" : undefined}><UsersRound size={17} />{en ? "Project members" : "项目成员"}</Link>
       </nav>
       {membersTab ? <AidtProjectMembers projectId={projectId} orgId={orgId} userId={userId} canManage={canManage} owner={owner}
@@ -155,57 +175,45 @@ export function AidtProjectGroups({ projectId, projectName, projectTags, project
         : !directory ? <p role="status">{en ? "Loading groups…" : "正在加载小组…"}</p>
         : <>
           {groupId && <p role="alert" className={styles.notice}>{en ? "This group is unavailable. Check your membership." : "无法打开该小组，请确认小组和成员身份。"}</p>}
-          <div className={styles.hero}>
-            <div>
-              <h2>{en ? `${groups.length} groups` : `共 ${groups.length} 个小组`}</h2>
-              <p>{restriction ?? (en ? "Each group completes six design steps and confirms its report in step seven. Materials and progress are saved separately." : "各组独立完成六个设计步骤，在第七步确认报告。资料和进度按组保存。")}</p>
-              {!readOnly && !canManage && groups.length > 0 && !myGroup && <p className="mt-2">
-                {en ? "Join a group to edit its details. You can also edit groups you created." : "加入小组后可编辑本组资料。你也可以编辑自己创建的小组。"}
-              </p>}
-              {!readOnly && !canManage && myGroup && myGroup.creatorId === undefined && <p className="mt-2">
-                {en ? "The server did not return group creator information. Ask a project administrator to edit the group."
-                  : "服务端未返回小组创建人信息，暂时无法确认编辑权限。请联系项目管理员协助编辑。"}
-              </p>}
-              {!readOnly && !canManage && myGroup?.creatorId === null && <p className="mt-2">
-                {en ? `“${myGroup.name}” has no recorded creator. You can edit group details. Ask the project founder to assign a creator to manage members.`
-                  : `「${myGroup.name}」尚未记录创建人。你可以编辑小组资料，如需管理组员，请联系项目创始人指定创建人。`}
-              </p>}
-            </div>
-            <div className={styles.actions}>
-              <button type="button" className={styles.secondary} disabled={saving} onClick={onRefreshProject ?? reload}
-                aria-label={en ? "Refresh groups" : "刷新小组"}>
-                <RefreshCw size={15} aria-hidden />{en ? "Refresh" : "刷新"}
-              </button>
-              {canManage && <Link href={url + "?members=1"} className={styles.secondary}><UsersRound size={16} />{en ? "Invite project members" : "邀请项目成员"}</Link>}
-              {canCreate && <button type="button" className={formStyles.create} disabled={saving} onClick={() => { setError(""); setEditor("new"); }}>
-                <Plus size={17} aria-hidden />{en ? "New group" : "新建小组"}
-              </button>}
-            </div>
-          </div>
+          {restriction && <p className={styles.hint}>{restriction}</p>}
+          {!readOnly && !canManage && groups.length > 0 && !myGroup && <p className={styles.hint}>
+            {en ? "Join a group to edit its details. You can also edit groups you created." : "加入小组后可编辑本组资料。你也可以编辑自己创建的小组。"}
+          </p>}
+          {!readOnly && !canManage && myGroup && myGroup.creatorId === undefined && <p className={styles.hint}>
+            {en ? "The server did not return group creator information. Ask a project administrator to edit the group."
+              : "服务端未返回小组创建人信息，暂时无法确认编辑权限。请联系项目管理员协助编辑。"}
+          </p>}
+          {!readOnly && !canManage && myGroup?.creatorId === null && <p className={styles.hint}>
+            {en ? `“${myGroup.name}” has no recorded creator. You can edit group details. Ask the project founder to assign a creator to manage members.`
+              : `「${myGroup.name}」尚未记录创建人。你可以编辑小组资料，如需管理组员，请联系项目创始人指定创建人。`}
+          </p>}
           {!groups.length && <div className={styles.empty}>
             <Layers size={32} />
             <h2>{en ? "No groups yet" : "项目里还没有小组"}</h2>
             {!readOnly && <p>{en ? "Create a group to start a workshop." : "新建小组后就可以进入 AIDT 工作坊。"}</p>}
           </div>}
-          {error && !editor && <div role="alert" className={styles.notice}>{error}<button onClick={onRefreshProject ?? reload}>{en ? "Refresh" : "刷新"}</button></div>}
+          {error && !editor && <div role="alert" className={styles.notice}>{error}<button onClick={refreshGroups}>{en ? "Refresh" : "刷新"}</button></div>}
           {!!groups.length && <div className={formStyles.filters}>
-            <Input type="search" value={query} aria-label={searchLabel} placeholder={searchLabel} onChange={event => setQuery(event.target.value)} />
+            <label className={formStyles["group-search"]}>
+              <Search size={16} aria-hidden />
+              <Input type="search" ref={searchInput} value={query} aria-label={searchLabel} placeholder={searchLabel}
+                onChange={event => setQuery(event.target.value)} />
+            </label>
             <div>
               {[["all", en ? "All" : "全部"], ["active", en ? "In progress" : "进行中"], ["done", en ? "Completed" : "已完成"]].map(([key, label]) =>
                 <button type="button" key={key} aria-pressed={status === key} onClick={() => setStatus(key!)}>{label}</button>)}
             </div>
-            {!!tags.length && <div>
+            {!!tags.length && <div className={formStyles["filter-tags"]}>
               <button type="button" aria-pressed={!tag} onClick={() => setTag("")}>{en ? "All tags" : "全部标签"}</button>
               {tags.map(item => <button type="button" key={item} aria-pressed={tag === item} onClick={() => setTag(item)}>#{item}</button>)}
             </div>}
-          </div>}
-          {!!groups.length && !visible.length && <div className={styles.empty}>
-            {en ? "No matching results" : "没有符合条件的结果"}
-            <button className={styles.secondary} type="button" onClick={clearFilters}>{en ? "Clear filters" : "清除筛选"}</button>
+            {filtered && <button className={formStyles["clear-filters"]} type="button"
+              onClick={() => { clearFilters(); searchInput.current?.focus(); }}>{en ? "Clear filters" : "清除筛选"}</button>}
+            <span className={formStyles.results} role="status">{groupResultLabel(en, visible.length, filtered)}</span>
           </div>}
           <ul className={styles.grid}>
             {visible.map(group => <AidtGroupCard key={group.id}
-              group={group} projectName={projectName} membersById={membersById} en={en}
+              group={group} projectName={projectName} membersById={membersById} en={en} onTag={setTag}
               mine={group === myGroup} createdByMe={group.creatorId === userId} saving={saving}
               href={url + "?group=" + encodeURIComponent(group.id) + (target ? "&start=" + target : "")}
               onJoin={!myGroup && !readOnly ? () => void save("join", group.id, {}) : undefined}

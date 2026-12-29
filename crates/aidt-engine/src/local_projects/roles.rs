@@ -162,6 +162,21 @@ impl Roles {
 }
 
 impl Project {
+    // Self-service assignment never accepts a caller-supplied name. Only the
+    // founder can change the assignment of a founder or administrator.
+    pub(super) fn joining_member(&self, headers: &HeaderMap) -> Result<&String> {
+        let roles = self.roles.as_ref().ok_or_else(denied)?;
+        let name = roles.current(headers)?;
+        if roles.accounts[name] == "device"
+            || *name == roles.founder
+            || roles.admins.contains(name)
+            || !self.members.contains(name)
+        {
+            return Err(denied());
+        }
+        Ok(name)
+    }
+
     fn set_founder(&mut self, headers: &HeaderMap, value: &Value) -> Result<()> {
         if self.roles.is_some() {
             return Err(json_err(StatusCode::CONFLICT, "创始人已确认，请刷新名单"));

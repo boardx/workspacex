@@ -35,8 +35,10 @@ test('project creation offers the web name, optional course and cover, adding pe
   expect(input('title').maxLength).toBe(60);
   expect(input('course').maxLength).toBe(37);
   expect(input('submit').disabled).toBe(true);
+  expect(input('gen').disabled).toBe(true);
   input('title').value = ' 校园 ';
   input('title').dispatchEvent(new Event('input'));
+  expect(input('gen').disabled).toBe(false);
   input('course').value = ' 实地调研 ';
   input('submit').click();
   expect(onSave).toHaveBeenCalledWith({ name: '校园', members: [], tags: [], courseTag: '实地调研' });
@@ -57,7 +59,50 @@ test('keeps legacy tags separate from the course tag, blocking overflow until co
   tag.dispatchEvent(new Event('input'));
   document.querySelector<HTMLButtonElement>('[data-sug]')!.click();
   input('submit').click();
-  expect(onSave).toHaveBeenCalledWith({ name: '校园', members: ['李四'], tags: ['农业', '校园', '实地调研'], courseTag: '课程' });
+  expect(onSave).toHaveBeenCalledWith({ name: '校园', members: ['李四'], tags: ['农业', '校园', '实地调研'] });
+});
+
+test('project editing promotes a legacy course to chips and flushes the uncommitted draft on Save', () => {
+  const { onSave } = open({ existing: { name: '校园', members: [], tags: ['历史'], courseTag: '服务设计' } });
+  const course = input('course');
+  expect(course.parentElement!.textContent).toContain('服务设计');
+  course.value = ' Design  Lab ';
+  press('course');
+  course.value = 'design lab';
+  press('course', ',');
+  course.value = '体验';
+  input('submit').click();
+  expect(onSave).toHaveBeenCalledWith({ name: '校园', members: [], tags: ['历史'], courseTags: ['服务设计', 'Design Lab', '体验'] });
+});
+
+test('project course chip removal is explicit and independent of free-form tags', () => {
+  const { onSave } = open({ existing: { name: '校园', members: [], tags: [], courseTags: ['旧课', '<img src=x>'] } });
+  expect(document.querySelector('.pm-tag img')).toBeNull();
+  expect(input('tag-input')).toBeNull();
+  press('course', 'Backspace');
+  document.querySelector<HTMLButtonElement>('[aria-label="移除标签 旧课"]')!.click();
+  press('title', 'Escape');
+  expect(input('discard').hidden).toBe(false);
+  input('resume').click();
+  input('submit').click();
+  expect(onSave).toHaveBeenCalledWith({ name: '校园', members: [], tags: [], courseTags: [] });
+});
+
+test('course limits reserve space for retained tags and accept 37 UTF-16 units', () => {
+  const { onSave } = open({ existing: { name: '校园', members: [], tags: ['历史'], courseTags: [] } });
+  const course = input('course');
+  for (const bad of ['📚'.repeat(19), Array.from({ length: 19 }, (_, i) => '课' + i).join(',')]) {
+    course.value = bad;
+    course.dispatchEvent(new Event('input'));
+    input('submit').click();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(course.validity.customError || message()).toBeTruthy();
+  }
+  const good = '📚'.repeat(18) + 'A';
+  course.value = good;
+  course.dispatchEvent(new Event('input'));
+  input('submit').click();
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ courseTags: [good] }));
 });
 
 test('new groups show the optional description below tags without extra fields', () => {
@@ -170,7 +215,7 @@ test('an unavailable model, a black image or a status-only response keeps the pr
     expect(cover()).toBe(original);
   }
   input('submit').click();
-  expect(onSave).toHaveBeenCalledWith({ name: '玉米', members: ['李四'], tags: [], courseTag: '' });
+  expect(onSave).toHaveBeenCalledWith({ name: '玉米', members: ['李四'], tags: [] });
 });
 
 test('reset is explicit, save failures keep inputs, and retry is possible', async () => {
@@ -185,7 +230,7 @@ test('reset is explicit, save failures keep inputs, and retry is possible', asyn
   await vi.waitFor(() => expect(message()).toContain('请先从小组移除成员'));
   expect(onSave).toHaveBeenCalledTimes(1);
   input('submit').click();
-  expect(onSave).toHaveBeenLastCalledWith({ name: '农场', members: ['李四'], tags: [], courseTag: '', coverImage: '' });
+  expect(onSave).toHaveBeenLastCalledWith({ name: '农场', members: ['李四'], tags: [], coverImage: '' });
   await vi.waitFor(() => expect(document.querySelector('#project-modal')).toBeNull());
 });
 
@@ -194,6 +239,7 @@ test('closing during cover generation cancels polling and ignores the stale resu
   let finish!: (result: { ok: boolean; dataUrl: string }) => void;
   apiWithJobPoll.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   input('title').value = '项目一';
+  input('title').dispatchEvent(new Event('input'));
   input('gen').click();
   const shouldAbort = apiWithJobPoll.mock.calls[0][2];
   expect(shouldAbort()).toBe(false);

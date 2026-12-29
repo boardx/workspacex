@@ -3,6 +3,7 @@
 import * as React from "react";
 import { project as projectContract } from "@repo/contracts";
 import { ArrowUpRight, Pencil, Search, UserRoundPlus, UsersRound } from "lucide-react";
+import { displayCourses } from "../../../../aidt-studio/web/projectDirectory";
 import { ProjectMemberAvatarStack } from "@/components/projects/project-member-avatars";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
@@ -16,7 +17,7 @@ function AidtProjectCard({ project, members, canManageMembers, onEdit }: AidtCou
   const { locale, t } = useI18n();
   const titleId = React.useId();
   const href = aidtHref(project.id);
-  const courses = projectContract.readAidtCourseTags(project.tags);
+  const courses = displayCourses(projectContract.readAidtCourseTags(project.tags), locale === "en");
   // The project preview may be incomplete or stale. Only enrich the authorized roster.
   const portraits = new Map(project.members?.map(member => [member.userId, member.avatarArtifactId]));
   const roster = members.map(member => ({ ...member, avatarArtifactId: portraits.get(member.userId) ?? null }));
@@ -77,6 +78,7 @@ export function AidtCourseEntry({ groups, courseTags, editor }: {
   const [filter, setFilter] = React.useState("");
   const [query, setQuery] = React.useState("");
   const search = query.trim();
+  const searchInput = React.useRef<HTMLInputElement>(null);
   const visible = groups.filter(({ project, members }) => {
     const labels = projectContract.readAidtCourseTags(project.tags);
     if (!matchesAidtGroup({ project, members }, query)) return false;
@@ -86,7 +88,7 @@ export function AidtCourseEntry({ groups, courseTags, editor }: {
     <div className="flex flex-wrap items-center gap-3 text-14">
       <div className="relative w-full sm:w-80">
         <Search aria-hidden size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <input aria-label={t("aidtHost.home.searchGroupPlaceholder")} placeholder={t("aidtHost.home.searchGroupPlaceholder")}
+        <input ref={searchInput} aria-label={t("aidtHost.home.searchGroupPlaceholder")} placeholder={t("aidtHost.home.searchGroupPlaceholder")}
           type="search" value={query} onChange={event => setQuery(event.target.value)}
           className="h-10 w-full rounded-control border border-border bg-card pl-9 pr-3 placeholder:text-muted-foreground max-[360px]:placeholder:text-12" />
       </div>
@@ -98,7 +100,7 @@ export function AidtCourseEntry({ groups, courseTags, editor }: {
           {courseTags.map(label => <option key={label} value={`tag:${label}`}>{label}</option>)}
         </select>
       </label>
-      {(search || filter) && <Button variant="ghost" type="button" onClick={() => { setQuery(""); setFilter(""); }}>{t("aidtHost.courseEntry.clearFilter")}</Button>}
+      {(search || filter) && <Button variant="ghost" type="button" onClick={() => { setQuery(""); setFilter(""); searchInput.current?.focus(); }}>{t("aidtHost.courseEntry.clearFilter")}</Button>}
       <p role="status" className="ml-auto min-w-0 break-words text-13 text-muted-foreground">{visible.length
         ? t("aidtHost.courseEntry.showingCount", { count: visible.length })
         : search ? t("aidtHost.courseEntry.noMatchQuery", { query: search }) : t("aidtHost.courseEntry.noGroupsInCourse")}</p>

@@ -169,6 +169,7 @@ dialog#project-modal .pm-foot { padding: 16px var(--pad); align-items: center; f
 dialog#project-modal .pm-foot button { min-width: 76px; min-height: 38px; border-radius: 9px; font-size: 14px; }
 dialog#project-modal #pm-submit { min-width: 110px; }
 dialog#project-modal button.primary { background: var(--accent); border-color: var(--accent); color: white; }
+dialog#project-modal button.primary:disabled { color: #57534e; background: #efefee; border-color: #efefee; opacity: 1; }
 dialog#project-modal button.primary:enabled:hover { background: #4338ca; }
 dialog#project-modal #pm-discard span { margin-right: auto; }
 dialog#project-modal #pm-error {
