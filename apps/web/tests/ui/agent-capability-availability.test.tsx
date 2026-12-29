@@ -38,7 +38,7 @@ describe("数字人选择器：搜索 / 标签 / 自动匹配 / 真人像", () =
     const select = vi.fn();
     render(<CapabilityCardList listings={listings} selectedAgentId="a1" onSelect={select} directory={directory} />);
     const options = screen.getAllByRole("option");
-    expect(options[0]).toHaveTextContent("自动匹配");
+    expect(options[0]).toHaveTextContent("自动选择助手");
     fireEvent.click(options[0]!);
     expect(select).toHaveBeenCalledWith(null);
   });
