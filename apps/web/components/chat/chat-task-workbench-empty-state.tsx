@@ -4,6 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import { createPortal } from "react-dom";
 import { BookOpenText, ChartColumn, Globe, ListChecks } from "lucide-react";
+import { useChatPopoverSlot } from "./chat-popover-coordinator";
 import { useChatEntryLayout } from "./chat-entry-layout";
 import { cn } from "@/lib/utils";
 
@@ -148,9 +149,11 @@ export function TaskWorkbenchEmptyState({
       }
     } catch { /* Storage is optional. */ }
   }, [centered, isDraft]);
+  const [toolsOpen] = useChatPopoverSlot("chat-composer-tools");
   if (centered) {
     return (
-      <div data-testid="copilotkit-v2-empty" className="flex flex-col items-center px-2 text-center">
+      <div data-testid="copilotkit-v2-empty"
+        className={cn("flex flex-col items-center px-2 text-center", toolsOpen && "max-sm:invisible")}>
         <Image src="/apple-icon.png" alt="" width={56} height={56} className="mb-4" unoptimized />
         <div className="flex flex-col items-center gap-2" data-testid="chat-task-workbench-goal-headline">
           <h1 className="text-24 font-semibold tracking-tight text-card-foreground sm:text-30">{t("chatEntry.startTitle")}</h1>

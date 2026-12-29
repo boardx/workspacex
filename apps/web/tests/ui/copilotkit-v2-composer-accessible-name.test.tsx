@@ -165,7 +165,7 @@ describe("v2 composer 的可及名（issue #3022 ②）", () => {
     fireEvent.click(tools);
     const attach = screen.getByRole("button", { name: "添加文件" });
     expect(attach).toHaveFocus();
-    expect(screen.getByRole("button", { name: "选择技能" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^添加技能/ })).toBeVisible();
     fireEvent.keyDown(attach, { key: "Escape" });
     expect(tools).toHaveFocus();
     expect(tools).toHaveAttribute("aria-expanded", "false");

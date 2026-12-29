@@ -56,6 +56,7 @@ test("DA-19g 真实实测：copilotkit-v2 面板麦克风实时转录进输入�
     timeout: 15_000,
   });
   await micButton.click();
+  await page.getByTestId("chat-mic-confirm-start").click();
   const socket = await draftSocket;
   let pcmBytes = 0;
   socket.on("framesent", ({ payload }) => {

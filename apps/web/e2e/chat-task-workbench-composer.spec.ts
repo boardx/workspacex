@@ -175,6 +175,7 @@ test("TW-P0-5⑥：直接用默认设备录音，录音时显示计时/音量/�
 
   // 录音态四件：计时 + 音量条在语音胶囊上；正在听 → 暂停 / 停止；暂停 → 丢弃 / 继续 / 完成。
   await mic.click();
+  await page.getByTestId("chat-mic-confirm-start").click();
   await expect(mic).toHaveAttribute("data-voice-phase", "listening", { timeout: 30_000 });
   await expect(mic).toHaveAccessibleName("停止语音输入");
   await expect(page.getByTestId("chat-composer-recording-setup")).toHaveCount(0);

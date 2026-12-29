@@ -1,5 +1,8 @@
 "use client";
 
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { DeviceLevelTest } from "./chat-device-level-test";
 import { navigateComposerOptions } from "./chat-composer-tools";
 import { useI18n } from "@/lib/i18n/provider";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
@@ -17,7 +20,7 @@ import type { AsrDraftStatus, UseAsrDraftOptions } from "@/lib/use-asr-draft";
 /**
  * 2026-09-02 composer 重设计——**一个按钮承载全部语音状态**的分段胶囊：
  *   语音（描边）→ 连接中（旋转）→ 停止（赭红实底：■ + 音量条 + 计时）→ 继续（赭红描边）
- *   → 出错时「重试」。主按钮直接开始采音。主会话从 ＋ 选择设备，嵌入式会话保留右侧箭头。
+ *   → 出错时「重试」。主会话首次录音前确认转写方式，右侧箭头仅打开设备设置。
  *
  * 唯一麦克风入口（TW-P0-5⑤）仍是 `chat-task-workbench-composer-mic`；
  * `data-mic-status` 透传采音 hook 的真实状态，`aria-label` 与状态一一对应（TW-A11Y-6）。
@@ -138,6 +141,14 @@ export function ComposerVoiceControl({
   const [menuOpen, setMenuOpen] = useChatPopoverSlot("chat-composer-mic-devices");
   const containerRef = React.useRef<HTMLDivElement>(null);
   const micRef = React.useRef<HTMLButtonElement>(null);
+  const [confirmStart, setConfirmStart] = React.useState(false);
+  const acknowledged = React.useRef<typeof transport>(undefined);
+  const deviceTrigger = React.useRef<HTMLButtonElement>(null);
+  const shortcutUsed = React.useRef(false);
+  const returnToTrigger = React.useCallback(() => {
+    (shortcutUsed.current ? deviceTrigger.current : toolsRef?.current)?.focus();
+    shortcutUsed.current = false;
+  }, [toolsRef]);
   const [errorDismissed, setErrorDismissed] = React.useState(false);
   React.useEffect(() => {
     setErrorDismissed(false);
@@ -149,7 +160,7 @@ export function ComposerVoiceControl({
     setMenuOpen(true);
   }, [deviceMenuRequest, setMenuOpen]);
   React.useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen) { shortcutUsed.current = false; return; }
     if (toolsRef) {
       const menu = containerRef.current?.querySelector<HTMLElement>('[role="menu"]');
       const selected = menu?.querySelector<HTMLButtonElement>('button[aria-checked="true"]:enabled');
@@ -161,7 +172,7 @@ export function ComposerVoiceControl({
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setMenuOpen(false);
-        toolsRef?.current?.focus();
+        returnToTrigger();
       }
     }
     document.addEventListener("mousedown", onPointerDown);
@@ -170,7 +181,7 @@ export function ComposerVoiceControl({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [menuOpen, setMenuOpen, toolsRef]);
+  }, [menuOpen, setMenuOpen, toolsRef, returnToTrigger]);
 
   const listening = phase === "listening";
   const paused = phase === "paused";
@@ -204,6 +215,10 @@ export function ComposerVoiceControl({
   const openRecording = () => {
     if (!onRequireSession()) return;
     setMenuOpen(false);
+    if (compact && transport && acknowledged.current !== transport) {
+      setConfirmStart(true);
+      return;
+    }
     onStart();
   };
   let error: ReturnType<typeof voiceErrorStatus> | null = null;
@@ -393,18 +408,45 @@ export function ComposerVoiceControl({
           <Undo2 aria-hidden className="h-3.5 w-3.5" />
         </button>
       ) : null}
-      {!hideDeviceMenu && !toolsRef && (
+      {confirmStart && (
+        <Dialog open onOpenChange={setConfirmStart}>
+          <DialogContent className="max-w-sm" onCloseAutoFocus={event => {
+            event.preventDefault();
+            micRef.current?.focus();
+          }}>
+            <DialogTitle>{t("chatComposer.voiceConfirm")}</DialogTitle>
+            <DialogDescription>{routeHint}</DialogDescription>
+            <p className="truncate text-13 text-muted-foreground">{deviceText}</p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" data-testid="chat-mic-cancel-start" onClick={() => setConfirmStart(false)}>
+                {t("common.cancel")}
+              </Button>
+              <Button type="button" disabled={deviceLocked} data-testid="chat-mic-confirm-start" onClick={() => {
+                if (deviceLocked) return;
+                acknowledged.current = transport;
+                setConfirmStart(false);
+                onStart();
+              }}>{t("chatComposer.voiceStart")}</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+      {!hideDeviceMenu && (!toolsRef || iconOnly) && (
         <>
           {!iconOnly ? <span aria-hidden className={`my-1.5 w-px ${divider}`} /> : null}
           <button
             type="button"
-            data-testid="chat-task-workbench-composer-mic-devices"
+            ref={deviceTrigger}
+            data-testid={toolsRef ? "chat-mic-devices-toggle" : "chat-task-workbench-composer-mic-devices"}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             aria-label={t("chatComposer.deviceMenu")}
             title={t("chatComposer.deviceTitle", { device: deviceText })}
             disabled={disabled}
-            onClick={() => setMenuOpen((v) => !v)}
+            onClick={() => {
+              shortcutUsed.current = !menuOpen;
+              setMenuOpen(v => !v);
+            }}
             className={`flex ${inline ? "w-6 shrink-0" : "w-7"} items-center justify-center ${iconOnly ? "rounded-lg text-muted-foreground" : "rounded-r-pill"} transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground ${hover}`}
           >
             <ChevronDown aria-hidden className="h-3.5 w-3.5" />
@@ -452,7 +494,8 @@ export function ComposerVoiceControl({
           role="menu"
           onKeyDown={(event) => navigateComposerOptions(event)}
           onBlur={(event) => {
-            if (toolsRef && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+            if (toolsRef && event.relatedTarget && event.relatedTarget !== deviceTrigger.current
+              && !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
           }}
           tabIndex={-1}
           aria-label={t("chatComposer.deviceMenu")}
@@ -466,14 +509,14 @@ export function ComposerVoiceControl({
             type="button"
             role="menuitemradio"
             aria-checked={selectedDeviceId === null}
+            aria-label={defaultLabel ? t("chatComposer.deviceDefault") + " · " + defaultLabel : undefined}
             disabled={deviceLocked}
-            onClick={() => { onSelectDevice?.(null); setMenuOpen(false); toolsRef?.current?.focus(); }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-fast hover:bg-muted disabled:text-disabled-foreground"
+            onClick={() => { onSelectDevice?.(null); setMenuOpen(false); returnToTrigger(); }}
+            className="flex h-10 w-full items-center gap-2 rounded-md px-2 text-left text-12 transition-colors duration-fast hover:bg-muted disabled:text-disabled-foreground"
           >
             <Check aria-hidden className={`h-3 w-3 shrink-0 ${selectedDeviceId === null ? "" : "invisible"}`} />
-            <span className="min-w-0 truncate" title={defaultLabel}>{t("chatComposer.deviceDefault")}
-              {defaultLabel && <span className="block truncate text-11 text-muted-foreground">{defaultLabel}</span>}
-            </span>
+            <span className="min-w-0 flex-1 truncate" title={defaultLabel}>{defaultLabel || t("chatComposer.deviceDefault")}</span>
+            {defaultLabel && <span className="shrink-0 text-11 text-muted-foreground">{t("chatComposer.systemInput")}</span>}
           </button>
           {inputs.length === 0 && <p className="px-2 py-1.5 text-12 text-muted-foreground">{t("audioInput.empty")}</p>}
           {refreshDevices && !deviceLocked && inputs.every((device) => !device.label) && (
@@ -486,13 +529,14 @@ export function ComposerVoiceControl({
               role="menuitemradio"
               aria-checked={device.deviceId === selectedDeviceId}
               disabled={deviceLocked}
-              onClick={() => { onSelectDevice?.(device.deviceId); setMenuOpen(false); toolsRef?.current?.focus(); }}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-fast hover:bg-muted disabled:text-disabled-foreground"
+              onClick={() => { onSelectDevice?.(device.deviceId); setMenuOpen(false); returnToTrigger(); }}
+              className="flex h-10 w-full items-center gap-2 rounded-md px-2 text-left text-12 transition-colors duration-fast hover:bg-muted disabled:text-disabled-foreground"
             >
               <Check aria-hidden className={`h-3 w-3 shrink-0 ${device.deviceId === selectedDeviceId ? "" : "invisible"}`} />
               <span className="truncate" title={device.label || undefined}>{device.label !== "" ? device.label : t("chatComposer.deviceAnonymous", { index: index + 1 })}</span>
             </button>
           ))}
+          {compact && !deviceLocked && <DeviceLevelTest key={selectedDeviceId ?? ""} deviceId={selectedDeviceId} />}
           {onAutoPauseChange && <>
             <div aria-hidden className="my-1 h-px bg-border-subtle" />
             <button
