@@ -2,6 +2,18 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 
+export function threadAudienceKey(selectedId: string | null | undefined, thread?: { id: string; visibilityScope?: string | null } | null) {
+  if (!selectedId || thread?.id !== selectedId) return "chatEntry.scopePending";
+  switch (thread.visibilityScope) {
+    case "private": return "chatEntry.privateScope";
+    case "member-private": return "chatEntry.memberScope";
+    case "group-shared": return "chatEntry.groupScope";
+    case "team-visible": return "chatEntry.teamScope";
+    case "plenary": return "chatEntry.allScope";
+    default: return "chatEntry.scopePending";
+  }
+}
+
 // Personal filing does not change the shared thread's read-only / archived flag.
 // Keep only IDs, scoped to account, organization and project. Server ACLs and
 // pagination are authoritative even when browsing the local archive.
@@ -17,11 +29,14 @@ export function useFiledThreads(owner: string) {
     function load() {
       try {
         const parsed: unknown = JSON.parse(localStorage.getItem(key) || "[]");
-        setSaved({ key, ids: Array.isArray(parsed) ? parsed.filter(x => typeof x === "string") : [] });
+        const next = Array.isArray(parsed) ? parsed.filter(x => typeof x === "string") : [];
+        setSaved({ key, ids: next });
+        if (!next.length) setShow(false);
+        setError(false);
       } catch { setError(true); }
     }
     load();
-    const onStorage = (e: StorageEvent) => { if (e.key === key) load(); };
+    const onStorage = (e: StorageEvent) => { if (e.key === key || e.key === null) load(); };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [key]);

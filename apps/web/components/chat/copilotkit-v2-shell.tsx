@@ -13,7 +13,7 @@ import { handoffDraftText, type HandoffView } from "@/lib/agent-handoff";
 import { seedComposerDraft } from "@/lib/chat-workbench/use-composer-draft";
 import { displayConversationTitle } from "@/lib/thread-title-display";
 import { useOptionalCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent-selection";
-import { useFiledThreads } from "./thread-preferences";
+import { threadAudienceKey, useFiledThreads } from "./thread-preferences";
 import { ThreadCitationsProvider } from "@/components/chat/message-citations";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -1387,8 +1387,7 @@ export function CopilotKitV2Shell({
       <PanelLeft aria-hidden className="h-4 w-4" />
     </button>
   );
-  const scope = threadDetail?.thread.visibilityScope;
-  const audience = t(scope === "group-shared" ? "chatEntry.groupScope" : scope === "plenary" ? "chatEntry.allScope" : "chatEntry.privateScope");
+  const audience = t(threadAudienceKey(selectedThreadId, threadDetail?.thread));
   const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.thread.createdBy === session?.userId && <ChatShareButton audience={audience} key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} compact={splitLayout && threadShareTarget === undefined} />;
   return (
     <ChatEntryContext.Provider value={entryLayout}>
