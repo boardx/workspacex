@@ -54,6 +54,7 @@ function generateCards(ws: CloudWorkshop, payload: Record<string, unknown>, en: 
       ? "Enter three different ideas in vote order. Photos are saved for reference only."
       : "请按票数顺序填写 3 条不同的点子。网页版会保存照片，暂不识别图片。");
   }
+  reopenConfirmedVote(ws);
   const scene = ws.steps[0]?.fields["具体场景"] || ws.title;
   const hmwFit = ws.steps[2]?.hmwChoice || "";
   step.top3Cards = inputs.map((rawInput, index) => {
@@ -90,9 +91,13 @@ export function applyIdeaAction(ws: CloudWorkshop, stepIndex: number, payload: R
   const reopening = step.confirmed && payload.reopen === true &&
     (payload.action === "generate_top3_idea_cards" || payload.action === "select_top3_idea_card");
   if (step.confirmed && !reopening) throw new CloudActionError(409, "STEP_CONFIRMED", "本步成果已确认，请先返回修改。");
-  // Validate and apply the new selection first. A rejected edit must leave the entire workshop intact.
   applyVote(ws, payload, en);
-  if (!reopening) return;
+}
+
+// Reopen only after validating the requested edit, before updating the prototype's automatic fields.
+function reopenConfirmedVote(ws: CloudWorkshop) {
+  const step = ws.steps[3]!;
+  if (!step.confirmed) return;
   step.confirmed = false;
   for (const later of ws.steps.slice(4)) {
     if (later.confirmed) {
@@ -118,6 +123,7 @@ function applyVote(ws: CloudWorkshop, payload: Record<string, unknown>, en: bool
   const card = step.top3Cards?.find(c => c.id === payload.cardId && c.title);
   if (!card) throw new CloudActionError(422, "IDEA_CARD_REQUIRED", en
     ? "Select a current idea card." : "请先生成点子卡片，再选择本轮的一张卡片。");
+  reopenConfirmedVote(ws);
   const previous = step.top3Cards?.find(c => c.id === step.selectedTop3Id);
   step.selectedTop3Id = card.id;
   step.ideas.phase = "ready";

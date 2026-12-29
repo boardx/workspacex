@@ -40,9 +40,23 @@ describe("Studio cloud ideation workflow", () => {
     expect((await act({ ...(mode === "select" ? select : generate), reopen: true })).status).toBe(200);
     expect(workshop.steps[3]).toMatchObject({ confirmed: false, canConfirm: mode === "select" });
     expect(workshop.steps[4]!.fields["原型用途"]).toBe("核验手绘草图");
+    expect(workshop.steps[4]!.fields["展示图说明"]).toBe(mode === "select" ? rawInputs[1] : undefined);
     for (const next of workshop.steps.slice(4)) expect(next).toMatchObject({ confirmed: false, needsReview: true });
     expect(workshop.report).toMatchObject({ confirmed: false, archived: false, markdown: "保留原文", needsReview: true });
     expect(workshop.report.confirmedAt).toBeUndefined();
+  });
+
+  it("refreshes the automatic prototype goal but keeps a manually edited description when reopening", async () => {
+    const { act, workshop } = project();
+    const step = (await (await act(generate)).json()).workshop.steps[3];
+    await act({ action: "select_top3_idea_card", cardId: step.top3Cards[0].id });
+    await act({ action: "confirm_step" });
+    const prototype = workshop.steps[4]!;
+    prototype.fields["展示图说明"] = "保留手绘草图";
+    prototype.confirmed = true;
+    const next = step.top3Cards[1];
+    expect((await act({ action: "select_top3_idea_card", cardId: next.id, reopen: true })).status).toBe(200);
+    expect(prototype.fields).toMatchObject({ 原型用途: next.validationGoal, 展示图说明: "保留手绘草图" });
   });
 
   it("archives each timer round with its own transcript and photos", async () => {
