@@ -313,7 +313,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
               归档线程也照样渲染（不再 `archived ? null`），按 #3347 的约定禁用并写出理由：
               一条已归档的线程若还留着没发出去的附件，直接让它凭空消失比禁用更难理解。
             */}
-            {attach.attachments.length > 0 ? (
+            {attach.attachments.length > 0 || (mainChat && attach.lastRemoved) ? (
               <ChatComposerAttachmentStrip
                 ctl={attach}
                 compact={mainChat}
@@ -350,7 +350,6 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
                   <>
                     <ChatComposerTools
                       triggerRef={toolsRef}
-                      attachmentCount={attach.attachments.length}
                       attachmentOpen={attachOpen}
                       disabled={!canWrite || archived}
                     >

@@ -227,11 +227,16 @@ test("#8796 · switching conversations during a batch upload preserves both sour
     await picker.setInputFiles([file("A-first.txt"), file("A-next.txt")]);
     await starts;
     await switchTo(second);
+    const progress = page.getByTestId(`chat-thread-${first}`).getByTestId("chat-thread-upload-progress");
+    await expect(progress).toContainText("0/2");
+    await expect(page.getByTestId(`chat-thread-${second}`)).not.toContainText("0/2");
+    await expect(direct).toContainText(/会话可用|This chat/);
     await expect(direct.getByTitle("B-only.txt")).toBeVisible();
     const next = page.waitForRequest((req) => req.method() === "POST" && new URL(req.url()).pathname.endsWith(target), { timeout: 25_000 });
     release();
     expect((await (await starts).response())?.status()).toBe(201);
     expect((await (await next).response())?.status()).toBe(201);
+    await expect(progress).toContainText("2/2");
     await expect(direct).not.toContainText("A-");
     await expect(direct.getByTitle("B-only.txt")).toBeVisible();
   } finally {
