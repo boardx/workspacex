@@ -153,7 +153,11 @@ export async function listPersonalThreads(
  * `mutate-thread.ts` 的 `createPersonalThread` 头注。默认可见范围复用 `private`
  * （仅创建者可读，与个人线程的定义逐字相同）。
  */
-export async function createPersonalThread(title: string | null, sessionToken?: string): Promise<MutateThreadOut> {
+export async function createPersonalThread(
+  title: string | null,
+  sessionToken?: string,
+  reason: typeof chat.ATTACHMENT_DRAFT_REASON | null = null,
+): Promise<MutateThreadOut> {
   return apiRequest<MutateThreadOut>(chat.operations.mutateThread.path, {
     method: "POST",
     sessionToken,
@@ -168,7 +172,7 @@ export async function createPersonalThread(title: string | null, sessionToken?: 
       title,
       visibilityScope: "private",
       expectedVersion: null,
-      reason: null,
+      reason,
     },
   });
 }
@@ -541,6 +545,7 @@ export function listThreadAttachments(
 }
 
 export interface CreateThreadInput {
+  readonly reason?: typeof chat.ATTACHMENT_DRAFT_REASON;
   readonly projectId: string;
   readonly groupId: string | null;
   readonly title: string | null;
@@ -559,7 +564,7 @@ export async function createThread(input: CreateThreadInput, sessionToken?: stri
       title: input.title,
       visibilityScope: input.visibilityScope,
       expectedVersion: null,
-      reason: null,
+      reason: input.reason ?? null,
     },
   });
 }
