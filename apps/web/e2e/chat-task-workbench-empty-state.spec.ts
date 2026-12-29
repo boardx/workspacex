@@ -101,8 +101,7 @@ test("TW-P0-1③：从会话标题打开已挂载上下文（项目 / 材料 N /
   await page.getByTestId("chat-context-toggle").click();
   const chips = [
     { id: "chat-task-workbench-context-chip-project", what: "「项目」上下文标签" },
-    { id: "chat-task-workbench-context-chip-materials", what: "「材料 N」上下文标签" },
-    { id: "chat-task-workbench-context-chip-skills", what: "「技能 N」上下文标签" },
+    { id: "chat-context-no-resources", what: "材料与技能为空时合并显示" },
     { id: "chat-task-workbench-context-chip-memory", what: "「记忆范围」上下文标签" },
   ];
 
@@ -112,12 +111,8 @@ test("TW-P0-1③：从会话标题打开已挂载上下文（项目 / 材料 N /
 
   // 反伪造条款：材料/技能的数字必须来自真实后端读取，不得写死。这里断言标签
   // 暴露了数据来源标记（`data-source="live"`），使「写死一个 3」在机械上不可通过。
-  for (const id of ["chat-task-workbench-context-chip-materials", "chat-task-workbench-context-chip-skills"]) {
-    await expect(
-      page.getByTestId(id),
-      gapMessage("TW-P0-1③", id, "标签未声明数据来源；写死的数字与真实读取在界面上无法区分，按反伪造条款判 0"),
-    ).toHaveAttribute("data-source", "live");
-  }
+  await expect(page.getByTestId("chat-context-no-resources")).toHaveAttribute("data-source", "live");
+  await expect(page.getByTestId("chat-context-no-resources")).toHaveText("尚未添加材料或指定技能");
 });
 
 test("TW-P0-1④：桌面和手机的标题、输入框、模板作为一组居中，窄屏可直接输入", async ({ page }) => {

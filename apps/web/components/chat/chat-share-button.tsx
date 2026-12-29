@@ -21,13 +21,13 @@ function errorCopy(error: unknown): MessageKey {
   return "chatShare.failed";
 }
 
-export function ChatShareButton({ threadId, bearer, compact }: { threadId: string; bearer: string; compact?: boolean }) {
+export function ChatShareButton({ threadId, bearer, compact, audience }: { threadId: string; bearer: string; compact?: boolean; audience?: string }) {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
   const epoch = useChatPrivacyEpoch(threadId, bearer);
   if (epoch !== undefined) return null;
   return <Dialog open={open} onOpenChange={setOpen}>
-    <Button variant="ghost" size="xs" className={compact ? "h-10 w-10 rounded-xl p-0 md:h-9 md:w-9" : undefined} title={t("chatShare.share")} onClick={() => setOpen(true)} data-testid="chat-share-open">
+    <Button variant="ghost" size="xs" className={compact ? "h-10 w-10 rounded-xl p-0 md:h-9 md:w-9" : undefined} title={[t("chatShare.share"), audience].filter(Boolean).join(" · ")} aria-label={[t("chatShare.share"), audience].filter(Boolean).join(" · ")} onClick={() => setOpen(true)} data-testid="chat-share-open">
       {compact ? <Share aria-hidden className="h-4 w-4" /> : <Share2 aria-hidden className="h-3.5 w-3.5" />}
       <span className={compact ? "sr-only" : undefined}>{t("chatShare.share")}</span>
     </Button>

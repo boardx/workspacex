@@ -14,10 +14,10 @@ it('shows actual context values, project scope and the supplied briefing',()=>{
  expect(screen.getByTestId('chat-task-workbench-context-chip-materials').textContent).toBe('材料 3');
  expect(screen.getByTestId('chat-task-workbench-context-chip-materials').getAttribute('data-source')).toBe('live');
  expect(screen.getByTestId('chat-task-workbench-context-chip-skills').textContent).toBe('技能 2');
- expect(screen.getByTestId('chat-task-workbench-context-chip-project').textContent).toBe('项目：本项目对话');
+ expect(screen.getByTestId('chat-task-workbench-context-chip-project').textContent).toBe('范围 · 项目');
  expect(screen.getByText('接着上次的研究')).toBeTruthy();
  rerender(<TaskWorkbenchEmptyState onUseTemplate={()=>{}} materialsCount={0} skillsCount={0}/>);
- expect(screen.getByTestId('chat-task-workbench-context-chip-project').textContent).toBe('项目：个人对话');
+ expect(screen.getByTestId('chat-task-workbench-context-chip-project').textContent).toBe('范围 · 个人');
  expect(screen.getByTestId('chat-task-workbench-context-chip-materials').textContent).toBe('材料 0');
  expect(screen.queryByText('接着上次的研究')).toBeNull();
 });

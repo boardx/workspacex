@@ -13,6 +13,7 @@ import { handoffDraftText, type HandoffView } from "@/lib/agent-handoff";
 import { seedComposerDraft } from "@/lib/chat-workbench/use-composer-draft";
 import { displayConversationTitle } from "@/lib/thread-title-display";
 import { useOptionalCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent-selection";
+import { useFiledThreads } from "./thread-preferences";
 import { ThreadCitationsProvider } from "@/components/chat/message-citations";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -1259,10 +1260,11 @@ export function CopilotKitV2Shell({
    * 免得同一条对话在列表里出现两次——那正是"同一事实两处"在列表层的形态）。
    */
   const renderGroups: { label: string; cards: ThreadCard[] }[] = [];
-  const pinnedCards = cards.filter((card) => card.pinned);
+  const filing = useFiledThreads(panelOwner);
+  const pinnedCards = cards.filter((card) => card.pinned && filing.accept(card));
   if (pinnedCards.length > 0) renderGroups.push({ label: "置顶", cards: pinnedCards });
   for (const group of threads?.groups ?? []) {
-    const rest = group.cards.filter((card) => !card.pinned);
+    const rest = group.cards.filter((card) => !card.pinned && filing.accept(card));
     if (rest.length > 0) renderGroups.push({ label: group.label, cards: rest });
   }
   const visibleCardCount = renderGroups.reduce((sum, group) => sum + group.cards.length, 0);
@@ -1385,7 +1387,9 @@ export function CopilotKitV2Shell({
       <PanelLeft aria-hidden className="h-4 w-4" />
     </button>
   );
-  const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.thread.createdBy === session?.userId && <ChatShareButton key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} compact={splitLayout && threadShareTarget === undefined} />;
+  const scope = threadDetail?.thread.visibilityScope;
+  const audience = t(scope === "group-shared" ? "chatEntry.groupScope" : scope === "plenary" ? "chatEntry.allScope" : "chatEntry.privateScope");
+  const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.thread.createdBy === session?.userId && <ChatShareButton audience={audience} key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} compact={splitLayout && threadShareTarget === undefined} />;
   return (
     <ChatEntryContext.Provider value={entryLayout}>
     <div ref={layoutRef} data-chat-layout={splitLayout || undefined}
@@ -1475,6 +1479,11 @@ export function CopilotKitV2Shell({
             />
             {!query && <kbd aria-hidden title={t("chatEntry.searchShortcut")} className="pointer-events-none absolute right-3 top-3 hidden font-sans text-12 text-muted-foreground peer-focus:hidden xl:block">{macShortcut ? "⌘ K" : "Ctrl K"}</kbd>}
           </div>
+          {filing.ids.length > 0 && <button type="button" className="transition-colors duration-fast w-full rounded-lg px-3 py-1.5 text-left text-13 text-muted-foreground hover:bg-muted"
+            data-testid="chat-filed" aria-pressed={filing.show} onClick={() => filing.setShow(!filing.show)}>
+            {t(filing.show ? "chatEntry.history" : "chatEntry.archiveView")}
+          </button>}
+          {filing.error && <span role="alert">{t("chatEntry.fileError")}</span>}
           {splitLayout && !projectId && <div ref={setSidebar} className="empty:hidden" />}
         </div>
         {listError ? (
@@ -1557,6 +1566,8 @@ export function CopilotKitV2Shell({
                     pinned={card.pinned}
                     pinBusy={pinPending !== null}
                     onTogglePin={() => void togglePin(card)}
+                    filed={filing.show}
+                    onFile={canCreate ? () => filing.toggle(card.id) : undefined}
                     onRename={canCreate ? (title) => void handleRename(card.id, title) : undefined}
                     onDelete={canCreate ? () => void handleDelete(card.id) : undefined}
                     pending={card.id === mutatingThreadId ? mutatePending : null}
@@ -1645,6 +1656,11 @@ export function CopilotKitV2Shell({
               key={selectedThreadId}
               title={conversationTitle}
               project={!!projectId}
+              projectId={projectId}
+              audience={audience}
+              onRename={canCreate && selectedThreadId && currentCard ? text => handleRename(selectedThreadId, text) : undefined}
+              saving={mutatePending !== null}
+              failure={selectedThreadId === mutatingThreadId ? mutateFailure : null}
               sidebarToggle={sessionListCollapsed && sessionToggle}
               share={threadShareButton}
               contextTarget={setTitleTarget}

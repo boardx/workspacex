@@ -80,6 +80,19 @@ export function ConversationContext({ inProject, materialsCount, skillsCount, in
 }) {
   const { t } = useI18n();
   const layout = useChatEntryLayout();
+  const [missing, setMissing] = React.useState(false);
+  const jumpToCitations = () => {
+    const messages = layout?.title?.closest('[data-testid="copilotkit-v2-thread-topbar"]')?.parentElement
+      ?.querySelector('[data-testid="copilotkit-v2-messages"]');
+    const footer = Array.from(messages?.querySelectorAll<HTMLElement>('[data-testid="kg-answer-footer"]') ?? []).pop();
+    const control = footer?.querySelector<HTMLButtonElement>('[data-testid="kg-why-recall-toggle"]');
+    const chips = footer?.querySelector<HTMLElement>('[data-testid="kg-citation-chips"]');
+    if (!control && !chips) { setMissing(true); return; }
+    setMissing(false);
+    if (control?.getAttribute("aria-expanded") === "false") control.click();
+    (control ?? chips)?.focus({ preventScroll: true });
+    footer?.scrollIntoView({ block: "center" });
+  };
   const context = (
     <div className={cn("flex flex-wrap items-center gap-1.5", !inHeader && "justify-center")}>
         <span
@@ -88,6 +101,9 @@ export function ConversationContext({ inProject, materialsCount, skillsCount, in
         >
           {t(inProject ? "chatEntry.project" : "chatEntry.personal")}
         </span>
+        {inHeader && !materialsCount && !skillsCount ? (
+          <span className="text-12 text-muted-foreground" data-testid="chat-context-no-resources" data-source="live">{t("chatEntry.noResources")}</span>
+        ) : <>
         <span
           className="rounded-pill border border-border-subtle bg-card px-2.5 py-1 text-12 text-muted-foreground"
           data-testid="chat-task-workbench-context-chip-materials"
@@ -102,12 +118,15 @@ export function ConversationContext({ inProject, materialsCount, skillsCount, in
         >
           {t("chatEntry.skills", { count: skillsCount })}
         </span>
+        </>}
         <span
           className="rounded-pill border border-border-subtle bg-card px-2.5 py-1 text-12 text-muted-foreground"
           data-testid="chat-task-workbench-context-chip-memory"
         >
           {t("chatEntry.memory")}
         </span>
+        {inHeader && <button type="button" className="p-1 text-12 underline" onClick={jumpToCitations}>{t("chatEntry.memoryLink")}</button>}
+        {inHeader && missing && <span className="text-12" role="status">{t("chatEntry.noMemory")}</span>}
       </div>
   );
   if (!inHeader) return context;

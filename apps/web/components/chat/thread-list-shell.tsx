@@ -5,6 +5,7 @@ import { displayConversationTitle } from "@/lib/thread-title-display";
 import * as React from "react";
 import { MoreHorizontal, Pencil, Pin, SquarePen, Trash2 } from "lucide-react";
 import { WorkspaceXWordmark } from "@/components/shell/workspacex-logo";
+import { TitleField, validTitle } from "./thread-preferences";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import type { ThreadCard } from "@/lib/live-chat";
@@ -170,11 +171,13 @@ const THREAD_BADGE_TEXT: Record<ThreadCard["badges"][number], MessageKey> = {
  * （`open={mode === "menu"}` 跟随状态机，不需要额外收口逻辑）。
  */
 export function ThreadCardButton({
-  card, selected, onSelect, onRename, onDelete, pending, failure, pinned, onTogglePin, pinBusy,
+  card, selected, onSelect, onRename, onDelete, filed, onFile, pending, failure, pinned, onTogglePin, pinBusy,
 }: {
   card: ThreadCard;
   selected: boolean;
   onSelect: () => void;
+  filed?: boolean;
+  onFile?: () => void;
   onRename?: (title: string) => void;
   onDelete?: () => void;
   pending?: "rename" | "delete" | null;
@@ -235,7 +238,7 @@ export function ThreadCardButton({
   function submitRename(event: React.FormEvent): void {
     event.preventDefault();
     const title = titleDraft.trim();
-    if (busy || !title || onRename === undefined) return;
+    if (busy || !validTitle(title) || onRename === undefined) return;
     onRename(title); // 表单何时收起交给上面的 pending/failure 下降沿 effect 判断
   }
   function submitDelete(event: React.FormEvent): void {
@@ -250,20 +253,9 @@ export function ThreadCardButton({
         onSubmit={submitRename}
         className="flex flex-col gap-1 rounded-md border-l-2 border-primary bg-muted px-2 py-2"
       >
-        <input
-          autoFocus
-          aria-label={t("chatEntry.titleInput")}
-          data-testid="chat-thread-title-input"
-          className="rounded-md border border-border-subtle px-2 py-1 text-12 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          readOnly={busy}
-          value={titleDraft}
-          onChange={(event) => setTitleDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (!busy && !event.nativeEvent.isComposing && event.key === "Escape") setMode("view");
-          }}
-        />
+        <TitleField value={titleDraft} change={setTitleDraft} disabled={busy} cancel={() => setMode("view")} />
         <div className="flex gap-1">
-          <Button size="xs" variant="primary" type="submit" data-testid="chat-thread-title-submit" disabled={busy || titleDraft.trim() === ""}>
+          <Button size="xs" variant="primary" type="submit" data-testid="chat-thread-title-submit" disabled={busy || !validTitle(titleDraft)}>
             {t("chatEntry.confirm")}
           </Button>
           <Button size="xs" variant="outline" type="button" disabled={busy} onClick={() => setMode("view")}>{t("common.cancel")}</Button>
@@ -403,6 +395,9 @@ export function ThreadCardButton({
             >
               <Pencil aria-hidden className="h-3 w-3" />{t("chatEntry.rename")}
             </MenuItem>
+            {onFile && <MenuItem data-testid="chat-thread-file" onSelect={() => { setMode("view"); onFile(); }}>
+              {t(filed ? "chatEntry.unfile" : "chatEntry.file")}
+            </MenuItem>}
             <MenuItem
               data-testid="chat-thread-delete"
               onSelect={(event) => { event.preventDefault(); startDelete(); }}

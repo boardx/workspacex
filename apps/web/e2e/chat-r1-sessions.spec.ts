@@ -79,3 +79,34 @@ test("find, rename, pin and safely cancel deletion of a real conversation", asyn
   await page.getByRole("button", { name: "清除搜索" }).click();
   await expect(current).toContainText("已归档的联赛筹备记录");
 });
+
+test("标题内改名、验证和本设备归档还原", async ({ page }) => {
+  test.setTimeout(220_000);
+  const thread = await openFreshThread(page);
+  const id = (name: string) => page.getByTestId(name);
+  const row = id("chat-thread-" + thread);
+  const menu = id("chat-thread-selection-actions").filter({ has: row }).getByTestId("chat-thread-card-menu-trigger");
+  const title = "周末校园联赛筹备" + Date.now();
+  await id("chat-context-toggle").click();
+  await id("chat-header-rename").click();
+  const edit = id("chat-thread-title-input");
+  await edit.fill("   ");
+  await expect(edit).toHaveAttribute("aria-invalid", "true");
+  await edit.fill("联".repeat(201));
+  await expect(edit).toHaveValue("联".repeat(201));
+  await expect(edit).toHaveAttribute("aria-invalid", "true");
+  await edit.fill(title);
+  await edit.press("Enter");
+  await expect(row).toContainText(title);
+  await page.keyboard.press("Escape");
+  await menu.click();
+  await id("chat-thread-file").click();
+  await expect(row).toHaveCount(0);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await id("chat-filed").click();
+  await expect(row).toContainText(title);
+  await menu.click();
+  await id("chat-thread-file").click();
+  await expect(id("chat-filed")).toHaveCount(0);
+  await expect(row).toContainText(title);
+});
