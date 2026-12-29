@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { CHAT_READ_E2E } from "./chat-read-fixture";
+import { openFreshThread } from "./chat-task-workbench-fixture";
 import { selectWorkbenchAgent } from "./support/workbench-run-evidence";
 
 /**
@@ -10,7 +11,7 @@ import { selectWorkbenchAgent } from "./support/workbench-run-evidence";
  *
  *     run 的 skill = (agent 钉的非空 ? agent 钉的 : 组织全部已启用) ∪ 线程挂载
  *
- * 夹具 agent 没钉任何 skill ⇒ 走默认加载：**用户什么都不挂**，可挂载 skill 的正文也
+ * 夹具 agent 已钉住被测 skill 的版本。**用户什么都不挂**，可挂载 skill 的正文也
  * 已经在第一轮 run 的模型输入里。composer 里的「技能」入口保留（#2517 裁决：技能功能
  * 不动、入口收进工具行），但它不再是 skill 生效的前提——挂一个默认已加载的 skill
  * 是幂等的（并集去重）。
@@ -142,18 +143,18 @@ test("#2514：不挂任何 skill，已启用 skill 的正文已进第一轮 run 
 });
 
 test("issue #2020/#2046：composer 敲 / 触发挂载候选（路径斜杠不误触），选中即挂载并清掉正文里的 /query", async ({ page }) => {
-  await warmUpCopilotRuntimeRoute(page);
-  await login(page);
-  await warmUpThreadRoute(page);
-  await page.goto("/chat");
-
-  /* 走「新建对话」拿一条真实线程（`[threadId]` 路由挂载面板从首帧就在）——
-     与上一条测试的「发首条消息 resolve 线程」互为另一条入口路径。 */
+  // 切回草稿不能沿用上一个会话的挂载入口，选回原卡片后再挂载。
+  const threadId = await openFreshThread(page);
+  const panel = page.getByTestId("chat-skill-mount-panel");
+  await expect(panel).toBeAttached();
   await page.getByTestId("chat-thread-create").click();
-  await page.waitForURL(/\/chat\/(?!warmup-)[^/]+$/, { timeout: 60_000 });
-  const threadId = /\/chat\/([^/?#]+)/.exec(page.url())?.[1];
-  expect(threadId).toBeTruthy();
-  await expect(page.getByTestId("chat-skill-mount-panel")).toBeAttached();
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page.getByTestId("copilotkit-v2-empty")).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId("chat-skill-mount")).toHaveAttribute("data-placeholder-reason", "no-thread");
+  await page.getByTestId(`chat-thread-${threadId}`).click();
+  await expect(page).toHaveURL(`/chat/${threadId}`);
+  await expect(panel).toBeAttached();
 
   /* issue #2046（CK-P2）反例先行：路径里的斜杠（前一字符非空白）不触发 mention——
      没有这条，下面「/ 触发了」的断言证明不了误触规则真的存在。 */

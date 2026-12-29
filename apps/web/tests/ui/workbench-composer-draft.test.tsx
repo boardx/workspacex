@@ -29,6 +29,46 @@ it("moves a new-thread draft to its accepted thread without leaving a duplicate"
   hook.rerender(scope); expect(hook.result.current.text).toBe("new draft");
   hook.rerender({ ...scope, threadId: null }); expect(hook.result.current.text).toBe("");
 });
+it("restores a new conversation across panel switches even if session storage rejects writes", () => {
+  const fresh = { ...scope, projectId: null, threadId: null };
+  const draft = () => renderHook(() => useComposerDraft(fresh));
+  const first = draft();
+  act(() => first.result.current.setText("较早的内容"));
+  const fail = () => { throw new DOMException("Storage unavailable", "QuotaExceededError"); };
+  const save = vi.spyOn(Storage.prototype, "setItem").mockImplementation(fail);
+  const remove = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(fail);
+  try {
+    const text = "未发送\n  第二行 ";
+    act(() => first.result.current.setText(text));
+    first.unmount();
+    for (const extra of [{ threadId: "old" }, { userId: "other" }, { orgId: "other" }, { projectId: "project" }]) {
+      const other = renderHook(() => useComposerDraft({ ...fresh, ...extra }));
+      expect(other.result.current.text).toBe("");
+      other.unmount();
+    }
+    const resumed = draft();
+    expect(resumed.result.current.text).toBe(text);
+    act(() => resumed.result.current.clear());
+    resumed.unmount();
+  } finally {
+    save.mockRestore();
+    remove.mockRestore();
+  }
+  const afterSend = draft();
+  expect(afterSend.result.current.text).toBe("");
+  act(() => afterSend.result.current.clear());
+});
+it("ignores a late write from an unmounted composer after returning to the new conversation", () => {
+  const draft = () => renderHook(() => useComposerDraft({ ...scope, threadId: null }));
+  const first = draft();
+  const stale = first.result.current.setText;
+  first.unmount();
+  const current = draft();
+  act(() => current.result.current.setText("返回后继续编辑"));
+  act(() => stale("迟到的重试回执"));
+  current.unmount();
+  expect(draft().result.current.text).toBe("返回后继续编辑");
+});
 it("preserves edits made while an interjection awaits acknowledgement, including same-text edits", async () => {
   let resolve!: (value: { interjectionId: string }) => void;
   interject.mockImplementation(() => new Promise((done) => { resolve = done; }));

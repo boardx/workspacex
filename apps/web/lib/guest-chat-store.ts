@@ -237,7 +237,6 @@ export function syncGuestThreadMessages(
   storage?: Storage,
 ): string {
   if (isWorkshopRequest(threadId)) return threadId;
-  const records = readRecords(storage);
   const now = new Date().toISOString();
   const normalized: GuestChatMessage[] = messages
     .map((m) => {
@@ -253,23 +252,23 @@ export function syncGuestThreadMessages(
     })
     .filter((m): m is GuestChatMessage => m !== null);
 
-  const firstUser = normalized.find((m) => m.role === "user")?.content.trim() ?? "";
-  const derivedTitle = firstUser ? firstUser.slice(0, 28) : "本地离线对话";
+  // A partial SDK snapshot must neither create a conversation nor replace its history.
+  // Attachment-only sends include the composer's user prompt in this same snapshot.
+  const firstUser = normalized.find((m) => m.role === "user" && m.content.trim())?.content.trim();
+  if (!firstUser) return threadId;
+
+  const records = readRecords(storage);
+  const derivedTitle = firstUser.slice(0, 28);
   const existingIdx = records.findIndex((r) => r.id === threadId);
-  const nextStatus: "done" | "not-started" = normalized.length > 0 ? "done" : "not-started";
 
   if (existingIdx >= 0) {
     const existing = records[existingIdx]!;
-    const title =
-      existing.title === "本地离线对话" && firstUser
-        ? derivedTitle
-        : existing.title;
     const updated: GuestChatThreadRecord = {
       ...existing,
-      title,
+      title: existing.title === "本地离线对话" ? derivedTitle : existing.title,
       updatedAt: now,
-      messages: normalized.length > 0 ? normalized : existing.messages,
-      status: normalized.length > 0 ? "done" : existing.status,
+      messages: normalized,
+      status: "done",
     };
     writeRecords(
       [updated, ...records.slice(0, existingIdx), ...records.slice(existingIdx + 1)],
@@ -285,7 +284,7 @@ export function syncGuestThreadMessages(
     createdAt: now,
     updatedAt: now,
     messages: normalized,
-    status: nextStatus,
+    status: "done",
   };
   writeRecords([created, ...records], storage);
   return threadId;

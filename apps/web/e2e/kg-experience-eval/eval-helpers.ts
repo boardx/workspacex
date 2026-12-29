@@ -8,6 +8,7 @@
  *   - E9 的越权检查本身就要看状态码（06-UX R4 E9 原文「返回 403」）。
  */
 import { expect, type Locator, type Page } from "@playwright/test";
+import { createThreadViaApi } from "../support/authoritative-thread";
 import cases from "./cases.json";
 import type { KgEvalAccount } from "./fixture";
 
@@ -40,24 +41,37 @@ export async function apiGet(page: Page, path: string): Promise<{ status: number
   return { status: res.status(), body };
 }
 
-/** 开一条新的个人对话（界面上的「新对话」），返回它的 id。 */
-export async function newThread(page: Page): Promise<string> {
+/** 「新建对话」只回到草稿。此时没有持久化的会话 ID。 */
+export async function newDraft(page: Page): Promise<void> {
   if (!new URL(page.url()).pathname.startsWith("/chat")) {
     await page.goto("/chat");
   }
   const create = page.getByTestId("chat-thread-create");
   await expect(create).toBeVisible();
-  const before = new URL(page.url()).pathname;
   await create.click();
-  await page.waitForURL((url) => /^\/chat\/[^/]+$/.test(url.pathname) && url.pathname !== before);
-  const threadId = decodeURIComponent(new URL(page.url()).pathname.split("/").at(-1)!);
+  await expect(page).toHaveURL((url) => url.pathname === "/chat");
+  await expect(page.getByTestId("copilotkit-v2-thread-list").locator('[aria-current="page"]')).toHaveCount(0);
   await expect(page.getByTestId("copilotkit-v2-input")).toBeVisible();
   // 新对话是空的：等上一段对话的消息从界面上撤干净，免得 say() 把旧回答当成这一轮的。
   await expect(page.getByTestId("copilot-assistant-message")).toHaveCount(0, { timeout: 15_000 });
+}
+
+/** 需要在发送前取得会话 ID 的评测，单独通过真实 API 准备隔离的空会话。 */
+export async function newThread(page: Page): Promise<string> {
+  const before = new URL(page.url()).pathname;
+  await newDraft(page);
+  const threadId = await createThreadViaApi(page, API);
+  const path = `/chat/${encodeURIComponent(threadId)}`;
+  expect(path).not.toBe(before);
+  await page.goto(path);
+  await expect(page).toHaveURL((url) => url.pathname === path);
+  await expect(page.getByTestId("copilotkit-v2-input")).toBeVisible();
+  await expect(page.getByTestId("copilot-assistant-message")).toHaveCount(0);
   return threadId;
 }
 
 export interface TurnResult {
+  readonly threadId: string;
   /** 这一轮回答那条消息（落库后的 id）。 */
   readonly answerId: string;
   /** 这一轮回答在界面上的那一行。 */
@@ -73,6 +87,7 @@ export interface TurnResult {
  * 用 Enter 发送（键盘，不是点击——E1 数的是点击）。
  */
 export async function say(page: Page, text: string): Promise<TurnResult> {
+  const fromDraft = new URL(page.url()).pathname === "/chat";
   const answers = page.getByTestId("copilot-assistant-message");
   const before = await answers.count();
   const input = page.getByTestId("copilotkit-v2-input");
@@ -99,10 +114,12 @@ export async function say(page: Page, text: string): Promise<TurnResult> {
   const runId = events.find((e) => e.type === "CUSTOM" && e.name === "execution_event")?.value?.runId;
   expect(runId, "这一轮要有 run id").toEqual(expect.any(String));
   const run2 = await apiGet(page, `/agent-runs/${runId}`);
-  const body = run2.body as { status: string; resultMessageId: string | null };
+  const body = run2.body as { status: string; resultMessageId: string | null; threadId: string };
   expect(body.status).toBe("succeeded");
   expect(body.resultMessageId).toEqual(expect.any(String));
-  return { answerId: body.resultMessageId!, answer, text: (await answer.innerText()).trim(), firstTokenMs };
+  expect(body.threadId).toBeTruthy();
+  if (fromDraft) await expect(page).toHaveURL((url) => url.pathname === `/chat/${encodeURIComponent(body.threadId)}`);
+  return { threadId: body.threadId, answerId: body.resultMessageId!, answer, text: (await answer.innerText()).trim(), firstTokenMs };
 }
 
 interface ThreadKnowledgeBody {

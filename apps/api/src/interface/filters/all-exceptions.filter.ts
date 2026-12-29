@@ -473,6 +473,7 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; mi
   const friendError = [listColleagues, listFriends, requestFriend, resolveFriendRequest]
     .flatMap((operation) => operation.err).find((code) => code === raw);
   if (friendError) return { reasonCode: friendError };
+  if (raw === workspaceMessaging.MEETING_ALREADY_JOINED) return { reasonCode: raw };
 
   /**
    * F109: `chat.ChatError`, the NINTH closed enum —— 同一个 bug 第五次发生。

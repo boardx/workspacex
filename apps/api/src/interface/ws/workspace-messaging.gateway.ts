@@ -366,6 +366,9 @@ export function attachWorkspaceMessagingGateway(
               }
               break;
             }
+            case "meeting-attendance":
+              deps.presence.meetingAttendance(principal.orgId, principal.userId, connId, frame);
+              break;
             case "huddle-signal": {
               if ("gridHuddleId" in frame.payload) {
                 const { targetUserId } = frame;
@@ -380,6 +383,21 @@ export function attachWorkspaceMessagingGateway(
               }
               const sanitized = sanitizeHuddlePayload(frame.signalType, frame.payload);
               if (!sanitized) break;
+              const active = deps.presence.getHuddle(principal.orgId, frame.roomId);
+              // A room subscription does not make the subscriber a meeting peer.
+              // The room may already have been reused for the next meeting.
+              if (active?.meeting || frame.signalType === "media" || "meetingId" in sanitized) {
+                const sender = active?.participants.find((p) => p.userId === principal.userId);
+                if (
+                  !active?.meeting || active.huddleId !== sanitized.meetingId ||
+                  !frame.targetUserId || frame.targetUserId === principal.userId ||
+                  !sender ||
+                  !active.participants.some((p) => p.userId === frame.targetUserId)
+                ) break;
+                if (sanitized.action === "caption" && (
+                  !sender.record || typeof sanitized.text !== "string" || sanitized.text.length > 500
+                )) break;
+              }
               const targets = frame.targetUserId ? [frame.targetUserId] : undefined;
               const event: WorkspaceMessagingEvent = {
                 type: "huddle-signal",

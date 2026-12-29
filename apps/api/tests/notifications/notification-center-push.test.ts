@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { DatabasePort, TenantSession } from "../../src/application/ports/database.port";
 import type { RunEventBusPort } from "../../src/application/agent-run/run-event-bus";
 import type { PublishNotificationInput } from "../../src/application/notifications/notification-center";
+import { RealtimeNotificationCenter } from "../../src/application/notifications/preferences";
+import { WorkspacePresenceRegistry } from "../../src/application/workspace-messaging/presence-registry";
+import { WorkspaceMessagingEvent } from "@repo/contracts/workspace-messaging";
 import { NotifyingRunEventBus } from "../../src/infrastructure/notifications/notifying-run-event-bus";
 import { NotifyingMailTransport } from "../../src/infrastructure/notifications/notifying-mail-transport";
 import { PgNotificationCenter } from "../../src/infrastructure/notifications/pg-notification-center";
@@ -29,6 +32,27 @@ const publisher = () => {
   };
 };
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+it("keeps the exact same meeting target in the socket toast, stored list and detail", async () => {
+  const roomId = "a0000000-0000-4000-8000-000000000001";
+  const huddleId = "b0000000-0000-4000-8000-000000000002";
+  const id = "c0000000-0000-4000-8000-000000000003";
+  const sourceKey = `ws-huddle:${roomId}:${huddleId}:bob`;
+  const { db } = fakeDb([{
+    id, kind: "huddle", title: "会议邀请", body: "加入会议", source_key: sourceKey,
+    thread_id: null, created_at: new Date(), read_at: null, actionable: true, n: "1",
+  }]);
+  const presence = new WorkspacePresenceRegistry();
+  const pushed = vi.fn();
+  presence.onEvent(pushed);
+  const center = new RealtimeNotificationCenter(new PgNotificationCenter(db), presence);
+  const viewer = { orgId: ORG, userId: "bob" };
+  await center.publish({ ...viewer, kind: "huddle", title: "会议邀请", body: "加入会议", sourceKey });
+  const target = { kind: "huddle", roomId, huddleId };
+  expect(WorkspaceMessagingEvent.parse(pushed.mock.calls[0]?.[1])).toMatchObject(target);
+  expect((await center.list(viewer)).notifications[0]).toMatchObject(target);
+  expect(await center.get(viewer, id)).toMatchObject(target);
+});
 
 describe("NotifyingRunEventBus", () => {
   const innerBus = (): RunEventBusPort & { events: unknown[] } => {

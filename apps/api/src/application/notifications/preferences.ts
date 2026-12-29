@@ -1,5 +1,5 @@
 import { NotificationPreferences, type NotificationKind } from "@repo/contracts/notifications";
-import type { NotificationCenter, NotificationViewer, PublishNotificationInput, SupersedeNotificationsInput } from "./notification-center";
+import { workspaceNotificationTarget, type NotificationCenter, type NotificationViewer, type PublishNotificationInput, type SupersedeNotificationsInput } from "./notification-center";
 import type { WorkspacePresenceRegistry } from "../workspace-messaging/presence-registry";
 
 export const NOTIFICATION_PREFERENCES = Symbol("NotificationPreferences");
@@ -45,14 +45,15 @@ export class RealtimeNotificationCenter implements NotificationCenter {
     }
     await this.inner.publish(input);
     if (input.orgId) {
-      const roomMatch = input.sourceKey?.match(/^ws-(?:msg|huddle):([0-9a-f-]{36}):/i);
+      const target = workspaceNotificationTarget(input.sourceKey);
       this.presence.emit(
         input.orgId,
         {
           type: "notification-pushed",
           kind: input.kind,
           title: input.title,
-          roomId: roomMatch ? roomMatch[1]! : null,
+          roomId: target.roomId ?? null,
+          ...(target.huddleId && { huddleId: target.huddleId }),
         },
         [input.userId],
       );

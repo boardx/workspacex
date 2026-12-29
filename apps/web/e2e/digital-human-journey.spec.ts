@@ -265,17 +265,33 @@ test("official roles: administrator enables dependencies; member checks seven ro
         await member.getByTestId("agent-detail-start-chat").click();
         await expect(member.getByTestId("copilotkit-v2-input")).toBeVisible({ timeout: 120_000 });
         await expect(member.getByTestId("chat-task-workbench-capability-picker-name")).toContainText(role.name);
-        // Exercise the actual New conversation button. The preceding role's
-        // successful run leaves no empty draft; authoritative reads prove this
-        // UI action creates a distinct empty thread rather than reusing history.
+        // Starting a conversation only opens an unbound draft. The first run owns the thread.
         await member.getByTestId("chat-thread-create").click();
-        await member.waitForURL(url => /^\/chat\/[^/]+$/.test(url.pathname));
-        const threadId = decodeURIComponent(new URL(member.url()).pathname.split("/").at(-1)!);
-        expect(verified.some(r => r.threadId === threadId)).toBe(false);
-        expect(await storedMessages(member, threadId)).toHaveLength(0);
+        await expect(member).toHaveURL(url => url.pathname === "/chat");
+        await expect(member.getByTestId("copilotkit-v2-thread-list").locator('[aria-current="page"]')).toHaveCount(0);
+        await expect(member.getByTestId("copilot-user-message")).toHaveCount(0);
+        await expect(member.getByTestId("copilot-assistant-message")).toHaveCount(0);
         await expect(member.getByTestId("chat-task-workbench-capability-picker-name")).toContainText(role.name);
         const memberScope = await roleSkillScope(member, card!.agentId);
         expect(memberScope).toEqual(scopesByRole.get(role.ref));
+        await screenshot(member, info, `${index + 6}a-${role.ref}-selected`);
+        const prompt = `ROLE-JOURNEY-${role.ref}-${info.workerIndex}: 请说明你能提供哪些帮助。`;
+        await member.getByTestId("copilotkit-v2-input").fill(prompt);
+        const completed = await submitWorkbenchRun(member);
+        await expect(member).toHaveURL(url => /^\/chat\/[^/]+$/.test(url.pathname));
+        const threadId = decodeURIComponent(new URL(member.url()).pathname.split("/").at(-1)!);
+        expect(verified.some(r => r.threadId === threadId)).toBe(false);
+        const run = wave2Runtime.AgentRunView.parse(await readApi(member, `/agent-runs/${completed.runId}`));
+        expect(run).toMatchObject({ status: "succeeded", agentId: card!.agentId,
+          agentVersionId: card!.versionId, modelProvider: "dashscope", modelId: "qwen3.8-max", threadId });
+        const messages = await storedMessages(member, threadId);
+        const answer = messages.find(m => m.id === completed.resultMessageId && m.authorKind === "agent" && m.agentRunId === run.runId);
+        expect(messages.filter(m => m.authorKind === "human").map(m => m.text)).toEqual([prompt]);
+        expect(answer?.text.trim().length).toBeGreaterThan(0);
+        await expect(member.getByTestId("copilotkit-v2-messages")).toContainText(answer!.text);
+        await expectSendNotBlockedOnRun(member);
+        await screenshot(member, info, `${index + 6}b-${role.ref}-persisted-reply`);
+        // The skill picker requires a persisted thread. Inspect the very same role and run.
         await member.getByTestId("chat-composer-tools").click();
         await member.getByTestId("chat-skill-mount").click();
         await expect(member.getByTestId("chat-skill-mount-picker")).toBeVisible();
@@ -289,20 +305,6 @@ test("official roles: administrator enables dependencies; member checks seven ro
         await member.getByTestId("chat-skill-mount-picker").screenshot({ path: info.outputPath(`${role.ref}-skill-list-panel.png`) });
         await info.attach(`${role.ref}-skill-list-panel`, { path: info.outputPath(`${role.ref}-skill-list-panel.png`), contentType: "image/png" });
         await member.getByTestId("chat-skill-mount-cancel").click();
-        await screenshot(member, info, `${index + 6}a-${role.ref}-selected`);
-        const prompt = `ROLE-JOURNEY-${role.ref}-${info.workerIndex}: 请说明你能提供哪些帮助。`;
-        await member.getByTestId("copilotkit-v2-input").fill(prompt);
-        const completed = await submitWorkbenchRun(member);
-        const run = wave2Runtime.AgentRunView.parse(await readApi(member, `/agent-runs/${completed.runId}`));
-        expect(run).toMatchObject({ status: "succeeded", agentId: card!.agentId,
-          agentVersionId: card!.versionId, modelProvider: "dashscope", modelId: "qwen3.8-max", threadId });
-        const messages = await storedMessages(member, threadId);
-        const answer = messages.find(m => m.id === completed.resultMessageId && m.authorKind === "agent" && m.agentRunId === run.runId);
-        expect(messages.some(m => m.authorKind === "human" && m.text === prompt)).toBe(true);
-        expect(answer?.text.trim().length).toBeGreaterThan(0);
-        await expect(member.getByTestId("copilotkit-v2-messages")).toContainText(answer!.text);
-        await expectSendNotBlockedOnRun(member);
-        await screenshot(member, info, `${index + 6}b-${role.ref}-persisted-reply`);
         await member.reload({ waitUntil: "domcontentloaded" });
         await expect(member.getByTestId("copilotkit-v2-messages")).toContainText(answer!.text);
         const restored = await storedMessages(member, threadId);

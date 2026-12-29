@@ -210,6 +210,10 @@ export class WorkspaceYjsClient {
     this.sendFrame({ type: "typing", roomId, isTyping });
   }
 
+  meetingAttendance(roomId: string, huddleId: string, joinedAt: string, action: "attach" | "leave"): void {
+    this.sendFrame({ type: "meeting-attendance", roomId, huddleId, joinedAt, action });
+  }
+
   sendHuddleSignal(
     roomId: string,
     signalType: "offer" | "answer" | "ice" | "reaction" | "seat" | "media",

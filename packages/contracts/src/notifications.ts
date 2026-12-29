@@ -27,6 +27,8 @@ export const Notification = z.object({
   threadId: z.string().nullable(),
   /** Room ID for workspace message/Huddle notifications (optional, used to jump to `/workspace/messages?room=...`). */
   roomId: z.string().uuid().optional(),
+  /** Bind an invitation to one session even if the room is reused later. */
+  huddleId: z.string().uuid().optional(),
   /**
    * Whether this notification is an **action item** or a **receipt** (issue #3311).
    *

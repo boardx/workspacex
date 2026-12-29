@@ -16,10 +16,11 @@ export function RailNotifications(): React.JSX.Element | null {
     [router],
   );
   const openWorkspaceMessaging = React.useCallback(
-    (roomId?: string, kind?: Notification["kind"]) => {
+    (roomId?: string, kind?: Notification["kind"], huddleId?: string) => {
       if (roomId) {
-        const huddleFlag = kind === "huddle" ? "&huddle=1" : "";
-        router.push(`/workspace/messages?room=${encodeURIComponent(roomId)}${huddleFlag}`);
+        const query = new URLSearchParams({ room: roomId });
+        if (kind === "huddle" && huddleId) query.set("meeting", huddleId);
+        router.push(`/workspace/messages?${query}`);
       } else if (kind === "friend_request") {
         router.push("/workspace/messages?tab=friends");
       } else {

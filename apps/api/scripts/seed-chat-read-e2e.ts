@@ -547,9 +547,18 @@ await asApp(ORG_ID, async (client) => {
     [DEEP_AGENT_VERSION_ID, ORG_ID, DEEP_AGENT_ID, deepAgentInstructionDigest, deepAgentInstructions,
       DEEP_AGENT_MODEL_PROVIDER, DEEP_AGENT_MODEL_ID, USER_ID, deepFixturePins],
   );
+  // 新对话首发后，技能选择器从成员目录读取当前助手的已发布技能范围。
   await client.query(
-    "UPDATE agents SET published_version_id = $1 WHERE id = $2 AND org_id = $3",
+    `UPDATE agents SET published_version_id = $1, publish_state = '运行中', visibility = '全组织可用'
+     WHERE id = $2 AND org_id = $3`,
     [DEEP_AGENT_VERSION_ID, DEEP_AGENT_ID, ORG_ID],
+  );
+  await client.query(
+    `INSERT INTO ai_catalog_publications
+       (kind, entity_id, version_id, publisher_org_id, audience, target_org_ids, published_by)
+     VALUES ('agent', $1, $2, $3, 'internal', '{}', $4)
+     ON CONFLICT DO NOTHING`,
+    [DEEP_AGENT_ID, DEEP_AGENT_VERSION_ID, ORG_ID, USER_ID],
   );
   await client.query(
     `INSERT INTO chat_wave2_fixture.agents (id,org_id,status,published_version_id)

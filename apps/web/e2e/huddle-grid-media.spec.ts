@@ -205,8 +205,8 @@ test("会议信令断开时释放两路画面并提示重新加入", async ({ pa
   await page.getByRole("button", { name: "共享屏幕" }).click();
   await expect(page.locator("video")).toHaveCount(2);
   await page.evaluate(() => window.dispatchEvent(new Event("offline")));
-  await expect(page.getByRole("status")).toContainText("重新加入");
   await expect(page.locator("video")).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText("重新加入");
   expect(await streams.evaluate(list => list.map(s => s.getTracks()[0]!.readyState))).toEqual(["ended", "ended"]);
   await page.evaluate(() => (window as unknown as { delayedRejoin(): Promise<void> }).delayedRejoin());
   await expect(page.getByRole("status")).toContainText("重新加入");

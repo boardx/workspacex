@@ -13,11 +13,16 @@ import { ZodBodyPipe } from "../pipes/zod-body.pipe";
 
 const ops = C.operations;
 
+function validated<T extends z.ZodTypeAny>(schema: T, input: unknown): z.infer<T> {
+  return new ZodBodyPipe(schema).transform(input) as z.infer<T>;
+}
+
 const statusByError: Record<WorkspaceMessagingErrorCode, number> = {
   NO_ORGANIZATION_ACCESS: 403,
   COLLEAGUE_NOT_FOUND: 404,
   SELF_TARGET: 400,
   ROOM_NOT_FOUND: 404,
+  MEETING_ALREADY_JOINED: 409,
   MESSAGE_NOT_FOUND: 404,
   MESSAGE_ID_CONFLICT: 409,
   SEQUENCE_OUT_OF_RANGE: 400,
@@ -169,25 +174,48 @@ export class WorkspaceMessagingController {
 
   @Post(ops.startOrJoinHuddle.path)
   startOrJoinHuddle(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
-    const parsed = ops.startOrJoinHuddle.in.parse({ ...body, roomId });
+    const parsed = validated(ops.startOrJoinHuddle.in, { ...body, roomId });
     return this.respond(() => this.messaging.startOrJoinHuddle(principal, parsed));
   }
 
   @Patch(ops.updateHuddleParticipant.path)
   updateHuddleParticipant(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
-    const parsed = ops.updateHuddleParticipant.in.parse({ ...body, roomId });
+    const parsed = validated(ops.updateHuddleParticipant.in, { ...body, roomId });
     return this.respond(() => this.messaging.updateHuddleParticipant(principal, parsed));
   }
 
   @Post(ops.leaveHuddle.path)
-  leaveHuddle(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string) {
-    const parsed = ops.leaveHuddle.in.parse({ roomId });
-    return this.respond(() => this.messaging.leaveHuddle(principal, parsed.roomId));
+  leaveHuddle(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
+    const parsed = validated(ops.leaveHuddle.in, { ...body, roomId });
+    return this.respond(() => this.messaging.leaveHuddle(principal, parsed.roomId, parsed.expectedId, parsed.expectedJoinedAt));
   }
 
   @Get(ops.listActiveHuddles.path)
   listActiveHuddles(@CurrentPrincipal() principal: Principal) {
     return this.respond(() => this.messaging.listActiveHuddles(principal));
+  }
+
+  @Get(ops.listMeetings.path)
+  listMeetings(@CurrentPrincipal() principal: Principal, @Query(new ZodBodyPipe(ops.listMeetings.in)) query: z.infer<typeof ops.listMeetings.in>) {
+    return this.respond(() => this.messaging.listMeetings(principal, query.roomId));
+  }
+
+  @Get(ops.getMeeting.path)
+  getMeeting(@CurrentPrincipal() principal: Principal, @Param("huddleId") huddleId: string, @Query() query: Record<string, unknown>) {
+    const parsed = validated(ops.getMeeting.in, { ...query, huddleId });
+    return this.respond(() => this.messaging.getMeeting(principal, parsed.huddleId, parsed.after));
+  }
+
+  @Post(ops.appendMeetingSegment.path)
+  appendMeetingSegment(@CurrentPrincipal() principal: Principal, @Param("huddleId") huddleId: string, @Body() body: Record<string, unknown>) {
+    const input = validated(ops.appendMeetingSegment.in, { ...body, huddleId });
+    return this.respond(() => this.messaging.appendMeetingSegment(principal, input));
+  }
+
+  @Post(ops.endMeeting.path)
+  endMeeting(@CurrentPrincipal() principal: Principal, @Param("huddleId") huddleId: string) {
+    const parsed = validated(ops.endMeeting.in, { huddleId });
+    return this.respond(() => this.messaging.endMeeting(principal, parsed.huddleId));
   }
 
   private async respond<T>(work: () => Promise<T>): Promise<T> {

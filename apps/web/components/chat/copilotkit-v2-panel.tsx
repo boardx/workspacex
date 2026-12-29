@@ -302,6 +302,7 @@ export function CopilotKitV2Panel({
   chatThreadId: initialChatThreadId = null,
   observedRunId = null,
   projectId = null,
+  onDraftSubmitted,
   onThreadResolved,
   onMessageSent,
   onLeaveUnavailableThread,
@@ -335,6 +336,8 @@ export function CopilotKitV2Panel({
    * 已存在的线程）**不会**触发——`chatThreadIdRef` 已经等于外部传入的值。
    */
   onThreadResolved?: (threadId: string) => void;
+  /** A validated draft is being submitted, before the runtime assigns its thread ID. */
+  onDraftSubmitted?: () => void;
   /**
    * issue #2046（CK-P1）—— 一条消息（可能带附件）的 run settle 后触发一次，
    * 外壳借此刷新右栏「材料」/「产物」计数（与旧轨道 `onMessageSent` 同名同义）。
@@ -499,6 +502,7 @@ export function CopilotKitV2Panel({
           chatThreadId={initialChatThreadId}
           observedRunId={observedRunId}
           projectId={projectId}
+          onDraftSubmitted={onDraftSubmitted}
           onThreadResolved={onThreadResolved}
           onMessageSent={onMessageSent}
           onLeaveUnavailableThread={onLeaveUnavailableThread}

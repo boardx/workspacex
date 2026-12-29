@@ -15,8 +15,25 @@ export function offerComposerDraft(scope: DraftScope, text: string): ComposerOff
 function keyOf(scope: DraftScope): string | null {
   return scope.orgId && scope.userId ? `workbench-draft:${JSON.stringify([scope.orgId, scope.userId, scope.projectId, scope.threadId])}` : null;
 }
-function read(key: string | null): string { try { return key ? sessionStorage.getItem(key) ?? "" : ""; } catch { return ""; } }
-function write(key: string | null, text: string) { try { if (key) { if (text) sessionStorage.setItem(key, text); else sessionStorage.removeItem(key); } } catch { /* Keep the in-memory draft when storage is unavailable. */ } }
+// A panel unmounts on every conversation switch. Keep failed writes in this tab,
+// including a failed removal ("") so an older, already-sent draft cannot reappear.
+const unsaved = new Map<string, string>();
+function read(key: string | null): string {
+  if (!key) return "";
+  const pending = unsaved.get(key);
+  if (pending !== undefined) return pending;
+  try { return sessionStorage.getItem(key) ?? ""; } catch { return ""; }
+}
+function write(key: string | null, text: string) {
+  if (!key || typeof window === "undefined") return;
+  try {
+    if (text) sessionStorage.setItem(key, text);
+    else sessionStorage.removeItem(key);
+    unsaved.delete(key);
+  } catch {
+    unsaved.set(key, text);
+  }
+}
 /**
  * Seed the draft for a scope once, e.g. from a `/chat?prefill=` deep link (agent detail
  * 「在对话中发起」). Never overwrites text the user already typed in that scope.
@@ -35,12 +52,19 @@ export function useComposerDraft(scope: DraftScope) {
   const migrating = state.key !== key && state.identity === identity && state.threadId === null && scope.threadId !== null;
   const current = React.useMemo(() => state.key === key ? state : { key, identity, threadId: scope.threadId, text: migrating ? state.text : read(key), revision: state.revision + 1 }, [state, key, identity, scope.threadId, migrating]);
   const latest = React.useRef(current); latest.current = current;
+  const mounted = React.useRef(true);
+  React.useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   React.useEffect(() => {
     if (state.key === key) return;
     if (migrating) { write(key, current.text); write(state.key, ""); }
     setState(current);
   }, [key, state, current, migrating]);
   const setText = React.useCallback((value: React.SetStateAction<string>) => {
+    // A late retry or recording callback belongs to the panel that initiated it.
+    if (!mounted.current) return;
     const previous = latest.current;
     const text = typeof value === "function" ? value(previous.text) : value;
     const next = { ...previous, text, revision: previous.revision + 1 };
