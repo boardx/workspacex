@@ -130,7 +130,10 @@ describe("run trace disclosure", () => {
     fireEvent.click(screen.getByText("已发现 20 个技能"));
     expect(screen.getAllByTestId("run-trace-group-member")[0]).toBeVisible();
     // ③ 顶部摘要仍数事实（20），不数分组行——计数与明细同一来源。
-    expect(screen.getByTestId("run-trace-toggle")).toHaveTextContent("技能活动 20 项");
+    expect(screen.getByTestId("run-trace-toggle")).toHaveTextContent("可用技能 20 个");
+    expect(screen.getByTestId("run-trace-toggle")).not.toHaveTextContent("实际调用");
+    expect(screen.getByTestId("run-trace-counts")).toHaveTextContent("技能实际调用 0 次");
+    expect(screen.getByLabelText("已读取技能目录")).toBeInTheDocument();
   });
 
   it("never groups a lone discovery into a group row", () => {
@@ -163,4 +166,24 @@ it("keeps the inline plan without a duplicate recent-actions list, and retains e
   fireEvent.click(screen.getByTestId("run-trace-toggle"));
   expect(screen.getByTestId("run-trace-body")).toBeVisible();
   expect(screen.getAllByTestId("run-trace-entry")).toHaveLength(2);
+});
+
+it("does not infer direct answers from incomplete traces, or count a tool and its matching skill fact twice", () => {
+  const begin: ExecutionEvent = { ...base, kind: "status", status: "running", seq: 1 };
+  const text: ExecutionEvent = { ...base, kind: "text_delta", messageId: "reply", delta: "42", seq: 2 };
+  const done: ExecutionEvent = { ...base, kind: "status", status: "succeeded", seq: 3 };
+  const { rerender } = render(<RunTracePanel runId="run-1" events={[begin, text, done]} expanded />);
+  expect(screen.getByTestId("run-trace-direct")).toBeVisible();
+  expect(screen.getByTestId("run-trace-toggle")).not.toHaveTextContent("工具 0 次");
+  expect(screen.getByTestId("run-trace-counts")).toHaveTextContent("工具 0 次");
+  rerender(<RunTracePanel runId="run-1" events={[text, done]} expanded />);
+  expect(screen.queryByTestId("run-trace-direct")).toBeNull();
+  const call: ExecutionEvent = { ...base, kind: "tool_start", seq: 2, toolName: "call_skill", toolCallId: "id", args: {} };
+  const fact: ExecutionEvent = { ...base, kind: "skill_activity", seq: 3, fact: {
+    stage: "execution_started", skillId: "s", skillVersion: "1", skillStableName: "demo", contractVersion: 1,
+    factId: "start", toolCallId: "id", packageDigest: "a".repeat(64),
+  } };
+  rerender(<RunTracePanel runId="run-1" events={[begin, call, fact]} expanded />);
+  expect(screen.getByTestId("run-trace-counts")).toHaveTextContent("技能实际调用 1 次");
+  expect(screen.queryByTestId("run-trace-direct")).toBeNull();
 });

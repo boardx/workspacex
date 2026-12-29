@@ -100,12 +100,19 @@ it("never submits an IME confirmation or a held Enter and keeps the failed ratin
   fireEvent.keyDown(editor, { key: "Enter", isComposing: true });
   fireEvent.keyDown(editor, { key: "Enter", keyCode: 229 });
   fireEvent.keyDown(editor, { key: "Enter", repeat: true });
+  fireEvent.keyDown(editor, { key: "Enter", shiftKey: true });
+  expect(editor.tagName).toBe("TEXTAREA");
+  fireEvent.click(screen.getByTestId("chat-message-rating-collapse"));
+  expect(screen.getByTestId("chat-message-rating-down")).toHaveFocus();
+  fireEvent.click(screen.getByTestId("chat-message-rating-down"));
+  const reopened = screen.getByTestId("chat-message-rating-reason-input");
+  expect(reopened).toHaveValue("  建议  ");
   expect(rate).not.toHaveBeenCalled();
-  fireEvent.keyDown(editor, { key: "Enter" });
+  fireEvent.keyDown(reopened, { key: "Enter" });
   expect((await screen.findByRole("alert")).textContent).toContain("offline");
   expect(rate).toHaveBeenCalledTimes(1);
   expect(rate).toHaveBeenCalledWith({ messageId: "rated", verdict: "down", reason: "建议" });
-  expect((editor as HTMLInputElement).value).toBe("  建议  ");
+  expect((reopened as HTMLTextAreaElement).value).toBe("  建议  ");
 });
 
 it("keeps citation rank and pending state in compact chat, and Escape returns to the details toggle", () => {
@@ -126,4 +133,17 @@ it("keeps citation rank and pending state in compact chat, and Escape returns to
   fireEvent.keyDown(source, { key: "Escape" });
   expect(document.activeElement).toBe(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("does not allow a slow previous clipboard result to cover the latest receipt", async () => {
+  let finish!: () => void;
+  const slow = new Promise<boolean>(resolve => { finish = () => resolve(true); });
+  render(<I18nProvider initialLocale="en">
+    <CopilotKitV2CopyButton user onClick={() => slow} />
+    <CopilotKitV2CopyButton onClick={() => Promise.resolve(true)} />
+  </I18nProvider>);
+  fireEvent.click(screen.getByTestId("copilot-user-copy-button"));
+  await act(async () => { fireEvent.click(screen.getByTestId("chat-message-copy")); });
+  await act(async () => { finish(); });
+  expect(screen.getAllByRole("status").map(el => el.textContent)).toEqual(["", "Copied"]);
 });
