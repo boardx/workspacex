@@ -9,7 +9,7 @@ import { showConfirmDialog, showToast } from './ui';
 import { requestLocalActor, type LocalActor } from './localProjectDirectory';
 import { projectAccess, type ProjectRoles } from './localProjectRoles';
 import { icon } from './localProjectIcons';
-import { defaultCoverDataUri, renderHexProgressHtml } from './groupArtwork';
+import { defaultCoverDataUri, renderWorkshopProgress } from './groupArtwork';
 import { projectArtwork } from './localProjectArtwork';
 import './localProjectLobby.css';
 
@@ -150,7 +150,7 @@ function groupCard(group: Group, project: Project, active: string | undefined, a
         <span>${esc(names.slice(0, 3).join(t('、', ', '))) || t('暂无成员', 'No members yet')}${names.length > 3 ? '…' : ''}</span>
         ${names.length > 3 ? `<button type="button" data-expand="${id}" aria-expanded="false">${count}</button>` : `<span>${count}</span>`}
       </div>
-      <div class="lp-stats">${renderHexProgressHtml(done)}${reported ? `<span>${reported}</span>` : ''}
+      <div class="lp-stats">${renderWorkshopProgress(done, group.reportConfirmed)}${reported ? `<span>${reported}</span>` : ''}
         <time datetime="${esc(group.updatedAt)}">${groupUpdatedTime(group.updatedAt)}</time>
       </div>
       <footer>

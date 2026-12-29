@@ -10,8 +10,13 @@ export const transcriptDraftKey = (workshopId: string, interviewId: string) =>
 export function interviewGuideStarter(ws: Workshop, busy: boolean) {
   const topic = ws.steps[0];
   const user = ws.steps[1].fields['访谈对象'] || topic.fields['目标用户'];
-  const goal = ws.steps[1].fields['想了解什么'] || topic.chosen || topic.fields['本轮命题'] ||
-    [topic.fields['具体场景'], topic.fields['遇到的问题']].filter(Boolean).join(t('，', ', '));
+  const situation = [topic.fields['具体场景'], topic.fields['遇到的问题']].filter(Boolean).join(t('，', ', '));
+  const reservation = /空桌|空座|座位|reserved seat|seat reservation/i.test(situation) && /保留|预约|reserv/i.test(situation);
+  const goal = ws.steps[1].fields['想了解什么'] || (reservation
+    ? t('读者怎样判断预约保留时间，决定继续等候还是换一层找座？',
+      'How do readers check reservation expiry and decide whether to wait or try another floor?')
+    : situation ? t(`${situation}。当时怎样判断下一步该怎么做？`, `${situation}. How did you decide what to do next?`)
+      : topic.chosen || topic.fields['本轮命题']);
   const box = document.createElement('div');
   box.className = 'card-box';
   const title = document.createElement('strong');
@@ -38,7 +43,8 @@ export function interviewGuideStarter(ws: Workshop, busy: boolean) {
     }
     input.focus();
   };
-  box.append(title, hint, sample, fill);
+  box.append(title, fill, hint, sample);
+  fill.style.marginInlineStart = '12px';
   return box;
 }
 
@@ -77,7 +83,18 @@ export function reviewInterviewGuide(ws: Workshop, busy: boolean, confirm: () =>
     : step.interviews?.length
       ? t('确认新提纲后继续访谈。已有受访者、访谈记录和发现卡会保留。', 'Confirm to resume interviewing. Your participants, transcripts and discovery cards are preserved.')
       : t('请核对这些问题，确认提纲后即可开始访谈。', 'Review the questions and confirm the guide to start interviewing.');
-  box.append(heading, hint);
+  const adjust = document.createElement('button');
+  adjust.type = 'button';
+  adjust.className = 'ghost';
+  adjust.style.marginInlineStart = '12px';
+  adjust.textContent = t('调整提纲', 'Adjust guide');
+  adjust.disabled = busy;
+  adjust.onclick = () => {
+    const feedback = box.querySelector<HTMLTextAreaElement>('.iter-textarea');
+    feedback?.focus();
+    feedback?.scrollIntoView?.({ block: 'center' });
+  };
+  box.append(heading, adjust, hint);
   const questions = document.createElement('div');
   for (const key of ['主要问题', '扩展问题'] as const) {
     const row = document.createElement('p');
@@ -127,4 +144,53 @@ export function reviewInterviewGuide(ws: Workshop, busy: boolean, confirm: () =>
   copy.style.marginInline = '8px';
   box.append(copy, status);
   return box;
+}
+
+/** The preview frame outlives the conversation controls across rerenders. */
+export function bindGuidePreview(app: HTMLElement, ws: Workshop, editing: boolean) {
+  const head = app.querySelector<HTMLElement>('[data-artifact="1"] .artifact-head');
+  const frame = app.querySelector<HTMLIFrameElement>('[data-artifact="1"] iframe');
+  if (!head || !frame) return;
+  head.querySelector('.guide-actions')?.remove();
+  head.classList.add('guide-heading');
+  const step = ws.steps[1];
+  const actions = document.createElement('div');
+  actions.className = 'guide-actions';
+  const version = document.createElement('span');
+  version.textContent = (step.ready ? t('已确认', 'Confirmed') : t('草稿', 'Draft')) + ' V' + (step.guideVersion || 1);
+  const zoom = document.createElement('button');
+  zoom.type = 'button';
+  zoom.textContent = t('放大提纲', 'Enlarge guide');
+  zoom.disabled = editing;
+  zoom.onclick = () => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'guide-reader';
+    dialog.setAttribute('aria-label', zoom.textContent!);
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = t('返回提纲预览', 'Back to preview');
+    close.onclick = () => dialog.close();
+    const reader = document.createElement('iframe');
+    reader.setAttribute('sandbox', '');
+    reader.title = frame.title;
+    reader.srcdoc = frame.srcdoc.replaceAll('contenteditable="true"', 'contenteditable="false"') +
+      '<style>article [role="textbox"], article .field span{font-size:16px!important;line-height:1.7!important}</style>';
+    dialog.append(close, reader);
+    dialog.onclose = () => { dialog.remove(); zoom.focus({ preventScroll: true }); };
+    document.body.append(dialog);
+    dialog.showModal();
+  };
+  actions.append(version, zoom);
+  const confirm = app.querySelector<HTMLButtonElement>('[data-confirm-guide]');
+  if (!step.ready && confirm) {
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'primary';
+    next.dataset.confirmPreview = '';
+    next.textContent = t('确认提纲并开始访谈', 'Confirm and interview');
+    next.disabled = confirm.disabled || editing;
+    next.onclick = () => confirm.click();
+    actions.append(next);
+  }
+  head.append(actions);
 }

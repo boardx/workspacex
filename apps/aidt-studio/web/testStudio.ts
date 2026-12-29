@@ -1,6 +1,7 @@
 import { t } from './i18n';
 import { attachRecordingControl } from './recordingControl';
 import { createRecordingInputs } from './recordingInput';
+import { appendAssignments, appendTaskTimer, feedbackLabels } from './testRecords';
 import { quadrantKeys, type TestGrid, type TestSave, type testView } from './testWorkflow';
 import type { StepState } from './types';
 import { showConfirmDialog, showToast } from './ui';
@@ -47,9 +48,25 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
   draft.className = 'test-draft-status';
   draft.setAttribute('role', 'status');
   const saved = view.card === 7 ? view.latest > 7 : view.card === 8 ? view.feedback : Boolean(view.improvements);
+  let resetExtra: (() => void) | undefined;
   const syncDraft = () => {
     const dirty = view.dirty();
-    const message = dirty ? t('有未保存的修改', 'Unsaved changes') : saved ? t('已保存', 'Saved') : '';
+    const message = dirty ? view.card === 8 ? t('反馈未保存 · 右侧显示上次保存内容', 'Unsaved feedback · preview shows last save')
+      : t('有未保存的修改', 'Unsaved changes') : saved ? t('已保存', 'Saved') : '';
+    const confirm = document.querySelector<HTMLButtonElement>('#btn-confirm-step');
+    if (confirm) confirm.disabled = locked || dirty;
+    if (view.card === 9) primary.hidden = Boolean(confirm && saved && !dirty && view.complete);
+    if (view.card === 8) {
+      const header = document.querySelector('[data-artifact="8"] .artifact-head');
+      let warning = header?.querySelector('.test-saved-preview');
+      if (dirty && header && !warning) {
+        warning = document.createElement('small');
+        warning.className = 'test-saved-preview';
+        warning.textContent = t('仅展示上次保存', 'Last saved version');
+        header.append(warning);
+      }
+      if (!dirty) warning?.remove();
+    }
     if (draft.textContent !== message) draft.textContent = message;
     draft.classList.toggle('is-dirty', dirty);
     revert.hidden = !dirty;
@@ -65,6 +82,7 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
     if (!studio.isConnected || !current() || primary.disabled) return;
     const changed = [...fields].find(([key, input]) => input.value !== view.original(key));
     fields.forEach((input, key) => replaceText(input, view.original(key)));
+    resetExtra?.();
     changed?.[1].focus();
   };
   primary.setAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter');
@@ -89,17 +107,16 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
     ta.addEventListener('input', () => {
       view.update(key, ta.value);
       syncDraft();
-      const confirm = document.querySelector<HTMLButtonElement>('#btn-confirm-step');
-      if (confirm) confirm.disabled = locked || view.dirty();
     });
     return ta;
   }
 
+  const labels = feedbackLabels();
   const definitions = [
-    ['q-pos', t('+ 有效亮点', '+ Worked well'), t('用户觉得顺手或眼前一亮的地方', 'What worked smoothly?')],
-    ['q-neg', t('△ 痛点卡点', '△ Friction'), t('用户在哪一步犹豫、出错或卡住', 'Where did the user struggle?')],
-    ['q-ask', t('? 用户疑问', '? Questions'), t('用户主动提出的问题', 'What did the user ask?')],
-    ['q-new', t('✦ 新点子', '✦ Ideas'), t('现场想到的新功能或使用场景', 'New ideas sparked by the test')],
+    ['q-pos', labels.positive, t('用户觉得顺手或眼前一亮的地方', 'What worked smoothly?')],
+    ['q-neg', labels.negative, t('用户在哪一步犹豫、出错或卡住', 'Where did the user struggle?')],
+    ['q-ask', labels.question, t('用户主动提出的问题', 'What did the user ask?')],
+    ['q-new', labels.newIdea, t('现场想到的新功能或使用场景', 'New ideas sparked by the test')],
   ] as const;
   if (view.card === 8) {
     title.textContent = t('6-2 四格反馈表', '6-2 Feedback Grid');
@@ -107,6 +124,7 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
     goal.className = 'test-goal-summary';
     goal.textContent = t('本轮测试目标 · ', 'Testing goal · ') + view.goal;
     studio.append(goal);
+    if (!st.confirmed) resetExtra = appendTaskTimer(studio, { view, locked, current, syncDraft });
     if (!view.feedback && st.fields['现场反馈']) {
       const notes = document.createElement('p');
       notes.textContent = t('待归类的现场记录 · ', 'Unclassified notes · ') + st.fields['现场反馈'];
@@ -195,13 +213,18 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
     primary.id = 'save-test-feedback';
     primary.textContent = t('保存四象限反馈', 'Save feedback grid');
     primary.onclick = () => {
+      if (view.startedAt) {
+        showToast(t('请先标记任务是否完成，或清除计时。', 'Mark the task outcome or clear the timer first.'), 'warn');
+        studio.querySelector<HTMLButtonElement>('#test-time-complete')?.focus();
+        return;
+      }
       const values = Object.fromEntries(quadrantKeys.map(k => [k, inputs[k].value.trim()])) as TestGrid;
       if (!Object.values(values).some(Boolean)) {
         updateStatus(true);
         inputs.positive.focus();
         return;
       }
-      save({ action: 'save_feedback_grid', testGoal: view.goal, ...values }, [8, 9]);
+      save({ action: 'save_feedback_grid', testGoal: view.goal, ...values, ...view.extraFields() }, [8, 9]);
     };
     secondary.textContent = t('查看测试清单', 'Review checklist');
     secondary.onclick = back;
@@ -211,10 +234,12 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
     const label = first ? t('本轮唯一测试目标', 'Single testing goal') : t('本轮优先改进项', 'Priority improvements');
     title.textContent = (first ? '6-1 ' : '6-3 ') + label;
     if (first && (view.prototype || view.purpose)) {
-      const context = document.createElement('div');
+      const context = document.createElement('details');
       context.className = 'test-prototype-context';
-      context.textContent = [view.prototype && t(`待测原型 · ${view.prototype}`, `Prototype · ${view.prototype}`),
-        view.purpose && t(`验证方向 · ${view.purpose}`, `Purpose · ${view.purpose}`)].filter(Boolean).join('\n');
+      const summary = document.createElement('summary');
+      summary.textContent = t('查看待测原型说明', 'Review prototype details');
+      context.append(summary, [view.prototype && t(`待测原型 · ${view.prototype}`, `Prototype · ${view.prototype}`),
+        view.purpose && t(`验证方向 · ${view.purpose}`, `Purpose · ${view.purpose}`)].filter(Boolean).join('\n'));
       studio.append(context);
     }
     const ta = field(first ? 'goal' : 'improvements', label, first
@@ -239,7 +264,7 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
           use.type = 'button';
           use.id = 'test-use-' + key;
           use.className = 'ghost test-use';
-          use.textContent = t('引入改进草稿', 'Use in draft');
+          use.textContent = key === 'newIdea' ? t('引用到改进项', 'Use in improvements') : t('引入改进草稿', 'Use in draft');
           use.setAttribute('aria-label', use.textContent + ' · ' + heading.textContent);
           use.disabled = busy;
           use.onclick = () => {
@@ -252,13 +277,17 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
           };
           entry.append(use);
         }
-        details.append(entry);
+        if (key === 'newIdea') {
+          entry.className = 'test-idea-preview';
+          studio.append(entry);
+        } else details.append(entry);
       });
-      studio.append(details);
+      if (details.childElementCount > 1) studio.insertBefore(details, studio.querySelector('.test-idea-preview'));
     }
-    ta.style.cssText = 'width:100%;min-height:82px;padding:10px;border:1px solid var(--border);border-radius:8px;box-sizing:border-box;resize:vertical';
+    ta.style.cssText = `width:100%;min-height:${first ? 56 : 82}px;padding:10px;border:1px solid var(--border);border-radius:8px;box-sizing:border-box;resize:vertical`;
     studio.append(ta);
-    if (!st.confirmed) studio.append(recordingInput(ta, label));
+    if (!st.confirmed && !first) studio.append(recordingInput(ta, label));
+    if (!first && (!st.confirmed || view.value('plan'))) resetExtra = appendAssignments(studio, ta, { view, locked, current, syncDraft });
     primary.id = first ? 'save-test-goal' : 'save-test-improvements';
     primary.textContent = first ? t('保存测试目标，填写反馈', 'Save goal and record feedback')
       : t('保存四象限与改进项', 'Save grid and improvements');
@@ -272,10 +301,11 @@ export function appendTestForm(studio: HTMLElement, { st, view, busy, current, s
       if (first) save({ action: 'update_field', key: '测试目标', value }, [7]);
       else {
         const grid = Object.fromEntries(quadrantKeys.map(k => [k, view.value(k).trim()])) as TestGrid;
-        save({ action: 'save_feedback_grid', testGoal: view.goal, ...grid, improvements: value }, [9]);
+        save({ action: 'save_feedback_grid', testGoal: view.goal, ...grid, improvements: value, ...view.extraFields() }, [9]);
       }
     };
     bar.append(primary);
+    if (first && !st.confirmed) bar.append(recordingInput(ta, label));
     if (!first) {
       secondary.textContent = t('带着改进项回到第 05 步', 'Iterate the Step 05 prototype');
       secondary.onclick = () => {

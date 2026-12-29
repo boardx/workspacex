@@ -65,7 +65,7 @@ beforeEach(() => {
   setLang('zh');
 });
 
-test.each([3, 4, 5])('generates and syncs %i personas once, preserving a pending indicator across renders', async (count) => {
+test.each([1, 2, 3, 4, 5])('generates and syncs %i personas once, preserving a pending indicator across renders', async (count) => {
   const ui = mount();
   const ids = Array.from({ length: count }, (_, i) => String(i));
   ui.generate.mockResolvedValue(workshop(ids));

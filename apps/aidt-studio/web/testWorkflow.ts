@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { assignmentRows } from './testRecords';
 import type { StepState, Workshop } from './types';
 
 export type TestCard = 7 | 8 | 9;
@@ -26,7 +27,7 @@ export function testTasks(st: StepState, checklistSaved: boolean) {
     {
       id: 's6-feedback', label: t('四格反馈表', 'Feedback Grid'), done: latest >= 9,
       action: t('邀请用户试用原型，记录真实的操作和原话。只填写有观察依据的格子。', 'Observe a participant using the prototype. Fill only the quadrants supported by evidence.'),
-      showTimer: true, timerLabel: t('🎙 10 分钟用户测试录音', '🎙 10-Min User Test Recording'),
+      showTimer: true, timerLabel: t('🎙 10 分钟录音 · 与任务计时分开', '🎙 10-min recording · separate from task timer'),
     },
     {
       id: 's6-confirm', label: t('迭代记录卡', 'Iteration Record'), done: Boolean(st.confirmed),
@@ -44,7 +45,7 @@ export function testView(ws: Workshop, drafts: Drafts) {
   const purpose = ws.steps[4]?.fields?.['原型用途']?.trim();
   const progress = testProgress(st, Boolean(ws.artifacts.saved[7]));
   const prefix = `s6-${ws.id}-`;
-  const keys = { 7: ['goal'], 8: quadrantKeys, 9: ['improvements'] } as const;
+  const keys = { 7: ['goal'], 8: [...quadrantKeys, 'timing', 'startedAt'], 9: ['improvements', 'plan'] } as const;
   type Key = typeof keys[TestCard][number];
   const dirty = (card: TestCard) => keys[card].some(key => drafts[prefix + key] !== undefined);
   // A chat reply can advance the workflow while a form is still being edited.
@@ -52,13 +53,28 @@ export function testView(ws: Workshop, drafts: Drafts) {
   const editing = !st.confirmed && ([7, 8, 9] as const).find(card => card <= progress.latest && dirty(card));
   const requested = Number(drafts[prefix + 'card']);
   const card: TestCard = editing || ((requested === 7 || requested === 8) && requested <= progress.latest ? requested : progress.latest);
-  const original = (key: Key) => key === 'goal' || key === 'improvements' ? progress[key] : st.feedbackGrid?.[key] || '';
+  const original = (key: Key) => {
+    if (key === 'timing') return st.fields['测试计时'] || '';
+    if (key === 'startedAt') return '';
+    if (key === 'plan') return st.fields['迭代分工'] || '';
+    return key === 'goal' || key === 'improvements' ? progress[key] : st.feedbackGrid?.[key] || '';
+  };
   return {
     ...progress, card, original, prototype, purpose,
     value: (key: Key) => drafts[prefix + key] ?? original(key),
     update(key: Key, value: string) {
       if (value.trim() === original(key).trim()) delete drafts[prefix + key];
       else drafts[prefix + key] = value;
+    },
+    get startedAt() { return Number(drafts[prefix + 'startedAt']) || 0; },
+    set startedAt(timestamp: number) {
+      if (timestamp) drafts[prefix + 'startedAt'] = String(timestamp);
+      else delete drafts[prefix + 'startedAt'];
+    },
+    extraFields() {
+      const key = card === 8 ? 'timing' : 'plan';
+      const value = drafts[prefix + key];
+      return value === undefined ? {} : { fields: { [key === 'timing' ? '测试计时' : '迭代分工']: value } };
     },
     dirty: () => dirty(card),
     select(next: TestCard) { drafts[prefix + 'card'] = String(next); },
@@ -71,7 +87,7 @@ export function testView(ws: Workshop, drafts: Drafts) {
 
 export type TestSave =
   | { action: 'update_field'; key: '测试目标'; value: string }
-  | ({ action: 'save_feedback_grid'; testGoal: string; improvements?: string } & TestGrid)
+  | ({ action: 'save_feedback_grid'; testGoal: string; improvements?: string; fields?: Partial<Record<'测试计时' | '迭代分工', string>> } & TestGrid)
   | { action: 'confirm_step'; artifacts: Array<{ index: number; html: string }> };
 
 // Card 6-3 already exists before the first improvement is entered. A nonempty
@@ -81,7 +97,14 @@ export function iterationMatches(st: StepState, html?: string | null) {
   const card = new DOMParser().parseFromString(html, 'text/html');
   const expected = st.fields['本轮改进']?.trim() ||
     (st.fields['优先改进项'] ?? st.fields['结论与下一步'] ?? '').trim();
-  return card.querySelector('.now [data-field]')?.textContent?.trim() === expected;
+  if (card.querySelector('.now [data-field]')?.textContent?.trim() !== expected) return false;
+  const plan = st.fields['迭代分工'];
+  const rows = card.querySelectorAll('.test-plan-table tbody tr');
+  if (!rows.length) return !plan; // Existing cards predate assignment rows.
+  return assignmentRows(plan).every((row, i) => row.every((value, j) => {
+    const text = rows[i]?.querySelectorAll('td')[j]?.textContent;
+    return value ? text === value : text === '待安排' || text === 'Unassigned';
+  }));
 }
 
 export function verifyIteration(st: StepState, html?: string | null) {
@@ -98,7 +121,10 @@ function cardsMatch(ws: Workshop, change: TestSave, cards: number[]) {
   if (change.action === 'update_field') return card(7).querySelector('.context [data-field]')?.textContent === change.value;
   if (cards.includes(9) && !iterationMatches(ws.steps[5], ws.artifacts.saved[9])) return false;
   if (!cards.includes(8)) return true;
-  const grid = card(8).querySelectorAll('.feedback [data-field]');
+  const feedback = card(8);
+  const timing = change.fields?.['测试计时'];
+  if (timing !== undefined && (feedback.querySelector('.test-task-time')?.textContent ?? '') !== timing) return false;
+  const grid = feedback.querySelectorAll('.feedback [data-field]');
   return quadrantKeys.every((k, i) => grid[i]?.textContent === change[k]);
 }
 
@@ -114,6 +140,7 @@ export function verifyTestSave(id: string, ws: Workshop, change: TestSave, cards
     if (change.action === 'update_field' && progress.goal === change.value) return;
     if (change.action === 'save_feedback_grid' && progress.goal === change.testGoal &&
         quadrantKeys.every(k => st.feedbackGrid?.[k] === change[k]) &&
+        Object.entries(change.fields ?? {}).every(([key, value]) => (st.fields[key] ?? '') === value) &&
         (change.improvements === undefined || progress.improvements === change.improvements)) return;
   }
   throw new Error(t('未能核实本次保存，请检查后重试。', 'Could not verify the save. Check the result and retry.'));

@@ -32,3 +32,53 @@
 @container (max-width: 570px) {
   .dschool-test-studio .dschool-quad-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.conversation:has(.dschool-test-studio) > .turn:first-child > p { display: none; }
+.conversation:has(.dschool-test-studio) > .turn:first-child { padding-block: 5px; }
+.card-box.dschool-test-studio { gap: 8px; padding: 10px 12px; }
+.dschool-test-studio .test-prototype-context { padding: 6px 10px; }
+.dschool-test-studio summary { cursor: pointer; }
+.dschool-test-studio .dschool-loop-bar { padding: 7px; justify-content: start; }
+.dschool-test-studio .dschool-rules-strip { padding: 5px 8px; }
+.dschool-test-studio .dschool-proto-thumb { width: 164px; }
+.dschool-test-studio .dschool-proto-thumb:only-child {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  width: 100%;
+}
+.dschool-test-studio .dschool-proto-thumb:only-child img { width: 42%; max-width: 210px; height: 94px; object-fit: contain; }
+.dschool-test-studio .dschool-proto-thumb span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  margin: auto;
+}
+.dschool-test-studio .dschool-proto-thumb:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.dschool-test-studio .test-idea-preview {
+  background: var(--surface-2);
+  padding: 8px 10px;
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.test-saved-preview { color: #994500; }
+.test-task-clock { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.test-task-clock button { padding: 5px 8px; font-size: 12px; }
+.test-task-clock button[hidden], .dschool-test-studio .dschool-loop-bar button[hidden] { display: none; }
+.test-assignments { font-size: 13px; }
+.test-assignments > div {
+  display: grid;
+  grid-template-columns: auto 2fr 1fr 1.4fr;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+.test-assignments input { border: 1px solid var(--border); border-radius: 6px; min-width: 0; width: 100%; box-sizing: border-box; padding: 6px; }
+@container (max-width: 410px) {
+  .test-assignments > div { grid-template-columns: auto 1fr 1fr; }
+  .test-assignments input:first-of-type { grid-column: 2 / 4; }
+  .test-assignments strong { grid-row: 1 / 3; }
+}
