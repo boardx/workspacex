@@ -86,8 +86,10 @@ describe("所有列表页的卡片都走 ResourceCard（版式单源）", () => 
     expect(read(file)).toContain("@/components/ui/resource-card");
   });
 
-  it("研究卡片不再有自己的版式（无封面图、无专属 article）", () => {
+  it("研究卡片通过 ResourceCard 的 media 槽展示封面，复用共享卡片结构", () => {
     const src = read("components/research-studio/research-history-card.tsx");
+    expect(src).toContain("<ResourceCard");
+    expect(src).toContain("media={");
     expect(src).not.toContain("next/image");
     expect(src).not.toContain("<article");
   });

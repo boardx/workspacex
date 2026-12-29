@@ -252,6 +252,35 @@ describe("F168 guided research home live data", () => {
     expect(cards()).toEqual(["research-history-grs-old", "research-history-grs-new"]);
   });
 
+  it("shows the themed cover and a single title when the goal repeats the title", async () => {
+    const session = createdSession("grs-citrus");
+    session.title = "江西赣南脐橙";
+    session.brief.goal = "  江西赣南脐橙  ";
+    listGuidedResearchSessions.mockResolvedValueOnce({ items: [session] });
+    render(<GuidedResearchFlow step="home" onStepChange={vi.fn()} />);
+
+    const card = await screen.findByTestId("research-history-grs-citrus");
+    expect(screen.getByTestId("research-cover-grs-citrus").style.backgroundImage).toContain("/research/citrus.webp");
+    expect(card.textContent?.match(/江西赣南脐橙/g)).toHaveLength(1);
+    expect(card.querySelector('[role="progressbar"]')).toBeNull();
+    expect(getResearchRuntime).not.toHaveBeenCalled();
+  });
+
+  it("keeps the grid when filtering to one item and restores all projects from the status tabs", async () => {
+    listGuidedResearchSessions.mockResolvedValueOnce({
+      items: [createdSession("grs-first"), { ...createdSession("grs-second"), status: "completed" }],
+    });
+    render(<GuidedResearchFlow step="home" onStepChange={vi.fn()} />);
+
+    const card = await screen.findByTestId("research-history-grs-first");
+    fireEvent.click(screen.getByRole("button", { name: /进行中 1 项研究/ }));
+    expect(screen.queryByTestId("research-history-grs-second")).toBeNull();
+    expect(card).not.toHaveClass("md:flex-row");
+    fireEvent.click(screen.getByRole("button", { name: /全部 2 项研究/ }));
+    expect(screen.getByTestId("research-history-grs-second")).toBeVisible();
+    expect(listGuidedResearchSessions).toHaveBeenCalledTimes(1);
+  });
+
   it("uses the shared Studio list-page width and card density", async () => {
     listGuidedResearchSessions.mockResolvedValueOnce({
       items: [{
