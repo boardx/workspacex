@@ -138,7 +138,7 @@ describe("step-aligned research transitions", () => {
   it.each([
     ["brief", "下一步：研究计划", "plan", "正在生成研究计划"],
     ["directions", "生成研究计划", "plan", "正在生成研究计划"],
-    ["outline", "生成报告", "report", "正在获取资料"],
+    ["outline", "确认计划，开始研究", "report", "正在获取资料"],
   ] as const)("moves %s to its destination before generation finishes", async (node, action, stage, loading) => {
     vi.mocked(getResearchRuntime).mockResolvedValue(node === "outline" ? {...runtimeFixture(node),tasks:[],sources:[]} : runtimeFixture(node));
     let emit: Parameters<typeof executeResearchRuntime>[1];

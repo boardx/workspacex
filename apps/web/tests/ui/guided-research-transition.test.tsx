@@ -18,8 +18,10 @@ describe("confirm and generate the next research step", () => {
     vi.mocked(getResearchRuntime).mockResolvedValue(before);
     vi.mocked(executeResearchRuntime).mockImplementationOnce((_input, callback) => { emit = callback; return new Promise(resolve => { confirm = resolve; }); });
     render(<GuidedResearchLive sessionId={before.sessionId} onBack={vi.fn()} />);
-    fireEvent.click(await screen.findByRole("button", { name: from === "directions" ? "生成研究计划" : from === "outline" ? "生成报告" : "下一步：研究计划" }));
+    fireEvent.click(await screen.findByRole("button", { name: from === "directions" ? "生成研究计划" : from === "outline" ? "确认计划，开始研究" : "下一步：研究计划" }));
     if (from === "outline") {
+      const trigger = screen.getByTitle("研究步骤");
+      if (!trigger.closest("details")?.open) fireEvent.click(trigger);
       const destination = within(screen.getByRole("navigation", {name:"研究步骤"})).getByRole("button", {name:/生成报告/});
       expect(destination).toHaveAttribute("aria-current", "step");
       expect(destination).toHaveAttribute("aria-busy", "true");
@@ -129,7 +131,7 @@ it.each(["brief", "directions", "outline"] as const)("reconfirms an available hi
   let finish!: (value: GuidedResearchRuntime) => void;
   vi.mocked(executeResearchRuntime).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   render(<GuidedResearchLive sessionId={current.sessionId} initialNode={node} onBack={vi.fn()} />);
-  const confirm = await screen.findByRole("button", { name: node === "directions" ? "生成研究计划" : node === "outline" ? "生成报告" : "下一步：研究计划" });
+  const confirm = await screen.findByRole("button", { name: node === "directions" ? "生成研究计划" : node === "outline" ? "确认计划，开始研究" : "下一步：研究计划" });
   expect(confirm).toBeEnabled();
   fireEvent.click(confirm);
   expect(screen.getByTestId("research-step-loading")).toBeInTheDocument();
