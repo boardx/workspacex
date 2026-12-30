@@ -63,4 +63,32 @@ describe("spatial home preview", () => {
     expect(el("tasks").querySelector("b")).toHaveTextContent("3");
     expect(el("recent-0")).toBeVisible();
   });
+  it("keeps unassigned, room and personal drafts isolated when the composer scope changes", async () => {
+    HTMLDialogElement.prototype.showModal ??= function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close ??= function () {
+      this.open = false;
+    };
+    render(<SpatialHome />);
+    const el = screen.getByTestId;
+    await screen.findByTestId("room-list-1");
+    const write = (value: string) => fireEvent.change(el("ask-input"), { target: { value } });
+    write("未关联项目");
+    fireEvent.click(el("room-list-0"));
+    expect(el("ask-input")).toHaveValue("");
+    write("白板草稿");
+    fireEvent.click(el("room-list-1"));
+    write("咨询草稿");
+    fireEvent.click(el("context"));
+    fireEvent.click(el("scope-1"));
+    expect(el("ask-input")).toHaveValue("白板草稿");
+    fireEvent.click(el("all-rooms"));
+    expect(el("ask-input")).toHaveValue("未关联项目");
+    fireEvent.click(el("mode-personal"));
+    expect(el("ask-input")).toHaveValue("");
+    write("我的笔记");
+    fireEvent.click(el("mode-team"));
+    expect(el("ask-input")).toHaveValue("未关联项目");
+  });
 });

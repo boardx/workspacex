@@ -15,6 +15,7 @@ import {
 import { rooms } from "./home-model";
 export function useCollaboration(
   zone: number,
+  scope: number,
   select: (index: number) => void,
   onReady: (i: number, message: string | null) => void,
 ) {
@@ -73,7 +74,7 @@ export function useCollaboration(
     open(null);
   }
   const [drafts, save] = useState<Record<string, string>>({});
-  const draftKey = mode + "/" + index;
+  const draftKey = mode + "/" + scope;
   useEffect(() => {
     if (!panel) return;
     const handle = (event: KeyboardEvent) => {
@@ -103,7 +104,7 @@ export function useCollaboration(
     assign,
     write: (text: string) => amend((m) => ({ ...m, messages: [...m.messages, text] })),
     note: drafts[draftKey] ?? "",
-    remember: (text: string, i = index) => save((old) => ({ ...old, [mode + "/" + i]: text })),
+    remember: (text: string, i = scope) => save((old) => ({ ...old, [mode + "/" + i]: text })),
   };
 }
 export type TeamSession = ReturnType<typeof useCollaboration>;

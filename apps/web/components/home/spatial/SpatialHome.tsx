@@ -90,7 +90,7 @@ export function SpatialHome({
   const [favorites, save] = useState<number[]>([]);
   const [preview, state] = useState<Preview | null>(null);
 
-  const team = useCollaboration(zone, select, (i, text) => {
+  const team = useCollaboration(zone, scope, select, (i, text) => {
     log((old) => {
       const changed = { ...old };
       if (text) changed[i] = text;
@@ -112,6 +112,7 @@ export function SpatialHome({
     if (team.index === 0 && team.mission.decision) onPlan?.(team.mission.decision.includes("轮架") ? 1 : 0);
   }, [team.mission.decision, team.index, onPlan]);
   function select(i: number) {
+    invalidInput(false);
     locate(i);
     if (i >= 0) archive(false);
     limit(i);
@@ -203,6 +204,7 @@ export function SpatialHome({
                 key={name}
                 data-testid={"scope-" + i}
                 onClick={() => {
+                  invalidInput(false);
                   limit(i - 1);
                   show(null);
                 }}
