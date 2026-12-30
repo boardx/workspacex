@@ -158,17 +158,7 @@ export function TaskWorkbenchEmptyState({
   inProject?: boolean;
 }): JSX.Element {
   const { locale, t } = useI18n();
-  const [firstVisit, setFirstVisit] = React.useState(false);
-  React.useEffect(() => {
-    if (!centered || !isDraft) return;
-    const key = "wsx:chat:first-send-hint";
-    try {
-      if (!localStorage.getItem(key)) {
-        setFirstVisit(true);
-        localStorage.setItem(key, "seen");
-      }
-    } catch { /* Storage is optional. */ }
-  }, [centered, isDraft]);
+  const firstVisit = useChatEntryLayout()?.noConversations;
   const [toolsOpen] = useChatPopoverSlot("chat-composer-tools");
   if (centered) {
     return (

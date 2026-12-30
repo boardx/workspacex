@@ -3,6 +3,7 @@ import { ForbiddenException } from "@nestjs/common";
 import { AgentStarterImportController } from "../../src/interface/controllers/agent-starter-import.controller";
 import { SkillStarterImportController } from "../../src/interface/controllers/skill-starter-import.controller";
 import { operations } from "../../../../packages/contracts/src/wave2-runtime";
+import { operations as roleOperations } from "../../../../packages/contracts/src/agent-role";
 import { OFFICIAL_ROLE_UPGRADE_REPOSITORY } from "../../src/application/agent-import/upgrade-official-roles";
 import { toOrgId } from "../../src/domain/org-id";
 const input = { packId: "official-role-pack", packVersion: "1.0.0", idempotencyKey: "enable-test", expectedOrgId: "org-a" };
@@ -36,6 +37,44 @@ import { PRINCIPAL_RESOLVER_PORT } from "../../src/application/ports/principal-r
 import { IDENTITY_REPOSITORY } from "../../src/application/identity/ports";
 import { AGENT_STARTER_IMPORT_REPOSITORY, AGENT_STARTER_PACK_SOURCE, OFFICIAL_AGENT_ROLE_PACK_IMPORT_REPOSITORY, WORKFLOW_DEFINITION_STORE } from "../../src/application/agent-import/ports";
 import { SKILL_STARTER_IMPORT_REPOSITORY, SKILL_STARTER_PACK_SOURCE } from "../../src/application/skill-import/ports";
+
+it.each(["admin", "consultant"])("reading the official offer as %s never starts a skill or agent import", async (orgRole) => {
+  const principal = { userId: "reader", orgId: toOrgId("org-a") };
+  const membership = vi.fn(async () => ({ orgRole }));
+  const importedOfficialStableNames = vi.fn(async () => []);
+  const importAccess = vi.fn();
+  const commands = { load: importAccess, findExisting: importAccess, persistVerified: importAccess, recordFailure: importAccess };
+  @Module({
+    controllers: [AgentStarterImportController],
+    providers: [
+      { provide: APP_GUARD, useClass: PrincipalGuard },
+      { provide: PRINCIPAL_RESOLVER_PORT, useValue: { resolve: async () => principal } },
+      { provide: IDENTITY_REPOSITORY, useValue: { findOrgMembership: membership } },
+      { provide: OFFICIAL_AGENT_ROLE_PACK_IMPORT_REPOSITORY, useValue: { ...commands, importedOfficialStableNames } },
+      { provide: OFFICIAL_ROLE_UPGRADE_REPOSITORY, useValue: { offers: async () => [] } },
+      { provide: WORKFLOW_DEFINITION_STORE, useValue: { isRegistered: importAccess } },
+      ...[AGENT_STARTER_IMPORT_REPOSITORY, AGENT_STARTER_PACK_SOURCE, SKILL_STARTER_IMPORT_REPOSITORY, SKILL_STARTER_PACK_SOURCE]
+        .map((provide) => ({ provide, useValue: commands })),
+    ],
+  })
+  class OfferHttpModule {}
+  const app = await NestFactory.create(OfferHttpModule, { logger: false });
+  try {
+    await app.listen(0, "127.0.0.1");
+    const op = roleOperations.getOfficialRolePackOffer;
+    const response = await fetch(`${await app.getUrl()}${op.path}`, { method: op.method });
+    expect(response.status).toBe(200);
+    const offer = op.out.parse(await response.json());
+    expect(offer.canEnable).toBe(orgRole === "admin");
+    expect(offer.pending.length).toBeGreaterThan(0);
+    expect(offer.requiredSkillPacks.length).toBeGreaterThan(0);
+    expect(importedOfficialStableNames).toHaveBeenCalledWith(principal.orgId);
+    expect(membership).toHaveBeenCalledWith(principal.userId, principal.orgId);
+    expect(importAccess).not.toHaveBeenCalled();
+  } finally {
+    await app.close();
+  }
+});
 
 it.each(["/admin/skills/starter-pack-imports", "/admin/agents/starter-pack-imports"])("rejects real in-flight HTTP %s after the same session switches org", async (path) => {
   let currentOrg = "org-a";

@@ -3,12 +3,12 @@
 /** Shared canonical composer surface. Controllers keep all transport, voice, permission and queue state. */
 import { chatComposerSurface } from "@/components/chat/chat-composer-style";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { useChatEntryLayout } from "./chat-entry-layout";
+import { expandedChatDraft, useChatEntryLayout } from "./chat-entry-layout";
 import { OrganizationDecisionReference } from "./organization-decision-reference";
 import { cn } from "@/lib/utils";
 
 import { useI18n } from "@/lib/i18n/provider";
-import { ChatNoAgentsHint } from "./chat-no-agents-hint";
+import { FirstAiExamples } from "./first-ai-examples";
 import { ComposerStatusBar } from "./chat-composer-status-bar";
 import { QueuedMessagesPanel } from "@/components/chat/workbench/queued-messages-panel";
 import { QueueNextTurnAction } from "@/components/chat/workbench/queue-next-turn-action";
@@ -39,7 +39,9 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
   const { t, locale } = useI18n();
   const [pasteBlocked, setPasteBlocked] = useState(false);
   const centered = starterTemplates != null;
-  const mainChat = useChatEntryLayout() !== null || centered;
+  const layout = useChatEntryLayout();
+  const mainChat = layout !== null || centered;
+  const [setupTarget, setSetupTarget] = useState<HTMLDivElement | null>(null);
   const reference = useContext(OrganizationDecisionReference);
   const showInlineDecision = mainChat && !reference;
   const placeholder = mainChat
@@ -115,8 +117,10 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
     （深色 = 基线 ⊕ 已落定，浅灰 = 识别中 + 闪烁光标），textarea 自己的文字透明；
     textarea 仍是真实值的唯一载体（e2e 读的是 `inputValue()`），镜像只是颜色。
   */
+  const expandFirstDraft = centered && layout?.noConversations && expandedChatDraft(inputDraft);
   const editor = (
-    <div className={cn("relative min-w-0", mainChat && "my-1.5 flex-1 max-[360px]:order-first max-[360px]:my-0 max-[360px]:basis-full")}>
+    <div className={cn("relative min-w-0", mainChat && "my-1.5 flex-1 max-[360px]:order-first max-[360px]:my-0 max-[360px]:basis-full",
+      expandFirstDraft && "max-sm:order-first max-sm:my-0 max-sm:basis-full")}>
       {dictating ? (() => {
         const dark = appendTranscript(speech.baseText, speech.committedText);
         const full = appendTranscript(dark, speech.partialText);
@@ -281,7 +285,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
           selectedAgentId={selectedAgentId}
           onSelect={(agentId) => onSelectAgent(agentId)}
           onListingsChanged={agentOptions.status === "ready" ? agentOptions.reload : undefined}
-          autoEnableOfficial
+          setupTarget={setupTarget}
           disabled={pickerDisabled}
         />
       </span>
@@ -289,8 +293,23 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
     </>
   );
 
+  const firstTask = centered && layout?.noConversations && !initialChatThreadId && !isGuestLocal &&
+    canWrite && !archived && !focusedSkill && !reference && !voiceDraftInProgress && !attachOpen && !pickerOpen && !runIsRunning;
+  const showExamples = firstTask && !hasDraft && !inputDraft;
+  const showDraftHint = firstTask && expandFirstDraft;
   return (
     <>
+        {showDraftHint && (
+          <p className="mb-3 text-center text-13 leading-relaxed text-muted-foreground" data-testid="first-ai-draft">
+            {locale === "zh-CN" ? "检查草稿，确认后再发送。使用 AI 可能消耗额度。" : "Review your draft before sending. AI use may consume credits."}
+          </p>
+        )}
+        {showExamples && <FirstAiExamples onChoose={(text) => {
+          if (inputDraft || attach.attachments.length || runIsRunning) return;
+          setInputDraft(text);
+          setEmptySendHint(false);
+          composerInputRef.current?.focus();
+        }} />}
         <div
           className={cn(
             chatComposerSurface,
@@ -368,9 +387,8 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
                 </button>
               </span>
             ) : null}
-            {!isGuestLocal && agentOptions.status === "ready" && agentOptions.agents.length === 0 ? (
-              <ChatNoAgentsHint testId="copilotkit-v2-no-agents-hint" />
-            ) : null}
+            {!isGuestLocal && !focusedSkill && canWrite && !archived && agentOptions.status === "ready" && agentOptions.agents.length === 0
+              ? <div ref={setSetupTarget} /> : null}
             {mainChat ? null : editor}
             <div className="min-w-0">
               {mainChat ? skillPanel : null}
