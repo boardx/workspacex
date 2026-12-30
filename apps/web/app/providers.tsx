@@ -6,6 +6,7 @@ import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MeetingSessionProvider } from "@/components/workspace-messaging/meeting/meeting-session";
 import { SessionProvider } from "@/components/session/session-provider";
+import { FeedbackProvider } from "@/components/feedback/feedback-provider";
 import { CreditConsumptionNotice } from "@/components/billing/credit-consumption-notice";
 import { GlobalErrorReporter } from "@/components/system/global-error-reporter";
 import { BrowserTitleProvider } from "@/components/system/browser-title";
@@ -51,7 +52,9 @@ export function Providers(
           <CreditConsumptionNotice />
           <DisablePageZoom />
           <MeetingSessionProvider>
-            <BrowserTitleProvider>{children}</BrowserTitleProvider>
+            <FeedbackProvider floating>
+              <BrowserTitleProvider>{children}</BrowserTitleProvider>
+            </FeedbackProvider>
           </MeetingSessionProvider>
         </SessionProvider>
       </EditionProvider>
