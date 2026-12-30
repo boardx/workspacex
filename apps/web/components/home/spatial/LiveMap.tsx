@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ActivityDetail, ActivityPin } from "./Activity";
+import { roomSignal } from "./room-signals";
 import type { ActivityGroup } from "./activity-model";
 import { roomIcons } from "./shared";
 import {
@@ -109,6 +110,11 @@ export function LiveMap({
       overview={
         live ? (
           <>
+            <p className="wx-signal-hint">
+              {zh
+                ? "点白板直接进入 · 点灯、角标或房间名查看全部"
+                : "Select a board to open it. Select a lamp, badge or room name for all activity."}
+            </p>
             <nav className="wx-places" aria-label={zh ? "工作空间" : "Workspaces"}>
               {places.map((room, i) => {
                 const Icon = roomIcons[i]!;
@@ -144,6 +150,7 @@ export function LiveMap({
       }
       zone={live ? spot : zone}
       select={live ? setSpot : select}
+      signals={live ? groups.map((g) => roomSignal(g, zh)) : undefined}
       liveSeats={Math.min(3, groups?.[0]?.entries[0]?.participantCount ?? 0)}
       mode={mode}
       config={config}

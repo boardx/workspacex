@@ -1,5 +1,7 @@
 import * as T from "three";
 import { makeCampus } from "./campus";
+import { mountDisplays } from "./room-displays";
+import type { RoomSignal } from "./room-signals";
 
 const DRAG_THRESHOLD = 5;
 
@@ -13,7 +15,15 @@ export function renderCampus(
     personal,
     stage,
     liveSeats,
-  }: { liveSeats?: number | undefined; preset: number; lowPower: boolean; personal: boolean; stage: number },
+    signals,
+  }: {
+    signals?: readonly RoomSignal[] | undefined;
+    liveSeats?: number | undefined;
+    preset: number;
+    lowPower: boolean;
+    personal: boolean;
+    stage: number;
+  },
 ) {
   const context = canvas.getContext("webgl2", { alpha: true, antialias: !lowPower, powerPreference: "low-power" });
   if (!context) throw new Error("WebGL 2 unavailable");
@@ -26,7 +36,9 @@ export function renderCampus(
   });
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-11, 11, 5, -5, 0.1, 90);
-  const model = makeCampus(preset, stage, personal, liveSeats);
+  const model = makeCampus(preset, stage, personal, liveSeats, !!signals);
+  const displays = signals ? mountDisplays(model, preset) : null;
+  let compact = false;
   const key = new T.DirectionalLight(0xfff4e7, 1.78);
   key.position.set(-5, 12, 6);
   key.castShadow = !lowPower;
@@ -69,9 +81,14 @@ export function renderCampus(
     cx += (targetX - cx) * rate;
     scale += (targetScale - scale) * rate;
     const ratio = width / height;
-    const w = Math.max(22.3, ratio * (8.1 + Math.abs(yaw) * 6)) / scale,
+    const nextCompact = width < 620 && zone < 0;
+    if (compact !== nextCompact && signals) {
+      compact = nextCompact;
+      displays?.update(signals, compact);
+    }
+    const w = Math.max(22.3, ratio * ((displays ? 7.55 : 8.1) + Math.abs(yaw) * 6)) / scale,
       h = w / ratio;
-    const y = 1.42 + h * (tags[0]?.classList.contains("wx-beacon") ? 0.086 : 0.034);
+    const y = 1.42 + h * (displays ? (compact ? 0.16 : 0.055) : 0.034);
     camera.position.set(
       cx + 35 * Math.sin(yaw) * Math.cos(angle),
       y + 35 * Math.sin(angle),
@@ -154,7 +171,16 @@ export function renderCampus(
       camera,
     );
     const hit = ray.intersectObject(model, true)[0];
-    if (hit) select(clamp(Math.round(hit.point.x / 6.6) + 1, 0, 2));
+    if (!hit) return;
+    const display = displays?.hit(hit.object, hit.uv);
+    if (display) {
+      const tag = tags[display.index];
+      const link = tag?.querySelector("a");
+      if (display.direct && link) link.click();
+      else select(display.index);
+      return;
+    }
+    select(clamp(Math.round(hit.point.x / 6.6) + 1, 0, 2));
   };
   const cancel = (e: PointerEvent) => {
     if (press?.id === e.pointerId) press = null;
@@ -167,9 +193,9 @@ export function renderCampus(
   function focus(i: number) {
     zone = i;
     targetX = i < 0 ? 0 : (i - 1) * 6.6;
-    targetScale = i < 0 ? 1 : 1.35;
-    yaw = i < 0 ? 0.21 : i === 0 ? 0.27 : -0.21;
-    angle = 0.5;
+    targetScale = i < 0 ? 1 : displays && canvas.clientWidth < 620 ? 2.05 : 1.35;
+    yaw = displays ? (i < 0 ? 0.105 : 0.02) : i < 0 ? 0.21 : i === 0 ? 0.27 : -0.21;
+    angle = displays ? 0.39 : 0.5;
     redraw();
   }
   function dispose() {
@@ -182,6 +208,7 @@ export function renderCampus(
     canvas.removeEventListener("pointercancel", cancel);
     canvas.removeEventListener("lostpointercapture", cancel);
     scene.traverse((obj) => {
+      if (obj instanceof T.Sprite) obj.material.dispose();
       if (obj instanceof T.Mesh) {
         obj.geometry.dispose();
         const materials: T.Material[] = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -191,5 +218,10 @@ export function renderCampus(
     key.shadow.dispose();
     engine.dispose();
   }
-  return { dispose, focus };
+  function update(next: readonly RoomSignal[]) {
+    signals = next;
+    if (displays?.update(next, compact)) redraw();
+  }
+  if (signals) update(signals);
+  return { dispose, focus, update };
 }

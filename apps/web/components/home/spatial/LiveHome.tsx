@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
+  Activity as ActivityIcon,
   ArrowRight,
   ArrowUpRight,
   Bell,
@@ -39,6 +40,8 @@ import "./home.css";
 import "./dashboard.css";
 import "./missions.css";
 import { ActivityPanel } from "./Activity";
+import { useHomeNotifications } from "@/lib/notifications/home-notifications";
+import { arrangeRooms } from "./room-signals";
 import { projectActivity } from "./activity-model";
 import { useSpaceActivity } from "./use-space-activity";
 import { taskFocusHref } from "@/lib/task-focus-href";
@@ -336,18 +339,18 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
   const tasks = useHomeTasks(work.projects, currentTasks);
   const layout = useLiveLayout(orgId, userId);
   const { mode, config: preferences } = layout;
+  const center = useHomeNotifications();
   const source = useSpaceActivity({
     orgId,
     userId,
     team: recentWork,
-    ai: recentWork,
-    attention: currentTasks,
+    tasks: currentTasks,
     onRefresh: () => {
       if (recentWork) work.threads.refresh?.();
       if (currentTasks) tasks.refresh?.();
     },
   });
-  const groups = projectActivity({
+  const projected = projectActivity({
     source,
     userId,
     threads: work.threads,
@@ -357,16 +360,16 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
     personal: mode === "personal",
     zh,
   });
-  const active =
-    !!source.updatedAt ||
-    source.refreshing ||
-    [source.huddles, source.channels, source.runs, source.approvals].some((s) => s.status !== "ready");
+  const active = source.enabled;
+  const groups = arrangeRooms(projected, active ? center : null, zh);
+  const [activityOpen, openActivity] = useState(false);
   const [zone, setZone] = useState(-1);
   const [settings, configure] = useState(false);
   const [search, filter] = useState("");
   const [expanded, expand] = useState(false);
   const { areas, projects, research, threads } = workspaceFeed(work, recentWork, zh);
   const area = areas[zone];
+  const overview = active && !area;
   const sources = area?.sources ?? Object.values(work);
   const records = mode === "personal" ? [...threads, ...research, ...projects] : [...projects, ...research, ...threads];
   const history = useRoomHistory(orgId, userId, recentWork ? records : [], zone);
@@ -436,6 +439,23 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
                   </Link>
                 </>
               )}
+              {overview && (
+                <button
+                  type="button"
+                  className="wx-quick wx-open-feed"
+                  data-testid="show-activity"
+                  onClick={() => openActivity(true)}
+                  aria-haspopup="dialog"
+                >
+                  <ActivityIcon size={16} />
+                  {zh ? "全部动态" : "Activity"}
+                  {groups.some((g) => g.incomplete) && (
+                    <span role="status" aria-label={zh ? "部分动态不可用" : "Partial results"}>
+                      !
+                    </span>
+                  )}
+                </button>
+              )}
               <button className="wx-quick" data-testid="space-settings" onClick={() => configure(true)}>
                 <SlidersHorizontal size={16} />
                 {zh ? "配置空间" : "Customize"}
@@ -449,7 +469,7 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
                 : "Layout applied. Your browser couldn't save all changes for next time."}
             </p>
           )}
-          <div className="wx-pair">
+          <div className={overview ? "wx-pair wx-scene" : "wx-pair"}>
             <div className={"wx-suite nx-look-" + preferences.preset}>
               <LiveMap
                 zone={zone}
@@ -482,16 +502,31 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
                 blocked={blocked === scope}
               />
             </div>
-            <div className="nx-side">
-              {active && zone === -1 ? (
-                <ActivityPanel groups={groups} source={source} zh={zh} showTasks={currentTasks} />
-              ) : (
+            {!overview && (
+              <div className="nx-side">
                 <SidePanel tasks={tasks} showTasks={currentTasks} zone={zone} zh={zh} areas={areas} />
-              )}
-              {practice && <MissionStrip session={training} practice={zh ? "zh" : "en"} />}
-            </div>
+                {practice && <MissionStrip session={training} practice={zh ? "zh" : "en"} />}
+              </div>
+            )}
           </div>
         </div>
+        {overview && activityOpen && (
+          <Sheet title={zh ? "全部动态" : "All activity"} close={() => openActivity(false)}>
+            <ActivityPanel
+              groups={groups}
+              source={{
+                ...source,
+                refresh: () => {
+                  source.refresh();
+                  center?.refresh();
+                },
+              }}
+              zh={zh}
+              showTasks={currentTasks}
+            />
+            {practice && <MissionStrip session={training} practice={zh ? "zh" : "en"} />}
+          </Sheet>
+        )}
         {settings && (
           <Sheet title={zh ? "配置空间" : "Customize workspace"} close={close}>
             <LiveSpaces layout={layout} zh={zh} close={close} />

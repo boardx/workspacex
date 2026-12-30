@@ -5,16 +5,14 @@ import { useOptionalSession } from "@/components/session/session-provider";
 import { getStoredSessionToken } from "@/lib/api-client";
 import { useEdition } from "@/lib/edition";
 import { isLocalAccountToken } from "@/lib/local-account";
-import type { BoardRunCardsResponse } from "@/lib/board-run-cards-api";
-import type { WorkflowApprovalItem } from "@/lib/workflow-runtime-api";
-import type { ChannelSummary, HuddleSession } from "@/lib/workspace-messaging/api";
+import type { ChannelSummary, DirectRoomSummary, HuddleSession } from "@/lib/workspace-messaging/api";
 import type { Load } from "../use-home-work";
 
 export type SpaceActivity = {
   channels: Load<ChannelSummary[]>;
+  direct: Load<DirectRoomSummary[]>;
   huddles: Load<HuddleSession[]>;
-  runs: Load<BoardRunCardsResponse["cards"]>;
-  approvals: Load<WorkflowApprovalItem[]>;
+  enabled: boolean;
   refresh: () => void;
   refreshing: boolean;
   updatedAt: number | null;
@@ -24,15 +22,13 @@ type Options = {
   orgId: string;
   userId: string;
   team: boolean;
-  ai: boolean;
-  attention: boolean;
+  tasks: boolean;
   onRefresh?: () => void;
 };
 type Scope = { orgId: string; userId: string; token: string };
 type Read<T> = (scope: Scope, signal: AbortSignal) => Promise<T[]>;
 
-// The two workflow readers resolve their token from storage. Recheck after
-// loading their chunks so a late import cannot issue a request as another user.
+// A delayed messaging import or response must not survive a change of account.
 function currentToken(scope: Scope, signal: AbortSignal) {
   if (signal.aborted || getStoredSessionToken() !== scope.token) throw new Error("Session changed");
   return scope.token;
@@ -51,21 +47,14 @@ async function readChannels(scope: Scope, signal: AbortSignal) {
   return (await listChannels(currentToken(scope, signal), undefined, signal)).items;
 }
 
+async function readDirect(scope: Scope, signal: AbortSignal) {
+  const { listDirectRooms } = await messagingApi();
+  return (await listDirectRooms(currentToken(scope, signal), signal)).items;
+}
+
 async function readHuddles(scope: Scope, signal: AbortSignal) {
   const { listActiveHuddles } = await messagingApi();
   return (await listActiveHuddles(currentToken(scope, signal), signal)).items;
-}
-
-async function readRuns(scope: Scope, signal: AbortSignal) {
-  const { listBoardRunCards } = await import("@/lib/board-run-cards-api");
-  currentToken(scope, signal);
-  return (await listBoardRunCards()).cards;
-}
-
-async function readApprovals(scope: Scope, signal: AbortSignal) {
-  const { listMyWorkflowApprovals } = await import("@/lib/workflow-runtime-api");
-  currentToken(scope, signal);
-  return (await listMyWorkflowApprovals()).items;
 }
 
 type Snapshot<T> = { scope: Scope; value: Load<T[]>; busy: boolean; at: number | null };
@@ -116,7 +105,7 @@ function useSource<T>(scope: Scope | null, read: Read<T>) {
   return { value, reload, busy: current?.busy ?? Boolean(scope), at: current?.at ?? 0 };
 }
 
-export function useSpaceActivity({ orgId, userId, team, ai, attention, onRefresh }: Options): SpaceActivity {
+export function useSpaceActivity({ orgId, userId, team, tasks, onRefresh }: Options): SpaceActivity {
   const context = useOptionalSession();
   const session = context?.session;
   const cloud = useEdition() !== "local";
@@ -140,23 +129,24 @@ export function useSpaceActivity({ orgId, userId, team, ai, attention, onRefresh
   );
 
   const channels = useSource(team ? scope : null, readChannels);
+  const direct = useSource(team ? scope : null, readDirect);
   const huddles = useSource(team ? scope : null, readHuddles);
-  const runs = useSource(ai ? scope : null, readRuns);
-  const approvals = useSource(attention ? scope : null, readApprovals);
-  const reads = useMemo(
-    () => [channels.reload, huddles.reload, runs.reload, approvals.reload],
-    [channels.reload, huddles.reload, runs.reload, approvals.reload],
-  );
-  const enabled = !!scope && (team || ai || attention);
+  const reloadChannels = channels.reload;
+  const reloadDirect = direct.reload;
+  const reloadHuddles = huddles.reload;
+  // A tasks-only homepage still needs the parent’s refresh callback.
+  const enabled = !!scope && (team || tasks);
   const afterRefresh = useRef(onRefresh);
   useEffect(() => {
     afterRefresh.current = onRefresh;
   }, [onRefresh]);
   const refresh = useCallback(() => {
     if (!enabled || document.hidden) return;
-    for (const read of reads) read.current?.();
+    reloadChannels.current?.();
+    reloadDirect.current?.();
+    reloadHuddles.current?.();
     afterRefresh.current?.();
-  }, [enabled, reads]);
+  }, [enabled, reloadChannels, reloadDirect, reloadHuddles]);
   useEffect(() => {
     if (!enabled) return;
     const timer = window.setInterval(refresh, 60_000);
@@ -169,11 +159,11 @@ export function useSpaceActivity({ orgId, userId, team, ai, attention, onRefresh
 
   return {
     channels: channels.value,
+    direct: direct.value,
     huddles: huddles.value,
-    runs: runs.value,
-    approvals: approvals.value,
+    enabled,
     refresh,
-    refreshing: channels.busy || huddles.busy || runs.busy || approvals.busy,
-    updatedAt: Math.max(channels.at, huddles.at, runs.at, approvals.at) || null,
+    refreshing: channels.busy || direct.busy || huddles.busy,
+    updatedAt: Math.max(channels.at, direct.at, huddles.at) || null,
   };
 }
