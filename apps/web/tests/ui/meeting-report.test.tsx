@@ -7,9 +7,10 @@ import { History, Report } from "@/components/workspace-messaging/meeting/report
 import { MeetingTaskProvider, useMeetingTasks } from "@/components/workspace-messaging/meeting/meeting-task-provider";
 import { meetingDigest } from "@/lib/workspace-messaging/meeting-report";
 
-const { getMeeting, listMeetings, sendRoomMessage } = vi.hoisted(() => ({
+const { getMeeting, listMeetings, renameMeeting, sendRoomMessage } = vi.hoisted(() => ({
   getMeeting: vi.fn(),
   listMeetings: vi.fn(),
+  renameMeeting: vi.fn(),
   sendRoomMessage: vi.fn(),
 }));
 
@@ -17,6 +18,7 @@ vi.mock("@/lib/workspace-messaging/meeting-api", () => ({
   MEETING_FINALIZATION_MS: 30000,
   getMeeting,
   listMeetings,
+  renameMeeting,
 }));
 vi.mock("@/lib/workspace-messaging/api", () => ({ sendRoomMessage }));
 vi.mock("@/lib/workspace-messaging/meeting-report", async (importOriginal) => ({
@@ -50,6 +52,7 @@ beforeEach(() => {
     this.open = false;
   };
   getMeeting.mockReset().mockResolvedValue(detail);
+  renameMeeting.mockReset();
   sendRoomMessage.mockReset().mockResolvedValue({});
 });
 
@@ -63,6 +66,42 @@ afterEach(() => {
 function openReport() {
   return render(<Report id="meeting" token="token" close={vi.fn()} shared={vi.fn()} />);
 }
+
+it("独立会议报告仅发起人可改名，保存后刷新列表，不向会话发消息", async () => {
+  const refresh = vi.fn();
+  getMeeting.mockResolvedValue({ ...detail, standalone: true, startedByUserId: "owner" });
+  renameMeeting.mockResolvedValue("产品复盘");
+  const view = (selfId: string) => (
+    <Report id="meeting" token="token" selfId={selfId} close={vi.fn()} shared={refresh} />
+  );
+  const { rerender } = render(view("participant"));
+  await screen.findByTestId("meeting-report");
+  expect(screen.queryByTestId("meeting-rename")).toBeNull();
+  expect(screen.queryByRole("button", { name: /分享/ })).toBeNull();
+  rerender(view("owner"));
+  fireEvent.click(screen.getByTestId("meeting-rename"));
+  fireEvent.change(screen.getByLabelText("会议名称"), { target: { value: " 产品复盘 " } });
+  fireEvent.click(screen.getByTestId("meeting-title-save"));
+  expect(await screen.findByRole("heading", { name: "产品复盘" })).toBeVisible();
+  expect(renameMeeting).toHaveBeenCalledWith("token", "meeting", "产品复盘", expect.anything());
+  expect(refresh).toHaveBeenCalledWith("room");
+  expect(sendRoomMessage).not.toHaveBeenCalled();
+});
+
+it("会后改名不被较早启动的末段转录轮询覆盖", async () => {
+  vi.useFakeTimers();
+  const ended = { ...detail, endedAt: new Date().toISOString(), startedByUserId: "owner" };
+  let resolve!: (result: typeof ended) => void;
+  getMeeting.mockResolvedValueOnce(ended).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  renameMeeting.mockResolvedValue("复盘");
+  render(<Report id="meeting" token="token" selfId="owner" close={vi.fn()} shared={vi.fn()} />);
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  fireEvent.click(screen.getByTestId("meeting-rename"));
+  fireEvent.change(screen.getByLabelText("会议名称"), { target: { value: "复盘" } });
+  await act(async () => { fireEvent.click(screen.getByTestId("meeting-title-save")); });
+  await act(async () => resolve(ended));
+  expect(screen.getByRole("heading", { name: "复盘" })).toBeVisible();
+});
 
 it("会中勾选带入报告，相同文字和段号的不同发言人和不同会议互相隔离", async () => {
   const [first] = meetingDigest(detail.segments).tasks;

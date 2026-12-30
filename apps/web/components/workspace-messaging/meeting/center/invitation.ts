@@ -1,3 +1,5 @@
+import { instantAccess } from "../meeting-link";
+import { meetingCode } from "../meeting-code";
 import { clock, dateKey, endLabel, searchKey, type Entry } from "./schedule";
 
 export function planInvitation(entry: Entry) {
@@ -18,15 +20,19 @@ export function planInvitation(entry: Entry) {
   ].join("\n");
 }
 
-type Result = { entry: Entry } | { error: string };
-const unavailable = "会议不存在、已结束或你没有访问权限。";
+type Result = { entry: Entry } | { previewId: string } | { error: string };
+export const unavailable = "会议不存在、已结束或你没有访问权限。";
 const invalid = "请输入 9 位数字会议号，或粘贴本工作区的会议链接或邀请。";
 
 // Never navigate to pasted content. Resolve it against the current viewer's
 // agenda, requiring both identifiers when a live session link was provided.
 export function resolveInvitation(raw: string, entries: Entry[], origin: string): Result {
   const links = raw.match(/https?:\/\/[^\s，。；、]+/gi) ?? [];
-  const body = raw.replace(links[0] ?? "", "").normalize("NFKC").trim();
+  // A copied standalone invitation contains a free-form title, the access
+  // notice, then its link. Numbers in the title are never meeting codes.
+  const lines = raw.trim().split(/\r?\n/);
+  const instantText = lines.length === 3 && lines[1] === instantAccess && lines[2] === links[0];
+  const body = instantText ? "" : raw.replace(links[0] ?? "", "").normalize("NFKC").trim();
   // A labeled number can sit between a title and a time on the same line.
   // Ignore dates and times, but never choose between two possible numbers.
   const labels = body.split(/会议号\s*:?\s*/);
@@ -54,13 +60,18 @@ export function resolveInvitation(raw: string, entries: Entry[], origin: string)
       url.searchParams.getAll("meeting").length !== 1
     )
       return { error: invalid };
-    const entry = entries.find(
-      (e) =>
-        e.roomId === url.searchParams.get("room") && e.live?.huddleId === url.searchParams.get("meeting"),
-    );
-    if (!entry) return { error: unavailable };
-    if (candidates.length && searchKey(entry.code) !== digits) return { error: "邀请中的会议号与链接不一致。" };
-    return { entry };
+    const roomId = url.searchParams.get("room");
+    const id = url.searchParams.get("meeting");
+    if (!id || !roomId) return { error: invalid };
+    const entry = entries.find((e) => e.roomId === roomId && e.live?.huddleId === id);
+    // Only a complete standalone link can request a server preview. A short
+    // code never grants access to a meeting absent from the viewer's agenda.
+    const standalone = roomId === id && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
+    if ((!entry || instantText) && !standalone) return { error: unavailable };
+    if (candidates.length && searchKey(entry?.code ?? meetingCode(id)) !== digits) {
+      return { error: "邀请中的会议号与链接不一致。" };
+    }
+    return entry ? { entry } : { previewId: id };
   }
   if (!/^\d{9}$/.test(digits)) return { error: invalid };
   const matches = entries.filter((e) => searchKey(e.code) === digits);

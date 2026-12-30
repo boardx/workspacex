@@ -48,7 +48,7 @@ export class WorkspaceYjsClient {
 
   private readonly docs = new Map<string, Y.Doc>();
   private readonly docCleanup = new Map<string, () => void>();
-  private readonly subscribedRooms = new Set<string>();
+  private readonly subscribedRooms = new Map<string, number>();
   private readonly presenceMap = new Map<string, LivePresenceEntry>();
 
   private readonly eventListeners = new Set<EventListener>();
@@ -89,7 +89,7 @@ export class WorkspaceYjsClient {
         this.reconnectAttempt = 0;
         this.setState("connected");
         if (this.subscribedRooms.size > 0) {
-          this.sendFrame({ type: "subscribe", roomIds: [...this.subscribedRooms] });
+          this.sendFrame({ type: "subscribe", roomIds: [...this.subscribedRooms.keys()] });
         }
         this.startPing();
       };
@@ -181,11 +181,21 @@ export class WorkspaceYjsClient {
   }
 
   subscribeRoom(roomId: string): () => void {
-    this.subscribedRooms.add(roomId);
-    if (this.ws?.readyState === WebSocket.OPEN) {
+    // The global call and a mounted message timeline may share a room.
+    const refs = this.subscribedRooms.get(roomId) ?? 0;
+    this.subscribedRooms.set(roomId, refs + 1);
+    if (!refs && this.ws?.readyState === WebSocket.OPEN) {
       this.sendFrame({ type: "subscribe", roomIds: [roomId] });
     }
+    let released = false;
     return () => {
+      if (released) return;
+      released = true;
+      const remaining = (this.subscribedRooms.get(roomId) ?? 1) - 1;
+      if (remaining) {
+        this.subscribedRooms.set(roomId, remaining);
+        return;
+      }
       this.subscribedRooms.delete(roomId);
       if (this.ws?.readyState === WebSocket.OPEN) {
         this.sendFrame({ type: "unsubscribe", roomIds: [roomId] });

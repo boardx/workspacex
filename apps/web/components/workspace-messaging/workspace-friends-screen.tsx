@@ -66,6 +66,7 @@ import { UserPresenceAvatar } from "./presence-badge";
 import { MessageTimeline, type OutboxMessage } from "./message-timeline";
 import { MessageComposer } from "./message-composer";
 import type { RightDrawerView } from "./thread-and-details-drawer";
+import { useMeetingSession } from "./meeting/meeting-session";
 import { Meetings, MeetingMenu, type MeetingControls } from "./meeting/meetings";
 import { HuddleStage } from "./huddle-stage";
 import { useHuddleSession } from "./use-huddle-session";
@@ -289,7 +290,7 @@ function WorkspaceMessagingHub({
   const [createChannelOpen, setCreateChannelOpen] = React.useState(false);
 
   const meetingRef = React.useRef<MeetingControls>(null);
-  const [meetingRoom, setMeetingRoom] = React.useState<string | null>(null);
+  const meetingRoom = useMeetingSession()?.roomId ?? null;
 
   // Huddle / 3D Room state
   const {
@@ -402,11 +403,8 @@ function WorkspaceMessagingHub({
 
   // Subscribe active room in Yjs client
   React.useEffect(() => {
-    if (!yjsClient) return;
-    const ids = new Set([activeRoomId, meetingRoom]);
-    const releases = [...ids].flatMap((id) => id ? [yjsClient.subscribeRoom(id)] : []);
-    return () => releases.forEach((release) => release());
-  }, [yjsClient, activeRoomId, meetingRoom]);
+    if (activeRoomId) return yjsClient?.subscribeRoom(activeRoomId);
+  }, [yjsClient, activeRoomId]);
 
   // Load colleagues
   React.useEffect(() => {
@@ -490,7 +488,7 @@ function WorkspaceMessagingHub({
 
   React.useEffect(() => {
     void refreshRooms();
-  }, [refreshRooms, revision]);
+  }, [refreshRooms, revision, meetingRoom]);
 
   // Load messages for active room (Local-First: 0ms paint from cache/IndexedDB + cloud SWR)
   const refreshActiveMessages = React.useCallback(async (roomId: string) => {
@@ -856,10 +854,6 @@ function WorkspaceMessagingHub({
           await joinHuddle(startOrJoinHuddle(sessionToken, invitation.roomId, options));
         }}
         beforeJoin={() => voiceMeshRef.current?.leave()}
-        onRoom={(roomId) => {
-          setMeetingRoom(roomId);
-          void refreshRooms();
-        }}
         onShared={(roomId) => {
           if (roomId === activeRoomId) void refreshActiveMessages(roomId);
         }}

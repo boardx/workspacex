@@ -22,7 +22,7 @@ import { meetingCode } from "../meeting-code";
 import type { Intent } from "../lobby";
 import { ActionIcon } from "./artwork";
 import { Calendar } from "./calendar";
-import { CopyCode, Details, Join, Quick, Reservation } from "./dialogs";
+import { CopyCode, CopyInvitation, Details, Join, Reservation } from "./dialogs";
 import {
   agendaDays,
   clock,
@@ -56,7 +56,7 @@ interface Props {
   refreshKey: number;
 }
 
-type Dialog = "quick" | "join" | "schedule" | "reports" | { entryId: string; edit?: MeetingPlan };
+type Dialog = "join" | "schedule" | "reports" | { entryId: string; edit?: MeetingPlan };
 const actions = [
   ["quick", "快速会议", "立即发起会议", 0],
   ["join", "加入会议", "输入会议号或链接", 1],
@@ -140,8 +140,14 @@ function AgendaEvent({
             )}
           </div>
           <div className="mc-event-code">
-            <span>会议号</span> {entry.code}
-            <CopyCode id={entry.id} code={entry.code} />
+            {live?.standalone ? (
+              <CopyInvitation entry={entry} />
+            ) : (
+              <>
+                <span>会议号</span> {entry.code}
+                <CopyCode id={entry.id} code={entry.code} />
+              </>
+            )}
           </div>
           <div className="mc-event-team">
             {live ? (
@@ -211,7 +217,7 @@ function Center({
   const [query, setQuery] = useState("");
   const [notice, notify] = useState("");
   const offline = local || !token;
-  const { snapshot, reload } = useSchedule(offline ? "" : token, refreshKey);
+  const { snapshot, reload } = useSchedule(offline ? "" : token, refreshKey, currentRoom);
   useEffect(() => {
     setNow(new Date());
     const timer = window.setInterval(() => setNow(new Date()), 15000);
@@ -259,6 +265,10 @@ function Center({
   function refresh() {
     refreshRooms();
     reload();
+  }
+  function quickMeeting() {
+    if (currentRoom) return resume();
+    open({ roomId: "", name: "快速会议", mode: "video" });
   }
   function visit(entry: Entry) {
     const { live, plan, roomId, title } = entry;
@@ -325,7 +335,7 @@ function Center({
                   className={"mc-service mc-svc" + kind}
                   data-testid={"open-" + mode}
                   disabled={offline}
-                  onClick={() => (mode === "quick" && currentRoom ? resume() : show(mode))}
+                  onClick={() => (mode === "quick" ? quickMeeting() : show(mode))}
                 >
                   <ActionIcon kind={kind} />
                   <span>
@@ -512,21 +522,9 @@ function Center({
           {notice}
         </div>
       )}
-      {dialog === "quick" && (
-        <Quick
-          rooms={rooms}
-          entries={entries}
-          visit={visit}
-          occupied={occupied}
-          close={close}
-          open={(r, mode) => {
-            close();
-            open({ roomId: r.roomId, name: r.name, mode });
-          }}
-        />
-      )}
       {dialog === "join" && (
         <Join
+          token={token}
           entries={entries}
           loading={liveStatus === "loading" || !snapshot}
           failed={liveStatus === "failed" || !!snapshot?.plansFailed}

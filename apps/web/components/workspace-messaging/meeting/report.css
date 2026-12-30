@@ -38,6 +38,7 @@
 .wx-report .wr-meta > span,
 .wx-report
   :is(
+    .wr-title,
     .wr-bar,
     .wr-start,
     .wr-end,
@@ -137,6 +138,14 @@
   line-height: 1.4;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
+}
+.wx-report .mt-rename {
+  flex: none;
+  color: var(--wr-muted);
+}
+.wx-report .mt-rename:hover {
+  color: var(--wr-accent);
+  background: var(--wr-tint);
 }
 .wx-report .wr-meta {
   gap: 14px 20px;

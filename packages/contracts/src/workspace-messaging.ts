@@ -154,6 +154,8 @@ export const HuddleSession = z.object({
   startedAt: timestamp,
   participants: z.array(HuddleParticipant),
   meeting: z.literal(true).optional(),
+  /** A standalone meeting uses its UUID for signaling only. There is no chat room. */
+  standalone: z.literal(true).optional(),
   planId: resourceId.optional(),
 }).strict();
 export type HuddleSession = z.infer<typeof HuddleSession>;
@@ -193,6 +195,7 @@ export const MeetingSegment = MeetingSegmentInput.extend({ ...meetingSpeaker.sha
 export type MeetingSegment = z.infer<typeof MeetingSegment>;
 export const MeetingSummary = z.object({
   planId: resourceId.optional(),
+  standalone: HuddleSession.shape.standalone,
   huddleId: resourceId,
   roomId: resourceId,
   title: HuddleSession.shape.title,
@@ -506,6 +509,28 @@ export const operations = {
     in: z.object({}).strict(),
     out: z.object({ items: z.array(HuddleSession) }).strict(),
     err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS"] as const,
+  },
+  startInstantMeeting: {
+    method: "POST", path: "/messaging/meetings/instant",
+    in: z.object({
+      mode: z.enum(["audio", "video"]),
+      title: MeetingPlanInput.shape.title,
+      record: z.boolean(),
+    }).strict(),
+    out: HuddleSession,
+    err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS"] as const,
+  },
+  previewInstantMeeting: {
+    method: "GET", path: "/messaging/meetings/:huddleId/preview",
+    in: meetingQuery,
+    out: HuddleSession,
+    err: roomReadErrors,
+  },
+  renameMeeting: {
+    method: "PATCH", path: "/messaging/meetings/:huddleId/title",
+    in: meetingQuery.extend({ title: MeetingPlanInput.shape.title }),
+    out: z.object({ title: HuddleSession.shape.title }).strict(),
+    err: [...roomReadErrors, "FORBIDDEN"] as const,
   },
   listMeetingPlans: {
     method: "GET", path: "/messaging/meeting-plans",

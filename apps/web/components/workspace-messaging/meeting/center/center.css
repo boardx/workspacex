@@ -395,6 +395,13 @@ button.mc-today {
   letter-spacing: 0.03em;
   font-variant-numeric: tabular-nums;
 }
+.mc-event-code textarea {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--mc-line);
+  background: white;
+}
 .mc-event-team {
   font-size: 12px;
   gap: 11px;
@@ -1074,23 +1081,6 @@ button.mc-today {
 }
 .mc-next:hover {
   text-decoration: underline;
-}
-.mc-mode {
-  display: flex;
-  padding: 4px;
-  background: var(--mc-soft);
-  border-radius: 10px;
-}
-.mc-mode button {
-  flex: 1;
-  padding: 8px;
-  border-radius: 7px;
-  font-size: 14px;
-}
-.mc-mode button[aria-pressed="true"] {
-  color: var(--mc-deep);
-  background: white;
-  box-shadow: 0 1px 4px rgb(15 41 76 / 10%);
 }
 .mc-date-shortcuts {
   display: flex;

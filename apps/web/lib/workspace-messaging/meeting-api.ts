@@ -23,9 +23,31 @@ function meetingPath(path: string, huddleId: string) {
 }
 
 export async function joinMeeting(sessionToken: string, roomId: string, options: JoinMeetingOptions): Promise<HuddleSession> {
+  // Only a new quick meeting can omit a room. Never create one for a broken invitation.
+  if (!roomId && !options.expectedId && !options.planId) {
+    const op = ops.startInstantMeeting;
+    const { mode, title, record } = options;
+    const body = op.in.parse({ mode, title, record });
+    const res = await apiRequest<unknown>(op.path, { sessionToken, method: op.method, body });
+    return op.out.parse(res);
+  }
   const op = ops.startOrJoinHuddle;
   const res = await apiRequest<unknown>(roomPath(op.path, roomId), { sessionToken, method: op.method, body: options });
   return op.out.parse(res);
+}
+
+export async function previewInstantMeeting(sessionToken: string, huddleId: string, signal?: AbortSignal): Promise<HuddleSession> {
+  const op = ops.previewInstantMeeting;
+  const res = await apiRequest<unknown>(meetingPath(op.path, huddleId), { sessionToken, signal });
+  return op.out.parse(res);
+}
+
+export async function renameMeeting(sessionToken: string, huddleId: string, title: string, signal?: AbortSignal): Promise<string> {
+  const op = ops.renameMeeting;
+  const res = await apiRequest<unknown>(meetingPath(op.path, huddleId), {
+    sessionToken, signal, method: op.method, body: { title },
+  });
+  return op.out.parse(res).title;
 }
 
 async function updateSelf(sessionToken: string, roomId: string, huddleId: string, patch: MeetingParticipantPatch | { record: boolean }, signal?: AbortSignal) {

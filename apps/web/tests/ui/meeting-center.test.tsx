@@ -9,6 +9,7 @@ import type { HuddleSession, MeetingPlan } from "@/lib/workspace-messaging/meeti
 const api = vi.hoisted(() => ({
   listMeetingPlans: vi.fn(),
   listMeetings: vi.fn(),
+  previewInstantMeeting: vi.fn(),
   createMeetingPlan: vi.fn(),
   updateMeetingPlan: vi.fn(),
   cancelMeetingPlan: vi.fn(),
@@ -113,17 +114,35 @@ describe("独立会议中心", () => {
     expect(api.listMeetingPlans).not.toHaveBeenCalled();
     expect(api.listMeetings).not.toHaveBeenCalled();
   });
-  it("opens a private preview for the room the user picked, never joining implicitly", async () => {
-    render(<MeetingCenter {...props} />);
+  it("opens the lobby directly without a room, even while the directory is unavailable", async () => {
+    render(<MeetingCenter {...props} rooms={[]} liveStatus="failed" />);
     await screen.findByTestId("empty");
     click("open-quick");
-    fill("quick-room", "r");
-    expect(props.open).not.toHaveBeenCalled();
-    click("quick-next");
-    expect(props.open).toHaveBeenCalledWith(
-      expect.objectContaining({ roomId: "r", name: "研发组", mode: "video" }),
-    );
+    expect(screen.queryByTestId("quick-room")).toBeNull();
+    expect(props.open).toHaveBeenCalledWith({ roomId: "", name: "快速会议", mode: "video" });
+    expect(api.previewInstantMeeting).not.toHaveBeenCalled();
   });
+
+  it("resumes a minimized meeting without opening a second preview", async () => {
+    render(<MeetingCenter {...props} currentRoom="instant" />);
+    await screen.findByTestId("empty");
+    click("open-quick");
+    expect(props.resume).toHaveBeenCalledOnce();
+    expect(props.open).not.toHaveBeenCalled();
+  });
+
+  it("refreshes history immediately after leaving, even without a room update", async () => {
+    const ui = render(<MeetingCenter {...props} currentRoom="instant" />);
+    await screen.findByTestId("empty");
+    const endedAt = new Date().toISOString();
+    api.listMeetings.mockResolvedValue([{
+      huddleId: "instant", title: "快速讨论", startedAt: endedAt, endedAt, participants: [],
+    }]);
+    ui.rerender(<MeetingCenter {...props} currentRoom={null} />);
+    expect(await screen.findByTestId("past-instant")).toHaveTextContent("快速讨论");
+    expect(api.listMeetings).toHaveBeenCalledTimes(2);
+  });
+
   it("matches only live authorized meetings by number, preserving the exact live session, even for a consumed plan", async () => {
     api.listMeetingPlans.mockResolvedValue([{ ...plan, planId: "reservation" }]);
     render(
@@ -416,40 +435,100 @@ describe("日程与报告查找", () => {
 });
 
 describe("快速入会与预约管理", () => {
-  it("filters long room lists, clears a hidden selection and offers an audio-first preview", async () => {
+  it("filters long room lists while scheduling", async () => {
     const rooms = [
       ...props.rooms,
       ...Array.from({ length: 6 }, (_, i) => ({ roomId: "room-" + i, name: "部门" + i })),
     ];
     render(<MeetingCenter {...props} rooms={rooms} />);
     await screen.findByTestId("empty");
-    click("open-quick");
-    fill("quick-room", "r");
-    fill("quick-room-filter", "部门１");
-    expect(screen.getByTestId("quick-next")).toBeDisabled();
-    expect(screen.getByTestId("quick-room")).toHaveValue("");
-    expect(within(screen.getByTestId("quick-room")).getAllByRole("option")).toHaveLength(2);
-    fill("quick-room", "room-1");
-    click("quick-audio");
-    expect(props.open).not.toHaveBeenCalled();
-    click("quick-next");
-    expect(props.open).toHaveBeenCalledWith({ roomId: "room-1", name: "部门1", mode: "audio" });
     click("open-schedule");
     fill("schedule-room-filter", "研发组");
     expect(within(screen.getByTestId("schedule-room")).getAllByRole("option")).toHaveLength(2);
   });
 
-  it("offers exact session preview in an occupied room but never upgrades a nonmeeting call", async () => {
-    const ui = render(<MeetingCenter {...props} active={[{ ...live, meeting: undefined }]} />);
+  const id = "53775e6a-f4b7-4024-a07e-2fd09ce04058";
+  const link = window.location.origin + "/workspace/meetings?room=" + id + "&meeting=" + id;
+  const instant: HuddleSession = { ...live, huddleId: id, roomId: id, standalone: true, planId: undefined };
+
+  it("copies an actionable private invitation link in place of the agenda code", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
+    try {
+      render(<MeetingCenter {...props} active={[instant]} />);
+      const event = await screen.findByTestId("event-" + id);
+      expect(event).not.toHaveTextContent(meetingCode(id));
+      click("copy-link-" + id);
+      await screen.findByText("邀请已复制");
+      expect(writeText).toHaveBeenCalledWith(link);
+      click("detail-" + id);
+      const detail = screen.getByRole("dialog", { name: "会议详情" });
+      expect(detail).not.toHaveTextContent("会议号");
+      expect(within(detail).getByText("复制邀请链接")).toBeVisible();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(["订单 123456789 复盘", "新会议号讨论"])("ignores numbers in a copied title %s", async (title) => {
+    api.previewInstantMeeting.mockResolvedValueOnce(instant);
+    render(<MeetingCenter {...props} />);
     await screen.findByTestId("empty");
-    click("open-quick");
-    fill("quick-room", "r");
-    expect(screen.getByTestId("quick-next")).toBeDisabled();
-    expect(screen.queryByTestId("quick-existing")).toBeNull();
-    ui.rerender(<MeetingCenter {...props} active={[live]} />);
-    expect(screen.getByRole("status")).toHaveTextContent(live.title);
-    click("quick-existing");
-    expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ expectedId: "live", roomId: "r" }));
+    byCode(title + "\n仅本组织成员可凭邀请链接加入\n" + link);
+    await waitFor(() => expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ expectedId: id })));
+  });
+
+  it("checks a private invitation only after submitting its full link, never via a short code", async () => {
+    api.previewInstantMeeting.mockResolvedValue(instant);
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("empty");
+    byCode(meetingCode(id));
+    expect(screen.getByRole("alert")).toHaveTextContent("没有访问权限");
+    for (const bad of [
+      link.replace("room=" + id, "room=other"), link + "&meeting=" + id,
+      link.replace(window.location.origin, "https://external.invalid"), "会议号 123 456 789\n" + link,
+    ]) {
+      fill("join-id", bad);
+      click("join-next");
+      expect(screen.getByRole("alert")).toBeVisible();
+    }
+    fill("join-id", "视频会议 2026-12-30 09:04:05\n会议号 " + meetingCode(id) + "\n" + link);
+    expect(api.previewInstantMeeting).not.toHaveBeenCalled();
+    click("join-next");
+    expect(api.previewInstantMeeting).toHaveBeenCalledWith(props.token, id, expect.any(AbortSignal));
+    await waitFor(() => expect(props.open).toHaveBeenCalledWith(
+      expect.objectContaining({ roomId: id, expectedId: id, name: instant.title }),
+    ));
+  });
+
+  it("uses the same generic denial for expired, unauthorized and mismatched invitations", async () => {
+    api.previewInstantMeeting.mockRejectedValueOnce(new Error("private reason"))
+      .mockResolvedValueOnce({ ...instant, active: false })
+      .mockResolvedValueOnce({ ...instant, standalone: undefined })
+      .mockResolvedValueOnce({ ...instant, huddleId: "other" });
+    render(<MeetingCenter {...props} liveStatus="failed" />);
+    await screen.findByTestId("empty");
+    click("open-join");
+    fill("join-id", link);
+    for (let attempt = 0; attempt < 4; attempt++) {
+      click("join-next");
+      expect(await screen.findByRole("alert")).toHaveTextContent("会议不存在、已结束或你没有访问权限。");
+      expect(screen.queryByText(instant.title)).toBeNull();
+      expect(props.open).not.toHaveBeenCalled();
+    }
+  });
+
+  it("ignores a late private preview after the invitation dialog is dismissed", async () => {
+    let finish!: (h: HuddleSession) => void;
+    api.previewInstantMeeting.mockReturnValue(new Promise<HuddleSession>((done) => { finish = done; }));
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("empty");
+    byCode(link);
+    expect(screen.getByTestId("join-next")).toBeDisabled();
+    click("cancel-dialog");
+    expect(api.previewInstantMeeting.mock.calls[0]?.[2].aborted).toBe(true);
+    await act(async () => finish(instant));
+    expect(props.open).not.toHaveBeenCalled();
   });
 
   it("only resolves exact same-origin invite links and rejects conflicting or stale pasted invitations", async () => {

@@ -6,6 +6,22 @@ const boardId = "15b49333-e896-4793-bf6f-3afa4c6c658e";
 const requestId = "bea748fc-493b-44d5-86a9-2a055cf5d391";
 
 describe("workspace messaging contract", () => {
+  it("allocates instant meeting identifiers server-side and validates titles and invitation UUIDs", () => {
+    const input = { mode: "video", title: " 快速会议 2026-12-30 10:15:23 ", record: false };
+    const schema = operations.startInstantMeeting.in;
+    expect(schema.parse(input).title).toBe(input.title.trim());
+    for (const patch of [{ roomId }, { huddleId: requestId }, { orgId: "other" }, { hostUserId: "other" },
+      { planId: requestId }, { mode: "3d" }, { record: undefined }, { title: " " }, { title: "x".repeat(161) }]) {
+      expect(schema.safeParse({ ...input, ...patch }).success).toBe(false);
+    }
+    expect(operations.previewInstantMeeting.in.safeParse({ huddleId: "123456789" }).success).toBe(false);
+    const rename = { huddleId: requestId, title: " 新名称 " };
+    expect(operations.renameMeeting.in.parse(rename).title).toBe("新名称");
+    for (const patch of [{ huddleId: "bad" }, { title: "" }, { title: "x".repeat(161) }, { userId: "other" }]) {
+      expect(operations.renameMeeting.in.safeParse({ ...rename, ...patch }).success).toBe(false);
+    }
+  });
+
   it("validates room-scoped meeting reservations and forbids caller-supplied identity", () => {
     const plan = { roomId, title: " 评审 ", startsAt: "2027-01-01T14:30:00+08:00", durationMinutes: 45, note: " 方案一 " };
     const schema = operations.createMeetingPlan.in;

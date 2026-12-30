@@ -328,7 +328,7 @@ export function Panels({
   return (
     <aside className="mt-aside" hidden={hidden} aria-label="会议侧栏">
       <header>
-        {tabs.map((t) => (
+        {tabs.filter((t) => t !== "聊天" || !session.standalone).map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => { setCited(undefined); select(t); }}>
             {t === "转录" ? "实时转录" : t === "纪要" ? "会议纪要" : t}
           </button>
@@ -342,7 +342,7 @@ export function Panels({
       ) : tab === "纪要" ? (
         <Notes state={state} pending={!!(state.interim || state.confirming || live.length)}
           jump={(key) => { setCited(key); select("转录"); }} />
-      ) : tab === "聊天" ? (
+      ) : tab === "聊天" && !session.standalone ? (
         <Chat key={session.roomId} selfId={selfId} draft={draft ?? localDraft} token={token} roomId={session.roomId} roomName={session.roomName} />
       ) : (
         <Participants people={participants ?? session.participants} selfId={selfId}

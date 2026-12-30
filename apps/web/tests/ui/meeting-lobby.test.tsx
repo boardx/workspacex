@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Lobby } from "@/components/workspace-messaging/meeting/lobby";
+import { Lobby, type QuickDirectory } from "@/components/workspace-messaging/meeting/lobby";
 import { Meetings } from "@/components/workspace-messaging/meeting/meetings";
 
 const mocks = vi.hoisted(() => ({
@@ -62,8 +62,107 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, "", "/");
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe("快速会议预览", () => {
+  const rooms = Array.from({ length: 6 }, (_, i) => ({ roomId: "r" + i, name: "部门" + i }));
+  const live: QuickDirectory["active"][number] = {
+    roomId: "r0", huddleId: "first", title: "临时评审", participants: [], roomName: "部门0",
+    theme: "warm_studio", startedAt: new Date().toISOString(), startedByUserId: "host",
+    active: true, mode: "video", meeting: true,
+  };
+  function lobby(active: QuickDirectory["active"] = [], directory = rooms) {
+    return <Lobby name="我" intent={{ ...intent, roomId: "", name: "快速会议" }}
+      quickDirectory={{ rooms: directory, active }} ready join={mocks.join} close={vi.fn()} />;
+  }
+  const click = (id: string) => fireEvent.click(screen.getByTestId(id));
+  const pick = (value: string) => fireEvent.change(screen.getByTestId("quick-room"), { target: { value } });
+
+  it("uses a stable local timestamp and starts without a team, typing or device access", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 30, 9, 4, 5));
+    const ui = render(lobby([], []));
+    const title = screen.getByLabelText("会议主题");
+    expect(title).not.toBeRequired();
+    expect(title).toHaveValue("视频会议 2026-12-30 09:04:05");
+    expect(screen.queryByTestId("quick-invite")).toBeNull();
+    expect(screen.queryByText(/通知会话成员/)).toBeNull();
+    vi.setSystemTime(new Date(2027, 0, 1));
+    ui.rerender(lobby());
+    expect(screen.queryByTestId("quick-room")).toBeNull();
+    click("join-meeting");
+    expect(mocks.join).toHaveBeenCalledWith(
+      expect.any(Stream), "视频会议 2026-12-30 09:04:05", false, true,
+      expect.objectContaining({ roomId: "", mode: "video" }),
+    );
+    expect(mocks.getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it("keeps custom titles and falls back to the automatic title after clearing", async () => {
+    const cam = camera("前置摄像头");
+    mocks.getUserMedia.mockResolvedValueOnce(new Stream([cam]));
+    render(lobby());
+    const title = screen.getByLabelText<HTMLTextAreaElement>("会议主题");
+    const original = title.value;
+    click("lobby-cam");
+    await screen.findByText(cam.label);
+    click("quick-audio");
+    expect(cam.stop).toHaveBeenCalledOnce();
+    expect(title).toHaveValue(original.replace("视频", "语音"));
+    fireEvent.change(title, { target: { value: "设计讨论" } });
+    click("quick-video");
+    expect(title).toHaveValue("设计讨论");
+    fireEvent.change(title, { target: { value: "   " } });
+    click("join-meeting");
+    expect(mocks.join.mock.calls[0]?.[1]).toBe(original);
+  });
+
+  it("filters a long list and only notifies an explicitly selected room on confirmation", () => {
+    render(lobby());
+    click("quick-invite");
+    pick("r0");
+    fireEvent.change(screen.getByTestId("quick-room-filter"), { target: { value: "部门１" } });
+    expect(screen.getByTestId("quick-room")).toHaveValue("");
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    pick("r1");
+    click("quick-audio");
+    expect(screen.getByRole("status")).toHaveTextContent("将通知「部门1」");
+    expect(mocks.join).not.toHaveBeenCalled();
+    click("join-meeting");
+    expect(mocks.join).toHaveBeenCalledWith(
+      expect.any(Stream), expect.stringMatching(/^语音会议 /), false, true,
+      expect.objectContaining({ roomId: "r1", mode: "audio" }),
+    );
+  });
+
+  it("never creates a new meeting after a live session disappears or changes", () => {
+    const ui = render(lobby([{ ...live, meeting: undefined }]));
+    click("quick-invite");
+    pick("r0");
+    expect(screen.getByTestId("join-meeting")).toBeDisabled();
+    ui.rerender(lobby([live]));
+    expect(screen.getByLabelText("会议主题")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("会议主题")).toHaveValue(live.title);
+    expect(screen.getByTestId("join-meeting")).toHaveTextContent("加入会议");
+    ui.rerender(lobby([{ ...live, huddleId: "replacement" }]));
+    expect(screen.getByTestId("join-meeting")).toBeDisabled();
+    ui.rerender(lobby());
+    expect(screen.getByTestId("join-meeting")).toBeDisabled();
+    click("quick-invite");
+    click("join-meeting");
+    expect(mocks.join.mock.calls[0]?.[4]).toMatchObject({ roomId: "" });
+  });
+
+  it("passes the exact live session ID selected in the preview", () => {
+    render(lobby([live]));
+    click("quick-invite");
+    pick("r0");
+    click("join-meeting");
+    expect(mocks.join.mock.calls[0]?.[4]).toMatchObject({ roomId: "r0", expectedId: live.huddleId });
+  });
 });
 
 describe("meeting lobby", () => {
@@ -80,7 +179,7 @@ describe("meeting lobby", () => {
     expect(mocks.chime).toHaveBeenCalledOnce();
     fireEvent.change(title, { target: { value: "  周会  " } });
     fireEvent.click(enter);
-    await waitFor(() => expect(mocks.join).toHaveBeenCalledWith(expect.any(Stream), "周会", false, true));
+    await waitFor(() => expect(mocks.join).toHaveBeenCalledWith(expect.any(Stream), "周会", false, true, intent));
     expect(mocks.join.mock.calls[0]?.[0].getTracks()).toHaveLength(0);
     expect(mocks.getUserMedia).not.toHaveBeenCalled();
   });

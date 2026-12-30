@@ -6,7 +6,7 @@ import { toOrgId } from "../../src/domain/org-id";
 import { PgDatabase } from "../../src/infrastructure/db/pg-database";
 import { appConfig } from "../../src/infrastructure/db/pg-config";
 import { PgWorkspaceMessaging } from "../../src/infrastructure/workspace-messaging/pg-workspace-messaging";
-import { addOrgMember, migrateOnce, seedOrg } from "../support/db";
+import { addOrgMember, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 
 describe("meeting attendance, consent and transcript persistence", () => {
   const orgId = toOrgId("meeting-" + randomUUID());
@@ -35,6 +35,134 @@ describe("meeting attendance, consent and transcript persistence", () => {
   });
 
   afterAll(async () => { await db.close(); });
+
+  it("cascades a standalone report and transcript when its organization is deleted", async () => {
+    const tenant = toOrgId("instant-" + randomUUID());
+    const actor = { orgId: tenant, userId: "instant-host" };
+    await seedOrg({ orgId: tenant, projectId: tenant + "-project" });
+    await addOrgMember(tenant, actor.userId, "consultant", null);
+    const { huddleId } = await api.startInstantMeeting(actor, { ...video, title: "快速会议" });
+    await api.appendMeetingSegment(actor, { ...utterance, huddleId });
+    await api.endMeeting(actor, huddleId);
+    // Check the underlying rows. A missing participant alone hides an orphaned
+    // report from the attendee-scoped API, even if its title is still stored.
+    const stored = () => db.withTenant(tenant, async (tx) => (await tx.query(
+      `SELECT 1 FROM workspace_meetings WHERE org_id = $1 AND huddle_id = $2 AND room_id IS NULL
+       UNION ALL SELECT 1 FROM workspace_meeting_participants WHERE org_id = $1 AND huddle_id = $2
+       UNION ALL SELECT 1 FROM workspace_meeting_segments WHERE org_id = $1 AND huddle_id = $2`,
+      [tenant, huddleId],
+    )).rows);
+    expect(await stored()).toHaveLength(3);
+    await resetOrgs(tenant);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("starts without a chat room and restricts standalone invites, live events and history", async () => {
+    const broadcasts: (readonly string[] | undefined)[] = [];
+    const stop = presence.onEvent((org, event, audience) => {
+      if (org === orgId && event.type === "huddle-updated") broadcasts.push(audience);
+    });
+    const title = "视频会议 2026-12-30 10:01:02";
+    const live = await db.withTenant(orgId, async (tx) => {
+      await tx.query("SET LOCAL ROLE app_rw");
+      return api.startInstantMeeting(host, { ...video, title });
+    });
+    const { roomId, huddleId } = live;
+    const invite = { ...video, roomId, expectedId: huddleId };
+    expect(live).toMatchObject({ standalone: true, meeting: true, title, roomId: huddleId });
+    expect(broadcasts).toEqual([[host.userId]]);
+    expect(presence.snapshot(orgId)).toContainEqual(expect.objectContaining({
+      userId: host.userId, presence: "in_huddle", activeRoomId: null,
+    }));
+    await expect(api.listMessages(host, { roomId })).rejects.toThrow("ROOM_NOT_FOUND");
+    expect((await api.listActiveHuddles(host)).items).toContainEqual(live);
+    expect((await api.listActiveHuddles(guest)).items).toEqual([]);
+    await expect(api.previewInstantMeeting(guest, huddleId)).resolves.toMatchObject({ title, participants: [] });
+    for (const actor of [{ ...guest, orgId: toOrgId("other") }, { orgId, userId: "not-member" }]) {
+      await expect(api.previewInstantMeeting(actor, huddleId)).rejects.toThrow("ROOM_NOT_FOUND");
+      await expect(api.startOrJoinHuddle(actor, invite)).rejects.toThrow("ROOM_NOT_FOUND");
+    }
+    await expect(api.getMeeting(guest, huddleId)).rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(api.startOrJoinHuddle(guest, { ...video, roomId })).rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(api.startOrJoinHuddle(guest, { ...invite, expectedId: randomUUID() })).rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(api.startOrJoinHuddle(guest, { ...invite, planId: randomUUID() })).rejects.toThrow("ROOM_NOT_FOUND");
+    await api.startOrJoinHuddle(guest, { ...invite, record: false });
+    await expect(api.appendMeetingSegment(guest, { ...utterance, huddleId })).rejects.toThrow("FORBIDDEN");
+    await api.updateHuddleParticipant(guest, { roomId, expectedId: huddleId, record: true, cameraOn: true });
+    const saved = await api.appendMeetingSegment(guest, { ...utterance, huddleId });
+    const ended = MeetingDetail.parse(await api.endMeeting(host, huddleId));
+    expect(ended).toMatchObject({ standalone: true, title, roomId, session: null, segments: [saved] });
+    expect((await api.listMeetings(guest, roomId)).items).toMatchObject([{ standalone: true, title }]);
+    expect((await api.listMeetings(outsider, roomId)).items).toEqual([]);
+    expect(broadcasts).toHaveLength(4);
+    for (const targets of broadcasts.slice(1)) expect([...(targets ?? [])].sort()).toEqual([guest.userId, host.userId]);
+    await expect(api.previewInstantMeeting(guest, huddleId)).rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(api.startOrJoinHuddle(guest, invite)).rejects.toThrow("ROOM_NOT_FOUND");
+    stop();
+  });
+
+  it("hides ongoing instant reports after leaving until rejoin, interruption or completion", async () => {
+    const { roomId, huddleId } = await api.startInstantMeeting(host, { ...video, title: "快速会议" });
+    const invite = { ...video, roomId, expectedId: huddleId };
+    await api.startOrJoinHuddle(guest, invite);
+    const first = await api.appendMeetingSegment(host, { ...utterance, huddleId });
+    await api.leaveHuddle(guest, roomId, huddleId);
+    await api.startOrJoinHuddle(observer, invite);
+    const second = await api.appendMeetingSegment(observer, { ...utterance, huddleId, startMs: 220, endMs: 320 });
+    expect((await api.listMeetings(guest, roomId)).items).toEqual([]);
+    for (const cursor of [0, first.sequence]) {
+      expect(MeetingDetail.parse(await api.getMeeting(guest, huddleId, cursor))).toMatchObject({
+        endedAt: null, session: null, participants: [], segments: [],
+      });
+    }
+    const restart = new PgWorkspaceMessaging(db, new WorkspacePresenceRegistry());
+    expect((await restart.listMeetings(guest, roomId)).items).toMatchObject([{ interrupted: true }]);
+    expect(await restart.getMeeting(guest, huddleId)).toMatchObject({ interrupted: true, segments: [first, second] });
+    await api.startOrJoinHuddle(guest, invite);
+    expect((await api.getMeeting(guest, huddleId, first.sequence)).segments).toEqual([second]);
+    await api.leaveHuddle(guest, roomId, huddleId);
+    await api.endMeeting(host, huddleId);
+    expect((await api.listMeetings(guest, roomId)).items).toMatchObject([{ huddleId }]);
+    expect((await api.getMeeting(guest, huddleId)).segments).toEqual([first, second]);
+  });
+
+  it("authorizes the current host during a call and only the original creator after it ends", async () => {
+    const { roomId, huddleId } = await api.startInstantMeeting(host, { mode: "audio", record: false, title: "快速会议" });
+    const rename = { huddleId, title: "发布评审" };
+    await api.startOrJoinHuddle(guest, { ...video, roomId, expectedId: huddleId });
+    await expect(api.renameMeeting(observer, rename)).rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(api.renameMeeting(guest, rename)).rejects.toThrow("FORBIDDEN");
+    const departures: (readonly string[] | undefined)[] = [];
+    const stop = presence.onEvent((org, event, audience) => {
+      if (org === orgId && event.type === "huddle-updated" && !event.huddle) departures.push(audience);
+    });
+    await api.leaveHuddle(host, roomId, huddleId);
+    stop();
+    expect(departures).toEqual([[host.userId]]);
+    expect((await api.listActiveHuddles(host)).items).toEqual([]);
+    expect((await api.listActiveHuddles(guest)).items).toMatchObject([{ huddleId }]);
+    await expect(api.renameMeeting(host, rename)).rejects.toThrow("FORBIDDEN");
+    await expect(api.renameMeeting(guest, rename)).resolves.toEqual({ title: rename.title });
+    expect(presence.getHuddle(orgId, roomId)?.title).toBe(rename.title);
+    expect((await api.endMeeting(guest, huddleId)).title).toBe(rename.title);
+    await expect(api.renameMeeting(guest, rename)).rejects.toThrow("FORBIDDEN");
+    await api.renameMeeting(host, { huddleId, title: "发布验收报告" });
+    expect((await api.getMeeting(guest, huddleId)).title).toBe("发布验收报告");
+  });
+
+  it("does not give a room meeting invitation access or rename its successor from an old report", async () => {
+    const roomId = await room();
+    const { huddleId } = await api.startOrJoinHuddle(guest, { ...video, roomId });
+    await expect(api.previewInstantMeeting(host, huddleId)).rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(api.startOrJoinHuddle(outsider, { ...video, roomId, expectedId: huddleId })).rejects.toThrow("ROOM_NOT_FOUND");
+    await api.endMeeting(guest, huddleId);
+    const next = await api.startOrJoinHuddle(host, { ...video, roomId, title: "新会议" });
+    await api.renameMeeting(guest, { huddleId, title: "上次的评审" });
+    expect(presence.getHuddle(orgId, roomId)).toEqual(next);
+    await api.leaveChannel(guest, roomId);
+    await expect(api.renameMeeting(guest, { huddleId, title: "不可见" })).rejects.toThrow("ROOM_NOT_FOUND");
+    await api.endMeeting(host, next.huddleId);
+  });
 
   it("uses current room membership for the calendar and reserves mutations for the organizer", async () => {
     const input = reservation(await room());
@@ -240,6 +368,9 @@ describe("meeting attendance, consent and transcript persistence", () => {
     await expect(api.appendMeetingSegment(guest, { ...utterance, huddleId })).rejects.toThrow("FORBIDDEN");
     await api.leaveHuddle(host, roomId, huddleId);
     await expect(api.appendMeetingSegment(host, { ...utterance, huddleId })).rejects.toThrow("FORBIDDEN");
+    // Membership of an ordinary team room still grants the existing attendee access.
+    expect((await api.getMeeting(host, huddleId)).session?.huddleId).toBe(huddleId);
+    expect((await api.listMeetings(host, roomId)).items).toMatchObject([{ huddleId }]);
     await api.leaveHuddle(guest, roomId, huddleId);
     expect((await api.getMeeting(guest, huddleId)).endedAt).toBeTruthy();
 

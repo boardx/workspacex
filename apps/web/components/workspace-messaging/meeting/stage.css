@@ -97,6 +97,18 @@
   width: 16px;
   height: 16px;
 }
+.mt-bar .mt-rename {
+  flex: none;
+  min-width: 30px;
+  min-height: 30px;
+  margin-left: -5px;
+}
+.mt-bar .mt-rename svg {
+  color: var(--sub);
+}
+.mt-bar .mt-rename:hover svg {
+  color: var(--light);
+}
 .mt-bar button:hover,
 .mt-toolbar button:hover {
   background: #ffffff15;
@@ -756,7 +768,7 @@
     min-width: 52px;
     font-size: 11px;
   }
-  .mt-bar-left svg:last-child {
+  .mt-bar-left > svg {
     display: none;
   }
   .mt-bar {
@@ -934,51 +946,6 @@
   min-width: 0;
   min-height: 0;
 }
-.wsx-messaging-hub:has(> .mt-mini) {
-  position: relative;
-  padding-top: 54px;
-}
-.mt-mini {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 54px;
-  z-index: 45;
-  background: #24272d;
-  color: white;
-  display: flex;
-  align-items: center;
-  padding: 6px 14px;
-  gap: 8px;
-  white-space: nowrap;
-  overflow-x: auto;
-}
-.mt-mini button {
-  flex: none;
-  padding: 0 10px;
-  min-height: 38px;
-  border-radius: 6px;
-}
-.mt-mini button:hover {
-  background: #ffffff1a;
-}
-.mt-mini .mt-resume {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-right: auto;
-}
-.mt-resume b {
-  max-width: min(30vw, 380px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mt-mini .mt-stop {
-  color: #ffb5ad;
-}
-.mt-mini span {
-  color: #86e6c1;
-  font-size: 12px;
-}
 .mt-unblock {
   position: fixed;
   top: 75px;
@@ -1127,16 +1094,6 @@
   .mt-room .mt-end {
     min-height: 42px;
     font-size: 12px;
-  }
-  .mt-mini {
-    padding-inline: 4px;
-    gap: 2px;
-  }
-  .mt-mini button {
-    padding-inline: 7px;
-  }
-  .mt-resume b {
-    display: none;
   }
 }
 @media (max-width: 360px) {

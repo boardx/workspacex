@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 
-export function MeetingAudio({ stream }: { stream: MediaStream }) {
+export function MeetingAudio({ stream, controls }: { stream: MediaStream; controls?: HTMLElement | null }) {
   const ref = React.useRef<HTMLAudioElement>(null);
   const retry = React.useRef<() => void>(() => {});
   const [blocked, setBlocked] = React.useState(false);
@@ -46,14 +47,17 @@ export function MeetingAudio({ stream }: { stream: MediaStream }) {
     };
   }, [track]);
 
+  // A native modal makes buttons outside it inert. Move only the recovery
+  // control, keeping the audio element and its track alive across minimize.
+  const retryButton = (
+    <button className="mp-primary mt-unblock" onClick={() => retry.current()}>
+      点击播放会议声音
+    </button>
+  );
   return (
     <>
       <audio ref={ref} autoPlay />
-      {blocked && (
-        <button className="mp-primary mt-unblock" onClick={() => retry.current()}>
-          点击播放会议声音
-        </button>
-      )}
+      {blocked && (controls ? createPortal(retryButton, controls) : retryButton)}
     </>
   );
 }

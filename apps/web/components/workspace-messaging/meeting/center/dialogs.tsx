@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CalendarDays, Check, Copy, Users } from "lucide-react";
 import { ApiError } from "@/lib/api-client";
 import {
   cancelMeetingPlan,
   createMeetingPlan,
+  previewInstantMeeting,
   updateMeetingPlan,
   MEETING_PLAN_CONFLICT,
   MEETING_PLAN_PAST,
@@ -11,14 +12,16 @@ import {
   type MeetingPlanInput,
 } from "@/lib/workspace-messaging/meeting-api";
 import { Modal } from "../common";
-import { planInvitation, resolveInvitation } from "./invitation";
+import { meetingLink } from "../meeting-link";
+import { RoomSelect } from "./room-select";
+import { planInvitation, resolveInvitation, unavailable } from "./invitation";
 import {
   clock,
   dateKey,
   endLabel,
   offsetDate,
   planConflict,
-  searchKey,
+  scheduleEntries,
   shortDate,
   weekDay,
   type Entry,
@@ -70,58 +73,6 @@ export function CopyCode({ code, id }: { code: string; id: string }) {
   );
 }
 
-function RoomSelect({
-  rooms,
-  id,
-  value,
-  change,
-  locked,
-}: Choose & { id: string; value: string; change: (id: string) => void; locked?: boolean }) {
-  const [filter, setFilter] = useState("");
-  const canFilter = !locked && rooms.length > 5;
-  const term = canFilter ? searchKey(filter) : "";
-  const matches = term ? rooms.filter((r) => searchKey(r.name).includes(term)) : rooms;
-  return (
-    <>
-      {canFilter && (
-        <input
-          type="search"
-          aria-label="筛选团队会话"
-          placeholder="搜索频道或私聊"
-          data-testid={id + "-filter"}
-          value={filter}
-          onChange={(e) => {
-            const next = e.target.value;
-            setFilter(next);
-            const selected = rooms.find((r) => r.roomId === value);
-            if (value && (!selected || !searchKey(selected.name).includes(searchKey(next)))) {
-              change("");
-            }
-          }}
-        />
-      )}
-      <label>
-        团队会话
-        <select
-          required
-          data-testid={id}
-          value={value}
-          onChange={(e) => change(e.target.value)}
-          disabled={locked}
-        >
-          <option value="">{term && !matches.length ? "未找到匹配的会话" : "选择频道或私聊"}</option>
-          {matches.map((r) => (
-            <option key={r.roomId} value={r.roomId}>
-              {r.name}
-            </option>
-          ))}
-          {locked && !rooms.some((r) => r.roomId === value) && <option value={value}>原预约会话</option>}
-        </select>
-        {!rooms.length && !locked && <small>还没有可用的会话，请先在消息中加入频道或创建私聊。</small>}
-      </label>
-    </>
-  );
-}
 function Cancel({ close }: Close) {
   return (
     <button type="button" data-testid="cancel-dialog" className="mc-secondary" onClick={close}>
@@ -130,90 +81,47 @@ function Cancel({ close }: Close) {
   );
 }
 
-export function Quick({
-  rooms,
-  close,
-  open,
-  occupied,
-  entries,
-  visit,
-}: Choose &
-  Close &
-  Visit & { open: (r: Room, mode: "audio" | "video") => void; occupied: Set<string>; entries: Entry[] }) {
-  const [mode, setMode] = useState<"audio" | "video">("video");
-  const [roomId, choose] = useState("");
-  const room = rooms.find((r) => r.roomId === roomId);
-  const busy = occupied.has(roomId);
-  const existing = entries.find((e) => e.roomId === roomId && e.live);
-  return (
-    <Modal title="快速会议" close={close}>
-      <div className="mc-fields">
-        <RoomSelect rooms={rooms} id="quick-room" value={roomId} change={choose} />
-        {existing ? (
-          <p role="status" className="mc-hint">
-            该会话正在进行「{existing.title}」，可先预览再加入。
-          </p>
-        ) : busy ? (
-          <p role="alert">该会话正在通话中。请从消息中加入，或选择其他会话。</p>
-        ) : (
-          <>
-            <div className="mc-mode" role="group" aria-label="会议形式">
-              {(["video", "audio"] as const).map((kind) => (
-                <button
-                  key={kind}
-                  data-testid={"quick-" + kind}
-                  aria-pressed={mode === kind}
-                  onClick={() => setMode(kind)}
-                >
-                  {kind === "video" ? "视频会议" : "语音会议"}
-                </button>
-              ))}
-            </div>
-            <p className="mc-hint">
-              <Users size={16} /> 下一步仅预览设备。正式发起会议时，将通知所选会话的其他成员。
-            </p>
-          </>
-        )}
-      </div>
-      <footer>
-        <Cancel close={close} />
-        {existing ? (
-          <button data-testid="quick-existing" className="mc-primary" onClick={() => visit(existing)}>
-            预览并加入
-          </button>
-        ) : (
-          <button
-            data-testid="quick-next"
-            className="mc-primary"
-            disabled={!room || busy}
-            onClick={() => {
-              if (room) open(room, mode);
-            }}
-          >
-            下一步
-          </button>
-        )}
-      </footer>
-    </Modal>
-  );
-}
-
 export function Join({
+  token,
   entries,
   close,
   visit,
   loading,
   failed,
   refresh,
-}: Close & Visit & { entries: Entry[]; loading: boolean; failed: boolean; refresh: () => void }) {
+}: Close & Visit & { token: string; entries: Entry[]; loading: boolean; failed: boolean; refresh: () => void }) {
   const [code, set] = useState("");
   const [error, fail] = useState("");
-  function next(e: FormEvent) {
+  const [checking, setChecking] = useState(false);
+  const pending = useRef<AbortController>();
+  useEffect(() => () => pending.current?.abort(), []);
+  const result = resolveInvitation(code, entries, window.location.origin);
+  // A signed-in recipient may have the full link before the meeting is in their agenda.
+  const blocked = checking || ((loading || failed) && !("previewId" in result));
+  async function next(e: FormEvent) {
     e.preventDefault();
-    if (loading || failed) return;
-    const result = resolveInvitation(code, entries, window.location.origin);
+    if (blocked) return;
     if ("error" in result) return fail(result.error);
-    visit(result.entry);
+    if ("entry" in result) return visit(result.entry);
+    const { previewId } = result;
+    const request = new AbortController();
+    pending.current = request;
+    setChecking(true);
+    fail("");
+    try {
+      const meeting = await previewInstantMeeting(token, previewId, request.signal);
+      if (request.signal.aborted) return;
+      if (!meeting.standalone || meeting.roomId !== previewId || meeting.huddleId !== previewId) {
+        return fail(unavailable);
+      }
+      const [entry] = scheduleEntries([meeting], [], []);
+      if (entry) visit(entry);
+      else fail(unavailable);
+    } catch {
+      if (!request.signal.aborted) fail(unavailable);
+    } finally {
+      if (!request.signal.aborted) setChecking(false);
+    }
   }
   return (
     <Modal title="加入会议" close={close}>
@@ -222,6 +130,7 @@ export function Join({
           会议号或邀请
           <textarea
             data-testid="join-id"
+            disabled={checking}
             autoComplete="off"
             rows={2}
             placeholder="输入 9 位会议号，或粘贴会议链接、完整邀请"
@@ -239,8 +148,8 @@ export function Join({
             aria-invalid={!!error}
           />
         </label>
-        <p className="mc-hint">仅可加入当前团队内你有权限访问的会议。</p>
-        {loading ? (
+        <p className="mc-hint">可输入日程里的会议号。受邀参加快速会议时，请粘贴完整邀请链接。</p>
+        {!("previewId" in result) && (loading ? (
           <p role="status">正在加载日程…</p>
         ) : (
           failed && (
@@ -251,19 +160,19 @@ export function Join({
               </button>
             </p>
           )
-        )}
+        ))}
         {error && <p role="alert">{error}</p>}
       </form>
       <footer>
         <Cancel close={close} />
         <button
           data-testid="join-next"
-          disabled={loading || failed}
+          disabled={blocked}
           type="submit"
           form="mc-join"
           className="mc-primary"
         >
-          下一步
+          {checking ? "正在确认…" : "下一步"}
         </button>
       </footer>
     </Modal>
@@ -496,15 +405,16 @@ export function Reservation({
   );
 }
 
-function CopyInvitation({ entry }: { entry: Entry }) {
+export function CopyInvitation({ entry }: { entry: Entry }) {
   const [result, setResult] = useState("");
-  const text = planInvitation(entry);
+  const isLink = entry.live?.standalone;
+  const text = isLink ? meetingLink(entry.roomId, entry.id, true) : planInvitation(entry);
   return (
     <div>
       <button
         type="button"
         className="mc-next"
-        data-testid="copy-invite"
+        data-testid={isLink ? "copy-link-" + entry.id : "copy-invite"}
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(text);
@@ -514,7 +424,7 @@ function CopyInvitation({ entry }: { entry: Entry }) {
           }
         }}
       >
-        复制会议邀请 <Copy size={14} />
+        {isLink ? "复制邀请链接" : "复制会议邀请"} <Copy size={14} />
       </button>
       {result && <p role="status">{result}</p>}
       {result === "请手动复制邀请" && (
@@ -577,9 +487,13 @@ export function Details({
           <p>该会话的所有成员都将从日程中移除此预约。此操作无法撤销。</p>
         ) : (
           <>
-            <p>
-              会议号　{entry.code} <CopyCode code={entry.code} id="detail" />
-            </p>
+            {live?.standalone ? (
+              <CopyInvitation entry={entry} />
+            ) : (
+              <p>
+                会议号　{entry.code} <CopyCode code={entry.code} id="detail" />
+              </p>
+            )}
             {live && <p>参会人　{live.participants.map((p) => p.displayName).join("、")}</p>}
             {plan && <CopyInvitation entry={entry} />}
             {plan?.note && <p className="mc-hint">{plan.note}</p>}

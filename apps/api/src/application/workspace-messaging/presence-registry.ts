@@ -251,7 +251,13 @@ export class WorkspacePresenceRegistry {
   snapshot(orgId: string): PresenceRecord[] {
     const orgRecords = this.records.get(orgId);
     if (!orgRecords) return [];
-    return [...orgRecords.values()];
+    // A standalone room UUID is the invitation. It must never appear in the
+    // organization-wide snapshot, including when a participant reconnects.
+    return [...orgRecords.values()].map((record) =>
+      record.activeRoomId && this.getHuddle(orgId, record.activeRoomId)?.standalone
+        ? { ...record, activeRoomId: null }
+        : record,
+    );
   }
 
   startOrJoinHuddle(orgId: string, roomId: string, roomName: string, user: HuddleUser, options?: HuddleOptions) {
@@ -339,6 +345,13 @@ export class WorkspacePresenceRegistry {
     return nextSession;
   }
 
+  publishMeetingTitle(orgId: string, live: HuddleSession, title: string, audience: string[]) {
+    const next = { ...live, title };
+    this.huddles.get(orgId)!.set(live.roomId, next);
+    this.emit(orgId, { type: "huddle-updated", roomId: live.roomId, huddle: next }, audience);
+    return next;
+  }
+
   updateHuddleParticipant(
     orgId: string,
     roomId: string,
@@ -389,6 +402,12 @@ export class WorkspacePresenceRegistry {
       nextSession.hostUserId = remaining.reduce((first, p) => p.seatIndex < first.seatIndex ? p : first).userId;
     }
     orgHuddles!.set(roomId, nextSession);
+    if (session.standalone) {
+      // Other tabs of the departing user should remove the invitation from
+      // their live lists, not retain a roster they no longer receive updates for.
+      this.emit(orgId, { type: "huddle-updated", roomId, huddle: null }, [userId]);
+      audience = audience?.filter((id) => id !== userId) ?? remaining.map((p) => p.userId);
+    }
     this.emit(orgId, { type: "huddle-updated", roomId, huddle: nextSession }, audience);
     this.restorePresence(orgId, userId, roomId);
     return nextSession;
