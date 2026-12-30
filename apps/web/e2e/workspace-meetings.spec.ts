@@ -1119,6 +1119,26 @@ for (const linked of [false, true]) {
   });
 }
 
+test("访客入口在桌面和窄屏上将品牌插图与入会标题分开显示", async ({ page }, info) => {
+  await page.goto("/workspace/meetings");
+  const entry = page.getByTestId("guest-meeting");
+  const title = entry.getByRole("heading", { name: "加入会议" });
+  await expect(title).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [1380, 375, 320]) {
+    await page.setViewportSize({ width, height: 840 });
+    const banner = await entry.locator(".mg-brand").boundingBox();
+    const label = await entry.locator(".mg-brand strong").boundingBox();
+    const heading = await title.boundingBox();
+    await page.screenshot({ path: info.outputPath(`guest-entry-${width}.png`) });
+    if (!banner || !label || !heading) throw new Error("访客入口缺少品牌或标题");
+    expect(banner.height).toBeGreaterThan(0);
+    expect(label.y + label.height).toBeLessThanOrEqual(banner.y + banner.height);
+    expect(banner.y + banner.height).toBeLessThan(heading.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
 test("主持人与两位未登录访客通过链接和会议号入会，音轨不重复，主持人可关闭其他人的设备", async ({
   page, browser, baseURL,
 }, info) => {
