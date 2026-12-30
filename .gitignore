@@ -124,6 +124,7 @@ apps/deep-agent-service/uv.lock.bak
 apps/web/public/monaco-editor/
 apps/web/public/design-3d/vendor/
 apps/web/public/meeting-background/vendor/
+apps/web/public/local-vision/vendor/
 
 # DA-09（#2051）：黄金压测场景每次跑出来的证据目录，本地产物不进仓库——
 # 要归档就拷进 .harness/state/deepagent-eval/<date>-<sha>/。

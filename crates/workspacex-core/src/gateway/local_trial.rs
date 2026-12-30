@@ -2,13 +2,13 @@
 //! routing has been configured to reach a shared server.
 use crate::config::normalize_isolated_http_loopback_origin;
 use crate::native_adapters::{LocalAdapterEndpoints, LocalAdapterKind};
-use crate::runtime_v2::{load_embedded_catalog, CapabilityInvokePayload};
+use crate::runtime_v2::CapabilityInvokePayload;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use serde_json::json;
+use serde_json::{json, Value};
 
-const HEADER: &str = "x-workspacex-local-trial";
+pub(super) const HEADER: &str = "x-workspacex-local-trial";
 
 pub(super) fn rejection(
     headers: &HeaderMap,
@@ -25,10 +25,14 @@ pub(super) fn rejection(
     };
     let allowed = match invocation {
         None => local_ollama(), // /_core/models/status queries Ollama's /api/tags.
-        Some(request) if !local_model_request(request) => false,
+        Some(request) if !local_only(request) => false,
         Some(request) => match request.capability.as_str() {
-            "text.generate" | "embedding.encode" => local_ollama(),
-            "document.ocr" => prepare_ocr(request, &LocalAdapterEndpoints::from_env()),
+            "text.generate" | "embedding.encode" => {
+                local_ollama() && request.preferred_model_id.as_deref().is_some_and(safe_tag)
+            }
+            "document.ocr" if request.preferred_model_id.as_deref() == Some("pp-ocrv5-mobile") => {
+                prepare_ocr(request, &LocalAdapterEndpoints::from_env())
+            }
             _ => false,
         },
     };
@@ -45,28 +49,108 @@ pub(super) fn rejection(
     })
 }
 
-fn local_model_request(request: &CapabilityInvokePayload) -> bool {
-    if request.execution_mode != "local-only"
-        || request.cloud_authorized
-        || request.cloud_endpoint.is_some()
-        || request.cloud_provider.is_some()
-        || request.cloud_model.is_some()
-        || request.cloud_api_key.is_some()
-        || request.explicit_user_cloud_consent == Some(true)
-        || request.adapter_endpoint.is_some()
-        || request.input.get("adapterEndpoint").is_some()
-        || request.input.get("adapter_endpoint").is_some()
-    {
-        return false;
+pub(super) async fn validate_invocation(
+    headers: &HeaderMap,
+    ollama: &Result<String, &'static str>,
+    client: &reqwest::Client,
+    request: &mut CapabilityInvokePayload,
+) -> Option<Response> {
+    if !headers.get(HEADER).is_some_and(|value| value == "1") {
+        return None;
     }
-    // Do not silently substitute the default model for an unknown model or
-    // pass an arbitrary model tag to a locally running Ollama relay.
-    load_embedded_catalog().is_ok_and(|catalog| {
-        catalog.models.iter().any(|model| {
-            request.preferred_model_id.as_ref() == Some(&model.identity.id)
-                && model.capabilities.contains(&request.capability)
-        })
-    })
+    if let Some(error) = rejection(headers, ollama, Some(request)) {
+        return Some(error);
+    }
+    if !matches!(
+        request.capability.as_str(),
+        "text.generate" | "embedding.encode"
+    ) {
+        return None;
+    }
+    // Check even built-in tags: an Ollama tag may have been replaced by a
+    // relay. Never send test content to /api/show, or pull a missing model.
+    let blocked = || {
+        (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false, "errorCode": "LOCAL_TRIAL_MODEL_UNAVAILABLE",
+                "errorMessage": "未找到匹配试运行类型的本机模型，请检查模型及试运行类型。",
+            })),
+        )
+            .into_response()
+    };
+    let (Ok(base), Some(model)) = (ollama, request.preferred_model_id.as_deref()) else {
+        return Some(blocked());
+    };
+    let Ok(response) = client
+        .post(format!("{}/api/show", base.trim_end_matches('/')))
+        .timeout(std::time::Duration::from_secs(8))
+        .json(&json!({"model": model}))
+        .send()
+        .await
+    else {
+        return Some(blocked());
+    };
+    if !response.status().is_success()
+        || !response
+            .json::<Value>()
+            .await
+            .is_ok_and(|meta| local_weights(&meta, &request.capability))
+    {
+        return Some(blocked());
+    }
+    request.trial_ollama_model = Some(model.to_owned());
+    None
+}
+
+pub(super) fn visible_tag(headers: &HeaderMap, tag: &Value) -> bool {
+    !headers.get(HEADER).is_some_and(|v| v == "1")
+        || (tag.get("remote_host").is_none()
+            && tag.get("remote_model").is_none()
+            && tag["name"].as_str().is_some_and(safe_tag))
+}
+
+fn safe_tag(model: &str) -> bool {
+    !model.is_empty()
+        && model.len() <= 255
+        && !model.to_ascii_lowercase().contains("cloud")
+        // gpt-oss is distributed as local weights despite the "gpt-" prefix.
+        // The local /api/show check still applies.
+        && (!crate::runtime_v2::is_cloud_model_id(model) || model.starts_with("gpt-oss:"))
+        && model.split('/').all(|s| !matches!(s, "" | "." | ".."))
+        && model
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-:/".contains(&c))
+}
+
+fn local_weights(meta: &Value, capability: &str) -> bool {
+    let expected = if capability == "embedding.encode" {
+        "embedding"
+    } else {
+        "completion"
+    };
+    meta.get("remote_host").is_none()
+        && meta.get("remote_model").is_none()
+        && matches!(
+            meta.pointer("/details/format").and_then(Value::as_str),
+            Some("gguf" | "safetensors")
+        )
+        && meta["capabilities"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|item| item == expected))
+}
+
+fn local_only(request: &CapabilityInvokePayload) -> bool {
+    request.execution_mode == "local-only"
+        && !request.cloud_authorized
+        && request.cloud_endpoint.is_none()
+        && request.cloud_provider.is_none()
+        && request.cloud_model.is_none()
+        && request.cloud_api_key.is_none()
+        && request.explicit_user_cloud_consent != Some(true)
+        && request.adapter_endpoint.is_none()
+        && request.input.get("adapterEndpoint").is_none()
+        && request.input.get("adapter_endpoint").is_none()
 }
 
 fn prepare_ocr(request: &mut CapabilityInvokePayload, endpoints: &LocalAdapterEndpoints) -> bool {
@@ -89,6 +173,35 @@ fn prepare_ocr(request: &mut CapabilityInvokePayload, endpoints: &LocalAdapterEn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_locally_backed_ollama_tags_with_matching_capabilities_are_eligible() {
+        assert!(safe_tag("library/qwen2.5:1.5b"));
+        assert!(safe_tag("gpt-oss:20b"));
+        assert!(!safe_tag("gpt-oss:120b-cloud"));
+        let relay = json!({"name":"custom:latest","remote_host":"example.org"});
+        assert!(!visible_tag(&headers(), &relay));
+        assert!(visible_tag(&HeaderMap::new(), &relay));
+        for name in [
+            "x:cloud",
+            "x-Cloud",
+            "../model",
+            "qwen-plus",
+            "http://server",
+        ] {
+            assert!(!safe_tag(name));
+        }
+        let mut info = json!({"details":{"format":"gguf"}, "capabilities":["embedding"]});
+        assert!(local_weights(&info, "embedding.encode"));
+        assert!(!local_weights(&info, "text.generate"));
+        info["remote_host"] = json!("https://example.org");
+        assert!(!local_weights(&info, "embedding.encode"));
+        let injected: CapabilityInvokePayload = serde_json::from_value(json!({
+            "capability":"embedding.encode", "trialOllamaModel":"untrusted"
+        }))
+        .unwrap();
+        assert!(injected.trial_ollama_model.is_none());
+    }
 
     fn headers() -> HeaderMap {
         let mut headers = HeaderMap::new();

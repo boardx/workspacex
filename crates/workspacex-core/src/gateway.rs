@@ -55,12 +55,14 @@ use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
 mod aidt_legacy;
 mod audio_tts;
 mod chat_dictation;
+mod flux2;
 mod local_trial;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_ollama;
 pub(crate) mod ollama_chat;
 pub(crate) mod realtime_asr;
 mod speech_route;
+mod vision_trial;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct RuntimeModeState {
@@ -576,6 +578,7 @@ async fn core_models_status(
                         .and_then(|v| v.as_array())
                         .map(|arr| {
                             arr.iter()
+                                .filter(|tag| local_trial::visible_tag(&headers, tag))
                                 .filter_map(|m| {
                                     m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string())
                                 })
@@ -2424,94 +2427,6 @@ async fn transcribe_audio_local_first_with_aliyun_fallback(
     }
 }
 
-async fn run_local_flux2_image_generate(
-    data_root_dir: &std::path::Path,
-    prompt: &str,
-    out_path: &std::path::Path,
-) -> Result<(), String> {
-    let sd_cli = crate::models::find_sdcpp_cli_binary(data_root_dir).ok_or_else(|| {
-        "本机未安装 stable-diffusion.cpp (sd-cli) 生图运行时，请在「模型管理」点击「安装绘图运行时」。"
-            .to_string()
-    })?;
-    let primary_models_dir = data_root_dir.join("models");
-    let mut model_dirs = vec![primary_models_dir.join("flux2-klein-4b")];
-    for extra_root in crate::config::legacy_models_search_dirs(&primary_models_dir) {
-        model_dirs.push(extra_root.join("flux2-klein-4b"));
-        model_dirs.push(extra_root.join("flux-2-klein-4b"));
-    }
-    if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
-        let trimmed = home.trim();
-        if !trimmed.is_empty() {
-            let home_path = std::path::PathBuf::from(trimmed);
-            model_dirs.push(home_path.join(".workspacex").join("models").join("flux2-klein-4b"));
-            model_dirs.push(
-                home_path
-                    .join("Library")
-                    .join("Application Support")
-                    .join("AIDT")
-                    .join("models")
-                    .join("flux2-klein-4b"),
-            );
-        }
-    }
-    let found_dir = model_dirs.into_iter().find(|d| {
-        d.join("flux-2-klein-4b-Q4_K_M.gguf").exists()
-            && d.join("flux2-vae.safetensors").exists()
-            && d.join("Qwen3-4B-Instruct-2507-Q4_K_M.gguf").exists()
-    });
-    let Some(dir) = found_dir else {
-        return Err(
-            "本机尚未下载完整的 FLUX.2 Klein 4B 模型包，请在「模型管理 → 多模态本地模型管理」下载 flux2-klein-4b。"
-                .to_string(),
-        );
-    };
-
-    let diffusion = dir.join("flux-2-klein-4b-Q4_K_M.gguf");
-    let vae = dir.join("flux2-vae.safetensors");
-    let llm = dir.join("Qwen3-4B-Instruct-2507-Q4_K_M.gguf");
-    let out_owned = out_path.to_path_buf();
-    let prompt_owned = prompt.to_string();
-
-    let output = tokio::task::spawn_blocking(move || {
-        let mut cmd = std::process::Command::new(&sd_cli);
-        cmd.arg("--diffusion-model")
-            .arg(&diffusion)
-            .arg("--vae")
-            .arg(&vae)
-            .arg("--llm")
-            .arg(&llm)
-            .arg("-p")
-            .arg(&prompt_owned)
-            .arg("-W")
-            .arg("512")
-            .arg("-H")
-            .arg("512")
-            .arg("--steps")
-            .arg("4")
-            .arg("--cfg-scale")
-            .arg("1.0")
-            .arg("--diffusion-fa")
-            .arg("-o")
-            .arg(&out_owned);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000);
-        }
-        cmd.output()
-    })
-    .await
-    .map_err(|e| format!("sd-cli 任务异常: {e}"))?
-    .map_err(|e| format!("无法启动 sd-cli: {e}"))?;
-
-    if !output.status.success() || !out_path.exists() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let tail: String = stderr.chars().rev().take(240).collect::<String>().chars().rev().collect();
-        return Err(format!("FLUX.2 本地生图执行失败: {}", tail.trim()));
-    }
-    Ok(())
-}
-
 async fn core_models_image_generate(
     State(state): State<Arc<GatewayState>>,
     headers: axum::http::HeaderMap,
@@ -2531,6 +2446,16 @@ async fn core_models_image_generate(
             .into_response();
     }
 
+    let profile = match flux2::Profile::from_request(&headers, &body) {
+        Ok(profile) => profile,
+        Err(error) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "ok": false, "error": error })),
+            )
+                .into_response();
+        }
+    };
     let policy = state.policy.get_policy().await;
     let effective_preset = body
         .get("policyPreset")
@@ -2551,9 +2476,9 @@ async fn core_models_image_generate(
     let out_path = images_dir.join(&filename);
 
     if prefer_local {
-        match run_local_flux2_image_generate(&state.data_root_dir, prompt, &out_path).await {
+        match flux2::generate(&state, prompt, &out_path, profile).await {
             Ok(()) => {
-                return Json(json!({
+                let mut result = json!({
                     "ok": true,
                     "imageUrl": format!("/_core/generated-images/{filename}"),
                     "model": "flux2-klein-4b",
@@ -2561,8 +2486,11 @@ async fn core_models_image_generate(
                     "target": "local",
                     "policyPreset": effective_preset,
                     "fallbackUsed": false
-                }))
-                .into_response();
+                });
+                if profile == flux2::Profile::TrialPreview {
+                    result["trialPreview"] = Value::Bool(true);
+                }
+                return Json(result).into_response();
             }
             Err(err) => {
                 return (
@@ -2633,7 +2561,7 @@ async fn core_models_image_generate(
     }
 
     if allow_cloud_fallback_to_local {
-        if run_local_flux2_image_generate(&state.data_root_dir, prompt, &out_path)
+        if flux2::generate(&state, prompt, &out_path, flux2::Profile::Standard)
             .await
             .is_ok()
         {
@@ -2901,7 +2829,7 @@ async fn v1_capabilities_invoke(
 ) -> impl IntoResponse {
     let isolated = state.is_isolated();
     let resolved_base = state.resolve_ollama_base_url();
-    if let Some(error) = local_trial::rejection(&headers, &resolved_base, Some(&mut payload)) {
+    if let Some(error) = local_trial::validate_invocation(&headers, &resolved_base, &state.client, &mut payload).await {
         return error;
     }
     if isolated {
@@ -3965,6 +3893,10 @@ pub async fn start_gateway_with_template_store(
         .route("/_core/mode", get(core_get_mode).post(core_set_mode))
         .route("/_core/aidt/legacy-projects", get(aidt_legacy::list_projects))
         .route("/_core/models/status", get(core_models_status))
+        .route(
+            "/_core/models/vision-trial/{model}/{part}",
+            axum::routing::post(vision_trial::model_file),
+        )
         .route("/_core/models/pull", axum::routing::post(core_models_pull))
         .route("/_core/models/pull/status", get(core_models_pull_status))
         .route("/_core/models/pull/pause", axum::routing::post(core_models_pull_pause))

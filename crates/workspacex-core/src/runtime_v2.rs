@@ -18,6 +18,7 @@ use crate::native_adapters::{
 use crate::policy::{is_valid_slot, slot_for_capability, PolicyStore, RoutingPolicy};
 
 const EMBEDDED_CATALOG_JSON: &str = include_str!("../../../model-manifests/catalog.json");
+mod local_ollama;
 mod managed_aidt;
 mod managed_plan;
 pub(crate) mod managed_prompt;
@@ -103,6 +104,9 @@ pub struct HardwareProfile {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CapabilityInvokePayload {
+    // Only the loopback trial guard can pin a verified local Ollama tag.
+    #[serde(skip)]
+    pub(crate) trial_ollama_model: Option<String>,
     pub capability: String,
     #[serde(
         default = "default_execution_mode",
@@ -713,7 +717,7 @@ async fn invoke_local_capability(
             | "chat.fast"
             | "chat.reasoning"
     ) {
-        let ollama_model: &str = match sanitized_preferred {
+        let ollama_model: &str = match payload.trial_ollama_model.as_deref().or(sanitized_preferred) {
             Some(m) => m,
             None if cloud_model_on_local_path => DEFAULT_LOCAL_FALLBACK_MODEL,
             None => model.identity.id.as_str(),
@@ -787,6 +791,7 @@ async fn invoke_local_capability(
         {
             Ok(resp) if resp.status().is_success() => {
                 let body = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
+                local_ollama::check_trial_response(&body, payload, model)?;
                 let raw_text = if is_chat {
                     body.get("message")
                         .and_then(|m| m.get("content"))
@@ -893,61 +898,7 @@ async fn invoke_local_capability(
     }
 
     if matches!(payload.capability.as_str(), "embedding.encode" | "embedding") {
-        let input_text = payload
-            .input
-            .get("text")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let url = format!("{}/api/embeddings", ollama_base.trim_end_matches('/'));
-        return match client
-            .post(&url)
-            .timeout(Duration::from_secs(30))
-            .json(&json!({
-                "model": model.identity.id,
-                "prompt": input_text
-            }))
-            .send()
-            .await
-        {
-            Ok(resp) if resp.status().is_success() => {
-                let body = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
-                Ok(json!({
-                    "ok": true,
-                    "capability": payload.capability,
-                    "output": { "embedding": body.get("embedding").cloned().unwrap_or(json!([])) },
-                    "provenance": build_provenance(
-                        &payload.execution_mode,
-                        "local",
-                        false,
-                        payload.cloud_authorized,
-                        &model.identity.id,
-                        &model.identity.version,
-                        "ollama",
-                    ),
-                    "memory": lease,
-                    "latencyMs": started.elapsed().as_millis(),
-                }))
-            }
-            Ok(resp) => Err(LocalExecFailure {
-                error_code: "LOCAL_BACKEND_ERROR",
-                error_message: format!(
-                    "Local embedding backend returned HTTP {}",
-                    resp.status().as_u16()
-                ),
-                model_id: model.identity.id.clone(),
-                model_version: model.identity.version.clone(),
-                backend: "ollama".to_string(),
-                memory: lease_json,
-            }),
-            Err(e) => Err(LocalExecFailure {
-                error_code: "LOCAL_RUNTIME_UNAVAILABLE",
-                error_message: format!("Local embedding model is not running: {e}"),
-                model_id: model.identity.id.clone(),
-                model_version: model.identity.version.clone(),
-                backend: "ollama".to_string(),
-                memory: lease_json,
-            }),
-        };
+        return local_ollama::embed(client, ollama_base, payload, model, started, lease_json).await;
     }
 
     Err(LocalExecFailure {

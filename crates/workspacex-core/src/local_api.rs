@@ -189,6 +189,7 @@ pub(crate) async fn invoke_local_llm(state: &GatewayState, system_prompt: &str, 
     let ollama_base = state.resolve_ollama_base_url().ok()?;
     let started = Instant::now();
     let payload = CapabilityInvokePayload {
+        trial_ollama_model: None,
         capability: "chat.fast".to_string(), execution_mode: "local-only".to_string(), cloud_authorized: false,
         preferred_model_id: Some(DEFAULT_LOCAL_MODEL.to_string()), cloud_endpoint: None, cloud_api_key: None,
         cloud_model: None, cloud_provider: None, slot_id: Some("chat.fast".to_string()),
