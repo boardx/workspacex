@@ -2,13 +2,16 @@ import * as React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkspaceMessagingEvent } from "@repo/contracts/workspace-messaging";
+import { ApiError } from "@/lib/api-client";
 import { RailNotifications } from "@/components/shell/rail-notifications";
 import { Meetings } from "@/components/workspace-messaging/meeting/meetings";
 
 const mocks = vi.hoisted(() => ({
-  request: vi.fn(), push: vi.fn(), subscribe: vi.fn(), list: vi.fn(), join: vi.fn(),
+  request: vi.fn(), push: vi.fn(), subscribe: vi.fn(), list: vi.fn(), join: vi.fn(), preview: vi.fn(),
 }));
-vi.mock("@/lib/api-client", () => ({ apiRequest: mocks.request }));
+vi.mock("@/lib/api-client", async (original) => ({
+  ...await original<typeof import("@/lib/api-client")>(), apiRequest: mocks.request,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push }),
   useSearchParams: () => new URLSearchParams(window.location.search),
@@ -22,7 +25,9 @@ vi.mock("@/lib/workspace-messaging/yjs-client", () => ({
 }));
 vi.mock("@/lib/workspace-messaging/audio-cues", () => ({ playNotificationChime: vi.fn() }));
 vi.mock("@/lib/workspace-messaging/api", () => ({ listActiveHuddles: mocks.list }));
-vi.mock("@/lib/workspace-messaging/meeting-api", () => ({ joinMeeting: mocks.join }));
+vi.mock("@/lib/workspace-messaging/meeting-api", () => ({
+  joinMeeting: mocks.join, previewInstantMeeting: mocks.preview, listMeetings: async () => [],
+}));
 vi.mock("@/lib/workspace-messaging/meeting-call", () => ({ MeetingCall: vi.fn() }));
 vi.mock("@/components/workspace-messaging/meeting/report", () => ({ History: () => null, Report: () => null }));
 vi.mock("@/components/workspace-messaging/meeting/stage", () => ({ Stage: () => null }));
@@ -77,9 +82,12 @@ describe("meeting notification destinations", () => {
 
   it("rejects a stale invitation when a second meeting occupies the same room", async () => {
     mocks.list.mockResolvedValue({ items: [{ ...session, huddleId: "replacement" }] });
+    mocks.preview.mockRejectedValue(new ApiError(404, "ROOM_NOT_FOUND", {}));
     window.history.replaceState(null, "", url);
     render(<Meetings {...props} />);
     expect(await screen.findByText(/会议已结束/)).toBeInTheDocument();
+    expect(mocks.preview).toHaveBeenCalledWith("token", huddleId, expect.any(AbortSignal));
+    expect(props.selectLinkedRoom).not.toHaveBeenCalled();
     expect(screen.queryByTestId("join-meeting")).toBeNull();
     expect(mocks.join).not.toHaveBeenCalled();
     expect(props.joinSpatial).not.toHaveBeenCalled();
