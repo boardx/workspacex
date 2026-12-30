@@ -310,7 +310,7 @@ it('observes unstarted historical requests without creating a chat during replay
   const f = fixture(background);
   const saved = await f.service.source(f.actor, f.request.source);
   const { reportRenderHash } = await import('../../src/application/report-files/service');
-  f.records.set('legacy', { actor: f.actor, requestId: f.request.requestId, bindingKey: saved.bindingKey, renderHash: reportRenderHash(saved),
+  f.records.set('legacy', { actor: f.actor, requestId: f.request.requestId, bindingKey: saved.bindingKey, renderHash: reportRenderHash(saved, 'pdf'),
     skill: { stableName: 'pdf-create', versionId: 'historic', digest: hash('old') },
     job: { id: 'legacy', source: f.request.source, format: 'pdf', createdAt: '2026-10-13T00:00:00Z', status: 'queued' } });
   expect((await f.service.start(f.actor, f.request)).id).toBe('legacy');

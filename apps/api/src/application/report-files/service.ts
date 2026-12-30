@@ -12,11 +12,13 @@ export class ReportFileError extends Error {
   constructor(readonly code: z.infer<typeof ReportFileErrorCode>) { super(code); }
 }
 const sha = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
-export function reportRenderHash(snapshot: ReportFileSourceSnapshot): string {
-  return sha(JSON.stringify([REPORT_EXPORT_RENDER_POLICY,snapshot.title, snapshot.markdown, snapshot.appendixMarkdown ?? '', snapshot.notices, snapshot.projectId]));
+export function reportRenderHash(snapshot: ReportFileSourceSnapshot, format: FileRequest['format']): string {
+  const policy = snapshot.kind === 'research' && format === 'pdf'
+    ? REPORT_EXPORT_RENDER_POLICY + '-research-citations-v1' : REPORT_EXPORT_RENDER_POLICY;
+  return sha(JSON.stringify([policy, snapshot.title, snapshot.markdown, snapshot.appendixMarkdown ?? '', snapshot.notices, snapshot.projectId]));
 }
 function automaticPdfRequestId(actor: ReportFileActor, snapshot: ReportFileSourceSnapshot): string {
-  const hash = sha(JSON.stringify(['research-pdf', actor.orgId, actor.userId, snapshot.bindingKey, reportRenderHash(snapshot)]));
+  const hash = sha(JSON.stringify(['research-pdf', actor.orgId, actor.userId, snapshot.bindingKey, reportRenderHash(snapshot, 'pdf')]));
   return [hash.slice(0, 8), hash.slice(8, 12), '8' + hash.slice(13, 16), '8' + hash.slice(17, 20), hash.slice(20, 32)].join('-');
 }
 export interface ReportFileServiceDeps {
@@ -42,12 +44,12 @@ export class ReportFileService {
     const { kind, id, reportVersion, reportHash, bindingKey } = snapshot;
     const background = this.deps.background;
     if (background) {
-      const key = { actor, source: { kind, id, reportVersion, reportHash }, format: 'pdf' as const, bindingKey, renderHash: reportRenderHash(snapshot) };
+      const key = { actor, source: { kind, id, reportVersion, reportHash }, format: 'pdf' as const, bindingKey, renderHash: reportRenderHash(snapshot, 'pdf') };
       const found = await background.findReusable(key) ?? await background.findByRequest(actor, automaticPdfRequestId(actor, snapshot));
       if (found) return found.job.id;
     }
     const job = await this.deps.store.findReusable({ actor, source: { kind, id, reportVersion, reportHash },
-      format: 'pdf', bindingKey, renderHash: reportRenderHash(snapshot) });
+      format: 'pdf', bindingKey, renderHash: reportRenderHash(snapshot, 'pdf') });
     if (job) return job.job.id;
     const automatic = await this.deps.store.findByRequest(actor, automaticPdfRequestId(actor, snapshot));
     return automatic?.job.id;
@@ -63,24 +65,25 @@ export class ReportFileService {
     const request = ReportFileRequest.parse(raw);
     const snapshot = await this.source(actor, request.source);
     this.matchRequest(snapshot, request.source);
+    const renderHash = reportRenderHash(snapshot, request.format);
     if (this.deps.background) {
       const legacy = await this.deps.store.findByRequest(actor, request.requestId);
       if (legacy) {
         if (legacy.job.format !== request.format || legacy.job.source.id !== request.source.id ||
             legacy.job.source.kind !== request.source.kind || legacy.job.source.reportVersion !== request.source.reportVersion ||
             legacy.job.source.reportHash !== request.source.reportHash || legacy.bindingKey !== snapshot.bindingKey ||
-            legacy.renderHash !== reportRenderHash(snapshot)) throw new ReportFileError('IDEMPOTENCY_CONFLICT');
+            legacy.renderHash !== renderHash) throw new ReportFileError('IDEMPOTENCY_CONFLICT');
         return this.status(actor, legacy.job.id, { observeOnly: true });
       }
-      return this.enqueue(this.deps.background, actor, request, snapshot);
+      return this.enqueue(this.deps.background, actor, request, snapshot, renderHash);
     }
     const previous = await this.deps.store.findByRequest(actor, request.requestId);
     if (previous) {
-      if (previous.job.format !== request.format || JSON.stringify(previous.job.source) !== JSON.stringify(request.source) || previous.bindingKey !== snapshot.bindingKey || previous.renderHash !== reportRenderHash(snapshot)) throw new ReportFileError('IDEMPOTENCY_CONFLICT');
+      if (previous.job.format !== request.format || JSON.stringify(previous.job.source) !== JSON.stringify(request.source) || previous.bindingKey !== snapshot.bindingKey || previous.renderHash !== renderHash) throw new ReportFileError('IDEMPOTENCY_CONFLICT');
       await this.tick(actor, previous.job.id);
       return this.status(actor, previous.job.id);
     }
-    const reuseKey = { actor, source: request.source, format: request.format, bindingKey: snapshot.bindingKey, renderHash: reportRenderHash(snapshot) };
+    const reuseKey = { actor, source: request.source, format: request.format, bindingKey: snapshot.bindingKey, renderHash };
     const reusable = await this.deps.store.findReusable(reuseKey);
     if (reusable) {
       const job = await this.status(actor, reusable.job.id);
@@ -89,7 +92,7 @@ export class ReportFileService {
     }
     const skill = await this.deps.runtime.pin(actor, request.format);
     if (skill.stableName !== REPORT_FILE_FORMATS[request.format].skillStableName) throw new ReportFileError('SKILL_UNAVAILABLE');
-    const record: StoredReportFileJob = { actor, downloadFilename:reportDownloadFilename(snapshot.title,request.format), projectId: snapshot.projectId, requestId: request.requestId, bindingKey: snapshot.bindingKey, renderHash: reportRenderHash(snapshot), skill,
+    const record: StoredReportFileJob = { actor, downloadFilename:reportDownloadFilename(snapshot.title,request.format), projectId: snapshot.projectId, requestId: request.requestId, bindingKey: snapshot.bindingKey, renderHash, skill,
       job: { id: (this.deps.newId ?? randomUUID)(), source: request.source, format: request.format, status: 'queued', createdAt: (this.deps.now ?? (() => new Date().toISOString()))() } };
     if (!await this.deps.store.insert(record)) {
       const raced = await this.deps.store.findByRequest(actor, request.requestId);
@@ -99,9 +102,8 @@ export class ReportFileService {
     await this.tick(actor, record.job.id);
     return this.status(actor, record.job.id);
   }
-  private async enqueue(store: BackgroundReportStore, actor: ReportFileActor, request: FileRequest, snapshot: ReportFileSourceSnapshot): Promise<FileJob> {
+  private async enqueue(store: BackgroundReportStore, actor: ReportFileActor, request: FileRequest, snapshot: ReportFileSourceSnapshot, renderHash: string): Promise<FileJob> {
     const { source, format, requestId } = request;
-    const renderHash = reportRenderHash(snapshot);
     const key = { actor, source, format, bindingKey: snapshot.bindingKey, renderHash };
     const record: BackgroundReportRecord = { actor, snapshot, requestId, bindingKey: snapshot.bindingKey, renderHash,
       downloadFilename: reportDownloadFilename(snapshot.title, format),
@@ -223,7 +225,7 @@ export class ReportFileService {
   }
   private matchRecord(snapshot: ReportFileSourceSnapshot, record: Pick<StoredReportFileJob, "job" | "bindingKey" | "renderHash">) {
     this.matchRequest(snapshot, record.job.source);
-    if (snapshot.bindingKey !== record.bindingKey || reportRenderHash(snapshot) !== record.renderHash) throw new ReportFileError('REPORT_CHANGED');
+    if (snapshot.bindingKey !== record.bindingKey || reportRenderHash(snapshot, record.job.format) !== record.renderHash) throw new ReportFileError('REPORT_CHANGED');
   }
   /** Initialization lease protects only the linkage; it never executes or meters a model. */
   async tick(actor: ReportFileActor, id: string) {

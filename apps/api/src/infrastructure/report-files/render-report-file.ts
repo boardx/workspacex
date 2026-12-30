@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import fontkit from '@pdf-lib/fontkit';
 import JSZip from 'jszip';
-import { PDFDocument, type PDFFont } from 'pdf-lib';
+import { PDFDocument, type PDFFont, rgb } from 'pdf-lib';
 import type { FileRequest } from '../../application/report-files/job-ports';
 import type { ReportFileSourceSnapshot } from '../../application/report-files/ports';
 import { pdfPresentationText } from './pdf-presentation-text';
@@ -26,16 +26,16 @@ async function loadFace(path: string) {
   return fontData.get(path)!;
 }
 
+function printable(text: string) {
+  return pdfPresentationText(text).replace(/\r\n?/g, '\n').replaceAll('\t', '    ');
+}
+
 async function renderPdf(blocks: ReportBlock[]) {
   const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.registerFontkit(fontkit);
-  const layout = blocks.map(block => ({
-    ...block,
-    text: pdfPresentationText(block.text).replace(/\r\n?/g, '\n').replaceAll('\t', '    '),
-  }));
   const characters = new Set<number>();
-  for (const block of layout) {
-    for (const char of block.text) if (char !== '\n') characters.add(char.codePointAt(0)!);
+  for (const block of blocks) {
+    for (const char of printable(block.text)) if (char !== '\n') characters.add(char.codePointAt(0)!);
   }
   const fonts = new Map<number, PDFFont>();
   for (const [index, path] of faces.entries()) {
@@ -50,7 +50,7 @@ async function renderPdf(blocks: ReportBlock[]) {
   }
   let page = pdf.addPage([595, 842]);
   let y = 786;
-  for (const block of layout) {
+  for (const block of blocks) {
     const size = block.heading === 1 ? 23 : block.heading ? 16 : 11;
     const left = 48 + Math.min(block.indent ?? 0, 6) * 14;
     let x = left;
@@ -66,17 +66,52 @@ async function renderPdf(blocks: ReportBlock[]) {
       x = left;
       runStart = left;
     }
-    for (const char of block.text) {
-      if (char === '\n') { nextLine(); continue; }
-      const next = fonts.get(char.codePointAt(0)!);
-      if (!next) throw new Error('Unsupported report glyph U+' + char.codePointAt(0)!.toString(16));
-      const width = next.widthOfTextAtSize(char, size);
+    function ensureSpace(width: number) {
       if (x + width > 547 && x > left) nextLine();
       if (y - size < 42) { page = pdf.addPage([595, 842]); y = 786; }
-      if (next !== font || !run) { flush(); runStart = x; font = next; }
-      run += char;
-      x += width;
     }
+    function body(text: string, keepWidth = 0) {
+      const value = printable(text);
+      let offset = 0;
+      for (const char of value) {
+        offset += char.length;
+        if (char === '\n') { nextLine(); continue; }
+        const next = fonts.get(char.codePointAt(0)!);
+        if (!next) throw new Error('Unsupported report glyph U+' + char.codePointAt(0)!.toString(16));
+        const width = next.widthOfTextAtSize(char, size);
+        ensureSpace(width + (offset === value.length ? keepWidth : 0));
+        if (next !== font || !run) { flush(); runStart = x; font = next; }
+        run += char;
+        x += width;
+      }
+    }
+    let cursor = 0;
+    const citations = block.citations ?? [];
+    for (let i = 0; i < citations.length;) {
+      const start = citations[i]!.start;
+      // Numeric labels and brackets use the same embedded ASCII face. Keep
+      // consecutive citations with the preceding glyph when the group fits.
+      const face = fonts.get(0x5b)!;
+      const labelSize = size * 0.7;
+      const labels = [];
+      let width = 0;
+      do {
+        const span = citations[i++]!;
+        const text = block.text.slice(span.start, span.end);
+        const advance = face.widthOfTextAtSize(text, labelSize);
+        labels.push({ text, advance });
+        width += advance;
+      } while (citations[i]?.start === citations[i - 1]!.end);
+      body(block.text.slice(cursor, start), width <= 547 - left - size ? width : 0);
+      flush();
+      for (const label of labels) {
+        ensureSpace(label.advance);
+        page.drawText(label.text, { font: face, size: labelSize, x, y: y + size * 0.36, color: rgb(0.09, 0.3, 0.6) });
+        x += label.advance;
+      }
+      cursor = citations[i - 1]!.end;
+    }
+    body(block.text.slice(cursor));
     nextLine();
     y -= block.heading ? 8 : 5;
   }
@@ -133,6 +168,6 @@ async function renderDocx(blocks: ReportBlock[]) {
 }
 
 export async function renderReportFile(format: FileRequest['format'], snapshot: ReportFileSourceSnapshot): Promise<Uint8Array> {
-  const blocks = reportDocument(snapshot);
+  const blocks = reportDocument(snapshot, format);
   return format === 'pdf' ? renderPdf(blocks) : renderDocx(blocks);
 }

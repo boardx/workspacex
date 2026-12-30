@@ -80,7 +80,9 @@ export function validateReportContent(format: FileRequest['format'], extracted: 
     // marker. Literal code markers remain required even if PDF loses its fences.
     const parts = required.paragraphParts[index]!.map(part => 'text' in part
       ? { text: normalizeVisible(part.text), optional: false }
-      : { text: normalizeVisible(`[^${part.footnoteId}]`), optional: true });
+      : { text: normalizeVisible(`[^${part.footnoteId}]`), optional: true,
+        printed: format === 'pdf' && source.kind === 'research' && /^\d+$/.test(part.footnoteId)
+          ? part.footnoteId : undefined });
     const matches = countParagraphMatches(text, parts);
     const count = (value: string, needle: string) => value.split(needle).length - 1;
     if (!matches || matches > count(canonical, paragraph)) throw new ReportFileError('INVALID_FILE');
@@ -89,7 +91,7 @@ export function validateReportContent(format: FileRequest['format'], extracted: 
 
 /** Exact literal matching with deduplicated offsets. No dynamic regex or
  * exponential backtracking across adjacent optional reference markers. */
-function countParagraphMatches(text: string, parts: readonly { text: string; optional: boolean }[]): number {
+function countParagraphMatches(text: string, parts: readonly { text: string; optional: boolean; printed?: string }[]): number {
   const first = parts.findIndex(part => !part.optional && part.text.length > 0);
   if (first < 0) return 0;
   const tokens = parts.slice(first);
@@ -102,6 +104,7 @@ function countParagraphMatches(text: string, parts: readonly { text: string; opt
       const next = new Set<number>();
       for (const offset of offsets) {
         if (token.optional) next.add(offset);
+        if (token.printed && text.startsWith(token.printed, offset)) next.add(offset + token.printed.length);
         if (text.startsWith(token.text, offset)) next.add(offset + token.text.length);
       }
       offsets = next;
