@@ -1,14 +1,16 @@
-import { operations as ops, type HuddleParticipant, type HuddleSession, type MeetingDetail, type MeetingSegment, type MeetingSegmentInput, type MeetingSummary } from "@repo/contracts/workspace-messaging";
+import { operations as ops, type HuddleParticipant, type HuddleSession, type MeetingDetail, type MeetingPlan, type MeetingPlanInput, type MeetingSegment, type MeetingSegmentInput, type MeetingSummary } from "@repo/contracts/workspace-messaging";
 import { apiRequest } from "@/lib/api-client";
 
-export type { HuddleParticipant, HuddleSession, MeetingDetail, MeetingSegment, MeetingSegmentInput, MeetingSummary };
-export { MEETING_FINALIZATION_MS } from "@repo/contracts/workspace-messaging";
+export type { HuddleParticipant, HuddleSession, MeetingDetail, MeetingPlan, MeetingPlanInput, MeetingSegment, MeetingSegmentInput, MeetingSummary };
+export { MEETING_FINALIZATION_MS, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST } from "@repo/contracts/workspace-messaging";
 
 export interface JoinMeetingOptions {
   mode: "audio" | "video";
   title?: string;
   record: boolean;
   expectedId?: string;
+  planId?: string;
+  createOnly?: boolean;
 }
 export type MeetingParticipantPatch = Partial<Pick<HuddleParticipant, "muted" | "cameraOn" | "screenSharing" | "handRaised" | "speaking">>;
 
@@ -46,6 +48,34 @@ export async function leaveMeeting(sessionToken: string, roomId: string, huddleI
   const op = ops.leaveHuddle;
   const res = await apiRequest<unknown>(roomPath(op.path, roomId), {
     sessionToken, signal, keepalive: !signal, method: op.method, body: { expectedId: huddleId, expectedJoinedAt },
+  });
+  op.out.parse(res);
+}
+
+export async function listMeetingPlans(sessionToken: string, signal?: AbortSignal): Promise<MeetingPlan[]> {
+  const op = ops.listMeetingPlans;
+  const res = await apiRequest<unknown>(op.path, { sessionToken, signal });
+  return op.out.parse(res).items;
+}
+
+export async function createMeetingPlan(sessionToken: string, input: MeetingPlanInput): Promise<MeetingPlan> {
+  const op = ops.createMeetingPlan;
+  const res = await apiRequest<unknown>(op.path, { sessionToken, method: op.method, body: input });
+  return op.out.parse(res);
+}
+
+export async function updateMeetingPlan(sessionToken: string, planId: string, input: MeetingPlanInput): Promise<MeetingPlan> {
+  const op = ops.updateMeetingPlan;
+  const res = await apiRequest<unknown>(op.path.replace(":planId", encodeURIComponent(planId)), {
+    sessionToken, method: op.method, body: input,
+  });
+  return op.out.parse(res);
+}
+
+export async function cancelMeetingPlan(sessionToken: string, planId: string): Promise<void> {
+  const op = ops.cancelMeetingPlan;
+  const res = await apiRequest<unknown>(op.path.replace(":planId", encodeURIComponent(planId)), {
+    sessionToken, method: op.method,
   });
   op.out.parse(res);
 }

@@ -4503,6 +4503,10 @@ async fn api_step_action_inner(
                         split_names.push(s);
                     }
                 }
+                // Keep the audience in the guide, but identify the first person separately.
+                if split_names.len() == 1 && ws["steps"][0]["fields"]["目标用户"].as_str() == Some(raw_who.as_str()) {
+                    split_names[0] = if is_en { "Participant 01" } else { "受访者 01" }.into();
+                }
                 if !split_names.is_empty() {
                     let mut created = Vec::new();
                     let mut first_id = String::new();
@@ -4529,7 +4533,10 @@ async fn api_step_action_inner(
                 }
             }
             let ver = ws.pointer("/steps/1/guideVersion").and_then(|v| v.as_i64()).unwrap_or(1);
-            let confirm_reply = if is_en {
+            let confirm_reply = if existing_len + split_names.len() == 1 {
+                if is_en { "Guide confirmed. Record or upload the selected participant’s interview, or enter your notes below.".to_string() }
+                else { "提纲已确认。已选中首位受访者，可以录音、上传资料或录入线下笔记。".to_string() }
+            } else if is_en {
                 if split_names.len() > 1 {
                     format!(
                         "Interview Guide (2-1) confirmed! Automatically split {} interviewees ({}). Click the tabs above to record/upload notes and build each Participant Discovery Card.",
@@ -4826,7 +4833,7 @@ async fn api_step_action_inner(
                     "reply": if is_en {
                         "Added this quote to the Participant Discovery Card (2-2) on the right. Add or verify \"What Happened\" and any field photos next."
                     } else {
-                        "已将该引言填入右侧人物发现卡（2-2）。请继续补充或核对「当时情境」与现场照片。"
+                        "已将该引言填入右侧用户发现卡（2-2）。请继续补充或核对「当时情境」与现场照片。"
                     },
                     "aiPowered": false,
                     "timestamp": chrono::Utc::now().to_rfc3339()
@@ -4853,7 +4860,7 @@ async fn api_step_action_inner(
                     "reply": if is_en {
                         "Participant Discovery Card (2-2) updated! Click \"+ Add Interview\" to interview another participant, or click \"Confirm Step\"."
                     } else {
-                        "右侧人物发现卡（2-2）已实时更新！你可以继续点击「+ 新增一场访谈」采访下一位受访者，或点击「确认本步成果」。"
+                        "右侧用户发现卡（2-2）已实时更新！你可以继续点击「+ 新增一场访谈」采访下一位受访者，或点击「确认本步成果」。"
                     },
                     "aiPowered": false,
                     "timestamp": chrono::Utc::now().to_rfc3339()
@@ -4994,7 +5001,7 @@ async fn api_step_action_inner(
             if let Some(arr) = ws.pointer("/steps/1/interviews").and_then(|v| v.as_array()) {
                 for rec in arr {
                     let value = |key: &str| rec[key].as_str().unwrap_or("").trim();
-                    if ["interviewee", "selectedQuote", "context"].iter().any(|key| !value(key).is_empty()) {
+                    if ["selectedQuote", "context", "behavior"].iter().any(|key| !value(key).is_empty()) {
                         interview_evidence.push(json!({
                             "interviewee": value("interviewee"), "quote": value("selectedQuote"),
                             "context": value("context"), "behavior": value("behavior")
@@ -5087,50 +5094,9 @@ async fn api_step_action_inner(
                     }
                 }
             }
-            // Guarantee exact req_count personas (pad with distinct archetypes if LLM returned fewer)
-            let archetypes_zh = [
-                ("高频刚需核心型", "每天都会遇到该痛点，最渴望省心直接的解决方式", "降低操作门槛并快速完成核心任务", "日常高频使用场景", "现有工具步骤繁琐且缺少即时反馈", "3步内轻松完成目标并获得安心感"),
-                ("谨慎观望痛点型", "曾多次尝试现有方案但受挫，对信任感和容错率要求高", "获得清晰引导与可信赖的同伴/家人支持", "遇到突发困扰或不确定情境时", "信息不透明导致犹豫不敢下手", "每一步都有明确反馈与兜底保障"),
-                ("深度协同拓展型", "不仅自己使用，还希望带动身边人共同参与或长期坚持", "建立持续激励机制与社区/团队协同体验", "多人互动或长期养成习惯场景", "缺乏持续动力与协同工具", "形成正向循环并乐于分享推荐"),
-                ("边缘特殊情境型", "在时间紧、光线差或行动不便等极限条件下需要无障碍支持", "单手/语音极简操作与零学习成本体验", "外出、夜间或紧急突发场景", "传统交互在特殊场景下完全失效", "任何环境下都能 1 秒触发有效帮助"),
-            ];
-            let archetypes_en = [
-                ("High-Frequency Core", "Encounters this friction daily and wants a direct, low-effort workflow", "Reduce friction and complete core tasks reliably", "Daily high-frequency routine scenario", "Existing tools require too many steps and lack instant feedback", "Finish the task within 3 clear steps with confidence"),
-                ("Cautious Trust-Seeker", "Has been frustrated by existing workarounds and values clarity and error recovery", "Receive step-by-step guidance and trustworthy peer support", "Uncertain or unexpected high-stress moments", "Opaque information causes hesitation and fear of mistakes", "Clear feedback and a safety net at every step"),
-                ("Collaborative Champion", "Wants not only personal utility but also seamless collaboration with peers", "Build sustainable momentum and shared team/community workflows", "Multi-person coordination or long-term habit-building", "Lack of shared visibility and collaborative momentum", "Create a positive loop that peers enjoy adopting together"),
-                ("Edge-Case Responder", "Needs accessible, zero-friction support under tight time or constrained conditions", "One-tap or voice-first operation with zero learning curve", "On-the-go, low-attention, or urgent moments", "Conventional interfaces fail under real-world constraints", "Trigger effective help within seconds anywhere"),
-            ];
-            let archetypes = if is_en { &archetypes_en } else { &archetypes_zh };
             let start_idx = if append { existing_names.len() } else { 0 };
             while generated.len() < req_count {
-                let k = generated.len();
-                let (tag, sum, need, sc, bar, out) = archetypes[(start_idx + k) % archetypes.len()];
-                let p_name = if is_en {
-                    format!("Persona {}", start_idx + k + 1)
-                } else {
-                    format!("典型用户{}", start_idx + k + 1)
-                };
-                let summary_str = if is_en {
-                    format!("{tag} user around \"{}\": {sum}", if topic.is_empty() { &who_base } else { &topic })
-                } else {
-                    format!("围绕「{}」的{}典型用户：{}", if topic.is_empty() { &who_base } else { &topic }, tag, sum)
-                };
-                generated.push(json!({
-                    "id": format!("per-{}", uuid::Uuid::new_v4()),
-                    "personName": p_name,
-                    "tagline": tag,
-                    "gender": "",
-                    "age": "",
-                    "name": format!("{p_name} · {tag}"),
-                    "role": who_base,
-                    "summary": summary_str,
-                    "coreNeed": need,
-                    "scene": sc,
-                    "barrier": if prob_base.is_empty() { bar } else { &prob_base },
-                    "outcome": out,
-                    "version": 1,
-                    "discussionNotes": ""
-                }));
+                generated.push(workflow::persona_evidence::candidate(&ws, start_idx + generated.len(), is_en));
             }
 
             workflow::definition::save_personas(&mut ws, generated, append, port).await;
@@ -5438,9 +5404,9 @@ async fn api_step_action_inner(
                 notes.push(json!({
                     "value": if is_en { format!("Selected HMW: {text}") } else { format!("选定本轮 HMW：{text}") },
                     "reply": if is_en {
-                        format!("Finalized HMW: \"{text}\". HMW Card (3-2) is updated on the right — click \"Confirm Step\" to proceed to Step 04 Ideation!")
+                        "HMW card (3-2) updated. Review and confirm to continue.".to_string()
                     } else {
-                        format!("已定稿本轮 HMW：「{text}」。右侧已同步 HMW 卡（3-2），核对无误后点击「确认本步成果」解锁第 04 步创意发散！")
+                        "右侧已同步 HMW 卡（3-2），核对后确认本步成果。".to_string()
                     },
                     "aiPowered": false,
                     "timestamp": chrono::Utc::now().to_rfc3339()
@@ -6220,6 +6186,7 @@ async fn api_step_action_inner(
                 }
             }
             let async_job = body.get("asyncJob").and_then(|v| v.as_bool()).unwrap_or(false);
+            let reopen = body["reopen"] == true;
             if async_job {
                 let job_id = uuid::Uuid::new_v4().to_string();
                 set_async_job(&job_id, json!({ "status": "running" }));
@@ -6395,65 +6362,16 @@ async fn api_step_action_inner(
                     };
 
                     let mut ai_powered = false;
+                    let scene = latest_ws["steps"][0]["fields"]["具体场景"].as_str().unwrap_or("").to_owned();
                     for i in 0..3 {
                         let c = top3::matching_card(parsed_cards.as_deref().unwrap_or_default(), &fixed, i);
                         ai_powered |= c.is_some();
-                        let raw_fallback = fixed[i].as_ref().map(|v| v.title.clone()).unwrap_or_default();
-                        let t_str = c.and_then(|x| x.get("title")).and_then(|v| v.as_str()).unwrap_or("").trim();
-                        let d_str = c.and_then(|x| x.get("description")).and_then(|v| v.as_str()).unwrap_or("").trim();
-                        let u_str = c.and_then(|x| x.get("usageScenario")).and_then(|v| v.as_str()).unwrap_or("").trim();
-                        let h_str = c.and_then(|x| x.get("hmwFit")).and_then(|v| v.as_str()).unwrap_or("").trim();
-                        let v_str = c.and_then(|x| x.get("validationGoal")).and_then(|v| v.as_str()).unwrap_or("").trim();
-
-                        latest_ws["steps"][3]["top3Cards"][i]["title"] = json!(if !t_str.is_empty() {
-                            t_str.to_string()
-                        } else if !raw_fallback.is_empty() {
-                            raw_fallback.clone()
-                        } else if bg_is_en {
-                            format!("Top {} Candidate Concept", i + 1)
-                        } else {
-                            format!("Top {} 优选创意方案", i + 1)
-                        });
-                        latest_ws["steps"][3]["top3Cards"][i]["source"] = json!(match &fixed[i] {
-                            Some(top3::Choice { votes: Some(n), .. }) if bg_is_en => format!("Recorded vote · {n} votes"),
-                            Some(top3::Choice { votes: Some(n), .. }) => format!("录音投票 · {n} 票"),
-                            Some(_) if bg_is_en => "Team entry".to_string(),
-                            Some(_) => "小组填写".to_string(),
-                            None if bg_is_en => "Workshop materials".to_string(),
-                            None => "工作坊材料".to_string(),
-                        });
-                        latest_ws["steps"][3]["top3Cards"][i]["description"] = json!(if !d_str.is_empty() {
-                            d_str.to_string()
-                        } else if !raw_fallback.is_empty() {
-                            raw_fallback
-                        } else if bg_is_en {
-                            "A low-barrier, testable experience concept designed around the core user pain point.".to_string()
-                        } else {
-                            "围绕核心痛点设计的低门槛、可验证的创新体验方案。".to_string()
-                        });
-                        latest_ws["steps"][3]["top3Cards"][i]["usageScenario"] = json!(if !u_str.is_empty() {
-                            u_str
-                        } else if bg_is_en {
-                            "1. User discovers the entry point at the moment of friction; 2. Completes the core action in clear steps; 3. Receives immediate feedback."
-                        } else {
-                            "1. 用户在日常痛点场景中快速发现入口；2. 按清晰步骤完成核心操作；3. 即时获得直观反馈并解决困扰。"
-                        });
-                        latest_ws["steps"][3]["top3Cards"][i]["hmwFit"] = json!(if !h_str.is_empty() {
-                            h_str.to_string()
-                        } else if bg_is_en {
-                            format!("Directly addresses HMW: {hmw}")
-                        } else {
-                            format!("直接回应本轮 HMW：{hmw}")
-                        });
-                        latest_ws["steps"][3]["top3Cards"][i]["validationGoal"] = json!(if !v_str.is_empty() {
-                            v_str
-                        } else if bg_is_en {
-                            "Verify whether target users immediately understand the workflow and are willing to adopt it in real scenarios."
-                        } else {
-                            "验证目标用户是否容易理解并愿意在真实场景中持续使用。"
-                        });
+                        top3::fill_card(&mut latest_ws["steps"][3]["top3Cards"][i], c, fixed[i].as_ref(), i+1, &scene, &hmw, bg_is_en);
                     }
 
+                    if reopen || latest_ws["steps"][3]["selectedTop3Id"].is_string() {
+                        top3::reset_selection(&mut latest_ws, reopen);
+                    }
                     if let Some(notes) = latest_ws.pointer_mut("/steps/3/notes").and_then(|v| v.as_array_mut()) {
                         notes.push(json!({
                             "value": if bg_is_en { "Top 3 Candidate Idea Cards" } else { "3 张创意描述卡（Top 3）" },
@@ -6502,42 +6420,18 @@ async fn api_step_action_inner(
                 .and_then(|arr| arr.iter().find(|it| it.get("id").and_then(|v| v.as_str()) == Some(card_id)))
                 .cloned();
             if let Some(card) = found {
-                let title = card.get("title").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-                let desc = card.get("description").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-                let usage = card.get("usageScenario").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-                let val_goal = card.get("validationGoal").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-                let one_liner = if !desc.is_empty() { format!("{title}：{desc}") } else { title.clone() };
-                ws["steps"][3]["selectedTop3Id"] = json!(card_id);
-                ws["steps"][3]["fields"]["一句话点子"] = json!(one_liner);
-                ws["steps"][3]["fields"]["使用过程"] = json!(usage);
-                ws["steps"][3]["fields"]["怎么测试"] = json!(val_goal);
-                ws["steps"][3]["fields"]["最想验证什么"] = json!(val_goal);
-                ws["steps"][3]["ideas"]["selected"] = json!(title);
-                ws["steps"][3]["ideas"]["phase"] = json!("ready");
-                ws["steps"][3]["ready"] = json!(true);
-                ws["steps"][3]["canConfirm"] = json!(true);
-                // Auto-import chosen idea into Step 05 Prototyping (always sync when student picks/switches card!)
-                ws["steps"][4]["fields"]["原型用途"] = json!(if is_en {
-                    format!("Validate \"{title}\": {val_goal}")
-                } else {
-                    format!("围绕「{title}」验证：{val_goal}")
-                });
-                if !desc.is_empty() {
-                    ws["steps"][4]["fields"]["展示图说明"] = json!(if is_en {
-                        format!("{title}: {desc}")
-                    } else {
-                        format!("{title}：{desc}")
-                    });
+                let title = card["title"].as_str().unwrap_or("").trim();
+                if title.is_empty() {
+                    return json_err(StatusCode::UNPROCESSABLE_ENTITY, if is_en { "Select an idea with a title." } else { "请先填写点子名称。" });
                 }
-                // Clear stale 3D options so Step 05 generates fresh options matching the newly chosen idea
-                ws["steps"][4]["forma3dOptions"] = json!([]);
+                top3::select(&mut ws, &card, body["reopen"] == true, is_en);
                 if let Some(notes) = ws.pointer_mut("/steps/3/notes").and_then(|v| v.as_array_mut()) {
                     notes.push(json!({
                         "value": if is_en { format!("✓ Selected Idea \"{title}\" for Prototyping") } else { format!("✓ 选定创意「{title}」进入原型制作") },
                         "reply": if is_en {
-                            format!("Finalized \"{title}\" onto Idea Concept Card (4-1) on the right and synced it directly into Step 05 Prototyping!")
+                            format!("Selected \"{title}\". Confirm this step and review the prototype details in Step 05.")
                         } else {
-                            format!("已将「{title}」定稿至右侧点子描述单（4-1），并自动同步导入至第 05 步原型制作！")
+                            format!("已选定「{title}」。确认本步后，请在第 05 步核对原型内容。")
                         },
                         "aiPowered": false,
                         "timestamp": chrono::Utc::now().to_rfc3339()
@@ -6680,17 +6574,17 @@ async fn api_step_action_inner(
                 let ver_num = item.get("version").and_then(|v| v.as_u64()).unwrap_or(1);
                 let prompt = item.get("englishPrompt").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 ws["steps"][4]["customPrototypeImage"] = json!(data_url);
-                ws["steps"][4]["selectedPrototypeId"] = json!(ver_id);
+                workflow::select_prototype_preview(&mut ws, ver_id);
                 ws["steps"][4]["generatedPrompt"] = json!(prompt);
                 ws["steps"][4]["prototypeImage"] = json!(0);
                 ws["steps"][4]["canConfirm"] = json!(true);
                 if let Some(notes) = ws.pointer_mut("/steps/4/notes").and_then(|v| v.as_array_mut()) {
                     notes.push(json!({
-                        "value": if is_en { format!("Selected Prototype V{ver_num} as final deliverable") } else { format!("选定原型版本 V{ver_num} 作为最终输出产物") },
+                        "value": if is_en { format!("Previewing Prototype V{ver_num}") } else { format!("选定原型 V{ver_num} 作为当前预览") },
                         "reply": if is_en {
-                            format!("Locked Prototype V{ver_num} onto Prototype Card (5-1)! Review and click \"Confirm Step\" to advance to Step 06 Testing.")
+                            format!("Previewing V{ver_num}. Confirm this step to finalize it.")
                         } else {
-                            format!("已将原型 V{ver_num} 锁定至右侧原型说明卡（5-1）！核对无误后即可点击「确认本步成果」进入第 06 步测试。")
+                            format!("原型 V{ver_num} 已选为当前预览，确认本步成果后定稿。")
                         },
                         "aiPowered": false,
                         "timestamp": chrono::Utc::now().to_rfc3339()
@@ -6770,13 +6664,13 @@ async fn api_step_action_inner(
                         "id": ver_id,
                         "version": ver_num,
                         "dataUrl": data_url,
-                        "prompt": "用户上传原型草图",
-                        "note": "手工上传草图",
+                        "prompt": if is_en { "Uploaded prototype" } else { "用户上传原型图" },
+                        "note": if is_en { "Uploaded prototype" } else { "手工上传原型图" },
                         "model": "本地上传",
                         "createdAt": chrono::Utc::now().to_rfc3339()
                     }));
                 }
-                ws["steps"][4]["selectedPrototypeId"] = json!(ver_id);
+                workflow::select_prototype_preview(&mut ws, &ver_id);
             }
         }
         ("approve_storyboard", 4) => {
@@ -7506,6 +7400,7 @@ async fn api_step_action_inner(
             ws["steps"][4]["storyApproved"] = json!(false);
         }
         ("save_feedback_grid", 5) => {
+            workflow::test_preparation::save_observation_fields(&mut ws["steps"][5], &body);
             let pos = body.get("positive").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
             let neg = body.get("negative").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
             let ask = body.get("question").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
@@ -7530,9 +7425,9 @@ async fn api_step_action_inner(
                 if !new_idea.is_empty() { summary_parts.push(format!("New Ideas: {new_idea}")); }
             } else {
                 if !pos.is_empty() { summary_parts.push(format!("有效亮点：{pos}")); }
-                if !neg.is_empty() { summary_parts.push(format!("痛点卡点：{neg}")); }
+                if !neg.is_empty() { summary_parts.push(format!("操作卡点：{neg}")); }
                 if !ask.is_empty() { summary_parts.push(format!("用户疑问：{ask}")); }
-                if !new_idea.is_empty() { summary_parts.push(format!("新想法：{new_idea}")); }
+                if !new_idea.is_empty() { summary_parts.push(format!("新点子：{new_idea}")); }
             }
             if !summary_parts.is_empty() {
                 let joined = summary_parts.join(if is_en { "; " } else { "；" });

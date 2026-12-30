@@ -2,7 +2,8 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { Locale } from "@/lib/i18n/locale";
-import { Copy, Check, CircleAlert, Sparkles, Volume2, Square } from "lucide-react";
+import { Ellipsis, Copy, Check, CircleAlert, Sparkles, Volume2, Square } from "lucide-react";
+import { isBriefReply } from "@/lib/chat/reply-experience";
 import { stripThinkTags } from "@/lib/guest-chat-store";
 import { MessageRating } from "@/components/chat/message-rating";
 import { PersistedAgentFeedback } from "@/components/chat/workbench/persisted-agent-feedback";
@@ -125,15 +126,17 @@ export function useMessageToolbar(author: "user" | "assistant"): React.HTMLAttri
   };
 }
 
-function ActionStatus({ message, user = false }: { message: string; user?: boolean }) {
+function ActionStatus({ message }: { message: string }) {
   return (
-    <span role="status" data-action-status aria-atomic="true" className={message
-      ? `pointer-events-none absolute bottom-full z-10 mb-1 w-max max-w-48 rounded-md border border-border-subtle bg-popover px-2 py-1 text-12 text-popover-foreground shadow-sm ${user ? "right-0" : "left-0"}`
-      : "sr-only"}>
+    <span role="status" data-action-status aria-atomic="true"
+      className={message ? "ml-1 min-w-0 self-center text-12 text-muted-foreground" : "sr-only"}>
       {message}
     </span>
   );
 }
+
+// Keep one transient clipboard receipt. A delayed older operation cannot replace a newer one.
+let clearLatestCopy: (() => void) | null = null;
 
 /** Both SDK slots supply a Promise<boolean> at runtime despite the public void handler type. */
 export function CopilotKitV2CopyButton({
@@ -148,6 +151,10 @@ export function CopilotKitV2CopyButton({
   const { t } = useI18n();
   const [state, setState] = React.useState<"idle" | "busy" | "copied" | "failed">("idle");
   const busy = React.useRef(false);
+  const clear = React.useCallback(() => setState("idle"), []);
+  React.useEffect(() => () => {
+    if (clearLatestCopy === clear) clearLatestCopy = null;
+  }, [clear]);
   React.useEffect(() => {
     if (state !== "copied" && state !== "failed") return;
     const timer = window.setTimeout(() => setState("idle"), state === "copied" ? 2000 : 4000);
@@ -157,7 +164,7 @@ export function CopilotKitV2CopyButton({
   const result = state === "copied" ? t("chatInteractions.copyDone")
     : state === "failed" ? t("chatInteractions.copyFailed") : "";
   return (
-    <span className="relative inline-flex">
+    <span className="inline-flex min-w-0 max-w-full items-center">
       <button
         type="button"
         data-testid={user ? "copilot-user-copy-button" : "chat-message-copy"}
@@ -167,13 +174,15 @@ export function CopilotKitV2CopyButton({
         title={result || t("chatInteractions.copyMessage")}
         onClick={async (event) => {
           if (busy.current) return;
+          clearLatestCopy?.();
+          clearLatestCopy = clear;
           busy.current = true;
           setState("busy");
           try {
             const copied = await onClick?.(event);
-            setState(copied === true ? "copied" : "failed");
+            if (clearLatestCopy === clear) setState(copied === true ? "copied" : "failed");
           } catch {
-            setState("failed");
+            if (clearLatestCopy === clear) setState("failed");
           } finally {
             busy.current = false;
           }
@@ -184,7 +193,7 @@ export function CopilotKitV2CopyButton({
           : state === "failed" ? <CircleAlert aria-hidden className="h-3 w-3 text-warning" />
           : <Copy aria-hidden className="h-3 w-3" />}
       </button>
-      <ActionStatus message={result} user={user} />
+      <ActionStatus message={result} />
     </span>
   );
 }
@@ -321,7 +330,7 @@ export function CopilotKitV2ReadAloudButton({
     ? t("bilingualR13R14.chat.ux.stopReadAloud")
     : t("bilingualR13R14.chat.ux.readAloud");
   return (
-    <span className="relative inline-flex">
+    <span className="inline-flex min-w-0 max-w-full items-center">
       <button
         type="button"
         data-testid="assistant-read-aloud-btn"
@@ -355,19 +364,46 @@ export function CopilotKitV2ReadAloudButton({
  * 挂进 `additionalToolbarItems` 的那一组：反馈 + 评分。
  * 两者的渲染条件各自独立（见文件头），不是一个开关控制两个。
  */
-export function CopilotKitV2MessageExtraActions({ messageId, projectId = null }: { messageId: string; projectId?: string | null }): JSX.Element | null {
+export function CopilotKitV2MessageExtraActions({ messageId, projectId = null, text }: {
+  messageId: string;
+  projectId?: string | null;
+  text?: string;
+}): JSX.Element | null {
   const ctx = useCopilotKitV2MessageActions();
-  if (ctx === null) return null;
-  const chatMessageId = ctx.identity.resolve(messageId);
+  const chatMessageId = ctx?.identity.resolve(messageId) ?? null;
+  const { t } = useI18n();
+  const [open, setOpen] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const region = React.useId();
+  const compact = text !== undefined && isBriefReply(text);
+  const extra = (
+    <>
+      {text !== undefined && <CopilotKitV2ReadAloudButton messageId={messageId} text={text} />}
+      {ctx && <PersistedAgentFeedback messageId={ctx.identity.resolvePersisted(messageId)} projectId={projectId} />}
+      {text !== undefined && <CopilotKitV2MessageLandingTrigger messageId={messageId} text={text} />}
+    </>
+  );
   return (
     <>
-      <PersistedAgentFeedback messageId={ctx.identity.resolvePersisted(messageId)} projectId={projectId} />
-      {/* ⚠ `revealOnHover={false}`：框架 toolbar 链路上没有 `group` 祖先，
-          旧轨道那套 `group-hover:visible` 在这里不是"藏起来"，是「永远不出现」
-          （真栈 e2e 第一轮实测点不下去）。见 `message-rating.tsx` 该 prop 的注释。 */}
-      {chatMessageId !== null ? (
-        <MessageRating messageId={chatMessageId} revealOnHover={false} />
-      ) : null}
+      {chatMessageId !== null && <MessageRating messageId={chatMessageId} revealOnHover={false} />}
+      {compact ? (
+        <span className="inline-flex flex-wrap items-center gap-1"
+          onKeyDown={(event) => {
+            if (!open || event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setOpen(false);
+            trigger.current?.focus();
+          }}
+        >
+          <button type="button" ref={trigger} data-testid="chat-reply-more" aria-expanded={open} aria-controls={region}
+            aria-label={t("chatInteractions.moreReplyActions")} title={t("chatInteractions.moreReplyActions")}
+            onClick={() => setOpen(value => !value)}>
+            <Ellipsis aria-hidden className="h-4 w-4" />
+          </button>
+          <span id={region} hidden={!open} className={open ? "inline-flex flex-wrap items-center gap-1" : undefined}>{extra}</span>
+        </span>
+      ) : extra}
     </>
   );
 }

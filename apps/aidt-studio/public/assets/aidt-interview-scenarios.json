@@ -390,8 +390,38 @@
     }
   },
   {
+    "id": "reserved-seat",
+    "terms": ["空桌", "空座", "预约座位", "座位预约", "预约保留期限", "reserved seat", "seat reservation"],
+    "zh": [
+      "上次看到空着的座位时，你是怎么判断能否入座的？",
+      "你从哪里得知预约保留到何时？如果没看到时间，你接着做了什么？",
+      "当时有哪些线索影响了你继续等还是另找座位的决定？",
+      "后来你在哪里坐下？从开始找座到坐下用了多久？"
+    ],
+    "en": [
+      "How did you check whether you could use the last vacant seat you found?",
+      "Where did you look for the reservation expiry time? What if no time was shown?",
+      "Which details influenced whether you waited or looked elsewhere?",
+      "Where did you eventually sit, and how long did it take to find a seat?"
+    ],
+    "alternate": {
+      "zh": [
+        "请回忆上次找座位的经过。你先看了什么？",
+        "你当时怎样确认座位的预约状态？",
+        "看到座位上的信息时，哪一项最难判断？",
+        "这次找座的经历怎样影响了你当天的安排？"
+      ],
+      "en": [
+        "Tell me about the last time you looked for a seat. What did you look at first?",
+        "How did you verify the reservation status?",
+        "Which detail about the seat was hardest to interpret?",
+        "How did that experience affect your schedule that day?"
+      ]
+    }
+  },
+  {
     "id": "queue",
-    "terms": ["排队", "排号", "叫号", "等候", "等位", "queue", "waiting in line"],
+    "terms": ["排队", "排号", "叫号", "等位", "queue", "waiting in line"],
     "zh": [
       "上一次到现场，你是怎么找到该排的队的？",
       "你当时根据什么估计还要等多久？估完之后做了什么？",

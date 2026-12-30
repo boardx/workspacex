@@ -130,7 +130,7 @@ it("stops showing search loading once the composite server starts report writing
     return new Promise(() => undefined);
   });
   render(<GuidedResearchLive sessionId="grs-live" onBack={vi.fn()} />);
-  fireEvent.click(await screen.findByRole("button", { name: /^生成报告$/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^确认计划，开始研究$/ }));
   await screen.findByTestId("research-execution-timeline");
   expect(screen.queryByText("正在获取资料")).not.toBeInTheDocument();
   expect(screen.getByTestId("research-execution-timeline")).toHaveTextContent("正在执行研究计划");

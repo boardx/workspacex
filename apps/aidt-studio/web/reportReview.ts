@@ -55,30 +55,36 @@ export function reportSubtasks(report: WorkshopReport, dirty: boolean, factsComp
   ];
 }
 
-export function reportButtons(report: WorkshopReport, editing: boolean, dirty: boolean) {
+export function reportButtons(report: WorkshopReport, editing: boolean, dirty: boolean, packageAvailable = false) {
   const { generated, confirmed, archived } = reportState(report, dirty);
   const action = (id: string, label: string, style = '', disabled = false) =>
     `<button id="rep-${id}" type="button" class="${style}" style="padding:6px 11px;font-size:12.5px" ${disabled ? 'disabled' : ''}>${label}</button>`;
   return [
     generated && action('confirm', confirmed ? t('✓ 已确认', '✓ Confirmed') : t('确认报告', 'Confirm Report'), 'primary', confirmed),
     confirmed && action('archive', archived ? t('✓ 已归档', '✓ Archived') : t('归档报告', 'Archive Report'), '', archived),
-    action('pdf', t('导出 PDF', 'Export PDF'), 'accent'),
+    action('pdf', generated ? t('导出完整报告 PDF', 'Export report PDF') : t('导出当前卡片 PDF', 'Export current cards PDF'), 'accent'),
     generated && action('toggle', editing ? t('切换 PDF 预览', 'PDF Preview') : t('编辑 Markdown', 'Edit MD')),
     editing && action('save', t('保存修改', 'Save changes'), '', !dirty),
     editing && action('revert', t('撤销修改', 'Revert changes'), 'ghost', !dirty),
     generated && action('md', t('导出 .md', 'Export .md')),
+    generated && packageAvailable && action('package', t('正文和原型图 .zip', 'Markdown + prototype .zip')),
     confirmed && action('home', t('返回总览', 'Overview')),
   ].filter(Boolean).join('');
+}
+
+export function confirmationTime(report: WorkshopReport) {
+  const date = Date.parse(report.confirmedAt ?? '');
+  return report.confirmed && Number.isFinite(date) ? t('确认于 ', 'Confirmed on ') + new Date(date).toLocaleString() : '';
 }
 
 export function reportStatus(report: WorkshopReport, dirty: boolean) {
   const { generated, confirmed, archived } = reportState(report, dirty);
   if (dirty) return t('正文已修改，请重新确认报告。', 'The report has changed. Confirm this version when ready.');
-  if (archived) return t('✓ 报告已确认并归档。', '✓ Report confirmed and archived.');
-  if (confirmed) return t('✓ 报告已确认，本步已完成。可按需归档或下载 PDF。', '✓ Report confirmed. You can archive it or download the PDF.');
+  if (archived) return t('✓ 报告已确认并归档。', '✓ Report confirmed and archived. ') + confirmationTime(report);
+  if (confirmed) return t('✓ 报告已确认，文件导出状态单独显示。', '✓ Report confirmed. File exports are tracked separately. ') + confirmationTime(report);
   if (generated && report.needsReview) return t(
-    '第 06 步的测试资料已变化，原报告正文已保留。请核对或重新生成后确认报告。',
-    'Step 06 testing details changed. Your report text was kept. Review or regenerate the report before confirming.'
+    '创意、原型或测试资料已变化，原报告正文已保留。请核对或重新生成后确认报告。',
+    'Workshop details changed. Your report text was kept. Review or regenerate the report before confirming.'
   );
   if (generated) return t('请审阅报告并点击「确认报告」完成本步。', 'Review the report and select Confirm Report to finish.');
   return t('已汇总第 01–06 步图文产物。请核对并补充资料，再选择左侧「快速整合全部产物」。',

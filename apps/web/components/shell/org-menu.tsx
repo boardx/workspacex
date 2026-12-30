@@ -120,7 +120,7 @@ export function useOrgAvatarUrl(orgId: string, identityAvatarUrl: string | null,
 }
 
 export function OrgMenu({
-  identity, organizations, onSelect, switching, placement = "right", testIdSuffix = "",
+  identity, organizations, onSelect, switching, placement = "right", testIdSuffix = "", triggerLabel,
 }: {
   identity: Identity;
   organizations: ReadonlyArray<{ id: string; label: string }>;
@@ -130,6 +130,7 @@ export function OrgMenu({
   placement?: "right" | "below";
   /** 移动端顶栏实例传 "-mobile"，避免与 ≥md 的 rail 实例撞 data-testid */
   testIdSuffix?: string;
+  triggerLabel?: string;
 }) {
   const { t, locale } = useI18n();
   const session = useOptionalSession();
@@ -174,22 +175,23 @@ export function OrgMenu({
         <button
           type="button"
           data-testid={`org-switcher${testIdSuffix}`}
-          aria-label={t("org.menuCurrent", { name: orgName || t("ui.organization") })}
+          aria-label={triggerLabel ?? t("org.menuCurrent", { name: orgName || t("ui.organization") })}
           title={orgName || t("ui.organizationMenu")}
           disabled={switching}
           className={cn(
-            "flex h-8 w-8 items-center justify-center overflow-hidden rounded-md transition-all duration-200",
+            "flex items-center justify-center overflow-hidden rounded-md transition-all duration-base",
+            triggerLabel ? "min-h-11 px-3 text-13" : "h-8 w-8",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             switching ? "cursor-wait opacity-60" : "hover:scale-105",
-            avatarSrc ? "border border-border bg-card" : "bg-inverse text-14 font-semibold text-inverse-foreground hover:bg-inverse/90",
+            triggerLabel || avatarSrc ? "border border-border bg-card" : "bg-inverse text-14 font-semibold text-inverse-foreground hover:bg-inverse/90",
           )}
         >
-          {avatarSrc ? (
+          {triggerLabel ?? (avatarSrc ? (
             // eslint-disable-next-line @next/next/no-img-element -- 组织头像来自后端 object store（鉴权 blob URL），非 Next 静态资源
             <img src={avatarSrc} alt="" data-testid={`org-menu-avatar${testIdSuffix}`} className="h-full w-full object-contain" />
           ) : (
             <span aria-hidden>{orgInitial}</span>
-          )}
+          ))}
         </button>
       </MenuTrigger>
       <MenuContent

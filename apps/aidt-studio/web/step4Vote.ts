@@ -1,5 +1,6 @@
 import { t } from './i18n';
-import type { TopIdeaCard } from './types';
+import { showConfirmDialog } from './ui';
+import type { StepState, TopIdeaCard } from './types';
 
 export function voteNoteKey(workshopId: string, rank: number) {
   return `s4-idea-${workshopId}-${rank}`;
@@ -78,3 +79,58 @@ export function bindRequiredVoteNotes(grid: HTMLElement, inputs: HTMLInputElemen
     return !invalid;
   };
 }
+
+// Scope the edit decision to the current snapshot so a later workshop cannot inherit it.
+export const voteUi = {
+  selecting: '',
+  generating: undefined as StepState | undefined,
+  reopened: undefined as StepState | undefined,
+  locked(step: StepState) {
+    return Boolean(step.confirmed && this.reopened !== step);
+  },
+  revision(step: StepState) {
+    return step.confirmed && this.reopened === step ? { reopen: true } : {};
+  },
+  hint(step: StepState) {
+    if (this.locked(step)) return t('已选定创意，可进入第 05 步。', 'Idea selected. Continue to Step 05.');
+    return step.ideas.requiresVoteNotes
+      ? t('按投票排名填写三条点子。照片仅作记录。', 'Enter three ideas in vote order. Photos are optional.')
+      : t('请在排名栏填写三条点子或上传照片。', 'Enter three ranked ideas or upload a photo.');
+  },
+  pending(id: string, rank: number) {
+    return this.selecting && this.selecting === id ? t(`正在选定第 ${rank} 名…`, `Selecting #${rank}…`) : '';
+  },
+  focus(app: HTMLElement) {
+    const target = app.querySelector<HTMLElement>('.top3-raw-input:not(:disabled), .s4-proto-card.is-selected button');
+    target?.focus();
+    target?.scrollIntoView?.({ block: 'center' });
+  },
+  bind(box: HTMLElement, step: StepState, busy: boolean, current: () => boolean, render: () => void) {
+    const status = box.querySelector('p')!;
+    status.setAttribute('role', 'status');
+    if (this.generating === step) {
+      status.textContent = t('正在整理 3 张点子卡片…', 'Creating three idea cards…');
+    } else if (this.locked(step)) {
+      status.textContent = this.hint(step);
+      const reopen = document.createElement('button');
+      reopen.type = 'button';
+      reopen.className = 'ghost';
+      reopen.dataset.reopenVote = '';
+      reopen.textContent = t('重新打开创意', 'Reopen ideas');
+      reopen.disabled = busy;
+      reopen.onclick = async () => {
+        const confirmed = await showConfirmDialog(reopen.textContent!,
+          t('重新生成会替换当前三个候选。更换选定的创意后，请重新核对原型、测试与报告。', 'Regenerating replaces all three candidates. After changing the selection, review your prototype, test and report.'),
+          t('继续修改', 'Continue editing'));
+        if (!confirmed || !current() || !box.isConnected) return;
+        this.reopened = step;
+        render();
+      };
+      status.append(' ', reopen);
+    } else if (step.confirmed && step.ideas.requiresVoteNotes) {
+      status.textContent = t('可直接改选，或修改点子后重新生成。重新生成后可以更换照片。', 'Pick another card or edit and regenerate the notes. You can change photos after regenerating.');
+    } else if (step.top3Cards?.length === 3 && step.top3Cards.every(c => c.title)) {
+      status.textContent = t('3 张点子卡片已就绪，选定一张进入原型制作。', 'Three idea cards are ready. Pick one to prototype.');
+    }
+  },
+};

@@ -97,7 +97,16 @@ export function savedDiscoveryPages(html: string | null, step: StepState, comple
     const quote = page.querySelector('.quote [role=textbox]');
     if (quote && !quote.textContent?.trim()) return null;
   }
-  if (retained.length === pages.length) return html;
+  // Remove only the known legacy sample. Keep uploaded photos and edited fields intact.
+  let removedSample = false;
+  for (const page of retained) {
+    for (const img of page.querySelectorAll('.photo img[src$="/assets/samples/discovery.jpg"]')) {
+      if (img.nextElementSibling?.matches('small')) img.nextElementSibling.remove();
+      img.replaceWith(t('未上传现场照片', 'No field photo uploaded'));
+      removedSample = true;
+    }
+  }
+  if (retained.length === pages.length) return removedSample ? retained.map(page => page.outerHTML).join('\n') : html;
   return retained.map((page, i) => {
     const number = i + 1;
     page.id = i ? `card3-${number}` : 'card3';
@@ -108,9 +117,29 @@ export function savedDiscoveryPages(html: string | null, step: StepState, comple
     }
     const title = page.querySelector('header h1');
     if (title) {
-      title.textContent = t('人物发现卡', 'Participant Discovery Card') +
+      title.textContent = t('用户发现卡', 'Participant Discovery Card') +
         (retained.length > 1 ? ` #${number} · ${completed[i].interviewee}` : '');
     }
     return page.outerHTML;
   }).join('\n');
+}
+
+export function revealDiscoveryCard(app: HTMLElement, interviewId: string) {
+  const preview = app.querySelector<HTMLElement>('[data-artifact="2"]');
+  if (!preview) return;
+  const frame = preview.querySelector('iframe');
+  const panel = preview.closest<HTMLElement>('.artifact-panel');
+  preview.scrollIntoView?.({ block: 'start' });
+  if (!panel || !frame) return;
+  function position() {
+    if (!frame?.isConnected || !panel) return;
+    const pages = Array.from(frame.contentDocument?.querySelectorAll<HTMLElement>('article') ?? []);
+    const page = pages.find(el => el.dataset.interviewId === interviewId);
+    if (!page || page === pages[0]) return;
+    const scale = frame.getBoundingClientRect().width / (frame.offsetWidth || 1);
+    panel.scrollTop += frame.getBoundingClientRect().top - panel.getBoundingClientRect().top +
+      page.getBoundingClientRect().top * scale;
+  }
+  if (frame.contentDocument?.querySelector('article')) position();
+  else frame.addEventListener('load', position, { once: true });
 }

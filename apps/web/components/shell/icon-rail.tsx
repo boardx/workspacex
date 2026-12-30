@@ -2,6 +2,7 @@
 import { useI18n } from "@/lib/i18n/provider";
 import { localizeNavigation } from "@/lib/i18n/navigation";
 import Link from "next/link";
+import { openChatDraft } from "@/lib/chat-draft-navigation";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { isNavDestination, navSegmentsForViewer } from "@/lib/navigation";
@@ -64,9 +65,7 @@ export function IconRail({
   // Use the same access decision as the module menu. A second request could resolve differently.
   const access = usePlatformAccess(management ? null : session?.session?.userId ?? null, session?.session?.sessionToken);
   const platformOperator = management?.platformOperator ?? access?.platformOperator;
-  // Immature beta modules (`workspace-messaging`, `messages`, `projects`) are tucked into the
-  // Profile menu's "测试功能 / Beta Features" section rather than cluttering the primary left rail.
-  const BETA_RAIL_HIDDEN_KEYS = new Set(["workspace-messaging", "messages", "projects"]);
+  const BETA_RAIL_HIDDEN_KEYS = new Set(["messages", "projects"]);
   const segments = localizeNavigation(navSegmentsForViewer({
     orgName: identity.org.name,
     orgRole: identity.orgRole,
@@ -199,7 +198,7 @@ export function IconRail({
                             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                             event.preventDefault();
                             destination.open();
-                          } : undefined}
+                          } : item.href === "/chat" ? openChatDraft : undefined}
                           data-testid={`rail-${item.key}`}
                           aria-current={active ? "page" : undefined}
                           aria-label={previewUnread ? t("shell.nav.withUnread", { label: item.label, unread: previewUnread.unreadLabel }) : item.label}

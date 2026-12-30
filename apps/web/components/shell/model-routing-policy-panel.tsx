@@ -1582,6 +1582,15 @@ export function ModelRoutingPolicyPanel({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <Button size="xs" variant="outline" asChild>
+                      <Link
+                        href={`/model-labs/${encodeURIComponent(item.id.replace(/:/g, "-"))}`}
+                        data-testid={`catalog-lab-link-${testSuffix}`}
+                        prefetch={false}
+                      >
+                        {locale === "en" ? "Demo & Test" : "演示与测试"}
+                      </Link>
+                    </Button>
                     {isInstalled ? (
                       <>
                         {!runtimeMissing && <span className="inline-flex items-center gap-1 text-11 font-semibold text-primary">

@@ -209,7 +209,12 @@ describe("R11 & R12 Bilingual Spine and 100% Bilingual AppShell Verification", (
     expect(screen.getByTestId("rail-chat")).toHaveTextContent("Chats");
     expect(screen.getByTestId("rail-home")).toHaveTextContent("Home");
     expect(screen.queryByTestId("rail-projects")).toBeNull();
-    expect(screen.queryByTestId("rail-workspace-messaging")).toBeNull();
+    const messages = screen.getByTestId("rail-workspace-messaging");
+    const meetings = screen.getByTestId("rail-workspace-meetings");
+    expect(messages).toHaveTextContent("Messages");
+    expect(meetings).toHaveTextContent("Meetings");
+    expect(meetings).toHaveAttribute("href", "/workspace/meetings");
+    expect(messages.nextElementSibling).toBe(meetings);
     expect(railToggle).toHaveTextContent("中文");
     assertZeroEnglishCjkLeak(view.container);
   });

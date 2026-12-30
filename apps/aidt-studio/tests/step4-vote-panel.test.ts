@@ -84,6 +84,9 @@ test('right panel regeneration uses all live vote drafts after switching rounds'
   const stages = () => document.querySelectorAll<HTMLButtonElement>('.step4-stage-pill');
   await vi.waitFor(() => expect(stages().length).toBe(4));
   stages()[3].click();
+  expect(document.querySelector('.step4-stepper')).toBeNull();
+  expect(document.activeElement).toBe(document.querySelector('.top3-raw-input'));
+  expect(document.querySelector<HTMLTextAreaElement>('#chat-input')!.placeholder).toContain('三条点子');
   const changed = document.querySelectorAll<HTMLInputElement>('.top3-raw-input')[1];
   changed.value = ' 实地讲解 ';
   changed.dispatchEvent(new Event('input'));

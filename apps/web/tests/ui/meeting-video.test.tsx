@@ -1,0 +1,165 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { MeetingVideo } from "@/components/workspace-messaging/meeting/meeting-video";
+import type { MeetingMedia } from "@/lib/workspace-messaging/meeting-media";
+
+function camera() {
+  return Object.assign(new EventTarget(), {
+    kind: "video", muted: false, readyState: "live",
+  }) as MediaStreamTrack;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("MediaStream", class {
+    constructor(public tracks: MediaStreamTrack[]) {}
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+function setup() {
+  const reconnectVideo = vi.fn();
+  const media = { reconnectVideo, requestVideoState: vi.fn() } as unknown as MeetingMedia;
+  const track = camera();
+  const props = { media, track, userId: "other", mine: false, share: false };
+  const view = render(<MeetingVideo {...props} />);
+  const player = view.container.querySelector("video")!;
+  return { ...view, player, reconnectVideo, props };
+}
+
+it("名册已开镜但未收到轨道时先同步状态，手动重连后收到轨道会取消超时", () => {
+  const { props, reconnectVideo, rerender } = setup();
+  rerender(<MeetingVideo {...props} track={undefined} />);
+  act(() => vi.advanceTimersByTime(8000));
+  expect(props.media.requestVideoState).toHaveBeenCalledWith("other");
+  expect(reconnectVideo).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "重新播放视频" }));
+  expect(reconnectVideo).toHaveBeenCalledWith("other", undefined);
+  rerender(<MeetingVideo {...props} />);
+  act(() => vi.advanceTimersByTime(3000));
+  expect(props.media.requestVideoState).toHaveBeenCalledTimes(1);
+});
+
+it("没有首帧先重新绑定播放器，仍然无画面仅自动重连一次，允许手动再试", () => {
+  const { props, player, reconnectVideo, rerender } = setup();
+  const first = player.srcObject;
+  expect(screen.getByRole("status")).toHaveTextContent("正在连接视频");
+  act(() => vi.advanceTimersByTime(3000));
+  expect(player.srcObject).not.toBe(first);
+  expect(reconnectVideo).not.toHaveBeenCalled();
+  act(() => vi.advanceTimersByTime(5000));
+  expect(reconnectVideo).toHaveBeenCalledWith("other", props.track);
+  rerender(<MeetingVideo {...props} track={undefined} />);
+  const next = camera();
+  rerender(<MeetingVideo {...props} track={next} share />);
+  act(() => vi.advanceTimersByTime(30000));
+  expect(reconnectVideo).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "重新播放共享画面" }));
+  expect(reconnectVideo).toHaveBeenLastCalledWith("other", next);
+});
+
+it("只有播放且具有可用尺寸才移除占位，静音轨恢复时取消重连", () => {
+  const { player, props, reconnectVideo, rerender, unmount } = setup();
+  Object.defineProperties(player, { paused: { value: false }, readyState: { value: 4 } });
+  fireEvent.playing(player);
+  expect(screen.getByRole("status")).toBeVisible();
+  Object.defineProperty(player, "videoWidth", { value: 480 });
+  fireEvent.playing(player);
+  expect(screen.queryByRole("status")).toBeNull();
+  const bound = player.srcObject;
+  rerender(<MeetingVideo {...props} share />);
+  expect(player.srcObject).toBe(bound);
+  const mute = (muted: boolean) => act(() => {
+    Object.assign(props.track, { muted });
+    props.track.dispatchEvent(new Event(muted ? "mute" : "unmute"));
+  });
+  mute(true);
+  expect(screen.getByRole("status")).toBeVisible();
+  mute(false);
+  expect(screen.queryByRole("status")).toBeNull();
+  act(() => vi.advanceTimersByTime(9000));
+  mute(true);
+  unmount();
+  act(() => vi.advanceTimersByTime(9000));
+  expect(player.srcObject).toBeNull();
+  expect(reconnectVideo).not.toHaveBeenCalled();
+});
+
+it("预览需收到可解码首帧，竖屏完整显示并随实际分辨率变化", () => {
+  const track = camera();
+  const { container } = render(<MeetingVideo mine share={false} track={track} />);
+  const player = container.querySelector("video")!;
+  expect(screen.getByText("正在预览摄像头…")).toBeVisible();
+  expect(screen.queryByTestId("lobby-camera-size")).toBeNull();
+  Object.defineProperties(player, {
+    paused: { value: false }, readyState: { value: 4, configurable: true },
+    videoWidth: { value: 720, configurable: true }, videoHeight: { value: 1280, configurable: true },
+  });
+  fireEvent.loadedData(player);
+  expect(screen.getByTestId("lobby-camera-size")).toHaveTextContent("720 × 1280");
+  expect(player).toHaveAttribute("data-portrait", "true");
+  Object.defineProperties(player, { videoWidth: { value: 640 }, videoHeight: { value: 360 } });
+  fireEvent(player, new Event("resize"));
+  expect(screen.getByTestId("lobby-camera-size")).toHaveTextContent("640 × 360");
+  expect(player).not.toHaveAttribute("data-portrait");
+  Object.defineProperty(player, "readyState", { value: 1 });
+  fireEvent.waiting(player);
+  expect(screen.getByRole("status")).toHaveTextContent("正在预览摄像头");
+  act(() => vi.advanceTimersByTime(8000));
+  const bound = player.srcObject;
+  fireEvent.click(screen.getByText("重新播放视频"));
+  expect(player.srcObject).not.toBe(bound);
+});
+
+it("远端重连请求没有返回新轨道时，超时仍显示手动重播按钮", () => {
+  const { reconnectVideo } = setup();
+  act(() => vi.advanceTimersByTime(13000));
+  expect(reconnectVideo).toHaveBeenCalledOnce();
+  expect(screen.getByText("重新播放视频")).toBeVisible();
+});
+
+it("标签页隐藏时暂停索取缺失轨道，回到前台才重新计时", () => {
+  const { rerender, props, reconnectVideo } = setup();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  rerender(<MeetingVideo {...props} track={undefined} />);
+  act(() => vi.advanceTimersByTime(10000));
+  expect(props.media.requestVideoState).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button")).toBeNull();
+  hidden.mockReturnValue(false);
+  fireEvent(document, new Event("visibilitychange"));
+  act(() => vi.advanceTimersByTime(3000));
+  expect(props.media.requestVideoState).toHaveBeenCalledOnce();
+  expect(reconnectVideo).not.toHaveBeenCalled();
+});
+
+it("播放后遇到解码错误或轨道结束，立即提供重试并在恢复后关闭提示", () => {
+  const { player, props, reconnectVideo } = setup();
+  Object.defineProperties(player, { paused: { value: false }, readyState: { value: 4 }, videoWidth: { value: 640 } });
+  fireEvent.playing(player);
+  fireEvent.error(player);
+  expect(screen.getByText("重新播放视频")).toBeVisible();
+  fireEvent.canPlay(player);
+  expect(screen.queryByRole("button")).toBeNull();
+  Object.assign(props.track, { readyState: "ended" });
+  act(() => { props.track.dispatchEvent(new Event("ended")); });
+  fireEvent.click(screen.getByText("重新播放视频"));
+  expect(reconnectVideo).toHaveBeenCalledWith("other", props.track);
+});
+
+it("摄像头播放请求迟到的失败不遮挡已播放的画面", async () => {
+  let fail!: (reason: DOMException) => void;
+  vi.mocked(HTMLMediaElement.prototype.play)
+    .mockReturnValueOnce(new Promise<void>((_, reject) => { fail = reject; }));
+  const { player } = setup();
+  Object.defineProperties(player, { paused: { value: false }, readyState: { value: 4 }, videoWidth: { value: 640 } });
+  fireEvent.playing(player);
+  await act(async () => fail(new DOMException("", "NotAllowedError")));
+  expect(screen.queryByRole("status")).toBeNull();
+});

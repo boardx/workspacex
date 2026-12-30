@@ -24,7 +24,7 @@ import {
   ATTACHMENT_LIMITS, ATTACHMENT_MIME_ALLOWLIST, uploadAttachment, cancelPendingAttachment, type ChatAttachment,
 } from "@/lib/live-chat";
 import {
-  formatBytes, iconKindForMime, WHITELIST_LABELS, type AttachmentIconKind,
+  attachmentTextStatus, formatBytes, iconKindForMime, WHITELIST_LABELS, type AttachmentIconKind,
 } from "@/lib/chat-attachment-format";
 import {
   EXTRA_EXTRACTABLE_ACCEPT_EXTENSIONS,
@@ -78,6 +78,7 @@ export interface LiveAttachment {
   readonly bytes: number;
   readonly status: "uploading" | "uploaded" | "error";
   readonly serverId?: string;
+  readonly undoPosition?: number;
   readonly removalRequested?: boolean;
   readonly removing?: boolean;
   readonly removalError?: string;
@@ -276,7 +277,13 @@ export function useChatAttachments(opts: {
   const localOnlyRef = React.useRef(localOnly); localOnlyRef.current = localOnly;
   const fallbackToLocalRef = React.useRef(fallbackToLocalOnUnauthorized);
   fallbackToLocalRef.current = fallbackToLocalOnUnauthorized;
-  const [attachments, setAttachments] = React.useState<LiveAttachment[]>([]);
+  const [rows, setAttachments] = React.useState<LiveAttachment[]>([]);
+  // Preserve the original order and remote ids. Only visible rows may be submitted.
+  const attachments = React.useMemo(() => rows.filter(a => !a.undoPosition || a.removalError), [rows]);
+  const lastRemoved = rows.reduce<LiveAttachment | null>((latest, row) =>
+    !row.removalRequested && (row.undoPosition ?? 0) > (latest?.undoPosition ?? 0) ? row : latest, null);
+  const sequence = React.useRef(0);
+  const deferred = React.useRef(new Map<string, number>());
   /**
    * `pickFiles` 需要"当前有几个附件"来判数量上限，但不能靠把 `attachments` 塞进
    * `useCallback` 依赖数组来读最新值——那会让 `pickFiles` 在每次上传进度更新
@@ -285,14 +292,16 @@ export function useChatAttachments(opts: {
    * 读它而不进依赖数组，函数身份保持稳定，读到的又不是过期值。
    */
   const attachmentsRef = React.useRef<LiveAttachment[]>([]);
-  React.useEffect(() => { attachmentsRef.current = attachments; }, [attachments]);
+  React.useEffect(() => { attachmentsRef.current = rows; }, [rows]);
   const [banner, setBanner] = React.useState<BannerState | null>(null);
   const [confirmingId, setConfirmingId] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const previousThreadIdRef = React.useRef(threadId);
   const uploads = React.useRef(new Map<string, {threadId: string; bearer?: string; serverId?: string}>());
   const removals = React.useRef(new Set<string>());
-  const cancelling = React.useRef(new Set<string>());
+  const cancelling = React.useRef(new Map<string, Promise<boolean>>());
+  // A replacement reserves its predecessor's slot until the server confirms DELETE.
+  const replacements = React.useRef(new Map<string, string>());
   React.useEffect(() => {
     // 切线程：清空本地附件态（不影响服务端已落的 pending 行，那些随线程/未挂而存在）。
     // ⚠ "还没有线程"（空串）→ 按需解析出真实 id 不是切线程，是同一段对话刚刚有了
@@ -300,6 +309,7 @@ export function useChatAttachments(opts: {
     const previous = previousThreadIdRef.current;
     previousThreadIdRef.current = threadId;
     if (previous === "" || previous === threadId) return;
+    replacements.current.clear();
     setAttachments([]);
     setBanner(null);
     setConfirmingId(null);
@@ -309,25 +319,65 @@ export function useChatAttachments(opts: {
     setAttachments((cur) => cur.map((a) => (a.localId === localId ? { ...a, ...next } : a)));
   }, []);
 
-  const cancelUploaded = React.useCallback(async (localId: string) => {
+  const cancelUploaded = React.useCallback((localId: string): Promise<boolean> => {
+    const pending = cancelling.current.get(localId);
+    if (pending) return pending;
     const origin = uploads.current.get(localId);
-    if (!origin?.serverId || cancelling.current.has(localId)) return;
+    if (!origin?.serverId) return Promise.resolve(false);
     if (isLocalAttachmentId(origin.serverId)) {
       setAttachments(cur => cur.filter(a => a.localId !== localId));
       uploads.current.delete(localId); removals.current.delete(localId);
-      return;
+      return Promise.resolve(true);
     }
-    cancelling.current.add(localId);
     patch(localId, {removing: true, removalRequested: true, removalError: undefined, removalCopy: undefined});
-    try {
-      await cancelPendingAttachment(origin.threadId, origin.serverId, origin.bearer);
+    const cancellation = cancelPendingAttachment(origin.threadId, origin.serverId, origin.bearer).then(() => {
       setAttachments(cur => cur.filter(a => a.localId !== localId));
       uploads.current.delete(localId); removals.current.delete(localId);
-    } catch (error) {
+      return true;
+    }, (error: unknown) => {
       const display = attachmentCopy(error instanceof ApiError && error.status === 409
         ? "chatAttachments.alreadySent" : "chatAttachments.removeFailed");
       patch(localId, {removing: false, removalError: display.text, removalCopy: display.copy});
-    } finally { cancelling.current.delete(localId); }
+      return false;
+    }).finally(() => { cancelling.current.delete(localId); });
+    cancelling.current.set(localId, cancellation);
+    return cancellation;
+  }, [patch]);
+
+  // Delay only the existing cancellation call. A retry after a server error still
+  // uses the immediate path. Leaving this draft commits outstanding removals.
+  const commitRemovals = React.useCallback(() => {
+    for (const [id, timer] of deferred.current) {
+      window.clearTimeout(timer);
+      void cancelUploaded(id);
+    }
+    deferred.current.clear();
+  }, [cancelUploaded]);
+  React.useEffect(() => {
+    const waiting = replacements.current;
+    return () => waiting.clear();
+  }, []);
+  React.useEffect(() => {
+    window.addEventListener("pagehide", commitRemovals);
+    return () => {
+      window.removeEventListener("pagehide", commitRemovals);
+      commitRemovals();
+    };
+  }, [threadId, commitRemovals]);
+  const deferRemoval = React.useCallback((id: string) => {
+    if (deferred.current.has(id) || !uploads.current.get(id)?.serverId) return;
+    patch(id, { undoPosition: ++sequence.current });
+    deferred.current.set(id, window.setTimeout(() => {
+      deferred.current.delete(id);
+      void cancelUploaded(id);
+    }, 7000));
+  }, [cancelUploaded, patch]);
+  const undoRemoval = React.useCallback((id: string) => {
+    const timer = deferred.current.get(id);
+    if (timer === undefined) return;
+    window.clearTimeout(timer);
+    deferred.current.delete(id);
+    patch(id, { undoPosition: 0 });
   }, [patch]);
 
   const finalizeLocalAttachment = React.useCallback(async (
@@ -438,7 +488,8 @@ export function useChatAttachments(opts: {
     const list = Array.from(files);
     if (list.length === 0) return;
 
-    let running = attachmentsRef.current.length;
+    const visible = attachmentsRef.current.filter(a => !a.undoPosition || a.removalError).length;
+    let running = visible;
     let nextBanner: BannerState | null = null;
     const toUpload: Array<{ localId: string; file: File }> = [];
     const added: LiveAttachment[] = [];
@@ -465,10 +516,36 @@ export function useChatAttachments(opts: {
     }
 
     setBanner(nextBanner);
-    if (added.length > 0) setAttachments((cur) => cur.concat(added)); // 纯合并，StrictMode 调几次结果都一样
-    // 真实网络请求在此触发，且只在这一条真实调用路径上触发一次（不在任何 setState updater 里）。
-    queueMicrotask(() => { for (const u of toUpload) void doUpload(u.localId, u.file); });
-  }, [doUpload]);
+    if (!added.length) return;
+    // Reserve the visible rows before a second pick, even within one render.
+    const reserved = new Set(replacements.current.values());
+    const hidden = attachmentsRef.current.filter(a => a.undoPosition && !a.removalError && !reserved.has(a.localId))
+      .sort((a, b) => a.undoPosition! - b.undoPosition!);
+    const free = Math.max(0, MAX_ATTACHMENTS - visible - hidden.length);
+    attachmentsRef.current = attachmentsRef.current.concat(added);
+    setAttachments((cur) => cur.concat(added));
+    for (const [index, { localId, file }] of toUpload.entries()) {
+      const previous = hidden[index - free];
+      if (!previous) {
+        queueMicrotask(() => void doUpload(localId, file));
+        continue;
+      }
+      // Only end the undo windows needed for this batch. A timer may already
+      // have fired, in which case cancelUploaded joins the in-flight request.
+      replacements.current.set(localId, previous.localId);
+      window.clearTimeout(deferred.current.get(previous.localId));
+      deferred.current.delete(previous.localId);
+      void cancelUploaded(previous.localId).then((released) => {
+        if (!replacements.current.delete(localId)) return;
+        if (!released || !canWriteRef.current) {
+          setAttachments(cur => cur.filter(a => a.localId !== localId));
+          if (!released) setBanner({ kind: "count", ...attachmentCopy("chatAttachments.countBanner", { count: MAX_ATTACHMENTS }) });
+          return;
+        }
+        void doUpload(localId, file);
+      });
+    }
+  }, [cancelUploaded, doUpload]);
 
   const retry = React.useCallback((localId: string) => {
     if (!canWriteRef.current) return;
@@ -490,17 +567,19 @@ export function useChatAttachments(opts: {
     removals.current.add(localId);
     patch(localId, {removalRequested: true});
     if (uploads.current.get(localId)?.serverId) await cancelUploaded(localId);
-    else if (target.status !== "uploading") {
+    else if (replacements.current.delete(localId) || target.status !== "uploading") {
       setAttachments(cur => cur.filter(a => a.localId !== localId));
       uploads.current.delete(localId); removals.current.delete(localId);
     }
   }, [cancelUploaded, patch]);
 
   const clear = React.useCallback(() => {
+    replacements.current.clear();
+    commitRemovals();
     setAttachments([]);
     setBanner(null);
     setConfirmingId(null);
-  }, []);
+  }, [commitRemovals]);
 
   // #1492 的计数器落区实现已抽成 `useFileDropSurface`（本文件上方），composer 与
   // issue #3347 的右栏「材料」落区共用同一份；这里只是它的一个使用者。
@@ -535,7 +614,7 @@ export function useChatAttachments(opts: {
     uploadingCount,
     uploadedIds, uploadedAttachments,
     dragHandlers,
-    pickFiles, retry, removeAttachment, clear,
+    pickFiles, retry, removeAttachment, clear, lastRemoved, deferRemoval, undoRemoval, commitRemovals,
     askRemove: setConfirmingId,
     cancelRemove: () => setConfirmingId(null),
     openFileDialog: () => fileInputRef.current?.click(),
@@ -1254,6 +1333,36 @@ export function ChatComposerAttachmentStrip({
   testId?: string;
   idPrefix?: string;
 }) {
+  const { t } = useI18n();
+  const count = ctl.attachments.length;
+  const removed = compact ? ctl.lastRemoved : null;
+  const { commitRemovals } = ctl;
+  React.useEffect(() => {
+    if (disabled && removed) commitRemovals();
+  }, [disabled, removed, commitRemovals]);
+  const listRef = React.useRef<HTMLUListElement>(null);
+  const [overflow, setOverflow] = React.useState({ above: 0, below: 0 });
+  React.useEffect(() => {
+    const list = listRef.current;
+    if (!compact || !list || count < 2) {
+      setOverflow({ above: 0, below: 0 });
+      return;
+    }
+    const measure = () => {
+      const bounds = list.getBoundingClientRect();
+      const boxes = Array.from(list.children, row => row.getBoundingClientRect());
+      setOverflow({
+        above: boxes.filter(row => row.top < bounds.top - 1).length,
+        below: boxes.filter(row => row.bottom > bounds.bottom + 1).length,
+      });
+    };
+    measure();
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    resize?.observe(list);
+    for (const row of Array.from(list.children)) resize?.observe(row);
+    list.addEventListener("scroll", measure, { passive: true });
+    return () => { resize?.disconnect(); list.removeEventListener("scroll", measure); };
+  }, [compact, count]);
   const [previewId, setPreviewId] = React.useState<string | null>(null);
   const previewing = ctl.attachments.find((a) => a.localId === previewId) ?? null;
   // 附件被移除/发送清空后，预览必须跟着关——否则会停在一张已经不属于这条消息的图上。
@@ -1261,13 +1370,36 @@ export function ChatComposerAttachmentStrip({
     if (previewId !== null && !ctl.attachments.some((a) => a.localId === previewId)) setPreviewId(null);
   }, [ctl.attachments, previewId]);
 
-  if (ctl.attachments.length === 0) return null;
+  if (!count && !removed) return null;
   return (
     <>
-      <ul
-        className={cn("flex flex-wrap items-start gap-2", compact ? "px-1" : "pb-1",
-          compact && ctl.attachments.length > 1 && "max-h-[min(10rem,24dvh)] overflow-y-auto overscroll-contain p-2",
-        )}
+      {compact && <div className="flex min-w-0 items-center gap-2 px-1 text-12 text-muted-foreground">
+        <span role="status" aria-atomic="true" className="shrink-0">
+          {t("chatAttachments.thisSend")} · <span data-testid="chat-attachment-count">{count}</span> {t(count === 1 ? "chatAttachments.fileCount.one" : "chatAttachments.fileCount")}
+        </span>
+        {removed && !disabled && <>
+          <span className="truncate" role="status" title={removed.filename}>{t("chatAttachments.removed", { name: removed.filename })}</span>
+          <button type="button" className="transition-colors duration-fast ml-auto min-h-8 shrink-0 rounded-control px-2 font-medium text-primary hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            data-testid="chat-attachment-undo" onClick={() => { ctl.undoRemoval(removed.localId); onRemoved?.(); }}>
+            {t("chatAttachments.undo")}
+          </button>
+        </>}
+      </div>}
+      {count > 1 && overflow.above > 0 && <span className="block text-center text-11 text-muted-foreground" data-testid="chat-attachment-above">
+        ↑ {t("chatAttachments.above", { count: overflow.above })}
+      </span>}
+      {count > 0 && <ul ref={listRef}
+        onFocusCapture={event => {
+          if (!compact) return;
+          const box = event.currentTarget.getBoundingClientRect();
+          const row = event.target.closest("li")?.getBoundingClientRect();
+          if (!row) return;
+          if (row.top < box.top) event.currentTarget.scrollTop += row.top - box.top;
+          else if (row.bottom > box.bottom) event.currentTarget.scrollTop += row.bottom - box.bottom;
+        }}
+        className={compact
+          ? "grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-1.5 overflow-y-auto overscroll-contain px-1 py-1 max-h-[min(10rem,24dvh)]"
+          : "flex flex-wrap items-start gap-2 pb-1"}
         data-testid={testId}
         data-disabled={disabled ? "true" : "false"}
       >
@@ -1279,11 +1411,18 @@ export function ChatComposerAttachmentStrip({
             idPrefix={idPrefix}
             disabled={disabled}
             onOpen={() => setPreviewId(att.localId)}
-            onRemove={() => { void ctl.removeAttachment(att.localId); onRemoved?.(); }}
+            onRemove={() => {
+              if (compact && att.status === "uploaded" && !att.removalRequested) ctl.deferRemoval(att.localId);
+              else void ctl.removeAttachment(att.localId);
+              onRemoved?.();
+            }}
             onRetry={() => ctl.retry(att.localId)}
           />
         ))}
-      </ul>
+      </ul>}
+      {count > 1 && overflow.below > 0 && <span className="block text-center text-11 text-muted-foreground" data-testid="chat-attachment-below">
+        ↓ {t("chatAttachments.below", { count: overflow.below })}
+      </span>}
       {disabledReason ? (
         <p className="pb-1 text-10 text-muted-foreground" data-testid={`${idPrefix}-disabled-reason`}>
           {disabledReason}
@@ -1313,7 +1452,7 @@ function ComposerAttachmentChip({
   const isError = att.status === "error";
   const isUploading = att.status === "uploading";
   const percent = Math.round((att.progress ?? 0) * 100);
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const errorText = att.errorCopy ? t(att.errorCopy.key, att.errorCopy.params) : att.error;
   const removalText = att.removalCopy ? t(att.removalCopy.key, att.removalCopy.params) : att.removalError;
   const statusWord = removalText ?? (att.removing ? t("chatAttachments.removing") : isUploading ? t("chatAttachments.uploading", { percent }) : isError ? t("chatAttachments.failedStatus", { reason: errorText ?? t("chatAttachments.unknownReason") }) : t("chatAttachments.ready"));
@@ -1321,23 +1460,18 @@ function ComposerAttachmentChip({
     att.status === "uploaded" &&
     !att.isScannedPdf &&
     ((att.extractedChars ?? 0) > 0 || att.remote?.extractionStatus === "extracted");
-  // Keep thumbnails, upload feedback and recovery controls fully visible.
-  const fileChip = compact && !thumbUrl && !isError && !isUploading;
   const dot = att.filename.lastIndexOf(".");
   const extension = compact && att.filename.length > 12 && dot > 0 && att.filename.length - dot <= 10 ? att.filename.slice(dot) : "";
-  const showMetadata = !fileChip || hasParsedText || att.isScannedPdf;
-  const parsedBadgeLabel =
-    locale === "en"
-      ? att.isScannedPdf
-        ? "Scanned PDF"
-        : "Parsed text"
-      : att.isScannedPdf
-        ? "扫描件"
-        : "已解析文字";
+  const stem = extension ? att.filename.slice(0, dot) : att.filename;
+  const suffix = compact && stem.length > 12 ? Array.from(stem).slice(-8).join("") : "";
+  const textStatus = att.status === "uploaded"
+    ? attachmentTextStatus(att.mime, hasParsedText ? "extracted" : att.remote?.extractionStatus, att.isScannedPdf)
+    : null;
+  const description = [statusWord, textStatus && t(textStatus), compact && t("chatAttachments.scopeTurn")].filter(Boolean).join(" · ");
 
   return (
     <li
-      className={cn("relative", fileChip && "flex max-w-full flex-wrap items-center rounded-card border border-border-subtle bg-card pr-1")}
+      className={cn("relative", compact && "flex min-w-0 flex-wrap items-center rounded-card border border-border-subtle bg-card")}
       data-testid={`${idPrefix}-chip-${att.localId}`}
       data-status={att.status}
       data-kind={thumbUrl ? "image" : kind}
@@ -1345,16 +1479,15 @@ function ComposerAttachmentChip({
       <button
         type="button"
         onClick={onOpen}
-        title={`${att.filename} · ${formatBytes(att.bytes)} · ${statusWord}`}
-        aria-label={t("chatAttachments.previewAria", { name: att.filename, status: statusWord })}
+        title={`${att.filename} · ${formatBytes(att.bytes)} · ${description}`}
+        aria-label={t("chatAttachments.previewAria", { name: att.filename, status: description })}
         data-testid={`${idPrefix}-open-${att.localId}`}
         className={cn(
           "group relative flex items-center overflow-hidden rounded-lg border bg-panel text-left transition-colors duration-fast",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:bg-muted/60",
           thumbUrl ? "h-16 w-16" : "h-16 max-w-[13rem] gap-2 px-2",
           isError ? "border-destructive/60" : "border-border-subtle",
-          fileChip && "min-w-0 max-w-[min(22rem,calc(100%-1.5rem))] border-0 bg-transparent",
-          fileChip && (showMetadata ? "h-11" : "h-9"),
+          compact && "h-12 min-w-0 max-w-none flex-1 gap-2 border-0 bg-transparent px-2",
         )}
       >
         {thumbUrl ? (
@@ -1365,7 +1498,7 @@ function ComposerAttachmentChip({
               alt={att.filename}
               data-testid={`${idPrefix}-thumb-${att.localId}`}
               data-local-id={att.localId}
-              className={`h-full w-full object-cover transition-opacity ${isUploading ? "opacity-50" : ""}`}
+              className={cn("object-cover transition-opacity", compact ? "h-9 w-9 shrink-0 rounded-md" : "h-full w-full", isUploading && "opacity-50")}
             />
             {isUploading ? (
               <span className="absolute inset-0 grid place-items-center" aria-hidden>
@@ -1383,35 +1516,34 @@ function ComposerAttachmentChip({
             <span
               className={cn(
                 "grid shrink-0 place-items-center rounded-md",
-                fileChip ? "h-5 w-5" : "h-8 w-8 bg-muted",
+                compact ? "h-5 w-5" : "h-8 w-8 bg-muted",
                 isError ? "bg-destructive/10 text-destructive" : "text-muted-foreground",
               )}
               aria-hidden
             >
               {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
             </span>
-            <span className="flex min-w-0 flex-col">
-              <span className={cn("flex min-w-0 text-11 font-medium text-card-foreground", fileChip && "text-13 font-normal")}>
-                <span className="truncate">{extension ? att.filename.slice(0, dot) : att.filename}</span>
-                {extension ? <span className="shrink-0" data-testid="chat-attachment-extension">{extension}</span> : null}
-              </span>
-              <span className={cn("truncate text-9", isError ? "text-destructive" : "text-muted-foreground", fileChip && "text-11", !showMetadata && "sr-only")}>
+          </>
+        )}
+        {(!thumbUrl || compact) && (
+          <span className="flex min-w-0 flex-col">
+            <span className={cn("flex min-w-0 text-11 font-medium text-card-foreground", compact && "text-13 font-normal")}>
+              <span className="truncate">{suffix ? stem.slice(0, -suffix.length) : stem}</span>
+              {suffix && <span className="shrink-0" data-testid="chat-attachment-version">{suffix}</span>}
+              {extension && <span className="shrink-0" data-testid="chat-attachment-extension">{extension}</span>}
+            </span>
+            <span className={cn("flex gap-1 text-11", isError ? "text-destructive" : "text-muted-foreground")}>
+              {compact && <span className="shrink-0">{t("chatAttachments.scopeTurn")}</span>}
+              <span className="truncate">
                 {isError ? errorText : isUploading ? t("chatAttachments.uploading", { percent }) : (
                   <>
+                    {textStatus && <span data-testid={`${idPrefix}-parsed-badge-${att.localId}`}>{t(textStatus)} · </span>}
                     {formatBytes(att.bytes)}
-                    {hasParsedText || (att.status === "uploaded" && att.isScannedPdf) ? (
-                      <span
-                        className="ml-1 text-primary"
-                        data-testid={`${idPrefix}-parsed-badge-${att.localId}`}
-                      >
-                        · {parsedBadgeLabel}
-                      </span>
-                    ) : null}
                   </>
                 )}
               </span>
             </span>
-          </>
+          </span>
         )}
         {isUploading ? (
           <span
@@ -1428,7 +1560,7 @@ function ComposerAttachmentChip({
         ) : null}
       </button>
 
-      <span className={cn("flex items-center gap-0.5", fileChip ? "shrink-0" : "absolute -right-1.5 -top-1.5")}>
+      <span className={cn("flex items-center gap-0.5", compact ? "shrink-0 border-l border-border-subtle" : "absolute -right-1.5 -top-1.5")}>
         {isError && att.retryable ? (
           <button
             type="button"
@@ -1437,7 +1569,8 @@ function ComposerAttachmentChip({
             aria-label={t("chatAttachments.retryAria", { name: att.filename })}
             title={t("chatAttachments.retry")}
             data-testid={`${idPrefix}-retry-${att.localId}`}
-            className="grid h-5 w-5 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors duration-fast hover:bg-muted disabled:bg-disabled disabled:text-disabled-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn("grid h-5 w-5 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors duration-fast hover:bg-muted disabled:bg-disabled disabled:text-disabled-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              compact && "h-11 w-11 rounded-control border-0 shadow-none")}
           >
             <RotateCw aria-hidden className="h-3 w-3" />
           </button>
@@ -1447,14 +1580,14 @@ function ComposerAttachmentChip({
           onClick={onRemove}
           disabled={disabled || att.removing}
           aria-label={t("chatAttachments.removeAria", { name: att.filename })}
-          title={removalText ?? t("chatAttachments.remove")}
+          title={removalText ?? t(compact ? "chatAttachments.removeTurn" : "chatAttachments.remove")}
           data-testid={`${idPrefix}-remove-${att.localId}`}
           className={cn(
             "grid h-5 w-5 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors duration-fast hover:bg-destructive/10 hover:text-destructive disabled:bg-disabled disabled:text-disabled-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            fileChip && "h-6 w-6 rounded-control border-0 shadow-none",
+            compact && "h-11 w-11 rounded-control border-0 shadow-none",
           )}
         >
-          <X aria-hidden className="h-3 w-3" />
+          <X aria-hidden className="h-4 w-4" />
         </button>
       </span>
       {removalText ? <span role="alert" className="text-10 text-destructive">{removalText}</span> : null}

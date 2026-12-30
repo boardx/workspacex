@@ -153,7 +153,11 @@ export async function listPersonalThreads(
  * `mutate-thread.ts` 的 `createPersonalThread` 头注。默认可见范围复用 `private`
  * （仅创建者可读，与个人线程的定义逐字相同）。
  */
-export async function createPersonalThread(title: string | null, sessionToken?: string): Promise<MutateThreadOut> {
+export async function createPersonalThread(
+  title: string | null,
+  sessionToken?: string,
+  reason: typeof chat.ATTACHMENT_DRAFT_REASON | null = null,
+): Promise<MutateThreadOut> {
   return apiRequest<MutateThreadOut>(chat.operations.mutateThread.path, {
     method: "POST",
     sessionToken,
@@ -168,7 +172,7 @@ export async function createPersonalThread(title: string | null, sessionToken?: 
       title,
       visibilityScope: "private",
       expectedVersion: null,
-      reason: null,
+      reason,
     },
   });
 }
@@ -403,7 +407,7 @@ export async function generateFollowUpSuggestions(
 
 export async function listMessages(
   threadId: string,
-  opts: { cursor?: string; limit?: number } = {},
+  opts: { cursor?: string; limit?: number; signal?: AbortSignal } = {},
   sessionToken?: string,
 ): Promise<ListMessagesOut> {
   const bearer = sessionToken ?? getStoredSessionToken() ?? undefined;
@@ -416,6 +420,7 @@ export async function listMessages(
         limit: opts.limit === undefined ? undefined : String(opts.limit),
       },
       sessionToken: bearer,
+      signal: opts.signal,
     },
   );
   observeChatPrivacy(threadId, bearer, page.privacyEpoch);
@@ -541,6 +546,7 @@ export function listThreadAttachments(
 }
 
 export interface CreateThreadInput {
+  readonly reason?: typeof chat.ATTACHMENT_DRAFT_REASON;
   readonly projectId: string;
   readonly groupId: string | null;
   readonly title: string | null;
@@ -559,7 +565,7 @@ export async function createThread(input: CreateThreadInput, sessionToken?: stri
       title: input.title,
       visibilityScope: input.visibilityScope,
       expectedVersion: null,
-      reason: null,
+      reason: input.reason ?? null,
     },
   });
 }

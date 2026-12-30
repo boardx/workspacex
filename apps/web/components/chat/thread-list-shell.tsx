@@ -5,8 +5,10 @@ import { displayConversationTitle } from "@/lib/thread-title-display";
 import * as React from "react";
 import { MoreHorizontal, Pencil, Pin, SquarePen, Trash2 } from "lucide-react";
 import { WorkspaceXWordmark } from "@/components/shell/workspacex-logo";
+import { TitleField, validTitle } from "./thread-preferences";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import { ThreadUploadProgress } from "./chat-upload-progress";
 import type { ThreadCard } from "@/lib/live-chat";
 
 /**
@@ -73,7 +75,7 @@ export function ThreadMeta({ card }: { card: ThreadCard }) {
           · {t("chatEntry.artifacts", { count: card.artifactCount })}
         </span>
       ) : null}
-      <span> · {shortTime(card.lastActivityAt)}</span>
+      <time dateTime={card.lastActivityAt}> · {fullThreadTime(card.lastActivityAt)}</time>
       {(card.badges ?? []).map((badge) => (
         <span key={badge}> · {t(THREAD_BADGE_TEXT[badge])}</span>
       ))}
@@ -170,11 +172,13 @@ const THREAD_BADGE_TEXT: Record<ThreadCard["badges"][number], MessageKey> = {
  * （`open={mode === "menu"}` 跟随状态机，不需要额外收口逻辑）。
  */
 export function ThreadCardButton({
-  card, selected, onSelect, onRename, onDelete, pending, failure, pinned, onTogglePin, pinBusy,
+  card, selected, onSelect, onRename, onDelete, filed, onFile, pending, failure, pinned, onTogglePin, pinBusy,
 }: {
   card: ThreadCard;
   selected: boolean;
   onSelect: () => void;
+  filed?: boolean;
+  onFile?: () => void;
   onRename?: (title: string) => void;
   onDelete?: () => void;
   pending?: "rename" | "delete" | null;
@@ -235,7 +239,7 @@ export function ThreadCardButton({
   function submitRename(event: React.FormEvent): void {
     event.preventDefault();
     const title = titleDraft.trim();
-    if (busy || !title || onRename === undefined) return;
+    if (busy || !validTitle(title) || onRename === undefined) return;
     onRename(title); // 表单何时收起交给上面的 pending/failure 下降沿 effect 判断
   }
   function submitDelete(event: React.FormEvent): void {
@@ -250,20 +254,9 @@ export function ThreadCardButton({
         onSubmit={submitRename}
         className="flex flex-col gap-1 rounded-md border-l-2 border-primary bg-muted px-2 py-2"
       >
-        <input
-          autoFocus
-          aria-label={t("chatEntry.titleInput")}
-          data-testid="chat-thread-title-input"
-          className="rounded-md border border-border-subtle px-2 py-1 text-12 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          readOnly={busy}
-          value={titleDraft}
-          onChange={(event) => setTitleDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (!busy && !event.nativeEvent.isComposing && event.key === "Escape") setMode("view");
-          }}
-        />
+        <TitleField value={titleDraft} change={setTitleDraft} disabled={busy} cancel={() => setMode("view")} />
         <div className="flex gap-1">
-          <Button size="xs" variant="primary" type="submit" data-testid="chat-thread-title-submit" disabled={busy || titleDraft.trim() === ""}>
+          <Button size="xs" variant="primary" type="submit" data-testid="chat-thread-title-submit" disabled={busy || !validTitle(titleDraft)}>
             {t("chatEntry.confirm")}
           </Button>
           <Button size="xs" variant="outline" type="button" disabled={busy} onClick={() => setMode("view")}>{t("common.cancel")}</Button>
@@ -305,7 +298,7 @@ export function ThreadCardButton({
         type="button"
         ref={selectRef}
         data-testid={`chat-thread-${card.id}`}
-        title={title}
+        title={title + " · " + fullThreadTime(card.lastActivityAt)}
         aria-current={selected ? "page" : undefined}
         /* issue #2075（TW-P2-6「选中态」）—— `aria-current="page"` 是给辅助技术的，
            但它的值是 `"page"`，机械判定"哪一条被选中"时不能拿它当布尔量。
@@ -316,13 +309,17 @@ export function ThreadCardButton({
         onDoubleClick={canMutate ? startEdit : undefined}
         className={[
           "flex h-9 w-full items-center gap-1.5 rounded-lg [@media(hover:none)]:h-11 px-3 text-left transition-colors duration-base hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          onTogglePin !== undefined ? "group-hover:pr-14 group-focus-within:pr-14 [@media(hover:none)]:!pr-24" : canMutate ? "group-hover:pr-9 group-focus-within:pr-9 [@media(hover:none)]:!pr-12" : "",
+          canMutate ? "max-md:!h-11 max-md:!pr-12 [@media(hover:none)]:!pr-12" : "",
+          onTogglePin !== undefined ? "group-hover:pr-14 group-focus-within:pr-14" : canMutate ? "group-hover:pr-9 group-focus-within:pr-9" : "",
           selected ? "bg-muted text-card-foreground" : "text-card-foreground/80",
         ].join(" ")}
       >
         {/* 2026-08-29 Claude Design 重设计稿——会话卡收成**一行**（人类原话「chat
             sesson必须是一行」）：这里不再是 `flex-col` 两行,只剩标题一行,可选前置
             呼吸点。「进行中」的可见提示从副行文字换成这颗点,见 `ThreadRunningDot`。 */}
+        {canMutate && pinned && (
+          <Pin aria-hidden data-testid="chat-thread-pinned-mark" className="transition-colors duration-fast hidden size-3.5 shrink-0 text-muted-foreground max-md:block [@media(hover:none)]:block" />
+        )}
         {card.status === "running" ? <ThreadRunningDot /> : null}
         {/* 🔴 #2094：`chat-task-workbench-thread-title` 是验收卡 TW-P1-1 的锚点
             （自动命名：线程列表不得一屏全是「新对话」）。锚在标题这一个 span 上，
@@ -331,6 +328,7 @@ export function ThreadCardButton({
         <span data-testid="chat-task-workbench-thread-title" className="min-w-0 flex-1 truncate text-14 font-normal">
           {title}
         </span>
+        <ThreadUploadProgress threadId={card.id} />
         <ThreadMeta card={card} />
       </button>
       {onTogglePin !== undefined ? (
@@ -363,6 +361,7 @@ export function ThreadCardButton({
             // `p-1.5` 而不是 `p-1`：14px 图标 + 12px 内边距 = 26px，过 TW-A11Y-2 的
             // 24×24 点击区下限（`p-1` 只有 22px，是真会被屏幕阅读器/粗手指用户踩到的缺陷）。
             "absolute right-7 top-1 rounded-md p-1.5 text-transparent [@media(hover:none)]:right-11 [@media(hover:none)]:top-0 [@media(hover:none)]:grid [@media(hover:none)]:h-11 [@media(hover:none)]:w-11 [@media(hover:none)]:place-items-center [@media(hover:none)]:text-muted-foreground transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            canMutate ? "max-md:!hidden [@media(hover:none)]:!hidden" : "",
             pinned ? "group-hover:text-primary group-focus-within:text-primary" : "group-hover:text-muted-foreground group-focus-within:text-muted-foreground",
             "hover:bg-panel-alt hover:text-card-foreground",
           ].join(" ")}
@@ -387,6 +386,7 @@ export function ThreadCardButton({
                  时强制维持可见色，不能让触发它的按钮在自己的菜单还开着时视觉消失。 */
               className={[
                 "absolute right-1 top-1 rounded-md p-1.5 [@media(hover:none)]:right-0 [@media(hover:none)]:top-0 [@media(hover:none)]:grid [@media(hover:none)]:h-11 [@media(hover:none)]:w-11 [@media(hover:none)]:place-items-center [@media(hover:none)]:text-muted-foreground transition-colors duration-fast hover:bg-panel-alt hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "max-md:right-0 max-md:top-0 max-md:grid max-md:size-11 max-md:place-items-center max-md:text-muted-foreground",
                 mode === "menu" ? "text-muted-foreground" : "text-transparent group-hover:text-muted-foreground group-focus-within:text-muted-foreground",
               ].join(" ")}
             >
@@ -394,6 +394,12 @@ export function ThreadCardButton({
             </button>
           </MenuTrigger>
           <MenuContent align="end" sideOffset={4} data-testid="chat-thread-card-menu" className="min-w-28 py-1">
+            {onTogglePin && (
+              <MenuItem data-testid="chat-thread-menu-pin" disabled={pinBusy} onSelect={() => onTogglePin()}
+                className="transition-colors duration-fast hidden min-h-11 gap-1.5 max-md:flex [@media(hover:none)]:flex">
+                <Pin aria-hidden className="size-3.5" />{t(pinned ? "chatEntry.unpinBrowser" : "chatEntry.pinBrowser")}
+              </MenuItem>
+            )}
             {/* onSelect preventDefault：`open` 由 `mode` 状态机控制，选中项要切到
                 editing/deleting 而不是让 Radix 自己的「选中即关闭」把 mode 抢回 "view"。 */}
             <MenuItem
@@ -403,6 +409,9 @@ export function ThreadCardButton({
             >
               <Pencil aria-hidden className="h-3 w-3" />{t("chatEntry.rename")}
             </MenuItem>
+            {onFile && <MenuItem data-testid="chat-thread-file" onSelect={() => { setMode("view"); onFile(); }}>
+              {t(filed ? "chatEntry.unfile" : "chatEntry.file")}
+            </MenuItem>}
             <MenuItem
               data-testid="chat-thread-delete"
               onSelect={(event) => { event.preventDefault(); startDelete(); }}
@@ -417,14 +426,17 @@ export function ThreadCardButton({
   );
 }
 
-/**
- * 只取「时:分」。原型左栏印的是 `14:02` 这种量级，不是完整 ISO 串。
- * ⚠ 刻意不做「几分钟前」：那会让同一条卡在两次渲染间文字不同，截图比对与快照测试
- *   都会因此抖动，而它换来的信息量为零。解析失败时原样返回，不静默显示成空。
- */
-export function shortTime(iso: string): string {
+function fullThreadTime(iso: string) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
+}
+
+export function shortTime(iso: string, today = new Date()): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return iso;
+  if (at.toDateString() !== today.toDateString()) {
+    return `${String(at.getMonth() + 1).padStart(2, "0")}/${String(at.getDate()).padStart(2, "0")}`;
+  }
   return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 }
 

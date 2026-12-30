@@ -3,6 +3,7 @@ import { showConfirmDialog } from './ui';
 import { addReportSearch } from './reportSearch';
 import type { Workshop } from './types';
 import './reportWorkspace.css';
+import { previewChapters } from './reportNavigation';
 
 export const REPORT_SUPPLEMENTS: Array<[string, string, string]> = [
   ['2.1', '团队成员与分工', 'Team Members & Roles'],
@@ -36,12 +37,26 @@ function addFactReview(app: HTMLElement, source: Workshop, write: (id: string, v
   const review = document.createElement('details');
   review.id = 'report-facts';
   const summary = document.createElement('summary');
-  summary.textContent = t(`核对已补充资料（含待补项）· ${saved.length}`, `Review details (including TBD) · ${saved.length}`);
+  const isPending = (key: string) => ['待补', 'TBD'].includes(facts[key]?.trim());
+  const pending = saved.filter(([key]) => isPending(key)).length;
+  summary.textContent = t(`核对资料 · 已填 ${saved.length - pending} 项，待补 ${pending} 项`, `Review · ${saved.length - pending} filled, ${pending} pending`);
+  const filter = document.createElement('button');
+  filter.type = 'button';
+  filter.textContent = t('仅显示待补', 'Show pending only');
+  filter.setAttribute('aria-pressed', 'false');
+  filter.onclick = () => {
+    const active = filter.getAttribute('aria-pressed') !== 'true';
+    filter.setAttribute('aria-pressed', String(active));
+    filter.textContent = active ? t('显示全部', 'Show all') : t('仅显示待补', 'Show pending only');
+    review.querySelectorAll<HTMLElement>('[data-complete]').forEach(el => { el.hidden = active; });
+  };
   review.append(summary);
+  if (pending) review.append(filter);
   let resume: HTMLButtonElement | undefined;
   for (const [key, zh, en] of saved) {
     const label = t(zh, en);
     const row = document.createElement('div');
+    if (!isPending(key)) row.dataset.complete = 'true';
     const heading = document.createElement('strong');
     heading.textContent = label;
     const text = document.createElement('p');
@@ -137,6 +152,29 @@ export function bindReportFact(app: HTMLElement, id: string | undefined, source:
     hint.textContent = '';
   };
   input.addEventListener('input', resetHint);
+  if (id === '5.2') {
+    const prompts = document.createElement('div');
+    prompts.className = 'evidence-prompts';
+    for (const [label, value] of [
+      [t('尚未试点', 'No pilot yet'), t('尚未试点，暂无真实成效数据。', 'No pilot yet. Outcome evidence is not available.')],
+      [t('添加样本数', 'Add sample size'), t('样本数：', 'Sample size: ')],
+      [t('添加来源', 'Add source'), t('证据来源：', 'Evidence source: ')],
+    ]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.onclick = () => {
+        const at = input.value.indexOf(value);
+        if (at < 0) input.value += (input.value.trim() ? '\n' : '') + value;
+        const end = at < 0 ? input.value.length : at + value.length;
+        input.focus();
+        input.setSelectionRange(end, end);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      prompts.append(button);
+    }
+    input.before(prompts);
+  }
   let pending = false;
   const save = async (value: string, refresh: boolean) => {
     if (pending || options.current() !== source || !input.isConnected) return false;
@@ -160,7 +198,10 @@ export function bindReportFact(app: HTMLElement, id: string | undefined, source:
       controls.forEach(el => { el.disabled = false; });
       resetHint();
     }
-    if (refresh) options.refresh();
+    if (refresh) {
+      options.refresh();
+      app.querySelector<HTMLElement>('#fact-input, #btn-gen-fast')?.focus();
+    }
     return true;
   };
   app.querySelector('#btn-save-fact')!.addEventListener('click', () => void save(input.value.trim(), true));
@@ -187,7 +228,7 @@ export function bindReportEditor(body: HTMLElement, editor: HTMLTextAreaElement,
     editor.setAttribute('aria-invalid', String(empty));
     saveButton.disabled = !changed || empty;
     revert.disabled = !changed;
-    body.querySelectorAll<HTMLButtonElement>('#rep-md, #rep-pdf, #rep-toggle').forEach(btn => { btn.disabled = empty; });
+    body.querySelectorAll<HTMLButtonElement>('#rep-md, #rep-package, #rep-pdf, #rep-toggle').forEach(btn => { btn.disabled = empty; });
     if (empty) {
       body.querySelector<HTMLButtonElement>('#rep-confirm')!.disabled = true;
       status.textContent = t('正文不能为空。请输入内容或撤销修改后再导出。', 'Enter report text or revert your changes before exporting.');
@@ -278,20 +319,14 @@ export function mountReportPreview(body: HTMLElement, workshopId: string, frame:
   frame.addEventListener('load', () => {
     const doc = frame.contentDocument;
     if (!doc) return;
-    sections = Array.from(doc.querySelectorAll<HTMLElement>('.rep-doc > section'));
+    sections = previewChapters(doc, chapter, workshopId);
     if (!sections.length) return;
     doc.addEventListener('keydown', escape);
-    chapter.replaceChildren();
-    for (const [index, section] of sections.entries()) {
-      const header = section.querySelector('.rep-sec-head h2');
-      const number = header?.querySelector('.rep-sec-num')?.textContent;
-      const title = header?.textContent?.trim();
-      const label = number && title ? number + ' · ' + title.slice(number.length).trim() : title || t('封面', 'Cover');
-      chapter.add(new Option(label, String(index)));
-    }
     const showChapter = (index: number, jump: boolean) => {
       if (!sections[index]) return;
+      doc.querySelector('.reading-now')?.classList.remove('reading-now');
       chapter.selectedIndex = index;
+      sections[index].classList.add('reading-now');
       previous.disabled = index === 0;
       next.disabled = index === sections.length - 1;
       if (jump) scrollTo(sections[index]);

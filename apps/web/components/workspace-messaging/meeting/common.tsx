@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
+import { mediaCaptureError } from "@/lib/workspace-messaging/meeting-device-error";
+import { MeetingVideo } from "./meeting-video";
 
 export function initials(displayName: string) {
   const parts = displayName.trim().split(/\s+/);
@@ -63,75 +65,98 @@ export function Modal({
   );
 }
 
-export function Video({
-  stream,
-  mirror,
-  share,
-}: {
-  stream: MediaStream;
-  mirror?: boolean;
-  share?: boolean;
-}) {
-  const video = React.useRef<HTMLVideoElement>(null);
-  React.useEffect(() => {
-    const node = video.current!;
-    node.srcObject = stream;
-    return () => {
-      node.srcObject = null;
-    };
-  }, [stream]);
-  return (
-    <video
-      ref={video}
-      autoPlay
-      playsInline
-      muted
-      className={"mp-video" + (share ? " share" : mirror ? " mirror" : "")}
-    />
-  );
+export function Video({ stream, mirror }: { stream: MediaStream; mirror: boolean }) {
+  return <MeetingVideo track={stream.getVideoTracks()[0]} mirror={mirror} mine share={false} />;
 }
 
 export function DeviceChooser({
   kind,
+  activeId,
+  enabled = !!activeId,
   change,
   close,
 }: {
   kind: "audioinput" | "videoinput";
+  activeId?: string;
+  enabled?: boolean;
   change: (id: string) => Promise<void>;
   close: () => void;
 }) {
-  const [options, setOptions] = React.useState<MediaDeviceInfo[]>([]);
-  const [id, setId] = React.useState("");
-  const [error, setError] = React.useState(false);
+  const [options, setOptions] = React.useState<MediaDeviceInfo[]>();
+  const [id, setId] = React.useState(activeId ?? "");
+  const [error, setError] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [scan, rescan] = React.useReducer((v: number) => v + 1, 0);
+  const [scanError, setScanError] = React.useState("");
+  const mounted = React.useRef(false);
   React.useEffect(() => {
-    navigator.mediaDevices
-      ?.enumerateDevices()
-      .then((all) => {
+    mounted.current = true;
+    const media = navigator.mediaDevices;
+    let version = 0;
+    const refresh = async () => {
+      const request = ++version;
+      setOptions(undefined);
+      setScanError("");
+      setError("");
+      try {
+        if (!media?.enumerateDevices) throw new DOMException("", "NotSupportedError");
+        const all = await media.enumerateDevices();
+        if (request !== version) return;
         const choices = all.filter((d) => d.kind === kind && d.deviceId);
         setOptions(choices);
-        setId(choices[0]?.deviceId ?? "");
-      })
-      .catch(() => setError(true));
-  }, [kind]);
+        setId((current) => choices.some((d) => d.deviceId === current) ? current : choices[0]?.deviceId ?? "");
+      } catch (reason) {
+        if (request !== version) return;
+        setOptions([]);
+        setScanError(mediaCaptureError(kind === "audioinput" ? "audio" : "video", reason));
+      }
+    };
+    void refresh();
+    media?.addEventListener?.("devicechange", refresh);
+    return () => {
+      mounted.current = false;
+      ++version;
+      media?.removeEventListener?.("devicechange", refresh);
+    };
+  }, [kind, scan]);
   const label = kind === "audioinput" ? "麦克风" : "摄像头";
+  const apply = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await change(id);
+      if (mounted.current) close();
+    } catch (reason) {
+      setError(mediaCaptureError(kind === "audioinput" ? "audio" : "video", reason));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <Modal title={"切换" + label} close={close}>
+    <Modal title={(enabled ? "切换" : "选择") + label} close={close}>
       <div className="mp-copy mp-devices">
-        {options.length ? (
+        {!options ? (
+          <p role="status">正在查找设备…</p>
+        ) : options.length ? (
           <label>
             {label}
-            <select value={id} onChange={(e) => setId(e.target.value)}>
+            <select value={id} disabled={busy} onChange={(e) => { setId(e.target.value); setError(""); }}>
               {options.map((o, i) => (
                 <option key={o.deviceId} value={o.deviceId}>
-                  {o.label || label + (i + 1)}
+                  {o.label || label}
+                  {(!o.label || options.some((d) => d.deviceId !== o.deviceId && d.label === o.label)) && " " + (i + 1)}
+                  {enabled && o.deviceId === activeId ? "（使用中）" : ""}
                 </option>
               ))}
             </select>
           </label>
         ) : (
-          <p>请先连接设备并允许访问{label}。</p>
+          <p role="status">{scanError || "请先连接设备并允许访问" + label + "。若浏览器隐藏设备，请先返回并开启" + label + "。"}</p>
         )}
-        {error && <p role="alert">切换失败，请检查系统权限或选择其他设备。</p>}
+        <button className="mp-refresh" disabled={busy || !options} onClick={rescan}>
+          <RefreshCw size={14} /> 重新检测
+        </button>
+        {error && <p role="alert">{error}{enabled && " 仍使用原设备。"}</p>}
       </div>
       <footer>
         <button className="mp-secondary" onClick={close}>
@@ -139,14 +164,10 @@ export function DeviceChooser({
         </button>
         <button
           className="mp-primary"
-          disabled={!id}
-          onClick={() =>
-            void change(id)
-              .then(close)
-              .catch(() => setError(true))
-          }
+          disabled={!options?.length || !id || busy || (enabled && id === activeId)}
+          onClick={() => void apply()}
         >
-          切换并开启
+          {busy ? "正在连接…" : enabled ? "切换" + label : "开启" + label}
         </button>
       </footer>
     </Modal>

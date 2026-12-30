@@ -20,6 +20,8 @@ interface Session {
   handle?: AsrDraftStreamHandle;
   failure?: string;
   firstPartialAt?: number;
+  partial?: string;
+  closed?: boolean;
 }
 
 const canListen = (track: MediaStreamTrack) =>
@@ -56,10 +58,11 @@ export class MeetingAsr {
         });
         session.handle = await this.open(session);
         if (session.failure) {
-          if (this.active === session) void this.stop();
+          session.handle.cancel?.();
           throw new Error(session.failure);
         }
       } catch (error) {
+        session.closed = true;
         if (session.startup.signal.aborted && !session.failure) return;
         this.fail(session, error instanceof LiveRecordingError
           ? error.message : ASR_DRAFT_ERROR_TEXT.ASR_PROVIDER_UNAVAILABLE);
@@ -82,7 +85,10 @@ export class MeetingAsr {
       this.draining = session;
       try { await session.handle.stop(); }
       catch { this.fail(session, "会议转录收尾失败，最后一句可能不完整。"); }
-      finally { this.draining = undefined; }
+      finally {
+        session.closed = true;
+        this.draining = undefined;
+      }
     }, () => { /* Startup already reported the error. */ });
     if (!this.destroyed) this.options.onInterim("");
     return this.stopped;
@@ -103,17 +109,21 @@ export class MeetingAsr {
   }
 
   private transcript(session: Session, text: string, final: boolean) {
-    if (this.destroyed || (!final && session.failure)) return;
+    // Accept confirmed tail audio during stop(), never after its terminal receipt.
+    if (this.destroyed || session.closed || (!final && session.failure)) return;
     const words = text.trim();
     if (!final) {
-      if (this.active !== session) return;
+      if (this.active !== session || words === session.partial) return;
+      session.partial = words;
       if (words) session.firstPartialAt ??= Date.now();
+      else session.firstPartialAt = undefined;
       this.options.onInterim(words);
       return;
     }
     // Draft ASR supplies text only. Use the first observation, never a fabricated VAD offset.
     const at = session.firstPartialAt ?? Date.now();
     session.firstPartialAt = undefined;
+    session.partial = undefined;
     if (this.active === session) this.options.onInterim("");
     if (words) this.options.onFinal({ id: crypto.randomUUID(), text: words, at });
   }
@@ -163,7 +173,15 @@ export class MeetingAsr {
       onPartial: (text) => this.transcript(session, text, false),
       onFinal: (text) => this.transcript(session, text, true),
       onBackpressure: () => this.fail(session, "网络拥堵，会议转录已暂停，请重新开启。"),
-      onError: (reason) => this.fail(session, ASR_DRAFT_ERROR_TEXT[reason]),
+      onError: (reason) => {
+        if (reason === "ASR_PROVIDER_UNAVAILABLE" && session.partial) {
+          this.fail(session, "语音识别连接中断，最后一句尚未确认。请重试转录。");
+          return;
+        }
+        this.fail(session, reason === "CREDIT_REQUIRED"
+          ? "我的转录因额度不足已暂停。请按账户提示处理，恢复额度后重试。"
+          : ASR_DRAFT_ERROR_TEXT[reason]);
+      },
       onFinished: () => {},
     }, { sessionToken, signal, capture: () => this.capture(session) });
   }
@@ -176,11 +194,18 @@ export class MeetingAsr {
       kind: "capture-failed", message: localError(result === "missing"),
     });
     const capture = await this.capture(session);
-    const dictation = localDictation(PCM_TARGET_SAMPLE_RATE, "auto", {
-      level: () => {},
-      transcript: (text, final) => this.transcript(session, text, final),
-      failure: (missing) => this.fail(session, localError(missing)),
-    });
+    let dictation: ReturnType<typeof localDictation>;
+    try {
+      signal.throwIfAborted();
+      dictation = localDictation(PCM_TARGET_SAMPLE_RATE, "auto", {
+        level: () => {},
+        transcript: (text, final) => this.transcript(session, text, final),
+        failure: (missing) => this.fail(session, localError(missing)),
+      });
+    } catch (error) {
+      await capture.stop();
+      throw error;
+    }
     capture.onFrame((samples) => dictation.push(Float32Array.from(samples, (value) => value / 32768)));
     const cancel = () => { dictation.cancel(); void capture.stop().catch(() => {}); };
     return {

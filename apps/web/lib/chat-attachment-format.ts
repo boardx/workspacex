@@ -6,6 +6,7 @@
  * 唯一事实源是契约 `chat-file-upload.ts` 的 `ATTACHMENT_LIMITS` / `ATTACHMENT_MIME_ALLOWLIST`
  * （前端经 `live-chat.ts` 的再导出取用）。这里只放「怎么显示」，不放「限多少」。
  */
+import type { MessageKey } from "./i18n/messages";
 import { ATTACHMENT_MIME_ALLOWLIST } from "./live-chat";
 
 /** 人读文件大小，1024 进制，最多一位小数。 */
@@ -55,3 +56,16 @@ export function mimeLabel(mime: string): string {
 /** 白名单人读串（从契约 allowlist 派生，不手写第二份），供「支持：…」文案直接拼。 */
 export const WHITELIST_LABELS: string =
   (ATTACHMENT_MIME_ALLOWLIST as readonly string[]).map(mimeLabel).join("、");
+
+/** One description for draft chips and chat sources, with distinct media states. */
+export function attachmentTextStatus(mime: string, state?: string | null, scanned = false): MessageKey | null {
+  const audio = mime.startsWith("audio/");
+  const image = scanned || mime.startsWith("image/");
+  if (state === "failed") return audio ? "chatAttachments.audioFailed" : image ? "chatAttachments.ocrFailed" : "chatAttachments.textExtractionFailedShort";
+  if (state === "pending" || state === "processing") return audio ? "chatAttachments.audioBusy" : image ? "chatAttachments.ocrBusy" : "chatAttachments.textBusy";
+  if (scanned) return "chatAttachments.scanned";
+  if (state !== "extracted") return null;
+  if (audio) return "chatAttachments.audioReady";
+  if (image) return "chatAttachments.ocrReady";
+  return mime.startsWith("text/") ? "chatAttachments.readable" : "chatAttachments.parsed";
+}

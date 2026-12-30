@@ -1,9 +1,9 @@
 .wx-report {
-  --wr-border: #e3e1dd;
-  --wr-muted: #6d6863;
-  --wr-wash: #faf9f7;
-  --wr-green: #127460;
-  --wr-tint: #edf7f3;
+  --wr-border: #e2e6ed;
+  --wr-muted: #646f84;
+  --wr-wash: #fafcff;
+  --wr-accent: #3266eb;
+  --wr-tint: #edf3ff;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -11,7 +11,7 @@
   min-height: 0;
   width: 100%;
   background: white;
-  color: #221f1d;
+  color: #1c2231;
   font-size: 14px;
   line-height: 1.6;
   font-variant-numeric: tabular-nums;
@@ -26,7 +26,7 @@
   cursor: default;
 }
 .wx-report :is(button, input):focus-visible {
-  outline: 2px solid var(--wr-green);
+  outline: 2px solid var(--wr-accent);
   outline-offset: 3px;
 }
 .wx-report :is(h1, h2, p) {
@@ -77,7 +77,7 @@
   transition: background-color 0.15s ease;
 }
 .wx-report .wr-btn:hover {
-  background-color: #f2f1ef;
+  background-color: var(--wr-wash);
 }
 .wx-report .wr-back {
   gap: 4px;
@@ -100,15 +100,15 @@
   gap: 10px;
 }
 .wx-report .wr-primary {
-  background-color: #24211f;
-  border-color: #24211f;
+  background-color: var(--wr-accent);
+  border-color: var(--wr-accent);
   color: white;
 }
 .wx-report .wr-primary:hover {
-  background-color: #413e3c;
+  background-color: #2353cb;
 }
 .wx-report .wr-primary:disabled {
-  color: var(--wr-green);
+  color: var(--wr-accent);
   background: var(--wr-tint);
   border-color: transparent;
 }
@@ -147,6 +147,29 @@
 }
 .wx-report .wr-meta span {
   gap: 5px;
+  overflow-wrap: anywhere;
+}
+.mp-history input[type="search"] {
+  width: 100%;
+  padding: 8px 12px;
+  margin-block: 10px 4px;
+  border: 1px solid var(--mp-edge);
+  border-radius: 8px;
+  background: white;
+}
+.wx-report .wr-share-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.wx-report .wr-share-choice input {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  accent-color: var(--wr-accent);
 }
 .wx-report section {
   margin-top: 26px;
@@ -163,19 +186,22 @@
   color: var(--wr-muted);
 }
 .wx-report .wr-summary {
-  background: var(--wr-wash);
+  border: 1px solid #e0e4ff;
+  background: linear-gradient(105deg, #f0f5ff, #f5f3ff);
   border-radius: 12px;
   padding: 19px 22px;
 }
 .wx-report .wr-summary h2 {
-  font-size: 15px;
+  color: #464bd1;
+  flex-wrap: wrap;
+  font-size: 16px;
 }
-.wx-report .wr-summary h2 svg {
-  color: var(--wr-green);
+.wx-report .wr-paper h2 svg {
+  color: var(--wr-accent);
 }
 .wx-report .wr-summary p {
   margin-top: 8px;
-  color: #413e39;
+  color: #354259;
   line-height: 1.95;
   font-size: 15px;
 }
@@ -189,15 +215,25 @@
   line-height: 24px;
   border-radius: 5px;
   vertical-align: 1px;
-  color: var(--wr-green);
+  color: var(--wr-accent);
   background: var(--wr-tint);
 }
 .wx-report .wr-citation:hover {
-  background: #dbefe6;
+  background: #dee9ff;
+}
+.wx-report .wr-source {
+  max-width: 7em;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  margin-right: 2px;
+}
+.wx-report .wr-task .wr-source {
+  display: none;
 }
 .wx-report .wr-citation[aria-pressed="true"] {
   color: white;
-  background: var(--wr-green);
+  background: var(--wr-accent);
 }
 .wx-report .wr-point {
   line-height: 1.8;
@@ -209,9 +245,10 @@
 }
 .wx-report .wr-point::before {
   content: "";
-  background: #7f7971;
-  width: 5px;
-  height: 5px;
+  background: #15af86;
+  width: 6px;
+  height: 6px;
+  box-shadow: 0 0 0 4px #ddf7f0;
   border-radius: 50%;
   position: absolute;
   top: 11px;
@@ -222,18 +259,16 @@
 }
 .wx-report .wr-table {
   margin-top: 13px;
-  border: 1px solid var(--wr-border);
-  border-radius: 10px;
-  overflow: hidden;
+  border-bottom: 1px solid var(--wr-border);
 }
 .wx-report .wr-task {
   display: grid;
-  grid-template-columns: 1fr 15% 15% 59px;
+  grid-template-columns: minmax(0,1fr) 15% 15% 80px;
   align-items: center;
   gap: 11px;
   min-height: 53px;
   border-top: 1px solid var(--wr-border);
-  padding: 10px 17px;
+  padding: 10px 4px;
 }
 .wx-report .wr-task > :last-child {
   justify-self: start;
@@ -263,7 +298,7 @@
   width: 16px;
   height: 16px;
   flex: none;
-  accent-color: var(--wr-green);
+  accent-color: var(--wr-accent);
 }
 .wx-report :is(.wr-owner, .wr-due) {
   font-size: 13px;
@@ -274,8 +309,8 @@
   height: 30px;
   place-items: center;
   border-radius: 50%;
-  background: #e8e2de;
-  color: #745740;
+  background: #e4ecff;
+  color: #385dba;
   font-size: 12px;
   font-weight: 550;
 }
@@ -302,7 +337,6 @@
   padding: 23px 24px 12px;
 }
 .wx-report .wr-tools h2 {
-  justify-content: space-between;
   font-size: 16px;
 }
 .wx-report .wr-input {
@@ -315,13 +349,13 @@
   color: var(--wr-muted);
 }
 .wx-report .wr-input:focus-within {
-  border-color: var(--wr-green);
+  border-color: var(--wr-accent);
 }
 .wx-report .wr-input input {
   padding: 0;
   flex: 1;
   min-width: 0;
-  color: #221f1d;
+  color: #1c2231;
   font-size: 13px;
   background: transparent;
   border: none;
@@ -354,22 +388,40 @@
   flex: none;
 }
 .wx-report .wr-quote[data-active="true"] {
-  background: #e6f3ed;
-  box-shadow: inset 3px 0 0 var(--wr-green);
+  background: var(--wr-tint);
+  box-shadow: inset 3px 0 0 var(--wr-accent);
 }
 .wx-report .wr-quote p {
   margin-top: 4px;
   font-size: 14px;
-  color: #433f3c;
+  color: #354259;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
 .wx-report .wr-speaker {
-  gap: 11px;
+  gap: 10px;
 }
 .wx-report .wr-speaker strong {
   font-size: 13px;
   font-weight: 600;
+}
+.wx-report .wr-quote > div { flex: 1; min-width: 0; }
+.wx-report .wr-speaker strong { overflow-wrap: anywhere; }
+.wx-report .wr-speaker small {
+  color: var(--wr-accent);
+  background: var(--wr-tint);
+  padding: 1px 5px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.wx-report .wr-speaker time, .wx-report .wr-tools h2 small {
+  margin-left: auto;
+}
+.wx-report .wr-meta .wr-people { flex-basis: 100%; }
+.wx-report progress {
+  accent-color: var(--wr-accent);
+  width: 68px;
+  height: 8px;
 }
 .wx-report .wr-speaker time {
   color: var(--wr-muted);
@@ -391,15 +443,15 @@
   color: var(--wr-muted);
 }
 .wx-report .wr-empty h2 {
-  color: #221f1d;
+  color: #1c2231;
 }
 .wx-report .wr-empty .wr-btn {
   background: white;
-  color: #221f1d;
+  color: #1c2231;
 }
 .wx-report .wr-confirm {
   margin: auto;
-  color: #221f1d;
+  color: #1c2231;
   background: white;
   padding: 23px 24px 21px;
   border: none;
@@ -427,13 +479,13 @@
   }
   .wx-report .wr-task {
     padding-inline: 10px;
-    grid-template-columns: 1fr 65px 80px 56px;
+    grid-template-columns: minmax(0,1fr) 65px 80px 79px;
     gap: 8px;
   }
 }
 @media (max-width: 940px) {
   .wx-report .wr-task {
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
     gap: 8px 12px;
     padding: 14px 16px;
   }
@@ -466,8 +518,8 @@
     color: var(--wr-muted);
   }
   .wx-report .wr-tabs button[aria-pressed="true"] {
-    color: #221f1d;
-    border-bottom-color: #221f1d;
+    color: #1c2231;
+    border-bottom-color: #1c2231;
   }
   .wx-report[data-transcript="false"] .wr-transcript,
   .wx-report[data-transcript="true"] .wr-paper {
@@ -534,4 +586,46 @@
   .wx-report .wr-scroll {
     padding-inline: 7px;
   }
+}
+
+.wx-report .wr-transcript-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+.wx-report :is(.wr-task-filter, .wr-transcript-actions select, .wr-transcript-actions button) {
+  border: 1px solid var(--wr-border);
+  color: var(--wr-muted);
+  background: #fff;
+  border-radius: 7px;
+  font-size: 12px;
+  height: 30px;
+  padding: 0 7px;
+}
+.wx-report .wr-transcript-actions select {
+  flex: 1;
+  min-width: 0;
+}
+.wx-report .wr-transcript-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wx-report .wr-transcript-actions button:disabled {
+  opacity: .5;
+}
+.wx-report .wr-transcript-actions button:enabled:hover {
+  color: var(--wr-accent);
+  border-color: var(--wr-accent);
+}
+.wx-report .wr-quote mark {
+  background: #ffedb5;
+  color: #5d4200;
+  border-radius: 2px;
+}
+.wx-report :is(.wr-owner, .wr-due) {
+  overflow-wrap: anywhere;
+}
+.wx-report .wr-paper h2:has(.wr-task-filter) {
+  flex-wrap: wrap;
 }

@@ -279,6 +279,7 @@ function mountVideoPlayer(host: HTMLElement, video: MicroVideoItem, opts: Player
       <div class="acx-ctrl">
         <div class="acx-ctrl-l">
           <button type="button" class="acx-pbtn acx-pbtn-main" data-r="play" aria-label="${t('播放/暂停', 'Play/Pause')}">▶</button>
+          <span class="acx-poster-t">${fmtDuration(total)}</span>
           <button type="button" class="acx-pbtn" data-r="prev" aria-label="${t('上一幕', 'Previous scene')}">⏮</button>
           <button type="button" class="acx-pbtn" data-r="next" aria-label="${t('下一幕', 'Next scene')}">⏭</button>
           <div class="acx-dots">${video.scenes
@@ -398,15 +399,6 @@ function mountVideoPlayer(host: HTMLElement, video: MicroVideoItem, opts: Player
       inner.innerHTML = staticCover(video.scenes[0].visualSvg);
       inner.style.animation = 'none';
     }
-    const poster = document.createElement('button');
-    poster.type = 'button';
-    poster.className = 'acx-poster';
-    poster.innerHTML = `<span class="acx-poster-play">▶</span><span class="acx-poster-t">${t('播放短视频', 'Play video')} · ${fmtDuration(total)}</span>`;
-    poster.addEventListener('click', (e) => {
-      e.stopPropagation();
-      start();
-    });
-    stageEl.appendChild(poster);
     setPct(0);
   };
 

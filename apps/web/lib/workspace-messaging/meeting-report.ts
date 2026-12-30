@@ -10,17 +10,22 @@ export function segmentKey(s: MeetingSegment) {
 }
 
 const decision =
-  /决定|一致同意|确定采用|结论是|就这么定|最终方案|达成一致|\b(?:agreed|decided|approved)\b/i;
+  /决定|一致同意|确定采用|结论是|就这么定|最终方案|达成一致|已敲定|拍板采用|一致通过|确认选用|\b(?:agreed|decided|approved)\b/i;
 const action =
   /待办|负责|跟进|我来|我会|需要完成|安排.{1,12}(?:提交|交付)|\b(?:action item|will|follow up)\b/i;
 const uncertain =
-  /[?？]|是否|还没|尚未|暂不|没有|没(?:有)?决定|不(?:再|用|负责)|待定|取消|未确定|\b(?:not|never|maybe|didn't)\b/i;
+  /[?？]|是否|还没|尚未|暂不|没有|并非|没(?:决定|达成|通过|敲定|同意)|不(?:再|用|负责|决定|确定|同意|一定|会|通过)|待定|取消|未(?:确定|决定|通过|达成|批准)|待确认|暂缓|再决定|再敲定|如果|假如|建议|可能|考虑一下|\b(?:not|never|maybe|if|didn't|won't|isn't|hasn't)\b/i;
 const deadline =
-  /今天|今晚|明天|后天|(?:下|本)?周[一二三四五六日天末]|下月底|月底|\d{1,2}月\d{1,2}[日号]|\d{4}-\d{2}-\d{2}/;
+  /(?:今天|今晚|明天|后天|(?:下|本|这)?(?:周|星期)[一二三四五六日天末]|下月底|月底|(?:\d{4}年)?\d{1,2}月\d{1,2}[日号]|\d{4}-\d{2}-\d{2})(?:\s*(?:清晨|早上|上午|中午|下午|傍晚|晚上|下班))?(?:\s*(?:(?:[01]?\d|2[0-3])[:：][0-5]\d|[\d零一二两三四五六七八九十]{1,3}点(?:半|[\d一二三四五六七八九十]{1,3}分)?))?(?:\s*之?前)?/;
 const question = /[?？]|待确认|尚未|待定|风险|阻塞|未解决|未确定|(?:还)?没(?:有)?(?:确定|决定)|\b(?:risk|unresolved)\b/i;
 
 // Extractive fallback ranks repeated topics and explicit commitments, never infers an assignee from attendance.
 export function meetingDigest(segments: readonly MeetingSegment[]) {
+  const names = new Map<string, string | null>();
+  for (const { displayName, userId } of segments) {
+    const seenId = names.get(displayName);
+    names.set(displayName, seenId === undefined || seenId === userId ? userId : null);
+  }
   const seen = new Set<string>();
   const frequency = new Map<string, number>();
   const rows = segments.flatMap((source) =>
@@ -41,6 +46,8 @@ export function meetingDigest(segments: readonly MeetingSegment[]) {
         words.forEach((w) => frequency.set(w, (frequency.get(w) ?? 0) + 1));
         const task = action.test(text) && !uncertain.test(text);
         const resolved = decision.test(text) && !uncertain.test(text);
+        const assigned = text.match(/由\s*([^，。！？,!?]{1,32}?)\s*负责/)?.[1];
+        const self = /(?:我负责|我来|我会|\bI will\b)/i.test(text);
         return {
           text,
           key,
@@ -48,8 +55,10 @@ export function meetingDigest(segments: readonly MeetingSegment[]) {
           words,
           task,
           resolved,
-          owner: /(?:我负责|我来|我会|\bI will\b)/i.test(text) ? source.displayName : "待确认",
-          due: text.match(deadline)?.[0] ?? "待确认",
+          owner: assigned && assigned !== "我"
+            ? (names.get(assigned) ? assigned : "待确认")
+            : self ? source.displayName : "待确认",
+          due: text.match(deadline)?.[0].trim() ?? "待确认",
         };
       }),
   );

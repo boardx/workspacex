@@ -85,5 +85,8 @@ export function useComposerDraft(scope: DraftScope) {
     window.addEventListener(OFFER_EVENT, receive);
     return () => window.removeEventListener(OFFER_EVENT, receive);
   }, [setText]);
-  return { text: current.text, revision: current.revision, setText, clear };
+  // A failed write survives a component remount in memory only. Never promise
+  // refresh persistence for that case, an unscoped draft or a migration.
+  const storedForTab = !!key && !migrating && !unsaved.has(key);
+  return { text: current.text, revision: current.revision, setText, clear, storedForTab };
 }

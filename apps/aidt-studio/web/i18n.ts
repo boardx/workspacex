@@ -316,6 +316,7 @@ export const ARTIFACT_TITLES_EN: Record<string, string> = {
   问题定义卡: 'Problem Definition Card',
   访谈提纲: 'Interview Guide',
   访谈指南: 'Interview Guide',
+  用户发现卡: 'Participant Discovery Card',
   人物发现卡: 'Participant Discovery Card',
   用户画像卡: 'User Persona Card',
   人物画像卡: 'User Persona Card',

@@ -4,6 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import { createPortal } from "react-dom";
 import { BookOpenText, ChartColumn, Globe, ListChecks } from "lucide-react";
+import { useChatPopoverSlot } from "./chat-popover-coordinator";
 import { useChatEntryLayout } from "./chat-entry-layout";
 import { cn } from "@/lib/utils";
 
@@ -80,6 +81,20 @@ export function ConversationContext({ inProject, materialsCount, skillsCount, in
 }) {
   const { t } = useI18n();
   const layout = useChatEntryLayout();
+  const [missing, setMissing] = React.useState(false);
+  const jumpToCitations = () => {
+    const messages = layout?.title?.closest('[data-testid="copilotkit-v2-thread-topbar"]')?.parentElement
+      ?.querySelector('[data-testid="copilotkit-v2-messages"]');
+    // A turn without recalled memories can have no footer at all. Do not fall back to earlier answers.
+    const footer = messages?.querySelector<HTMLElement>('[data-chat-latest="true"] [data-testid="kg-answer-footer"]');
+    const control = footer?.querySelector<HTMLButtonElement>('[data-testid="kg-why-recall-toggle"]');
+    const chips = footer?.querySelector<HTMLElement>('[data-testid="kg-citation-chips"]');
+    if (!control && !chips) { setMissing(true); return; }
+    setMissing(false);
+    if (control?.getAttribute("aria-expanded") === "false") control.click();
+    (control ?? chips)?.focus({ preventScroll: true });
+    footer?.scrollIntoView({ block: "center" });
+  };
   const context = (
     <div className={cn("flex flex-wrap items-center gap-1.5", !inHeader && "justify-center")}>
         <span
@@ -88,6 +103,9 @@ export function ConversationContext({ inProject, materialsCount, skillsCount, in
         >
           {t(inProject ? "chatEntry.project" : "chatEntry.personal")}
         </span>
+        {inHeader && !materialsCount && !skillsCount ? (
+          <span className="text-12 text-muted-foreground" data-testid="chat-context-no-resources" data-source="live">{t("chatEntry.noResources")}</span>
+        ) : <>
         <span
           className="rounded-pill border border-border-subtle bg-card px-2.5 py-1 text-12 text-muted-foreground"
           data-testid="chat-task-workbench-context-chip-materials"
@@ -102,12 +120,15 @@ export function ConversationContext({ inProject, materialsCount, skillsCount, in
         >
           {t("chatEntry.skills", { count: skillsCount })}
         </span>
+        </>}
         <span
           className="rounded-pill border border-border-subtle bg-card px-2.5 py-1 text-12 text-muted-foreground"
           data-testid="chat-task-workbench-context-chip-memory"
         >
           {t("chatEntry.memory")}
         </span>
+        {inHeader && <button type="button" className="p-1 text-12 underline" onClick={jumpToCitations}>{t("chatEntry.memoryLink")}</button>}
+        {inHeader && missing && <span className="text-12" role="status">{t("chatEntry.noMemory")}</span>}
       </div>
   );
   if (!inHeader) return context;
@@ -116,6 +137,7 @@ export function ConversationContext({ inProject, materialsCount, skillsCount, in
 
 export function TaskWorkbenchEmptyState({
   centered = false,
+  isDraft = false,
   onUseTemplate,
   materialsCount,
   skillsCount,
@@ -123,6 +145,7 @@ export function TaskWorkbenchEmptyState({
   inProject = false,
 }: {
   centered?: boolean;
+  isDraft?: boolean;
   onUseTemplate: (goal: string) => void;
   materialsCount: number;
   skillsCount: number;
@@ -135,13 +158,26 @@ export function TaskWorkbenchEmptyState({
   inProject?: boolean;
 }): JSX.Element {
   const { locale, t } = useI18n();
+  const [firstVisit, setFirstVisit] = React.useState(false);
+  React.useEffect(() => {
+    if (!centered || !isDraft) return;
+    const key = "wsx:chat:first-send-hint";
+    try {
+      if (!localStorage.getItem(key)) {
+        setFirstVisit(true);
+        localStorage.setItem(key, "seen");
+      }
+    } catch { /* Storage is optional. */ }
+  }, [centered, isDraft]);
+  const [toolsOpen] = useChatPopoverSlot("chat-composer-tools");
   if (centered) {
     return (
-      <div data-testid="copilotkit-v2-empty" className="flex flex-col items-center px-2 text-center">
+      <div data-testid="copilotkit-v2-empty"
+        className={cn("flex flex-col items-center px-2 text-center", toolsOpen && "max-sm:invisible")}>
         <Image src="/apple-icon.png" alt="" width={56} height={56} className="mb-4" unoptimized />
         <div className="flex flex-col items-center gap-2" data-testid="chat-task-workbench-goal-headline">
           <h1 className="text-24 font-semibold tracking-tight text-card-foreground sm:text-30">{t("chatEntry.startTitle")}</h1>
-          <p className="text-14 leading-relaxed text-muted-foreground">{t("chatEntry.startHint")}</p>
+          <p className="text-14 leading-relaxed text-muted-foreground">{t(firstVisit && isDraft ? "chatEntry.firstSend" : "chatEntry.startHint")}</p>
         </div>
 
       </div>

@@ -2,6 +2,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { NativeChatComposer } from "./native-chat-composer";
+import { ChatNetworkNotice } from "./chat-network-notice";
+import { OrganizationSwitchContext } from "@/components/shell/organization-switch-context";
 import { isCloudWebRuntime, readCachedModelRoutingPolicy, subscribeModelPolicyChange, type ModelRoutingPolicy } from "@/lib/model-routing-policy";
 import { renderChatDisplayText, renderChatPhase } from "@/lib/chat-runtime-display";
 import { useI18n } from "@/lib/i18n/provider";
@@ -162,6 +164,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
     const content = typeof lastMessage.content === "string" ? lastMessage.content.trim() : "";
     return content.length === 0;
   }, [historyLoading, projectedMessages, runIsRunning]);
+  const organizationSwitch = React.useContext(OrganizationSwitchContext);
   const historyCause = historyError?.cause;
   if (historyCause instanceof ApiError && (historyCause.status === 403 || historyCause.status === 404)) {
     return (
@@ -170,7 +173,19 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
         <div className="m-auto flex max-w-sm flex-col items-center gap-3">
           <AlertTriangle aria-hidden className="h-5 w-5 text-muted-foreground" />
           <h2 className="text-16 font-semibold">{t("chatComposer.unavailableTitle")}</h2>
-          <p className="text-13 text-muted-foreground">{t("chatComposer.unavailableDescription")}</p>
+          {historyCause.status === 403 ? (
+            <>
+              <p className="text-13">{t("chatEntry.forbidden")}</p>
+              {organizationSwitch && (
+                <>
+                  <p data-testid="chat-restricted-organization" className="text-13 text-muted-foreground [overflow-wrap:anywhere]">
+                    {t("chatEntry.currentOrganization", { name: organizationSwitch.name })}
+                  </p>
+                  {organizationSwitch.menu}
+                </>
+              )}
+            </>
+          ) : <p className="text-13 text-muted-foreground">{t("chatComposer.unavailableDescription")}</p>}
           <Link href={projectId ? `/chat?projectId=${encodeURIComponent(projectId)}` : "/chat"}
             onClick={(event) => {
               if (!props.onLeaveUnavailableThread || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -276,6 +291,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             // 滚到头后接着推整列，composer 被推上去，露出整屏底色；线程越长空白越多屏。
             // 本容器自己成为定位上下文后，绝对定位后代被收进它自己的滚动内容里，外层
             // 再也量不到。FAB 是本容器的兄弟，不受影响（它仍以外层包装为定位层）。
+            centered && (props.inputDraft.includes("\n") || props.inputDraft.length > 90) && "[&_[data-testid=copilotkit-v2-empty]]:hidden",
             centered ? "relative px-3 py-4 [@media(max-height:520px)]:invisible [@media(max-height:520px)]:h-14 [@media(max-height:520px)]:overflow-hidden" : "relative flex-1 overflow-y-auto",
             !centered && (entryLayout ? "scroll-pt-14 overscroll-contain pb-1 pt-14" : "p-3"),
             isEmptyThread ? "flex flex-col" : entryLayout ? "bg-card" : "bg-background",
@@ -293,6 +309,35 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
           {/* issue #2039（第 1 轮 gap #3，uiux-standards U1/U2）——三态：
               历史回读中 = 骨架屏；无消息 = 引导空态（此前是一整片空白）；
               有消息 = 框架消息列表。空态只在真的没有任何消息时出现，不伪装历史。 */}
+          {historyLoading && !props.workshopGuide ? (
+            <p role="status" data-testid="chat-history-loading" className="mb-2 text-13 text-muted-foreground">
+              {t("chatEntry.historyLoading")}
+            </p>
+          ) : historyError ? (
+            <section role="alert" aria-label={t("chatEntry.historySection")} data-testid="copilotkit-v2-history-error"
+              className="flex flex-wrap items-start gap-2 rounded-control border border-border-subtle bg-muted px-3 py-2 text-13">
+              <div className="min-w-0 flex-1 basis-48">
+                <h2 className="font-semibold">{t("chatEntry.historySection")}</h2>
+                <p>{t("chatEntry.historyFailed")}</p>
+                <details className="mt-1 text-12 text-muted-foreground [overflow-wrap:anywhere]">
+                  <summary className="cursor-pointer py-1">{t("chatEntry.historyDetails")}</summary>
+                  {historyCause instanceof ApiError
+                    ? describeMessageFailure(historyCause, t("chatComposer.readHistory"), locale)
+                    : historyCause instanceof Error ? historyCause.message : t("chatComposer.historyGeneric")}
+                </details>
+              </div>
+              {props.retryHistory && !runIsRunning && !(historyCause instanceof ApiError && historyCause.status === 401) && (
+                <button type="button" data-testid="chat-history-retry"
+                  className="shrink-0 rounded-control min-h-11 px-2 py-1 font-medium underline underline-offset-2 transition-colors duration-fast hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => {
+                    props.retryHistory();
+                    props.composerInputRef.current?.focus({ preventScroll: true });
+                  }}>
+                  {t("chatEntry.retryHistory")}
+                </button>
+              )}
+            </section>
+          ) : null}
           {historyLoading || !isRegisteredAgentReady ? (
             props.workshopGuide || <div data-testid="loading" className="flex animate-pulse flex-col gap-3 motion-reduce:animate-none" aria-hidden>
               <div className="h-10 w-2/3 rounded-lg bg-muted" />
@@ -304,6 +349,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
                两行静态文字，见 `chat-task-workbench-empty-state.tsx` 文件头注。 */
             <TaskWorkbenchEmptyState
               centered={centered}
+              isDraft={!props.initialChatThreadId}
               onUseTemplate={prefill}
               materialsCount={pendingMaterialsCount}
               skillsCount={mountedSkillsCount}
@@ -520,28 +566,6 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             ) : null}
           </div>
         ) : null}
-        {historyError !== null ? (
-          <div
-            role="alert"
-            data-testid="copilotkit-v2-history-error"
-            className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-12 text-destructive"
-          >
-            <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 break-words">{historyError.cause instanceof ApiError
-              ? describeMessageFailure(historyError.cause, t("chatComposer.readHistory"), locale)
-              : t("chatComposer.historyGeneric")}</span>
-            {props.retryHistory && !runIsRunning && !(historyCause instanceof ApiError && historyCause.status === 401) && (
-              <button type="button" data-testid="chat-history-retry"
-                className="shrink-0 rounded-control px-2 py-1 font-medium underline underline-offset-2 transition-colors duration-fast hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => {
-                  props.retryHistory();
-                  props.composerInputRef.current?.focus({ preventScroll: true });
-                }}>
-                {t("chatEntry.retryHistory")}
-              </button>
-            )}
-          </div>
-        ) : null}
         {/* issue #2053（CK-P8）—— 归档线程不给追问建议：每一条 chip 点下去都是一次
             发送（或本地建议里的 persona 生成动作），摆在只读线程上就是一排假按钮。
             这条门也覆盖下面 `templateSuggestions`——取推荐的那个 effect 已经
@@ -549,6 +573,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             门，只是两处共用同一次渲染判断。 */}
         {archived || historyLoading || historyError !== null || planStepRecoveryOffered ? null : (
           <FollowUpSuggestions
+            prompt={[...projectedMessages].reverse().find(message => message.role === "user")}
             suggestions={followUpSuggestions.texts}
             isLoading={followUpSuggestions.loading}
             disabled={sendIsBlocked || agent.isRunning}
@@ -648,17 +673,19 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
           }}
         />
         <NativeChatComposer {...props} starterTemplates={centered ? <TaskShortcuts disabled={!canWrite} onUseTemplate={prefill} /> : undefined} />
+        <ChatNetworkNotice offline={sendDisabledReason === "chatEntry.offline"} draft={props.inputDraft}
+          storedForTab={props.draftStoredForTab} editor={props.composerInputRef} />
         <div className={cn("flex min-w-0 items-center justify-between gap-3 text-12 text-muted-foreground", composerFooterVisible ? "mt-2" : "hidden")}>
           {runningReplyAck !== null ? (
             <span data-testid="chat-task-workbench-composer-running-reply-ack">{runningReplyAck}</span>
           ) : sendDisabledReason !== null
             && sendDisabledReason !== RECORDING_SEND_REASON
+            && sendDisabledReason !== "chatEntry.offline"
             && (sendDisabledReason !== EMPTY_INPUT_REASON || emptySendHint)
             && !attach.hasUploading ? (
             <span data-testid="chat-task-workbench-composer-send-disabled-reason">
-              {sendDisabledReason === "chatEntry.offline"
-                ? <span role="status" data-testid="chat-offline-notice">{t(sendDisabledReason)}</span>
-                : t(sendDisabledReason)}
+              {sendDisabledReason === EMPTY_INPUT_REASON && props.inputDraft.length > 0
+                ? <span role="status">{t("chatEntry.blank")}</span> : t(sendDisabledReason)}
             </span>
           ) : null}
         </div>

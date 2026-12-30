@@ -46,6 +46,9 @@ importers:
       fabric:
         specifier: 7.4.0
         version: 7.4.0
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       html2canvas:
         specifier: 1.4.1
         version: 1.4.1
@@ -693,6 +696,9 @@ importers:
       three:
         specifier: 0.180.0
         version: 0.180.0
+      tldts:
+        specifier: 7.4.9
+        version: 7.4.9
       yaml:
         specifier: ^2.5.0
         version: 2.9.0

@@ -262,3 +262,17 @@ it("starts chat recording directly without an input device picker", () => {
   expect(onStart).toHaveBeenCalledOnce();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
+
+it("explains cloud routing before the first recording, allows cancelling, and keeps the recording entry usable", async () => {
+  const h = renderCtl({ compact: true, inline: inlineDictation, transport: "realtime" });
+  const mic = screen.getByTestId("chat-task-workbench-composer-mic");
+  fireEvent.click(mic);
+  expect(await screen.findByRole("dialog")).toHaveTextContent(/云端.*额度/);
+  fireEvent.click(screen.getByTestId("chat-mic-cancel-start"));
+  expect(h.onStart).not.toHaveBeenCalled();
+  fireEvent.click(mic);
+  fireEvent.click(screen.getByTestId("chat-mic-confirm-start"));
+  expect(h.onStart).toHaveBeenCalledTimes(1);
+  fireEvent.click(mic);
+  expect(h.onStart).toHaveBeenCalledTimes(2);
+});

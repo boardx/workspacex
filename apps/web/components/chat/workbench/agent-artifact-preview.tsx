@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Image from "next/image";
-import { Download, Maximize2 } from "lucide-react";
+import { Download, Maximize } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChatWordExcerpt } from "@/components/chat/chat-word-excerpt";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -128,10 +128,13 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken, toolbar
   };
 
   let content: React.ReactNode;
-  if (compare) {
+  if (compare && base !== undefined) {
     const changes = compare.lines.filter((line) => line.kind !== "same");
     const added = changes.filter((line) => line.kind === "added").length;
     content = <>
+      <p data-testid="chat-preview-diff-direction" className="text-13 font-medium tabular-nums">
+        {t("chatInspector.overview.direction", { base, version })}
+      </p>
       <div className="flex flex-wrap items-center justify-between gap-1 text-12 text-muted-foreground">
         <span role="status" data-testid="chat-preview-diff-summary">
           {changes.length || compare.truncated
@@ -187,8 +190,8 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken, toolbar
         </Button>
         {canEnlarge && <DialogTrigger asChild>
           <Button variant="ghost" size="sm" data-testid="artifact-version-enlarge"
-            className={toolbar ? "h-8 w-8 shrink-0 px-0" : undefined} title={t("artifactVersions.enlarge")}>
-            <Maximize2 aria-hidden className="h-4 w-4" />
+            className={toolbar ? "h-8 w-8 shrink-0 px-0" : undefined} title={t("chatInspector.overview.document")}>
+            <Maximize aria-hidden className="h-4 w-4" />
             <span className={toolbar ? "sr-only" : undefined}>{t("artifactVersions.enlarge")}</span>
           </Button>
         </DialogTrigger>}
@@ -196,7 +199,8 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken, toolbar
       {preview.text !== null && base !== undefined && (
         <Button variant="ghost" size="sm" data-testid="chat-preview-compare" aria-pressed={showComparison} disabled={isComparing} onClick={() => void toggleComparison()}>
           <span aria-live="polite">{isComparing ? t("artifactVersions.comparing")
-            : showComparison ? t("artifactVersions.showVersion") : t("artifactVersions.compare", { version: base })}</span>
+            : showComparison ? t("artifactVersions.showVersion") : toolbar ? t("chatInspector.overview.direction", { base, version })
+            : t("artifactVersions.compare", { version: base })}</span>
         </Button>
       )}
       {comparison.status === "failed" && <p role="alert" className="text-12 text-destructive">{t("artifactVersions.compareFailed")}</p>}

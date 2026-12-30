@@ -141,7 +141,7 @@ test('empty catalog creates a project before any workshop and reconciles the ret
   await vi.waitFor(() => expect(by('[data-enter-ws]')).toBeTruthy());
   expect(view.api.mock.calls[3][0]).toBe('/api/local-projects/p/groups');
   expect(JSON.parse(view.api.mock.calls[3][1].body)).toMatchObject({ teamName: '走访', members: ['Chris Wu'], tags: ['访谈'] });
-  expect(by('.lp-card .hexp-label').textContent).toBe('2/6');
+  expect(by('.lp-card .hexp-label').textContent).toBe('2/7');
   expect(view.active()).toBeNull();
   by('[data-projects]').click();
   input('#lobby-search', '走访');

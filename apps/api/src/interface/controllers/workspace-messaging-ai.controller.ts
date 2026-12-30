@@ -4,24 +4,12 @@ import {
   WORKSPACE_MESSAGING_AI,
   type WorkspaceMessagingAiService,
 } from "../../application/workspace-messaging/ai-assistant";
-import { WorkspaceMessagingError, type WorkspaceMessagingErrorCode } from "../../application/workspace-messaging/messaging";
+import { WorkspaceMessagingError } from "../../application/workspace-messaging/messaging";
 import type { Principal } from "../../domain/principal";
 import { CurrentPrincipal } from "../current-principal.decorator";
+import { statusByError } from "./workspace-messaging-errors";
 
 const ops = AI.aiOperations;
-
-const statusByError: Record<WorkspaceMessagingErrorCode, number> = {
-  NO_ORGANIZATION_ACCESS: 403,
-  COLLEAGUE_NOT_FOUND: 404,
-  SELF_TARGET: 400,
-  ROOM_NOT_FOUND: 404,
-  MEETING_ALREADY_JOINED: 409,
-  MESSAGE_NOT_FOUND: 404,
-  MESSAGE_ID_CONFLICT: 409,
-  SEQUENCE_OUT_OF_RANGE: 400,
-  CHANNEL_NAME_CONFLICT: 409,
-  FORBIDDEN: 403,
-};
 
 @Controller()
 export class WorkspaceMessagingAiController {

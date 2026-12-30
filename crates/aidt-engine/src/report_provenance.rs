@@ -90,11 +90,13 @@ pub fn apply_outcome_to_workshop_report(ws: &mut Value, outcome: &ReportGenerati
     report["model"] = outcome.model.as_ref().map(|m| json!(m)).unwrap_or(Value::Null);
     report["fallbackReason"] = outcome.fallback_reason.as_ref().map(|r| json!(r)).unwrap_or(Value::Null);
     report["generatedAt"] = json!(outcome.generated_at);
+    report["confirmedAt"] = Value::Null;
 }
 
 pub fn reopen_after_test_edit(ws: &mut Value) {
-    if ws["report"]["markdown"].as_str().is_some_and(|v| !v.trim().is_empty()) {
+    if ws["report"]["confirmed"] == true || ws["report"]["markdown"].as_str().is_some_and(|v| !v.trim().is_empty()) {
         ws["report"]["confirmed"] = json!(false);
+        ws["report"]["confirmedAt"] = Value::Null;
         ws["report"]["archived"] = json!(false);
         ws["report"]["needsReview"] = json!(true);
     }
@@ -141,7 +143,7 @@ pub fn capture_test_evidence(ws: &Value, idx: usize) -> impl FnOnce(&mut Value) 
         };
         let improvements = if field("本轮改进").is_empty() { field("优先改进项") } else { field("本轮改进") };
         let photos: Vec<_> = step["boardPhotos"].as_array().into_iter().flatten().map(|p| &p["id"]).collect();
-        json!([field("测试目标"), improvements, grid, observations, photos])
+        json!([field("测试目标"), improvements, grid, observations, photos, field("测试计时"), field("迭代分工")])
     }
     let has_report = idx == 5 && ws["report"]["markdown"].as_str().is_some_and(|v| !v.trim().is_empty());
     let before = has_report.then(|| snapshot(ws));
@@ -171,6 +173,11 @@ pub fn apply_report_edit(report: &mut Value, body: &Value) {
     report["archived"] = json!(confirmed && body["archived"].as_bool().unwrap_or(previously_archived));
     if confirmed {
         report["needsReview"] = json!(false);
+        if !previously_confirmed {
+            report["confirmedAt"] = json!(chrono::Utc::now().to_rfc3339());
+        }
+    } else {
+        report["confirmedAt"] = Value::Null;
     }
 }
 
@@ -368,10 +375,15 @@ mod tests {
         let mut loaded = store.get_workshop(&id).unwrap();
         assert_eq!(loaded["report"]["confirmed"], true);
         assert_eq!(loaded["report"]["archived"], false);
+        let stamp = loaded["report"]["confirmedAt"].as_str().unwrap().to_owned();
+        assert!(chrono::DateTime::parse_from_rfc3339(&stamp).is_ok());
         apply_report_edit(&mut loaded["report"], &json!({"archived": true}));
         save_workshop_checked(&store, &loaded).unwrap();
-        let restored = store.get_workshop(&id).unwrap();
+        let mut restored = store.get_workshop(&id).unwrap();
         assert_eq!(restored["report"]["archived"], true);
+        assert_eq!(restored["report"]["confirmedAt"], stamp);
+        apply_report_edit(&mut restored["report"], &json!({"confirmed": false}));
+        assert!(restored["report"]["confirmedAt"].is_null());
         assert_eq!(restored["report"]["markdown"], "# 修改后");
         let _ = fs::remove_dir_all(&base);
     }

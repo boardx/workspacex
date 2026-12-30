@@ -1,7 +1,7 @@
 import { ResearchCanvasTools } from "./research-canvas-tools";
 import type { ReportDocument } from "@/lib/research-report-document";
 import * as React from "react";
-import { ArrowLeft, ArrowUp, Loader2, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, Loader2, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 
 export type PaperView = "activity" | "output" | "sources" | "history";
@@ -13,6 +13,9 @@ type Props = React.PropsWithChildren<{
   editor?: { title: string; back: () => void };
   prompt: (value: string) => void;
   topic: string;
+  timeRange?: string;
+  focused?: boolean;
+  toggleFocus?: () => void;
   view: PaperView;
   select: (view: PaperView) => void;
   open: boolean;
@@ -23,7 +26,7 @@ type Props = React.PropsWithChildren<{
   writing: boolean;
 }>;
 
-export function ResearchPaper({ report, files, more, editor, prompt, topic, view, select, open, close, output, history, sources, writing, children }: Props) {
+export function ResearchPaper({ report, files, more, editor, prompt, topic, timeRange, focused, toggleFocus, view, select, open, close, output, history, sources, writing, children }: Props) {
   const { t } = useI18n();
   const views: [PaperView, string][] = [];
   if (output) views.push(["output", t("research.canvas.output")]);
@@ -32,6 +35,8 @@ export function ResearchPaper({ report, files, more, editor, prompt, topic, view
   if (history) views.push(["history", t("research.canvas.history")]);
   const paper = React.useRef<HTMLElement>(null);
   const editing = Boolean(editor);
+  const focusLabel = t(focused ? "research.reader.restore" : "research.reader.reading");
+  const FocusIcon = focused ? PanelLeftOpen : PanelLeftClose;
   const wasEditing = React.useRef(false);
   const [showTop, setShowTop] = React.useState(false);
   const offsets = React.useRef<Partial<Record<PaperView, number>>>({});
@@ -69,7 +74,14 @@ export function ResearchPaper({ report, files, more, editor, prompt, topic, view
           </button>
           <h2 className="min-w-0 truncate font-medium">{editor.title}</h2>
         </> : <>
-          <span title={topic} className="min-w-0 flex-1 truncate font-medium">{topic}</span>
+          <span className="flex min-w-0 flex-1 items-center gap-2 font-medium">
+            {toggleFocus && <button type="button" aria-label={focusLabel} title={focusLabel}
+              onClick={toggleFocus} className="grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted">
+              <FocusIcon className="size-5" aria-hidden />
+            </button>}
+            <span className="min-w-0 truncate" title={topic}>{topic}</span>
+            {timeRange?.trim() && <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground" title={timeRange}>{timeRange}</span>}
+          </span>
           <ResearchCanvasTools view={view} report={report} files={files} prompt={prompt} views={views} select={select}/>
           {more}
           <label className="sr-only">

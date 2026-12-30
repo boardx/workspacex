@@ -9,7 +9,7 @@ import {
   Grid2x2,
   Hand,
   LayoutPanelTop,
-  LockKeyhole,
+  ShieldCheck,
   MessageCircle,
   Mic,
   MicOff,
@@ -18,6 +18,7 @@ import {
   Pin,
   PinOff,
   ScreenShareOff,
+  Settings2,
   Speech,
   UserPlus,
   Users,
@@ -28,56 +29,42 @@ import type { HuddleParticipant } from "@/lib/workspace-messaging/meeting-api";
 import { useLiveCaptions } from "./use-live-captions";
 import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 import type { MeetingCall } from "@/lib/workspace-messaging/meeting-call";
-import { DeviceChooser, elapsed, initials, Modal, Video } from "./common";
+import { DeviceChooser, elapsed, initials, Modal } from "./common";
+import { MeetingVideo } from "./meeting-video";
+import { meetingCode } from "./meeting-code";
 import { Panels, type Tab } from "./panels";
 
-function Audio({ stream }: { stream: MediaStream }) {
-  const ref = React.useRef<HTMLAudioElement>(null);
-  const [blocked, setBlocked] = React.useState(false);
-  const play = React.useCallback(() => {
-    void ref.current
-      ?.play()
-      .then(() => setBlocked(false))
-      .catch((e) => {
-        if (e.name === "NotAllowedError") setBlocked(true);
-      });
-  }, []);
-  React.useEffect(() => {
-    const el = ref.current!;
-    el.srcObject = stream;
-    play();
-    return () => {
-      el.srcObject = null;
-    };
-  }, [stream, play]);
-  return (
-    <>
-      <audio ref={ref} autoPlay />
-      {blocked && (
-        <button className="mp-primary mt-unblock" onClick={play}>
-          点击播放会议声音
-        </button>
-      )}
-    </>
-  );
-}
+import { MeetingAudio as Audio } from "./meeting-audio";
+import { CaptionBar, FullScreenButton, PresentationTools, useStageView } from "./stage-controls";
+import { useChatDraft } from "./meeting-chat";
 
 function Tile({
   p,
   stream,
   mine,
+  mirror,
   focus,
   toggle,
   speaking,
+  media,
+  primary,
+  zoom,
+  host,
 }: {
   p: HuddleParticipant;
   stream?: MediaStream;
   mine: boolean;
+  mirror: boolean;
   focus: boolean;
   toggle: () => void;
   speaking: (id: string) => void;
+  media: MeetingCall["media"];
+  primary: boolean;
+  zoom: number;
+  host: boolean;
 }) {
   const [voice, setVoice] = React.useState(false);
+  const video = stream?.getVideoTracks()[0];
   React.useEffect(() => {
     setVoice(false);
     if (!stream?.getAudioTracks().length || p.muted || !window.AudioContext) return;
@@ -101,24 +88,36 @@ function Tile({
     };
   }, [p.muted, p.userId, stream, speaking]);
   return (
-    <button
+    <div
       className={"mt-tile" + (voice ? " speaking" : "")}
       data-testid="meeting-tile"
-      aria-pressed={focus}
-      aria-label={(focus ? "取消固定 " : "固定 ") + p.displayName}
-      onClick={toggle}
+      data-primary={primary}
+      data-sharing={p.screenSharing}
     >
-      {stream?.getVideoTracks().length ? (
-        <Video stream={stream} mirror={mine} share={p.screenSharing} />
+      {video || p.cameraOn || p.screenSharing ? (
+        <div className="mt-media" data-zoomed={zoom > 100}
+          role={zoom > 100 ? "region" : undefined} aria-label={zoom > 100 ? "共享画面，使用方向键滚动查看" : undefined}
+          tabIndex={zoom > 100 ? 0 : undefined} style={{ "--mt-zoom": zoom + "%" } as React.CSSProperties}>
+          <MeetingVideo media={media} userId={p.userId} track={video} mine={mine} mirror={mirror} share={p.screenSharing} />
+        </div>
       ) : (
         <span className="mp-initial" data-tone={p.seatIndex % 4}>
           {initials(p.displayName)}
         </span>
       )}
-      <span className={"mt-pin" + (focus ? " locked" : "")}>
-        {focus ? <PinOff size={15} /> : <Pin size={15} />}
-      </span>
+      <button
+        className="mt-focus"
+        aria-pressed={focus}
+        aria-label={(focus ? "取消固定 " : "固定 ") + p.displayName + (p.screenSharing ? "的共享画面" : "")}
+        title={focus ? "取消固定" : "固定此画面"}
+        onClick={toggle}
+      >
+        <span className={"mt-pin" + (focus ? " locked" : "")}>
+          {focus ? <PinOff size={15} /> : <Pin size={15} />}
+        </span>
+      </button>
       <span className="mt-name">
+        {p.screenSharing && <b>共享中</b>}
         {p.handRaised && <Hand size={15} />}{" "}
         {p.muted ? (
           <MicOff size={15} />
@@ -136,15 +135,16 @@ function Tile({
         <span>
           {p.displayName}
           {mine ? "（我）" : ""}
-          {p.screenSharing ? " · 正在共享" : ""}
         </span>
+        {host && <small>主持人</small>}
       </span>
-    </button>
+    </div>
   );
 }
 
 function Tool({
   label,
+  hands,
   icon,
   click,
   id,
@@ -154,6 +154,7 @@ function Tool({
   disabled,
 }: {
   label: string;
+  hands?: number;
   icon: React.ReactNode;
   click: () => void;
   id: string;
@@ -166,12 +167,16 @@ function Tool({
     <div className="mt-tool">
       <button
         disabled={disabled}
-        className={active ? "active" : off ? "off" : ""}
+        className={(id === "meeting-share" ? "mt-share " : "") + (active ? "active" : off ? "off" : "")}
         data-testid={id}
+        title={id === "meeting-members" ? "成员 (Alt+P)" : id === "meeting-captions" ? "字幕 (Alt+C)" : undefined}
+        aria-keyshortcuts={id === "meeting-members" ? "Alt+P" : id === "meeting-captions" ? "Alt+C" : undefined}
+        aria-pressed={active}
         onClick={click}
       >
         {icon}
         {label}
+        {!!hands && <span className="mt-hands" aria-label={hands + " 人举手"}>{hands}</span>}
       </button>
       {settings && (
         <button
@@ -185,40 +190,58 @@ function Tool({
     </div>
   );
 }
-function Invite({ id, room, close }: { id: string; room: string; close: () => void }) {
+function Invite({ id, code, room, title, roomName, close }: {
+  id: string; code: string; room: string; title: string; roomName: string; close: () => void;
+}) {
   const link = new URL("/workspace/messages", window.location.href);
   link.searchParams.set("room", room);
   link.searchParams.set("meeting", id);
-  const [copied, setCopied] = React.useState(false);
+  type CopyKind = "link" | "text" | "code";
+  const [copied, setCopied] = React.useState<CopyKind>();
   const [failed, setFailed] = React.useState(false);
+  const copy = async (kind: CopyKind) => {
+    setFailed(false);
+    setCopied(undefined);
+    try {
+      await navigator.clipboard.writeText(
+        kind === "code" ? code : kind === "link" ? link.href : [
+          title, "会议号 " + code, roomName + " · 仅原会话成员可加入", link.href,
+        ].join("\n"),
+      );
+      setCopied(kind);
+    } catch {
+      setFailed(true);
+    }
+  };
   return (
     <Modal title="邀请成员" close={close}>
       <div className="mp-copy">
-        <p>仅原会话成员可凭链接加入会议。</p>
+        <strong>{title}</strong>
+        <p>{roomName} · 仅原会话成员可凭会议号或链接加入会议。</p>
+        <div className="mt-code">
+          <span>会议号 <b>{code}</b></span>
+          <button className="mp-secondary" data-testid="meeting-copy-code" onClick={() => void copy("code")}>
+            {copied === "code" ? <Check size={15} /> : <Copy size={15} />}
+            {copied === "code" ? "已复制" : "复制会议号"}
+          </button>
+        </div>
         <input
           aria-label="会议链接"
           readOnly
           value={link.href}
           onClick={(e) => e.currentTarget.select()}
         />
-        {failed && <p>请选中上方链接手动复制。</p>}
+        {failed && <p>无法访问剪贴板，请选中会议号或链接手动复制。</p>}
       </div>
       <footer>
         <button className="mp-secondary" onClick={close}>
           关闭
         </button>
-        <button
-          className="mp-primary"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(link.href);
-              setCopied(true);
-            } catch {
-              setFailed(true);
-            }
-          }}
-        >
-          {copied ? (
+        <button className="mp-secondary" onClick={() => void copy("text")}>
+          {copied === "text" ? "邀请已复制" : "复制邀请文字"}
+        </button>
+        <button className="mp-primary" onClick={() => void copy("link")}>
+          {copied === "link" ? (
             <>
               <Check size={15} />
               已复制
@@ -237,6 +260,7 @@ function Invite({ id, room, close }: { id: string; room: string; close: () => vo
 
 export function Stage({
   call,
+  mirror,
   token,
   mini,
   minimize,
@@ -247,6 +271,7 @@ export function Stage({
   client: WorkspaceYjsClient;
   abandon: () => void;
   call: MeetingCall;
+  mirror: boolean;
   token: string;
   mini: boolean;
   minimize: (v: boolean) => void;
@@ -256,15 +281,15 @@ export function Stage({
   const { session, media, segments } = state;
   const { selfId } = call;
   const [tab, select] = React.useState<Tab | undefined>(() =>
-    window.innerWidth >= 800 ? "转录" : undefined,
+    window.innerWidth >= 960 ? "转录" : undefined,
   );
   const [dialog, setDialog] = React.useState<
-    "end" | "invite" | "consent" | "audioinput" | "videoinput"
+    "end" | "invite" | "consent" | "audioinput" | "videoinput" | "devices"
   >();
-  const [pin, setPin] = React.useState<string>();
+  const draft = useChatDraft(token, session.roomId);
   const [speaker, setSpeaker] = React.useState<string>();
-  const [view, setView] = React.useState(false);
-  const [captions, setCaptions] = React.useState(false);
+  const [captions, setCaptions] = React.useState(state.record);
+  const [autoHidden, setAutoHidden] = React.useState(false);
   const [now, setNow] = React.useState(Date.now);
   const lastSpeaker = React.useRef(0);
   const speaking = React.useCallback((id: string) => {
@@ -277,45 +302,68 @@ export function Stage({
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const people = session.participants;
+  const people = session.participants.map((p) =>
+    p.userId === selfId ? { ...p, cameraOn: media.cam, muted: !media.mic, screenSharing: media.sharing } : p,
+  );
   const me = people.find((p) => p.userId === selfId);
-  const host = (session.hostUserId ?? session.startedByUserId) === selfId;
-  const primary =
-    people.find((p) => p.userId === pin) ??
-    people.find((p) => p.screenSharing) ??
-    (view ? (people.find((p) => p.userId === speaker) ?? people[0]) : undefined);
+  const hostId = session.hostUserId ?? session.startedByUserId;
+  const host = hostId === selfId;
+  const successor = people.filter((p) => p.userId !== selfId).sort((a, b) => a.seatIndex - b.seatIndex)[0];
+  const raised = people.filter((p) => p.handRaised).length;
+  const layout = useStageView(people, speaker);
+  const { screens: sharing, presenter, focused, primary, pin, togglePin } = layout;
+  const presenting = !!presenter;
+  // Never discard unfinished messages or switch away from active controls.
+  const showingPanel = tab !== "转录" || !presenting || !autoHidden;
+  const openTab = showingPanel ? tab : undefined;
+  const wasHost = React.useRef(host);
+  const [handoff, setHandoff] = React.useState(false);
+  React.useEffect(() => {
+    if (host && !wasHost.current) setHandoff(true);
+    wasHost.current = host;
+  }, [host]);
+  React.useEffect(() => {
+    setAutoHidden(presenting);
+  }, [presenting]);
+  const nextView = focused ? "宫格视图" : presenter ? "共享视图" : "演讲者视图";
   const live = useLiveCaptions(client, state, selfId, now);
   const remote = live.at(-1);
   const latest = segments.at(-1);
   const caption = state.interim
-    ? "我 · " + state.interim
-    : remote
-      ? remote.name + " · " + remote.text
-      : latest && now - Date.parse(session.startedAt) - latest.endMs < 12000
-        ? latest.displayName + " · " + latest.text
-        : "";
+    ? { name: "我", text: state.interim }
+    : remote ?? (latest && now - Date.parse(session.startedAt) - latest.endMs < 5000
+      ? { name: latest.displayName, text: latest.text } : null);
   const invite = () => setDialog("invite");
   const close = () => setDialog(undefined);
-  const toggleTab = (t: Tab) => select(tab === t ? undefined : t);
+  const changeTab = (t?: Tab) => {
+    setAutoHidden(false);
+    select(t);
+  };
+  const toggleTab = (t: Tab) => changeTab(openTab === t ? undefined : t);
   const toggleMic = () => void call.media.setMic(!media.mic);
   const tile = (p: HuddleParticipant) => {
     const mine = p.userId === selfId;
     return (
       <Tile
         key={p.userId}
-        p={mine ? { ...p, cameraOn: media.cam, muted: !media.mic, screenSharing: media.sharing } : p}
+        p={p}
+        host={hostId === p.userId}
+        primary={focused && primary === p}
+        media={call.media}
         mine={mine}
+        mirror={mirror}
         stream={mine ? media.local : media.remote.get(p.userId)}
         focus={pin === p.userId}
-        toggle={() => setPin(pin === p.userId ? undefined : p.userId)}
+        toggle={() => togglePin(p.userId)}
+        zoom={p.userId === layout.viewing ? layout.zoom : 100}
         speaking={speaking}
       />
     );
   };
   const recordingStatus = state.asrError
-    ? "转录异常"
+    ? "我的转录异常"
     : !media.mic
-      ? "转录已暂停"
+      ? "我的转录已暂停"
       : state.listening
         ? "转录中"
         : "准备转录…";
@@ -323,8 +371,14 @@ export function Stage({
   const audio = [...media.remote].map(([id, stream]) =>
     stream.getAudioTracks().length ? <Audio key={id} stream={stream} /> : null,
   );
-  const error =
-    state.notice || (!connected ? "会议连接已中断，正在重连…" : media.error) || state.asrError;
+  const micAction = media.mic ? "静音" : media.deviceErrors?.mic ? "重试开麦" : "解除静音";
+  const camAction = media.deviceErrors?.cam ? "重试开镜" : media.sharing
+    ? (media.cam ? "停用镜头" : "启用镜头")
+    : media.cam ? "关闭视频" : "开启视频";
+  const error = [
+    state.notice || (!connected ? "会议连接已中断，正在重连…" : media.error),
+    media.deviceErrors?.mic, media.deviceErrors?.cam, state.asrError,
+  ].filter(Boolean).join(" ");
   if (state.closing || state.ended)
     return (
       <Modal title="正在离开会议" close={() => {}}>
@@ -355,60 +409,86 @@ export function Stage({
       {mini ? (
         <div className="mp-ui mt-mini">
           {audio}
-          <button data-testid="resume-meeting" onClick={() => minimize(false)}>
-            {session.title} · {duration} · 返回会议
+          <button className="mt-resume" data-testid="resume-meeting" aria-label="返回会议" onClick={() => minimize(false)}>
+            <b>{session.title}</b> {duration} · 返回会议
           </button>
-          <button aria-label={media.mic ? "静音" : "解除静音"} onClick={toggleMic}>
+          {raised > 0 && <span role="status">{raised} 人举手</span>}
+          <button aria-label={micAction} title={micAction} onClick={toggleMic}>
             {media.mic ? <Mic size={17} /> : <MicOff size={17} />}
           </button>
-          {media.sharing && <button onClick={() => void call.media.setShare(false)}>停止共享</button>}
+          <button aria-label={camAction} title={camAction} onClick={() => void call.media.setCamera(!media.cam)}>
+            {media.cam ? <Camera size={17} /> : <VideoOff size={17} />}
+          </button>
+          {media.sharing && media.cam && <span>摄像头已暂停，停止共享后恢复</span>}
+          {media.sharing && (
+            <button className="mt-stop" onClick={() => void call.media.setShare(false)}>
+              停止我的共享
+            </button>
+          )}
           {state.record && <span>{recordingStatus}</span>}
           {error && <span>{error}</span>}
         </div>
       ) : (
         <Modal full title={session.title} close={() => minimize(true)}>
-          <div className="mt-room" data-testid="meeting-stage">
+          <div className="mt-room" data-testid="meeting-stage" onKeyDown={(e) => {
+            if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.nativeEvent.isComposing || dialog ||
+                (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest("input,textarea,select")))) return;
+            if (e.code === "KeyV") layout.toggleLayout();
+            else if (e.code === "KeyC") setCaptions(!captions);
+            else if (e.code === "KeyP") toggleTab("成员");
+            else return;
+            e.preventDefault();
+          }}>
             {audio}
+            <header className="mt-bar">
+              <div className="mt-bar-left">
+                <ShieldCheck size={19} />
+                <b title={session.title}>{session.title}</b>
+                <span className="mt-time">{duration}</span>
+                {state.record && (
+                  <button
+                    className="mt-rec"
+                    data-live={state.listening && !state.asrError}
+                    onClick={() => changeTab("转录")}
+                  >
+                    <i />
+                    {recordingStatus}
+                  </button>
+                )}
+              </div>
+              <div className="mt-bar-right">
+                <button className="mt-devices" aria-label="设备设置" onClick={() => setDialog("devices")}>
+                  <Settings2 />
+                </button>
+                <div className="mt-layout">
+                  <button
+                    aria-label={"切换到" + nextView}
+                    title={"切换到" + nextView + " (Alt+V)"}
+                    aria-keyshortcuts="Alt+V"
+                    disabled={people.length < 2}
+                    onClick={layout.toggleLayout}
+                  >
+                    {focused ? <Grid2x2 size={16} /> : <LayoutPanelTop size={16} />}
+                    <span>{nextView === "演讲者视图" ? "发言人视图" : nextView}</span>
+                  </button>
+                </div>
+                <FullScreenButton />
+                <button
+                  data-testid="minimize-meeting"
+                  aria-label="最小化"
+                  onClick={() => minimize(true)}
+                >
+                  <Minimize2 size={17} />
+                </button>
+              </div>
+            </header>
             <div className="mt-content">
               <div className="mt-main">
-                <header className="mt-bar">
-                  <div className="mt-bar-left">
-                    <LockKeyhole size={15} />
-                    <b>{session.title}</b>
-                    <span className="mt-time">{duration}</span>
-                    {state.record && (
-                      <button
-                        className="mt-rec"
-                        data-live={state.listening && !state.asrError}
-                        onClick={() => select("转录")}
-                      >
-                        <i />
-                        {recordingStatus}
-                      </button>
-                    )}
+                {handoff && host && (
+                  <div className="mp-status" role="status">
+                    你已接任主持人，可以结束全体会议。 <button onClick={() => setHandoff(false)}>知道了</button>
                   </div>
-                  <div className="mt-bar-right">
-                    <div className="mt-layout">
-                      <button
-                        aria-label="切换布局"
-                        onClick={() => {
-                          setPin(undefined);
-                          setView(!view);
-                        }}
-                      >
-                        {view ? <Grid2x2 size={16} /> : <LayoutPanelTop size={16} />}
-                        <span>{view ? "宫格视图" : "演讲者视图"}</span>
-                      </button>
-                    </div>
-                    <button
-                      data-testid="minimize-meeting"
-                      aria-label="最小化"
-                      onClick={() => minimize(true)}
-                    >
-                      <Minimize2 size={17} />
-                    </button>
-                  </div>
-                </header>
+                )}
                 {error && (
                   <div className="mp-status" role="alert">
                     {error}{" "}
@@ -423,18 +503,31 @@ export function Stage({
                     <button onClick={() => void call.flush()}>重试</button>
                   </div>
                 )}
+                {presenting && (
+                  <div className="mt-sharing" data-testid="meeting-sharing">
+                    <MonitorUp size={17} />
+                    <span role="status">
+                      {media.sharing
+                        ? media.cam ? "正在共享，摄像头已暂停，停止共享后恢复" : "正在共享屏幕，摄像头已关闭"
+                        : sharing.length === 1 ? presenter.displayName + " 正在共享屏幕" : sharing.length + " 人正在共享屏幕"}
+                    </span>
+                    <PresentationTools layout={layout} />
+                    {media.sharing && (
+                      <button onClick={() => void call.media.setShare(false)}>停止我的共享</button>
+                    )}
+                  </div>
+                )}
                 <div className="mt-canvas">
-                  {primary && people.length > 1 ? (
-                    <div className="mt-speaker">
-                      {tile(primary)}
-                      <div className="mt-strip">{people.filter((p) => p !== primary).map(tile)}</div>
-                    </div>
-                  ) : (
+                    {/* Keep the same video elements mounted when pinning or changing layout. */}
                     <div
-                      className="mt-grid"
+                      className={focused ? "mt-speaker" : "mt-grid"}
                       data-count={people.length}
+                      data-solo={layout.solo && !!layout.viewing}
                       style={
-                        people.length > 4
+                        focused ? {
+                          "--mt-peers": Math.min(people.length - 1, 6),
+                          "--mt-bands": Math.ceil((people.length - 1) / 6),
+                        } as React.CSSProperties : people.length > 4
                           ? {
                               gridTemplateColumns:
                                 "repeat(" + Math.ceil(Math.sqrt(people.length)) + ",minmax(0,1fr))",
@@ -448,22 +541,26 @@ export function Stage({
                     >
                       {people.map(tile)}
                     </div>
-                  )}
-                  {captions && (
-                    <div className="mt-captions" aria-live="polite">
-                      <span>{caption || "等待已开启转录的成员发言…"}</span>
-                    </div>
-                  )}
                 </div>
+                {captions && (
+                  <CaptionBar>
+                    {caption ? <><b>{caption.name}</b><span>{caption.text}</span></> : "等待已开启转录的成员发言…"}
+                  </CaptionBar>
+                )}
               </div>
               {tab && (
                 <Panels
+                  hidden={!showingPanel}
+                  draft={draft}
+                  pin={pin}
+                  togglePin={people.length > 1 ? togglePin : undefined}
+                  participants={people}
                   live={live}
                   state={state}
                   token={token}
                   selfId={selfId}
                   tab={tab}
-                  select={select}
+                  select={changeTab}
                   invite={invite}
                   consent={
                     <button
@@ -482,7 +579,7 @@ export function Stage({
               <div>
                 <Tool
                   id="meeting-mic"
-                  label={media.mic ? "静音" : "解除静音"}
+                  label={micAction}
                   icon={media.mic ? <Mic /> : <MicOff />}
                   click={toggleMic}
                   off={!media.mic}
@@ -490,7 +587,7 @@ export function Stage({
                 />
                 <Tool
                   id="meeting-camera"
-                  label={media.cam ? "关闭视频" : "开启视频"}
+                  label={camAction}
                   icon={media.cam ? <Camera /> : <VideoOff />}
                   click={() => void call.media.setCamera(!media.cam)}
                   off={!media.cam}
@@ -500,7 +597,7 @@ export function Stage({
               <div>
                 <Tool
                   id="meeting-share"
-                  label={media.sharing ? "停止共享" : "共享屏幕"}
+                  label={media.sharing ? (sharing.length > 1 ? "停止我的共享" : "停止共享") : presenter ? "同时共享" : "共享屏幕"}
                   icon={media.sharing ? <ScreenShareOff /> : <MonitorUp />}
                   click={() => void call.media.setShare(!media.sharing)}
                   active={media.sharing}
@@ -509,16 +606,17 @@ export function Stage({
                 <Tool
                   id="meeting-members"
                   label={"成员 (" + people.length + ")"}
+                  hands={raised}
                   icon={<Users />}
                   click={() => toggleTab("成员")}
-                  active={tab === "成员"}
+                  active={openTab === "成员"}
                 />
                 <Tool
                   id="meeting-chat"
                   label="聊天"
                   icon={<MessageCircle />}
                   click={() => toggleTab("聊天")}
-                  active={tab === "聊天"}
+                  active={openTab === "聊天"}
                 />
                 <Tool
                   id="meeting-captions"
@@ -532,18 +630,18 @@ export function Stage({
                   label="实时转录"
                   icon={<Speech />}
                   click={() => toggleTab("转录")}
-                  active={tab === "转录"}
+                  active={openTab === "转录" || openTab === "纪要"}
                 />
                 <Tool
                   id="meeting-hand"
-                  label={me?.handRaised ? "放下" : "举手"}
+                  label={me?.handRaised ? "取消举手" : "举手"}
                   icon={<Hand />}
                   click={() => call.raiseHand()}
                   active={me?.handRaised}
                 />
               </div>
               <button className="mt-end" data-testid="meeting-end" onClick={() => setDialog("end")}>
-                {host ? "结束" : "离开"}
+                {host ? "结束会议" : "离开会议"}
               </button>
             </footer>
           </div>
@@ -552,20 +650,22 @@ export function Stage({
               <div className="mp-copy">
                 <p>
                   {host
-                    ? "结束后全体成员将退出，已转录的发言将整理为报告。若仅离开，主持权将交给下一位成员。"
+                    ? successor
+                      ? "仅离开时，预计由 " + successor.displayName + " 接任主持人。结束会议将让全体 " + people.length + " 人退出，并整理已转录的发言。"
+                      : "你是最后一位成员。离开后会议将结束，并整理已转录的发言。"
                     : "离开后将停止发送音视频。会议结束后可在历史会议查看报告。"}
                 </p>
               </div>
               <footer>
                 <button className="mp-secondary" onClick={close}>
-                  取消
+                  留在会议
                 </button>
                 <button
                   className="mp-secondary"
                   data-testid="meeting-leave"
                   onClick={() => void call.finish("leave")}
                 >
-                  离开会议
+                  {host ? "仅我离开" : "离开会议"}
                 </button>
                 {host && (
                   <button
@@ -579,7 +679,18 @@ export function Stage({
               </footer>
             </Modal>
           )}
-          {dialog === "invite" && <Invite id={session.huddleId} room={session.roomId} close={close} />}
+          {dialog === "invite" && (
+            <Invite id={session.huddleId} code={meetingCode(session.planId ?? session.huddleId)}
+              room={session.roomId} roomName={session.roomName} title={session.title} close={close} />
+          )}
+          {dialog === "devices" && (
+            <Modal title="设备设置" close={close}>
+              <div className="mp-copy mt-device-actions">
+                <button className="mp-secondary" onClick={() => setDialog("audioinput")}>切换麦克风</button>
+                <button className="mp-secondary" onClick={() => setDialog("videoinput")}>切换摄像头</button>
+              </div>
+            </Modal>
+          )}
           {dialog === "consent" && (
             <Modal title="转录我的发言" close={close}>
               <div className="mp-copy">
@@ -606,6 +717,8 @@ export function Stage({
           {(dialog === "audioinput" || dialog === "videoinput") && (
             <DeviceChooser
               kind={dialog}
+              enabled={dialog === "audioinput" ? media.mic : media.cam}
+              activeId={call.media.deviceId(dialog === "audioinput" ? "mic" : "cam")}
               close={close}
               change={(id) =>
                 dialog === "audioinput" ? call.media.setMic(true, id) : call.media.setCamera(true, id)

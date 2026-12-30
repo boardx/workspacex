@@ -3119,6 +3119,18 @@
         const actions = document.createElement("div");
         actions.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;";
 
+        const labSlug = String(item.id).replace(/:/g, "-");
+        const labBtn = document.createElement("button");
+        labBtn.type = "button";
+        labBtn.className = "btn";
+        labBtn.dataset.testid = `model-lab-open-${labSlug}`;
+        labBtn.textContent = tr("演示与测试", "Demo & Test");
+        labBtn.disabled = failClosed;
+        labBtn.onclick = () => openWorkspaceRoute(
+          `/model-labs/${encodeURIComponent(labSlug)}?guest=1`, "本地模型实验室", false, "Local Model Lab",
+        );
+        actions.appendChild(labBtn);
+
         const appendDeleteBtn = () => {
           const delBtn = document.createElement("button");
           delBtn.type = "button";

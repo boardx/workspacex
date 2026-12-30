@@ -40,7 +40,11 @@ it("moves visible entries across disabled items and previews the exact display o
   expect(button("下移计划 2")).toBeDisabled();
   fireEvent.click(button("下移计划 1"));
   expect(button("编辑计划 2：重点产区")).toHaveFocus();
-  expect(button("编辑计划 2：重点产区")).toHaveTextContent("主要产区有哪些？ · 如何衡量品质？");
+  const row = within(button("编辑计划 2：重点产区").closest("li")!);
+  expect(row.getAllByRole("listitem").map(item => item.textContent)).toEqual(["主要产区有哪些？", "如何衡量品质？"]);
+  fireEvent.click(button("切换第 2 项研究问题"));
+  expect(row.queryByRole("list")).not.toBeInTheDocument();
+  expect(screen.getByText("冷链成本是多少？")).toBeVisible();
   expect(screen.getByRole("status")).toHaveTextContent("尚未保存");
   const dialog = preview();
   expect(dialog.getAllByRole("listitem").map(item => item.textContent)).toEqual(["冷链运输", "重点产区"]);
@@ -112,7 +116,7 @@ it("keeps the deletion reversible after a failed save and restores the original 
   fireEvent.click(preview().getByRole("button", { name: "确认保存" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("计划未保存，请重试。");
   fireEvent.click(button("撤销删除"));
-  expect(button("编辑计划 2：冷链运输")).toHaveTextContent("冷链成本是多少？");
+  expect(button("编辑计划 2：冷链运输").closest("li")).toHaveTextContent("冷链成本是多少？");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(save).toHaveBeenCalledTimes(1);
 });

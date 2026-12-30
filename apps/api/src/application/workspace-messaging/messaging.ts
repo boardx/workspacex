@@ -10,6 +10,8 @@ export type WorkspaceMessagingErrorCode =
   | "SELF_TARGET"
   | "ROOM_NOT_FOUND"
   | "MEETING_ALREADY_JOINED"
+  | "MEETING_PLAN_PAST"
+  | "MEETING_PLAN_CONFLICT"
   | "MESSAGE_NOT_FOUND"
   | "MESSAGE_ID_CONFLICT"
   | "SEQUENCE_OUT_OF_RANGE"
@@ -58,6 +60,10 @@ export interface WorkspaceMessaging {
   updateHuddleParticipant(actor: Principal, input: z.infer<typeof C.operations.updateHuddleParticipant.in>): Promise<z.infer<typeof C.operations.updateHuddleParticipant.out>>;
   leaveHuddle(actor: Principal, roomId: string, expectedId?: string, expectedJoinedAt?: string): Promise<z.infer<typeof C.operations.leaveHuddle.out>>;
   listActiveHuddles(actor: Principal): Promise<z.infer<typeof C.operations.listActiveHuddles.out>>;
+  listMeetingPlans(actor: Principal): Promise<z.infer<typeof C.operations.listMeetingPlans.out>>;
+  createMeetingPlan(actor: Principal, input: C.MeetingPlanInput): Promise<C.MeetingPlan>;
+  updateMeetingPlan(actor: Principal, input: z.infer<typeof C.operations.updateMeetingPlan.in>): Promise<C.MeetingPlan>;
+  cancelMeetingPlan(actor: Principal, planId: string): Promise<{ ok: true }>;
   listMeetings(actor: Principal, roomId?: string): Promise<z.infer<typeof C.operations.listMeetings.out>>;
   getMeeting(actor: Principal, huddleId: string, after?: number): Promise<C.MeetingDetail>;
   appendMeetingSegment(actor: Principal, input: z.infer<typeof C.operations.appendMeetingSegment.in>): Promise<C.MeetingSegment>;

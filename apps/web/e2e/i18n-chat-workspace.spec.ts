@@ -99,15 +99,23 @@ for (const width of [1280, 375]) {
       expect(response.request().postDataJSON()).toMatchObject({ op: "rename", threadId, title });
       await expect(row.getByTestId("chat-task-workbench-thread-title")).toHaveText(title);
       const pin = actions.getByTestId("chat-task-workbench-thread-pin");
-      await pin.click();
-      await expect(pin).toHaveAttribute("aria-pressed", "true");
+      const togglePin = async (pinned: boolean) => {
+        if (width >= 768) {
+          await pin.click();
+          await expect(pin).toHaveAttribute("aria-pressed", String(pinned));
+          return;
+        }
+        await actions.getByTestId("chat-thread-card-menu-trigger").click();
+        await page.getByTestId("chat-thread-menu-pin").click();
+        await expect(row.getByTestId("chat-thread-pinned-mark")).toHaveCount(pinned ? 1 : 0);
+      };
+      await togglePin(true);
       await page.getByTestId("chat-task-workbench-thread-search").fill(threadId);
       await expect(row).toBeVisible();
       await expect(row.getByTestId("chat-task-workbench-thread-title")).toHaveText(title);
       await picture(page, info, `thread-search-pin-en-${width}`);
       await page.getByTestId("chat-task-workbench-thread-search").fill("");
-      await pin.click();
-      await expect(pin).toHaveAttribute("aria-pressed", "false");
+      await togglePin(false);
     } finally {
       await control.close();
     }

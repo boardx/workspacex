@@ -10,6 +10,7 @@ import { X } from "lucide-react";
 import { ManagementFrame } from "@/components/admin/management-frame";
 import { IconRail, type ManagementRail } from "./icon-rail";
 import { OrgMenu } from "./org-menu";
+import { OrganizationSwitchContext } from "./organization-switch-context";
 import { PersonalMenu } from "./personal-menu";
 import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { MobileTabs } from "./mobile-tabs";
@@ -536,7 +537,13 @@ export function ShellChrome({
           )}
           {/* id 来自 `skip-to-content.tsx`，是跳转链接的落点。那份 id 只声明在那一处。 */}
           <main id={MAIN_CONTENT_ID} data-testid="shell-main" className="min-w-0 flex-1 overflow-y-auto bg-card">
-            {children}
+            <OrganizationSwitchContext.Provider value={{
+              name: currentOrgLabel,
+              menu: <OrgMenu identity={identity} organizations={effectiveOrganizations} onSelect={handleSwitchOrganization}
+                switching={switching} testIdSuffix="-restricted" placement="below" triggerLabel={t("chatEntry.switchOrganization")} />,
+            }}>
+              {children}
+            </OrganizationSwitchContext.Provider>
           </main>
           {right && !rightCollapsed && (
             <aside

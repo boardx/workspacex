@@ -2,198 +2,223 @@
 import * as React from "react";
 import {
   ArrowDown,
-  Hand,
+  ChevronDown,
+  ChevronUp,
+  Delete,
+  Pause,
+  Play,
+  ChevronRight,
+  ListChecks,
+  Target,
   LockKeyhole,
-  Mic,
-  MicOff,
   Search,
-  Send,
-  Video,
-  VideoOff,
   X,
 } from "lucide-react";
-import { listRoomMessages, sendRoomMessage, type WorkspaceMessage } from "@/lib/workspace-messaging/api";
+import { Chat, useChatDraft, type ChatDraft } from "./meeting-chat";
+import { Participants } from "./participants";
 import { meetingDigest, segmentKey } from "@/lib/workspace-messaging/meeting-report";
 import type { LiveCaption } from "./use-live-captions";
 import type { CallState } from "@/lib/workspace-messaging/meeting-call";
 import { elapsed, initials } from "./common";
+import { useMeetingTasks } from "./meeting-task-provider";
+import { CopyTranscript, SpeakerFilter, highlight, quote, useTranscriptSearch } from "./transcript-tools";
+import "./panels.css";
 
 const tabs = ["转录", "纪要", "成员", "聊天"] as const;
 export type Tab = (typeof tabs)[number];
-function Chat({ token, roomId }: { token: string; roomId: string }) {
-  const [input, setInput] = React.useState("");
-  const [messages, setMessages] = React.useState<WorkspaceMessage[]>([]);
-  const [error, setError] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
-  const box = React.useRef<HTMLDivElement>(null);
-  const [version, refresh] = React.useReducer((i: number) => i + 1, 0);
-  React.useEffect(() => {
-    const ac = new AbortController();
-    async function load() {
-      try {
-        const list = await listRoomMessages(token, roomId, { limit: 50 }, ac.signal);
-        if (!ac.signal.aborted) setMessages(list.items.filter((m) => !m.deletedAt));
-      } catch {
-        if (!ac.signal.aborted) setError("暂时无法同步聊天消息。");
-      }
-    }
-    void load();
-    const timer = setInterval(() => void load(), 5000);
-    return () => {
-      ac.abort();
-      clearInterval(timer);
-    };
-  }, [token, roomId, version]);
-  const lastMessageId = messages.at(-1)?.messageId;
-  React.useEffect(() => {
-    if (box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [lastMessageId]);
-  const submit = async () => {
-    if (busy || !input.trim()) return;
-    setBusy(true);
-    try {
-      await sendRoomMessage(token, roomId, { clientMessageId: crypto.randomUUID(), text: input.trim() });
-      setInput("");
-      setError("");
-      refresh();
-    } catch {
-      setError("发送失败，请重试。");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="mt-chat">
-      <span className="mt-live-line">消息会同步到原会话，所有会话成员可见</span>
-      <div ref={box}>
-        {messages.map((m) => (
-          <p key={m.messageId}>
-            <b>{m.authorDisplayName || "会话成员"}</b>
-            <br />
-            {m.text}
-          </p>
-        ))}
-      </div>
-      {error && (
-        <p className="mp-status" role="alert">
-          {error}
-        </p>
-      )}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <input
-          aria-label="发送到原会话"
-          placeholder="发送到原会话"
-          disabled={busy}
-          maxLength={10000}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-        />
-        <button type="submit" disabled={busy || !input.trim()} aria-label="发送">
-          <Send size={16} />
-        </button>
-      </form>
-    </div>
+function Notes({ state, pending, jump }: {
+  state: CallState;
+  pending: boolean;
+  jump: (key: string) => void;
+}) {
+  const { checked, toggleTask } = useMeetingTasks(state.session.huddleId);
+  const cite = (source: CallState["segments"][number]) => (
+    <button className="mt-citation"
+      aria-label={"定位原文 " + elapsed(source.startMs) + " · " + source.displayName}
+      onClick={() => jump(segmentKey(source))}>
+      {source.displayName} · {elapsed(source.startMs)}<ChevronRight size={12} />
+    </button>
   );
-}
-function Notes({ state }: { state: CallState }) {
   const report = React.useMemo(() => meetingDigest(state.segments), [state.segments]);
+  const latestMs = state.segments.reduce((ms, s) => Math.max(ms, s.endMs), 0);
   return (
     <div className="mt-summary">
       <header>
         <b>会议纪要</b>
-        <small>根据已转录发言实时提取</small>
+        <small>已整理 {state.segments.length} 条定稿</small>
       </header>
+      {state.segments.length > 0 && <small>最近发言 {elapsed(latestMs)}</small>}
+      {pending && <p className="mt-none">下一段发言定稿后自动更新</p>}
       {!report.highlights.length ? (
-        <p className="mt-none">还没有可整理的发言。</p>
+        !pending && <p className="mt-none">还没有可整理的发言。</p>
       ) : (
         <>
           <h3>讨论要点</h3>
           {report.highlights.map((r) => (
-            <p key={r.text}>{r.text}</p>
+            <p key={r.key}>{r.text} {cite(r.source)}</p>
           ))}
-          <h3>关键决策 · {report.decisions.length}</h3>
+          <h3><Target size={16} /> 关键决策 · {report.decisions.length}</h3>
           {report.decisions.map((r) => (
-            <p key={r.text}>{r.text}</p>
+            <p key={r.key}>{r.text} {cite(r.source)}</p>
           ))}
-          <h3>待办事项 · {report.tasks.length}</h3>
+          <h3><ListChecks size={16} /> 待办事项 · {report.tasks.filter(checked).length} / {report.tasks.length}</h3>
           {report.tasks.map((r) => (
-            <p key={r.text}>
-              {r.text} · {r.owner}
-            </p>
+            <div className="mt-action" key={r.key}>
+              <label>
+                <input type="checkbox" checked={checked(r)} onChange={() => toggleTask(r)} />
+                <span>{r.text}</span>
+              </label>
+              <small>{r.owner} · {r.due} {cite(r.source)}</small>
+            </div>
           ))}
+          {!!report.questions.length && (
+            <>
+              <h3>待确认 · {report.questions.length}</h3>
+              {report.questions.map((r) => (
+                <p key={r.key}>{r.text} {cite(r.source)}</p>
+              ))}
+            </>
+          )}
         </>
       )}
     </div>
   );
 }
-function Transcript({ state, self, live }: { live: LiveCaption[]; state: CallState; self: string }) {
+function Transcript({ state, selfId, live, cited, clear, hidden }: {
+  hidden?: boolean;
+  live: LiveCaption[];
+  state: CallState;
+  selfId: string;
+  cited?: string;
+  clear: () => void;
+}) {
   const [search, setSearch] = React.useState(false);
-  const [q, setQ] = React.useState("");
-  const [paused, setPaused] = React.useState(false);
-  const list = React.useRef<HTMLDivElement>(null);
-  const segments = state.segments.filter((s) =>
-    (s.text + s.displayName).toLowerCase().includes(q.toLowerCase()),
+  const { query, setQuery, speaker, setSpeaker, term, matched: segments, reset } = useTranscriptSearch(state.segments);
+  const [focus, setFocus] = React.useState(0);
+  const [pause, setPause] = React.useState<{ at: number; manual: boolean } | null>(
+    cited ? { at: state.segments.length, manual: true } : null,
   );
+  const list = React.useRef<HTMLDivElement>(null);
+  const input = React.useRef<HTMLInputElement>(null);
+  const searchButton = React.useRef<HTMLButtonElement>(null);
+  const self = state.session.participants.find((p) => p.userId === selfId)?.displayName ?? "我";
+  const recognizing = live.length + Number(!!state.interim);
+  const { confirming } = state;
+  const current = Math.min(focus, Math.max(0, segments.length - 1));
+  const selected = search && segments[current] ? segmentKey(segments[current]) : "";
+  const unread = pause ? Math.max(0, state.segments.length - pause.at) : 0;
   const following = () => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
   };
+  const resume = () => { clear(); setPause(null); following(); };
+  const changeSearch = () => {
+    reset();
+    setFocus(0);
+    clear();
+    setSearch(!search);
+    if (search) searchButton.current?.focus();
+  };
+  const step = (by: number) => {
+    if (segments.length) setFocus((current + by + segments.length) % segments.length);
+  };
+  React.useLayoutEffect(() => {
+    if (search && !hidden) input.current?.focus();
+  }, [search, hidden]);
+  React.useLayoutEffect(() => {
+    if (hidden || (!cited && !selected)) return;
+    list.current?.querySelector("[data-cited=true], [data-hit=true]")?.scrollIntoView?.({ block: "center" });
+  }, [selected, cited, hidden]);
   React.useEffect(() => {
-    if (!paused && !q) following();
-  }, [state.interim, state.segments, live, paused, q]);
+    if (!hidden && !cited && !pause && !search) following();
+  }, [state.interim, confirming, state.segments, live, pause, search, cited, hidden]);
   return (
-    <div className="mt-transcript">
+    <div className="mt-transcript" data-search={search}
+      onKeyDown={(e) => {
+        if (search && e.key === "Escape" && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          e.stopPropagation();
+          changeSearch();
+        }
+      }}
+    >
       <div className="mt-live-line">
         {search ? (
-          <input
-            aria-label="搜索发言"
-            placeholder="搜索姓名或内容"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
+          <>
+            <input
+              ref={input}
+              aria-label="搜索发言"
+              placeholder="搜索已定稿的姓名或内容"
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setFocus(0); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  step(e.shiftKey ? -1 : 1);
+                }
+              }}
+            />
+            {query && (
+              <button aria-label="清除关键词" title="清除关键词"
+                onClick={() => { setQuery(""); setFocus(0); input.current?.focus(); }}>
+                <Delete size={15} />
+              </button>
+            )}
+          </>
         ) : (
           <>
-            <span>
+            <span role="status">
               {state.asrError
-                ? "转录异常"
+                ? "我的转录异常"
                 : !state.record
                   ? "未转录我的发言"
                   : !state.media.mic
-                    ? "开麦后转录"
+                    ? "已静音，开麦后继续"
                     : state.listening
-                      ? "正在转录"
-                      : "准备中，连接后开始记录"}
+                      ? "正在转录我的发言"
+                      : "准备转录我的发言"}
             </span>
-            {state.segments.length} 条
+            <span>定稿 {state.segments.length} 条{recognizing > 0 && " · 识别中 " + recognizing + " 条"}</span>
+            <button
+              aria-label={pause ? "恢复跟随" : "暂停跟随"}
+              title={pause ? "恢复跟随最新发言" : "暂停跟随，继续转录"}
+              onClick={() => pause ? resume() : setPause({ at: state.segments.length, manual: true })}
+            >
+              {pause ? <Play size={14} /> : <Pause size={14} />}
+            </button>
           </>
         )}
-        <button
-          aria-label={search ? "关闭搜索" : "搜索转录"}
-          onClick={() => {
-            setQ("");
-            setSearch(!search);
-          }}
-        >
+        <button ref={searchButton} aria-label={search ? "关闭搜索" : "搜索转录"}
+          title={search ? "关闭搜索 (Esc)" : "搜索转录"} onClick={changeSearch}>
           {search ? <X size={15} /> : <Search size={15} />}
         </button>
       </div>
+      {search && (
+        <div className="mt-live-filters">
+          <SpeakerFilter segments={state.segments} speaker={speaker}
+            change={(id) => { setSpeaker(id); setFocus(0); }} />
+          <span aria-live="polite">{segments.length ? current + 1 : 0} / {segments.length} 条</span>
+          <button aria-label="上一条匹配" title="上一条 (Shift + Enter)"
+            disabled={segments.length < 2} onClick={() => step(-1)}><ChevronUp size={16} /></button>
+          <button aria-label="下一条匹配" title="下一条 (Enter)"
+            disabled={segments.length < 2} onClick={() => step(1)}><ChevronDown size={16} /></button>
+        </div>
+      )}
       <div
         className="mt-texts"
         data-testid="meeting-transcript"
         ref={list}
         onScroll={(e) => {
+          if (search || pause?.manual || cited) return;
           const t = e.currentTarget;
-          setPaused(t.scrollHeight - t.scrollTop - t.clientHeight > 45);
+          if (t.scrollHeight - t.scrollTop - t.clientHeight > 45) {
+            if (!pause) setPause({ at: state.segments.length, manual: false });
+          } else setPause(null);
         }}
       >
-        {!segments.length && (!live.length || q) && !state.interim && (
+        {!segments.length && (search || (!recognizing && !confirming)) && (
           <p className="mt-none">
-            {q
-              ? "未找到匹配的发言"
+            {search
+              ? "未找到匹配的定稿"
               : state.record
                 ? "等待已授权成员发言…"
                 : "开启转录并打开麦克风后，你的发言会显示在这里。其他成员需各自开启。"}
@@ -202,17 +227,30 @@ function Transcript({ state, self, live }: { live: LiveCaption[]; state: CallSta
         {segments.map((s, i) => (
           <article
             key={segmentKey(s)}
-            className={!state.interim && i === segments.length - 1 ? "latest" : ""}
+            data-cited={segmentKey(s) === cited}
+            data-hit={search && current === i}
+            className={!search && !recognizing && !confirming && i === segments.length - 1 ? "latest" : ""}
           >
             <div className="mt-person">
-              <span className="mt-initial">{initials(s.displayName)}</span>
-              <strong>{s.displayName}</strong>
+              <span className="mt-initial">{s.userId === selfId ? "我" : initials(s.displayName)}</span>
+              <strong>{highlight(s.displayName, term)}</strong>
+              <CopyTranscript compact text={quote(s)} label={"复制发言 " + s.displayName + " " + elapsed(s.startMs)} />
               <span>{elapsed(s.startMs)}</span>
             </div>
-            <p>{s.text}</p>
+            <p>{highlight(s.text, term)}</p>
           </article>
         ))}
-        {!q &&
+        {!search && confirming && (
+          <article className="latest">
+            <div className="mt-person">
+              <span className="mt-initial">我</span>
+              <strong>{self}</strong>
+              <span>{confirming.segmentId ? (state.unsaved ? "尚未同步" : "保存中") : "正在确认上一段"}</span>
+            </div>
+            <p>{confirming.text}</p>
+          </article>
+        )}
+        {!search &&
           live.map((s) => (
             <article className="latest" data-testid="remote-caption" key={s.userId}>
               <div className="mt-person">
@@ -226,7 +264,7 @@ function Transcript({ state, self, live }: { live: LiveCaption[]; state: CallSta
               </p>
             </article>
           ))}
-        {!q && state.interim && (
+        {!search && state.interim && (
           <article className="latest">
             <div className="mt-person">
               <span className="mt-initial">我</span>
@@ -240,27 +278,27 @@ function Transcript({ state, self, live }: { live: LiveCaption[]; state: CallSta
           </article>
         )}
       </div>
-      {paused && !q && (
-        <button
-          className="mt-jump"
-          onClick={() => {
-            setPaused(false);
-            following();
-          }}
-        >
+      {(pause || cited) && !search && (
+        <button className="mt-jump" onClick={resume}>
           <ArrowDown size={14} />
-          回到最新
+          {unread > 0 && unread + " 条新发言 · "}回到最新
         </button>
       )}
       <div className="mt-panel-foot">
         <LockKeyhole size={14} />
-        仅参会人可见 · 会后自动整理报告
+        {state.busy
+          ? "正在同步转录设置…"
+          : state.record && state.media.mic && !state.asrError
+            ? "停止转录不会静音，最后一句仍可能定稿"
+            : "仅参会人可见 · 查看字幕不会开启转录"}
       </div>
     </div>
   );
 }
 
 export function Panels({
+  hidden,
+  draft, pin, togglePin, participants,
   token,
   state,
   tab,
@@ -270,22 +308,29 @@ export function Panels({
   consent,
   live,
 }: {
+  hidden?: boolean;
   live: LiveCaption[];
   consent: React.ReactNode;
   token: string;
   state: CallState;
   tab: Tab;
+  draft?: ChatDraft;
+  pin?: string;
+  togglePin?: (id: string) => void;
+  participants?: CallState["session"]["participants"];
   select: (tab?: Tab) => void;
   selfId: string;
   invite: () => void;
 }) {
   const { session } = state;
+  const [cited, setCited] = React.useState<string>();
+  const localDraft = useChatDraft(token, session.roomId);
   return (
-    <aside className="mt-aside" aria-label="会议侧栏">
+    <aside className="mt-aside" hidden={hidden} aria-label="会议侧栏">
       <header>
         {tabs.map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => select(t)}>
-            {t}
+          <button key={t} aria-pressed={tab === t} onClick={() => { setCited(undefined); select(t); }}>
+            {t === "转录" ? "实时转录" : t === "纪要" ? "会议纪要" : t}
           </button>
         ))}
         <button aria-label="关闭侧栏" onClick={() => select()}>
@@ -293,36 +338,15 @@ export function Panels({
         </button>
       </header>
       {tab === "转录" ? (
-        <Transcript
-          live={live}
-          state={state}
-          self={session.participants.find((p) => p.userId === selfId)?.displayName ?? "我"}
-        />
+        <Transcript hidden={hidden} live={live} state={state} selfId={selfId} cited={cited} clear={() => setCited(undefined)} />
       ) : tab === "纪要" ? (
-        <Notes state={state} />
+        <Notes state={state} pending={!!(state.interim || state.confirming || live.length)}
+          jump={(key) => { setCited(key); select("转录"); }} />
       ) : tab === "聊天" ? (
-        <Chat token={token} roomId={session.roomId} />
+        <Chat key={session.roomId} selfId={selfId} draft={draft ?? localDraft} token={token} roomId={session.roomId} roomName={session.roomName} />
       ) : (
-        <div className="mt-members">
-          <h3>参会成员 · {session.participants.length} 人</h3>
-          {session.participants.map((p) => (
-            <div key={p.userId}>
-              <span className="mt-person">
-                <span className="mt-initial">{initials(p.displayName)}</span>
-                {p.displayName}
-                {p.userId === selfId ? "（我）" : ""}
-                {p.userId === (session.hostUserId ?? session.startedByUserId) ? " · 主持人" : ""}
-              </span>
-              {p.handRaised && <Hand />}
-              {p.record && <small>转录</small>}
-              {p.muted ? <MicOff /> : <Mic />}
-              {p.cameraOn ? <Video /> : <VideoOff />}
-            </div>
-          ))}
-          <button className="mp-primary" onClick={invite}>
-            邀请会话成员
-          </button>
-        </div>
+        <Participants people={participants ?? session.participants} selfId={selfId}
+          hostId={session.hostUserId ?? session.startedByUserId} invite={invite} pin={pin} togglePin={togglePin} />
       )}
       {tab === "转录" && consent}
     </aside>

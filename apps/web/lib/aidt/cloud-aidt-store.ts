@@ -7,6 +7,7 @@
  * `/_aidt/api/*` before Next.js is reached.
  */
 
+import { renderCloudReport } from "./cloud-report-template";
 import { legacyInterviewEvidence } from "../../../aidt-studio/web/legacyInterview";
 import { buildTailoredCandidates, captureTopic, saveGrid } from "./cloud-workshop-input";
 import { draftInterview, regenerateInterviewGuide } from "./cloud-interview-guide";
@@ -125,6 +126,7 @@ export interface CloudStepState {
 export interface CloudWorkshopReport {
   markdown: string | null;
   confirmed: boolean;
+  confirmedAt?: string;
   archived?: boolean;
   needsReview?: boolean;
   facts: Record<string, string>;
@@ -371,6 +373,7 @@ export function recomputeCloudStepGate(stepIndex: number, step: CloudStepState):
 function reopenReportAfterTestEdit(ws: CloudWorkshop) {
   if (!ws.report?.markdown?.trim()) return;
   ws.report.confirmed = false;
+  delete ws.report.confirmedAt;
   ws.report.archived = false;
   ws.report.needsReview = true;
 }
@@ -387,6 +390,7 @@ export function captureTestEvidence(ws: CloudWorkshop, stepIndex: number) {
     return JSON.stringify([
       fields["测试目标"]?.trim() || "",
       fields["本轮改进"]?.trim() || fields["优先改进项"]?.trim() || "",
+      fields["测试计时"]?.trim() || "", fields["迭代分工"]?.trim() || "",
       ...quadrants,
       // Grid summaries are derived and formatted differently by the desktop engine.
       quadrants.some(Boolean) ? "" : fields["现场反馈"]?.trim() || fields["测试发现"]?.trim() || "",
@@ -529,76 +533,8 @@ export function buildStepGuidanceReply(
   ].join("\n");
 }
 
-export function buildWorkshopReportMarkdown(ws: CloudWorkshop): string {
-  const isEn = (ws.engine?.lang || "zh").toLowerCase().startsWith("en");
-  const lines: string[] = isEn
-    ? [
-        `# ${ws.title}`,
-        "",
-        `- Team: ${ws.teamName || "Design Thinking Team"}`,
-        `- Members: ${ws.members || "Unassigned"}`,
-        `- Completed Steps: ${ws.steps.filter((s) => s.confirmed).length} / 6`,
-        "",
-        "## Design Thinking Process Summary",
-      ]
-    : [
-        `# ${ws.title}`,
-        "",
-        `- 小组名称：${ws.teamName || "设计思维小组"}`,
-        `- 小组成员：${ws.members || "待补充"}`,
-        `- 已确认步骤：${ws.steps.filter((s) => s.confirmed).length} / 6`,
-        "",
-        "## 设计思维全链路复盘",
-      ];
-
-  ws.steps.forEach((step, idx) => {
-    const label = isEn ? STEP_LABELS_EN[idx] : STEP_LABELS_ZH[idx];
-    lines.push("", `### 0${idx + 1} · ${label}`);
-    if (step.chosen) {
-      lines.push(isEn ? `- Selected Topic: ${step.chosen}` : `- 选定命题：${step.chosen}`);
-    }
-    if (step.hmwChoice) {
-      lines.push(isEn ? `- HMW Challenge: ${step.hmwChoice}` : `- HMW 设计挑战：${step.hmwChoice}`);
-    }
-    const participants = idx === 1 ? step.interviews : [];
-    const fieldEntries = Object.entries(step.fields).filter(([key, v]) =>
-      Boolean(v?.trim()) && !(participants.length && ["一句原话", "当时情境", "观察到的行为"].includes(key)));
-    const seen = new Set([step.chosen, step.hmwChoice]);
-    for (const [k, v] of fieldEntries) {
-      if (seen.has(v.trim()) || (idx === 5 && k === "现场反馈" && step.feedbackGrid && Object.values(step.feedbackGrid).some(Boolean))) continue;
-      lines.push(`- ${k}: ${v.trim()}`);
-      seen.add(v.trim());
-    }
-    if (idx === 5 && step.feedbackGrid) {
-      const grid = step.feedbackGrid;
-      const labels = isEn ? ["Likes", "Problems", "Questions", "Ideas"] : ["有效之处", "遇到的困难", "疑问", "新点子"];
-      [grid.positive, grid.negative, grid.question, grid.newIdea].forEach((value, i) => {
-        if (value && !seen.has(value)) lines.push(`- ${labels[i]}: ${value}`);
-      });
-    }
-    for (const participant of participants) {
-      const observation = participant.behavior || participant.context;
-      if (!participant.selectedQuote && !observation) continue;
-      lines.push(`- ${isEn ? "Interviewee" : "受访者"}: ${participant.interviewee}`);
-      if (participant.selectedQuote) lines.push(`  - ${isEn ? "Quote" : "一句原话"}: ${participant.selectedQuote}`);
-      if (observation) lines.push(`  - ${isEn ? "Observation" : "观察到的行为"}: ${observation}`);
-    }
-    if (!fieldEntries.length && !participants.length && step.notes.length > 0) {
-      const latest = step.notes[step.notes.length - 1];
-      if (latest?.value) {
-        lines.push(isEn ? `- Key Note: ${latest.value}` : `- 核心记录：${latest.value}`);
-      }
-    }
-    if (!step.chosen && !step.hmwChoice && !participants.length && fieldEntries.length === 0 && step.notes.length === 0) {
-      lines.push(isEn ? "- Ready for team synthesis." : "- 待补充团队共创记录。");
-    }
-  });
-
-  if (Object.keys(ws.report.facts).length) lines.push("", isEn ? "## Additional evidence" : "## 补充资料");
-  for (const [id, value] of Object.entries(ws.report.facts)) {
-    lines.push(`- ${id}: ${value}`);
-  }
-  return lines.join("\n");
+export function buildWorkshopReportMarkdown(ws: CloudWorkshop, version = ws.report.generatedAt || ws.updatedAt): string {
+  return renderCloudReport(ws, version);
 }
 
 export class CloudAidtWorkshopStore {
@@ -876,7 +812,8 @@ export class CloudAidtWorkshopStore {
         step.interviews.push({
           id: firstId,
           index: 1,
-          interviewee: step.fields["访谈对象"] || "受访者 1",
+          interviewee: step.fields["访谈对象"]?.trim() && step.fields["访谈对象"].trim() !== ws.steps[0]?.fields["目标用户"]?.trim()
+            ? step.fields["访谈对象"].trim() : (ws.engine.lang === "en" ? "Participant 01" : "受访者 01"),
           ...legacyInterviewEvidence(step),
           photoDataUrl: step.discoveryPhoto || null,
           createdAt: new Date().toISOString(),
@@ -1111,10 +1048,13 @@ export class CloudAidtWorkshopStore {
     if (typeof payload.confirmed === "boolean" || typeof payload.archived === "boolean") {
       // Only pre-existing confirmed snapshots imply archive when the flag is absent.
       const wasArchived = ws.report.confirmed && ws.report.archived !== false;
+      const wasConfirmed = ws.report.confirmed;
       ws.report.confirmed = (payload.confirmed ?? ws.report.confirmed) && Boolean(ws.report.markdown?.trim());
+      if (ws.report.confirmed && !wasConfirmed) ws.report.confirmedAt = new Date().toISOString();
       ws.report.archived = ws.report.confirmed && (payload.archived ?? wasArchived);
       if (ws.report.confirmed) ws.report.needsReview = false;
     }
+    if (!ws.report.confirmed) delete ws.report.confirmedAt;
     if (payload.facts && typeof payload.facts === "object") {
       ws.report.facts = { ...ws.report.facts, ...payload.facts };
     }
@@ -1125,13 +1065,14 @@ export class CloudAidtWorkshopStore {
   generateReport(id: string): CloudWorkshop | null {
     const ws = this.workshops.get(id);
     if (!ws) return null;
+    ws.report.generatedAt = new Date().toISOString();
     ws.report.markdown = buildWorkshopReportMarkdown(ws);
     ws.report.source = "template-fast";
+    delete ws.report.confirmedAt;
     ws.report.model = "";
     ws.report.confirmed = false;
     ws.report.archived = false;
     ws.report.needsReview = false;
-    ws.report.generatedAt = new Date().toISOString();
     ws.report.userEdited = false;
     ws.updatedAt = ws.report.generatedAt;
     return ws;

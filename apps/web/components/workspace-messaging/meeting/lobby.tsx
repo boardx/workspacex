@@ -3,21 +3,32 @@
 import * as React from "react";
 import {
   ChevronDown,
+  Copy,
+  FlipHorizontal2,
   LockKeyhole,
   Mic,
   MicOff,
   Speech,
   Video as Camera,
   VideoOff,
+  Volume2,
   Users,
 } from "lucide-react";
+import { playNotificationChime } from "@/lib/workspace-messaging/audio-cues";
+import { mediaCaptureError } from "@/lib/workspace-messaging/meeting-device-error";
+import { cameraConstraints, captureMeetingTrack, type CameraQuality } from "@/lib/workspace-messaging/meeting-capture";
+import { meetingCode } from "./meeting-code";
 import { DeviceChooser, Modal, Video } from "./common";
+import { MicrophoneMeter } from "./microphone-meter";
 
 export interface Intent {
   roomId: string;
   name: string;
   mode: "video" | "audio";
   expectedId?: string;
+  planId?: string;
+  roomName?: string;
+  codeId?: string;
   count?: number;
 }
 
@@ -31,34 +42,52 @@ export function Lobby({
   intent: Intent;
   name: string;
   ready: boolean;
-  join: (stream: MediaStream, title: string, record: boolean) => Promise<void>;
+  join: (stream: MediaStream, title: string, record: boolean, mirror: boolean) => Promise<void>;
   close: () => void;
 }) {
+  const id = React.useId();
+  const mode = intent.mode === "video" ? "视频会议" : "语音会议";
+  const readOnly = !!(intent.expectedId || intent.planId);
+  const codeId = intent.codeId ?? intent.planId ?? intent.expectedId;
   const [title, setTitle] = React.useState(
-    intent.expectedId
-      ? intent.name
-      : intent.name + " · " + (intent.mode === "video" ? "视频会议" : "语音会议"),
+    readOnly ? intent.name : (intent.name + " · " + mode).slice(0, 160),
   );
   const [record, setRecord] = React.useState(false);
+  const [mirror, setMirror] = React.useState(true);
+  const [quality, setQuality] = React.useState<CameraQuality>("hd");
+  const [adjusting, setAdjusting] = React.useState(false);
+  const [copyStatus, setCopyStatus] = React.useState("");
+  const [tested, setTested] = React.useState(false);
   const [stream, setStream] = React.useState<MediaStream>();
   const [error, setError] = React.useState("");
+  const [deviceErrors, setDeviceErrors] = React.useState({ audio: "", video: "" });
   const [busy, setBusy] = React.useState(false);
   const [device, setDevice] = React.useState<"audioinput" | "videoinput">();
   const tracks = React.useRef(new Map<string, MediaStreamTrack>());
   const mounted = React.useRef(false);
-  const pending = React.useRef(new Set<string>());
+  const [pending, setPending] = React.useState({ audio: false, video: false });
+  const requests = React.useRef({ audio: 0, video: 0 });
   React.useEffect(() => {
     mounted.current = true;
     const current = tracks.current;
+    const versions = requests.current;
     return () => {
       mounted.current = false;
+      ++versions.audio;
+      ++versions.video;
       current.forEach((t) => t.stop());
       current.clear();
     };
   }, []);
+  const cancelRequest = (kind: "audio" | "video") => {
+    ++requests.current[kind];
+    setPending((previous) => ({ ...previous, [kind]: false }));
+  };
   const toggle = async (kind: "audio" | "video", id?: string) => {
-    if (pending.current.has(kind)) return;
+    if (pending[kind]) return;
+    const request = ++requests.current[kind];
     setError("");
+    setDeviceErrors((previous) => ({ ...previous, [kind]: "" }));
     const current = tracks.current;
     const prev = current.get(kind);
     if (prev && !id) {
@@ -67,52 +96,79 @@ export function Lobby({
       setStream(new MediaStream([...current.values()]));
       return;
     }
-    pending.current.add(kind);
+    setPending((previous) => ({ ...previous, [kind]: true }));
     try {
-      const result = await navigator.mediaDevices.getUserMedia({
-        [kind]: id ? { deviceId: { exact: id } } : true,
-      });
-      const [track] = result.getTracks();
-      if (!track) throw new Error("Missing capture track");
-      if (!mounted.current) {
+      const track = await captureMeetingTrack(kind, id, quality);
+      if (!mounted.current || request !== requests.current[kind]) {
         track.stop();
         return;
       }
       prev?.stop();
+      setDeviceErrors((previous) => ({ ...previous, [kind]: "" }));
       current.set(kind, track);
       track.onended = () => {
         if (current.get(kind) !== track || !mounted.current) return;
         current.delete(kind);
         setStream(new MediaStream([...current.values()]));
-        setError("设备已断开，请重新连接。");
+        setDeviceErrors((previous) => ({
+          ...previous,
+          [kind]: (kind === "audio" ? "麦克风" : "摄像头") + "已断开，请重新连接。",
+        }));
       };
       setStream(new MediaStream([...current.values()]));
-    } catch {
-      setError((kind === "audio" ? "麦克风" : "摄像头") + "不可用，请检查权限或先以旁听模式加入。");
-      if (id) throw new Error("device unavailable");
+    } catch (reason) {
+      if (!mounted.current || request !== requests.current[kind]) return;
+      setDeviceErrors((previous) => ({ ...previous, [kind]: mediaCaptureError(kind, reason) }));
+      if (id) throw reason;
     } finally {
-      pending.current.delete(kind);
+      if (mounted.current && request === requests.current[kind]) {
+        setPending((previous) => ({ ...previous, [kind]: false }));
+      }
     }
   };
-  const mic = !!stream?.getAudioTracks().length;
-  const cam = !!stream?.getVideoTracks().length;
-  const enter = async () => {
-    if (busy || !ready) return;
-    if (pending.current.size) {
-      setError("请先完成设备授权。");
-      return;
+  const mic = stream?.getAudioTracks()[0];
+  const cam = stream?.getVideoTracks()[0];
+  const chosenTrack = device === "audioinput" ? mic : cam;
+  const invalid = !title.trim();
+  const requesting = pending.audio || pending.video;
+  const changeQuality = async (next: CameraQuality) => {
+    if (!cam || adjusting || next === quality) return;
+    setAdjusting(true);
+    setDeviceErrors((previous) => ({ ...previous, video: "" }));
+    try {
+      await cam.applyConstraints({ ...cam.getConstraints(), ...cameraConstraints(next) });
+      if (tracks.current.get("video") === cam) setQuality(next);
+    } catch {
+      if (tracks.current.get("video") === cam) {
+        setDeviceErrors((previous) => ({ ...previous, video: "当前摄像头无法调整画质，已保留原设置。" }));
+      }
+    } finally {
+      setAdjusting(false);
     }
+  };
+  const copyCode = async () => {
+    if (!codeId) return;
+    try {
+      await navigator.clipboard.writeText(meetingCode(codeId).replaceAll(" ", ""));
+      setCopyStatus("已复制");
+    } catch {
+      setCopyStatus("请手动复制");
+    }
+  };
+  const enter = async () => {
+    if (busy || !ready || invalid || requesting || adjusting) return;
     if (typeof RTCPeerConnection === "undefined") {
       setError("当前环境不支持音视频会议，请使用支持 WebRTC 的浏览器。");
       return;
     }
     setBusy(true);
     setError("");
-    const copy = stream?.clone() ?? new MediaStream();
+    let copy: MediaStream | undefined;
     try {
-      await join(copy, title.trim(), record);
+      copy = stream?.clone() ?? new MediaStream();
+      await join(copy, title.trim(), record, mirror);
     } catch (reason) {
-      copy.getTracks().forEach((t) => t.stop());
+      copy?.getTracks().forEach((t) => t.stop());
       setBusy(false);
       setError(
         reason instanceof Error && reason.message.startsWith("会议")
@@ -123,7 +179,7 @@ export function Lobby({
   };
   return (
     <Modal
-      title={intent.expectedId ? "加入会议" : intent.mode === "video" ? "发起视频会议" : "发起语音会议"}
+      title={intent.expectedId ? "入会预览" : intent.planId ? "开始预约会议" : "发起" + mode}
       close={() => !busy && close()}
       wide
     >
@@ -131,26 +187,44 @@ export function Lobby({
         <div>
           <div className="mp-preview">
             {cam && stream ? (
-              <Video stream={stream} mirror />
+              <Video stream={stream} mirror={mirror} />
             ) : (
-              <span className="mp-initial">{name.slice(0, 2)}</span>
+              <div className="mp-off-preview">
+                <span className="mp-initial">{name.slice(0, 2)}</span>
+                <span>{pending.video ? "等待摄像头授权…" : "摄像头已关闭"}</span>
+              </div>
             )}
             <span className="mp-self">{name}（我）</span>
+            {cam && (
+              <button
+                type="button"
+                className="mp-mirror"
+                title="仅镜像自己看到的摄像头画面，不影响其他人或屏幕共享"
+                aria-pressed={mirror}
+                onClick={() => setMirror((v) => !v)}
+              >
+                <FlipHorizontal2 size={15} /> 镜像预览
+              </button>
+            )}
             <div className="mp-device-row">
               <button
                 data-testid="lobby-mic"
-                disabled={busy}
-                aria-label={mic ? "关闭麦克风" : "打开麦克风"}
-                aria-pressed={mic}
+                disabled={busy || pending.audio}
+                aria-label="麦克风"
+                title={mic ? "关闭麦克风" : "打开麦克风"}
+                aria-pressed={!!mic}
+                aria-describedby={deviceErrors.audio ? id + "-audio" : undefined}
                 onClick={() => void toggle("audio")}
               >
                 {mic ? <Mic /> : <MicOff />}
               </button>
               <button
                 data-testid="lobby-cam"
-                disabled={busy}
-                aria-label={cam ? "关闭摄像头" : "打开摄像头"}
-                aria-pressed={cam}
+                disabled={busy || pending.video || adjusting}
+                aria-label="摄像头"
+                title={cam ? "关闭摄像头" : "打开摄像头"}
+                aria-pressed={!!cam}
+                aria-describedby={deviceErrors.video ? id + "-video" : undefined}
                 onClick={() => void toggle("video")}
               >
                 {cam ? <Camera /> : <VideoOff />}
@@ -158,29 +232,100 @@ export function Lobby({
             </div>
           </div>
           <div className="mp-device-caption">
-            <button disabled={busy} onClick={() => setDevice("audioinput")}>
-              麦克风{mic ? "已开" : "已关"} <ChevronDown size={13} />
+            <button
+              disabled={busy || pending.audio}
+              aria-haspopup="dialog"
+              title={mic?.label}
+              aria-label={"选择麦克风，" + (mic ? "已开启 " + mic.label : "已关闭")}
+              onClick={() => setDevice("audioinput")}
+            >
+              <span>{mic ? mic.label || "麦克风已开" : "选择麦克风 · 已关"}</span> <ChevronDown size={13} />
             </button>
-            <button disabled={busy} onClick={() => setDevice("videoinput")}>
-              摄像头{cam ? "已开" : "已关"} <ChevronDown size={13} />
+            <button
+              disabled={busy || pending.video || adjusting}
+              aria-haspopup="dialog"
+              title={cam?.label}
+              aria-label={"选择摄像头，" + (cam ? "已开启 " + cam.label : "已关闭")}
+              onClick={() => setDevice("videoinput")}
+            >
+              <span>{cam ? cam.label || "摄像头已开" : "选择摄像头 · 已关"}</span> <ChevronDown size={13} />
             </button>
           </div>
+          {requesting && (
+            <div className="mp-permission" role="status">
+              <span>等待浏览器授权，可跳过后在会中开启。</span>
+              <button data-testid="lobby-skip-request" onClick={() => {
+                if (pending.audio) cancelRequest("audio");
+                if (pending.video) cancelRequest("video");
+              }}>跳过等待</button>
+            </div>
+          )}
+          {mic && <MicrophoneMeter track={mic} />}
+          {(["audio", "video"] as const).map((kind) => deviceErrors[kind] && (
+            <p key={kind} className="mp-warning" role="alert" id={id + "-" + kind}>
+              {deviceErrors[kind]}{" "}
+              {!(kind === "audio" ? mic : cam) && (
+                <button disabled={busy || pending[kind]} onClick={() => void toggle(kind)}>
+                  重试{kind === "audio" ? "麦克风" : "摄像头"}
+                </button>
+              )}
+            </p>
+          ))}
+          <div className="mp-privacy">
+            <p>入会前仅本机预览，不向其他人发送声音或画面。</p>
+            <button disabled={busy} onClick={() => {
+              playNotificationChime("system");
+              setTested(true);
+            }}>
+              <Volume2 size={14} />测试扬声器
+            </button>
+          </div>
+          {tested && <p className="mp-audio-help" role="status">听不到提示音？请检查系统声音输出和音量。</p>}
         </div>
         <div className="mp-settings">
           <label>
-            会议主题
-            <input
+            会议主题{readOnly ? "（只读）" : "（必填）"}
+            {!readOnly && <span className="mp-title-count">{title.length}/160</span>}
+            <textarea
               aria-label="会议主题"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => setTitle(e.target.value.replace(/[\r\n]+/g, " "))}
+              rows={2}
               maxLength={160}
-              readOnly={!!intent.expectedId}
+              required={!readOnly}
+              aria-invalid={invalid}
+              aria-describedby={invalid ? id + "-title" : undefined}
+              readOnly={readOnly}
+              disabled={busy}
             />
           </label>
+          {invalid && <span role="alert" className="mp-warning" id={id + "-title"}>请输入会议主题，不能只填空格。</span>}
+          {codeId && (
+            <div className="mp-code-copy">
+              <p data-testid="lobby-meeting-code" className="mp-meeting-code">会议号　{meetingCode(codeId)}</p>
+              <button data-testid="lobby-code-copy" aria-label="复制会议号" onClick={() => void copyCode()}>
+                <Copy size={14} /> <span aria-live="polite">{copyStatus || "复制"}</span>
+              </button>
+            </div>
+          )}
           <div className="mp-setting-line mp-invited">
             <Users size={17} />
-            {intent.count ? intent.count + " 人正在会议中" : "邀请范围为当前会话"}
+            <div>{intent.count ? intent.count + " 人正在会议中" : "开始后通知会话成员"}
+              {intent.roomName && <p>{intent.roomName}</p>}
+            </div>
           </div>
+          {intent.mode === "audio" && <p>关闭摄像头也可听会并观看他人视频，入会后可自行开镜。</p>}
+          {cam && (
+            <label className="mp-setting-line mp-quality">
+              <Camera size={18} /> 摄像头画质
+              <select data-testid="lobby-video-quality" value={quality}
+                disabled={busy || adjusting || pending.video}
+                onChange={(e) => void changeQuality(e.target.value === "hd" ? "hd" : "economy")}>
+                <option value="hd">优先高清 · 720p</option>
+                <option value="economy">节省流量 · 360p</option>
+              </select>
+            </label>
+          )}
           <div className="mp-setting-line">
             <Speech size={18} />
             转录我的发言
@@ -205,9 +350,11 @@ export function Lobby({
         </div>
       )}
       <footer>
-        <span>
+        <span aria-live="polite">
           <LockKeyhole size={14} />
-          {mic || cam ? "仅会话成员可加入" : "当前将以旁听模式加入"}
+          {!mic && !cam ? "静音且关闭视频入会，会中可开启"
+            : (mic ? "开麦" : "静音") + " · " + (cam ? "开启视频" : "关闭视频") + "入会"}
+          {record && (mic ? " · 转录已开启" : " · 开麦后转录")}
         </span>
         <button disabled={busy} onClick={close} className="mp-secondary">
           取消
@@ -215,16 +362,21 @@ export function Lobby({
         <button
           className="mp-primary"
           data-testid="join-meeting"
-          disabled={busy || !ready || !title.trim()}
+          disabled={busy || !ready || invalid || requesting || adjusting}
           onClick={() => void enter()}
         >
-          {busy ? "正在加入…" : intent.expectedId ? "加入会议" : "开始会议"}
+          {busy ? "正在加入…" : requesting ? "等待设备授权…" : adjusting ? "调整画质中…" : intent.expectedId ? "加入会议" : "开始会议"}
         </button>
       </footer>
       {device && (
         <DeviceChooser
           kind={device}
-          close={() => setDevice(undefined)}
+          enabled={!!chosenTrack}
+          activeId={chosenTrack?.getSettings().deviceId}
+          close={() => {
+            cancelRequest(device === "audioinput" ? "audio" : "video");
+            setDevice(undefined);
+          }}
           change={(id) => toggle(device === "audioinput" ? "audio" : "video", id)}
         />
       )}

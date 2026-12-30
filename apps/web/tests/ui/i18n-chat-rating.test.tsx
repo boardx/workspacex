@@ -14,9 +14,9 @@ it("preserves feedback draft and exact server-attributed payload while a rating 
   render(<I18nProvider initialLocale="en"><SwitchLanguage /><MessageRating messageId="raw-message" revealOnHover={false} /></I18nProvider>);
   fireEvent.click(screen.getByRole("button", { name: "Needs improvement" })); const reason = screen.getByRole("textbox", { name: "Reason for improvement" });
   const text = " 用户评价{status}🌍 "; fireEvent.change(reason, { target: { value: text } });
-  const button = screen.getByRole("button", { name: "Submit" }); fireEvent.click(button); fireEvent.click(button);
+  const button = screen.getByRole("button", { name: "Submit rating" }); fireEvent.click(button); fireEvent.click(button);
   expect(calls.rate).toHaveBeenCalledTimes(1); expect(calls.rate).toHaveBeenCalledWith({ messageId: "raw-message", verdict: "down", reason: text.trim() });
-  fireEvent.click(screen.getByRole("button", { name: "switch language" })); expect(screen.getByRole("textbox", { name: "待改进的理由" })).toBe(reason); expect((reason as HTMLInputElement).value).toBe(text); expect(button).toBeDisabled(); expect(calls.rate).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "switch language" })); expect(screen.getByRole("textbox", { name: "待改进的理由" })).toBe(reason); expect((reason as HTMLTextAreaElement).value).toBe(text); expect(button).toBeDisabled(); expect(calls.rate).toHaveBeenCalledTimes(1);
   await act(async () => finish()); expect(screen.getByTestId("chat-message-rating-done").textContent).toContain("已记录：待改进"); expect(screen.getByTestId("chat-message-rating-unattributed")).toBeTruthy(); expect(calls.rate).toHaveBeenCalledTimes(1);
 });
 it("keeps failed rating text raw and translates its wrapper without retrying on a language change", async () => {

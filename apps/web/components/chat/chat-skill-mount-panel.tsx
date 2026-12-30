@@ -91,10 +91,13 @@ export function ChatSkillMountPanel({
   onMountsSnapshotChange,
   variant = "row",
   aboveInput = false,
+  keyboardLaunch = false,
   toolsRef,
   openRequest = 0,
+  onReturnToComposer,
   onTriggerStateChange,
 }: {
+  onReturnToComposer?: () => void;
   threadId: string;
   /** Explicit role selection scopes skills; null/undefined retains the general pool. */
   actingAgentId?: string | null;
@@ -112,6 +115,7 @@ export function ChatSkillMountPanel({
   variant?: "row" | "composer";
   /** In the main chat, mounted skills share the attachment area above the draft. */
   aboveInput?: boolean;
+  keyboardLaunch?: boolean;
   /** Restore the visible trigger on dismissal without interrupting slash mentions. */
   toolsRef?: React.RefObject<HTMLButtonElement>;
   /**
@@ -261,6 +265,8 @@ export function ChatSkillMountPanel({
     [rawPool, locale],
   );
   const [search, setSearch] = React.useState("");
+  const [category, setCategory] = React.useState<string | null>(null);
+  const [usingKeys, setUsingKeys] = React.useState(false);
   /*
     issue #1803 gap #3（devapp 实测）——这个候选面板与 `AgentPicker`（运行 Agent
     下拉）此前是两个互不相知的私有 `useState<boolean>`，先开一个不关、再开另一个
@@ -399,6 +405,8 @@ export function ChatSkillMountPanel({
 
   const openPicker = async (openedByMention: boolean) => {
     mentionOpenedRef.current = openedByMention;
+    setUsingKeys(openedByMention || keyboardLaunch);
+    setCategory(null);
     setSearch("");
     setPicking(true);
     setFailure(null);
@@ -413,6 +421,7 @@ export function ChatSkillMountPanel({
    * （`pool` 只需要读一次，过滤是纯前端字符串匹配）。
    */
   React.useEffect(() => {
+    setCategory(null);
     if (mentionQuery === undefined || mentionQuery === null) {
       if (mentionOpenedRef.current) {
         // 用户删掉了 `#` 或把光标移开——这次面板是 mention 开的，跟着关掉；
@@ -428,7 +437,12 @@ export function ChatSkillMountPanel({
 
   const currentPool = roleScope?.key !== roleScopeKey ? [] : pool;
   const query = (mentionQuery ?? search).trim().toLocaleLowerCase();
-  const visiblePool = query ? currentPool.filter((item) => `${item.name}\n${item.duty}`.toLocaleLowerCase().includes(query)) : currentPool;
+  const matches = query ? currentPool.filter((item) => `${item.name}\n${item.duty}`.toLocaleLowerCase().includes(query)) : currentPool;
+  const noMatch = !!query && currentPool.length > 0 && matches.length === 0;
+  const tagsFor = (item: SkillListItem) => item.tags?.length ? item.tags : [t("chatComposer.otherSkills")];
+  const categories = noMatch ? Array.from(new Set(currentPool.flatMap(tagsFor))) : [];
+  const visiblePool = !noMatch || category === null ? matches
+    : category === "" ? currentPool : currentPool.filter(item => tagsFor(item).includes(category));
   const rolePending = actingAgentId && roleScope?.key === roleScopeKey ? roleScope.pending : [];
   const visiblePending = query ? rolePending.filter((item) => `${item.displayName ?? ""}\n${item.stableName}`.toLocaleLowerCase().includes(query)) : rolePending;
 
@@ -611,11 +625,14 @@ export function ChatSkillMountPanel({
       data-testid="chat-skill-mount-picker"
       role="dialog"
       aria-label={t("chatSkills.search")}
-      onKeyDown={(event) => navigateComposerOptions(event, 'input[type="search"],button[data-testid^="chat-skill-mount-option-"]:enabled')}
+      onKeyDown={(event) => {
+        if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) setUsingKeys(true);
+        navigateComposerOptions(event, 'input[type="search"],button[data-testid^="chat-skill-mount-option-"]:enabled');
+      }}
     >
       {mentionQuery == null ? <div className="flex w-full shrink-0 items-center gap-1">
         <Input ref={searchRef} type="search" autoFocus value={search} aria-label={t("chatSkills.search")}
-          placeholder={t("chatSkills.search")} onChange={(event) => setSearch(event.target.value)} />
+          placeholder={t("chatSkills.search")} onChange={(event) => { setCategory(null); setSearch(event.target.value); }} />
         {search ? <Button size="icon" variant="ghost" aria-label={t("chatSkills.clearSearch")} onClick={() => { setSearch(""); searchRef.current?.focus(); }}><X aria-hidden className="h-3 w-3" /></Button> : null}
       </div> : null}
       {actingAgentId && roleScope?.key === roleScopeKey ? (
@@ -623,11 +640,39 @@ export function ChatSkillMountPanel({
           {t("chatSkills.counts", { available: currentPool.length, pending: rolePending.length })}
         </span>
       ) : null}
+      {headless && usingKeys && (
+        <div data-testid="chat-skill-key-hint" className="hidden shrink-0 px-1.5 text-11 text-muted-foreground sm:block [@media(pointer:coarse)]:hidden">
+          {t("chatComposer.skillKeys")}
+        </div>
+      )}
+      {headless && mentionTriggerChar === "#" && mentionQuery === "" && currentPool[0] && (
+        <div data-testid="chat-skill-example" className="truncate px-1.5 text-12 text-muted-foreground">
+          {t("chatComposer.skillExample", { name: currentPool[0].name })}
+        </div>
+      )}
       {mentionQuery ? (
         <span className="line-clamp-2 px-1.5 text-11 text-muted-foreground [overflow-wrap:anywhere]" data-testid="chat-skill-mount-mention-hint">
           {mentionTriggerChar} {mentionQuery}
         </span>
       ) : null}
+      {noMatch && (
+        <>
+          <span role="status" className="line-clamp-2 shrink-0 px-1.5 py-1 text-12 text-muted-foreground [overflow-wrap:anywhere]" data-testid="chat-skill-mount-mention-no-match">
+            {t("chatSkills.noMatch", { query: mentionQuery ?? search })}
+          </span>
+          {headless && (
+            <div role="group" aria-label={t("chatComposer.browseSkills")}
+              className="flex shrink-0 gap-1 overflow-x-auto overscroll-contain py-1" data-testid="chat-skill-categories">
+              {["", ...categories.filter(Boolean)].map(tag => (
+                <button type="button" key={tag} aria-pressed={category === tag} onClick={() => setCategory(tag)}
+                  className="transition-colors duration-fast max-w-36 shrink-0 truncate rounded-control border border-border-subtle px-2 py-1 text-12 hover:bg-muted aria-pressed:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+                  {tag || t("chatComposer.allSkills")}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
       {missingProfile === roleScopeKey ? (
         <div role="status" data-testid="chat-skill-profile-unavailable" className="flex items-center gap-2 px-2 py-1 text-12 text-muted-foreground">
           <span className="flex-1">{t("chatSkills.profileUnavailable")}</span>
@@ -637,11 +682,7 @@ export function ChatSkillMountPanel({
         <span className="px-1.5 py-1 text-11 text-muted-foreground" data-testid="chat-skill-mount-pool-empty">
           {actingAgentId ? t("chatSkills.roleEmpty") : t("chatSkills.poolEmpty")}
         </span>
-      ) : visiblePool.length === 0 ? (
-        <span role="status" className="line-clamp-2 px-1.5 py-1 text-12 text-muted-foreground [overflow-wrap:anywhere]" data-testid="chat-skill-mount-mention-no-match">
-          {t("chatSkills.noMatch", { query: mentionQuery ?? search })}
-        </span>
-      ) : headless ? (
+      ) : visiblePool.length === 0 ? null : headless ? (
         // 列表只显示名字；真实用途仅在 hover / focus 提示中展示。
         <TooltipProvider delayDuration={300}>
           <div className="min-h-0 overflow-y-auto overscroll-contain" data-testid="chat-skill-mount-options">
@@ -702,9 +743,13 @@ export function ChatSkillMountPanel({
         variant="ghost"
         className="shrink-0"
         data-testid="chat-skill-mount-cancel"
-        onClick={closePicker}
+        onClick={() => {
+          if (missingProfile !== roleScopeKey || !onReturnToComposer) return closePicker();
+          setPicking(false);
+          onReturnToComposer();
+        }}
       >
-        {t("common.cancel")}
+        {t(missingProfile === roleScopeKey && onReturnToComposer ? "chatSkills.returnToComposer" : "common.cancel")}
       </Button>
     </div>
   ) : null;
