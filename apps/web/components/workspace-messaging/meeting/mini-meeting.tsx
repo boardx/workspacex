@@ -9,13 +9,13 @@ import "./mini-meeting.css";
 
 type Position = { left: number; top: number };
 
-export function MiniMeeting({ call, people, media, mirror, pin, viewing, children }: {
+export function MiniMeeting({ call, people, media, mirror, pin, presenter, children }: {
   call: MeetingCall;
   people: HuddleParticipant[];
   media: CallState["media"];
   mirror: boolean;
   pin?: string;
-  viewing?: string;
+  presenter?: HuddleParticipant;
   children: React.ReactNode;
 }) {
   const dock = React.useRef<HTMLDivElement>(null);
@@ -47,10 +47,10 @@ export function MiniMeeting({ call, people, media, mirror, pin, viewing, childre
 
   const streamFor = (id: string) => id === call.selfId ? media.local : media.remote.get(id);
   const cameras = people.filter((p) => p.cameraOn && streamFor(p.userId)?.getVideoTracks()[0]);
-  const presenter = people.find((p) => p.userId === viewing) ?? people.find((p) => p.screenSharing);
   const screen = presenter?.userId === call.selfId ? media.localScreen : presenter && media.remoteScreens?.get(presenter.userId);
   const screenTrack = screen?.getVideoTracks()[0];
-  const preview = cameras.find((p) => p.userId === pin) ?? cameras.find((p) => p.userId === presenter?.userId) ??
+  const cameraId = presenter?.userId ?? (media.sharing ? call.selfId : undefined);
+  const preview = cameras.find((p) => p.userId === pin) ?? cameras.find((p) => p.userId === cameraId) ??
     cameras.find((p) => p.userId !== call.selfId) ?? cameras[0];
   return (
     <div ref={dock} className="mp-ui mt-mini" role="region" aria-label="进行中的会议"

@@ -8,18 +8,18 @@ const initialShare: Layout = { view: "speaker" };
 
 // Keep the camera layout separate so an incoming share can take focus temporarily.
 // A second presenter (including an earlier seat) must not take over the first.
-export function useStageView(people: HuddleParticipant[], speaker?: string) {
+export function useStageView(people: HuddleParticipant[], speaker?: string, hiddenScreen?: string) {
   const [normal, changeNormal] = React.useState<Layout>({ view: "grid" });
   const [share, changeShare] = React.useState(initialShare);
   const [source, setSource] = React.useState<string>();
   const [zoom, setZoom] = React.useState(100);
   const [solo, setSolo] = React.useState(false);
-  const screens = people.filter((p) => p.screenSharing);
+  const screens = people.filter((p) => p.screenSharing && p.userId !== hiddenScreen);
   const presenter = screens.find((p) => p.userId === source) ?? screens[0];
   const sharing = !!presenter;
   const { view, pin, pinnedScreen } = sharing ? share : normal;
   const apply = sharing ? changeShare : changeNormal;
-  const pinned = people.find((p) => p.userId === pin && (!pinnedScreen || p.screenSharing));
+  const pinned = (pinnedScreen ? screens : people).find((p) => p.userId === pin);
   const primary =
     pinned ??
     (view === "speaker" ? (presenter ?? people.find((p) => p.userId === speaker) ?? people[0]) : undefined);
@@ -75,11 +75,25 @@ export function useStageView(people: HuddleParticipant[], speaker?: string) {
   };
 }
 
-export function PresentationTools({ layout, hasCamera }: { layout: ReturnType<typeof useStageView>; hasCamera: boolean }) {
+export function PresentationTools({ layout, hasCamera, preview }: {
+  layout: ReturnType<typeof useStageView>;
+  hasCamera: boolean;
+  preview?: { visible: boolean; toggle: () => void };
+}) {
   const { screens, presenter, choose, viewing, focused, zoom, setZoom, solo, setSolo } = layout;
-  if (!presenter) return null;
+  if (!presenter && !preview) return null;
   return (
     <div className="mt-zoom" role="group" aria-label="共享视图设置">
+      {preview && (
+        <button
+          data-testid="meeting-screen-preview"
+          aria-pressed={preview.visible}
+          title="共享整个屏幕时，隐藏本机预览可避免画面重复。其他人仍能看到共享内容。"
+          onClick={preview.toggle}
+        >
+          {preview.visible ? "隐藏本机预览" : "显示本机预览"}
+        </button>
+      )}
       {screens.length > 1 && (
         <select aria-label="选择共享画面" value={viewing ?? ""} onChange={(e) => choose(e.target.value)}>
           <option disabled value="">
@@ -93,7 +107,7 @@ export function PresentationTools({ layout, hasCamera }: { layout: ReturnType<ty
         </select>
       )}
       {!viewing ? (
-        <button onClick={() => choose(presenter.userId)}>查看共享</button>
+        presenter && <button onClick={() => choose(presenter.userId)}>查看共享</button>
       ) : (
         <>
           {hasCamera && (
