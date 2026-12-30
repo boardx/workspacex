@@ -60,6 +60,9 @@ export interface WorkspaceMessaging {
   updateHuddleParticipant(actor: Principal, input: z.infer<typeof C.operations.updateHuddleParticipant.in>): Promise<z.infer<typeof C.operations.updateHuddleParticipant.out>>;
   leaveHuddle(actor: Principal, roomId: string, expectedId?: string, expectedJoinedAt?: string): Promise<z.infer<typeof C.operations.leaveHuddle.out>>;
   listActiveHuddles(actor: Principal): Promise<z.infer<typeof C.operations.listActiveHuddles.out>>;
+  startInstantMeeting(actor: Principal, input: z.infer<typeof C.operations.startInstantMeeting.in>): Promise<C.HuddleSession>;
+  previewInstantMeeting(actor: Principal, huddleId: string): Promise<C.HuddleSession>;
+  renameMeeting(actor: Principal, input: z.infer<typeof C.operations.renameMeeting.in>): Promise<{ title: string }>;
   listMeetingPlans(actor: Principal): Promise<z.infer<typeof C.operations.listMeetingPlans.out>>;
   createMeetingPlan(actor: Principal, input: C.MeetingPlanInput): Promise<C.MeetingPlan>;
   updateMeetingPlan(actor: Principal, input: z.infer<typeof C.operations.updateMeetingPlan.in>): Promise<C.MeetingPlan>;

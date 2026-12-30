@@ -26,6 +26,7 @@ import {
   MEETING_FINALIZATION_MS,
   getMeeting,
   listMeetings,
+  renameMeeting,
   type MeetingDetail,
   type MeetingSegment,
   type MeetingSummary,
@@ -37,6 +38,7 @@ import {
 } from "@/lib/workspace-messaging/meeting-report";
 import { elapsed, initials, Modal } from "./common";
 import { meetingCode } from "./meeting-code";
+import { RenameButton, RenameMeeting } from "./rename-meeting";
 import { CopyTranscript, SpeakerFilter, highlight, quote, useTranscriptSearch } from "./transcript-tools";
 import { useMeetingTasks } from "./meeting-task-provider";
 
@@ -141,15 +143,18 @@ export function History({
 export function Report({
   token,
   id,
+  selfId,
   close,
   shared,
 }: {
   token: string;
   id: string;
+  selfId?: string;
   close: () => void;
   shared: (roomId: string) => void;
 }) {
   const [detail, setDetail] = React.useState<MeetingDetail>();
+  const titleRevision = React.useRef(0);
   const [failure, setFailure] = React.useState("");
   const [retry, setRetry] = React.useState(0);
   const [settling, setSettling] = React.useState(true);
@@ -166,6 +171,7 @@ export function Report({
       else timer = setTimeout(() => void load(attempt + 1), delay);
     }
     async function load(attempt = 0) {
+      const revision = titleRevision.current;
       request = new AbortController();
       const timeout = setTimeout(() => request.abort(), 12_000);
       try {
@@ -175,7 +181,9 @@ export function Report({
           retryOrFail(attempt, "尚未确认会议结束，请稍后重新加载。");
           return;
         }
-        setDetail(m);
+        // Final transcript polling may have started before the latest title was saved.
+        setDetail((current) => current?.huddleId === id && revision !== titleRevision.current
+          ? { ...m, title: current.title } : m);
         // Cap synchronization to one window even if the server clock is ahead.
         const now = Date.now();
         deadline ??= m.endedAt
@@ -188,7 +196,7 @@ export function Report({
         if (stopped) return;
         if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
           setDetail(undefined);
-          setFailure("无法访问会议报告，请确认使用了参会账号且仍在原会话中。");
+          setFailure("无法访问会议报告，请确认使用了参会账号且仍有查看权限。");
         } else if (error instanceof ApiError && error.status < 500 && error.status !== 408) {
           setFailure("暂时无法读取会议报告，请稍后重新加载。");
         } else {
@@ -222,8 +230,15 @@ export function Report({
         </div>
       </Modal>
     );
+  const rename = async (title: string) => {
+    const saved = await renameMeeting(token, id, title, AbortSignal.timeout(12_000));
+    titleRevision.current++;
+    setDetail((current) => current?.huddleId === id ? { ...current, title: saved } : current);
+    shared(detail.roomId);
+  };
   return (
-    <ReportContent detail={detail} token={token} close={close} shared={shared} settling={settling} />
+    <ReportContent detail={detail} token={token} close={close} shared={shared} settling={settling}
+      rename={detail.endedAt && selfId && selfId === detail.startedByUserId ? rename : undefined} />
   );
 }
 
@@ -233,18 +248,21 @@ function ReportContent({
   close,
   shared,
   settling,
+  rename,
 }: {
   detail: MeetingDetail;
   token: string;
   close: () => void;
   shared: (roomId: string) => void;
   settling: boolean;
+  rename?: (title: string) => Promise<void>;
 }) {
   const { query, setQuery, speaker, setSpeaker, term, matched, reset } = useTranscriptSearch(m.segments);
   const [taskFilter, setTaskFilter] = React.useState("全部待办");
   const [active, setActive] = React.useState("");
   const [mobile, setMobile] = React.useState(false);
   const [confirm, setConfirm] = React.useState(false);
+  const [renaming, setRenaming] = React.useState(false);
   const [excerpt, setExcerpt] = React.useState("");
   const [share, setShare] = React.useState<"idle" | "sending" | "sent" | "error">("idle");
   const lastSend = React.useRef<{ text: string; id: string }>();
@@ -421,27 +439,29 @@ function ReportContent({
                 {settling ? "导出草稿" : "导出"}
                 <span className="wr-wide"> Markdown</span>
               </button>
-              <button
-                className="wr-btn wr-primary"
-                disabled={share === "sent"}
-                onClick={() => {
-                  setShare("idle");
-                  setExcerpt("");
-                  setConfirm(true);
-                }}
-              >
-                {share === "sent" ? (
-                  <>
-                    <Check size={15} />
-                    已分享
-                  </>
-                ) : (
-                  <>
-                    <Send size={15} />
-                    分享<span className="wr-wide">报告</span>
-                  </>
-                )}
-              </button>
+              {!m.standalone && (
+                <button
+                  className="wr-btn wr-primary"
+                  disabled={share === "sent"}
+                  onClick={() => {
+                    setShare("idle");
+                    setExcerpt("");
+                    setConfirm(true);
+                  }}
+                >
+                  {share === "sent" ? (
+                    <>
+                      <Check size={15} />
+                      已分享
+                    </>
+                  ) : (
+                    <>
+                      <Send size={15} />
+                      分享<span className="wr-wide">报告</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           )}
         </header>
@@ -458,7 +478,10 @@ function ReportContent({
         <div className="wr-body">
           <main className="wr-paper">
             <article>
-              <h1>{m.title}</h1>
+              <div className="wr-title">
+                <h1>{m.title}</h1>
+                {rename && <RenameButton open={() => setRenaming(true)} />}
+              </div>
               <div className="wr-meta">
                 <span>
                   <CalendarDays size={15} />
@@ -637,7 +660,10 @@ function ReportContent({
             </aside>
           )}
         </div>
-        {confirm && (
+        {rename && renaming && (
+          <RenameMeeting title={m.title} save={rename} close={() => setRenaming(false)} />
+        )}
+        {confirm && !m.standalone && (
           <Modal title="分享到原会话" close={() => share !== "sending" && setConfirm(false)}>
             <div className="mp-copy">
               <p>所有会话成员都可阅读下方消息，包括未参会的人。默认仅发送报告链接。</p>

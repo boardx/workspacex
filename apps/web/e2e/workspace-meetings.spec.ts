@@ -251,8 +251,8 @@ test("独立会议中心：预约持久化、按原会议号加入并从首页�
     await tid("rail-workspace-meetings").click();
     await expect(tid("meeting-home")).toBeVisible({ timeout: 45000 });
     await tid("open-quick").click();
-    await tid("quick-room").selectOption(roomId);
-    await tid("quick-next").click();
+    await expect(tid("quick-room")).toHaveCount(0);
+    await expect(lead.getByLabel("会议主题")).toHaveValue(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
     await expect(tid("meeting-lobby")).toBeVisible();
     await expect(tid("lobby-cam")).toHaveAttribute("aria-pressed", "false");
     await lead.getByRole("button", { name: "取消", exact: true }).click();
@@ -332,9 +332,9 @@ async function openMeeting(page: Page, info: TestInfo) {
 
   const quick = async (mode: "video" | "audio" = "video") => {
     await id("open-quick").click();
-    await id("quick-room").selectOption(roomId);
     if (mode === "audio") await id("quick-audio").click();
-    await id("quick-next").click();
+    await id("quick-invite").click();
+    await id("quick-room").selectOption(roomId);
     await expect(id("lobby-mic")).toHaveAttribute("aria-pressed", "false");
     await expect(id("lobby-cam")).toHaveAttribute("aria-pressed", "false");
     await expect(id("lobby-record")).toHaveAttribute("aria-checked", "false");
@@ -378,8 +378,9 @@ async function openMeeting(page: Page, info: TestInfo) {
       await signIn(peer, users.memberEmail, users.memberPassword);
       await peer.goto("/workspace/meetings");
       await peer.getByTestId("open-quick").click();
+      await peer.getByTestId("quick-invite").click();
       await peer.getByTestId("quick-room").selectOption(roomId);
-      await peer.getByTestId("quick-existing").click();
+      await expect(peer.getByTestId("join-meeting")).toHaveText("加入会议");
       if (video) await peer.getByTestId("lobby-cam").click();
       await peer.getByTestId("join-meeting").click();
       await expect(id("meeting-tile")).toHaveCount(2, { timeout: 25000 });
@@ -632,4 +633,107 @@ test("R10 逐字稿和历史报告", async ({ page }, info) => {
     .filter({ hasText: title })
     .click();
   await expect(page.locator(".wr-quote p")).toHaveText(quote);
+});
+
+test("独立快速会议可直接确认，改名后跨模块保持同一双向音视频通话", async ({
+  page, browser, baseURL,
+}, info) => {
+  test.setTimeout(240000);
+  const peer = await browser.newPage({ baseURL, locale: "zh-CN", permissions: ["camera", "microphone"] });
+  const id = (key: string) => page.getByTestId(key);
+  const shot = (key: string) => page.screenshot({ path: info.outputPath(key + ".png") });
+  const rename = async (title: string) => {
+    await id("meeting-rename").click();
+    await id("meeting-title-input").fill(title);
+    await id("meeting-title-save").click();
+    await expect(id("meeting-title-input")).toHaveCount(0);
+  };
+  const cameraAndMic = async (p: Page) => {
+    await p.getByTestId("lobby-cam").click();
+    await p.getByTestId("lobby-mic").click();
+    await expect(p.getByTestId("lobby-camera-size")).toContainText("×");
+    await expect(p.getByTestId("lobby-mic")).toHaveAttribute("aria-pressed", "true");
+  };
+  try {
+    await Promise.all([signIn(page, users.email, users.password), signIn(peer, users.memberEmail, users.memberPassword)]);
+    await id("rail-workspace-meetings").click();
+    await id("open-quick").click();
+    await expect(id("quick-room")).toHaveCount(0);
+    const title = await page.getByLabel("会议主题").inputValue();
+    expect(title).toMatch(/^视频会议 \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+    await expect(id("join-meeting")).toBeEnabled();
+    await page.locator("dialog.mp-lobby").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await shot("instant");
+    await cameraAndMic(page);
+    await id("join-meeting").click();
+    await expect(id("meeting-stage")).toContainText(title);
+    await expect(id("meeting-chat")).toHaveCount(0);
+    await id("meeting-invite").click();
+    const link = await page.getByLabel("会议链接").inputValue();
+    const query = new URL(link).searchParams;
+    expect(query.get("room")).toBeTruthy();
+    expect(query.get("room")).toEqual(query.get("meeting"));
+    await page.getByRole("button", { name: "关闭", exact: true }).last().click();
+    await peer.goto(link);
+    await expect(peer.getByLabel("会议主题")).toHaveValue(title, { timeout: 60000 });
+    await cameraAndMic(peer);
+    await peer.getByTestId("join-meeting").click();
+    await expect(peer.getByTestId("meeting-tile")).toHaveCount(2);
+    await expect(peer.getByTestId("meeting-rename")).toHaveCount(0);
+    const edited = "产品讨论 " + Date.now();
+    await rename(edited);
+    await expect(peer.getByTestId("meeting-stage")).toContainText(edited);
+    await expect(page.locator(".mt-tile video")).toHaveCount(2);
+    await expect(peer.locator(".mt-tile video")).toHaveCount(2);
+    // Retain object references on both ends. A page reload, replacement track
+    // or a reconnect with the same title cannot satisfy these assertions.
+    const remote = peer.locator(".mt-tile video:not(.mirror)");
+    const decoded = () => remote.evaluate((v: HTMLVideoElement) => v.getVideoPlaybackQuality().totalVideoFrames);
+    await expect.poll(decoded).toBeGreaterThan(1);
+    const received = await remote.evaluateHandle((v: HTMLVideoElement) => (v.srcObject as MediaStream).getVideoTracks()[0]!);
+    const sent = await page.locator(".mt-tile video.mirror")
+      .evaluateHandle((v: HTMLVideoElement) => (v.srcObject as MediaStream).getVideoTracks()[0]!);
+    const audio = await page.locator("audio").filter({ visible: false }).evaluateHandle((v: HTMLAudioElement) => v);
+    await expect.poll(() => audio.evaluate((v) => v.currentTime)).toBeGreaterThan(0);
+    await id("minimize-meeting").click();
+    let frames = await decoded();
+    for (const moduleKey of ["home", "workspace-messaging", "workspace-meetings"]) {
+      const before = await audio.evaluate((v) => v.currentTime);
+      await id("rail-" + moduleKey).click();
+      await expect(id("rail-" + moduleKey)).toHaveAttribute("aria-current", "page", { timeout: 90000 });
+      await expect(id("resume-meeting")).toContainText(edited);
+      await expect.poll(() => page.locator(".mt-thumb video").evaluate((v: HTMLVideoElement) => v.videoWidth))
+        .toBeGreaterThan(0);
+      await expect.poll(() => audio.evaluate((v) => v.isConnected && !v.paused ? v.currentTime : -1)).toBeGreaterThan(before);
+      await expect.poll(decoded).toBeGreaterThan(frames);
+      frames = await decoded();
+      expect(await sent.evaluate((track) => track.readyState)).toBe("live");
+      expect(await received.evaluate((track) => track.readyState)).toBe("live");
+      await expect(peer.getByTestId("meeting-tile")).toHaveCount(2);
+      if (moduleKey === "home") await expect(id("home-screen")).toBeVisible();
+      await shot(moduleKey);
+    }
+    await id("resume-meeting").click();
+    await expect(id("meeting-tile")).toHaveCount(2);
+    expect(await page.locator(".mt-tile video.mirror")
+      .evaluate((v: HTMLVideoElement, track) => (v.srcObject as MediaStream).getVideoTracks()[0] === track, sent)).toBe(true);
+    await shot("resumed");
+    await id("meeting-end").click();
+    await id("end-for-all").click();
+    await expect(id("meeting-report")).toContainText(edited);
+    await expect.poll(() => sent.evaluate((track) => track.readyState)).toBe("ended");
+    await expect(id("resume-meeting")).toHaveCount(0);
+    const finalTitle = edited + " · 复盘";
+    await rename(finalTitle);
+    await id("report-back").click();
+    const history = page.getByTestId(/^past-/).filter({ hasText: finalTitle });
+    await expect(history).toBeVisible();
+    await page.reload();
+    await expect(history).toBeVisible({ timeout: 60000 });
+  } catch (error) {
+    await Promise.allSettled([shot("host-error"), peer.screenshot({ path: info.outputPath("peer-error.png") })]);
+    throw error;
+  } finally {
+    await peer.close();
+  }
 });

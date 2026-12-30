@@ -7,6 +7,7 @@ import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 
 const api = vi.hoisted(() => ({
   getMeeting: vi.fn(),
+  renameMeeting: vi.fn(),
   updateMeetingParticipant: vi.fn(),
   appendMeetingSegment: vi.fn(),
   setMeetingRecording: vi.fn(),
@@ -137,6 +138,28 @@ beforeEach(() => {
   api.appendMeetingSegment.mockImplementation(async (_token, _id, segment) => ({
     ...segment, userId: "a", displayName: "a", sequence: 1,
   }));
+});
+
+it("会中改名不会覆盖其他参会人的更新，也不会被迟到的轮询覆盖", async () => {
+  const { call, publish } = setup();
+  await tick();
+  let resolve!: (value: string) => void;
+  api.renameMeeting.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  const saving = call.rename("产品同步");
+  const latest = meeting();
+  latest.participants[1]!.handRaised = true;
+  publish(latest);
+  let poll!: (value: unknown) => void;
+  api.getMeeting.mockReturnValueOnce(new Promise((done) => { poll = done; }));
+  await vi.advanceTimersByTimeAsync(2500);
+  resolve("产品同步");
+  await saving;
+  poll({ session: meeting(), segments: [] });
+  await tick();
+  expect(call.snapshot().session).toEqual({ ...latest, title: "产品同步" });
+  publish({ ...latest, title: "产品同步二次修改" });
+  expect(call.snapshot().session.title).toBe("产品同步二次修改");
+  expect(release).not.toHaveBeenCalled();
 });
 
 it("retries the current device state on the next healthy poll and clears only its failure notice", async () => {

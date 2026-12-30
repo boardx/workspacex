@@ -398,6 +398,9 @@
   max-height: 8em;
   resize: vertical;
 }
+.mp-settings textarea[rows="1"] {
+  resize: none;
+}
 .mp-settings textarea:read-only {
   background: var(--mp-mute);
   border-color: transparent;
@@ -780,4 +783,68 @@
     height: 48px;
     font-size: 18px;
   }
+}
+.mp-quick-mode {
+  display: flex;
+  padding: 4px;
+  margin-bottom: 19px;
+  border-radius: 10px;
+  background: var(--mp-mute);
+}
+.mp-quick-mode button {
+  flex: 1;
+  padding: 8px;
+  border-radius: 7px;
+}
+.mp-quick-mode button[aria-pressed="true"] {
+  color: #2353cb;
+  background: white;
+  font-weight: 550;
+  box-shadow: 0 1px 4px rgb(15 41 76 / 10%);
+}
+.mp-quick-invite {
+  margin-top: 12px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid var(--mp-edge);
+}
+.mp-quick-invite button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 13px;
+  color: var(--mp-subtle);
+}
+.mp-quick-invite button:hover {
+  color: var(--mp-green);
+}
+.mp-quick-invite svg:last-child {
+  margin-left: auto;
+}
+.mp-quick-invite button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.mp-quick-invite fieldset,
+.mp-quick-invite label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.mp-quick-invite :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--mp-edge);
+  border-radius: 7px;
+  color: inherit;
+  background: white;
+  font-weight: 400;
+}
+.mp-quick-invite p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mp-quick-invite [role="alert"] {
+  color: #ad382b;
 }

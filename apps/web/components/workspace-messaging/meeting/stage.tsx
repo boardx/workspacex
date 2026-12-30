@@ -30,8 +30,11 @@ import { useLiveCaptions } from "./use-live-captions";
 import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 import type { MeetingCall } from "@/lib/workspace-messaging/meeting-call";
 import { DeviceChooser, elapsed, initials, Modal } from "./common";
+import { MiniMeeting } from "./mini-meeting";
 import { MeetingVideo } from "./meeting-video";
 import { meetingCode } from "./meeting-code";
+import { instantAccess, meetingLink } from "./meeting-link";
+import { RenameButton, RenameMeeting } from "./rename-meeting";
 import { Panels, type Tab } from "./panels";
 
 import { MeetingAudio as Audio } from "./meeting-audio";
@@ -190,12 +193,11 @@ function Tool({
     </div>
   );
 }
-function Invite({ id, code, room, title, roomName, close }: {
-  id: string; code: string; room: string; title: string; roomName: string; close: () => void;
+function Invite({ id, code, room, title, roomName, standalone, close }: {
+  id: string; code: string; room: string; title: string; roomName: string; standalone?: boolean; close: () => void;
 }) {
-  const link = new URL("/workspace/messages", window.location.href);
-  link.searchParams.set("room", room);
-  link.searchParams.set("meeting", id);
+  const link = meetingLink(room, id, standalone);
+  const access = standalone ? instantAccess : roomName + " · 仅原会话成员可加入";
   type CopyKind = "link" | "text" | "code";
   const [copied, setCopied] = React.useState<CopyKind>();
   const [failed, setFailed] = React.useState(false);
@@ -204,8 +206,8 @@ function Invite({ id, code, room, title, roomName, close }: {
     setCopied(undefined);
     try {
       await navigator.clipboard.writeText(
-        kind === "code" ? code : kind === "link" ? link.href : [
-          title, "会议号 " + code, roomName + " · 仅原会话成员可加入", link.href,
+        kind === "code" ? code : kind === "link" ? link : [
+          title.replace(/[\r\n]+/g, " "), ...(standalone ? [] : ["会议号 " + code]), access, link,
         ].join("\n"),
       );
       setCopied(kind);
@@ -217,21 +219,23 @@ function Invite({ id, code, room, title, roomName, close }: {
     <Modal title="邀请成员" close={close}>
       <div className="mp-copy">
         <strong>{title}</strong>
-        <p>{roomName} · 仅原会话成员可凭会议号或链接加入会议。</p>
-        <div className="mt-code">
-          <span>会议号 <b>{code}</b></span>
-          <button className="mp-secondary" data-testid="meeting-copy-code" onClick={() => void copy("code")}>
-            {copied === "code" ? <Check size={15} /> : <Copy size={15} />}
-            {copied === "code" ? "已复制" : "复制会议号"}
-          </button>
-        </div>
+        <p>{standalone ? access + "。" : roomName + " · 仅原会话成员可凭会议号或链接加入会议。"}</p>
+        {!standalone && (
+          <div className="mt-code">
+            <span>会议号 <b>{code}</b></span>
+            <button className="mp-secondary" data-testid="meeting-copy-code" onClick={() => void copy("code")}>
+              {copied === "code" ? <Check size={15} /> : <Copy size={15} />}
+              {copied === "code" ? "已复制" : "复制会议号"}
+            </button>
+          </div>
+        )}
         <input
           aria-label="会议链接"
           readOnly
-          value={link.href}
+          value={link}
           onClick={(e) => e.currentTarget.select()}
         />
-        {failed && <p>无法访问剪贴板，请选中会议号或链接手动复制。</p>}
+        {failed && <p>无法访问剪贴板，请选中链接手动复制。</p>}
       </div>
       <footer>
         <button className="mp-secondary" onClick={close}>
@@ -284,8 +288,9 @@ export function Stage({
     window.innerWidth >= 960 ? "转录" : undefined,
   );
   const [dialog, setDialog] = React.useState<
-    "end" | "invite" | "consent" | "audioinput" | "videoinput" | "devices"
+    "end" | "invite" | "consent" | "audioinput" | "videoinput" | "devices" | "rename"
   >();
+  const [audioControls, setAudioControls] = React.useState<HTMLDivElement | null>(null);
   const draft = useChatDraft(token, session.roomId);
   const [speaker, setSpeaker] = React.useState<string>();
   const [captions, setCaptions] = React.useState(state.record);
@@ -320,6 +325,7 @@ export function Stage({
   const [handoff, setHandoff] = React.useState(false);
   React.useEffect(() => {
     if (host && !wasHost.current) setHandoff(true);
+    if (!host && wasHost.current) setDialog((current) => current === "rename" ? undefined : current);
     wasHost.current = host;
   }, [host]);
   React.useEffect(() => {
@@ -369,7 +375,7 @@ export function Stage({
         : "准备转录…";
   const duration = elapsed(now - Date.parse(session.startedAt));
   const audio = [...media.remote].map(([id, stream]) =>
-    stream.getAudioTracks().length ? <Audio key={id} stream={stream} /> : null,
+    stream.getAudioTracks().length ? <Audio key={id} stream={stream} controls={audioControls} /> : null,
   );
   const micAction = media.mic ? "静音" : media.deviceErrors?.mic ? "重试开麦" : "解除静音";
   const camAction = media.deviceErrors?.cam ? "重试开镜" : media.sharing
@@ -406,11 +412,12 @@ export function Stage({
     );
   return (
     <>
+      {audio}
       {mini ? (
-        <div className="mp-ui mt-mini">
-          {audio}
+        <MiniMeeting call={call} media={media} people={people} mirror={mirror} pin={pin}>
           <button className="mt-resume" data-testid="resume-meeting" aria-label="返回会议" onClick={() => minimize(false)}>
-            <b>{session.title}</b> {duration} · 返回会议
+            <b title={session.title}>{session.title}</b>
+            <small>{duration} · 返回会议</small>
           </button>
           {raised > 0 && <span role="status">{raised} 人举手</span>}
           <button aria-label={micAction} title={micAction} onClick={toggleMic}>
@@ -426,11 +433,11 @@ export function Stage({
             </button>
           )}
           {state.record && <span>{recordingStatus}</span>}
-          {error && <span>{error}</span>}
-        </div>
+          {error && <span role="alert">{error}</span>}
+        </MiniMeeting>
       ) : (
         <Modal full title={session.title} close={() => minimize(true)}>
-          <div className="mt-room" data-testid="meeting-stage" onKeyDown={(e) => {
+          <div ref={setAudioControls} className="mt-room" data-testid="meeting-stage" onKeyDown={(e) => {
             if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.nativeEvent.isComposing || dialog ||
                 (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest("input,textarea,select")))) return;
             if (e.code === "KeyV") layout.toggleLayout();
@@ -439,11 +446,11 @@ export function Stage({
             else return;
             e.preventDefault();
           }}>
-            {audio}
             <header className="mt-bar">
               <div className="mt-bar-left">
                 <ShieldCheck size={19} />
                 <b title={session.title}>{session.title}</b>
+                {host && <RenameButton open={() => setDialog("rename")} />}
                 <span className="mt-time">{duration}</span>
                 {state.record && (
                   <button
@@ -611,13 +618,15 @@ export function Stage({
                   click={() => toggleTab("成员")}
                   active={openTab === "成员"}
                 />
-                <Tool
-                  id="meeting-chat"
-                  label="聊天"
-                  icon={<MessageCircle />}
-                  click={() => toggleTab("聊天")}
-                  active={openTab === "聊天"}
-                />
+                {!session.standalone && (
+                  <Tool
+                    id="meeting-chat"
+                    label="聊天"
+                    icon={<MessageCircle />}
+                    click={() => toggleTab("聊天")}
+                    active={openTab === "聊天"}
+                  />
+                )}
                 <Tool
                   id="meeting-captions"
                   label="字幕"
@@ -681,7 +690,10 @@ export function Stage({
           )}
           {dialog === "invite" && (
             <Invite id={session.huddleId} code={meetingCode(session.planId ?? session.huddleId)}
-              room={session.roomId} roomName={session.roomName} title={session.title} close={close} />
+              room={session.roomId} roomName={session.roomName} standalone={session.standalone} title={session.title} close={close} />
+          )}
+          {dialog === "rename" && (
+            <RenameMeeting title={session.title} save={(title) => call.rename(title)} close={close} />
           )}
           {dialog === "devices" && (
             <Modal title="设备设置" close={close}>

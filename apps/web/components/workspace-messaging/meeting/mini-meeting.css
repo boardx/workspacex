@@ -1,0 +1,55 @@
+.mt-mini {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 49;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - 16px);
+  padding: 7px 9px 7px 4px;
+  border: 1px solid #ffffff24;
+  border-radius: 15px;
+  box-shadow: 0 8px 28px #0c18282b, 0 1px 4px #12151929;
+  background: #20242c;
+  color: white;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.mt-mini button {
+  flex: none;
+  padding: 0 11px;
+  min-height: 40px;
+  border-radius: 9px;
+}
+.mt-mini button:hover { background: #ffffff1a; }
+.mt-mini .mt-grip {
+  padding: 0 2px;
+  touch-action: none;
+  cursor: grab;
+  color: #adb3bd;
+}
+.mt-mini .mt-grip:active { cursor: grabbing; }
+.mt-mini .mt-resume { display: grid; text-align: left; }
+.mt-mini .mt-resume b { max-width: min(26vw, 230px); overflow: hidden; text-overflow: ellipsis; }
+.mt-mini .mt-resume small { color: #8aebc9; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mt-mini .mt-stop, .mt-mini > [role="alert"] { color: #ffb5ad; }
+.mt-mini > span { color: #8aebc9; font-size: 12px; }
+.mt-thumb {
+  position: relative;
+  flex: 0 0 76px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: #333b49;
+}
+.mt-thumb .mt-video-status { inset: 0; font-size: 10px; white-space: normal; }
+.mt-thumb .mt-video-status button { padding: 0 4px; font-size: 10px; }
+@media (max-width: 600px) {
+  .mt-mini { gap: 2px; padding-inline: 3px; }
+  .mt-mini button { padding-inline: 6px; }
+  .mt-mini .mt-resume b { max-width: 110px; }
+  .mt-thumb { flex-basis: 54px; height: 38px; }
+}

@@ -70,10 +70,12 @@ interface Snapshot {
   historyFailed: boolean;
 }
 
-export function useSchedule(token: string, refreshKey: number) {
+export function useSchedule(token: string, refreshKey: number, currentRoom: string | null) {
   const [snapshot, set] = useState<Snapshot>();
   const [revision, inc] = useState(0);
   const reload = () => inc((n) => n + 1);
+  // Leaving a standalone meeting may remove the last room subscription
+  // before its final update arrives. Re-fetch history on call transitions.
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
@@ -91,7 +93,7 @@ export function useSchedule(token: string, refreshKey: number) {
       },
     );
     return () => controller.abort();
-  }, [token, refreshKey, revision]);
+  }, [token, refreshKey, revision, currentRoom]);
   return { snapshot, reload };
 }
 

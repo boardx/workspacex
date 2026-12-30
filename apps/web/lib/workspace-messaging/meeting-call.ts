@@ -7,6 +7,7 @@ import {
   endMeeting,
   getMeeting,
   leaveMeeting,
+  renameMeeting,
   setMeetingRecording,
   updateMeetingParticipant,
   type HuddleSession,
@@ -371,6 +372,17 @@ export class MeetingCall {
     this.update({
       handRaised: !this.state.session.participants.find((p) => p.userId === this.selfId)?.handRaised,
     });
+  }
+
+  async rename(title: string) {
+    const session = this.state.session;
+    const saved = await this.request((signal) =>
+      renameMeeting(this.token, session.huddleId, title, signal),
+    );
+    if (this.disposed || this.finishMode || this.state.session.title !== session.title) return;
+    // Ignore older polls, but preserve participant updates received during the save.
+    this.revision++;
+    this.patch({ session: { ...this.state.session, title: saved } });
   }
 
   flush(): Promise<void> {

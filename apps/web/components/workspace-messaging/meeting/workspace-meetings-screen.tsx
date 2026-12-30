@@ -4,13 +4,12 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { useEdition } from "@/lib/edition";
-import { listActiveHuddles, listChannels, listDirectRooms, type HuddleSession } from "@/lib/workspace-messaging/api";
+import { listActiveHuddles, listChannels, listDirectRooms } from "@/lib/workspace-messaging/api";
 import { useWorkspaceYjs, useWorkspaceYjsEvent } from "@/lib/workspace-messaging/use-workspace-yjs";
+import { useMeetingSession } from "./meeting-session";
 import { MeetingCenter } from "./center";
+import type { QuickDirectory } from "./lobby";
 import { Meetings, type MeetingControls } from "./meetings";
-
-type Room = { roomId: string; name: string };
-type Directory = { rooms: Room[]; active: HuddleSession[] };
 
 export function WorkspaceMeetingsScreen() {
   const context = useOptionalSession();
@@ -30,15 +29,11 @@ function WorkspaceAgenda({ token, selfId, name }: { token: string; selfId: strin
   const router = useRouter();
   const controls = React.useRef<MeetingControls>(null);
   const { client, connectionState } = useWorkspaceYjs(token || null);
-  const [currentRoom, setRoom] = React.useState<string | null>(null);
-  const [directory, setDirectory] = React.useState<Directory>({ rooms: [], active: [] });
+  const currentRoom = useMeetingSession()?.roomId ?? null;
+  const [directory, setDirectory] = React.useState<QuickDirectory>({ rooms: [], active: [] });
   const [liveStatus, setLiveStatus] = React.useState<"loading" | "ready" | "failed">("loading");
   const [failed, setFailed] = React.useState(false);
   const [refreshKey, refresh] = React.useReducer((n: number) => n + 1, 0);
-
-  React.useEffect(() => {
-    if (currentRoom && client) return client.subscribeRoom(currentRoom);
-  }, [currentRoom, client]);
 
   // Refresh both the agenda and membership scope when a background tab returns.
   React.useEffect(() => {
@@ -87,7 +82,7 @@ function WorkspaceAgenda({ token, selfId, name }: { token: string; selfId: strin
       setFailed(true);
     });
     return () => request.abort();
-  }, [token, refreshKey, connectionState]);
+  }, [token, refreshKey, connectionState, currentRoom]);
 
   useWorkspaceYjsEvent(client, (event) => {
     if (event.type !== "huddle-updated") return;
@@ -129,6 +124,7 @@ function WorkspaceAgenda({ token, selfId, name }: { token: string; selfId: strin
       />
       <Meetings
         ref={controls}
+        quickDirectory={directory}
         token={token}
         selfId={selfId}
         name={name}
@@ -139,10 +135,6 @@ function WorkspaceAgenda({ token, selfId, name }: { token: string; selfId: strin
         joinSpatial={async (invitation) => {
           const query = new URLSearchParams({ room: invitation.roomId, meeting: invitation.huddleId });
           router.push("/workspace/messages?" + query);
-        }}
-        onRoom={(room) => {
-          setRoom(room);
-          refresh();
         }}
         onShared={refresh}
       />

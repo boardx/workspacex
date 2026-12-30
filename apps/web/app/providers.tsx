@@ -4,6 +4,7 @@ import { I18nProvider } from "@/lib/i18n/provider";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
 import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MeetingSessionProvider } from "@/components/workspace-messaging/meeting/meeting-session";
 import { SessionProvider } from "@/components/session/session-provider";
 import { CreditConsumptionNotice } from "@/components/billing/credit-consumption-notice";
 import { GlobalErrorReporter } from "@/components/system/global-error-reporter";
@@ -49,7 +50,9 @@ export function Providers(
           <GlobalErrorReporter />
           <CreditConsumptionNotice />
           <DisablePageZoom />
-          <BrowserTitleProvider>{children}</BrowserTitleProvider>
+          <MeetingSessionProvider>
+            <BrowserTitleProvider>{children}</BrowserTitleProvider>
+          </MeetingSessionProvider>
         </SessionProvider>
       </EditionProvider>
     </QueryClientProvider>

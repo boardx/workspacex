@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Stage } from "@/components/workspace-messaging/meeting/stage";
 import { meetingCode } from "@/components/workspace-messaging/meeting/meeting-code";
@@ -12,6 +12,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function setup() {
@@ -34,16 +35,88 @@ function setup() {
     unsaved: 0, busy: false, closing: false, ended: false,
   };
   const client = { onEvent: () => vi.fn() } as unknown as WorkspaceYjsClient;
+  const rename = vi.fn().mockResolvedValue(undefined);
   const call = {
+    rename,
     media: {}, selfId: "a", subscribe: () => vi.fn(), snapshot: () => state,
   } as unknown as MeetingCall;
-  const view = () => (
+  const view = (mini = false) => (
     <Stage call={call} client={client} connected token="token" abandon={vi.fn()}
-      mirror mini={false} minimize={vi.fn()} />
+      mirror mini={mini} minimize={vi.fn()} />
   );
-  const { rerender } = render(view());
-  return { state, update: () => rerender(view()) };
+  const { rerender, container } = render(view());
+  return { state, rename, container, update: (mini = false) => rerender(view(mini)) };
 }
+
+it("独立会议只提供组织内邀请链接，不提供无效的会话或会议号入口", async () => {
+  const copy = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText: copy } });
+  const { state, update } = setup();
+  state.session.standalone = true;
+  state.session.roomId = state.session.huddleId;
+  update();
+  expect(screen.queryByTestId("meeting-chat")).toBeNull();
+  fireEvent.click(screen.getByTestId("meeting-invite"));
+  const link = window.location.origin + "/workspace/meetings?room=meeting&meeting=meeting";
+  expect(screen.getByLabelText("会议链接")).toHaveValue(link);
+  expect(screen.queryByTestId("meeting-copy-code")).toBeNull();
+  fireEvent.click(screen.getByText("复制邀请文字"));
+  await screen.findByText("邀请已复制");
+  expect(copy).toHaveBeenCalledWith("例会\n仅本组织成员可凭邀请链接加入\n" + link);
+});
+
+it("主持人可以稍后改名，保留保存失败的草稿，移交主持权后撤去入口", async () => {
+  const { state, rename, update } = setup();
+  rename.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(screen.getByTestId("meeting-rename"));
+  const input = screen.getByLabelText("会议名称");
+  const save = screen.getByTestId("meeting-title-save");
+  expect(input).toHaveValue("例会");
+  expect(input).toHaveAttribute("maxlength", "160");
+  expect(save).toBeDisabled();
+  fireEvent.change(input, { target: { value: "  " } });
+  expect(save).toBeDisabled();
+  fireEvent.change(input, { target: { value: " 产品同步  " } });
+  fireEvent.click(save);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/未能保存/);
+  expect(input).toHaveValue(" 产品同步  ");
+  fireEvent.click(save);
+  await waitFor(() => expect(input).not.toBeInTheDocument());
+  expect(rename).toHaveBeenCalledWith("产品同步");
+  fireEvent.click(screen.getByTestId("meeting-rename"));
+  state.session.hostUserId = "b";
+  update();
+  expect(screen.queryByTestId("meeting-title-input")).toBeNull();
+  expect(screen.queryByTestId("meeting-rename")).toBeNull();
+});
+
+it("最小化和恢复共用同一远端音轨，播放重试按钮可在当前窗口操作", async () => {
+  vi.stubGlobal("MediaStream", class {
+    constructor(private tracks: MediaStreamTrack[]) {}
+    getAudioTracks() { return this.tracks; }
+    getVideoTracks() { return []; }
+  });
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue()
+    .mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
+  const { state, update, container } = setup();
+  const track = Object.assign(new EventTarget(), { kind: "audio" }) as MediaStreamTrack;
+  state.media.remote = new Map([["b", new MediaStream([track])]]);
+  update();
+  const button = "点击播放会议声音";
+  expect((await screen.findByText(button)).closest("dialog")).toBeTruthy();
+  const player = container.querySelector("audio")!;
+  const bound = player.srcObject;
+  update(true);
+  expect(screen.getByText(button).closest("dialog")).toBeNull();
+  expect(container.querySelector("audio")).toBe(player);
+  update(false);
+  expect(screen.getByText(button).closest("dialog")).toBeTruthy();
+  expect(player.srcObject).toBe(bound);
+  expect(play).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByText(button));
+  await waitFor(() => expect(screen.queryByText(button)).toBeNull());
+  expect(play).toHaveBeenCalledTimes(2);
+});
 
 it("keeps the scheduled meeting number while the invitation URL targets the active session", async () => {
   const copy = vi.fn().mockResolvedValue(undefined);

@@ -14,13 +14,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MEETING_ALREADY_JOINED, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST } from "@repo/contracts/workspace-messaging";
 import { ApiError } from "@/lib/api-client";
-import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
+import { acquireWorkspaceYjsClient, type WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 import { listActiveHuddles } from "@/lib/workspace-messaging/api";
-import { joinMeeting, leaveMeeting, listMeetings, type HuddleSession } from "@/lib/workspace-messaging/meeting-api";
+import { joinMeeting, leaveMeeting, listMeetings, previewInstantMeeting, type HuddleSession } from "@/lib/workspace-messaging/meeting-api";
 import { MeetingCall } from "@/lib/workspace-messaging/meeting-call";
+import { useMeetingSession, type MeetingWindowProps } from "./meeting-session";
 import { MeetingTaskProvider } from "./meeting-task-provider";
 import { Modal } from "./common";
-import { Lobby, type Intent } from "./lobby";
+import { Lobby, type Intent, type QuickDirectory } from "./lobby";
 import { History, Report } from "./report";
 import { Stage } from "./stage";
 import "./base.css";
@@ -112,10 +113,10 @@ interface Props {
   local: boolean;
   client: WorkspaceYjsClient | null;
   connected: boolean;
-  onRoom: (room: string | null) => void;
   onShared: (room: string) => void;
   selectLinkedRoom?: (room: string) => void;
   joinSpatial: (invitation: HuddleSession) => Promise<void>;
+  quickDirectory?: QuickDirectory;
   beforeJoin?: () => void;
   blocked: boolean;
 }
@@ -130,7 +131,7 @@ function MeetingLinks({ onChange }: { onChange: (query: string) => void }) {
 }
 
 export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetings(
-  { token, selfId, name, local, client, connected, onRoom, onShared, beforeJoin, blocked, selectLinkedRoom, joinSpatial },
+  { token, selfId, name, local, client, connected, onShared, quickDirectory, beforeJoin, blocked, selectLinkedRoom, joinSpatial },
   ref,
 ) {
   const [intent, setIntent] = React.useState<Intent>();
@@ -141,33 +142,19 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
   const [report, setReport] = React.useState("");
   const [message, setMessage] = React.useState<string | { endedMeeting: string }>("");
   const [needsCloud, setNeedsCloud] = React.useState(false);
-  const [mini, minimize] = React.useState(false);
-  const [call, setCall] = React.useState<MeetingCall>();
-  const [mirror, setMirror] = React.useState(true);
-  const current = React.useRef<MeetingCall>();
+  const host = useMeetingSession();
   const generation = React.useRef(0);
-  const onRoomRef = React.useRef(onRoom);
-  onRoomRef.current = onRoom;
-  const abandon = React.useCallback(() => {
-    generation.current++;
-    const live = current.current;
-    current.current = undefined;
-    if (!live) return;
-    live.abandon();
-    setCall(undefined);
-    minimize(false);
-    onRoomRef.current(null);
-  }, []);
+  React.useEffect(() => () => { generation.current++; }, [local, token, client]);
   React.useEffect(() => {
-    window.addEventListener("pagehide", abandon);
+    if (!host) return;
+    host.onShared.current = onShared;
     return () => {
-      window.removeEventListener("pagehide", abandon);
-      abandon();
+      if (host.onShared.current === onShared) host.onShared.current = undefined;
     };
-  }, [abandon, local, token, client]);
+  }, [host, onShared]);
   const open = (next: Intent) => {
-    if (current.current) {
-      minimize(false);
+    if (host?.roomId) {
+      host.resume();
       return;
     }
     if (local || next.roomId.startsWith("local-")) {
@@ -182,14 +169,15 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
   };
   React.useImperativeHandle(ref, () => ({
     open,
-    resume: () => minimize(false),
+    resume: () => host?.resume(),
     report: setReport,
     history: (room) => {
       if (local || room.startsWith("local-")) setNeedsCloud(true);
       else setHistory(room);
     },
   }));
-  const linkedRoom = new URLSearchParams(query).get("room");
+  const link = new URLSearchParams(query);
+  const linkedRoom = link.get("room") === link.get("meeting") ? null : link.get("room");
   React.useEffect(() => {
     if (linkedRoom) selectLinkedRoom?.(linkedRoom);
   }, [linkedRoom, selectLinkedRoom]);
@@ -207,8 +195,8 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       setReport(reportId);
       return;
     }
-    if (current.current) {
-      minimize(false);
+    if (host?.roomId) {
+      host.resume();
       return;
     }
     if (blocked) {
@@ -219,9 +207,19 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
     setMessage("");
     setSpatial(undefined);
     setIntent(undefined);
-    void listActiveHuddles(token)
+    // Standalone invitations carry the full meeting UUID, never just its
+    // short display number. They do not require a conversation directory.
+    const lookup = roomId === expectedId
+      ? previewInstantMeeting(token, expectedId, request.signal)
+          .then((item) => ({ items: [item] }))
+          .catch((error: unknown) => {
+            if (error instanceof ApiError && error.reasonCode === "ROOM_NOT_FOUND") return { items: [] };
+            throw error;
+          })
+      : listActiveHuddles(token, request.signal);
+    void lookup
       .then(async ({ items }) => {
-        if (request.signal.aborted || current.current) return;
+        if (request.signal.aborted || host?.roomId) return;
         const meeting = items.find((m) => m.active && m.roomId === roomId && m.huddleId === expectedId);
         if (!meeting) {
           // Only the server's attendee-scoped history can confirm that this invitation ended.
@@ -234,7 +232,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
           } catch {
             // Missing access and inaccessible history must not disclose meeting details.
           }
-          if (request.signal.aborted || current.current) return;
+          if (request.signal.aborted || host?.roomId) return;
           setMessage(ended && expectedId
             ? { endedMeeting: expectedId }
             : "会议已结束或你没有此会话的访问权限。");
@@ -251,7 +249,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
           roomName: meeting.roomName,
           mode: meeting.mode === "audio" ? "audio" : "video",
           name: meeting.title,
-          count: meeting.participants.length,
+          count: meeting.participants.length || undefined,
         });
       })
       .catch(() => {
@@ -262,12 +260,13 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
         const url = new URL(window.location.href);
         if (request.signal.aborted || url.searchParams.toString() !== query) return;
         url.searchParams.delete("meeting");
+        if (roomId === expectedId) url.searchParams.delete("room");
         window.history.replaceState(null, "", url);
       });
     return () => request.abort();
-  }, [local, token, query, blocked]);
-  async function enter(stream: MediaStream, title: string, record: boolean, mirrorPreview: boolean) {
-    if (!client || !intent || !connected || current.current)
+  }, [local, token, query, blocked, host]);
+  async function enter(stream: MediaStream, title: string, record: boolean, mirrorPreview: boolean, intent: Intent) {
+    if (!client || !connected || host?.roomId)
       throw new Error("会议服务尚未连接，请稍后重试。");
     beforeJoin?.();
     const gen = generation.current;
@@ -287,27 +286,31 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
         throw new Error("会议中已有该账号，请从原设备离会后重试。");
       throw e;
     });
-    if (gen !== generation.current || !meeting.meeting) {
+    const attached = gen === generation.current && meeting.meeting && host?.attach({
+      token,
+      Window: MeetingWindow,
+      create(finished) {
+        // Hold our own lease before the entry page can unmount. The shared
+        // transport and room subscription outlive both agenda and chat.
+        const lease = acquireWorkspaceYjsClient(token);
+        const unsubscribe = lease.client.subscribeRoom(meeting.roomId);
+        const release = () => { unsubscribe(); lease.release(); };
+        try {
+          const call = new MeetingCall(token, selfId, lease.client, meeting, stream, record, finished);
+          return { call, client: lease.client, release, mirror: mirrorPreview };
+        } catch (error) {
+          release();
+          throw error;
+        }
+      },
+    });
+    if (!attached) {
       stream.getTracks().forEach((t) => t.stop());
       const seat = meeting.participants.find((participant) => participant.userId === selfId);
       if (meeting.meeting && seat)
-        await leaveMeeting(token, intent.roomId, meeting.huddleId, undefined, seat.joinedAt);
+        await leaveMeeting(token, meeting.roomId, meeting.huddleId, undefined, seat.joinedAt);
       throw new Error("会议已变化，请重新选择会议。");
     }
-    const instance = new MeetingCall(token, selfId, client, meeting, stream, record, (id, reason) => {
-      if (gen !== generation.current) return;
-      current.current = undefined;
-      setCall(undefined);
-      onRoom(null);
-      minimize(false);
-      if (reason) setMessage(reason);
-      if (id) setReport(id);
-    });
-    current.current = instance;
-    setMirror(mirrorPreview);
-    setCall(instance);
-    minimize(false);
-    onRoom(intent.roomId);
     setIntent(undefined);
   }
   return (
@@ -338,7 +341,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
           <DialogContent>
             <DialogTitle>在团队空间开会</DialogTitle>
             <DialogDescription>
-              多人会议需要团队账号。请切换到云端，在团队频道或同事会话中发起会议。本地对话不会随会议发送。
+              多人会议需要团队账号。请切换到云端后发起会议。本地对话不会随会议发送。
             </DialogDescription>
             <EditionSwitch />
           </DialogContent>
@@ -365,21 +368,10 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
           key={intent.expectedId ?? intent.planId ?? intent.roomId}
           name={name}
           intent={intent}
+          quickDirectory={quickDirectory}
           ready={!!client && connected}
           join={enter}
           close={() => setIntent(undefined)}
-        />
-      )}
-      {call && client && (
-        <Stage
-          mirror={mirror}
-          client={client}
-          abandon={abandon}
-          call={call}
-          token={token}
-          connected={connected}
-          mini={mini}
-          minimize={minimize}
         />
       )}
       {history && !report && (
@@ -388,6 +380,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       {report && (
         <Report
           key={report}
+          selfId={selfId}
           token={token}
           id={report}
           close={() => {
@@ -400,3 +393,25 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
     </MeetingTaskProvider>
   );
 });
+
+
+// Pass this view to the root provider only when a call actually starts.
+// The shared socket remains the authority for connectivity after navigation.
+function MeetingWindow({ selfId, token, live, outcome, mini, minimize, close, shared }: MeetingWindowProps) {
+  const client = live?.client;
+  const subscribe = React.useCallback((notify: () => void) => client?.onState(notify) ?? (() => {}), [client]);
+  const connected = React.useSyncExternalStore(subscribe, () => client?.connectionState === "connected");
+  if (live) {
+    return <Stage mirror={live.mirror} client={live.client} abandon={close} call={live.call}
+      token={token} connected={connected} mini={mini} minimize={minimize} />;
+  }
+  if (outcome?.report) {
+    return <Report selfId={selfId} token={token} id={outcome.report} close={close} shared={shared} />;
+  }
+  return (
+    <Modal title="会议提示" close={close}>
+      <p className="mp-copy">{outcome?.reason}</p>
+      <footer><button className="mp-primary" onClick={close}>知道了</button></footer>
+    </Modal>
+  );
+}

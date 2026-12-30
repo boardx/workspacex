@@ -182,6 +182,23 @@ export class WorkspaceMessagingController {
     return this.respond(() => this.messaging.listActiveHuddles(principal));
   }
 
+  @Post(ops.startInstantMeeting.path)
+  startInstantMeeting(@CurrentPrincipal() principal: Principal, @Body(new ZodBodyPipe(ops.startInstantMeeting.in)) body: z.infer<typeof ops.startInstantMeeting.in>) {
+    return this.respond(() => this.messaging.startInstantMeeting(principal, body));
+  }
+
+  @Get(ops.previewInstantMeeting.path)
+  previewInstantMeeting(@CurrentPrincipal() principal: Principal, @Param("huddleId") huddleId: string) {
+    const input = validated(ops.previewInstantMeeting.in, { huddleId });
+    return this.respond(() => this.messaging.previewInstantMeeting(principal, input.huddleId));
+  }
+
+  @Patch(ops.renameMeeting.path)
+  renameMeeting(@CurrentPrincipal() principal: Principal, @Param("huddleId") huddleId: string, @Body() body: Record<string, unknown>) {
+    const input = validated(ops.renameMeeting.in, { ...body, huddleId });
+    return this.respond(() => this.messaging.renameMeeting(principal, input));
+  }
+
   @Get(ops.listMeetingPlans.path)
   listMeetingPlans(@CurrentPrincipal() principal: Principal) {
     return this.respond(() => this.messaging.listMeetingPlans(principal));
