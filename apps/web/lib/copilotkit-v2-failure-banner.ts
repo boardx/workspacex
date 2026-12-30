@@ -175,7 +175,7 @@ export async function resolveLiveRunErrorOutcome(params: {
     }
     if (wantsApprovalCheck) {
       return view.status === "awaiting_tool_permission" && view.pendingApproval
-        ? { kind: "reattach_approval", runId }
+        ? { kind: "reattach_approval", runId: confirmedId }
         : banner(codeOnly);
     }
     if (view.status !== "failed") return banner(codeOnly);
