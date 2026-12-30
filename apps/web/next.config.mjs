@@ -92,6 +92,9 @@ const nextConfig = {
    * 300s 取自实测上界（开思考的最坏情况）再留一点余量，不是拍脑袋。
    */
   experimental: {
+    // Our custom webpack hook disables Next's default workers. Isolate each
+    // compiler so a cold full build can release its heap between targets.
+    webpackBuildWorker: true,
     // Next 14 traces its optional optimizer's top-level require even when images
     // are unoptimized. Exclude only that unused server-trace dependency family.
     outputFileTracingExcludes: {
@@ -111,7 +114,6 @@ const nextConfig = {
     } : {}),
     ...(releaseBuild || desktopBuild ? {
       cpus: releaseBuild && !desktopBuild ? Math.min(2, availableParallelism()) : 1,
-      webpackBuildWorker: true,
       parallelServerCompiles: false,
       parallelServerBuildTraces: false,
     } : {}),

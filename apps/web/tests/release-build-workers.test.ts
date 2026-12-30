@@ -11,6 +11,16 @@ afterEach(() => {
   vi.resetModules();
 });
 
+it("isolates webpack compilation in regular builds with all checks enabled", async () => {
+  vi.stubEnv("WORKSPACEX_RELEASE_BUILD", "0");
+  vi.stubEnv("WORKSPACEX_DESKTOP_WEB_BUILD", "0");
+  // @ts-expect-error Next loads this configuration as executable ESM.
+  const { default: config } = await import("../next.config.mjs");
+  expect(config.experimental.webpackBuildWorker).toBe(true);
+  expect(config.typescript?.ignoreBuildErrors).not.toBe(true);
+  expect(config.eslint.ignoreDuringBuilds).not.toBe(true);
+});
+
 it.each([
   { cores: 1, desktop: false, workers: 1 },
   { cores: 8, desktop: false, workers: 2 },
