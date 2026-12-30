@@ -34,7 +34,7 @@ export function MeetingVideo({ track, userId, mine, mirror = true, share, media 
       const sync = () => {
         clear();
         if (document.hidden) return;
-        refresh = window.setTimeout(() => media.requestVideoState(userId), 3000);
+        refresh = window.setTimeout(() => media.requestVideoState(userId, share), 3000);
         timeout = window.setTimeout(() => setPhase("stalled"), 8000);
       };
       document.addEventListener("visibilitychange", sync);
@@ -89,7 +89,7 @@ export function MeetingVideo({ track, userId, mine, mirror = true, share, media 
       } else if (!mine && !recovered.current) {
         recovered.current = true;
         timer = window.setTimeout(check, 5000);
-        media.reconnectVideo(userId, track);
+        media.reconnectVideo(userId, track, share);
       } else {
         stalled();
       }
@@ -128,7 +128,7 @@ export function MeetingVideo({ track, userId, mine, mirror = true, share, media 
       document.removeEventListener("visibilitychange", watch);
       video.srcObject = null;
     };
-  }, [track, userId, mine, media, attempt]);
+  }, [track, userId, mine, media, attempt, share]);
 
   return (
     <>
@@ -152,7 +152,7 @@ export function MeetingVideo({ track, userId, mine, mirror = true, share, media 
           {phase === "stalled" ? (
             <button onClick={() => {
               if (!mine && (!track || recovered.current || track.readyState === "ended")) {
-                media.reconnectVideo(userId, track);
+                media.reconnectVideo(userId, track, share);
               }
               retry();
             }}>

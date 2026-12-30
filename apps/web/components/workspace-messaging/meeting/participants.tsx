@@ -13,6 +13,7 @@ export function Participants({
   pin,
   togglePin,
   moderate,
+  legacyScreenIds,
 }: {
   people: HuddleParticipant[];
   selfId: string;
@@ -21,6 +22,7 @@ export function Participants({
   pin?: string;
   togglePin?: (id: string) => void;
   moderate?: MeetingCall["moderate"];
+  legacyScreenIds?: ReadonlySet<string>;
 }) {
   const [query, search] = React.useState("");
   const [filter, setFilter] = React.useState("全部");
@@ -102,6 +104,7 @@ export function Participants({
         const name = p.displayName + (p.userId === selfId ? "（我）" : "");
         const host = p.userId === hostId;
         const guest = isMeetingGuestUser(p.userId);
+        const paused = p.cameraOn && legacyScreenIds?.has(p.userId);
         const status = [
           name,
           host && "主持人",
@@ -109,7 +112,7 @@ export function Participants({
           p.handRaised && "已举手",
           p.record && "已同意转录",
           p.muted ? "已静音" : "麦克风已开",
-          p.cameraOn ? (p.screenSharing ? "摄像头已暂停" : "摄像头已开") : "摄像头已关",
+          paused ? "旧版客户端共享时暂停摄像头" : p.cameraOn ? "摄像头已开" : "摄像头已关",
           p.screenSharing && "正在共享屏幕",
         ]
           .filter(Boolean)
@@ -123,6 +126,7 @@ export function Participants({
               <b>{name}</b>
             </span>
             {p.screenSharing && <MonitorUp aria-label="共享中" />}
+            {paused && <small>镜头暂停</small>}
             {host && <small>主持人</small>}
             {guest && <small>访客</small>}
             {p.handRaised && <Hand aria-hidden />}
@@ -140,13 +144,13 @@ export function Participants({
                     p.screenSharing ? "关闭摄像头并保留屏幕共享" : "关闭摄像头"}
                   aria-label={p.cameraOn ? "关闭 " + name + " 的摄像头" : name + "的摄像头已关闭"}
                   onClick={() => void stop("camera", [p])}>
-                  {p.cameraOn ? <Video size={16} /> : <VideoOff size={16} />}
+                  {p.cameraOn && !paused ? <Video size={16} /> : <VideoOff size={16} />}
                 </button>
               </>
             ) : (
               <>
                 {p.muted ? <MicOff aria-hidden /> : <Mic aria-hidden />}
-                {p.cameraOn && !p.screenSharing ? <Video aria-hidden /> : <VideoOff aria-hidden />}
+                {p.cameraOn && !paused ? <Video aria-hidden /> : <VideoOff aria-hidden />}
               </>
             )}
             {togglePin && (

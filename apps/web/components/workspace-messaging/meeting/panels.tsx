@@ -347,6 +347,7 @@ export function Panels({
         <Chat key={session.roomId} selfId={selfId} draft={draft ?? localDraft} token={token} roomId={session.roomId} roomName={session.roomName} />
       ) : (
         <Participants people={participants ?? session.participants} selfId={selfId} moderate={moderate}
+          legacyScreenIds={state.media.legacyScreenIds}
           hostId={session.hostUserId ?? session.startedByUserId} invite={invite} pin={pin} togglePin={togglePin} />
       )}
       {tab === "转录" && consent}

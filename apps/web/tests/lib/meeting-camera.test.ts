@@ -44,7 +44,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("不开镜即可选择背景，入会保留处理器和摄像头，屏幕共享独占发送轨道，结束后恢复相同视频", async () => {
+it("不开镜即可选择背景，入会和共享期间始终使用同一条处理后的视频", async () => {
   const source = video("front");
   const share = video("share");
   const output = processor();
@@ -58,10 +58,13 @@ it("不开镜即可选择背景，入会保留处理器和摄像头，屏幕共�
   camera.releasePreview();
   expect(state.local.getTracks()).toEqual([output.track]);
   expect(media.deviceId("cam")).toBe("front");
+  const cameraStream = state.local;
   await media.setShare(true);
-  expect(state.local.getTracks()).toEqual([share]);
-  expect(source.enabled).toBe(false);
+  expect(state.localScreen?.getTracks()).toEqual([share]);
+  expect(state.local).toBe(cameraStream);
+  expect(source.enabled && output.track.enabled).toBe(true);
   await media.setShare(false);
+  expect(state.localScreen).toBeUndefined();
   expect(source.enabled).toBe(true);
   expect(state.local.getTracks()[0]).toBe(output.track);
   expect(source.stop).not.toHaveBeenCalled();

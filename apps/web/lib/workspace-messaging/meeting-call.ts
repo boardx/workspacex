@@ -120,6 +120,7 @@ export class MeetingCall {
     void this.media.start(
       stream,
       session.participants.map((p) => p.userId),
+      session.participants.filter((p) => p.screenSharing).map((p) => p.userId),
     );
     void this.refresh();
   }
@@ -343,7 +344,7 @@ export class MeetingCall {
     if (micChange || cameraChange) {
       // A stop is a single-use instruction, never a request to turn a device
       // on. Run the ordinary shutdown paths, including pending captures and
-      // the camera paused behind a screen share. Acknowledge both together.
+      // the camera during a share. Leave screen capture running.
       this.applyingStop = true;
       if (micChange) void this.media.setMic(false);
       if (cameraChange) void this.media.setCamera(false);
@@ -355,7 +356,10 @@ export class MeetingCall {
       clearTimeout(this.hostNoticeTimer);
       this.hostNoticeTimer = setTimeout(() => this.patch({ hostNotice: undefined }), 5000);
     }
-    this.media.syncPeers(session.participants.map((p) => p.userId));
+    this.media.syncPeers(
+      session.participants.map((p) => p.userId),
+      session.participants.filter((p) => p.screenSharing).map((p) => p.userId),
+    );
   }
 
   private mergeSegments(incoming: MeetingSegment[]) {
@@ -596,7 +600,10 @@ export class MeetingCall {
   // Terminal media callbacks are intentionally ignored. Clear the last
   // published device flags even if the leave request still needs a retry.
   private stoppedMedia(): MeetingMediaState {
-    return { ...this.state.media, mic: false, cam: false, sharing: false, cameraPending: false, remote: new Map() };
+    return {
+      ...this.state.media, mic: false, cam: false, sharing: false, cameraPending: false, remote: new Map(),
+      localScreen: undefined, remoteScreens: new Map(), legacyScreenIds: new Set(),
+    };
   }
 
   async finish(mode: FinishMode, discard = false) {
