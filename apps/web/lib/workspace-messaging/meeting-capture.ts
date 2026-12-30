@@ -1,5 +1,19 @@
 export type CameraQuality = "hd" | "economy";
 
+// A high-DPI desktop otherwise gets encoded at native resolution once per
+// peer. Bound the source before fan-out. The picker still allows a window
+// or monitor, while supporting browsers omit this meeting tab.
+export const meetingScreenCapture = {
+  audio: false,
+  selfBrowserSurface: "exclude",
+  video: {
+    displaySurface: "browser",
+    width: { max: 1600 },
+    height: { max: 900 },
+    frameRate: { ideal: 24, max: 24 },
+  },
+} satisfies DisplayMediaStreamOptions & { selfBrowserSurface: "exclude" };
+
 export function cameraConstraints(quality: CameraQuality) {
   // Avoid exact video constraints. Low-resolution and virtual cameras should
   // still work, and actual decoded size is shown separately in the preview.

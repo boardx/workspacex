@@ -214,6 +214,79 @@ it("keeps both camera tiles mounted and adds an independent local screen", () =>
   expect(screen.getByTestId("meeting-transcript")).toBeVisible();
 });
 
+function sharingWithVideo() {
+  vi.stubGlobal("MediaStream", class {
+    constructor(private tracks: MediaStreamTrack[]) {}
+    getVideoTracks() { return this.tracks; }
+    getAudioTracks() { return []; }
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  const video = (displaySurface?: string) => new MediaStream([Object.assign(new EventTarget(), {
+    kind: "video", muted: false, readyState: "live", stop: vi.fn(), getSettings: () => ({ displaySurface }),
+  }) as unknown as MediaStreamTrack]);
+  const view = setup();
+  Object.assign(view.state.media, { cam: true, local: video(), sharing: true, localScreen: video("monitor") });
+  view.update();
+  return { ...view, video };
+}
+
+it("整屏共享时只隐藏本机回显，能临时预览，浮窗和新轨道不重复捕获会议画面", () => {
+  const { state, container, update, video } = sharingWithVideo();
+  const camera = container.querySelector(".mt-tile[data-self=true] video");
+  const preview = () => container.querySelector("video.share");
+  const toggle = () => screen.getByTestId("meeting-screen-preview");
+  expect(camera).toBeVisible();
+  expect(preview()).toBeNull();
+  expect(screen.queryByLabelText("放大共享画面")).toBeNull();
+  expect(screen.getByText("停止我的共享")).toBeVisible();
+  expect(toggle()).toHaveAccessibleName("显示本机预览");
+  fireEvent.click(toggle());
+  expect(preview()).toBeVisible();
+  expect(toggle()).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByLabelText("放大共享画面")).toBeVisible();
+  fireEvent.click(toggle());
+  expect(preview()).toBeNull();
+  expect(container.querySelector(".mt-tile[data-self=true] video")).toBe(camera);
+  expect(state.media.localScreen!.getVideoTracks()[0]!.stop).not.toHaveBeenCalled();
+  fireEvent.click(toggle());
+  state.session.participants[1]!.cameraOn = true;
+  state.media.remote = new Map([["b", video()]]);
+  update(true);
+  expect(preview()).toBeNull();
+  expect(screen.getByTitle("小林").querySelector("video")).toBeVisible();
+  update();
+  expect(preview()).toBeVisible();
+  state.media.localScreen = video("monitor");
+  update();
+  expect(toggle()).toHaveAttribute("aria-pressed", "false");
+  expect(preview()).toBeNull();
+  state.media.localScreen = video("browser");
+  update();
+  expect(screen.queryByTestId("meeting-screen-preview")).toBeNull();
+  expect(preview()).toBeVisible();
+});
+
+it("隐藏整屏预览后仍可聚焦远端共享，浮窗显示远端画面", () => {
+  const { state, update, container, video } = sharingWithVideo();
+  state.session.participants[1]!.screenSharing = true;
+  state.media.remoteScreens = new Map([["b", video("monitor")]]);
+  update();
+  const remote = container.querySelector("[data-self=false][data-sharing=true]");
+  expect(remote).toHaveAttribute("data-primary", "true");
+  expect(screen.getByTestId("meeting-share")).toHaveTextContent("停止我的共享");
+  expect(screen.queryByLabelText("选择共享画面")).toBeNull();
+  fireEvent.click(screen.getByText("显示本机预览"));
+  expect(screen.getByLabelText("选择共享画面")).toHaveValue("a");
+  fireEvent.click(screen.getByLabelText("固定 小林的共享画面"));
+  fireEvent.click(screen.getByText("隐藏本机预览"));
+  expect(remote).toHaveAttribute("data-primary", "true");
+  expect(screen.queryByLabelText("选择共享画面")).toBeNull();
+  expect(screen.getByLabelText("放大共享画面")).toBeVisible();
+  update(true);
+  expect(screen.getByTitle("小陈的共享画面")).toBeVisible();
+  expect(screen.queryByTitle("小林的共享画面")).toBeNull();
+});
+
 it("restores a camera pin after sharing, follows the chosen source and resets zoom on handoff", () => {
   const { state, update } = setup();
   const tiles = screen.getAllByTestId("meeting-tile");

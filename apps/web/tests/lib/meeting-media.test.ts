@@ -260,6 +260,27 @@ it("麦克风断开时提示重新连接，不取消正在进行的换麦", asyn
   expect(state.deviceErrors?.mic).toBeUndefined();
 });
 
+it("限制高分屏采集负载，优先共享其他标签页，保留文字细节且不采集系统声音", async () => {
+  const screen = track("video", "display");
+  const display = vi.fn().mockResolvedValue(new MediaStream([screen]));
+  Object.assign(navigator.mediaDevices, { getDisplayMedia: display });
+  await media.start(new MediaStream(), []);
+  await media.setShare(true);
+  expect(display).toHaveBeenCalledWith({
+    audio: false,
+    selfBrowserSurface: "exclude",
+    video: {
+      displaySurface: "browser",
+      width: { max: 1600 },
+      height: { max: 900 },
+      frameRate: { ideal: 24, max: 24 },
+    },
+  });
+  expect(screen.contentHint).toBe("detail");
+  expect(state.localScreen?.getTracks()).toEqual([screen]);
+  expect(state.cam).toBe(false);
+});
+
 it("共享时主持人关闭摄像头会立即释放镜头，停止共享时不会自动开镜", async () => {
   const camera = track("video", "camera");
   const screen = track("video", "screen");

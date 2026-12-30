@@ -324,9 +324,17 @@ export function Stage({
   const host = hostId === selfId;
   const successor = meetingSuccessor(people, selfId);
   const raised = people.filter((p) => p.handRaised).length;
-  const layout = useStageView(people, speaker);
+  // Rendering a shared monitor inside that same monitor creates a capture loop.
+  // Opt in per track and only affect the local layout, never the transmitted track.
+  const screenTrack = media.sharing ? media.localScreen?.getVideoTracks()[0] : undefined;
+  const monitor = screenTrack?.getSettings?.().displaySurface === "monitor" ? screenTrack : undefined;
+  const [preview, setPreview] = React.useState<MediaStreamTrack>();
+  React.useEffect(() => setPreview(undefined), [monitor]);
+  const hidden = !!monitor && preview !== monitor;
+  const layout = useStageView(people, speaker, hidden ? selfId : undefined);
   const { screens: sharing, presenter, focused, primary, pin, togglePin, tileCount } = layout;
-  const presenting = !!presenter;
+  const otherPresenter = sharing.find((p) => p.userId !== selfId);
+  const presenting = media.sharing || !!presenter;
   // Never discard unfinished messages or switch away from active controls.
   const showingPanel = tab !== "转录" || !presenting || !autoHidden;
   const openTab = showingPanel ? tab : undefined;
@@ -424,7 +432,8 @@ export function Stage({
     <>
       {audio}
       {mini ? (
-        <MiniMeeting call={call} media={media} people={people} mirror={mirror} pin={pin} viewing={layout.viewing}>
+        <MiniMeeting call={call} media={media} people={people} mirror={mirror} pin={pin}
+          presenter={monitor && presenter?.userId === selfId ? otherPresenter : presenter}>
           <button className="mt-resume" data-testid="resume-meeting" aria-label="返回会议" onClick={() => minimize(false)}>
             <b title={session.title}>{session.title}</b>
             <small>{duration} · 返回会议</small>
@@ -536,10 +545,17 @@ export function Stage({
                     <MonitorUp size={17} />
                     <span role="status">
                       {media.sharing
-                        ? media.cam ? "正在共享屏幕，摄像头已开启" : "正在共享屏幕，摄像头已关闭"
-                        : sharing.length === 1 ? presenter.displayName + " 正在共享屏幕" : sharing.length + " 人正在共享屏幕"}
+                        ? (monitor ? "正在共享整个屏幕" : "正在共享屏幕") + (media.cam ? "，摄像头已开启" : "，摄像头已关闭")
+                        : sharing.length === 1 && presenter ? presenter.displayName + " 正在共享屏幕" : sharing.length + " 人正在共享屏幕"}
                     </span>
                     <PresentationTools layout={layout}
+                      preview={monitor && {
+                        visible: !hidden,
+                        toggle: () => {
+                          setPreview(hidden ? monitor : undefined);
+                          if (hidden) layout.choose(selfId);
+                        },
+                      }}
                       hasCamera={!!primary?.cameraOn && !media.legacyScreenIds?.has(primary.userId)} />
                     {media.sharing && (
                       <button onClick={() => void call.media.setShare(false)}>停止我的共享</button>
@@ -635,7 +651,7 @@ export function Stage({
               <div>
                 <Tool
                   id="meeting-share"
-                  label={media.sharing ? (sharing.length > 1 ? "停止我的共享" : "停止共享") : presenter ? "同时共享" : "共享屏幕"}
+                  label={media.sharing ? (otherPresenter ? "停止我的共享" : "停止共享") : presenter ? "同时共享" : "共享屏幕"}
                   icon={media.sharing ? <ScreenShareOff /> : <MonitorUp />}
                   click={() => void call.media.setShare(!media.sharing)}
                   active={media.sharing}

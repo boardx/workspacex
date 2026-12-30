@@ -2,7 +2,7 @@
 
 import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
 import { mediaCaptureError } from "./meeting-device-error";
-import { captureMeetingTrack, takeCaptureTrack } from "./meeting-capture";
+import { captureMeetingTrack, meetingScreenCapture, takeCaptureTrack } from "./meeting-capture";
 import { MeetingCamera } from "./meeting-camera";
 import { hasRecentSpeech, processMeetingSpeech } from "./meeting-speech";
 import type { VideoBackground } from "./video-background";
@@ -315,7 +315,7 @@ export class MeetingMedia {
       try {
         let display: MediaStream | undefined;
         if (kind === "screen") {
-          display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+          display = await navigator.mediaDevices.getDisplayMedia(meetingScreenCapture);
           track = takeCaptureTrack(display, "video");
         } else {
           track = await captureMeetingTrack("audio", deviceId);

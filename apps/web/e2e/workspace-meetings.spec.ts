@@ -1471,6 +1471,40 @@ test("访客共享时双方摄像头持续播放，切换主画面及中途加�
       await expect(screen(p)).toHaveCount(0);
       await expectLiveVideos(p, 2, 0);
     }));
+
+    // Choose a monitor in Chromium's fake picker. Keep the real capture,
+    // encoding and playback paths so hiding the preview cannot stop sending.
+    await presenter.evaluate(() => {
+      const devices = navigator.mediaDevices;
+      const capture = devices.getDisplayMedia.bind(devices);
+      devices.getDisplayMedia = (options) => capture({
+        ...options,
+        video: {
+          ...(typeof options?.video === "object" ? options.video : {}),
+          displaySurface: "monitor",
+        },
+      });
+    });
+    await presenter.getByTestId("meeting-share").click();
+    const preview = presenter.getByTestId("meeting-screen-preview");
+    await expect(preview).toHaveAttribute("aria-pressed", "false");
+    await expect(screen(presenter)).toHaveCount(0);
+    await expectLiveVideos(presenter, 2, 0);
+    await expectLiveVideos(page, 2, 1);
+    await expectLiveVideos(late, 2, 1);
+    const received = await screenId(page);
+    await presenter.screenshot({ path: info.outputPath("monitor-presenter.png") });
+    await page.screenshot({ path: info.outputPath("monitor-viewer.png") });
+    await preview.click();
+    await expect(preview).toHaveAttribute("aria-pressed", "true");
+    await both(2, 1);
+    await preview.click();
+    await expect(screen(presenter)).toHaveCount(0);
+    await expectLiveVideos(page, 2, 1);
+    expect(await screenId(page)).toBe(received);
+    await presenter.getByTestId("meeting-share").click();
+    await expect(preview).toHaveCount(0);
+    await expect(screen(page)).toHaveCount(0);
     await host("meeting-end").click();
     await host("end-for-all").click();
     await expect(host("meeting-report")).toBeVisible();
