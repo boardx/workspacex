@@ -174,7 +174,12 @@ export class CloudflareTransactionalEmailTransport implements TransactionalMailT
               text: message.text,
               // ⚠ html 是这一层自动套的品牌外壳（见 email-branding.ts 头注），不是
               //   调用方给的——message 里仍然只有任意 subject/text，端口契约没变。
-              html: renderBrandEmailHtml({ heading: message.subject, text: message.text }),
+              html: renderBrandEmailHtml({
+                heading: message.subject,
+                text: message.text,
+                ...(message.cta ? { cta: message.cta } : {}),
+                ...(message.preheader ? { preheader: message.preheader } : {}),
+              }),
             }),
           },
         );

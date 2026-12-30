@@ -29,6 +29,12 @@ export interface TransactionalMailMessage {
   readonly subject: string;
   readonly text: string;
   readonly orgInviteId?: string;
+  /** Optional call-to-action button rendered in branded HTML shell. */
+  readonly cta?: { readonly label: string; readonly url: string };
+  /** Optional inbox preview snippet rendered as hidden preheader. */
+  readonly preheader?: string;
+  /** Optional provider tag name (e.g. Aliyun DirectMail TagName). */
+  readonly tagName?: string;
 }
 
 export interface TransactionalMailResult {
