@@ -187,15 +187,23 @@ it("keeps the scheduled meeting number while the invitation URL targets the acti
   expect(copy).not.toHaveBeenCalledWith(expect.stringContaining("项目组"));
 });
 
-it("keeps peers mounted while sharing and warns before camera resumes", () => {
+it("keeps both camera tiles mounted and adds an independent local screen", () => {
   const { state, update } = setup();
   const tiles = screen.getAllByTestId("meeting-tile");
   state.media.sharing = true;
   state.media.cam = true;
   update();
-  expect(tiles[0]).toHaveAttribute("data-primary", "true");
-  expect(tiles[1]).toBeVisible();
-  expect(screen.getByTestId("meeting-sharing")).toHaveTextContent("摄像头已暂停，停止共享后恢复");
+  const visible = screen.getAllByTestId("meeting-tile");
+  expect(visible).toHaveLength(3);
+  expect(visible[0]).toBe(tiles[0]);
+  expect(visible[1]).toBe(tiles[1]);
+  expect(visible[2]).toHaveAttribute("data-primary", "true");
+  expect(visible[2]).toHaveAttribute("data-sharing", "true");
+  expect(visible[0]).toHaveAttribute("data-sharing", "false");
+  expect(visible[0]).toHaveAttribute("data-self", "true");
+  expect(visible[0]).toBeVisible();
+  expect(visible[1]).toBeVisible();
+  expect(screen.getByTestId("meeting-sharing")).toHaveTextContent("摄像头已开启");
   expect(screen.getByTestId("meeting-transcript")).not.toBeVisible();
   fireEvent.click(screen.getByTestId("meeting-record"));
   expect(screen.getByTestId("meeting-transcript")).toBeVisible();
@@ -211,10 +219,12 @@ it("restores a camera pin after sharing, follows the chosen source and resets zo
   const tiles = screen.getAllByTestId("meeting-tile");
   const button = (name: string) => screen.getByRole("button", { name });
   fireEvent.click(button("固定 小林"));
+  const mainShare = (name: string) =>
+    screen.getByLabelText("固定 " + name + "的共享画面").closest(".mt-tile");
   const peer = state.session.participants[1]!;
   peer.screenSharing = true;
   update();
-  expect(tiles[1]).toHaveAttribute("data-primary", "true");
+  expect(mainShare("小陈")).toHaveAttribute("data-primary", "true");
   state.media.sharing = true;
   update();
   const source = screen.getByLabelText("选择共享画面");
@@ -228,17 +238,17 @@ it("restores a camera pin after sharing, follows the chosen source and resets zo
   expect(screen.getByText("100%")).toBeVisible();
   expect(button("缩小共享画面")).toBeDisabled();
   expect(tiles[0]?.parentElement).toHaveAttribute("data-solo", "false");
-  expect(tiles[0]).toHaveAttribute("data-primary", "true");
+  expect(mainShare("小林")).toHaveAttribute("data-primary", "true");
   fireEvent.click(button("放大共享画面"));
   fireEvent.click(button("适应窗口"));
   expect(screen.queryByLabelText(/方向键滚动/)).toBeNull();
   fireEvent.click(button("固定 小林的共享画面"));
   state.media.sharing = false;
   update();
-  expect(tiles[1]).toHaveAttribute("data-primary", "true");
+  expect(mainShare("小陈")).toHaveAttribute("data-primary", "true");
   fireEvent.click(button("切换到宫格视图"));
   fireEvent.click(button("查看共享"));
-  expect(tiles[1]).toHaveAttribute("data-primary", "true");
+  expect(mainShare("小陈")).toHaveAttribute("data-primary", "true");
   peer.screenSharing = false;
   update();
   expect(tiles[0]).toHaveAttribute("data-primary", "true");
@@ -280,4 +290,44 @@ it("filters raised, open-mic and sharing attendees, clears empty search and pins
   fireEvent.click(screen.getByLabelText("固定成员 小林（我）"));
   expect(screen.getAllByTestId("meeting-tile")[0]).toHaveAttribute("data-primary", "true");
   expect(screen.getByLabelText("取消固定成员 小林（我）")).toHaveAttribute("aria-pressed", "true");
+});
+
+it("允许独立固定同一人的镜头和共享，旧版共享端不等待不存在的摄像头", () => {
+  const { state, update } = setup();
+  const peer = state.session.participants[1]!;
+  peer.screenSharing = true;
+  peer.cameraOn = true;
+  update();
+  const camera = screen.getByLabelText("固定 小陈");
+  const share = screen.getByLabelText("固定 小陈的共享画面");
+  fireEvent.click(screen.getByRole("button", { name: "查看视频" }));
+  expect(camera.closest(".mt-tile")).toHaveAttribute("data-primary", "true");
+  fireEvent.click(screen.getByRole("button", { name: "查看共享" }));
+  expect(share.closest(".mt-tile")).toHaveAttribute("data-primary", "true");
+  fireEvent.click(camera);
+  expect(camera.closest(".mt-tile")).toHaveAttribute("data-primary", "true");
+  expect(share).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(share);
+  expect(share.closest(".mt-tile")).toHaveAttribute("data-primary", "true");
+  expect(camera).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByText("正在连接视频…")).toBeVisible();
+  state.media.legacyScreenIds = new Set(["b"]);
+  update();
+  expect(screen.queryByText("正在连接视频…")).toBeNull();
+  expect(screen.getByText("正在连接共享画面…")).toBeVisible();
+  fireEvent.click(screen.getByTestId("meeting-members"));
+  expect(screen.getByText("镜头暂停")).toBeVisible();
+  expect(screen.getByLabelText("关闭 小陈 的摄像头")).toBeEnabled();
+});
+
+it("单人共享时也保留自己的摄像头画面", () => {
+  const { state, update } = setup();
+  state.session.participants = state.session.participants.slice(0, 1);
+  state.media.sharing = true;
+  state.media.cam = true;
+  update();
+  expect(screen.getAllByTestId("meeting-tile")).toHaveLength(2);
+  expect(screen.getByLabelText("固定 小林")).toBeVisible();
+  expect(screen.getByLabelText("固定 小林的共享画面")).toBeVisible();
+  expect(screen.getByLabelText("切换到宫格视图")).toBeEnabled();
 });

@@ -146,9 +146,21 @@ test("三人会议按名单和会次互传真实音视频，支持晚入会、�
       .then(() => false, () => true);
     const preserved = rejected && local().getVideoTracks()[0] === camera && camera?.readyState === "live";
     await carol.setShare(true);
-    const screen = local().getVideoTracks()[0];
-    const sharing = states.get("carol")!.sharing && !!screen && screen !== camera;
+    const screen = states.get("carol")!.localScreen?.getVideoTracks()[0];
+    const viewers = ["alice", "bob"].map((id) => () => states.get(id)!);
+    const sharing = states.get("carol")!.sharing && !!screen && screen !== camera &&
+      camera?.enabled && local().getVideoTracks()[0] === camera;
+    await waitFor("双端独立接收摄像头及共享", async () => {
+      const counts = await audioVideoCounts();
+      return counts.audio === 6 && counts.video === 8 && viewers.every((view) => {
+        const share = view().remoteScreens?.get("carol")?.getVideoTracks()[0];
+        const cam = view().remote.get("carol")?.getVideoTracks()[0];
+        return share && cam && share !== cam && !cam.muted && !share.muted;
+      });
+    });
     await carol.setShare(false);
+    await waitFor("停止共享保留摄像头", () => viewers.every((view) =>
+      !view().remoteScreens?.has("carol") && view().remote.get("carol")?.getVideoTracks().length === 1));
     const restored = screen?.readyState === "ended" && local().getVideoTracks()[0] === camera;
     await Promise.all([carol.setMic(false), carol.setCamera(false)]);
     await waitFor("关闭音视频", () => carolTracks().every((n) => !n));

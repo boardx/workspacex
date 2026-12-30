@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Expand, Shrink, Minus, Plus, PanelRightClose, PanelRightOpen, Scan, Type } from "lucide-react";
+import { Expand, Shrink, Minus, Plus, PanelRightClose, PanelRightOpen, Scan, Type, Video } from "lucide-react";
 import type { HuddleParticipant } from "@/lib/workspace-messaging/meeting-api";
 import "./stage-controls.css";
 
@@ -23,8 +23,10 @@ export function useStageView(people: HuddleParticipant[], speaker?: string) {
   const primary =
     pinned ??
     (view === "speaker" ? (presenter ?? people.find((p) => p.userId === speaker) ?? people[0]) : undefined);
-  const focused = !!primary && people.length > 1;
-  const viewing = primary?.screenSharing && (focused || people.length === 1) ? primary.userId : undefined;
+  // A presenter can pin their own camera separately from the presentation.
+  const tileCount = people.length + screens.length;
+  const focused = !!primary && tileCount > 1;
+  const viewing = (pinned ? pinnedScreen : sharing) ? primary?.userId : undefined;
   const activeSource = presenter?.userId;
   React.useEffect(() => {
     setSource(activeSource);
@@ -37,28 +39,35 @@ export function useStageView(people: HuddleParticipant[], speaker?: string) {
     setZoom(100);
     setSolo(false);
   }, [viewing]);
-  const togglePin = (id: string) => {
-    // A pinned presentation expires when its stream stops, even if the user stays.
-    const screen = screens.some((p) => p.userId === id);
-    apply(pin === id ? { view } : { view, pin: id, pinnedScreen: screen });
+  const togglePin = (id: string, screen = false) => {
+    // Remember the chosen presenter when switching from their screen to their camera.
+    if (screen) setSource(id);
+    apply(pin === id && !!pinnedScreen === screen ? { view } : { view, pin: id, pinnedScreen: screen });
   };
   const choose = (id: string) => {
     setSource(id);
     changeShare(initialShare);
   };
+  const showCamera = (id: string) => {
+    setSource(id);
+    changeShare({ view: "speaker", pin: id });
+  };
   const toggleLayout = () => {
-    if (people.length > 1) apply({ view: focused ? "grid" : "speaker" });
+    if (tileCount > 1) apply({ view: focused ? "grid" : "speaker" });
   };
   return {
     primary,
+    tileCount,
     focused,
     presenter,
     screens,
     viewing,
-    pin,
+    pin: pinnedScreen ? undefined : pin,
+    screenPin: pinnedScreen ? pin : undefined,
     togglePin,
     toggleLayout,
     choose,
+    showCamera,
     zoom,
     setZoom,
     solo,
@@ -66,7 +75,7 @@ export function useStageView(people: HuddleParticipant[], speaker?: string) {
   };
 }
 
-export function PresentationTools({ layout }: { layout: ReturnType<typeof useStageView> }) {
+export function PresentationTools({ layout, hasCamera }: { layout: ReturnType<typeof useStageView>; hasCamera: boolean }) {
   const { screens, presenter, choose, viewing, focused, zoom, setZoom, solo, setSolo } = layout;
   if (!presenter) return null;
   return (
@@ -87,6 +96,11 @@ export function PresentationTools({ layout }: { layout: ReturnType<typeof useSta
         <button onClick={() => choose(presenter.userId)}>查看共享</button>
       ) : (
         <>
+          {hasCamera && (
+            <button title="放大共享者的视频，保留共享画面" onClick={() => layout.showCamera(viewing)}>
+              <Video size={15} />查看视频
+            </button>
+          )}
           <button aria-label="缩小共享画面" disabled={zoom <= 100} onClick={() => setZoom(zoom - 25)}>
             <Minus size={15} />
           </button>

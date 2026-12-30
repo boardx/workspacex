@@ -126,20 +126,8 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
     await tid("meeting-share").click();
     const shared = member.locator('.mt-tile[data-sharing="true"] video');
     await expect(shared).toBeVisible();
-    const frameTime = () => shared.evaluate((el: HTMLVideoElement) =>
-      el.videoWidth > 0 && !el.paused && el.readyState >= 2 ? el.currentTime : -1,
-    );
-    const first = await frameTime();
-    await expect.poll(frameTime).toBeGreaterThan(Math.max(0, first) + 0.25);
     await expect(member.locator(".mt-speaker")).toBeVisible();
-    await expect.poll(() => member.locator(".mt-tile video").evaluateAll((videos) =>
-      videos.filter((node) => {
-        const video = node as HTMLVideoElement;
-        const rect = video.getBoundingClientRect();
-        return video.readyState >= 2 && !video.paused && rect.width >= 100 && rect.height >= 75
-          && rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
-      }).length,
-    )).toBe(3);
+    await expectLiveVideos(member, 3, 1);
     await shot(member, "shared-speaker");
     await member.getByRole("button", { name: "切换到宫格视图" }).click();
     await expect(member.locator(".mt-grid")).toBeVisible();
@@ -148,6 +136,7 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
     await admin.getByTestId("meeting-share").click();
     await expect(shared).toHaveCount(2);
     await expect(member.locator(".mt-grid")).toBeVisible();
+    await expectLiveVideos(member, 3, 2);
     await shot(member, "two-shares");
     await tid("meeting-share").click();
     await expect(shared).toHaveCount(1);
@@ -1360,5 +1349,132 @@ test("访客停止共享、离会和会议结束均释放屏幕并恢复正确�
     await visitor.screenshot({ path: info.outputPath("guest-ended.png") });
   } finally {
     await visitor.close();
+  }
+});
+
+// Check the rendered players together. A second view of the same track, a
+// frozen frame or a black camera hidden behind the recovery overlay must fail.
+async function expectLiveVideos(page: Page, cameras: number, shares: number) {
+  const initial = new Map<string, { frames: number; time: number }>();
+  await expect.poll(async () => {
+    const samples = await page.locator(".mt-tile video").evaluateAll((nodes) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 16;
+      canvas.height = 9;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+      return nodes.flatMap((node) => {
+        const video = node as HTMLVideoElement;
+        const track = (video.srcObject as MediaStream | null)?.getVideoTracks()[0];
+        const tile = video.closest<HTMLElement>(".mt-tile")!;
+        const rect = video.getBoundingClientRect();
+        if (!track || !track.enabled || track.muted || track.readyState !== "live" ||
+            video.paused || video.readyState < 2 || !video.videoWidth || !video.videoHeight ||
+            rect.width < 100 || rect.height < 75 || rect.left < 0 || rect.right > innerWidth ||
+            rect.top < 0 || rect.bottom > innerHeight || tile.querySelector(".mt-video-status")) return [];
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        if (!pixels.some((value, i) => i % 4 !== 3 && value > 32)) return [];
+        return [{
+          id: track.id, share: tile.dataset.sharing === "true",
+          frames: video.getVideoPlaybackQuality().totalVideoFrames, time: video.currentTime,
+        }];
+      });
+    });
+    const playing = samples.filter((sample) => {
+      const before = initial.get(sample.id);
+      if (!before) initial.set(sample.id, sample);
+      return before && sample.frames > before.frames && sample.time > before.time + 0.25;
+    });
+    return {
+      cameras: playing.filter((v) => !v.share).length,
+      shares: playing.filter((v) => v.share).length,
+      distinct: new Set(playing.map((v) => v.id)).size,
+    };
+  }, { timeout: 30000 }).toEqual({ cameras, shares, distinct: cameras + shares });
+}
+
+test("访客共享时双方摄像头持续播放，切换主画面及中途加入不打断共享", async ({
+  page, browser, baseURL,
+}, info) => {
+  test.setTimeout(210000);
+  const presenter = await browser.newPage({ baseURL, locale: "zh-CN", permissions: ["camera"] });
+  const late = await browser.newPage({ baseURL, locale: "zh-CN" });
+  const host = (id: string) => page.getByTestId(id);
+  const screen = (p: Page) => p.locator('.mt-tile[data-sharing="true"]');
+  const camera = (p: Page, self: boolean) => p.locator(`.mt-tile[data-sharing="false"][data-self="${self}"]`);
+  const both = (cameras: number, shares: number) =>
+    Promise.all([page, presenter].map((p) => expectLiveVideos(p, cameras, shares)));
+  const join = async (p: Page) => {
+    await p.getByTestId("lobby-cam").click();
+    await expect(p.getByTestId("lobby-camera-size")).toContainText("×");
+    await p.getByTestId("join-meeting").click();
+    await expect(p.getByTestId("meeting-stage")).toBeVisible();
+  };
+  try {
+    await signIn(page, users.email, users.password);
+    await page.goto("/workspace/meetings");
+    await host("open-quick").click();
+    await join(page);
+    await host("meeting-invite").click();
+    const link = await page.getByLabel("会议链接").inputValue();
+    await page.getByRole("button", { name: "关闭", exact: true }).last().click();
+    await presenter.goto(link);
+    await join(presenter);
+    await both(2, 0);
+    await host("meeting-members").click();
+    await presenter.getByTestId("meeting-share").click();
+    await both(2, 1);
+    await expect(presenter.getByTestId("meeting-sharing")).not.toContainText(/摄像头已暂停|摄像头已关闭/);
+    for (const p of [page, presenter]) {
+      await expect(p.getByTestId("meeting-tile")).toHaveCount(3);
+      await expect(screen(p)).toHaveAttribute("data-primary", "true");
+      await expect(screen(p)).toHaveAttribute("data-self", String(p === presenter));
+      await expect(camera(p, true).locator("video")).toBeVisible();
+      await expect(camera(p, false).locator("video")).toBeVisible();
+      await p.screenshot({ path: info.outputPath(p === presenter ? "sharing-self.png" : "sharing-viewer.png") });
+    }
+    const screenId = (p: Page) => screen(p).locator("video").evaluate((v: HTMLVideoElement) =>
+      (v.srcObject as MediaStream).getVideoTracks()[0]!.id);
+    const screens = await Promise.all([page, presenter].map(screenId));
+    await page.getByRole("button", { name: "查看视频", exact: true }).click();
+    await expect(camera(page, false)).toHaveAttribute("data-primary", "true");
+    await page.getByRole("button", { name: "查看共享", exact: true }).click();
+    await expect(screen(page)).toHaveAttribute("data-primary", "true");
+    await camera(page, false).locator(".mt-focus").click();
+    await expect(camera(page, false)).toHaveAttribute("data-primary", "true");
+    await expectLiveVideos(page, 2, 1);
+    await page.screenshot({ path: info.outputPath("presenter-camera.png") });
+    await screen(page).locator(".mt-focus").click();
+    await expect(screen(page)).toHaveAttribute("data-primary", "true");
+
+    // Closing the camera locally or from the host's controls must leave the
+    // same presentation track running at both ends.
+    const toggle = presenter.getByTestId("meeting-camera");
+    for (const stop of [toggle, page.getByRole("button", { name: /^关闭 .+ 的摄像头$/ })]) {
+      await stop.click();
+      await expect(camera(presenter, true).locator("video")).toHaveCount(0);
+      await expect(camera(page, false).locator("video")).toHaveCount(0);
+      await both(1, 1);
+      await toggle.click();
+      await both(2, 1);
+      expect(await Promise.all([page, presenter].map(screenId))).toEqual(screens);
+    }
+
+    await late.goto(link);
+    await late.getByTestId("join-meeting").click();
+    await expect(late.getByTestId("meeting-tile")).toHaveCount(4);
+    await expect(camera(late, true).locator("video")).toHaveCount(0);
+    await expectLiveVideos(late, 2, 1);
+    await late.screenshot({ path: info.outputPath("sharing-late.png") });
+    await presenter.getByTestId("meeting-share").click();
+    await Promise.all([page, presenter, late].map(async (p) => {
+      await expect(screen(p)).toHaveCount(0);
+      await expectLiveVideos(p, 2, 0);
+    }));
+    await host("meeting-end").click();
+    await host("end-for-all").click();
+    await expect(host("meeting-report")).toBeVisible();
+  } finally {
+    await Promise.all([presenter.close(), late.close()]);
   }
 });
