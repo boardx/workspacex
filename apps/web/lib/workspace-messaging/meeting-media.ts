@@ -2,7 +2,7 @@
 
 import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
 import { mediaCaptureError } from "./meeting-device-error";
-import { captureMeetingTrack } from "./meeting-capture";
+import { captureMeetingTrack, takeCaptureTrack } from "./meeting-capture";
 import { MeetingCamera } from "./meeting-camera";
 import { hasRecentSpeech, processMeetingSpeech } from "./meeting-speech";
 import type { VideoBackground } from "./video-background";
@@ -55,6 +55,7 @@ export class MeetingMedia {
   private readonly unsubscribe: (() => void)[] = [];
   private disconnectSignaling?: () => void;
   private readonly devices: Partial<Record<Device, MediaStreamTrack>> = {};
+  private unwatchDisplay?: () => void;
   private voice?: MediaStreamTrack;
   private closeVoice?: () => void;
   private readonly nativeVoicePeers = new Set<string>();
@@ -178,13 +179,16 @@ export class MeetingMedia {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.unwatchDisplay?.();
+    this.devices.screen?.stop();
+    delete this.devices.screen;
     this.disconnectSignaling?.();
     this.unsubscribe.forEach((unsubscribe) => unsubscribe());
     for (const peer of this.peers.values()) this.close(peer);
     this.peers.clear();
     this.camera.close();
     this.stopVoice();
-    Object.values(this.devices).forEach((track) => track.stop());
+    this.devices.mic?.stop();
   }
 
   private stopVoice() {
@@ -219,7 +223,7 @@ export class MeetingMedia {
     });
   }
 
-  private adopt(kind: Device, track: MediaStreamTrack) {
+  private adopt(kind: Device, track: MediaStreamTrack, display?: MediaStream) {
     this.devices[kind] = track;
     if (kind === "mic") {
       if ("contentHint" in track) track.contentHint = "speech";
@@ -247,7 +251,7 @@ export class MeetingMedia {
       track.addEventListener("mute", refresh);
       track.addEventListener("unmute", refresh);
     }
-    track.addEventListener("ended", () => {
+    const ended = () => {
       if (this.disposed || this.devices[kind] !== track) return;
       if (kind === "screen") {
         void this.capture(kind, false);
@@ -259,7 +263,17 @@ export class MeetingMedia {
       this.stopVoice();
       this.deviceErrors.mic = "麦克风已断开，请重新连接或选择其他设备。";
       void this.publishDevices();
-    }, { once: true });
+    };
+    track.addEventListener("ended", ended, { once: true });
+    if (display) {
+      // Some browsers signal the picker/toolbar stop on the stream first.
+      display.addEventListener?.("inactive", ended, { once: true });
+      this.unwatchDisplay = () => {
+        track.removeEventListener("ended", ended);
+        display.removeEventListener?.("inactive", ended);
+        this.unwatchDisplay = undefined;
+      };
+    }
   }
 
   private async capture(kind: Device, enabled: boolean, deviceId?: string) {
@@ -268,19 +282,24 @@ export class MeetingMedia {
     const previous = this.devices[kind];
     if (enabled) {
       if (previous && !deviceId) return;
+      let track: MediaStreamTrack | undefined;
       try {
-        const track = kind === "screen"
-          ? (await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })).getTracks()[0]
-          : await captureMeetingTrack("audio", deviceId);
-        if (!track) throw new Error("No capture track");
+        let display: MediaStream | undefined;
+        if (kind === "screen") {
+          display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+          track = takeCaptureTrack(display, "video");
+        } else {
+          track = await captureMeetingTrack("audio", deviceId);
+        }
         if (this.disposed || request !== this.requests[kind]) {
           track.stop();
           return;
         }
         if (kind === "screen" && "contentHint" in track) track.contentHint = "detail";
         if (kind !== "screen") delete this.deviceErrors[kind];
-        this.adopt(kind, track);
+        this.adopt(kind, track, display);
       } catch (error) {
+        track?.stop();
         if (!this.disposed && request === this.requests[kind]) {
           const reason = error instanceof DOMException ? error.name : "";
           if (kind === "screen") {
@@ -299,6 +318,7 @@ export class MeetingMedia {
         return;
       }
     } else {
+      if (kind === "screen") this.unwatchDisplay?.();
       delete this.devices[kind];
       if (kind === "mic") {
         this.stopVoice();

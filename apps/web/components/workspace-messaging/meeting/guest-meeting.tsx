@@ -10,6 +10,7 @@ import { Landscape } from "./center/artwork";
 import { Lobby } from "./lobby";
 import { Stage } from "./stage";
 import { liveInvitation } from "./meeting-link";
+import { meetingCode } from "./meeting-code";
 import { requestGuestPass, type GuestPass } from "./guest-pass";
 import "./base.css";
 import "./stage.css";
@@ -17,6 +18,7 @@ import "./guest.css";
 
 type Active = { call: MeetingCall; client: WorkspaceYjsClient; mirror: boolean };
 type Reference = { value: string; attempt: number };
+type Departure = { kind: "left" | "ended" | "disconnected"; number: string; link: string };
 const home = "/workspace/meetings";
 
 function previewError(error: unknown) {
@@ -37,7 +39,7 @@ export function GuestMeeting({ query }: { query: string }) {
   });
   const [error, fail] = React.useState("");
   const [pass, preview] = React.useState<GuestPass>();
-  const [notice, notify] = React.useState("");
+  const [departure, setDeparture] = React.useState<Departure>();
   const [live, show] = React.useState<Active>();
   const [mini, minimize] = React.useState(false);
   const current = React.useRef<Active>();
@@ -46,7 +48,7 @@ export function GuestMeeting({ query }: { query: string }) {
   const waiting = !!lookup && !pass && !error && !live;
   const retry = (value: string) => {
     fail("");
-    notify("");
+    setDeparture(undefined);
     preview(undefined);
     search((prev) => ({ value, attempt: (prev?.attempt ?? 0) + 1 }));
   };
@@ -93,6 +95,13 @@ export function GuestMeeting({ query }: { query: string }) {
     search(null);
     fail("");
   };
+  const leave = (kind: Departure["kind"], meeting: GuestPass["meeting"]) => {
+    show(undefined);
+    search(null);
+    preview(undefined);
+    edit("");
+    setDeparture({ kind, number: meetingCode(meeting.planId ?? meeting.huddleId), link: liveInvitation(meeting) });
+  };
   const join: React.ComponentProps<typeof Lobby>["join"] = async (stream, _title, _record, mirror, _intent, camera) => {
     if (!pass || current.current || joining.current) throw new Error("会议状态已变更，请重新加入。");
     joining.current = true;
@@ -110,10 +119,7 @@ export function GuestMeeting({ query }: { query: string }) {
           if (current.current?.client !== client) return;
           current.current = undefined;
           client.dispose();
-          show(undefined);
-          search(null);
-          preview(undefined);
-          notify(report || reason ? "会议已结束或访客连接已断开" : "你已离开会议");
+          leave(report ? "ended" : reason ? "disconnected" : "left", joined);
         }, camera);
         client.connect();
         current.current = { call, client, mirror };
@@ -144,11 +150,20 @@ export function GuestMeeting({ query }: { query: string }) {
         {live ? <div className="mg-form">
           <h1>{pass?.meeting.title}</h1>
           <button className="mg-join" onClick={() => minimize(false)}>返回会议</button>
+        </div> : departure ? <div className="mg-form" data-testid="guest-departure" aria-live="polite">
+          <h1>{departure.kind === "ended" ? "会议已结束"
+            : departure.kind === "disconnected" ? "会议连接已断开" : "你已离开会议"}</h1>
+          <p>会议号 {departure.number}</p>
+          <p>麦克风、摄像头和屏幕共享均已关闭。</p>
+          {departure.kind !== "ended" && (
+            <button className="mg-join" onClick={() => retry(departure.link)}>重新加入</button>
+          )}
+          <a className={departure.kind === "ended" ? "mg-join" : undefined} href={home}>加入其他会议</a>
         </div> : <form className="mg-form" onSubmit={(e) => {
           e.preventDefault();
           if (!waiting && text.trim()) retry(text.trim());
         }}>
-          <h1>{notice || "加入会议"}</h1>
+          <h1>加入会议</h1>
           <p>无需登录，确认入会前可以预览设备。</p>
           <input aria-label="会议号或邀请链接" data-testid="guest-code" placeholder="输入 9 位会议号或粘贴邀请链接"
             autoComplete="off" maxLength={1500} value={text} disabled={waiting}
@@ -166,7 +181,7 @@ export function GuestMeeting({ query }: { query: string }) {
         intent={{ roomId: pass.meeting.huddleId, expectedId: pass.meeting.huddleId, codeId: pass.meeting.planId,
           name: pass.meeting.title, mode: pass.meeting.mode === "audio" ? "audio" : "video" }} />}
       {pass && live && <GuestStage live={live} token={pass.token} mini={mini} minimize={minimize}
-        abandon={() => { dispose(); show(undefined); search(null); preview(undefined); notify("你已离开会议"); }} />}
+        abandon={() => { dispose(); leave("left", pass.meeting); }} />}
     </main>
   );
 }

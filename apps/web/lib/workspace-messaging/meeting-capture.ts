@@ -37,6 +37,11 @@ export async function captureMeetingTrack(
       ...(id ? { deviceId: { exact: id } } : {}),
     },
   });
+  return takeCaptureTrack(stream, kind);
+}
+
+/** Never let a secondary, disabled or stale capture outlive its request. */
+export function takeCaptureTrack(stream: MediaStream, kind: "audio" | "video"): MediaStreamTrack {
   const tracks = stream.getTracks();
   const track = tracks.find((t) => t.kind === kind && t.readyState === "live" && t.enabled);
   for (const other of tracks) if (other !== track) other.stop();
