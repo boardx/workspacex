@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { MeetingDetail } from "@repo/contracts/workspace-messaging";
+import { meetingDigits, MeetingDetail } from "@repo/contracts/workspace-messaging";
 import { WorkspacePresenceRegistry } from "../../src/application/workspace-messaging/presence-registry";
 import { toOrgId } from "../../src/domain/org-id";
 import { PgDatabase } from "../../src/infrastructure/db/pg-database";
@@ -55,6 +55,27 @@ describe("meeting attendance, consent and transcript persistence", () => {
     expect(await stored()).toHaveLength(3);
     await resetOrgs(tenant);
     expect(await stored()).toEqual([]);
+  });
+
+  it("limits number invites to active unique standalone calls and authenticated organization members", async () => {
+    const live = await api.startInstantMeeting(host, { ...video, title: "独立会议" });
+    const code = meetingDigits(live.huddleId);
+    const lookup = () => api.resolveInstantMeeting(guest, code);
+    await expect(lookup()).resolves.toMatchObject({ huddleId: live.huddleId, participants: [] });
+    for (const actor of [{ orgId, userId: "not-member" }, { ...guest, orgId: toOrgId("other") }]) {
+      await expect(api.resolveInstantMeeting(actor, code)).rejects.toThrow("ROOM_NOT_FOUND");
+    }
+    const all = presence.listActiveHuddles(orgId);
+    vi.spyOn(presence, "listActiveHuddles").mockReturnValueOnce([...all, live])
+      .mockReturnValueOnce([{ ...live, standalone: undefined }]);
+    await expect(lookup()).rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(lookup()).rejects.toThrow("ROOM_NOT_FOUND");
+    vi.restoreAllMocks();
+    await api.endMeeting(host, live.huddleId);
+    await expect(lookup()).rejects.toThrow("ROOM_NOT_FOUND");
+    for (let i = 4; i < 8; i++) await expect(lookup()).rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(lookup()).rejects.toThrow("MEETING_LOOKUP_LIMIT");
+    await expect(api.resolveInstantMeeting(host, code)).rejects.toThrow("ROOM_NOT_FOUND");
   });
 
   it("starts without a chat room and restricts standalone invites, live events and history", async () => {

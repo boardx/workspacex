@@ -187,6 +187,14 @@ export class WorkspaceMessagingController {
     return this.respond(() => this.messaging.startInstantMeeting(principal, body));
   }
 
+  @Post(ops.resolveInstantMeeting.path)
+  resolveInstantMeeting(
+    @CurrentPrincipal() principal: Principal,
+    @Body(new ZodBodyPipe(ops.resolveInstantMeeting.in)) body: z.infer<typeof ops.resolveInstantMeeting.in>,
+  ) {
+    return this.respond(() => this.messaging.resolveInstantMeeting(principal, body.code));
+  }
+
   @Get(ops.previewInstantMeeting.path)
   previewInstantMeeting(@CurrentPrincipal() principal: Principal, @Param("huddleId") huddleId: string) {
     const input = validated(ops.previewInstantMeeting.in, { huddleId });

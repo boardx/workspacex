@@ -14,6 +14,10 @@ describe("workspace messaging contract", () => {
       { planId: requestId }, { mode: "3d" }, { record: undefined }, { title: " " }, { title: "x".repeat(161) }]) {
       expect(schema.safeParse({ ...input, ...patch }).success).toBe(false);
     }
+    expect(operations.resolveInstantMeeting.in.safeParse({ code: "123456789" }).success).toBe(true);
+    for (const code of ["012345678", "12345678", "1234567890", "123 456 789", 123456789]) {
+      expect(operations.resolveInstantMeeting.in.safeParse({ code }).success).toBe(false);
+    }
     expect(operations.previewInstantMeeting.in.safeParse({ huddleId: "123456789" }).success).toBe(false);
     const rename = { huddleId: requestId, title: " 新名称 " };
     expect(operations.renameMeeting.in.parse(rename).title).toBe("新名称");

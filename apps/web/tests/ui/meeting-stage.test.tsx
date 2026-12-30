@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Stage } from "@/components/workspace-messaging/meeting/stage";
+import { readTicket } from "@/components/workspace-messaging/meeting/meeting-link";
 import { meetingCode } from "@/components/workspace-messaging/meeting/meeting-code";
 import { type MeetingCall, type CallState } from "@/lib/workspace-messaging/meeting-call";
 import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
@@ -48,21 +49,28 @@ function setup() {
   return { state, rename, container, update: (mini = false) => rerender(view(mini)) };
 }
 
-it("独立会议只提供组织内邀请链接，不提供无效的会话或会议号入口", async () => {
+it("独立会议在标题栏和邀请里展示可复制会议号与绑定场次的短链接", async () => {
   const copy = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText: copy } });
   const { state, update } = setup();
   state.session.standalone = true;
+  state.session.huddleId = "53775e6a-f4b7-4024-a07e-2fd09ce04058";
+  delete state.session.planId;
   state.session.roomId = state.session.huddleId;
   update();
   expect(screen.queryByTestId("meeting-chat")).toBeNull();
-  fireEvent.click(screen.getByTestId("meeting-invite"));
-  const link = window.location.origin + "/workspace/meetings?room=meeting&meeting=meeting";
-  expect(screen.getByLabelText("会议链接")).toHaveValue(link);
-  expect(screen.queryByTestId("meeting-copy-code")).toBeNull();
+  const code = meetingCode(state.session.huddleId);
+  expect(screen.getByTestId("stage-meeting-code")).toHaveTextContent(code);
+  fireEvent.click(screen.getByTestId("stage-meeting-code"));
+  const link = (screen.getByLabelText("会议链接") as HTMLInputElement).value;
+  expect(new URL(link).pathname).toMatch(/^\/m\/[\w-]{22}$/);
+  expect(readTicket(new URL(link).pathname.slice(3))).toEqual({ id: state.session.huddleId, standalone: true });
+  fireEvent.click(screen.getByTestId("meeting-copy-code"));
+  await screen.findByText("已复制");
+  expect(copy).toHaveBeenCalledWith(code.replaceAll(" ", ""));
   fireEvent.click(screen.getByText("复制邀请文字"));
   await screen.findByText("邀请已复制");
-  expect(copy).toHaveBeenCalledWith("例会\n仅本组织成员可凭邀请链接加入\n" + link);
+  expect(copy).toHaveBeenCalledWith("例会\n会议号 " + code + "\n同一组织成员可凭会议号或链接加入\n" + link);
 });
 
 it("主持人可以稍后改名，保留保存失败的草稿，移交主持权后撤去入口", async () => {
@@ -123,10 +131,10 @@ it("keeps the scheduled meeting number while the invitation URL targets the acti
   vi.stubGlobal("navigator", { clipboard: { writeText: copy } });
   setup();
   fireEvent.click(screen.getByTestId("meeting-invite"));
-  expect(screen.getByLabelText("会议链接").getAttribute("value")).toContain("meeting=meeting");
+  expect(screen.getByLabelText("会议链接").getAttribute("value")).toContain("/m/c");
   fireEvent.click(screen.getByTestId("meeting-copy-code"));
   expect(await screen.findByText("已复制")).toBeVisible();
-  expect(copy).toHaveBeenCalledWith(meetingCode("original"));
+  expect(copy).toHaveBeenCalledWith(meetingCode("original").replaceAll(" ", ""));
   expect(copy).not.toHaveBeenCalledWith(meetingCode("meeting"));
 });
 

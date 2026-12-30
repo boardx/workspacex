@@ -1,5 +1,5 @@
 import {boardProviderReceiptBuild} from './scripts/board-provider-receipt-build.mjs';
-import { cpSync, existsSync } from "node:fs";
+import { cpSync, existsSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +37,14 @@ if (existsSync(monacoVsSrc) && !existsSync(monacoVsDest)) {
 // Config-only checks import this module before the Web dependencies are installed.
 if (existsSync(join(__dirname, "node_modules/next/package.json"))) {
   prepareDesign3DAssets(__dirname);
+
+  // Ship only the classic worker runtime, not the unrelated mask tracker.
+  // Both standalone images and desktop packages already bundle public/.
+  for (const file of ["vision_bundle.js", "wasm/vision_wasm_internal.js", "wasm/vision_wasm_internal.wasm", "LICENSE", "NOTICE"]) {
+    const source = join(__dirname, "node_modules/@mediapipe/tasks-vision", file);
+    const target = join(__dirname, "public/meeting-background/vendor", file);
+    if (!existsSync(target) || !readFileSync(source).equals(readFileSync(target))) cpSync(source, target);
+  }
 }
 
 /** @type {import('next').NextConfig} */
@@ -203,6 +211,7 @@ const nextConfig = {
    */
   async redirects() {
     return [
+      { source: "/m/:ticket", destination: "/workspace/meetings?invite=:ticket", permanent: false },
       { source: "/chat/legacy", destination: "/chat", permanent: false },
       {
         source: "/chat/copilotkit-v2",
@@ -215,6 +224,13 @@ const nextConfig = {
         permanent: false,
       },
     ];
+  },
+  // Keep the segmentation worker (including SDK metrics) strictly on-origin.
+  async headers() {
+    return [{
+      source: "/meeting-background/segmenter.js",
+      headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'" }],
+    }];
   },
   async rewrites() {
     // Keep personal bookmarks canonical; project query links are handled by

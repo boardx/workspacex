@@ -20,8 +20,12 @@ import { cameraConstraints, captureMeetingTrack, type CameraQuality } from "@/li
 import type { HuddleSession } from "@/lib/workspace-messaging/meeting-api";
 import { RoomSelect } from "./center/room-select";
 import { clock, dateKey, type Room } from "./center/schedule";
+import { instantAccess } from "./meeting-link";
 import { meetingCode } from "./meeting-code";
-import { DeviceChooser, Modal, Video } from "./common";
+import { DeviceChooser, Modal } from "./common";
+import { MeetingCamera } from "@/lib/workspace-messaging/meeting-camera";
+import { MeetingVideo } from "./meeting-video";
+import { BackgroundOptions } from "./background-options";
 import { MicrophoneMeter } from "./microphone-meter";
 
 export type QuickDirectory = { rooms: Room[]; active: HuddleSession[] };
@@ -50,7 +54,7 @@ export function Lobby({
   quickDirectory?: QuickDirectory;
   name: string;
   ready: boolean;
-  join: (stream: MediaStream, title: string, record: boolean, mirror: boolean, intent: Intent) => Promise<void>;
+  join: (stream: MediaStream, title: string, record: boolean, mirror: boolean, intent: Intent, camera?: MeetingCamera) => Promise<void>;
   close: () => void;
 }) {
   const id = React.useId();
@@ -77,7 +81,7 @@ export function Lobby({
   };
   const mode = intent.mode === "video" ? "视频会议" : "语音会议";
   const readOnly = !!(intent.expectedId || intent.planId);
-  const codeId = intent.roomId === intent.expectedId ? undefined : intent.codeId ?? intent.planId ?? intent.expectedId;
+  const codeId = intent.codeId ?? intent.planId ?? intent.expectedId;
   const [stamp] = React.useState(() => {
     const now = new Date();
     return dateKey(now) + " " + clock(now) + ":" + String(now.getSeconds()).padStart(2, "0");
@@ -92,90 +96,86 @@ export function Lobby({
   const [adjusting, setAdjusting] = React.useState(false);
   const [copyStatus, setCopyStatus] = React.useState("");
   const [tested, setTested] = React.useState(false);
-  const [stream, setStream] = React.useState<MediaStream>();
+  const [camera] = React.useState(() => new MeetingCamera());
+  const video = React.useSyncExternalStore(camera.subscribe, camera.snapshot, camera.snapshot);
+  const [mic, setMic] = React.useState<MediaStreamTrack>();
+  const [micError, setMicError] = React.useState("");
+  const [qualityError, setQualityError] = React.useState("");
   const [error, setError] = React.useState("");
-  const [deviceErrors, setDeviceErrors] = React.useState({ audio: "", video: "" });
+  const deviceErrors = { audio: micError, video: video.error || qualityError };
   const [busy, setBusy] = React.useState(false);
   const [device, setDevice] = React.useState<"audioinput" | "videoinput">();
-  const tracks = React.useRef(new Map<string, MediaStreamTrack>());
-  const mounted = React.useRef(false);
-  const [pending, setPending] = React.useState({ audio: false, video: false });
-  const requests = React.useRef({ audio: 0, video: 0 });
-  React.useEffect(() => {
-    mounted.current = true;
-    const current = tracks.current;
-    const versions = requests.current;
-    return () => {
-      mounted.current = false;
-      ++versions.audio;
-      ++versions.video;
-      current.forEach((t) => t.stop());
-      current.clear();
-    };
-  }, []);
+  const microphone = React.useRef<MediaStreamTrack>();
+  const [micPending, setMicPending] = React.useState(false);
+  const pending = { audio: micPending, video: !!video.pending };
+  const audioRequest = React.useRef(0);
+  React.useEffect(() => () => {
+    ++audioRequest.current;
+    microphone.current?.stop();
+    camera.releasePreview();
+  }, [camera]);
   const cancelRequest = (kind: "audio" | "video") => {
-    ++requests.current[kind];
-    setPending((previous) => ({ ...previous, [kind]: false }));
+    if (kind === "video") return camera.cancel();
+    ++audioRequest.current;
+    setMicPending(false);
   };
   const toggle = async (kind: "audio" | "video", id?: string) => {
     if (pending[kind]) return;
-    const request = ++requests.current[kind];
     setError("");
-    setDeviceErrors((previous) => ({ ...previous, [kind]: "" }));
-    const current = tracks.current;
-    const prev = current.get(kind);
-    if (prev && !id) {
-      prev.stop();
-      current.delete(kind);
-      setStream(new MediaStream([...current.values()]));
+    if (kind === "video") {
+      setQualityError("");
+      await camera.setCamera(!video.source || !!id, id, quality);
+      if (quick && camera.snapshot().source) setMode("video");
       return;
     }
-    setPending((previous) => ({ ...previous, [kind]: true }));
+    const request = ++audioRequest.current;
+    setMicError("");
+    const prev = microphone.current;
+    if (prev && !id) {
+      prev.stop();
+      microphone.current = undefined;
+      setMic(undefined);
+      return;
+    }
+    setMicPending(true);
     try {
-      const track = await captureMeetingTrack(kind, id, quality);
-      if (!mounted.current || request !== requests.current[kind]) {
+      const track = await captureMeetingTrack("audio", id);
+      if (request !== audioRequest.current) {
         track.stop();
         return;
       }
       prev?.stop();
-      setDeviceErrors((previous) => ({ ...previous, [kind]: "" }));
-      current.set(kind, track);
-      if (quick && kind === "video") setMode("video");
+      setMicError("");
+      microphone.current = track;
       track.onended = () => {
-        if (current.get(kind) !== track || !mounted.current) return;
-        current.delete(kind);
-        setStream(new MediaStream([...current.values()]));
-        setDeviceErrors((previous) => ({
-          ...previous,
-          [kind]: (kind === "audio" ? "麦克风" : "摄像头") + "已断开，请重新连接。",
-        }));
+        if (microphone.current !== track) return;
+        microphone.current = undefined;
+        setMic(undefined);
+        setMicError("麦克风已断开，请重新连接。");
       };
-      setStream(new MediaStream([...current.values()]));
+      setMic(track);
     } catch (reason) {
-      if (!mounted.current || request !== requests.current[kind]) return;
-      setDeviceErrors((previous) => ({ ...previous, [kind]: mediaCaptureError(kind, reason) }));
+      if (request !== audioRequest.current) return;
+      setMicError(mediaCaptureError("audio", reason));
       if (id) throw reason;
     } finally {
-      if (mounted.current && request === requests.current[kind]) {
-        setPending((previous) => ({ ...previous, [kind]: false }));
-      }
+      if (request === audioRequest.current) setMicPending(false);
     }
   };
-  const mic = stream?.getAudioTracks()[0];
-  const cam = stream?.getVideoTracks()[0];
+  const cam = video.source;
   const chosenTrack = device === "audioinput" ? mic : cam;
   const invalid = !resolvedTitle;
   const requesting = pending.audio || pending.video;
   const changeQuality = async (next: CameraQuality) => {
     if (!cam || adjusting || next === quality) return;
     setAdjusting(true);
-    setDeviceErrors((previous) => ({ ...previous, video: "" }));
+    setQualityError("");
     try {
       await cam.applyConstraints({ ...cam.getConstraints(), ...cameraConstraints(next) });
-      if (tracks.current.get("video") === cam) setQuality(next);
+      if (camera.snapshot().source === cam) setQuality(next);
     } catch {
-      if (tracks.current.get("video") === cam) {
-        setDeviceErrors((previous) => ({ ...previous, video: "当前摄像头无法调整画质，已保留原设置。" }));
+      if (camera.snapshot().source === cam) {
+        setQualityError("当前摄像头无法调整画质，已保留原设置。");
       }
     } finally {
       setAdjusting(false);
@@ -201,8 +201,11 @@ export function Lobby({
     setError("");
     let copy: MediaStream | undefined;
     try {
-      copy = stream?.clone() ?? new MediaStream();
-      await join(copy, resolvedTitle, record, mirror, intent);
+      // The live compositor owns its source, so cloning the canvas track alone
+      // would freeze on unmount. Hand over the camera only after a successful join.
+      copy = mic ? new MediaStream([mic]).clone() : new MediaStream();
+      if (cam || video.background.kind !== "none") await join(copy, resolvedTitle, record, mirror, intent, camera);
+      else await join(copy, resolvedTitle, record, mirror, intent);
     } catch (reason) {
       copy?.getTracks().forEach((t) => t.stop());
       setBusy(false);
@@ -224,12 +227,12 @@ export function Lobby({
       <div className="mp-lobby-body" data-testid="meeting-lobby">
         <div>
           <div className="mp-preview">
-            {cam && stream ? (
-              <Video stream={stream} mirror={mirror} />
+            {video.track ? (
+              <MeetingVideo track={video.track} mirror={mirror} mine share={false} />
             ) : (
               <div className="mp-off-preview">
                 <span className="mp-initial">{name.slice(0, 2)}</span>
-                <span>{pending.video ? "等待摄像头授权…" : "摄像头已关闭"}</span>
+                <span>{video.pending === "camera" ? "等待摄像头授权…" : "摄像头已关闭"}</span>
               </div>
             )}
             <span className="mp-self">{name}（我）</span>
@@ -289,12 +292,12 @@ export function Lobby({
               <span>{cam ? cam.label || "摄像头已开" : "选择摄像头 · 已关"}</span> <ChevronDown size={13} />
             </button>
           </div>
-          {requesting && (
+          {(micPending || video.pending === "camera") && (
             <div className="mp-permission" role="status">
               <span>等待浏览器授权，可跳过后在会中开启。</span>
               <button data-testid="lobby-skip-request" onClick={() => {
                 if (pending.audio) cancelRequest("audio");
-                if (pending.video) cancelRequest("video");
+                if (video.pending === "camera") cancelRequest("video");
               }}>跳过等待</button>
             </div>
           )}
@@ -309,6 +312,7 @@ export function Lobby({
               )}
             </p>
           ))}
+          <BackgroundOptions camera={camera} disabled={busy || adjusting} />
           <div className="mp-privacy">
             <p>入会前仅本机预览，不向其他人发送声音或画面。</p>
             <button disabled={busy} onClick={() => {
@@ -368,6 +372,7 @@ export function Lobby({
               </button>
             </div>
           )}
+          {quick && !room && <p>{instantAccess}，不会自动发送邀请。</p>}
           {quick && (rooms.length > 0 || invite) && (
             <div className="mp-quick-invite">
               <button
@@ -471,7 +476,7 @@ export function Lobby({
           disabled={blocked}
           onClick={() => void enter()}
         >
-          {busy ? "正在加入…" : requesting ? "等待设备授权…" : adjusting ? "调整画质中…" : intent.expectedId ? "加入会议" : quick ? "确定开会" : "开始会议"}
+          {busy ? "正在加入…" : video.pending === "background" ? "准备背景中…" : requesting ? "等待设备授权…" : adjusting ? "调整画质中…" : intent.expectedId ? "加入会议" : quick ? "确定开会" : "开始会议"}
         </button>
       </footer>
       {device && (

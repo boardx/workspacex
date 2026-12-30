@@ -5,6 +5,7 @@ import {
   cancelMeetingPlan,
   createMeetingPlan,
   previewInstantMeeting,
+  resolveInstantMeeting,
   updateMeetingPlan,
   MEETING_PLAN_CONFLICT,
   MEETING_PLAN_PAST,
@@ -12,6 +13,7 @@ import {
   type MeetingPlanInput,
 } from "@/lib/workspace-messaging/meeting-api";
 import { Modal } from "../common";
+import { meetingCode } from "../meeting-code";
 import { meetingLink } from "../meeting-link";
 import { RoomSelect } from "./room-select";
 import { planInvitation, resolveInvitation, unavailable } from "./invitation";
@@ -60,7 +62,7 @@ export function CopyCode({ code, id }: { code: string; id: string }) {
       onBlur={() => setResult("")}
       onClick={async () => {
         try {
-          await navigator.clipboard.writeText(code);
+          await navigator.clipboard.writeText(code.replaceAll(" ", ""));
           setResult("已复制");
         } catch {
           setResult("请手动复制");
@@ -97,28 +99,38 @@ export function Join({
   useEffect(() => () => pending.current?.abort(), []);
   const result = resolveInvitation(code, entries, window.location.origin);
   // A signed-in recipient may have the full link before the meeting is in their agenda.
-  const blocked = checking || ((loading || failed) && !("previewId" in result));
+  const canResolve = "previewId" in result || (failed && !loading && "digits" in result);
+  const blocked = checking || ((loading || failed) && !canResolve);
   async function next(e: FormEvent) {
     e.preventDefault();
     if (blocked) return;
     if ("error" in result) return fail(result.error);
     if ("entry" in result) return visit(result.entry);
-    const { previewId } = result;
     const request = new AbortController();
     pending.current = request;
     setChecking(true);
     fail("");
     try {
-      const meeting = await previewInstantMeeting(token, previewId, request.signal);
+      const meeting = "digits" in result
+        ? await resolveInstantMeeting(token, result.digits, request.signal)
+        : await previewInstantMeeting(token, result.previewId, request.signal);
       if (request.signal.aborted) return;
-      if (!meeting.standalone || meeting.roomId !== previewId || meeting.huddleId !== previewId) {
+      const matches = "digits" in result
+        ? meetingCode(meeting.huddleId).replaceAll(" ", "") === result.digits
+        : meeting.huddleId === result.previewId;
+      if (!matches || !meeting.standalone || meeting.roomId !== meeting.huddleId) {
         return fail(unavailable);
       }
       const [entry] = scheduleEntries([meeting], [], []);
       if (entry) visit(entry);
       else fail(unavailable);
-    } catch {
-      if (!request.signal.aborted) fail(unavailable);
+    } catch (reason) {
+      if (request.signal.aborted) return;
+      if (reason instanceof ApiError && reason.status === 429) fail("查找次数过多，请稍后再试或使用邀请链接。");
+      else if (reason instanceof ApiError && reason.status === 401) fail("登录已失效，请重新登录后再加入会议。");
+      else if (reason instanceof TypeError || (reason instanceof ApiError && reason.status >= 500)) {
+        fail("暂时无法连接会议服务，请重试。");
+      } else fail(unavailable + "请确认当前组织与发起人一致。");
     } finally {
       if (!request.signal.aborted) setChecking(false);
     }
@@ -148,13 +160,13 @@ export function Join({
             aria-invalid={!!error}
           />
         </label>
-        <p className="mc-hint">可输入日程里的会议号。受邀参加快速会议时，请粘贴完整邀请链接。</p>
+        <p className="mc-hint">输入 9 位会议号或粘贴邀请即可预览。请使用与发起人相同的组织。</p>
         {!("previewId" in result) && (loading ? (
           <p role="status">正在加载日程…</p>
         ) : (
           failed && (
             <p role="alert">
-              日程暂不可用。
+              日程暂不可用。独立会议仍可凭会议号或链接加入。
               <button type="button" className="mc-secondary" onClick={refresh}>
                 重新加载
               </button>
@@ -408,7 +420,7 @@ export function Reservation({
 export function CopyInvitation({ entry }: { entry: Entry }) {
   const [result, setResult] = useState("");
   const isLink = entry.live?.standalone;
-  const text = isLink ? meetingLink(entry.roomId, entry.id, true) : planInvitation(entry);
+  const text = isLink ? meetingLink(entry.id, true) : planInvitation(entry);
   return (
     <div>
       <button
@@ -487,13 +499,10 @@ export function Details({
           <p>该会话的所有成员都将从日程中移除此预约。此操作无法撤销。</p>
         ) : (
           <>
-            {live?.standalone ? (
-              <CopyInvitation entry={entry} />
-            ) : (
-              <p>
-                会议号　{entry.code} <CopyCode code={entry.code} id="detail" />
-              </p>
-            )}
+            <p>
+              会议号　{entry.code} <CopyCode code={entry.code} id="detail" />
+            </p>
+            {live?.standalone && <CopyInvitation entry={entry} />}
             {live && <p>参会人　{live.participants.map((p) => p.displayName).join("、")}</p>}
             {plan && <CopyInvitation entry={entry} />}
             {plan?.note && <p className="mc-hint">{plan.note}</p>}

@@ -4,10 +4,12 @@ import * as React from "react";
 import {
   Captions,
   Check,
+  ChevronDown,
   ChevronUp,
   Copy,
   Grid2x2,
   Hand,
+  Images,
   LayoutPanelTop,
   ShieldCheck,
   MessageCircle,
@@ -31,6 +33,7 @@ import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 import type { MeetingCall } from "@/lib/workspace-messaging/meeting-call";
 import { DeviceChooser, elapsed, initials, Modal } from "./common";
 import { MiniMeeting } from "./mini-meeting";
+import { BackgroundDialog } from "./background-options";
 import { MeetingVideo } from "./meeting-video";
 import { meetingCode } from "./meeting-code";
 import { instantAccess, meetingLink } from "./meeting-link";
@@ -167,7 +170,7 @@ function Tool({
   disabled?: boolean;
 }) {
   return (
-    <div className="mt-tool">
+    <div className={id === "meeting-background" ? "mt-tool mt-background-tool" : "mt-tool"}>
       <button
         disabled={disabled}
         className={(id === "meeting-share" ? "mt-share " : "") + (active ? "active" : off ? "off" : "")}
@@ -193,10 +196,10 @@ function Tool({
     </div>
   );
 }
-function Invite({ id, code, room, title, roomName, standalone, close }: {
-  id: string; code: string; room: string; title: string; roomName: string; standalone?: boolean; close: () => void;
+function Invite({ id, code, title, roomName, standalone, close }: {
+  id: string; code: string; title: string; roomName: string; standalone?: boolean; close: () => void;
 }) {
-  const link = meetingLink(room, id, standalone);
+  const link = meetingLink(id, standalone);
   const access = standalone ? instantAccess : roomName + " · 仅原会话成员可加入";
   type CopyKind = "link" | "text" | "code";
   const [copied, setCopied] = React.useState<CopyKind>();
@@ -206,8 +209,8 @@ function Invite({ id, code, room, title, roomName, standalone, close }: {
     setCopied(undefined);
     try {
       await navigator.clipboard.writeText(
-        kind === "code" ? code : kind === "link" ? link : [
-          title.replace(/[\r\n]+/g, " "), ...(standalone ? [] : ["会议号 " + code]), access, link,
+        kind === "code" ? code.replaceAll(" ", "") : kind === "link" ? link : [
+          title.replace(/[\r\n]+/g, " "), "会议号 " + code, access, link,
         ].join("\n"),
       );
       setCopied(kind);
@@ -220,15 +223,13 @@ function Invite({ id, code, room, title, roomName, standalone, close }: {
       <div className="mp-copy">
         <strong>{title}</strong>
         <p>{standalone ? access + "。" : roomName + " · 仅原会话成员可凭会议号或链接加入会议。"}</p>
-        {!standalone && (
-          <div className="mt-code">
-            <span>会议号 <b>{code}</b></span>
-            <button className="mp-secondary" data-testid="meeting-copy-code" onClick={() => void copy("code")}>
-              {copied === "code" ? <Check size={15} /> : <Copy size={15} />}
-              {copied === "code" ? "已复制" : "复制会议号"}
-            </button>
-          </div>
-        )}
+        <div className="mt-code">
+          <span>会议号 <b>{code}</b></span>
+          <button className="mp-secondary" data-testid="meeting-copy-code" onClick={() => void copy("code")}>
+            {copied === "code" ? <Check size={15} /> : <Copy size={15} />}
+            {copied === "code" ? "已复制" : "复制会议号"}
+          </button>
+        </div>
         <input
           aria-label="会议链接"
           readOnly
@@ -288,7 +289,7 @@ export function Stage({
     window.innerWidth >= 960 ? "转录" : undefined,
   );
   const [dialog, setDialog] = React.useState<
-    "end" | "invite" | "consent" | "audioinput" | "videoinput" | "devices" | "rename"
+    "end" | "invite" | "consent" | "audioinput" | "videoinput" | "devices" | "rename" | "background"
   >();
   const [audioControls, setAudioControls] = React.useState<HTMLDivElement | null>(null);
   const draft = useChatDraft(token, session.roomId);
@@ -378,7 +379,8 @@ export function Stage({
     stream.getAudioTracks().length ? <Audio key={id} stream={stream} controls={audioControls} /> : null,
   );
   const micAction = media.mic ? "静音" : media.deviceErrors?.mic ? "重试开麦" : "解除静音";
-  const camAction = media.deviceErrors?.cam ? "重试开镜" : media.sharing
+  const toggleCamera = () => void call.media.setCamera(!media.cam && !media.cameraPending);
+  const camAction = media.cameraPending ? "取消视频" : !media.cam && media.deviceErrors?.cam ? "重试开镜" : media.sharing
     ? (media.cam ? "停用镜头" : "启用镜头")
     : media.cam ? "关闭视频" : "开启视频";
   const error = [
@@ -423,7 +425,7 @@ export function Stage({
           <button aria-label={micAction} title={micAction} onClick={toggleMic}>
             {media.mic ? <Mic size={17} /> : <MicOff size={17} />}
           </button>
-          <button aria-label={camAction} title={camAction} onClick={() => void call.media.setCamera(!media.cam)}>
+          <button aria-label={camAction} title={camAction} onClick={toggleCamera}>
             {media.cam ? <Camera size={17} /> : <VideoOff size={17} />}
           </button>
           {media.sharing && media.cam && <span>摄像头已暂停，停止共享后恢复</span>}
@@ -451,6 +453,16 @@ export function Stage({
                 <ShieldCheck size={19} />
                 <b title={session.title}>{session.title}</b>
                 {host && <RenameButton open={() => setDialog("rename")} />}
+                <button
+                  type="button"
+                  className="mt-number"
+                  data-testid="stage-meeting-code"
+                  onClick={() => setDialog("invite")}
+                  title="查看会议号和邀请链接"
+                >
+                  <span>会议号</span>{meetingCode(session.planId ?? session.huddleId)}
+                  <ChevronDown size={13} />
+                </button>
                 <span className="mt-time">{duration}</span>
                 {state.record && (
                   <button
@@ -596,9 +608,16 @@ export function Stage({
                   id="meeting-camera"
                   label={camAction}
                   icon={media.cam ? <Camera /> : <VideoOff />}
-                  click={() => void call.media.setCamera(!media.cam)}
+                  click={toggleCamera}
                   off={!media.cam}
-                  settings={() => setDialog("videoinput")}
+                  settings={media.cameraPending ? undefined : () => setDialog("videoinput")}
+                />
+                <Tool
+                  id="meeting-background"
+                  label="视频背景"
+                  icon={<Images />}
+                  click={() => setDialog("background")}
+                  active={!!media.background && media.background !== "none"}
                 />
               </div>
               <div>
@@ -690,16 +709,20 @@ export function Stage({
           )}
           {dialog === "invite" && (
             <Invite id={session.huddleId} code={meetingCode(session.planId ?? session.huddleId)}
-              room={session.roomId} roomName={session.roomName} standalone={session.standalone} title={session.title} close={close} />
+              roomName={session.roomName} standalone={session.standalone} title={session.title} close={close} />
           )}
           {dialog === "rename" && (
             <RenameMeeting title={session.title} save={(title) => call.rename(title)} close={close} />
+          )}
+          {dialog === "background" && (
+            <BackgroundDialog camera={call.media.camera} mirror={mirror} sharing={media.sharing} close={close} />
           )}
           {dialog === "devices" && (
             <Modal title="设备设置" close={close}>
               <div className="mp-copy mt-device-actions">
                 <button className="mp-secondary" onClick={() => setDialog("audioinput")}>切换麦克风</button>
-                <button className="mp-secondary" onClick={() => setDialog("videoinput")}>切换摄像头</button>
+                <button className="mp-secondary" disabled={media.cameraPending} onClick={() => setDialog("videoinput")}>切换摄像头</button>
+                <button className="mp-secondary" onClick={() => setDialog("background")}>视频背景</button>
               </div>
             </Modal>
           )}
@@ -731,7 +754,10 @@ export function Stage({
               kind={dialog}
               enabled={dialog === "audioinput" ? media.mic : media.cam}
               activeId={call.media.deviceId(dialog === "audioinput" ? "mic" : "cam")}
-              close={close}
+              close={() => {
+                if (dialog === "videoinput" && media.cameraPending) call.media.camera.cancel();
+                close();
+              }}
               change={(id) =>
                 dialog === "audioinput" ? call.media.setMic(true, id) : call.media.setCamera(true, id)
               }

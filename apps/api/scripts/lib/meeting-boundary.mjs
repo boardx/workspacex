@@ -19,6 +19,15 @@ export function checkMeetingBoundary(source, tenantTables) {
   // A standalone invitation permits exactly one membership lookup, scoped to
   // the caller. Neither preview nor join can use it as a directory query.
   const member = sql.slice(sql.indexOf("async function instantMember("), sql.indexOf("type PlanRow"));
+  const lookup = sql.slice(sql.indexOf("async resolveInstantMeeting("), sql.indexOf("async previewInstantMeeting("));
+  if (!lookup.includes("numberLookups.hit(JSON.stringify([actor.orgId, actor.userId]))") ||
+      !lookup.includes("if (!budget.allowed) throw") ||
+      !lookup.includes("this.db.withTenant(actor.orgId, (tx) => instantMember(tx, actor))") ||
+      !lookup.includes("this.presence.listActiveHuddles(actor.orgId)") ||
+      !lookup.includes("s.active && s.meeting && s.standalone && meetingDigits(s.huddleId) === code") ||
+      !lookup.includes("matches.length !== 1") || !lookup.includes("participants: []")) {
+    errors.push("meeting number lookup requires a limited, caller-scoped, unique active standalone preview");
+  }
   const preview = sql.slice(sql.indexOf("async previewInstantMeeting("), sql.indexOf("startOrJoinHuddle(actor:"));
   const join = sql.slice(sql.indexOf("private async join("), sql.indexOf("async updateHuddleParticipant("));
   if (sql.split("org_memberships").length !== 2 ||

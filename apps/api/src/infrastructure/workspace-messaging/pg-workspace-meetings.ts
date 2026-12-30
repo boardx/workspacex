@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { workspaceMessaging as C } from "@repo/contracts";
-import { MEETING_FINALIZATION_MS } from "@repo/contracts/workspace-messaging";
+import { InMemoryRateLimiter } from "../system/in-memory-rate-limiter";
+import { meetingDigits, MEETING_FINALIZATION_MS } from "@repo/contracts/workspace-messaging";
 import { WORKSPACE_HUDDLE_SOURCE_PREFIX } from "@repo/contracts/notifications";
 import type { z } from "zod";
 import type { NotificationPublisher } from "../../application/notifications/notification-center";
@@ -122,6 +123,8 @@ async function removePlan(tx: TenantSession, actor: Principal, planId: string) {
  * explicit meeting joins create durable rows. No transcripts enter Yjs. */
 export class PgWorkspaceMeetings {
   private readonly registryStartedAt = Date.now();
+  // The active call registry and the lookup budget share the same process lifetime.
+  private readonly numberLookups = new InMemoryRateLimiter({ now: () => new Date() }, 60_000, 8);
   private readonly mutations = new Map<string, Promise<void>>();
 
   constructor(
@@ -220,6 +223,19 @@ export class PgWorkspaceMeetings {
     // Only the server can allocate a signaling key. A regular join can never
     // create or resurrect a standalone meeting, even with a valid old link.
     return this.join(actor, { ...input, roomId: randomUUID(), createOnly: true }, true);
+  }
+
+  async resolveInstantMeeting(actor: Principal, code: string) {
+    // Check membership before searching, even for an unknown number. Only active
+    // standalone calls accept number invites. Linked calls retain their room ACL.
+    const budget = await this.numberLookups.hit(JSON.stringify([actor.orgId, actor.userId]));
+    if (!budget.allowed) throw new WorkspaceMessagingError("MEETING_LOOKUP_LIMIT");
+    await this.db.withTenant(actor.orgId, (tx) => instantMember(tx, actor));
+    const matches = this.presence.listActiveHuddles(actor.orgId).filter(
+      (s) => s.active && s.meeting && s.standalone && meetingDigits(s.huddleId) === code,
+    );
+    if (matches.length !== 1 || !matches[0]) missing();
+    return { ...matches[0], participants: [] };
   }
 
   async previewInstantMeeting(actor: Principal, huddleId: string) {
