@@ -50,6 +50,48 @@
 .mt-members .mt-filter select {
   flex: none;
 }
+.mt-members .mt-host-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.mt-members .mt-host-actions small {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--mp-subtle);
+}
+.mt-members .mt-host-actions small[role="alert"] {
+  color: #ffb5ad;
+}
+.mt-members .mt-host-actions button,
+.mt-members button.mt-device-stop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 0;
+  min-height: 34px;
+  border-radius: 7px;
+  color: var(--mp-green);
+  background: var(--mp-mute);
+  font-size: 13px;
+}
+.mt-members button.mt-device-stop {
+  width: 30px;
+  min-height: 30px;
+  flex: none;
+}
+.mt-members .mt-host-actions button:disabled,
+.mt-members button.mt-device-stop:disabled {
+  color: var(--mp-subtle);
+  opacity: .65;
+  cursor: default;
+}
+.mt-members .mt-host-actions button:enabled:hover,
+.mt-members button.mt-device-stop:enabled:hover {
+  color: #ffb5ad;
+  background: #ffb5ad1c;
+}
 .mt-members > div[role="group"] {
   gap: 6px;
   flex-wrap: wrap;

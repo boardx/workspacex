@@ -1,0 +1,106 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, afterEach, it, vi, expect } from "vitest";
+import { meetingDigits, operations } from "@repo/contracts/workspace-messaging";
+import { MeetingEntry } from "@/components/workspace-messaging/meeting/meeting-entry";
+import { meetingLink } from "@/components/workspace-messaging/meeting/meeting-link";
+import { requestGuestPass } from "@/components/workspace-messaging/meeting/guest-pass";
+import { ApiError } from "@/lib/api-client";
+
+const mocks = vi.hoisted(() => ({
+  request: vi.fn(), getUserMedia: vi.fn(), query: "", state: "anonymous",
+}));
+vi.mock("@/lib/api-client", async (original) => ({
+  ...await original<typeof import("@/lib/api-client")>(), apiRequest: mocks.request,
+}));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(mocks.query) }));
+vi.mock("@/components/session/session-provider", () => ({ useOptionalSession: () => ({ status: mocks.state }) }));
+vi.mock("@/lib/edition", () => ({ useEdition: () => "cloud" }));
+vi.mock("@/components/workspace-messaging/meeting/stage", () => ({ Stage: () => null }));
+
+const id = "115a62db-19a0-488e-b96b-7d87d93a1851";
+const plan = "eff9fc18-bf3c-421a-b5b6-41e371700b6c";
+const pass = {
+  token: "test-guest-pass", userId: "meeting-guest-test", displayName: "访客 ABCD",
+  meeting: {
+    huddleId: id, roomId: id, roomName: "会议", active: true, mode: "video", title: "评审会",
+    meeting: true, standalone: true, startedAt: new Date().toISOString(),
+  },
+};
+const link = () => meetingLink(id, true);
+const invite = () => "invite=" + link().split("/").pop();
+const renderEntry = () => render(<MeetingEntry><div>个人工作区</div></MeetingEntry>);
+beforeEach(() => {
+  mocks.query = invite();
+  mocks.state = "anonymous";
+  mocks.request.mockReset().mockResolvedValue(pass);
+  vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: mocks.getUserMedia, enumerateDevices: async () => [] } });
+  HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
+  HTMLDialogElement.prototype.close ??= function () { this.open = false; };
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
+
+it("previews a scoped invitation with no account shell, device capture or implicit join", async () => {
+  renderEntry();
+  await screen.findByTestId("meeting-lobby");
+  expect(screen.queryByText("个人工作区")).toBeNull();
+  expect(screen.queryByTestId("lobby-record")).toBeNull();
+  expect(screen.getByTestId("guest-login")).toHaveAttribute("href",
+    "/login?next=" + encodeURIComponent("/workspace/meetings?" + invite()));
+  expect(screen.getByTestId("join-meeting")).toBeEnabled();
+  expect(mocks.request).toHaveBeenCalledTimes(1);
+  expect(mocks.request).toHaveBeenCalledWith(operations.createMeetingGuest.path, expect.objectContaining({
+    method: "POST", body: { huddleId: id }, sessionToken: null,
+  }));
+  expect(mocks.getUserMedia).not.toHaveBeenCalled();
+  expect(localStorage.getItem("wsx.sessionToken")).toBeNull();
+  expect(document.body.innerHTML).not.toContain(pass.token);
+});
+
+it("discards single-use passes before freezing and previews again on browser Back", async () => {
+  renderEntry();
+  await screen.findByTestId("meeting-lobby");
+  fireEvent(window, new PageTransitionEvent("pagehide", { persisted: true }));
+  expect(screen.queryByTestId("meeting-lobby")).toBeNull();
+  mocks.request.mockResolvedValueOnce({ ...pass, displayName: "访客 NEW" });
+  fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+  await screen.findByText("以 访客 NEW 加入会议");
+  expect(mocks.request).toHaveBeenCalledTimes(2);
+  expect(mocks.getUserMedia).not.toHaveBeenCalled();
+});
+
+it("does not request a guest token for an authenticated account or while restoring identity", () => {
+  for (const state of ["authenticated", "loading", "dependency-failed"]) {
+    mocks.state = state;
+    const view = renderEntry();
+    expect(screen.getByText("个人工作区")).toBeInTheDocument();
+    expect(mocks.request).not.toHaveBeenCalled();
+    view.unmount();
+  }
+});
+
+it("supports manual numbers, clearly reports limits, and retries the exact input", async () => {
+  mocks.query = "";
+  mocks.request.mockRejectedValueOnce(new ApiError(429, "MEETING_LOOKUP_LIMIT", {}));
+  renderEntry();
+  expect(mocks.request).not.toHaveBeenCalled();
+  const number = meetingDigits(id);
+  fireEvent.change(screen.getByTestId("guest-code"), { target: { value: number.match(/.../g)!.join(" ") } });
+  fireEvent.click(screen.getByTestId("guest-preview"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("尝试次数过多");
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  await waitFor(() => expect(screen.getByTestId("meeting-lobby")).toBeInTheDocument());
+  expect(mocks.request).toHaveBeenLastCalledWith(operations.createMeetingGuest.path, expect.objectContaining({
+    body: { code: number }, sessionToken: null,
+  }));
+});
+
+it("rejects foreign links, mismatched numbers and previews containing channel addresses", async () => {
+  const resolve = (value: string) => requestGuestPass(value, new AbortController().signal);
+  await expect(resolve("https://other.invalid/m/" + link().split("/").pop())).resolves.toMatchObject({ error: expect.any(String) });
+  expect(mocks.request).not.toHaveBeenCalled();
+  await expect(resolve(meetingDigits(plan))).resolves.toMatchObject({ error: expect.any(String) });
+  mocks.request.mockResolvedValueOnce({ ...pass, meeting: { ...pass.meeting, roomId: plan, standalone: undefined } });
+  await expect(resolve(link())).resolves.toMatchObject({ error: expect.any(String) });
+  mocks.request.mockResolvedValueOnce({ ...pass, meeting: { ...pass.meeting, planId: plan } });
+  await expect(resolve(meetingDigits(plan))).resolves.toMatchObject({ pass: { userId: pass.userId } });
+});

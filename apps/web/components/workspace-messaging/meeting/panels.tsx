@@ -298,7 +298,7 @@ function Transcript({ state, selfId, live, cited, clear, hidden }: {
 
 export function Panels({
   hidden,
-  draft, pin, togglePin, participants,
+  draft, pin, togglePin, participants, moderate,
   token,
   state,
   tab,
@@ -318,6 +318,7 @@ export function Panels({
   pin?: string;
   togglePin?: (id: string) => void;
   participants?: CallState["session"]["participants"];
+  moderate?: React.ComponentProps<typeof Participants>["moderate"];
   select: (tab?: Tab) => void;
   selfId: string;
   invite: () => void;
@@ -328,7 +329,7 @@ export function Panels({
   return (
     <aside className="mt-aside" hidden={hidden} aria-label="会议侧栏">
       <header>
-        {tabs.filter((t) => t !== "聊天" || !session.standalone).map((t) => (
+        {tabs.filter((t) => consent === null ? t === "成员" : t !== "聊天" || !session.standalone).map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => { setCited(undefined); select(t); }}>
             {t === "转录" ? "实时转录" : t === "纪要" ? "会议纪要" : t}
           </button>
@@ -345,7 +346,7 @@ export function Panels({
       ) : tab === "聊天" && !session.standalone ? (
         <Chat key={session.roomId} selfId={selfId} draft={draft ?? localDraft} token={token} roomId={session.roomId} roomName={session.roomName} />
       ) : (
-        <Participants people={participants ?? session.participants} selfId={selfId}
+        <Participants people={participants ?? session.participants} selfId={selfId} moderate={moderate}
           hostId={session.hostUserId ?? session.startedByUserId} invite={invite} pin={pin} togglePin={togglePin} />
       )}
       {tab === "转录" && consent}

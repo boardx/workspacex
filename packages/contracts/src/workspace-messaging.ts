@@ -132,6 +132,9 @@ export const HuddleParticipant = z.object({
   color: z.string().max(32),
   muted: z.boolean().default(true),
   cameraOn: z.boolean().default(false),
+  // Per-seat stop counters. A later self-enable acknowledges the latest stop.
+  micVersion: watermark.optional(),
+  cameraVersion: watermark.optional(),
   screenSharing: z.boolean().default(false),
   handRaised: z.boolean().default(false),
   speaking: z.boolean().default(false),
@@ -140,6 +143,30 @@ export const HuddleParticipant = z.object({
   joinedAt: timestamp,
 }).strict();
 export type HuddleParticipant = z.infer<typeof HuddleParticipant>;
+
+/** Meeting-local seats that can never own a meeting or a WorkspaceX account. */
+export const MEETING_GUEST_USER_PREFIX = "meeting-guest-";
+export function isMeetingGuestUser(userId: string): boolean {
+  return userId.startsWith(MEETING_GUEST_USER_PREFIX);
+}
+
+export const MeetingModeration = z.object({
+  device: z.enum(["mic", "camera"]),
+  hostJoinedAt: timestamp,
+  targets: z.array(z.object({ userId: memberId, joinedAt: timestamp, version: watermark }).strict()).min(1).max(256),
+}).strict();
+export type MeetingModeration = z.infer<typeof MeetingModeration>;
+
+// Among eligible seats the first current join breaks ties. The server and
+// the confirmation dialog must agree on who can take over a meeting.
+export function meetingSuccessor(people: readonly HuddleParticipant[], departing: string) {
+  let successor: HuddleParticipant | undefined;
+  for (const person of people) {
+    if (person.userId === departing || isMeetingGuestUser(person.userId)) continue;
+    if (!successor || person.seatIndex < successor.seatIndex) successor = person;
+  }
+  return successor;
+}
 
 export const HuddleSession = z.object({
   huddleId: resourceId,
@@ -159,6 +186,19 @@ export const HuddleSession = z.object({
   planId: resourceId.optional(),
 }).strict();
 export type HuddleSession = z.infer<typeof HuddleSession>;
+
+const meetingCode = z.string().regex(/^[1-9][0-9]{8}$/);
+export const MeetingGuest = z.object({
+  token: z.string().min(1),
+  userId: memberId,
+  displayName: z.string().min(1),
+  // Public pre-join metadata only. Future participant fields stay private.
+  meeting: HuddleSession.pick({
+    huddleId: true, roomId: true, title: true, mode: true, active: true,
+    standalone: true, meeting: true, planId: true, startedAt: true,
+  }),
+}).strict();
+export type MeetingGuest = z.infer<typeof MeetingGuest>;
 
 /** The remote ASR stop can take 20 seconds after receiving the end event. */
 export const MEETING_FINALIZATION_MS = 30_000;
@@ -492,6 +532,10 @@ export const operations = {
     in: z.object({
       roomId: resourceId,
       expectedId: resourceId.optional(),
+      expectedJoinedAt: timestamp.optional(),
+      moderate: MeetingModeration.optional(),
+      micVersion: watermark.optional(),
+      cameraVersion: watermark.optional(),
       record: z.boolean().optional(),
       muted: z.boolean().optional(),
       cameraOn: z.boolean().optional(),
@@ -501,9 +545,10 @@ export const operations = {
       seatIndex: z.number().int().min(0).max(15).optional(),
       mode: z.enum(["audio", "video", "3d"]).optional(),
       theme: HuddleTheme.optional(),
-    }).strict(),
+    }).strict().refine((input) => !input.moderate || (input.expectedId !== undefined &&
+      Object.keys(input).every((key) => ["roomId", "expectedId", "moderate"].includes(key)))),
     out: HuddleSession,
-    err: roomReadErrors,
+    err: [...roomReadErrors, "FORBIDDEN"] as const,
   },
   leaveHuddle: {
     method: "POST", path: "/messaging/rooms/:roomId/huddle/leave",
@@ -527,9 +572,15 @@ export const operations = {
     out: HuddleSession,
     err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS"] as const,
   },
+  createMeetingGuest: {
+    method: "POST", path: "/messaging/meetings/guest",
+    in: z.union([meetingQuery, z.object({ code: meetingCode }).strict()]),
+    out: MeetingGuest,
+    err: ["ROOM_NOT_FOUND", "MEETING_LOOKUP_LIMIT", MEETING_PLAN_CONFLICT] as const,
+  },
   resolveInstantMeeting: {
     method: "POST", path: "/messaging/meetings/resolve",
-    in: z.object({ code: z.string().regex(/^[1-9][0-9]{8}$/) }).strict(),
+    in: z.object({ code: meetingCode }).strict(),
     out: HuddleSession,
     err: [...roomReadErrors, "MEETING_LOOKUP_LIMIT"] as const,
   },

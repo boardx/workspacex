@@ -1,0 +1,57 @@
+.mg-page {
+  display: grid;
+  min-height: 100dvh;
+  padding: 32px 18px;
+  place-items: center;
+  background: radial-gradient(ellipse at top right, #e1effe, transparent 64%), #f4f7fb;
+  color: #20293a;
+  color-scheme: light;
+}
+.mg-card {
+  width: min(100%, 448px);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #dce5f0;
+  border-radius: 22px;
+  background: white;
+  box-shadow: 0 20px 75px #25496a14, 0 3px 12px #27385705;
+}
+.mg-brand { position: relative; }
+.mg-brand .mc-lake { display: block; width: 100%; height: auto; }
+.mg-brand strong {
+  display: flex;
+  position: absolute;
+  top: 24px;
+  left: 28px;
+  align-items: center;
+  gap: 8px;
+  color: #142d50;
+  font-size: 18px;
+}
+.mg-form { padding: 28px clamp(18px, 5vw, 34px) 30px; }
+.mg-form h1 { margin: 0; font-size: 24px; font-weight: 650; overflow-wrap: anywhere; }
+.mg-form p { margin: 8px 0 0; color: #566781; font-size: 14px; line-height: 1.65; }
+.mg-form input, .mg-form .mg-join {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 24px;
+  padding: 11px 14px;
+}
+.mg-form input {
+  margin-top: 24px;
+  background: white;
+  color: #20293a;
+  border: 1px solid #cfd9e7;
+}
+.mg-form input:focus { outline: 3px solid #e6eeff; border-color: #3768d7; }
+.mg-form .mg-join { margin: 20px 0 0; background: #2f60dc; color: white; font-weight: 550; }
+.mg-form .mg-join:hover { background: #234ec1; }
+.mg-form .mg-join:disabled { background: #e2e9f6; color: #526787; cursor: not-allowed; }
+.mg-form .mg-error { color: #ac352e; }
+.mg-form a, .mg-identity a, .mg-error button { color: #2556bf; font-size: 14px; }
+.mg-form a { display: block; text-align: center; margin-top: 18px; }
+.mg-identity { padding: 14px; border-radius: 10px; background: #f3f7ff; }
+.mg-identity p { margin: 6px 0 10px; }
+.mg-form a:hover, .mg-identity a:hover, .mg-error button:hover { text-decoration: underline; }

@@ -6,6 +6,24 @@ const boardId = "15b49333-e896-4793-bf6f-3afa4c6c658e";
 const requestId = "bea748fc-493b-44d5-86a9-2a055cf5d391";
 
 describe("workspace messaging contract", () => {
+  it("limits host controls to stopping one device for explicit current seats", () => {
+    const joinedAt = "2026-12-30T00:00:00.000Z";
+    const target = { userId: "participant", joinedAt, version: 0 };
+    const moderate = { hostJoinedAt: joinedAt, device: "mic", targets: [target] };
+    const patch = { roomId, expectedId: requestId, moderate };
+    const schema = operations.updateHuddleParticipant.in;
+    expect(schema.parse(patch)).toEqual(patch);
+    expect(schema.safeParse({ ...patch, moderate: { ...moderate, device: "camera" } }).success).toBe(true);
+    for (const change of [{ enabled: true }, { device: "unmute" }, { device: "screen" }, { targets: [] },
+      { targets: [{ ...target, version: -1 }] }, { targets: [{ ...target, joinedAt: undefined }] },
+      { targets: [{ ...target, cameraOn: true }] }, { hostJoinedAt: undefined }]) {
+      expect(schema.safeParse({ ...patch, moderate: { ...moderate, ...change } }).success).toBe(false);
+    }
+    for (const extra of [{ muted: false }, { cameraOn: true }, { record: true }, { expectedId: undefined }]) {
+      expect(schema.safeParse({ ...patch, ...extra }).success).toBe(false);
+    }
+  });
+
   it("allocates instant meeting identifiers server-side and validates titles and invitation UUIDs", () => {
     const input = { mode: "video", title: " 快速会议 2026-12-30 10:15:23 ", record: false };
     const schema = operations.startInstantMeeting.in;

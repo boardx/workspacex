@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { meetingSuccessor } from "@repo/contracts/workspace-messaging";
 import {
   Captions,
   Check,
@@ -40,7 +41,7 @@ import { liveInvitation, meetingAccess } from "./meeting-link";
 import { RenameButton, RenameMeeting } from "./rename-meeting";
 import { Panels, type Tab } from "./panels";
 
-import { MeetingAudio as Audio } from "./meeting-audio";
+import { MeetingPlayback } from "./meeting-audio";
 import { CaptionBar, FullScreenButton, PresentationTools, useStageView } from "./stage-controls";
 import { useChatDraft } from "./meeting-chat";
 
@@ -70,7 +71,8 @@ function Tile({
   host: boolean;
 }) {
   const [voice, setVoice] = React.useState(false);
-  const video = stream?.getVideoTracks()[0];
+  const stopped = !mine && !p.screenSharing && !p.cameraOn && !!p.cameraVersion;
+  const video = stopped ? undefined : stream?.getVideoTracks()[0];
   React.useEffect(() => {
     setVoice(false);
     if (!stream?.getAudioTracks().length || p.muted || !window.AudioContext) return;
@@ -262,6 +264,7 @@ function Invite({ link, code, title, standalone, close }: {
 }
 
 export function Stage({
+  guest = false,
   call,
   mirror,
   token,
@@ -272,6 +275,7 @@ export function Stage({
   client,
 }: {
   client: WorkspaceYjsClient;
+  guest?: boolean;
   abandon: () => void;
   call: MeetingCall;
   mirror: boolean;
@@ -284,11 +288,11 @@ export function Stage({
   const { session, media, segments } = state;
   const { selfId } = call;
   const [tab, select] = React.useState<Tab | undefined>(() =>
-    window.innerWidth >= 960 ? "转录" : undefined,
+    !guest && window.innerWidth >= 960 ? "转录" : undefined,
   );
   React.useEffect(() => {
-    if (session.standalone && tab === "聊天") select("转录");
-  }, [session.standalone, tab]);
+    if (session.standalone && tab === "聊天") select(guest ? "成员" : "转录");
+  }, [guest, session.standalone, tab]);
   const [dialog, setDialog] = React.useState<
     "end" | "invite" | "consent" | "audioinput" | "videoinput" | "devices" | "rename" | "background"
   >();
@@ -315,7 +319,7 @@ export function Stage({
   const me = people.find((p) => p.userId === selfId);
   const hostId = session.hostUserId ?? session.startedByUserId;
   const host = hostId === selfId;
-  const successor = people.filter((p) => p.userId !== selfId).sort((a, b) => a.seatIndex - b.seatIndex)[0];
+  const successor = meetingSuccessor(people, selfId);
   const raised = people.filter((p) => p.handRaised).length;
   const layout = useStageView(people, speaker);
   const { screens: sharing, presenter, focused, primary, pin, togglePin } = layout;
@@ -376,9 +380,7 @@ export function Stage({
         ? "转录中"
         : "准备转录…";
   const duration = elapsed(now - Date.parse(session.startedAt));
-  const audio = [...media.remote].map(([id, stream]) =>
-    stream.getAudioTracks().length ? <Audio key={id} stream={stream} controls={audioControls} /> : null,
-  );
+  const audio = <MeetingPlayback selfId={selfId} people={people} media={media} controls={audioControls} />;
   const micAction = media.mic ? "静音" : media.deviceErrors?.mic ? "重试开麦" : "解除静音";
   const toggleCamera = () => void call.media.setCamera(!media.cam && !media.cameraPending);
   const camAction = media.cameraPending ? "取消视频" : !media.cam && media.deviceErrors?.cam ? "重试开镜" : media.sharing
@@ -436,6 +438,7 @@ export function Stage({
             </button>
           )}
           {state.record && <span>{recordingStatus}</span>}
+          {state.hostNotice && <span role="status">{state.hostNotice}</span>}
           {error && <span role="alert">{error}</span>}
         </MiniMeeting>
       ) : (
@@ -504,6 +507,7 @@ export function Stage({
             </header>
             <div className="mt-content">
               <div className="mt-main">
+                {state.hostNotice && <div className="mp-status" role="status">{state.hostNotice}</div>}
                 {handoff && host && (
                   <div className="mp-status" role="status">
                     你已接任主持人，可以结束全体会议。 <button onClick={() => setHandoff(false)}>知道了</button>
@@ -575,6 +579,7 @@ export function Stage({
                   pin={pin}
                   togglePin={people.length > 1 ? togglePin : undefined}
                   participants={people}
+                  moderate={host ? (device, targets) => call.moderate(device, targets) : undefined}
                   live={live}
                   state={state}
                   token={token}
@@ -582,7 +587,7 @@ export function Stage({
                   tab={tab}
                   select={changeTab}
                   invite={invite}
-                  consent={
+                  consent={guest ? null :
                     <button
                       className="mt-consent"
                       disabled={state.busy}
@@ -654,13 +659,13 @@ export function Stage({
                   click={() => setCaptions(!captions)}
                   active={captions}
                 />
-                <Tool
+                {!guest && <Tool
                   id="meeting-record"
                   label="实时转录"
                   icon={<Speech />}
                   click={() => toggleTab("转录")}
                   active={openTab === "转录" || openTab === "纪要"}
-                />
+                />}
                 <Tool
                   id="meeting-hand"
                   label={me?.handRaised ? "取消举手" : "举手"}
@@ -681,8 +686,9 @@ export function Stage({
                   {host
                     ? successor
                       ? "仅离开时，预计由 " + successor.displayName + " 接任主持人。结束会议将让全体 " + people.length + " 人退出，并整理已转录的发言。"
-                      : "你是最后一位成员。离开后会议将结束，并整理已转录的发言。"
-                    : "离开后将停止发送音视频。会议结束后可在历史会议查看报告。"}
+                      : "你是最后一位登录参会的成员。离开后会议将结束，并整理已转录的发言。"
+                    : guest ? "离开后将关闭麦克风和摄像头。访客身份仅本次入会有效。"
+                      : "离开后将停止发送音视频。会议结束后可在历史会议查看报告。"}
                 </p>
               </div>
               <footer>

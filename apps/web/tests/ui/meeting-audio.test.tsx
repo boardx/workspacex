@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MeetingAudio } from "@/components/workspace-messaging/meeting/meeting-audio";
+import { MeetingAudio, MeetingPlayback } from "@/components/workspace-messaging/meeting/meeting-audio";
 import { MicrophoneMeter } from "@/components/workspace-messaging/meeting/microphone-meter";
 
 const microphone = () => Object.assign(new EventTarget(), { kind: "audio", readyState: "live" }) as MediaStreamTrack;
@@ -18,6 +18,39 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("多人播放只保留在场的唯一远端音轨，留混音余量并立即响应主持人静音", async () => {
+  const a = microphone();
+  const b = microphone();
+  const me = microphone();
+  const local = new MediaStream([me]);
+  const remote = new Map([
+    ["a", new MediaStream([a])], ["b", new MediaStream([b])],
+    ["self", new MediaStream([microphone()])], ["loop", local], ["duplicate", new MediaStream([a])],
+    ["gone", new MediaStream([microphone()])], ["video", new MediaStream([])],
+    ["stopped", new MediaStream([Object.assign(microphone(), { readyState: "ended" })])],
+  ] as const);
+  const renderMix = (muteB: boolean) => {
+    const people = ["a", "b", "self", "loop", "duplicate", "video", "stopped"].map((userId) => ({
+      userId, micVersion: 1, muted: userId === "b" && muteB,
+    }));
+    return <MeetingPlayback media={{ local, remote }} people={people} selfId="self" />;
+  };
+  const view = render(renderMix(false));
+  const players = [...view.container.querySelectorAll("audio")];
+  expect(players).toHaveLength(2);
+  expect(players.map((p) => (p.srcObject as MediaStream).getAudioTracks()[0])).toEqual([a, b]);
+  expect(players.reduce((power, p) => power + p.volume ** 2, 0)).toBeCloseTo(1);
+  const bound = players[1]!.srcObject;
+  await act(async () => view.rerender(renderMix(true)));
+  expect(players[1]!.muted).toBe(true);
+  expect(players[0]!.volume).toBe(1);
+  await act(async () => view.rerender(renderMix(false)));
+  expect(players[1]!.muted).toBe(false);
+  expect(players[1]!.srcObject).toBe(bound);
+  expect(players[1]!.volume).toBeCloseTo(Math.SQRT1_2);
+  expect(players[1]!.play).toHaveBeenCalledTimes(2);
 });
 
 it("切换画面不重播远端声音，回前台或解除静音时唤醒暂停的播放器", async () => {

@@ -23,6 +23,8 @@ const stop = vi.fn();
 const destroy = vi.fn();
 const release = vi.fn();
 const bindSignaling = vi.fn();
+const setMic = vi.fn();
+const setCamera = vi.fn();
 const changeToken = vi.fn();
 let changeMedia: ConstructorParameters<typeof MeetingMedia>[0]["onChange"];
 vi.mock("@/lib/workspace-messaging/meeting-asr", () => ({
@@ -52,6 +54,8 @@ vi.mock("@/lib/workspace-messaging/meeting-media", () => ({
       });
     }
     syncPeers() {}
+    setMic = setMic;
+    setCamera = setCamera;
     dispose = release;
     bindSignaling = bindSignaling;
   },
@@ -142,6 +146,51 @@ beforeEach(() => {
   api.appendMeetingSegment.mockImplementation(async (_token, _id, segment) => ({
     ...segment, userId: "a", displayName: "a", sequence: 1,
   }));
+});
+
+it("从会议信令接收一次关闭指令并实际停采，旧轮询或重复事件不再覆盖本人选择", async () => {
+  const { call, publish, session, mute } = setup();
+  await tick();
+  changeMedia({ ...call.snapshot().media, cam: true, sharing: true });
+  const moderated = meeting();
+  moderated.hostUserId = "b";
+  Object.assign(moderated.participants[0]!, {
+    muted: true, cameraOn: false, micVersion: 1, cameraVersion: 1, screenSharing: true,
+  });
+  setMic.mockImplementation(mute);
+  setCamera.mockImplementation(() => changeMedia({ ...call.snapshot().media, cam: false }));
+  publish(moderated);
+  await tick();
+  expect(setMic).toHaveBeenCalledWith(false);
+  expect(setCamera).toHaveBeenCalledWith(false);
+  expect(stop).toHaveBeenCalledOnce();
+  expect(call.snapshot().hostNotice).toMatch(/主持人已将你静音并关闭你的摄像头/);
+  expect(api.updateMeetingParticipant).toHaveBeenLastCalledWith("token", "room", "call-1", {
+    muted: true, cameraOn: false, screenSharing: true, expectedJoinedAt: startedAt, micVersion: 1, cameraVersion: 1,
+  }, expect.any(AbortSignal));
+  changeMedia({ ...call.snapshot().media, cam: true, mic: true });
+  publish(session);
+  publish(moderated);
+  expect(setMic).toHaveBeenCalledOnce();
+  expect(setCamera).toHaveBeenCalledOnce();
+  expect(call.snapshot().media).toMatchObject({ cam: true, mic: true });
+  await vi.advanceTimersByTimeAsync(5100);
+  expect(call.snapshot().hostNotice).toBeUndefined();
+});
+
+it("主持人只操作当前目标席位，过期或权限错误不会导致自己断会", async () => {
+  const { call, publish, session, finished } = setup();
+  await tick();
+  const guest = { ...session.participants[1]!, micVersion: 2 };
+  api.updateMeetingParticipant.mockRejectedValueOnce({ status: 404 });
+  await expect(call.moderate("mic", [session.participants[0]!, guest])).rejects.toMatchObject({ status: 404 });
+  expect(api.updateMeetingParticipant).toHaveBeenLastCalledWith("token", "room", "call-1", {
+    moderate: { device: "mic", hostJoinedAt: startedAt, targets: [{ userId: "b", joinedAt: startedAt, version: 2 }] },
+  }, expect.any(AbortSignal));
+  expect(finished).not.toHaveBeenCalled();
+  publish({ ...session, hostUserId: "b" });
+  await expect(call.moderate("camera", [guest])).rejects.toThrow("主持人权限已变更");
+  expect(release).not.toHaveBeenCalled();
 });
 
 it("切换组织使用新凭据和会议身份，保留同一条媒体流和同一席位", async () => {
