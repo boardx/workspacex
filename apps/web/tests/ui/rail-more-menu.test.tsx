@@ -30,6 +30,63 @@ describe("IconRail 带名称的应用导航", () => {
 
   const openApps = () => fireEvent.pointerDown(screen.getByTestId("rail-apps"), { button: 0 });
 
+  it("消息和会议在协作组可单独固定，未固定的当前会议仍可返回", () => {
+    mockPath = "/workspace/meetings";
+    renderRail();
+    const rail = within(screen.getByTestId("rail-scroll"));
+    const collaboration = rail.getByRole("group", { name: "协作" });
+    expect(within(collaboration).getAllByRole("link").map((link) => link.textContent)).toEqual(["消息", "会议"]);
+    openApps();
+    const catalog = within(screen.getByTestId("rail-app-picker")).getByRole("group", { name: "协作" });
+    const messages = within(catalog).getByTestId("rail-catalog-workspace-messaging");
+    const meetings = within(catalog).getByTestId("rail-catalog-workspace-meetings");
+    expect(messages).toHaveAttribute("href", "/workspace/messages");
+    expect(meetings).toHaveAttribute("href", "/workspace/meetings");
+    expect(meetings).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByTestId("rail-pin-chat")).toBeNull();
+    for (const key of ["workspace-messaging", "workspace-meetings"]) {
+      const pin = within(catalog).getByTestId(`rail-pin-${key}`);
+      expect(pin).toHaveAttribute("aria-checked", "true");
+      fireEvent.click(pin);
+      expect(pin).toHaveAttribute("aria-checked", "false");
+    }
+    expect(screen.getByTestId("rail-app-picker")).toHaveTextContent("已固定 4 项");
+    expect(rail.queryByTestId("rail-workspace-messaging")).toBeNull();
+    expect(rail.getByTestId("rail-workspace-meetings")).toHaveAttribute("aria-current", "page");
+    cleanup();
+    mockPath = "/chat";
+    renderRail();
+    expect(screen.queryByTestId("rail-workspace-meetings")).toBeNull();
+    openApps();
+    fireEvent.click(screen.getByTestId("rail-pin-workspace-messaging"));
+    expect(screen.getByTestId("rail-workspace-messaging")).toBeVisible();
+    expect(screen.queryByTestId("rail-workspace-meetings")).toBeNull();
+    fireEvent.click(screen.getByTestId("rail-mode-all"));
+    expect(screen.getByTestId("rail-workspace-meetings")).toBeVisible();
+    openApps();
+    fireEvent.click(screen.getByTestId("rail-mode-favorites"));
+    expect(screen.queryByTestId("rail-workspace-meetings")).toBeNull();
+    expect(screen.getByTestId("rail-workspace-messaging")).toBeVisible();
+  });
+
+  it.each([{ pins: [] }, { pins: ["recording", "survey"] }])(
+    "旧版固定列表 $pins 保留原应用，允许下次取消两个新图钉",
+    ({ pins }) => {
+      const key = `wsx:rail:v1:${userId}:${encodeURIComponent(IDENTITY.org.id)}`;
+      localStorage.setItem(key, JSON.stringify({ mode: "favorites", pins }));
+      renderRail();
+      const links = () => Array.from(screen.getByTestId("rail-scroll").querySelectorAll("a"), (link) => link.dataset.testid);
+      const oldPins = pins.map((pin) => `rail-${pin}`);
+      expect(links()).toEqual(["rail-home", "rail-chat", "rail-workspace-messaging", "rail-workspace-meetings", ...oldPins]);
+      openApps();
+      fireEvent.click(screen.getByTestId("rail-pin-workspace-messaging"));
+      fireEvent.click(screen.getByTestId("rail-pin-workspace-meetings"));
+      cleanup();
+      renderRail();
+      expect(links()).toEqual(["rail-home", "rail-chat", ...oldPins]);
+    },
+  );
+
   it("只显示高频应用，固定与取消固定即时生效，切换组织或账号不串用", () => {
     renderRail();
     const shortcuts = screen.getByTestId("rail-scroll").querySelectorAll("a");
@@ -39,14 +96,14 @@ describe("IconRail 带名称的应用导航", () => {
     ]);
     openApps();
     const menu = screen.getByRole("menu", { name: "全部应用" });
-    expect(menu).toHaveTextContent("已固定 4 项");
+    expect(menu).toHaveTextContent("已固定 6 项");
     expect(screen.getByTestId("rail-catalog-survey")).toHaveAttribute("href", "/studio/survey");
     expect(screen.queryByTestId("rail-pin-home")).toBeNull();
     fireEvent.click(screen.getByTestId("rail-pin-survey"));
-    expect(menu).toHaveTextContent("已固定 5 项");
+    expect(menu).toHaveTextContent("已固定 7 项");
     expect(screen.getByTestId("rail-pin-survey")).toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByTestId("rail-pin-recording"));
-    expect(menu).toHaveTextContent("已固定 4 项");
+    expect(menu).toHaveTextContent("已固定 6 项");
     expect(screen.getByTestId("rail-survey")).toBeVisible();
     expect(screen.queryByTestId("rail-recording")).toBeNull();
     cleanup();
@@ -74,7 +131,7 @@ describe("IconRail 带名称的应用导航", () => {
     expect(screen.queryByTestId("rail-admin")).toBeNull();
     openApps();
     expect(screen.queryByTestId("rail-catalog-admin")).toBeNull();
-    expect(screen.getByTestId("rail-app-picker")).toHaveTextContent("已固定 4 项");
+    expect(screen.getByTestId("rail-app-picker")).toHaveTextContent("已固定 6 项");
   });
 
   it("菜单标明当前应用，不把未固定的当前应用计入常用", () => {
@@ -83,7 +140,7 @@ describe("IconRail 带名称的应用导航", () => {
     openApps();
     expect(screen.getByTestId("rail-catalog-survey")).toHaveAttribute("aria-current", "page");
     expect(screen.getByTestId("rail-pin-survey")).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByTestId("rail-app-picker")).toHaveTextContent("已固定 4 项");
+    expect(screen.getByTestId("rail-app-picker")).toHaveTextContent("已固定 6 项");
     expect(screen.getByTestId("rail-catalog-recording")).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("group", { name: "侧栏显示" })).toContainElement(screen.getByTestId("rail-mode-all"));
   });
@@ -91,7 +148,7 @@ describe("IconRail 带名称的应用导航", () => {
   it("注册用户可在个人菜单查看聊天页收起的账号状态", () => {
     renderRail();
     fireEvent.pointerDown(screen.getByTestId("rail-profile-menu"), { button: 0 });
-    expect(screen.getByTestId("personal-menu-status")).toHaveTextContent("注册用户");
+    expect(screen.getByTestId("personal-menu-status")).toHaveTextContent("已登录");
   });
 
   it("全部常驻可记忆，切回常用模式仍保留图钉", () => {
@@ -113,7 +170,7 @@ describe("IconRail 带名称的应用导航", () => {
     openApps();
     fireEvent.click(screen.getByTestId("rail-mode-all"));
     const rail = screen.getByTestId("rail-scroll");
-    const items = navSegmentsForViewer({ orgName: "x", orgRole: "admin", platformOperator: false }).flatMap(s => s.items);
+    const items = navSegmentsForViewer({ orgName: "x", orgRole: "admin", platformOperator: false, workspaceMessaging: true }).flatMap(s => s.items);
     for (const item of items) {
       // 项目已归入个人菜单的测试功能。
       if (item.key === "projects") {

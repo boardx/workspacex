@@ -172,14 +172,14 @@ export const NAV_SEGMENTS: NavSegment[] = [
       { key: "home", label: "首页", href: "/home", icon: House, ucRefs: [] },
       // 束: chat
       { key: "chat", label: "对话", href: "/chat", icon: BotMessageSquare, ucRefs: ["08-chat/uc-8-1", "08-chat/uc-8-2"] },
-      { key: "workspace-messaging", label: "消息", href: "/workspace/messages", icon: Send, ucRefs: ["22-desktop-collaboration/UC-COM-01", "22-desktop-collaboration/UC-COM-02"] },
-      { key: "workspace-meetings", label: "会议", href: "/workspace/meetings", icon: Video, ucRefs: [] },
     ],
   },
   {
     key: "work",
     label: "协作",
     items: [
+      { key: "workspace-messaging", label: "消息", href: "/workspace/messages", icon: Send, ucRefs: ["22-desktop-collaboration/UC-COM-01", "22-desktop-collaboration/UC-COM-02"] },
+      { key: "workspace-meetings", label: "会议", href: "/workspace/meetings", icon: Video, ucRefs: [] },
       // 束: project（列表 /projects → 工作台 /projects/[projectId]）
       ...(isAidtModuleEnabled() ? [{ key: "aidt", label: "AIDT", href: "/aidt", icon: ListTree, ucRefs: [] }] : []),
       { key: "projects", label: "项目", href: "/projects", icon: FolderKanban, ucRefs: ["00-project/uc-0-2", "02-tpl/uc-2-2"] },
