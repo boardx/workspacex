@@ -1,4 +1,5 @@
 import { wave2Runtime } from "@repo/contracts";
+import type { DeploymentEditionValue } from "@repo/contracts/deployment";
 import {
   AIDT_CONTEXT_ERROR_TEXT,
   AIDT_CONTEXT_ERROR_TEXT_EN,
@@ -31,12 +32,18 @@ const aidtErrorsEn = new Map<string, string>(
     AIDT_CONTEXT_ERROR_TEXT_EN[code],
   ]),
 );
-export function renderChatDisplayText(value: ChatDisplayText, locale: Locale): string {
+export function renderChatDisplayText(
+  value: ChatDisplayText,
+  locale: Locale,
+  edition: DeploymentEditionValue = "cloud",
+): string {
   if (typeof value === "string") return value;
   if ("key" in value) return translate(locale, value.key, value.params);
-  if (locale === "zh-CN") return value.text;
   const run = runErrors.get(value.text);
-  if (run) return describePlanFailureReason(run.code, run.reason, "cloud", locale);
+  if (run && (locale !== "zh-CN" || edition === "local")) {
+    return describePlanFailureReason(run.code, run.reason, edition, locale);
+  }
+  if (locale === "zh-CN") return value.text;
   const transport = transportKeys.get(value.text);
   if (transport) return translate(locale, transport);
   const aidt = aidtErrorsEn.get(value.text);

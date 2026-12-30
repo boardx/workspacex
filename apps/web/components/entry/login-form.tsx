@@ -60,10 +60,31 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
   const emailField = React.useRef<HTMLInputElement>(null);
   const passwordField = React.useRef<HTMLInputElement>(null);
   const [sessionFailure, setSessionFailure] = React.useState<"no-org" | "identity" | null>(null);
+  const [strictOfflineCore, setStrictOfflineCore] = React.useState(false);
   const [desktopDownloadUrl, setDesktopDownloadUrl] = React.useState<string>(FALLBACK_MACOS_DOWNLOAD_URL);
   React.useEffect(() => {
     setHydrated(true);
-    if (edition === "local") return;
+    if (edition === "local") {
+      if (
+        typeof window !== "undefined"
+        && ("__TAURI__" in window || "__TAURI_INTERNALS__" in window)
+        && typeof fetch === "function"
+      ) {
+        let activeLocal = true;
+        void Promise.resolve(fetch("/_core/mode", { cache: "no-store", credentials: "omit" }))
+          .then((res) => (res && res.ok ? res.json() : null))
+          .then((mode: { ok?: boolean; strict_offline?: boolean } | null) => {
+            if (activeLocal && mode?.ok === true && mode.strict_offline === true) {
+              setStrictOfflineCore(true);
+            }
+          })
+          .catch(() => undefined);
+        return () => {
+          activeLocal = false;
+        };
+      }
+      return;
+    }
     const isWindows = typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
     setDesktopDownloadUrl(isWindows ? FALLBACK_WINDOWS_DOWNLOAD_URL : FALLBACK_MACOS_DOWNLOAD_URL);
     let active = true;
@@ -394,6 +415,47 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
       >
         {signingIn === "email" ? t("ui.signingIn") : t("ui.signIn")}
       </Button>
+      {hydrated
+      && edition === "local"
+      && typeof window !== "undefined"
+      && (
+        typeof (window as unknown as { workspaceXDesktop?: { signInLocalWorkspace?: () => Promise<unknown> } }).workspaceXDesktop?.signInLocalWorkspace === "function"
+        || strictOfflineCore
+      ) ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          data-testid="login-local-workspace-btn"
+          disabled={submitting || loginBlocked}
+          onClick={async () => {
+            const bridge = (window as unknown as { workspaceXDesktop?: { signInLocalWorkspace?: () => Promise<unknown> } }).workspaceXDesktop;
+            setSigningIn("email");
+            setLoginError(null);
+            try {
+              const raw = typeof bridge?.signInLocalWorkspace === "function"
+                ? await bridge.signInLocalWorkspace()
+                : await fetch("/api/auth/login", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ email: "me@local.workspacex", password: "strict-offline-local" }),
+                  }).then((r) => (r.ok ? r.json() : null));
+              const parsed = AuthContract.operations.login.out.safeParse(raw);
+              if (!parsed.success) throw new Error("local_signin_unavailable");
+              if (formNavigating) formNavigating.current = true;
+              await session.startSession(parsed.data);
+              window.location.assign(sanitizeReturnTo(next));
+            } catch {
+              if (formNavigating) formNavigating.current = false;
+              setLoginError("ui.signInIsUnavailablePleaseTryAgainLater");
+            } finally {
+              setSigningIn(null);
+            }
+          }}
+        >
+          {locale === "en" ? "Enter Local Workspace" : "一键进入本机工作区"}
+        </Button>
+      ) : null}
       {account.scanWechat && !loginBlocked && (
         <WechatLoginButton
           testId="login-desktop-wechat"

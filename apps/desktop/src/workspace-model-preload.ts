@@ -4,6 +4,7 @@ import {
   CANCEL_LOCAL_SPEECH,
   CHECK_DESKTOP_UPDATE,
   CHECK_LOCAL_VOICE,
+  CONSUME_LOCAL_SESSION,
   DOWNLOAD_DESKTOP_UPDATE,
   GET_DESKTOP_UPDATE_STATUS,
   GET_DESKTOP_VERSION,
@@ -11,11 +12,13 @@ import {
   INSTALL_DESKTOP_UPDATE,
   OPEN_EXTERNAL_URL,
   OPEN_LOCAL_MODELS,
+  SIGN_IN_LOCAL_WORKSPACE,
   SPEAK_LOCALLY,
   SWITCH_TO_LOCAL_WORKSPACE,
   SWITCH_TO_ONLINE_WORKSPACE,
 } from "./workspace-model-navigation";
 
+export { CONSUME_LOCAL_SESSION, SIGN_IN_LOCAL_WORKSPACE };
 export const CANCEL_LOCAL_MODEL_PULL = "workspaceX:cancel-local-model-pull";
 export const DELETE_LOCAL_MODEL = "workspaceX:delete-local-model";
 export const GET_LOCAL_MODEL_DISK_SPACE = "workspaceX:get-local-model-disk-space";
@@ -62,6 +65,8 @@ export function buildWorkspaceXDesktopBridge(invoke: PreloadIpcInvoker) {
     switchToOnlineWorkspace: (url?: string) => invoke(SWITCH_TO_ONLINE_WORKSPACE, url),
     switchToLocalWorkspace: () => invoke(SWITCH_TO_LOCAL_WORKSPACE),
     getWorkspaceMode: () => invoke(GET_WORKSPACE_MODE),
+    consumeLocalSession: () => invoke(CONSUME_LOCAL_SESSION),
+    signInLocalWorkspace: () => invoke(SIGN_IN_LOCAL_WORKSPACE),
   };
 }
 

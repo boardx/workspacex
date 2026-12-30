@@ -532,6 +532,8 @@ export function webEnv(c: LocalConfig, env: NodeJS.ProcessEnv = process.env): En
     NEXT_PUBLIC_API_URL: api,
     NEXT_PUBLIC_API_WS_URL: api,
     NEXT_TELEMETRY_DISABLED: "1",
+    COPILOTKIT_TELEMETRY_DISABLED: "1",
+    WORKSPACEX_STRICT_OFFLINE: "1",
     WORKSPACEX_EDITION: "local",
     ...(cloudUrl === "" ? {} : { WORKSPACEX_CLOUD_URL: cloudUrl }),
   };

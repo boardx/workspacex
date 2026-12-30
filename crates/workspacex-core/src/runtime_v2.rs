@@ -1803,6 +1803,26 @@ pub(crate) async fn invoke_capability_with_session(
         .map(|s| s.cost_tier.as_str())
         .unwrap_or("free");
 
+    let strict_offline_active = config.isolated_mode
+        || crate::config::is_strict_offline_env()
+        || session.is_some_and(|(st, _)| st.is_strict_offline());
+    if strict_offline_active && !config.isolated_mode && is_explicit_user_cloud_only {
+        return build_policy_rejection(
+            &payload.capability,
+            "local-only",
+            "local",
+            false,
+            "strict-offline-gate",
+            "STRICT_OFFLINE_CLOUD_BLOCKED",
+            "严格离线模式下已禁止云端模型调用与外网回退，请使用本机模型。",
+            policy_opt.as_ref(),
+            &slot_id,
+            "free",
+            false,
+            started,
+        );
+    }
+
     if is_explicit_user_cloud_only {
         if payload.explicit_user_cloud_consent != Some(true) {
             let (code, mode_label, target_label, msg) = if is_preset_a {
@@ -1876,7 +1896,7 @@ pub(crate) async fn invoke_capability_with_session(
             &payload.capability, "cloud-only", "blocked", false, "workspacex-agui",
             code, code, policy_opt.as_ref(), &slot_id, slot_cost_tier, false, started,
         );
-        if !is_explicit_user_cloud_only || !requested_cloud_authorized || config.isolated_mode
+        if !is_explicit_user_cloud_only || !requested_cloud_authorized || strict_offline_active
             || payload.cloud_provider.as_deref() != Some("WorkspaceX")
             || payload.cloud_endpoint.is_some() || payload.cloud_api_key.is_some()
         {
@@ -1922,7 +1942,9 @@ pub(crate) async fn invoke_capability_with_session(
     // - Local slots with `fallbackToCloud=false` or `onLocalUnavailable="fail"` fail closed locally.
     // - Private overrides on local/cloud slots and cloud overrides on private slots cannot escalate.
     let (effective_mode, effective_cloud_authorized): (String, bool) =
-        if requested_mode == "local-only" {
+        if strict_offline_active && !config.isolated_mode {
+            ("local-only".to_string(), false)
+        } else if requested_mode == "local-only" {
             ("local-only".to_string(), false)
         } else if explicit_user_cloud_override {
             ("cloud-only".to_string(), true)

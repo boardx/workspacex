@@ -35,6 +35,15 @@ export interface DoctorReport {
 
 export const MIN_MEMORY_GB = 8;
 export const MIN_FREE_DISK_GB = 12;
+export const MIN_WARM_FREE_DISK_GB = 1;
+
+/**
+ * Cold install requires 12 GiB for initial DB + model import working room; once `pgdata` exists on
+ * disk, warm launches only need 1 GiB so users can still open WorkspaceX offline and read existing text.
+ */
+export function requiredFreeDiskGb(dataDir: string): number {
+  return existsSync(join(dataDir, "pgdata")) ? MIN_WARM_FREE_DISK_GB : MIN_FREE_DISK_GB;
+}
 
 export function findOllama(bundleBinDir?: string): string | null {
   const candidates = [
@@ -56,16 +65,27 @@ export function findOllama(bundleBinDir?: string): string | null {
   return null;
 }
 
-export function runDoctor(opts: { dataDir: string; repoRoot: string; bundleBinDir?: string; bundlePythonDir?: string }): DoctorReport {
+export function runDoctor(opts: {
+  dataDir: string;
+  repoRoot: string;
+  bundleBinDir?: string;
+  bundlePythonDir?: string;
+  freeDiskGbOverride?: number;
+}): DoctorReport {
   const blocking: string[] = [];
   const memoryGb = Math.round((totalmem() / 1024 ** 3) * 10) / 10;
   if (memoryGb < MIN_MEMORY_GB) blocking.push(`内存 ${memoryGb} GB 低于最低要求 ${MIN_MEMORY_GB} GB`);
+  const minDiskGb = requiredFreeDiskGb(opts.dataDir);
   let freeDiskGb = 0;
   try {
-    const probe = existsSync(opts.dataDir) ? opts.dataDir : opts.repoRoot;
-    const fs = statfsSync(probe);
-    freeDiskGb = Math.round(((fs.bavail * fs.bsize) / 1024 ** 3) * 10) / 10;
-    if (freeDiskGb < MIN_FREE_DISK_GB) blocking.push(`磁盘空闲 ${freeDiskGb} GB 低于最低要求 ${MIN_FREE_DISK_GB} GB`);
+    if (typeof opts.freeDiskGbOverride === "number" && Number.isFinite(opts.freeDiskGbOverride)) {
+      freeDiskGb = Math.round(opts.freeDiskGbOverride * 10) / 10;
+    } else {
+      const probe = existsSync(opts.dataDir) ? opts.dataDir : opts.repoRoot;
+      const fs = statfsSync(probe);
+      freeDiskGb = Math.round(((fs.bavail * fs.bsize) / 1024 ** 3) * 10) / 10;
+    }
+    if (freeDiskGb < minDiskGb) blocking.push(`磁盘空闲 ${freeDiskGb} GB 低于最低要求 ${minDiskGb} GB`);
   } catch {
     blocking.push("无法读取磁盘空闲空间");
   }

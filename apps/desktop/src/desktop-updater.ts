@@ -5,7 +5,16 @@ import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 
 export const WORKSPACEX_DESKTOP_FALLBACK_VERSION = "0.3.28";
-export const WORKSPACEX_UPDATE_MANIFEST_URL = "https://files.workspacex.cn/workspacex/latest.json";
+export const WORKSPACEX_UPDATE_MANIFEST_URL = "https://files.workspacex.cn/workspacex/latest.json"; // egress-allowed: 仅在非严格离线模式（WORKSPACEX_STRICT_OFFLINE=0）且用户显式检查客户端更新时请求官方清单
+
+/**
+ * Local desktop edition defaults to strict offline mode (zero background update or telemetry
+ * egress) unless WORKSPACEX_STRICT_OFFLINE is explicitly set to "0" or "false".
+ */
+export function isStrictOfflineDesktopEnv(env: NodeJS.ProcessEnv = process.env): boolean {
+  const raw = (env.WORKSPACEX_STRICT_OFFLINE ?? "").trim().toLowerCase();
+  return raw !== "0" && raw !== "false";
+}
 
 export type DesktopUpdatePhase = "idle" | "downloading" | "verifying" | "ready" | "installing" | "error";
 export type DesktopHostPlatform = "macos" | "windows";
@@ -78,6 +87,7 @@ export interface DesktopUpdateCheckResult {
   sha256: string;
   size?: number;
   cancelled?: boolean;
+  offlineMode?: boolean;
   error?: string;
 }
 
@@ -509,6 +519,7 @@ export interface DesktopUpdaterOptions {
   manifestUrl?: string;
   fetchImpl?: typeof fetch;
   allowLoopbackForTest?: boolean;
+  strictOffline?: boolean;
   openInstallerPath?: (filePath: string) => Promise<string>;
   revealInFolder?: (filePath: string) => void;
 }
@@ -530,6 +541,7 @@ export class ElectronDesktopUpdater {
   private readonly manifestUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly allowLoopbackForTest: boolean;
+  private readonly strictOffline: boolean;
   private readonly openInstallerPath: (filePath: string) => Promise<string>;
   private readonly revealInFolder?: (filePath: string) => void;
 
@@ -548,6 +560,7 @@ export class ElectronDesktopUpdater {
     this.manifestUrl = (options.manifestUrl ?? "").trim() || WORKSPACEX_UPDATE_MANIFEST_URL;
     this.fetchImpl = options.fetchImpl ?? ((...args) => globalThis.fetch(...args));
     this.allowLoopbackForTest = options.allowLoopbackForTest ?? false;
+    this.strictOffline = options.strictOffline ?? false;
     this.openInstallerPath = options.openInstallerPath ?? (async () => "");
     this.revealInFolder = options.revealInFolder;
   }
@@ -628,6 +641,22 @@ export class ElectronDesktopUpdater {
 
     const strictPlatform = normalizeDesktopHostPlatform(rawPlatform);
     const strictArch = normalizeDesktopHostArch(rawArch);
+    if (this.strictOffline) {
+      return {
+        currentVersion,
+        label,
+        platform: strictPlatform ?? platform,
+        arch: strictArch ?? arch,
+        latestVersion: currentVersion,
+        hasUpdate: false,
+        notes: "",
+        releaseDate: "",
+        downloadUrl: "",
+        filename: "",
+        sha256: "",
+        offlineMode: true,
+      };
+    }
     if (!strictPlatform || !strictArch) {
       return {
         currentVersion,
@@ -792,6 +821,15 @@ export class ElectronDesktopUpdater {
   }
 
   startDownload(input: StartDesktopDownloadInput): DesktopUpdateDownloadState {
+    if (this.strictOffline) {
+      this.state = {
+        ...initialState(),
+        status: "error",
+        error: "严格离线模式下已禁止在线下载更新包，请使用「帮助 → 安装离线更新包…」。",
+        updated_at: Date.now(),
+      };
+      return this.getState();
+    }
     if (this.state.status === "downloading" || this.state.status === "verifying") {
       return this.getState();
     }

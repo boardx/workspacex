@@ -37,10 +37,11 @@ export interface PlanFailureRecoveryProps {
   readonly note?: string | null;
   readonly onRetryStep?: () => void;
   readonly onEditInput?: () => void;
+  readonly onOpenLocalModels?: () => void;
 }
 
 export function PlanFailureRecovery(
-  { failedStepIndex, failedStepLabel, reason, busy = false, note = null, onRetryStep, onEditInput, inline = false }: PlanFailureRecoveryProps,
+  { failedStepIndex, failedStepLabel, reason, busy = false, note = null, onRetryStep, onEditInput, onOpenLocalModels, inline = false }: PlanFailureRecoveryProps,
 ): React.JSX.Element {
   const { t } = useI18n();
   return (
@@ -73,6 +74,11 @@ export function PlanFailureRecovery(
           <Button size={inline ? "md" : "sm"} variant={inline ? "ghost" : "outline"} data-testid={PLAN_FAILURE_EDIT_INPUT_TESTID} onClick={onEditInput} disabled={busy}>
             <Pencil aria-hidden className="h-3.5 w-3.5" /> {t("chatPlanControl.editInput")}
           </Button>
+          {onOpenLocalModels ? (
+            <Button size={inline ? "md" : "sm"} variant="outline" data-testid="copilotkit-v2-open-local-models" onClick={onOpenLocalModels} disabled={busy}>
+              {t("chatPlanControl.openLocalModels")}
+            </Button>
+          ) : null}
         </div>
       </CardContent>
     </Card>

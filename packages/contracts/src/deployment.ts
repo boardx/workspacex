@@ -204,7 +204,7 @@ export const EGRESS_LEDGER_STATE_LABEL: Record<EgressLedgerState, string> = {
  */
 export const LOCAL_FAILURE_NEXT_STEP: Record<AgentRunFailureReasonValue, string> = {
   provider_returned_empty: "本机的小模型偶尔会空转一轮。原样重发一次通常就好；连续两次都空，把问题说得更具体一点再试。",
-  provider_rejected: "这是本机那个智能体服务自己报的错。重发一次；仍然失败就看 logs/deep-agent.log 的最后几十行。",
+  provider_rejected: "若尚未安装或未启用本机聊天模型，请打开「本机模型管理」导入离线模型包后重试；若模型已就绪仍失败，可重发一次或查看 logs/deep-agent.log。",
   provider_timeout: "本机模型比云端慢得多，复杂任务容易超预算。把任务拆小（比如先只要画布的一个分区），或者稍后重试。",
   provider_transport_failed: "本机的服务之间断了一下——刚启动时最常见。等十几秒再重发。",
   runtime_unavailable: "本地运行时没起全。退出应用再打开一次；反复如此就看 logs/api.log 与 logs/deep-agent.log。",

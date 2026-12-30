@@ -1,0 +1,31 @@
+2026-12-30T14:42:42.654Z [ollama] Ollama 0.40.22 holds 11434; starting bundled 0.40.22 on 11435 (own context length / keep-alive / model store)
+2026-12-30T14:42:42.670Z [ollama] time=2026-12-30T22:42:42.669+08:00 level=INFO source=routes.go:2517 msg="server config" env="map[HTTPS_PROXY: HTTP_PROXY: LLAMA_ARG_FIT: LLAMA_ARG_FIT_TARGET: NO_PROXY: OLLAMA_CONTEXT_LENGTH:8192 OLLAMA_CREATE_REMOTE:false OLLAMA_DEBUG:INFO OLLAMA_DEBUG_LOG_REQUESTS:false OLLAMA_EDITOR: OLLAMA_FLASH_ATTENTION:false OLLAMA_GO_TEMPLATE:true OLLAMA_GPU_OVERHEAD:0 OLLAMA_HOST:http://127.0.0.1:11435 OLLAMA_IGPU_ENABLE: OLLAMA_KEEP_ALIVE:30m0s OLLAMA_KV_CACHE_DIR: OLLAMA_KV_CACHE_DISK_SIZE: OLLAMA_KV_CACHE_DISK_TTL: OLLAMA_KV_CACHE_POLICY: OLLAMA_KV_CACHE_TYPE: OLLAMA_LLM_LIBRARY: OLLAMA_LOAD_TIMEOUT:5m0s OLLAMA_MAX_LOADED_MODELS:0 OLLAMA_MAX_QUEUE:512 OLLAMA_MAX_TRANSFER_STREAMS:4 OLLAMA_MODELS:/private/var/folders/ph/ns5lvrqn6v5d1wcg8wbcpw500000gn/T/wsx-pb06-missing-CQqSIJ/user-data/local/models OLLAMA_NOHISTORY:false OLLAMA_NOPRUNE:false OLLAMA_NO_CLOUD:true OLLAMA_NUM_PARALLEL:1 OLLAMA_ORIGINS:[http://localhost https://localhost http://localhost:* https://localhost:* http://127.0.0.1 https://127.0.0.1 http://127.0.0.1:* https://127.0.0.1:* http://0.0.0.0 https://0.0.0.0 http://0.0.0.0:* https://0.0.0.0:* app://* file://* tauri://* vscode-webview://* vscode-file://*] OLLAMA_REMOTES:[ollama.com] OLLAMA_SCHED_SPREAD:false http_proxy: https_proxy: no_proxy:]"
+2026-12-30T14:42:42.670Z [ollama] time=2026-12-30T22:42:42.670+08:00 level=INFO source=routes.go:2519 msg="Ollama cloud disabled: true"
+2026-12-30T14:42:42.671Z [ollama] time=2026-12-30T22:42:42.671+08:00 level=INFO source=images.go:1033 msg="total blobs: 0"
+2026-12-30T14:42:42.672Z [ollama] time=2026-12-30T22:42:42.672+08:00 level=INFO source=images.go:1042 msg="total unused blobs removed: 0"
+2026-12-30T14:42:42.673Z [ollama] time=2026-12-30T22:42:42.673+08:00 level=INFO source=routes.go:2577 msg="Listening on 127.0.0.1:11435 (version 0.40.22)"
+2026-12-30T14:42:42.678Z [ollama] time=2026-12-30T22:42:42.678+08:00 level=INFO source=model_recommendations.go:177 msg="model recommendations cache sleep scheduled" wait=3h31m2.972877571s consecutive_failures=0
+2026-12-30T14:42:42.679Z [ollama] time=2026-12-30T22:42:42.679+08:00 level=INFO source=runner.go:60 msg="discovering available GPUs..."
+2026-12-30T14:42:43.014Z [ollama] time=2026-12-30T22:42:43.014+08:00 level=INFO source=types.go:32 msg="inference compute" id=0 filter_id=0 library=Metal compute=0.0 name=MTL0 description="Apple M5" libdirs="" driver=0.0 pci_id="" type=iGPU total="11.8 GiB" available="11.8 GiB"
+2026-12-30T14:42:43.015Z [ollama] time=2026-12-30T22:42:43.014+08:00 level=INFO source=routes.go:2633 msg="vram-based default context" total_vram="11.8 GiB" default_num_ctx=4096
+2026-12-30T14:42:43.161Z [ollama] [GIN] 2026/12/30 - 22:42:43 | 200 |   1.82ms |       127.0.0.1 | GET      "/api/tags"
+2026-12-30T14:42:43.163Z [ollama] [GIN] 2026/12/30 - 22:42:43 | 200 | 128.458µs |       127.0.0.1 | GET      "/api/tags"
+2026-12-30T14:42:43.163Z [ollama] meta tasks on qwen3.5:4b (16 GB RAM: the qwen3.5:2b would swap in and out with the chat model)
+2026-12-30T14:42:54.043Z ⚠ 尚未安装本机聊天模型 qwen3.5:4b。可导入离线模型包或按需下载，选用后重启 WorkspaceX。
+2026-12-30T14:42:54.043Z ⚠ 聊天（本地模型）：本机还没有能回话的模型（没装 Ollama，或模型没下全/装不进内存）。 安装 Ollama 并确保模型下载完整，然后重启本应用；启动日志里有那次验证调用的原话。
+2026-12-30T14:42:54.043Z ⚠ 在线充值和订阅：本地版不连接外部支付服务，本地模型使用无需在线充值。 如需购买云端额度或订阅，请连接 WorkspaceX 云。
+2026-12-30T14:42:54.043Z ⚠ 联网检索（web_search）：检索要走公网服务，本地版承诺零出网。 连接 WorkspaceX 云后可用。
+2026-12-30T14:42:54.043Z ⚠ 图片生成：随包的本地模型不会画图；图片生成是供应商侧能力。 连接 WorkspaceX 云后可用。
+2026-12-30T14:42:54.043Z ⚠ 浏览器工具：浏览器运行时是一个独立容器，本地版不随包。 连接 WorkspaceX 云后可用。
+2026-12-30T14:42:54.043Z ⚠ 远程 MCP 调用：远程 MCP 既要出网，也要一个独立的凭据执行数据库角色。 连接 WorkspaceX 云后可用。
+2026-12-30T14:42:54.043Z ⚠ 文档/图片的供应商视觉抽取：这条通路调的是 DashScope 的原生接口，不是通用的 OpenAI 兼容端点。 聊天里的看图能力仍然走本地模型；批量视觉抽取连接云端后可用。
+2026-12-30T14:42:54.043Z ⚠ 深度研究（独立服务）：它是一个独立部署的服务，本地版第一版不随包。 连接 WorkspaceX 云后可用。
+2026-12-30T14:42:54.043Z ⚠ Skill 沙箱隔离等级：本地沙箱是子进程（L0），不是云端那种 network=none 的只读容器。 如实标注即可；不要在本地版运行不信任来源的 skill。
+2026-12-30T14:42:54.043Z ⚠ 原生会话运行时：原生会话依赖 bubblewrap，只在 Linux 容器里成立。 本地版走 legacy profile + TCP 沙箱，功能等价、隔离更弱。
+2026-12-30T14:42:54.043Z [boot] ready pid=62604
+2026-12-30T14:42:59.474Z [ollama] [GIN] 2026/12/30 - 22:42:59 | 200 | 73.459µs |       127.0.0.1 | GET      "/"
+2026-12-30T14:42:59.480Z [ollama] [GIN] 2026/12/30 - 22:42:59 | 200 | 298.459µs |       127.0.0.1 | GET      "/api/tags"
+2026-12-30T14:43:00.291Z [ollama] [GIN] 2026/12/30 - 22:43:00 | 200 | 785.167µs |       127.0.0.1 | GET      "/api/tags"
+2026-12-30T14:43:01.009Z [ollama] [GIN] 2026/12/30 - 22:43:01 | 404 |   4.36ms |       127.0.0.1 | POST     "/v1/chat/completions"
+2026-12-30T14:43:02.329Z [ollama] [GIN] 2026/12/30 - 22:43:02 | 404 |   3.62ms |       127.0.0.1 | POST     "/v1/chat/completions"
+2026-12-30T14:43:03.933Z [ollama] [GIN] 2026/12/30 - 22:43:03 | 404 |    3.2ms |       127.0.0.1 | POST     "/v1/chat/completions"

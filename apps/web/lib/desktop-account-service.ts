@@ -42,6 +42,7 @@ async function readAccountMode(): Promise<AccountMode> {
   if (response.status === 404 && !("__TAURI__" in window || "__TAURI_INTERNALS__" in window)) return null;
   if (!response.ok) throw new Error("account_service_unavailable");
   const mode = await response.json();
+  if (mode?.ok === true && mode?.strict_offline === true) return null;
   if (mode?.ok !== true || typeof mode.cloud_region_selectable !== "boolean" ||
       typeof mode.cloud_origin !== "string" || !mode.cloud_origin) throw new Error("account_service_unavailable");
   if (!mode.cloud_region_selectable && mode.cloud_region_recoverable !== true) {

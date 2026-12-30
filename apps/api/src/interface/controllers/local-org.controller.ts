@@ -16,7 +16,7 @@
  * Clients retry 5xx automatically, and an automatic retry here is a loop that never resolves.
  */
 import {
-  Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, HttpStatus,
+  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, HttpStatus,
   Inject, NotFoundException, Post, Query,
 } from "@nestjs/common";
 import { identity as C } from "@repo/contracts";
@@ -50,7 +50,7 @@ import {
   IDENTITY_REPOSITORY,
   type IdentityRepository,
 } from "../../application/identity/ports";
-import { toOrgId } from "../../domain/org-id";
+import { isOrgId, toOrgId } from "../../domain/org-id";
 import type { Principal } from "../../domain/principal";
 import { assertPrincipal } from "../../domain/principal";
 import { CurrentPrincipal } from "../current-principal.decorator";
@@ -116,16 +116,24 @@ export class LocalOrgController {
   @Get("/identity/local-org/runtime")
   async runtimeStatus(
     @CurrentPrincipal() principal: Principal,
-    @Query("orgId") orgId: string,
+    @Query("orgId") orgId?: string,
   ) {
     assertPrincipal(principal);
+    const trimmedOrg = typeof orgId === "string" ? orgId.trim() : "";
+    if (trimmedOrg !== "" && !isOrgId(trimmedOrg)) {
+      throw new BadRequestException();
+    }
     try {
+      const targetOrgId =
+        trimmedOrg !== ""
+          ? toOrgId(trimmedOrg)
+          : toOrgId((await getLocalOrg(this.repo, principal.userId)).org.id);
       // ⚠ Returns 200 with `available: false`, not an error status. "The runtime is down" is
       // a state the UI renders (dependency-failure), not a failure of this request -- and a
       // status endpoint that errors when the thing is down cannot report that it is down.
       return await getLocalRuntimeStatus(this.deps, {
         userId: principal.userId,
-        orgId: toOrgId(orgId),
+        orgId: targetOrgId,
       });
     } catch (e) {
       if (e instanceof NoOrgMembershipError || e instanceof LocalOrgOnlyError) {

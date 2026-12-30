@@ -1,4 +1,4 @@
-const origin = "https://workspacex-models.invalid";
+const origin = "https://workspacex-models.invalid"; // egress-allowed: RFC 2606 .invalid 合成动作源，由主进程 will-navigate 拦截，绝不出网
 
 export function modelActionFromUrl(value: string): string | null {
   if (!URL.canParse(value)) return null;

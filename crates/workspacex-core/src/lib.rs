@@ -31,7 +31,7 @@ pub use canvas_templates::{
     PrincipalSession, SectionDef, SqliteCanvasTemplateStore, TemplateFilter, TemplateStatus,
     TemplateVisibility,
 };
-pub use config::CoreConfig;
+pub use config::{is_strict_offline_env, CoreConfig};
 pub use gateway::{
     ensure_ollama_installed_and_running_silent, ensure_ollama_running_silent, start_gateway,
     start_gateway_with_template_store, GatewayHandle,

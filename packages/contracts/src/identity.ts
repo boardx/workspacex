@@ -670,7 +670,7 @@ export const operations = {
    */
   resolveIdentity: {
     method: "GET", path: "/identity/me",
-    in: z.object({ orgId: z.string(), projectId: z.string().optional(), includeSessionOrg: z.literal("true").optional() }).strict(),
+    in: z.object({ orgId: z.string().min(1).optional(), projectId: z.string().optional(), includeSessionOrg: z.literal("true").optional() }).strict(),
     out: z.object({
       /** Included on request so session restoration can detect an older, mismatched organization selection. */
       sessionOrgId: z.string().optional(),
@@ -908,7 +908,7 @@ export const operations = {
    */
   getLocalRuntimeStatus: {
     method: "GET", path: "/identity/local-org/runtime",
-    in: z.object({ orgId: z.string() }).strict(),
+    in: z.object({ orgId: z.string().min(1).optional() }).strict(),
     out: z.object({
       available: z.boolean(),
       endpoint: z.string(),

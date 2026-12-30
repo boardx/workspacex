@@ -13,7 +13,7 @@
 import { pathToFileURL } from "node:url";
 
 export function isCliEntry(moduleUrl: string, argv1: string | undefined = process.argv[1]): boolean {
-  if (!argv1) return false;
+  if (!argv1 || argv1.endsWith("main.bundle.mjs")) return false;
   try {
     return pathToFileURL(argv1).href === moduleUrl;
   } catch {

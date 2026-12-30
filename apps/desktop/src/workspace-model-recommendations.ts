@@ -87,8 +87,19 @@ export function recommendLocalModels(profile: LocalModelProfile): LocalModelReco
   const models = localTextModels
     .map((model, index) => assessModel(model, index, profile, appleSilicon))
     .filter(({ model }) => !model.appleSiliconOnly || appleSilicon);
-  const recommended = profile.inventoryPending ? null : [...models].reverse().find(row => row.fit === "ready"
+  const baseRecommended = profile.inventoryPending ? null : [...models].reverse().find(row => row.fit === "ready"
     && !row.model.appleSiliconOnly && !profile.unconfirmedInstalledRefs?.has(row.model.ref)) ?? null;
+  const mlxInstalledSibling =
+    appleSilicon && (!baseRecommended || !baseRecommended.installed)
+      ? [...models].reverse().find(
+          (row) =>
+            row.model.appleSiliconOnly === true
+            && row.installed
+            && row.fit === "ready"
+            && !profile.unconfirmedInstalledRefs?.has(row.model.ref),
+        ) ?? null
+      : null;
+  const recommended = mlxInstalledSibling ?? baseRecommended;
   const tightStorage = profile.freeDiskBytes !== null && (
     recommended === null
       ? models.some(row => !row.model.appleSiliconOnly && row.fit === "disk")
