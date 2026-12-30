@@ -349,9 +349,23 @@ export class PgWorkspaceMeetings {
     return invited ? projectMeeting(next) : next;
   }
 
+  // The bearer changes organization before the browser receives its new
+  // identity. Accept the old channel address for an existing seat only.
+  // Joining still requires the invitation alias or normal room membership.
+  private routeSeat(actor: Principal, roomId: string, expectedId?: string) {
+    if (expectedId && expectedId !== roomId) {
+      const live = this.presence.findMeeting(expectedId);
+      if (live && live.orgId !== actor.orgId && live.session.roomId === roomId &&
+          live.session.participants.some((p) => p.userId === actor.userId)) {
+        return this.routeMeeting(actor, expectedId, expectedId);
+      }
+    }
+    return this.routeMeeting(actor, roomId, expectedId);
+  }
+
   async updateHuddleParticipant(actor: Principal, input: z.infer<typeof C.operations.updateHuddleParticipant.in>) {
     const { expectedId, record } = input;
-    const { owner, roomId, invited } = this.routeMeeting(actor, input.roomId, expectedId);
+    const { owner, roomId, invited } = this.routeSeat(actor, input.roomId, expectedId);
     const { orgId, userId } = owner;
     return this.mutate(owner, roomId, async () => {
       const current = this.presence.getHuddle(orgId, roomId);
@@ -377,7 +391,7 @@ export class PgWorkspaceMeetings {
   leaveHuddle(actor: Principal, roomId: string, expectedId?: string, expectedJoinedAt?: string) {
     // A retry after a successful final departure has no live route.
     if (expectedId === roomId && !this.presence.findMeeting(roomId)) return Promise.resolve({ roomId, huddle: null });
-    const route = this.routeMeeting(actor, roomId, expectedId);
+    const route = this.routeSeat(actor, roomId, expectedId);
     return this.depart(route.owner, route.roomId, expectedId, expectedJoinedAt)
       .then((result) => route.invited ? { roomId, huddle: null } : result);
   }

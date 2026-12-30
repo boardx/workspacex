@@ -938,6 +938,37 @@ for (const linked of [false, true]) {
         for (const check of checks) await check();
         await id("meeting-hand").click();
         await expect(peer.getByTestId("meeting-members").locator(".mt-hands")).toHaveCount(0);
+
+        // Delay only the identity response. The server has switched already
+        // while the mini window still has the original channel address.
+        await id("minimize-meeting").click();
+        const newIdentity = (url: URL) => url.pathname.endsWith("/identity/me") &&
+          url.searchParams.get("orgId") === account.orgId;
+        let resumeIdentity!: () => void;
+        const pause = new Promise<void>((resolve) => { resumeIdentity = resolve; });
+        await page.route(newIdentity, async (route) => {
+          await pause;
+          await route.continue();
+        }, { times: 1 });
+        try {
+          const pending = page.waitForRequest((request) => newIdentity(new URL(request.url())));
+          await id("org-switcher").click();
+          await id(`org-switcher-option-${account.orgId}`).click();
+          await pending;
+          const patch = page.waitForResponse((r) => r.request().method() === "PATCH" &&
+            r.url().endsWith("/huddle/me") && r.request().postDataJSON()?.muted === true);
+          await page.locator(".mt-mini").getByRole("button", { name: "静音", exact: true }).click();
+          const response = await patch;
+          expect(response.ok()).toBe(true);
+          expect(HuddleSession.parse(await response.json())).toMatchObject({ roomId: original.huddleId, standalone: true });
+        } finally {
+          resumeIdentity();
+        }
+        await expect.poll(() => page.evaluate(() =>
+          JSON.parse(localStorage.getItem("wsx.session") ?? "null")?.currentOrgId)).toBe(account.orgId);
+        await id("resume-meeting").click();
+        await expect(id("meeting-mic")).toHaveText("解除静音");
+        await expect(id("meeting-chat")).toHaveCount(0);
       }
       await id("meeting-end").click();
       await id("end-for-all").click();

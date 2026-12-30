@@ -68,6 +68,27 @@ describe("meeting attendance, consent and transcript persistence", () => {
     await expect(api.resolveInstantMeeting(host, code)).rejects.toThrow("ROOM_NOT_FOUND");
   });
 
+  it("keeps the original seat controls working between switching org and resolving identity", async () => {
+    const roomId = await room();
+    const { huddleId, participants } = await api.startOrJoinHuddle(host, { ...video, roomId });
+    const switched = { ...host, orgId: toOrgId("switch-" + randomUUID()) };
+    const control = { roomId, expectedId: huddleId, muted: true, record: false };
+    await expect(api.updateHuddleParticipant({ ...switched, userId: outsider.userId }, control))
+      .rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(api.updateHuddleParticipant(switched, { ...control, roomId: randomUUID() }))
+      .rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(api.startOrJoinHuddle(switched, { ...video, roomId, expectedId: huddleId }))
+      .rejects.toThrow("ROOM_NOT_FOUND");
+    const result = await api.updateHuddleParticipant(switched, control);
+    expect(result).toMatchObject({
+      roomId: huddleId, standalone: true, roomName: "会议",
+      participants: [{ userId: host.userId, joinedAt: participants[0]!.joinedAt, muted: true, record: false }],
+    });
+    await expect(api.appendMeetingSegment(switched, { ...utterance, huddleId })).rejects.toThrow("FORBIDDEN");
+    await api.leaveHuddle(switched, roomId, huddleId, participants[0]!.joinedAt);
+    expect((await api.getMeeting(host, huddleId)).session).toBeNull();
+  });
+
   it("invites a different organization to a linked call without exposing chat or other meetings", async () => {
     const external = { orgId: toOrgId("guest-" + randomUUID()), userId: "external-" + randomUUID() };
     await seedOrg({ orgId: external.orgId, projectId: external.orgId + "-project" });
