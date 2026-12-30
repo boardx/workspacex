@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Lobby, type QuickDirectory } from "@/components/workspace-messaging/meeting/lobby";
+import { Lobby } from "@/components/workspace-messaging/meeting/lobby";
 import { meetingLink } from "@/components/workspace-messaging/meeting/meeting-link";
 import { ApiError } from "@/lib/api-client";
 import { Meetings } from "@/components/workspace-messaging/meeting/meetings";
@@ -71,18 +71,12 @@ afterEach(() => {
 });
 
 describe("快速会议预览", () => {
-  const rooms = Array.from({ length: 6 }, (_, i) => ({ roomId: "r" + i, name: "部门" + i }));
-  const live: QuickDirectory["active"][number] = {
-    roomId: "r0", huddleId: "first", title: "临时评审", participants: [], roomName: "部门0",
-    theme: "warm_studio", startedAt: new Date().toISOString(), startedByUserId: "host",
-    active: true, mode: "video", meeting: true,
-  };
-  function lobby(active: QuickDirectory["active"] = [], directory = rooms) {
+  function lobby() {
     return <Lobby name="我" intent={{ ...intent, roomId: "", name: "快速会议" }}
-      quickDirectory={{ rooms: directory, active }} ready join={mocks.join} close={vi.fn()} />;
+      ready join={mocks.join} close={vi.fn()} />;
   }
   const click = (id: string) => fireEvent.click(screen.getByTestId(id));
-  const pick = (value: string) => fireEvent.change(screen.getByTestId("quick-room"), { target: { value } });
+  const fillPassword = (value: string) => fireEvent.change(screen.getByTestId("meeting-password"), { target: { value } });
 
   it("previews a custom name for this meeting and preserves it when switching modes", () => {
     render(lobby());
@@ -119,6 +113,19 @@ describe("快速会议预览", () => {
     expect(mocks.join.mock.calls[0]?.[4]).not.toHaveProperty("meetingDisplayName");
   });
 
+  it.each([false, true])("only sends invitations to a conversation with explicit consent (%s)", (invite) => {
+    render(<Lobby name="我" intent={{ ...intent, roomId: "", inviteRoomId: "private" }}
+      ready join={mocks.join} close={vi.fn()} />);
+    const toggle = screen.getByRole("switch", { name: "邀请当前会话成员" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    if (invite) fireEvent.click(toggle);
+    click("join-meeting");
+    const submitted = mocks.join.mock.calls[0]!;
+    expect(submitted[1]).not.toContain(intent.name);
+    expect(submitted[4]).not.toHaveProperty("inviteRoomId");
+    expect(submitted[4]).toMatchObject({ roomId: invite ? "private" : "" });
+  });
+
   it("does not put a private conversation name in a new meeting title", () => {
     start();
     const title = screen.getByLabelText<HTMLTextAreaElement>("会议主题").value;
@@ -129,7 +136,7 @@ describe("快速会议预览", () => {
   it("uses a stable local timestamp and starts without a team, typing or device access", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 11, 30, 9, 4, 5));
-    const ui = render(lobby([], []));
+    const ui = render(lobby());
     const title = screen.getByLabelText("会议主题");
     expect(title).not.toBeRequired();
     expect(title).toHaveValue("视频会议 2026-12-30 09:04:05");
@@ -165,49 +172,78 @@ describe("快速会议预览", () => {
     expect(mocks.join.mock.calls[0]?.[1]).toBe(original);
   });
 
-  it("filters a long list and only notifies an explicitly selected room on confirmation", () => {
+  it("starts without a password by default and erases a password when switched off", () => {
     render(lobby());
-    click("quick-invite");
-    pick("r0");
-    fireEvent.change(screen.getByTestId("quick-room-filter"), { target: { value: "部门１" } });
-    expect(screen.getByTestId("quick-room")).toHaveValue("");
-    expect(screen.getAllByRole("option")).toHaveLength(2);
-    pick("r1");
-    click("quick-audio");
-    expect(screen.getByRole("status")).toHaveTextContent("将通知「部门1」");
-    expect(mocks.join).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("quick-invite")).toBeNull();
+    expect(screen.getByTestId("meeting-password-toggle")).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryByTestId("meeting-password")).toBeNull();
+    click("meeting-password-toggle");
+    expect(screen.getByTestId("meeting-password")).toHaveAttribute("type", "password");
+    expect(screen.getByTestId("join-meeting")).toBeDisabled();
+    for (const value of ["123", "   ", "a".repeat(33), "1234\u202e"]) {
+      fillPassword(value);
+      expect(screen.getByTestId("meeting-password-error")).toBeVisible();
+      expect(screen.getByTestId("join-meeting")).toBeDisabled();
+    }
+    fillPassword("外部会议");
+    expect(screen.getByTestId("join-meeting")).toBeEnabled();
+    expect(document.body.innerHTML).not.toContain("外部会议");
+    click("meeting-password-toggle");
+    click("meeting-password-toggle");
+    expect(screen.getByTestId("meeting-password")).toHaveValue("");
+    click("meeting-password-toggle");
     click("join-meeting");
-    expect(mocks.join).toHaveBeenCalledWith(
-      expect.any(Stream), expect.stringMatching(/^语音会议 /), false, true,
-      expect.objectContaining({ roomId: "r1", mode: "audio" }),
-    );
+    expect(mocks.join.mock.calls[0]?.[4]).not.toHaveProperty("password");
   });
 
-  it("never creates a new meeting after a live session disappears or changes", () => {
-    const ui = render(lobby([{ ...live, meeting: undefined }]));
-    click("quick-invite");
-    pick("r0");
-    expect(screen.getByTestId("join-meeting")).toBeDisabled();
-    ui.rerender(lobby([live]));
-    expect(screen.getByLabelText("会议主题")).toHaveAttribute("readonly");
-    expect(screen.getByLabelText("会议主题")).toHaveValue(live.title);
-    expect(screen.getByTestId("join-meeting")).toHaveTextContent("加入会议");
-    ui.rerender(lobby([{ ...live, huddleId: "replacement" }]));
-    expect(screen.getByTestId("join-meeting")).toBeDisabled();
-    ui.rerender(lobby());
-    expect(screen.getByTestId("join-meeting")).toBeDisabled();
-    click("quick-invite");
-    click("join-meeting");
-    expect(mocks.join.mock.calls[0]?.[4]).toMatchObject({ roomId: "" });
+  it("sends the entered password only with confirmation, including a legacy channel start", () => {
+    for (const view of [lobby(), <Lobby key="channel" intent={intent} ready name="我" join={mocks.join} close={vi.fn()} />]) {
+      const ui = render(view);
+      click("meeting-password-toggle");
+      fillPassword("  2468  ");
+      expect(mocks.join).not.toHaveBeenCalled();
+      click("join-meeting");
+      expect(mocks.join.mock.calls[0]?.[4]).toMatchObject({ password: "2468" });
+      mocks.join.mockClear();
+      ui.unmount();
+    }
   });
 
-  it("passes the exact live session ID selected in the preview", () => {
-    render(lobby([live]));
-    click("quick-invite");
-    pick("r0");
+  it("launches a password-protected personal plan without asking the host to re-enter a secret", () => {
+    render(<Lobby name="我" ready join={mocks.join} close={vi.fn()}
+      intent={{ ...intent, roomId: "", planId: "planned", passwordRequired: true }} />);
+    expect(screen.getByLabelText("会议主题")).toHaveValue(intent.name);
+    expect(screen.queryByTestId("meeting-password-toggle")).toBeNull();
+    expect(screen.queryByTestId("meeting-password")).toBeNull();
+    expect(screen.queryByTestId("quick-audio")).toBeNull();
+    expect(screen.getByText(/主持人可直接开始/)).toBeVisible();
+    click("join-meeting");
+    expect(mocks.join.mock.calls[0]?.[4]).toMatchObject({ roomId: "", planId: "planned" });
+    expect(mocks.join.mock.calls[0]?.[4]).not.toHaveProperty("password");
+  });
+
+  it("requires a password on joining, recovers from stale metadata and keeps the preview for retries", async () => {
+    mocks.join.mockRejectedValueOnce(new ApiError(403, "MEETING_PASSWORD_REQUIRED", {}))
+      .mockRejectedValueOnce(new ApiError(403, "MEETING_PASSWORD_INVALID", {}))
+      .mockRejectedValueOnce(new ApiError(429, "MEETING_PASSWORD_THROTTLED", {}));
+    render(<Lobby name="我" ready join={mocks.join} close={vi.fn()}
+      intent={{ ...intent, expectedId: "live" }} />);
     fireEvent.change(screen.getByTestId("meeting-display-name"), { target: { value: "晓晓" } });
     click("join-meeting");
-    expect(mocks.join.mock.calls[0]?.[4]).toMatchObject({ roomId: "r0", expectedId: live.huddleId, meetingDisplayName: "晓晓" });
+    expect(await screen.findByTestId("meeting-password-error")).toHaveTextContent("请输入入会密码");
+    expect(screen.queryByTestId("meeting-password-toggle")).toBeNull();
+    expect(screen.getByTestId("join-meeting")).toBeDisabled();
+    for (const text of ["入会密码错误", "尝试次数过多"]) {
+      fillPassword("重新输入");
+      click("join-meeting");
+      expect(await screen.findByTestId("meeting-password-error")).toHaveTextContent(text);
+      expect(screen.getByTestId("meeting-password")).toHaveValue("");
+      expect(screen.getByTestId("meeting-display-name")).toHaveValue("晓晓");
+    }
+    fillPassword("6789");
+    click("join-meeting");
+    expect(mocks.join.mock.calls.at(-1)?.[4]).toMatchObject({ roomId: "room", expectedId: "live",
+      meetingDisplayName: "晓晓", password: "6789" });
   });
 });
 

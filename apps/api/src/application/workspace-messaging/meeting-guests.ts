@@ -17,6 +17,7 @@ export function guestSeat(actor: Principal): GuestSeat | undefined {
 
 interface Pass {
   readonly principal: GuestSeat;
+  readonly peer: string;
   readonly expires: number;
   readonly timer: NodeJS.Timeout;
   state: "preview" | "joining" | "active";
@@ -26,7 +27,7 @@ export class MeetingGuests {
   private readonly passes = new Map<string, Pass>();
   private readonly byUser = new Map<string, string>();
 
-  issue(meeting: HuddleSession): MeetingGuest {
+  issue(meeting: HuddleSession, peer: string): MeetingGuest {
     if (!meeting.active || !meeting.meeting || !meeting.standalone || meeting.roomId !== meeting.huddleId) {
       throw new WorkspaceMessagingError("ROOM_NOT_FOUND");
     }
@@ -38,7 +39,7 @@ export class MeetingGuests {
     // An isolated signaling namespace. No organization or membership is created.
     const principal = { userId, displayName, guestMeetingId: meeting.huddleId, orgId: toOrgId("guest-" + meeting.huddleId) };
     this.passes.set(token, {
-      principal, state: "preview", expires: Date.now() + PREVIEW_MS,
+      principal, peer, state: "preview", expires: Date.now() + PREVIEW_MS,
       timer: setTimeout(() => this.revoke(userId), PREVIEW_MS).unref(),
     });
     this.byUser.set(userId, token);
@@ -55,6 +56,23 @@ export class MeetingGuests {
       pass.state = "joining";
     } else if (pass.state !== "active") return;
     return pass.principal;
+  }
+
+  // Reissuing a preview must not reset the password budget. The source address
+  // is set by the trusted ingress and never becomes part of the guest identity.
+  passwordKey(userId: string) {
+    const token = this.byUser.get(userId);
+    const pass = token && this.passes.get(token);
+    if (!pass || pass.state !== "joining" || Date.now() >= pass.expires) {
+      throw new WorkspaceMessagingError("ROOM_NOT_FOUND");
+    }
+    return "guest-ip:" + pass.peer;
+  }
+
+  retryPassword(userId: string) {
+    const token = this.byUser.get(userId);
+    const pass = token && this.passes.get(token);
+    if (pass && pass.state === "joining") pass.state = "preview";
   }
 
   admitted(userId: string) {

@@ -11,6 +11,7 @@ import { guestSeat } from "../../application/workspace-messaging/meeting-guests"
 import { projectMeeting, type WorkspacePresenceRegistry } from "../../application/workspace-messaging/presence-registry";
 import { toOrgId } from "../../domain/org-id";
 import { assertPrincipal, type Principal } from "../../domain/principal";
+import { hashMeetingPassword, requireMeetingPassword } from "./meeting-password";
 
 interface MeetingRow {
   linked: boolean;
@@ -83,29 +84,44 @@ async function meetingIdentity(tx: TenantSession, userId: string) {
   return rows[0];
 }
 
-type PlanRow = Omit<C.MeetingPlan, "startsAt"> & { startsAt: Date };
+type PlanRow = Omit<C.MeetingPlan, "startsAt" | "roomId"> & { startsAt: Date; roomId: string | null };
 const planFields = `
   p.plan_id AS "planId", p.room_id AS "roomId", p.created_by_user_id AS "createdByUserId",
-  p.title, p.starts_at AS "startsAt", p.duration_minutes AS "durationMinutes", p.note`;
+  p.title, p.starts_at AS "startsAt", p.duration_minutes AS "durationMinutes", p.note,
+  p.password_hash IS NOT NULL AS "passwordRequired"`;
 const planScope = `
   FROM workspace_meeting_plans p
-  JOIN workspace_rooms r ON r.org_id = p.org_id AND r.room_id = p.room_id AND NOT r.archived
-  JOIN workspace_room_members viewer ON viewer.org_id = p.org_id AND viewer.room_id = p.room_id
- WHERE p.org_id = $1 AND viewer.user_id = $2`;
+ WHERE ((p.room_id IS NULL AND p.created_by_user_id = $2) OR
+        (p.org_id = $1 AND EXISTS (
+          SELECT 1 FROM workspace_rooms r
+            JOIN workspace_room_members viewer ON viewer.org_id = r.org_id AND viewer.room_id = r.room_id
+           WHERE r.org_id = p.org_id AND r.room_id = p.room_id AND NOT r.archived AND viewer.user_id = $2
+        )))`;
 
 function projectPlan(row: PlanRow): C.MeetingPlan {
-  return { ...row, startsAt: row.startsAt.toISOString() };
+  const { planId, roomId, title, startsAt, durationMinutes, note, createdByUserId } = row;
+  return {
+    planId, roomId: roomId ?? planId, title, startsAt: startsAt.toISOString(), durationMinutes, note, createdByUserId,
+    ...(roomId === null && { standalone: true as const }),
+    ...(row.passwordRequired && { passwordRequired: true }),
+  };
+}
+
+async function planViewer(tx: TenantSession, actor: Principal) {
+  assertPrincipal(actor);
+  if (guestSeat(actor)) missing();
+  await tx.query("SELECT set_config('app.meeting_plan_user_id', $1, true)", [actor.userId]);
 }
 
 // This row lock serializes cancellation, edits and starting a reservation.
 // A consumed plan cannot be used to create another live meeting.
-async function ownedPlan(tx: TenantSession, actor: Principal, planId: string, roomId?: string) {
-  const { rows } = await tx.query<PlanRow>(
-    `SELECT ${planFields} ${planScope} AND p.plan_id = $3 FOR UPDATE OF p`,
+async function ownedPlan(tx: TenantSession, actor: Principal, planId: string, roomId: string | null) {
+  const { rows } = await tx.query<PlanRow & { password_hash: string | null }>(
+    `SELECT ${planFields}, p.password_hash ${planScope} AND p.org_id = $1 AND p.plan_id = $3 FOR UPDATE OF p`,
     [actor.orgId, actor.userId, planId],
   );
   const plan = rows[0];
-  if (!plan || (roomId && roomId !== plan.roomId)) missing();
+  if (!plan || roomId !== plan.roomId) missing();
   if (plan.createdByUserId !== actor.userId) throw new WorkspaceMessagingError("FORBIDDEN");
   return plan;
 }
@@ -153,6 +169,7 @@ export class PgWorkspaceMeetings {
 
   async listMeetingPlans(actor: Principal) {
     return this.db.withTenant(actor.orgId, async (tx) => {
+      await planViewer(tx, actor);
       const { rows } = await tx.query<PlanRow>(
         `SELECT ${planFields} ${planScope}
            AND p.starts_at + p.duration_minutes * interval '1 minute' > now()
@@ -163,48 +180,72 @@ export class PgWorkspaceMeetings {
     });
   }
 
-  createMeetingPlan(actor: Principal, input: C.MeetingPlanInput) {
-    return this.savePlan(actor, input);
-  }
-
-  updateMeetingPlan(actor: Principal, input: z.infer<typeof C.operations.updateMeetingPlan.in>) {
-    return this.savePlan(actor, input, input.planId);
-  }
-
-  private savePlan(actor: Principal, input: C.MeetingPlanInput, planId?: string) {
-    const { orgId, userId } = actor;
-    const { roomId, title, startsAt, durationMinutes, note } = input;
-    return this.db.withTenant(orgId, async (tx) => {
-      // Lock even an empty room before checking overlaps, including across API
-      // instances. Adjacent reservations do not overlap.
-      const member = await tx.query(
-        `SELECT 1 FROM workspace_rooms r
-           JOIN workspace_room_members viewer ON viewer.org_id = r.org_id AND viewer.room_id = r.room_id
-          WHERE r.org_id = $1 AND r.room_id = $2 AND viewer.user_id = $3 AND NOT r.archived
-          FOR NO KEY UPDATE OF r FOR SHARE OF viewer`,
-        [orgId, roomId, userId],
+  // Resolve the immutable storage partition from a visible reservation, not
+  // client input. Cross-partition reads can only match this account's own plans.
+  private planTarget(actor: Principal, planId: string) {
+    return this.db.withTenant(actor.orgId, async (tx) => {
+      await planViewer(tx, actor);
+      const { rows } = await tx.query<{ org_id: string; room_id: string | null }>(
+        `SELECT p.org_id, p.room_id ${planScope} AND p.plan_id = $3`,
+        [actor.orgId, actor.userId, planId],
       );
-      if (!member.rows.length) missing();
-      if (planId) await ownedPlan(tx, actor, planId, roomId);
+      const plan = rows[0];
+      if (!plan) missing();
+      return { owner: { userId: actor.userId, orgId: toOrgId(plan.org_id) }, roomId: plan.room_id };
+    });
+  }
+
+  createMeetingPlan(actor: Principal, input: C.MeetingPlanInput) {
+    return this.savePlan(actor, input, input.roomId ?? null);
+  }
+
+  async updateMeetingPlan(actor: Principal, input: z.infer<typeof C.operations.updateMeetingPlan.in>) {
+    const { owner, roomId } = await this.planTarget(actor, input.planId);
+    if (input.roomId && input.roomId !== (roomId ?? input.planId)) missing();
+    return this.savePlan(owner, input, roomId, input.planId);
+  }
+
+  private savePlan(actor: Principal, input: C.MeetingPlanInput, roomId: string | null, planId?: string) {
+    const { orgId, userId } = actor;
+    const { title, startsAt, durationMinutes, note } = input;
+    return this.db.withTenant(orgId, async (tx) => {
+      await planViewer(tx, actor);
+      // Serialize overlapping bookings even on an empty calendar. Personal
+      // bookings share one calendar across the account's workspaces.
+      if (roomId === null) {
+        await tx.query("SELECT pg_advisory_xact_lock(hashtextextended('meeting-plan:' || $1, 0))", [userId]);
+      } else {
+        const member = await tx.query(
+          `SELECT 1 FROM workspace_rooms r
+             JOIN workspace_room_members viewer ON viewer.org_id = r.org_id AND viewer.room_id = r.room_id
+            WHERE r.org_id = $1 AND r.room_id = $2 AND viewer.user_id = $3 AND NOT r.archived
+            FOR NO KEY UPDATE OF r FOR SHARE OF viewer`,
+          [orgId, roomId, userId],
+        );
+        if (!member.rows.length) missing();
+      }
+      const existing = planId ? await ownedPlan(tx, actor, planId, roomId) : null;
       if (Date.parse(startsAt) <= Date.now()) throw new WorkspaceMessagingError("MEETING_PLAN_PAST");
       const conflict = await tx.query(
         `SELECT 1 FROM workspace_meeting_plans
-          WHERE org_id = $1 AND room_id = $2 AND plan_id IS DISTINCT FROM $3::uuid
+          WHERE ((org_id = $1 AND room_id = $2) OR ($2::uuid IS NULL AND room_id IS NULL AND created_by_user_id = $6))
+            AND plan_id IS DISTINCT FROM $3::uuid
             AND starts_at < $4::timestamptz + $5::integer * interval '1 minute'
             AND starts_at + duration_minutes * interval '1 minute' > $4::timestamptz LIMIT 1`,
-        [orgId, roomId, planId ?? null, startsAt, durationMinutes],
+        [orgId, roomId, planId ?? null, startsAt, durationMinutes, userId],
       );
       if (conflict.rows.length) throw new WorkspaceMessagingError("MEETING_PLAN_CONFLICT");
-      const values = [orgId, roomId, userId, title, startsAt, durationMinutes, note];
+      const hash = input.password === undefined ? existing?.password_hash ?? null : await hashMeetingPassword(input.password);
+      const values = [orgId, roomId, userId, title, startsAt, durationMinutes, note, hash];
       const { rows } = planId
         ? await tx.query<PlanRow>(
-            `UPDATE workspace_meeting_plans p SET title = $4, starts_at = $5, duration_minutes = $6, note = $7
-              WHERE org_id = $1 AND room_id = $2 AND created_by_user_id = $3 AND plan_id = $8
+            `UPDATE workspace_meeting_plans p SET title = $4, starts_at = $5, duration_minutes = $6, note = $7, password_hash = $8
+              WHERE org_id = $1 AND room_id IS NOT DISTINCT FROM $2 AND created_by_user_id = $3 AND plan_id = $9
               RETURNING ${planFields}`, [...values, planId],
           )
         : await tx.query<PlanRow>(
-            `INSERT INTO workspace_meeting_plans AS p (org_id, room_id, created_by_user_id, title, starts_at, duration_minutes, note)
-             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${planFields}`, values,
+            `INSERT INTO workspace_meeting_plans AS p (org_id, room_id, created_by_user_id, title, starts_at, duration_minutes, note, password_hash)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${planFields}`, values,
           );
       if (!rows[0]) missing();
       return projectPlan(rows[0]);
@@ -212,16 +253,23 @@ export class PgWorkspaceMeetings {
   }
 
   async cancelMeetingPlan(actor: Principal, planId: string) {
-    return this.db.withTenant(actor.orgId, async (tx) => {
-      await ownedPlan(tx, actor, planId);
-      await removePlan(tx, actor, planId);
+    const { owner, roomId } = await this.planTarget(actor, planId);
+    return this.db.withTenant(owner.orgId, async (tx) => {
+      await planViewer(tx, owner);
+      await ownedPlan(tx, owner, planId, roomId);
+      await removePlan(tx, owner, planId);
       return { ok: true as const };
     });
   }
 
-  startInstantMeeting(actor: Principal, input: z.infer<typeof C.operations.startInstantMeeting.in>) {
+  async startInstantMeeting(actor: Principal, input: z.infer<typeof C.operations.startInstantMeeting.in>) {
     // Only the server can allocate a signaling key. A regular join can never
     // create or resurrect a standalone meeting, even with a valid old link.
+    if (input.planId) {
+      const { owner, roomId } = await this.planTarget(actor, input.planId);
+      if (roomId !== null) missing();
+      return this.join(owner, { ...input, roomId: input.planId, createOnly: true }, true, actor.orgId);
+    }
     return this.join(actor, { ...input, roomId: randomUUID(), createOnly: true }, true);
   }
 
@@ -259,7 +307,7 @@ export class PgWorkspaceMeetings {
     const limiter = "code" in input ? this.numberLookups : this.guestLinks;
     if (!(await limiter.hit("guest-ip:" + peer)).allowed) throw new WorkspaceMessagingError("MEETING_LOOKUP_LIMIT");
     const preview = "code" in input ? this.previewNumber(input.code) : this.previewLive(input.huddleId);
-    return this.presence.temporaryGuests.issue(preview);
+    return this.presence.temporaryGuests.issue(preview, peer);
   }
 
   // The alias is always the exact live meeting UUID. It never names a chat
@@ -280,8 +328,14 @@ export class PgWorkspaceMeetings {
     return this.join(actor, input, false);
   }
 
-  private async join(actor: Principal, input: z.infer<typeof C.operations.startOrJoinHuddle.in>, createInstant: boolean) {
-    const { expectedId, record, planId, createOnly } = input;
+  private async join(
+    actor: Principal,
+    input: z.infer<typeof C.operations.startOrJoinHuddle.in>,
+    createInstant: boolean,
+    activeOrg = actor.orgId,
+  ) {
+    const { password, ...options } = input;
+    const { expectedId, record, planId, createOnly } = options;
     const guest = guestSeat(actor);
     if (guest && (createInstant || record !== false || input.theme || input.seatIndex !== undefined)) {
       throw new WorkspaceMessagingError("FORBIDDEN");
@@ -324,28 +378,52 @@ export class PgWorkspaceMeetings {
         if (meeting && current?.participants.some((p) => p.userId === userId)) {
           throw new WorkspaceMessagingError("MEETING_ALREADY_JOINED");
         }
+        // Every explicit admission, including a room member joining without
+        // an invitation alias, goes through this check before obtaining a seat.
+        if (current?.passwordRequired) {
+          const { rows } = await tx.query<{ password_hash: string | null }>(
+            `SELECT password_hash FROM workspace_meetings WHERE org_id = $1 AND huddle_id = $2 AND ended_at IS NULL`,
+            [orgId, current.huddleId],
+          );
+          const hash = rows[0]?.password_hash;
+          if (hash == null) missing();
+          const key = guest ? this.presence.temporaryGuests.passwordKey(userId) : userId;
+          try {
+            await requireMeetingPassword(hash, password, current.huddleId, key);
+          } catch (error) {
+            if (guest) this.presence.temporaryGuests.retryPassword(userId);
+            throw error;
+          }
+        }
         const user = { userId, displayName: room.display_name || userId, avatarUrl: room.avatar_url ?? null };
         // Keep account presence and room notifications on the original identity.
         const seat = meeting && input.meetingDisplayName ? { ...user, displayName: input.meetingDisplayName } : user;
-        const next = this.presence.prepareHuddleJoin(orgId, roomId, room.name || "私聊讨论室", seat, input);
+        const next = this.presence.prepareHuddleJoin(orgId, roomId, room.name || "私聊讨论室", seat, options);
         if (meeting) {
           if (!current) {
+            let hash: string | null;
             if (createInstant) {
               next.huddleId = roomId;
               next.standalone = true;
             }
             if (planId) {
-              const plan = await ownedPlan(tx, actor, planId, roomId);
+              await planViewer(tx, actor);
+              const plan = await ownedPlan(tx, actor, planId, createInstant ? null : roomId);
               if (plan.startsAt.getTime() + plan.durationMinutes * 60_000 <= Date.now()) {
                 throw new WorkspaceMessagingError("MEETING_PLAN_PAST");
               }
               await removePlan(tx, actor, planId);
               next.planId = plan.planId;
               next.title = plan.title;
+              hash = plan.password_hash;
+            } else {
+              hash = await hashMeetingPassword(password);
             }
+            if (hash !== null) next.passwordRequired = true;
             await tx.query(
-              `INSERT INTO workspace_meetings (org_id, huddle_id, room_id, title, started_by_user_id, started_at, plan_id)
-               VALUES ($1, $2, $3, $4, $5, $6, $7)`, [orgId, next.huddleId, standalone ? null : roomId, next.title, userId, next.startedAt, next.planId ?? null],
+              `INSERT INTO workspace_meetings (org_id, huddle_id, room_id, title, started_by_user_id, started_at, plan_id, password_hash)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+              [orgId, next.huddleId, standalone ? null : roomId, next.title, userId, next.startedAt, next.planId ?? null, hash],
             );
           }
           await tx.query(
@@ -358,7 +436,9 @@ export class PgWorkspaceMeetings {
         }
         return { next, user, audience };
       });
-      this.presence.publishHuddleJoin(orgId, joined.next, joined.user, joined.audience, invited);
+      // A personal booking may have been made before switching organizations.
+      // Never publish the account's current presence in that old partition.
+      this.presence.publishHuddleJoin(orgId, joined.next, joined.user, joined.audience, invited || activeOrg !== orgId);
       return { ...joined, started: !current };
     });
 
@@ -445,7 +525,7 @@ export class PgWorkspaceMeetings {
       const audience = await this.db.withTenant(orgId, async (tx) => {
         if (current.meeting) {
           if (!meetingSuccessor(current.participants, userId)) {
-            await tx.query("UPDATE workspace_meetings SET ended_at = now() WHERE org_id = $1 AND huddle_id = $2 AND ended_at IS NULL",
+            await tx.query("UPDATE workspace_meetings SET ended_at = now(), password_hash = NULL WHERE org_id = $1 AND huddle_id = $2 AND ended_at IS NULL",
               [orgId, current.huddleId]);
           } else {
             await tx.query(
@@ -662,7 +742,7 @@ export class PgWorkspaceMeetings {
       if ((live.hostUserId ?? live.startedByUserId) !== userId) throw new WorkspaceMessagingError("FORBIDDEN");
       const audience = await this.db.withTenant(orgId, async (tx) => {
         await tx.query(
-          "UPDATE workspace_meetings SET ended_at = now() WHERE org_id = $1 AND huddle_id = $2 AND ended_at IS NULL",
+          "UPDATE workspace_meetings SET ended_at = now(), password_hash = NULL WHERE org_id = $1 AND huddle_id = $2 AND ended_at IS NULL",
           [orgId, huddleId],
         );
         return roomAudience(tx, orgId, roomId, live);

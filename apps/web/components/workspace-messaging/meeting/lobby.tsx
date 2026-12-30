@@ -18,9 +18,8 @@ import {
 import { playNotificationChime } from "@/lib/workspace-messaging/audio-cues";
 import { mediaCaptureError } from "@/lib/workspace-messaging/meeting-device-error";
 import { cameraConstraints, captureMeetingTrack, type CameraQuality } from "@/lib/workspace-messaging/meeting-capture";
-import type { HuddleSession } from "@/lib/workspace-messaging/meeting-api";
-import { RoomSelect } from "./center/room-select";
-import { clock, dateKey, type Room } from "./center/schedule";
+import { clock, dateKey } from "./center/schedule";
+import { useMeetingPassword } from "./meeting-password";
 import { meetingAccess } from "./meeting-link";
 import { meetingCode } from "./meeting-code";
 import { DeviceChooser, initials, Modal } from "./common";
@@ -29,17 +28,18 @@ import { MeetingVideo } from "./meeting-video";
 import { BackgroundOptions } from "./background-options";
 import { MicrophoneMeter } from "./microphone-meter";
 
-export type QuickDirectory = { rooms: Room[]; active: HuddleSession[] };
-
 export interface Intent {
-  /** Empty only for a new, independent meeting before the server assigns its room. */
+  /** Empty for an independent meeting before the server assigns its live room. */
   roomId: string;
   name: string;
   mode: "video" | "audio";
   meetingDisplayName?: string;
+  passwordRequired?: boolean;
   expectedId?: string;
   planId?: string;
   roomName?: string;
+  /** Only offered when creating from a conversation. No invitation by default. */
+  inviteRoomId?: string;
   codeId?: string;
   count?: number;
 }
@@ -47,7 +47,6 @@ export interface Intent {
 export function Lobby({
   intent: source,
   guestLogin,
-  quickDirectory,
   name,
   ready,
   join,
@@ -55,34 +54,23 @@ export function Lobby({
 }: {
   intent: Intent;
   guestLogin?: string;
-  quickDirectory?: QuickDirectory;
   name: string;
   ready: boolean;
-  join: (stream: MediaStream, title: string, record: boolean, mirror: boolean, intent: Intent, camera?: MeetingCamera) => Promise<void>;
+  join: (stream: MediaStream, title: string, record: boolean, mirror: boolean, intent: Intent & { password?: string }, camera?: MeetingCamera) => Promise<void>;
   close: () => void;
 }) {
   const id = React.useId();
-  const quick = !source.roomId;
+  const quick = !source.roomId && !source.planId;
   const [quickMode, setMode] = React.useState(source.mode);
-  const [invite, setInvite] = React.useState(false);
-  const [selection, select] = React.useState<{ roomId: string; sessionId?: string }>();
-  const rooms = quickDirectory?.rooms ?? [];
-  const room = rooms.find((item) => item.roomId === selection?.roomId);
-  const session = (roomId: string) => quickDirectory?.active.find((h) => h.active && h.roomId === roomId);
-  const active = room && session(room.roomId);
-  // Never turn a stale join into a new broadcast, or silently switch to a replacement meeting.
-  const stale = !!selection && (!room || selection.sessionId !== active?.huddleId);
-  const occupied = !!active && !active.meeting;
-  const live = !stale && active?.meeting ? active : undefined;
-  const intent: Intent = !quick ? source : {
-    roomId: room?.roomId ?? "",
-    roomName: room?.name,
-    name: live?.title ?? source.name,
-    mode: live ? (live.mode === "audio" ? "audio" : "video") : quickMode,
-    expectedId: live?.huddleId,
-    codeId: live?.planId,
-    count: live?.participants.length,
-  };
+  const { inviteRoomId, ...base } = source;
+  const [inviting, setInviting] = React.useState(false);
+  const intent: Intent = quick ? {
+    ...base, mode: quickMode, roomId: inviting && inviteRoomId ? inviteRoomId : "",
+  } : base;
+  const password = useMeetingPassword(
+    intent.expectedId ? "join" : intent.planId ? "launch" : "create",
+    intent.passwordRequired,
+  );
   const mode = intent.mode === "video" ? "视频会议" : "语音会议";
   const readOnly = !!(intent.expectedId || intent.planId);
   const codeId = intent.codeId ?? intent.planId ?? intent.expectedId;
@@ -200,13 +188,15 @@ export function Lobby({
       setCopyStatus("请手动复制");
     }
   };
-  const blocked = busy || !ready || invalid || invalidName || requesting || adjusting || occupied || stale;
+  const blocked = busy || !ready || invalid || invalidName || requesting || adjusting || password.blocked;
   const enter = async () => {
     if (blocked) return;
     if (typeof RTCPeerConnection === "undefined") {
       setError("当前环境不支持音视频会议，请使用支持 WebRTC 的浏览器。");
       return;
     }
+    const secret = password.read();
+    if (secret === false) return;
     setBusy(true);
     setError("");
     let copy: MediaStream | undefined;
@@ -214,12 +204,17 @@ export function Lobby({
       // The live compositor owns its source, so cloning the canvas track alone
       // would freeze on unmount. Hand over the camera only after a successful join.
       copy = mic ? new MediaStream([mic]).clone() : new MediaStream();
-      const entry = parsedName?.success ? { ...intent, meetingDisplayName: parsedName.data } : intent;
+      const entry = {
+        ...intent,
+        ...(parsedName?.success && { meetingDisplayName: parsedName.data }),
+        ...(secret && { password: secret }),
+      };
       if (cam || video.background.kind !== "none") await join(copy, resolvedTitle, record, mirror, entry, camera);
       else await join(copy, resolvedTitle, record, mirror, entry);
     } catch (reason) {
       copy?.getTracks().forEach((t) => t.stop());
       setBusy(false);
+      if (password.reject(reason)) return;
       setError(
         reason instanceof Error && reason.message.startsWith("会议")
           ? reason.message
@@ -404,52 +399,20 @@ export function Lobby({
               请使用可见文字，或恢复默认称呼。
             </span>}
           </div>
-          {quick && !room && <p>{meetingAccess}，不会自动发送邀请。</p>}
-          {quick && (rooms.length > 0 || invite) && (
-            <div className="mp-quick-invite">
-              <button
-                type="button"
-                data-testid="quick-invite"
-                aria-expanded={invite}
-                disabled={busy}
-                onClick={() => {
-                  setInvite(!invite);
-                  select(undefined);
-                  setCopyStatus("");
-                  setError("");
-                }}
-              >
-                <Users size={16} />
-                {invite ? "取消关联" : "关联团队会话（可选）"}
-                <ChevronDown size={14} />
+          {password.render(busy)}
+          {!intent.expectedId && !intent.roomId && !password.enabled && <p>{meetingAccess}，不会自动发送邀请。</p>}
+          {quick && inviteRoomId && (
+            <div className="mp-setting-line mp-invited">
+              <Users size={17} />
+              <div>邀请当前会话成员<p>{source.name}</p></div>
+              <button type="button" role="switch" data-testid="lobby-invite-conversation"
+                aria-label="邀请当前会话成员" aria-checked={inviting} className="mp-switch"
+                disabled={busy} onClick={() => setInviting((value) => !value)}>
+                <span />
               </button>
-              {invite && (
-                <fieldset disabled={busy}>
-                  <RoomSelect
-                    id="quick-room"
-                    rooms={rooms}
-                    value={selection?.roomId ?? ""}
-                    optional
-                    change={(roomId) => {
-                      select(roomId ? { roomId, sessionId: session(roomId)?.huddleId } : undefined);
-                      setCopyStatus("");
-                      setError("");
-                    }}
-                  />
-                  {stale ? (
-                    <p role="alert">会话已变化，请重新选择或取消关联。</p>
-                  ) : occupied ? (
-                    <p role="alert">该会话正在通话中，请选择其他会话或取消关联。</p>
-                  ) : live ? (
-                    <p role="status">该会话已有会议，{intent.count} 人正在参会。</p>
-                  ) : room && (
-                    <p role="status">开始后将通知「{room.name}」的其他成员。</p>
-                  )}
-                </fieldset>
-              )}
             </div>
           )}
-          {!quick && (
+          {!quick && intent.roomId && (
             <div className="mp-setting-line mp-invited">
               <Users size={17} />
               <div>{intent.expectedId ? (intent.count ? intent.count + " 人正在会议中" : "会议进行中") : "开始后通知会话成员"}

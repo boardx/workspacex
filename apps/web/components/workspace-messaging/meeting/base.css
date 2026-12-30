@@ -820,49 +820,25 @@
   font-weight: 550;
   box-shadow: 0 1px 4px rgb(15 41 76 / 10%);
 }
-.mp-quick-invite {
-  margin-top: 12px;
-  padding-bottom: 11px;
-  border-bottom: 1px solid var(--mp-edge);
+.mp-password .mp-setting-line {
+  margin-top: 0;
 }
-.mp-quick-invite button {
-  display: flex;
+.mp-settings .mp-password {
+  margin-top: 16px;
+}
+.mp-password input {
+  display: block;
+  margin-top: 7px;
   width: 100%;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  font-size: 13px;
-  color: var(--mp-subtle);
-}
-.mp-quick-invite button:hover {
-  color: var(--mp-green);
-}
-.mp-quick-invite svg:last-child {
-  margin-left: auto;
-}
-.mp-quick-invite button[aria-expanded="true"] svg:last-child {
-  transform: rotate(180deg);
-}
-.mp-quick-invite fieldset,
-.mp-quick-invite label {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.mp-quick-invite :is(input, select) {
-  min-width: 0;
-  width: 100%;
-  padding: 8px;
+  padding: 9px 11px;
   border: 1px solid var(--mp-edge);
-  border-radius: 7px;
-  color: inherit;
-  background: white;
-  font-weight: 400;
+  border-radius: 8px;
+  font-size: 14px;
 }
-.mp-quick-invite p {
-  margin: 0;
-  overflow-wrap: anywhere;
+.mp-password input:focus {
+  outline: 2px solid #3266eb;
 }
-.mp-quick-invite [role="alert"] {
-  color: #ad382b;
+.mp-password p {
+  margin: 6px 0 0;
+  font-size: 12px;
 }
