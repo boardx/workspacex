@@ -1,4 +1,5 @@
 import * as React from "react";
+import { isMeetingGuestUser } from "@repo/contracts/workspace-messaging";
 import { initials } from "./common";
 import { Hand, Mic, MicOff, Video, VideoOff, MonitorUp, Pin, PinOff } from "lucide-react";
 import type { HuddleParticipant } from "@/lib/workspace-messaging/meeting-api";
@@ -100,9 +101,11 @@ export function Participants({
       {members.map((p) => {
         const name = p.displayName + (p.userId === selfId ? "（我）" : "");
         const host = p.userId === hostId;
+        const guest = isMeetingGuestUser(p.userId);
         const status = [
           name,
           host && "主持人",
+          guest && "访客",
           p.handRaised && "已举手",
           p.record && "已同意转录",
           p.muted ? "已静音" : "麦克风已开",
@@ -121,6 +124,7 @@ export function Participants({
             </span>
             {p.screenSharing && <MonitorUp aria-label="共享中" />}
             {host && <small>主持人</small>}
+            {guest && <small>访客</small>}
             {p.handRaised && <Hand aria-hidden />}
             {p.record && <small>已授权转录</small>}
             {controls && !host ? (

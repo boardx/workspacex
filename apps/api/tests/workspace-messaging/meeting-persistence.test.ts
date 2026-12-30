@@ -36,6 +36,29 @@ describe("meeting attendance, consent and transcript persistence", () => {
 
   afterAll(async () => { await db.close(); });
 
+  it("uses the chosen names for live seats, transcripts and reports without renaming account presence", async () => {
+    const { roomId, huddleId, participants } = await api.startInstantMeeting(host, {
+      ...video, title: "分享会", meetingDisplayName: "主持小李",
+    });
+    expect(participants[0]).toMatchObject({ userId: host.userId, displayName: "主持小李" });
+    expect(presence.getPresence(orgId, host.userId)?.displayName).toBe(host.userId);
+    const invite = { ...video, roomId, expectedId: huddleId };
+    await api.startOrJoinHuddle(guest, { ...invite, meetingDisplayName: "小林" });
+    expect((await api.getMeeting(host, huddleId)).session?.participants.at(-1)).toMatchObject({
+      userId: guest.userId, displayName: "小林",
+    });
+    await api.leaveHuddle(guest, roomId, huddleId);
+    await api.startOrJoinHuddle(guest, { ...invite, meetingDisplayName: "小林（设计）" });
+    const segment = await api.appendMeetingSegment(guest, { ...utterance, huddleId });
+    expect(segment).toMatchObject({ userId: guest.userId, displayName: "小林（设计）" });
+    const report = await api.endMeeting(host, huddleId);
+    expect(report.participants).toContainEqual({ userId: guest.userId, displayName: "小林（设计）" });
+    expect(report.segments).toEqual([segment]);
+    const next = await api.startInstantMeeting(host, { ...video, title: "下一场会议" });
+    expect(next.participants[0]?.displayName).toBe(host.userId);
+    await api.endMeeting(host, next.huddleId);
+  });
+
   it("keeps personal reports when the user switches or the original organization is deleted", async () => {
     const tenant = toOrgId("instant-" + randomUUID());
     const actor = { orgId: tenant, userId: "instant-host" };

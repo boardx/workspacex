@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { MeetingDisplayName } from "@repo/contracts/workspace-messaging";
 import {
   ChevronDown,
   Copy,
@@ -22,7 +23,7 @@ import { RoomSelect } from "./center/room-select";
 import { clock, dateKey, type Room } from "./center/schedule";
 import { meetingAccess } from "./meeting-link";
 import { meetingCode } from "./meeting-code";
-import { DeviceChooser, Modal } from "./common";
+import { DeviceChooser, initials, Modal } from "./common";
 import { MeetingCamera } from "@/lib/workspace-messaging/meeting-camera";
 import { MeetingVideo } from "./meeting-video";
 import { BackgroundOptions } from "./background-options";
@@ -35,6 +36,7 @@ export interface Intent {
   roomId: string;
   name: string;
   mode: "video" | "audio";
+  meetingDisplayName?: string;
   expectedId?: string;
   planId?: string;
   roomName?: string;
@@ -93,6 +95,11 @@ export function Lobby({
   const [draft, setTitle] = React.useState<string>();
   const title = readOnly ? intent.name : draft ?? defaultTitle;
   const resolvedTitle = title.trim() || (quick && !readOnly ? defaultTitle : "");
+  const [nameDraft, setNameDraft] = React.useState<string>();
+  const customName = nameDraft?.trim();
+  const parsedName = customName && customName !== name ? MeetingDisplayName.safeParse(customName) : undefined;
+  const invalidName = parsedName?.success === false;
+  const previewName = parsedName?.success ? parsedName.data : name;
   const [record, setRecord] = React.useState(false);
   const [mirror, setMirror] = React.useState(true);
   const [quality, setQuality] = React.useState<CameraQuality>("hd");
@@ -193,7 +200,7 @@ export function Lobby({
       setCopyStatus("请手动复制");
     }
   };
-  const blocked = busy || !ready || invalid || requesting || adjusting || occupied || stale;
+  const blocked = busy || !ready || invalid || invalidName || requesting || adjusting || occupied || stale;
   const enter = async () => {
     if (blocked) return;
     if (typeof RTCPeerConnection === "undefined") {
@@ -207,8 +214,9 @@ export function Lobby({
       // The live compositor owns its source, so cloning the canvas track alone
       // would freeze on unmount. Hand over the camera only after a successful join.
       copy = mic ? new MediaStream([mic]).clone() : new MediaStream();
-      if (cam || video.background.kind !== "none") await join(copy, resolvedTitle, record, mirror, intent, camera);
-      else await join(copy, resolvedTitle, record, mirror, intent);
+      const entry = parsedName?.success ? { ...intent, meetingDisplayName: parsedName.data } : intent;
+      if (cam || video.background.kind !== "none") await join(copy, resolvedTitle, record, mirror, entry, camera);
+      else await join(copy, resolvedTitle, record, mirror, entry);
     } catch (reason) {
       copy?.getTracks().forEach((t) => t.stop());
       setBusy(false);
@@ -234,11 +242,11 @@ export function Lobby({
               <MeetingVideo track={video.track} mirror={mirror} mine share={false} />
             ) : (
               <div className="mp-off-preview">
-                <span className="mp-initial">{name.slice(0, 2)}</span>
+                <span className="mp-initial">{initials(previewName)}</span>
                 <span>{video.pending === "camera" ? "等待摄像头授权…" : "摄像头已关闭"}</span>
               </div>
             )}
-            <span className="mp-self">{name}（我）</span>
+            <span className="mp-self">{previewName}（我）</span>
             {cam && (
               <button
                 type="button"
@@ -375,6 +383,27 @@ export function Lobby({
               </button>
             </div>
           )}
+          <div className="mp-name-field">
+            <label htmlFor={id + "-name"}>会议称呼</label>
+            {nameDraft !== undefined && nameDraft !== name
+              ? <button type="button" disabled={busy} onClick={() => setNameDraft(undefined)}>恢复默认</button>
+              : <span>仅本次会议</span>}
+            <input
+              id={id + "-name"}
+              data-testid="meeting-display-name"
+              autoComplete="off"
+              maxLength={MeetingDisplayName.maxLength ?? undefined}
+              value={nameDraft ?? name}
+              placeholder={name}
+              disabled={busy}
+              aria-invalid={invalidName}
+              aria-describedby={invalidName ? id + "-name-error" : undefined}
+              onChange={(event) => setNameDraft(event.target.value)}
+            />
+            {invalidName && <span role="alert" className="mp-warning" id={id + "-name-error"}>
+              请使用可见文字，或恢复默认称呼。
+            </span>}
+          </div>
           {quick && !room && <p>{meetingAccess}，不会自动发送邀请。</p>}
           {quick && (rooms.length > 0 || invite) && (
             <div className="mp-quick-invite">
@@ -441,7 +470,7 @@ export function Lobby({
             </label>
           )}
           {guestLogin ? <div className="mg-identity">
-            <strong>以 {name} 加入会议</strong>
+            <strong>以 {previewName} 加入会议</strong>
             <p>访客可参与音视频和屏幕共享。需要转录自己的发言或查看会后报告，请先登录。</p>
             <a href={guestLogin} data-testid="guest-login">登录参会</a>
           </div> : <>
