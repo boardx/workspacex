@@ -325,7 +325,9 @@ export class PgWorkspaceMeetings {
           throw new WorkspaceMessagingError("MEETING_ALREADY_JOINED");
         }
         const user = { userId, displayName: room.display_name || userId, avatarUrl: room.avatar_url ?? null };
-        const next = this.presence.prepareHuddleJoin(orgId, roomId, room.name || "私聊讨论室", user, input);
+        // Keep account presence and room notifications on the original identity.
+        const seat = meeting && input.meetingDisplayName ? { ...user, displayName: input.meetingDisplayName } : user;
+        const next = this.presence.prepareHuddleJoin(orgId, roomId, room.name || "私聊讨论室", seat, input);
         if (meeting) {
           if (!current) {
             if (createInstant) {
@@ -350,8 +352,8 @@ export class PgWorkspaceMeetings {
             `INSERT INTO workspace_meeting_participants (org_id, huddle_id, user_id, display_name, recording_allowed, joined_at)
              VALUES ($1, $2, $3, $4, $5, now())
              ON CONFLICT (org_id, huddle_id, user_id) DO UPDATE
-             SET recording_allowed = EXCLUDED.recording_allowed, left_at = NULL`,
-            [orgId, next.huddleId, userId, user.displayName, record],
+             SET display_name = EXCLUDED.display_name, recording_allowed = EXCLUDED.recording_allowed, left_at = NULL`,
+            [orgId, next.huddleId, userId, seat.displayName, record],
           );
         }
         return { next, user, audience };

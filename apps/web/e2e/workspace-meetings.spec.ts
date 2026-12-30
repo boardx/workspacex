@@ -1067,9 +1067,12 @@ for (const linked of [false, true]) {
         await expect(guest("meeting-chat")).toHaveCount(0);
         await checkGuest();
       };
+      await expect(guest("meeting-display-name")).not.toHaveValue("");
+      await guest("meeting-display-name").fill("外部顾问");
       await guest("lobby-cam").click();
       await expect(guest("lobby-camera-size")).toContainText("×");
       await enter();
+      await expect(host("meeting-tile").filter({ hasText: "外部顾问" })).toBeVisible();
       for (const viewer of [page, peer]) {
         const video = viewer.locator(".mt-tile video:not(.mirror)");
         await expect.poll(() => video.evaluate(
@@ -1154,6 +1157,9 @@ test("主持人与两位未登录访客通过链接和会议号入会，音轨�
     const headers = await signIn(page, users.email, users.password);
     await page.goto("/workspace/meetings");
     await host("open-quick").click();
+    await expect(host("meeting-display-name")).not.toHaveValue("");
+    await host("meeting-display-name").fill("林老师");
+    await page.screenshot({ path: info.outputPath("host-name.png") });
     await cameraAndMic(page);
     const started = page.waitForResponse((r) => r.url().endsWith(operations.startInstantMeeting.path));
     await host("join-meeting").click();
@@ -1182,6 +1188,10 @@ test("主持人与两位未登录访客通过链接和会议号入会，音轨�
       await expect(p.getByTestId("lobby-cam")).toHaveAttribute("aria-pressed", "false");
       expect(await hasSession(p)).toEqual([null, null]);
     }
+    await expect(guest("meeting-display-name")).toHaveValue(response.displayName);
+    await guest("meeting-display-name").fill("  小顾  ");
+    const secondName = await second.getByTestId("meeting-display-name").inputValue();
+    expect(secondName).toMatch(/^访客/);
     await first.screenshot({ path: info.outputPath("guest-preview.png") });
     expect((await infoForHost()).session?.participants).toHaveLength(1);
     expect((await first.request.get(detail, { headers: visitorHeaders })).ok()).toBe(false);
@@ -1194,6 +1204,9 @@ test("主持人与两位未登录访客通过链接和会议号入会，音轨�
     }
     for (const p of [page, ...visitors]) {
       await expect(p.getByTestId("meeting-tile")).toHaveCount(3);
+      for (const name of ["林老师", "小顾", secondName]) {
+        await expect(p.getByTestId("meeting-tile").filter({ hasText: name })).toBeVisible();
+      }
       await expect.poll(() => p.locator(".mt-tile video").evaluateAll((nodes) =>
         nodes.filter((el) => (el as HTMLVideoElement).videoWidth > 0 && (el as HTMLVideoElement).currentTime > 0).length,
       )).toBe(3);
@@ -1208,7 +1221,8 @@ test("主持人与两位未登录访客通过链接和会议号入会，音轨�
     const report = await infoForHost();
     const visitor = report.session!.participants.find((p) => p.userId === userId)!;
     const leader = report.session!.participants.find((p) => p.userId === original.hostUserId)!;
-    expect(visitor.displayName).toContain("访客");
+    expect(visitor.displayName).toBe("小顾");
+    expect(leader.displayName).toBe("林老师");
     expect(visitor.record).toBe(false);
     expect((await first.request.get(api + operations.listMeetings.path, { headers: visitorHeaders })).ok()).toBe(false);
     expect((await first.request.patch(api + operations.updateHuddleParticipant.path.replace(":roomId", original.huddleId), {
@@ -1222,6 +1236,7 @@ test("主持人与两位未登录访客通过链接和会议号入会，音轨�
     await guest("meeting-members").click();
     await expect(guest("host-mute-all")).toHaveCount(0);
     await host("meeting-members").click();
+    await expect(page.getByRole("group", { name: /小顾，访客/ })).toBeVisible();
     const mute = host("host-mute-" + userId);
     const camera = host("host-camera-" + userId);
     await expect(mute).toBeEnabled();

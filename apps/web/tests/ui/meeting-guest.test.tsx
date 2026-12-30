@@ -39,6 +39,27 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
+it("allows a guest name at confirmation while leaving the meeting title and pass intact", async () => {
+  vi.stubGlobal("RTCPeerConnection", class {});
+  vi.stubGlobal("MediaStream", class { getTracks() { return []; } });
+  renderEntry();
+  const name = await screen.findByTestId("meeting-display-name");
+  expect(name).toHaveValue(pass.displayName);
+  expect(screen.getByLabelText("会议主题")).toHaveAttribute("readonly");
+  fireEvent.change(name, { target: { value: "  顾问小杨  " } });
+  expect(screen.getByText("以 顾问小杨 加入会议")).toBeVisible();
+  expect(mocks.request).toHaveBeenCalledTimes(1);
+  mocks.request.mockRejectedValueOnce(new Error("admission declined"));
+  fireEvent.click(screen.getByTestId("join-meeting"));
+  await screen.findByRole("alert");
+  expect(mocks.request).toHaveBeenLastCalledWith(operations.startOrJoinHuddle.path.replace(":roomId", id), {
+    method: "POST", sessionToken: pass.token,
+    body: { meetingDisplayName: "顾问小杨", expectedId: id, mode: "video", record: false },
+  });
+  expect(screen.getByText("顾问小杨（我）")).toBeVisible();
+  expect(mocks.getUserMedia).not.toHaveBeenCalled();
+});
+
 it("previews a scoped invitation with no account shell, device capture or implicit join", async () => {
   renderEntry();
   await screen.findByTestId("meeting-lobby");

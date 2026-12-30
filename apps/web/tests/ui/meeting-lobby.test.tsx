@@ -84,6 +84,41 @@ describe("快速会议预览", () => {
   const click = (id: string) => fireEvent.click(screen.getByTestId(id));
   const pick = (value: string) => fireEvent.change(screen.getByTestId("quick-room"), { target: { value } });
 
+  it("previews a custom name for this meeting and preserves it when switching modes", () => {
+    render(lobby());
+    const name = screen.getByLabelText("会议称呼");
+    expect(name).toHaveValue("我");
+    expect(name).not.toBeRequired();
+    fireEvent.change(name, { target: { value: "  阿林  " } });
+    expect(screen.getByText("阿林（我）")).toBeVisible();
+    click("quick-audio");
+    click("join-meeting");
+    expect(mocks.join.mock.calls[0]?.[4]).toMatchObject({ mode: "audio", meetingDisplayName: "阿林" });
+  });
+
+  it("keeps the account name when the field is cleared and rejects hidden control characters", () => {
+    render(lobby());
+    const name = screen.getByTestId("meeting-display-name");
+    fireEvent.change(name, { target: { value: "a\u202eb" } });
+    expect(name).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("join-meeting")).toBeDisabled();
+    fireEvent.change(name, { target: { value: "   " } });
+    expect(screen.getByText("我（我）")).toBeVisible();
+    click("join-meeting");
+    expect(mocks.join.mock.calls[0]?.[4]).not.toHaveProperty("meetingDisplayName");
+  });
+
+  it("keeps emoji intact in the avatar and restores the default name in one click", () => {
+    render(lobby());
+    const name = screen.getByLabelText("会议称呼");
+    fireEvent.change(name, { target: { value: "陈🌙月" } });
+    expect(screen.getByText("陈🌙")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
+    expect(name).toHaveValue("我");
+    click("join-meeting");
+    expect(mocks.join.mock.calls[0]?.[4]).not.toHaveProperty("meetingDisplayName");
+  });
+
   it("does not put a private conversation name in a new meeting title", () => {
     start();
     const title = screen.getByLabelText<HTMLTextAreaElement>("会议主题").value;
@@ -170,8 +205,9 @@ describe("快速会议预览", () => {
     render(lobby([live]));
     click("quick-invite");
     pick("r0");
+    fireEvent.change(screen.getByTestId("meeting-display-name"), { target: { value: "晓晓" } });
     click("join-meeting");
-    expect(mocks.join.mock.calls[0]?.[4]).toMatchObject({ roomId: "r0", expectedId: live.huddleId });
+    expect(mocks.join.mock.calls[0]?.[4]).toMatchObject({ roomId: "r0", expectedId: live.huddleId, meetingDisplayName: "晓晓" });
   });
 });
 

@@ -305,6 +305,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
     const gen = generation.current;
     const meeting = await joinMeeting(token, intent.roomId, {
       mode: intent.mode,
+      meetingDisplayName: intent.meetingDisplayName,
       title,
       expectedId: intent.expectedId,
       ...(intent.planId && { planId: intent.planId }),

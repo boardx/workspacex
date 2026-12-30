@@ -384,7 +384,20 @@
   font-weight: 550;
   font-size: 14px;
 }
-.mp-settings textarea {
+.mp-name-field {
+  margin-top: 14px;
+}
+.mp-name-field > button,
+.mp-name-field > span:not(.mp-warning) {
+  float: right;
+  font-size: 12px;
+  color: var(--mp-subtle);
+}
+.mp-name-field > button {
+  color: var(--mp-green);
+}
+.mp-settings textarea,
+.mp-name-field input {
   margin-top: 7px;
   border: 1px solid #d6d4cf;
   border-radius: 8px;
@@ -394,6 +407,8 @@
   display: block;
   width: 100%;
   font-weight: 400;
+}
+.mp-settings textarea {
   field-sizing: content;
   max-height: 8em;
   resize: vertical;
@@ -405,11 +420,13 @@
   background: var(--mp-mute);
   border-color: transparent;
 }
-.mp-settings textarea:focus {
+.mp-settings textarea:focus,
+.mp-name-field input:focus {
   border-color: var(--mp-green);
   box-shadow: 0 0 0 3px #0e81641c;
 }
-.mp-settings textarea[aria-invalid="true"] {
+.mp-settings textarea[aria-invalid="true"],
+.mp-name-field input[aria-invalid="true"] {
   border-color: #ad382b;
 }
 .mp-setting-line {
@@ -619,7 +636,8 @@
   .mp-dialog .mp-settings p {
     font-size: 12px;
   }
-  .mp-dialog .mp-settings textarea {
+  .mp-dialog .mp-settings textarea,
+  .mp-dialog .mp-name-field input {
     font-size: 16px;
   }
   .mp-dialog .mp-device-caption {

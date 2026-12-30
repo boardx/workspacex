@@ -144,6 +144,11 @@ export const HuddleParticipant = z.object({
 }).strict();
 export type HuddleParticipant = z.infer<typeof HuddleParticipant>;
 
+/** An optional meeting label, independent of the account or guest credential. */
+export const MeetingDisplayName = z.string().trim().min(1).max(32)
+  .regex(/^[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}]+$/u)
+  .regex(/[^\s\p{Cf}]/u);
+
 /** Meeting-local seats that can never own a meeting or a WorkspaceX account. */
 export const MEETING_GUEST_USER_PREFIX = "meeting-guest-";
 export function isMeetingGuestUser(userId: string): boolean {
@@ -519,11 +524,14 @@ export const operations = {
       planId: resourceId.optional(),
       createOnly: z.boolean().optional(),
       record: z.boolean().optional(),
+      meetingDisplayName: MeetingDisplayName.optional(),
       title: z.string().trim().max(160).optional(),
       mode: z.enum(["audio", "video", "3d"]).optional(),
       theme: HuddleTheme.optional(),
       seatIndex: z.number().int().min(0).max(15).optional(),
-    }).strict(),
+    }).strict().refine((input) => !input.meetingDisplayName || (
+      input.record !== undefined && (input.mode === "audio" || input.mode === "video")
+    )),
     out: HuddleSession,
     err: [...roomReadErrors, MEETING_ALREADY_JOINED, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST, "FORBIDDEN"] as const,
   },
@@ -568,6 +576,7 @@ export const operations = {
       mode: z.enum(["audio", "video"]),
       title: MeetingPlanInput.shape.title,
       record: z.boolean(),
+      meetingDisplayName: MeetingDisplayName.optional(),
     }).strict(),
     out: HuddleSession,
     err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS"] as const,

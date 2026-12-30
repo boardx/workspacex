@@ -102,7 +102,7 @@ export function GuestMeeting({ query }: { query: string }) {
     edit("");
     setDeparture({ kind, number: meetingCode(meeting.planId ?? meeting.huddleId), link: liveInvitation(meeting) });
   };
-  const join: React.ComponentProps<typeof Lobby>["join"] = async (stream, _title, _record, mirror, _intent, camera) => {
+  const join: React.ComponentProps<typeof Lobby>["join"] = async (stream, _title, _record, mirror, intent, camera) => {
     if (!pass || current.current || joining.current) throw new Error("会议状态已变更，请重新加入。");
     joining.current = true;
     const { token, userId, meeting } = pass;
@@ -110,6 +110,7 @@ export function GuestMeeting({ query }: { query: string }) {
     try {
       const joined = await joinMeeting(token, id, {
         expectedId: id, mode: meeting.mode === "audio" ? "audio" : "video", record: false,
+        meetingDisplayName: intent.meetingDisplayName,
       });
       const client = new WorkspaceYjsClient(token);
       try {

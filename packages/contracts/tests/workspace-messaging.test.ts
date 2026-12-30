@@ -6,6 +6,24 @@ const boardId = "15b49333-e896-4793-bf6f-3afa4c6c658e";
 const requestId = "bea748fc-493b-44d5-86a9-2a055cf5d391";
 
 describe("workspace messaging contract", () => {
+  it("accepts optional meeting names only at admission and keeps seat identity server-owned", () => {
+    const start = { title: "例会", mode: "video", record: false };
+    const join = { ...start, roomId, expectedId: requestId };
+    for (const [schema, input] of [
+      [operations.startInstantMeeting.in, start],
+      [operations.startOrJoinHuddle.in, join],
+    ] as const) {
+      expect(schema.parse(input)).not.toHaveProperty("meetingDisplayName");
+      expect(schema.parse({ ...input, meetingDisplayName: "  小李 (产品)  " }).meetingDisplayName).toBe("小李 (产品)");
+      for (const meetingDisplayName of [" ", "x".repeat(33), "a\nb", "a\0b", "\u200b", "a\u202eb"]) {
+        expect(schema.safeParse({ ...input, meetingDisplayName }).success).toBe(false);
+      }
+      expect(schema.safeParse({ ...input, meetingDisplayName: "小李", userId: "host" }).success).toBe(false);
+    }
+    expect(operations.startOrJoinHuddle.in.safeParse({ roomId, mode: "3d", meetingDisplayName: "小李" }).success).toBe(false);
+    expect(operations.updateHuddleParticipant.in.safeParse({ roomId, meetingDisplayName: "小李" }).success).toBe(false);
+  });
+
   it("limits host controls to stopping one device for explicit current seats", () => {
     const joinedAt = "2026-12-30T00:00:00.000Z";
     const target = { userId: "participant", joinedAt, version: 0 };

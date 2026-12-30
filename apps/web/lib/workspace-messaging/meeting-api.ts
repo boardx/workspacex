@@ -7,6 +7,7 @@ export { MEETING_FINALIZATION_MS, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST } fro
 export interface JoinMeetingOptions {
   mode: "audio" | "video";
   title?: string;
+  meetingDisplayName?: string;
   record: boolean;
   expectedId?: string;
   planId?: string;
@@ -27,8 +28,8 @@ export async function joinMeeting(sessionToken: string, roomId: string, options:
   // Only a new quick meeting can omit a room. Never create one for a broken invitation.
   if (!roomId && !options.expectedId && !options.planId) {
     const op = ops.startInstantMeeting;
-    const { mode, title, record } = options;
-    const body = op.in.parse({ mode, title, record });
+    const { mode, title, record, meetingDisplayName } = options;
+    const body = op.in.parse({ mode, title, record, meetingDisplayName });
     const res = await apiRequest<unknown>(op.path, { sessionToken, method: op.method, body });
     return op.out.parse(res);
   }
