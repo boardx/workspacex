@@ -21,7 +21,10 @@ export function CreditConsumptionNotice() {
   dispatch({type:"dismiss"});
  }, [account?.userId, account?.currentOrgId]);
  React.useEffect(()=>{
-  const failure=(event:Event)=>dispatch({type:'failure',raw:(event as CustomEvent).detail});
+  const failure=(event:Event)=>{
+   const raw=(event as CustomEvent).detail;
+   if (raw?.noticeContext?.delivery !== "inline") dispatch({type:'failure',raw});
+  };
   const lifecycle=(event:Event)=>dispatch({type:'lifecycle',detail:(event as CustomEvent<CreditAttemptEvent>).detail});
   window.addEventListener(CREDIT_FAILURE_EVENT,failure);window.addEventListener(CHAT_CREDIT_ATTEMPT_EVENT,lifecycle);
   return()=>{window.removeEventListener(CREDIT_FAILURE_EVENT,failure);window.removeEventListener(CHAT_CREDIT_ATTEMPT_EVENT,lifecycle);};

@@ -2,7 +2,7 @@ import type {CreditRequiredReason} from "@repo/contracts/billing-consumption";
 import {CreditRequiredBody} from "@repo/contracts/billing-consumption";
 /** Shared presentation only: never retries a model request or changes its owner. */
 export const CREDIT_FAILURE_EVENT = "workspacex:credit-failure";
-export type CreditGuidance = { code: "credit_required" | "credit_accounting_unavailable"; ownerType?: "user" | "team"; rechargePath?: string; reason?: CreditRequiredReason };
+export type CreditGuidance = { code: "credit_required" | "credit_accounting_unavailable"; ownerType?: "user" | "team"; ownerId?: string; rechargePath?: string; reason?: CreditRequiredReason };
 /** A stale or unrelated scope cannot turn an accounting outage into a recharge action. */
 export function agentRunCreditFailure(error:string|null|undefined,raw:unknown):unknown {
  if(error==='CREDIT_REQUIRED'){
@@ -23,7 +23,7 @@ export function creditGuidance(raw: unknown): CreditGuidance | null {
  // Construct from verified account fields, never follow arbitrary error payload URLs.
  const expected = ownerType === "team" && ownerId ? `/billing?ownerType=team&ownerId=${encodeURIComponent(ownerId)}&purchase=1` : ownerType === "user" && ownerId ? "/billing?purchase=1" : undefined;
  if(data.reason === "member_monthly_limit" || data.failureReason === "member_monthly_limit")return {code,ownerType,reason:"member_monthly_limit"};
- return {code, ownerType, ...(expected && data.rechargePath === expected ? {rechargePath:expected} : {})};
+ return {code, ownerType, ...(ownerId && expected && data.rechargePath === expected ? {ownerId,rechargePath:expected} : {})};
 }
 export function notifyCreditFailure(raw: unknown): boolean {
  const detail = creditGuidance(raw);

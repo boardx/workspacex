@@ -1,12 +1,13 @@
 "use client";
 import * as React from 'react';
-import {notifyCreditFailure} from '@/lib/credit-guidance';
+import {creditGuidance,notifyCreditFailure,type CreditGuidance} from '@/lib/credit-guidance';
 import {publishCreditAttempt,type CreditNoticeContext} from '@/lib/chat-credit-attempt';
 type Attempt=CreditNoticeContext&{external:boolean;closed:boolean;afterGeneration?:number};
 /** UI ownership only. Never admits, retries or changes a billed operation. */
-export function useChatAttemptErrors(scope:string,reset:(reason:"begin"|"scope"|"settled")=>void){
+export function useChatAttemptErrors(scope:string,reset:(reason:"begin"|"scope"|"settled")=>void,delivery:"toast"|"inline"="toast"){
  const resetRef=React.useRef(reset);resetRef.current=reset;
  const current=React.useRef<Attempt>({scope,attempt:crypto.randomUUID(),external:false,closed:false});
+ const credit=React.useRef<{token:Attempt;notice:CreditGuidance}|null>(null);
  const retired=React.useRef(new Set<string>());
  const [,render]=React.useReducer(n=>n+1,0);
  if(current.current.scope!==scope){current.current={scope,attempt:crypto.randomUUID(),external:false,closed:false};retired.current.clear();}
@@ -30,9 +31,12 @@ export function useChatAttemptErrors(scope:string,reset:(reason:"begin"|"scope"|
  const fail=React.useCallback((token:Attempt,raw:unknown,runId?:string|null)=>{
   if(!accepts(token,runId))return false;if(runId)token.runId=runId;
   publishCreditAttempt({...token,type:'activate'});
-  if(raw&&typeof raw==='object')notifyCreditFailure({...raw,noticeContext:{scope:token.scope,attempt:token.attempt,runId:token.runId}});
+  const notice=creditGuidance(raw);
+  credit.current=notice?{token,notice}:null;
+  // Preserve the lifecycle event for observers. An inline panel owns the only visible recovery UI.
+  if(raw&&typeof raw==='object')notifyCreditFailure({...raw,noticeContext:{scope:token.scope,attempt:token.attempt,runId:token.runId,delivery}});
   return true;
- },[accepts]);
+ },[accepts,delivery]);
  const settle=React.useCallback((token:Attempt,runId:string)=>{if(!accepts(token,runId)||token.runId!==runId)return false;resetRef.current("settled");token.closed=true;publishCreditAttempt({...token,type:'settled'});return true;},[accepts]);
- return React.useMemo(()=>({identity,current,begin,bind,owns,accepts,fail,settle}),[identity,begin,bind,owns,accepts,fail,settle]);
+ return React.useMemo(()=>({identity,current,begin,bind,owns,accepts,fail,settle,credit}),[identity,begin,bind,owns,accepts,fail,settle]);
 }

@@ -7,7 +7,7 @@ import { ownedRunError, restoredRunPhaseLabel, renderChatDisplayText, type ChatD
 import { useI18n } from "@/lib/i18n/provider";
 import { CopilotKitV2PanelView } from "./copilotkit-v2-panel-view";
 import type { MessageKey } from "@/lib/i18n/messages";
-import { agentRunCreditFailure } from "@/lib/credit-guidance";
+import { agentRunCreditFailure, creditGuidance } from "@/lib/credit-guidance";
 import {useChatAttemptErrors} from "@/lib/chat-workbench/use-chat-attempt-errors";
 import { useChatStreamSlots } from "@/components/chat/chat-stream-slots";
 import { useComposerDraft } from "@/lib/chat-workbench/use-composer-draft";
@@ -283,11 +283,11 @@ function useCopilotKitV2PanelController({
    * 权威读才知道成因，这个 ref 保证那句迟到的文案只会盖回它自己那一轮的横幅。
    */
   const bannerRunRef = React.useRef<string | null>(null);
-  const attemptErrors = useChatAttemptErrors(JSON.stringify([orgId, initialChatThreadId ?? threadId]), (reason) => {
+  const attemptErrors = useChatAttemptErrors(JSON.stringify([orgId, draftSession?.userId, draftSession?.currentOrgId, projectId, initialChatThreadId ?? threadId]), (reason) => {
     if (reason === "settled") setError(current => typeof current === "object" && current !== null && "kind" in current && current.kind === "owned-run-error" ? null : current);
     else { setError(null); setNotice(null); }
     bannerRunRef.current = null;
-  });
+  }, "inline");
   /**
    * issue #3367 第 ③ 类 —— 「这条 run 其实还在等人批」这一事实的落点。
    *
@@ -1296,7 +1296,7 @@ function useCopilotKitV2PanelController({
    * 人类消息 + 全新的 agent run，而原来那个 run（真实 skill 调用，例如 PDF 生成）
    * 可能仍在服务端跑，两边互不知情，各自写回一条回复、各自真的生成一次文件。 */
   const lastSentRef = React.useRef<
-    { text: string; attachments: readonly ChatAttachment[]; clientMessageId: string; hostContext: FrozenHostRunContext | null } | null
+    { text: string; attachments: readonly ChatAttachment[]; clientMessageId: string; creditAttempt?: string; hostContext: FrozenHostRunContext | null } | null
   >(null);
   const {prepare:prepareHostAcceptance,cancel:cancelHostAcceptance}=useHostRunAcceptance(agent,hostLifecycleKey);
 
@@ -1389,7 +1389,7 @@ function useCopilotKitV2PanelController({
       const serverAttachmentIds = allAttachmentIds.filter((id) => !isLocalAttachmentId(id));
       const hasLocalAttachment = allAttachmentIds.some((id) => isLocalAttachmentId(id));
       const extractedAttachments = buildForwardedAttachmentPayloads(sentAttachments);
-      lastSentRef.current = { text, attachments: sentAttachments, clientMessageId, hostContext: hostAttempt.context };
+      lastSentRef.current = { text, creditAttempt: sendAttempt.attempt, attachments: sentAttachments, clientMessageId, hostContext: hostAttempt.context };
       // issue #4180 —— 这一条是本会话真的发出去的（不是重试复用同一个 id 的第二次登记也无妨，
       // Set 天然去重）。
       setSentMessageIds((cur) => (cur.has(clientMessageId) ? cur : new Set(cur).add(clientMessageId)));
@@ -1505,6 +1505,8 @@ function useCopilotKitV2PanelController({
         if (!hostAttempt.isCurrent(chatThreadId) || !attemptErrors.owns(sendAttempt)) return;
         console.error("[copilotkit-v2] runAgent() threw", e);
         const thrownCode = e instanceof Error ? e.message : "COPILOTKIT_RUNTIME_RUN_FAILED";
+        const creditError = e instanceof ApiError ? e.raw : { code: thrownCode };
+        if (creditGuidance(creditError)) attemptErrors.fail(sendAttempt, creditError, runReportContextRef.current.runId);
         setError(ownedRunError(describeCopilotkitV2RunError(thrownCode)));
         /*
          * issue #3387 ① —— 这条分支此前是**第二处**「要不要报失败」的判断：它只看
@@ -1817,6 +1819,8 @@ function useCopilotKitV2PanelController({
     composerInputRef,
     composerMirrorRef,
     decisionDraftScope: hostTextKey,
+    ...(attemptErrors.credit.current?.token === attemptErrors.identity && !attemptErrors.identity.closed
+      ? { creditAttempt: { id: attemptErrors.identity.attempt, notice: attemptErrors.credit.current.notice } } : {}),
     emptySendHint,
     error,
     flashEmptySendHint,
