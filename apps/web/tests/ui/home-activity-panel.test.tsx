@@ -24,7 +24,7 @@ const mine: ActivityGroup = {
 };
 const empty = { status: "ready" as const, items: [] };
 const source: SpaceActivity = {
-  channels: empty, huddles: empty, runs: empty, approvals: empty,
+  channels: empty, direct: empty, huddles: empty, enabled: true,
   refreshing: false, refresh: () => {}, updatedAt: null,
 };
 

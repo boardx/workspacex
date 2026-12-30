@@ -4,11 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import {
   ArrowUpRight,
-  Bot,
+  Bell,
   CheckCheck,
   ChevronDown,
   ChevronRight,
-  ClipboardCheck,
   Inbox,
   MessageCircle,
   RefreshCw,
@@ -20,13 +19,13 @@ import { initialsOf } from "@/lib/home-format";
 import { CONSULTING_ENTRY } from "@/lib/navigation";
 import type { Activity, ActivityGroup } from "./activity-model";
 import type { SpaceActivity } from "./use-space-activity";
+import { roomSignal } from "./room-signals";
 import "./Activity.css";
 
 const icons = {
   meeting: Video,
   message: MessageCircle,
-  run: Bot,
-  approval: ClipboardCheck,
+  notification: Bell,
   thread: Sparkles,
   task: CheckCheck,
 };
@@ -40,18 +39,20 @@ function placeholder(group: ActivityGroup, zh: boolean) {
 
 export function ActivityPin({ group, zh, open }: { group: ActivityGroup; zh: boolean; open: () => void }) {
   const entry = group.entries[0];
+  const signal = roomSignal(group, zh);
   const Icon = groupIcons[group.lane];
   return (
-    <div className={"wx-pulse wx-" + group.lane}>
+    <div className={"wx-pulse wx-" + group.lane} data-light={signal.light}>
       <button
         type="button"
         data-testid={"locate-" + group.lane}
         onClick={open}
-        aria-label={(zh ? "查看全部" : "All ") + group.label}
+        aria-label={[(zh ? "查看全部" : "All ") + group.label, signal.badge].filter(Boolean).join(" · ")}
         title={zh ? "展开此区域" : "Explore area"}
       >
         <Icon size={15} />
         <strong>{group.label}</strong>
+        {signal.badge && <small className="wx-extra">{signal.badge}</small>}
         <ChevronDown size={13} />
       </button>
       <Link
@@ -61,6 +62,7 @@ export function ActivityPin({ group, zh, open }: { group: ActivityGroup; zh: boo
         title={entry ? entry.action + " · " + entry.title : group.shortcut.label}
         aria-label={entry ? [entry.status, entry.title, entry.action].join(" · ") : group.shortcut.label}
       >
+        <ArrowUpRight className="wx-open-arrow" size={15} />
         {entry ? (
           <>
             <strong>{entry.title}</strong>

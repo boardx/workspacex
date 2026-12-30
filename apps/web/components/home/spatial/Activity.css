@@ -456,3 +456,71 @@
     font-size: 12px;
   }
 }
+
+.wx-live.wx-home .wx-scene.wx-pair {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wx-live.wx-home .wx-scene .wx-live-map:not(.wx-wide) .wx-canvas {
+  min-height: clamp(250px, 34vw, 560px);
+}
+.wx-live-map:has(.wx-roomlist) .wx-signal-hint,
+.wx-live .wx-open-arrow {
+  display: none;
+}
+.wx-live .wx-signal-hint {
+  margin: 0 0 10px;
+  padding-inline: 10px;
+  font-size: 12px;
+  text-align: center;
+  color: #6b6260;
+}
+.wx-live.wx-home .wx-welcome .wx-actions {
+  flex-wrap: wrap;
+}
+.wx-live .wx-pulse .wx-extra {
+  font-size: 11px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+@container (min-width:620px) {
+  .wx-live .wx-canvas:has(canvas[data-painted]) .wx-extra {
+    display: none;
+  }
+  .wx-live.wx-home .wx-live-map .wx-canvas:has(canvas[data-painted]) .wx-pin.wx-beacon {
+    width: max-content;
+  }
+  .wx-live .wx-canvas:has(canvas[data-painted]) .wx-pulse {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .wx-live .wx-canvas:has(canvas[data-painted]) .wx-pulse a {
+    min-height: 36px;
+    width: 36px;
+    padding: 0;
+  }
+  .wx-live .wx-canvas:has(canvas[data-painted]) .wx-pulse .wx-open-arrow {
+    display: block;
+  }
+  .wx-live .wx-canvas:has(canvas[data-painted]) .wx-pulse a > strong,
+  .wx-live .wx-canvas:has(canvas[data-painted]) .wx-pulse a > span {
+    display: none;
+  }
+}
+@container (max-width:619px) {
+  .wx-live.wx-home .wx-live-map:has(.wx-detail) .wx-canvas .wx-pin.wx-beacon {
+    max-width: 85%;
+    width: auto;
+  }
+  .wx-live .wx-live-map:has(.wx-detail) .wx-canvas .wx-pulse a,
+  .wx-live .wx-canvas .wx-pulse button:has(.wx-extra) svg {
+    display: none;
+  }
+  .wx-live .wx-map .wx-roomlist .wx-pulse button {
+    flex-wrap: wrap;
+  }
+}
+@container (max-width:330px) {
+  .wx-live .wx-canvas .wx-pulse button .wx-extra {
+    display: none;
+  }
+}
