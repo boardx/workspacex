@@ -24,10 +24,7 @@ export default function HomePage({ searchParams }: { searchParams: { as?: string
   }
   return (
     <AppShell previewRole={previewRole} hideTopBar>
-      <div className="flex justify-end px-4 pt-4">
-        <LanguageSwitcher />
-      </div>
-      <HomeScreen />
+      <HomeScreen experience={searchParams.experience} language={<LanguageSwitcher />} />
     </AppShell>
   );
 }

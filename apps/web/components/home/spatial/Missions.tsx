@@ -60,16 +60,19 @@ const actions: Record<Tool, string> = {
 };
 type Route = (href: string, label: string) => void;
 
-export function MissionStrip({ session: s }: { session: TeamSession }) {
+export function MissionStrip({ session: s, practice }: { session: TeamSession; practice?: "zh" | "en" }) {
   const done = level(s.mission);
   return (
     <button className="nx-strip" data-testid="challenge" onClick={() => s.visit("quest", s.index)}>
       <span className="nx-leaf">{done === 4 ? <Flower2 size={24} /> : <Sprout size={23} />}</span>
       <span className="nx-topic">
         <small>
-          {done === 4 ? "已完成" : "共创挑战"} · {done}/4
+          {practice === "en"
+            ? "Practice in Chinese"
+            : (practice ? "示例练习 · " : "") + (done === 4 ? "已完成" : "共创挑战")}{" "}
+          · {done}/4
         </small>
-        <strong>{missions[s.index]!.title}</strong>
+        <strong>{practice === "en" ? "Team challenge" : missions[s.index]!.title}</strong>
       </span>
       <span className="nx-dots">
         {flags(s.mission).map((ok, i) => (
@@ -335,7 +338,15 @@ function Notifications({ session: s, go }: { session: TeamSession; go: Route }) 
     </>
   );
 }
-export function MissionPanel({ session: s, route }: { session: TeamSession; route: Route }) {
+export function MissionPanel({
+  session: s,
+  route,
+  practice = false,
+}: {
+  session: TeamSession;
+  route: Route;
+  practice?: boolean;
+}) {
   const panel = s.panel;
   if (!panel) return null;
   const go: Route = (url, label) => {
@@ -345,9 +356,12 @@ export function MissionPanel({ session: s, route }: { session: TeamSession; rout
   return (
     <Sheet
       key={panel}
-      title={panel === "quest" && !s.config.showGame ? "项目进展" : titles[panel]}
+      title={
+        practice ? "示例练习 · " + titles[panel] : panel === "quest" && !s.config.showGame ? "项目进展" : titles[panel]
+      }
       close={() => s.visit(null)}
     >
+      {practice && <p>在示例中练习协作。进度仅保留在当前页面，不会通知同事、分派真实任务或调用 AI。</p>}
       {panel === "spaces" ? (
         <Spaces session={s} />
       ) : panel === "notifications" ? (

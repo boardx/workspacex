@@ -38,6 +38,7 @@ export interface HomeBannerProps {
   readonly suppressBrandAction?: boolean;
   readonly hideGreeting?: boolean;
   readonly className?: string;
+  readonly showComposer?: boolean;
 }
 
 const TEXT_ON_DARK = "rgb(255 255 255)";

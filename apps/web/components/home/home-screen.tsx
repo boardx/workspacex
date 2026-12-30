@@ -3,6 +3,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { navigationLabel } from "@/lib/i18n/navigation";
 import { describeHomeConfigFailure } from "@/lib/home-config-failure";
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { AlertCircle } from "lucide-react";
 import { useSession } from "@/components/session/session-provider";
@@ -160,11 +161,30 @@ export function HomeView({
   );
 }
 
-export function HomeScreen(): JSX.Element {
+const LiveHome = dynamic(() => import("./spatial/LiveHome").then((m) => m.LiveHome), { ssr: false });
+
+type ScreenProps = { experience?: string | undefined; language?: React.ReactNode };
+
+// Only changes the layout. Authorization, organization checks and preview gates stay in their respective owners.
+export function spatialHomeEnabled(origin: string, experience?: string): boolean {
+  if (origin === "https://devapp.boardx.us") return experience !== "classic";
+  return process.env.NODE_ENV !== "production" && experience === "workspace";
+}
+
+export function HomeScreen(props: ScreenProps = {}): JSX.Element {
+  const { identity, session } = useSession();
+  const orgId = identity?.org.id ?? null;
+  const userId = session?.currentOrgId === orgId ? session.userId : null;
+  return <ConfiguredHome key={JSON.stringify([orgId, userId])} {...props} orgId={orgId}
+    userId={userId} orgName={identity?.org.name ?? ""} displayName={identity?.displayName ?? null} />;
+}
+
+function ConfiguredHome({ experience, language, orgId, userId, orgName, displayName }: ScreenProps & {
+  orgId: string | null; userId: string | null; orgName: string; displayName: string | null;
+}): JSX.Element {
   const { t, locale } = useI18n();
-  const session = useSession();
-  const orgId = session.identity?.org.id ?? null;
-  const displayName = session.identity?.displayName ?? null;
+  const [origin, setOrigin] = React.useState("");
+  React.useEffect(() => setOrigin(window.location.origin), []);
 
   const [state, setState] = React.useState<ConfigState>({ status: "loading" });
   React.useEffect(() => {
@@ -215,13 +235,55 @@ export function HomeScreen(): JSX.Element {
   // The API uses this timestamp for the synthesized default. Saved and preview copy stays verbatim.
   const useDefaultBannerCopy =
     state.config.updatedAt === new Date(0).toISOString() && state.config.updatedBy === null;
+  const live = Boolean(orgId && userId && spatialHomeEnabled(origin, experience));
+  const zh = locale === "zh-CN";
+  const showSwitcherBar = Boolean(
+    live || (origin && spatialHomeEnabled(origin, "workspace")) || language,
+  );
   return (
-    <HomeView
-      key={orgId ?? "preview"}
-      config={state.config}
-      orgId={orgId}
-      displayName={displayName}
-      useDefaultBannerCopy={useDefaultBannerCopy}
-    />
+    <div className="w-full min-w-0">
+      {showSwitcherBar ? (
+        <div className="flex items-center justify-end gap-4 px-4 pt-3">
+          {live ? (
+            <Link
+              href="/home?experience=classic"
+              prefetch={false}
+              className="text-12 text-muted-foreground transition-colors duration-fast hover:text-card-foreground hover:underline"
+            >
+              {zh ? "经典首页" : "Classic home"}
+            </Link>
+          ) : origin && spatialHomeEnabled(origin, "workspace") ? (
+            <Link
+              href="/home?experience=workspace"
+              prefetch={false}
+              className="text-12 text-muted-foreground transition-colors duration-fast hover:text-card-foreground hover:underline"
+            >
+              {zh ? "空间首页" : "Spatial home"}
+            </Link>
+          ) : null}
+          {language}
+        </div>
+      ) : null}
+      {live && orgId && userId ? (
+        <div data-testid="live-spatial-home">
+          <LiveHome
+            config={state.config}
+            orgId={orgId}
+            userId={userId}
+            orgName={orgName}
+            displayName={displayName}
+            customBanner={!useDefaultBannerCopy}
+          />
+        </div>
+      ) : (
+        <HomeView
+          key={orgId ?? "preview"}
+          config={state.config}
+          orgId={orgId}
+          displayName={displayName}
+          useDefaultBannerCopy={useDefaultBannerCopy}
+        />
+      )}
+    </div>
   );
 }
