@@ -48,7 +48,7 @@ export function ResearchReportPlan({ sessionId, outline, coverage, previous, run
   const answered = questions.filter(question => question.status === "answered").length;
   const count = questions.some(question => question.status)
     ? t("research.reader.answered", { answered, total: questions.length })
-    : t("research.reader.questions", { total: questions.length });
+    : t(running ? "research.reader.questionTotal" : "research.reader.questions", { total: questions.length });
   return <details ref={plan} onToggle={event => {
       if (!key) return;
       try {

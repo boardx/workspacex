@@ -134,3 +134,5 @@ description: 用户研究计划、资料检索、来源证据和研究报告；�
 - 2026-12-30：研究 PDF 的数字引用需在 Markdown 解析时保留真实脚注位置，避免误改代码。后台可见排版变化需更新对应格式的渲染缓存标识。用真实 PDF 的绘制坐标和文字提取同时核对字号、换行与来源（#8903，apps/api/tests/report-files/render-report-file.test.ts）。
 
 - 2026-12-30：保存网页前先处理 JSONB 无法表示的字符，摘要、引文与证据账本的偏移共用完整字符边界。最终写入失败后核对最后有效快照，主检索成功也可能残留运行中的补查。复现见 guided-source-documents、guided-evidence-ledger、guided-search-recovery 和 guided-runtime-orchestration 测试（#8913）。
+
+- 2026-12-31 研究报告逐章保存，问题覆盖率在最终写入时更新。重试期间用当前执行版本的阶段和已保存章数展示进度，核验前不把旧覆盖率当作本轮答案数。回归见 research-retry-progress.test.tsx（#8928）。
