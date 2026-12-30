@@ -231,11 +231,11 @@ export function Registration() {
               data-testid="registration-guest-claim-banner"
               className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-12 text-foreground"
             >
-              <strong className="font-semibold text-primary">本地创作安全保留</strong>
+              <strong className="font-semibold text-primary">{t("shell.onboarding.claim.registrationTitle")}</strong>
               <p className="mt-0.5 text-11 text-muted-foreground">
                 {pendingClaimCount > 0
-                  ? `检测到本机暂存的 ${pendingClaimCount} 项离线创作，注册并登录后可一键认领同步到云端账号。`
-                  : "注册并登录后，你在免登录本地模式下的白板、3D 空间与草稿均可无缝认领到云端。"}
+                  ? t("shell.onboarding.claim.registrationPending", { count: pendingClaimCount })
+                  : t("shell.onboarding.claim.registrationEmpty")}
               </p>
             </div>
           )}

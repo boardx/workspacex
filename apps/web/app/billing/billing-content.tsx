@@ -19,56 +19,56 @@ export function BillingContent({personalPricingEnabled=false}:{personalPricingEn
   return <AppShell previewRole={null}>
     {!session ? (
       <section data-testid="billing-guest-plan-preview" className="mx-auto max-w-4xl px-6 py-8">
-        <h1 className="text-20 font-semibold text-foreground">WorkspaceX 成长方案对比</h1>
+        <h1 className="text-20 font-semibold text-foreground">WorkSpaceX 账户与订阅</h1>
         <p className="mt-1 text-13 text-muted-foreground">
-          先免登录在本地自由体验，随时免费注册同步上云，团队协作时按需升级专业版或团队版。
+          可以先在本地体验，或登录查看个人额度与可用方案。查看方案不会产生费用。
         </p>
         <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
           <div className="rounded-xl border border-border bg-card p-5">
-            <p className="text-12 font-medium text-muted-foreground">阶段 1 · 免登录</p>
-            <h2 className="mt-1 text-16 font-semibold text-foreground">本地访客版（免费）</h2>
+            <p className="text-12 font-medium text-muted-foreground">免登录体验</p>
+            <h2 className="mt-1 text-16 font-semibold text-foreground">继续使用本地空间</h2>
             <ul className="mt-3 space-y-1.5 text-12 text-muted-foreground">
-              <li>• 2D 无限白板 &amp; 3D 个人办公空间</li>
-              <li>• 飞机/离线模式 Yjs 本地持久化</li>
-              <li>• 本机 Ollama 与本地语音模型推理</li>
+              <li>• 从白板或个人对话开始</li>
+              <li>• 访客草稿保留在当前设备上</li>
+              <li>• 本地 AI 需要先配置设备和模型</li>
             </ul>
             <Link
-              href="/workspace/messages?guest=1"
+              href="/home?guest=1"
               className="mt-4 inline-flex w-full items-center justify-center rounded-control border border-border px-3 py-2 text-12 font-medium text-foreground transition-colors hover:bg-muted"
             >
-              继续本地免费体验
+              返回首页
             </Link>
           </div>
           <div className="rounded-xl border border-primary/50 bg-card p-5">
-            <p className="text-12 font-medium text-primary">阶段 2 · 个人上云</p>
-            <h2 className="mt-1 text-16 font-semibold text-foreground">注册个人版（免费起步）</h2>
+            <p className="text-12 font-medium text-primary">首次使用</p>
+            <h2 className="mt-1 text-16 font-semibold text-foreground">注册并创建组织</h2>
             <ul className="mt-3 space-y-1.5 text-12 text-muted-foreground">
-              <li>• 一键认领全部本地离线创作上云</li>
-              <li>• 桌面端 + 浏览器端跨设备实时同步</li>
-              <li>• 云端大模型、研究/访谈/问卷工作流</li>
+              <li>• 注册不会自动上传。登录后如有待同步记录，请核对当前组织，再确认上传。</li>
+              <li>• 验证邮箱后登录，即可创建第一个项目</li>
+              <li>• 按组织配置使用 AI、研究与访谈工具</li>
             </ul>
             <Link
               href="/register?claim=1"
               data-testid="billing-guest-register-cta"
               className="mt-4 inline-flex w-full items-center justify-center rounded-control bg-primary px-3 py-2 text-12 font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
             >
-              免费注册并认领上云
+              免费注册
             </Link>
           </div>
           <div className="rounded-xl border border-border bg-card p-5">
-            <p className="text-12 font-medium text-muted-foreground">阶段 3 · 专业与团队</p>
-            <h2 className="mt-1 text-16 font-semibold text-foreground">Pro / Team 专业团队版</h2>
+            <p className="text-12 font-medium text-muted-foreground">已有账户</p>
+            <h2 className="mt-1 text-16 font-semibold text-foreground">查看个人额度与订阅</h2>
             <ul className="mt-3 space-y-1.5 text-12 text-muted-foreground">
-              <li>• 多人 2D/3D 实时协作与高清语音会议</li>
-              <li>• 旗舰 AI 模型高额度与组织知识库</li>
-              <li>• 团队成员权限、点数配额与合规审计</li>
+              <li>• 查看剩余额度和当前订阅状态</li>
+              <li>• 购买前核对价格、有效期和续费方式</li>
+              <li>• 个人订阅与团队额度分开管理</li>
             </ul>
             <Link
-              href="/login?next=%2Fbilling"
+              href={`/login?next=${encodeURIComponent(PERSONAL_BILLING_ENTRY.href)}`}
               data-testid="billing-guest-login-cta"
               className="mt-4 inline-flex w-full items-center justify-center rounded-control border border-primary/40 bg-primary/10 px-3 py-2 text-12 font-medium text-primary transition-colors hover:bg-primary/20"
             >
-              登录升级专业/团队版
+              登录查看订阅
             </Link>
           </div>
         </div>

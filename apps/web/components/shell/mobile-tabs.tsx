@@ -117,7 +117,7 @@ export function MobileTabs({ organization, account, feedback, viewer }: {
             )}
           >
             <Icon aria-hidden className="h-5 w-5" />
-            <span className="text-10">{label}</span>
+            <span className="max-w-full truncate px-0.5 text-10">{label}</span>
             {previewUnread && <NavigationUnreadBadge count={previewUnread.unread} label={previewUnread.unreadLabel} />}
           </Link>
         );

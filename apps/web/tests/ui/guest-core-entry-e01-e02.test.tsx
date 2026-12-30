@@ -220,6 +220,7 @@ describe("E01-E02 Entry Shell & Guest Core Capabilities", () => {
     );
 
     const claimBtn = await screen.findByTestId("claim-local-bundle-btn");
+    expect(mocks.flushOutboxToCloud).not.toHaveBeenCalled();
     fireEvent.click(claimBtn);
 
     await waitFor(() => {
@@ -230,6 +231,31 @@ describe("E01-E02 Entry Shell & Guest Core Capabilities", () => {
       sessionToken: "real-bearer-token-e01",
       targetOrgId: "org-real-1",
     });
+    expect(await screen.findByTestId("claim-local-status")).toHaveTextContent("Changes accepted (1)");
+  });
+
+  it.each([
+    ["zh-CN", "确认上传 1 条记录到当前组织", "请检查登录状态和网络后重试"],
+    ["en", "Upload to this organization (1)", "Check your sign-in and connection, then try again"],
+  ] as const)("keeps the pending upload available for manual retry in %s", async (locale, label, retry) => {
+    enqueueLocalSyncOp({ entityKind: "whiteboard_snapshot", entityId: "board-1", operation: "upsert", payload: {} });
+    await storeSessionToken("session-for-retry");
+    mocks.flushOutboxToCloud.mockRejectedValueOnce(new Error("HTTP 503"));
+    render(
+      <I18nProvider initialLocale={locale}>
+        <OnboardingJourneyGuide isGuest={false} orgId="org-1" />
+      </I18nProvider>,
+    );
+    const button = screen.getByTestId("claim-local-bundle-btn");
+    expect(button).toHaveTextContent(label);
+    fireEvent.click(button);
+    expect(await screen.findByTestId("claim-local-status")).toHaveTextContent(retry);
+    expect(button).toBeEnabled();
+    fireEvent(window, new Event("online"));
+    expect(mocks.flushOutboxToCloud).toHaveBeenCalledTimes(1);
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(mocks.flushOutboxToCloud).toHaveBeenCalledTimes(2);
   });
 
   it("CollaborationQuickEntries opens the consulting hub from Project Brain in both languages", () => {

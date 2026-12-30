@@ -7,6 +7,8 @@ import Link from "next/link";
 import { useSession } from "@/components/session/session-provider";
 import { getHomeConfig, type HomeConfig } from "@/lib/live-home-config";
 import { homeThemeStyle } from "@/lib/home-theme";
+import { DevelopmentStart } from "./development-start";
+import { SubscriptionReminder } from "./subscription-reminder";
 import { HomeBanner } from "./home-banner";
 import { useHomeTasks, useHomeWork } from "./use-home-work";
 import {
@@ -74,7 +76,7 @@ export function HomeView({
 
 const LiveHome = dynamic(() => import("./spatial/LiveHome").then((m) => m.LiveHome), { ssr: false });
 
-type ScreenProps = { experience?: string | undefined; language?: React.ReactNode };
+type ScreenProps = { personalPricingEnabled?: boolean; experience?: string | undefined; language?: React.ReactNode };
 
 // Only changes the layout. Authorization, organization checks and preview gates stay in their respective owners.
 export function spatialHomeEnabled(origin: string, experience?: string): boolean {
@@ -90,7 +92,7 @@ export function HomeScreen(props: ScreenProps = {}): JSX.Element {
     userId={userId} orgName={identity?.org.name ?? ""} displayName={identity?.displayName ?? null} />;
 }
 
-function ConfiguredHome({ experience, language, orgId, userId, orgName, displayName }: ScreenProps & {
+function ConfiguredHome({ personalPricingEnabled = false, experience, language, orgId, userId, orgName, displayName }: ScreenProps & {
   orgId: string | null; userId: string | null; orgName: string; displayName: string | null;
 }): JSX.Element {
   const { t, locale } = useI18n();
@@ -124,7 +126,9 @@ function ConfiguredHome({ experience, language, orgId, userId, orgName, displayN
   const zh = locale === "zh-CN";
   return (
     <div className="w-full min-w-0">
-      <div className="flex items-center justify-end gap-4 px-4 pt-3">
+      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-end gap-2 px-3 pt-3 sm:gap-4 sm:px-4">
+        {orgId && userId && <DevelopmentStart />}
+
         {live ? (
           <Link href="/home?experience=classic" prefetch={false} className="text-12 text-muted-foreground transition-colors duration-fast hover:text-card-foreground hover:underline">
             {zh ? "经典首页" : "Classic home"}
@@ -136,6 +140,7 @@ function ConfiguredHome({ experience, language, orgId, userId, orgName, displayN
         ) : null}
         {language}
       </div>
+      <SubscriptionReminder personalPricingEnabled={personalPricingEnabled} />
       {live && orgId && userId ? (
         <div data-testid="live-spatial-home">
           <LiveHome config={state.config} orgId={orgId} userId={userId} orgName={orgName} displayName={displayName}
