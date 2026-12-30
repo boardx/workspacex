@@ -146,7 +146,7 @@ function makeEmojiSprite(emoji: string): THREE.Sprite {
 function disposeObject3D(root: THREE.Object3D): void {
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (mesh.geometry) mesh.geometry.dispose();
+    if (mesh.geometry && !mesh.geometry.userData?.sharedCached) mesh.geometry.dispose();
     const mat = mesh.material;
     if (Array.isArray(mat)) {
       mat.forEach((m) => {

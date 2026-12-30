@@ -19,6 +19,13 @@ import {
 import type { AvatarConfig } from "@repo/contracts/workspace-spatial-3d";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { disposeViewxSafe } from "@/lib/avatar-3d/viewx-sculpt";
+import {
+  DEFAULT_AVATAR_MOTION,
+  sampleSpeechFrame,
+  type AvatarMotionSettings,
+  type SpeechRhythm,
+} from "@/lib/avatar-3d/viewx-speech-motion";
 import type {
   AvatarStudioCameraView,
   AvatarStudioLighting,
@@ -29,10 +36,17 @@ import {
   buildCustomizableAvatar,
 } from "@/lib/workspace-messaging/spatial-office-builder";
 
+/**
+ * ViewX-calibrated 3-point editorial lighting rigs:
+ * Warm key (`0xffeada`), crisp rim (`0xfffffb`), and soft hemisphere (`0xfff7f0 / 0xe9d8d5`)
+ * paired with transparent WebGL (`alpha: true`) over ViewX geometric SVG scenery.
+ */
 const LIGHTING_RIGS: Record<
   AvatarStudioLighting,
   {
-    bg: number;
+    sceneryBg: string;
+    sceneryBlob: string;
+    sceneryStar: string;
     pedestalTop: number;
     pedestalBase: number;
     hemiSky: number;
@@ -45,40 +59,46 @@ const LIGHTING_RIGS: Record<
   }
 > = {
   daylight: {
-    bg: 0xf1f4f2,
+    sceneryBg: "#e8effa",
+    sceneryBlob: "#ffffff",
+    sceneryStar: "#284ee8",
     pedestalTop: 0xffffff,
     pedestalBase: 0xd9e2ec,
-    hemiSky: 0xfffbf2,
-    hemiGround: 0x9fb0a8,
-    hemiIntensity: 2.35,
-    keyColor: 0xfff6e9,
-    keyIntensity: 2.65,
-    rimColor: 0x93c5fd,
-    rimIntensity: 1.35,
+    hemiSky: 0xfff7f0,
+    hemiGround: 0xe9d8d5,
+    hemiIntensity: 1.75,
+    keyColor: 0xffeada,
+    keyIntensity: 2.15,
+    rimColor: 0xfffffb,
+    rimIntensity: 2.35,
   },
   warm_sunset: {
-    bg: 0x291e24,
+    sceneryBg: "#2e1f27",
+    sceneryBlob: "#4a303d",
+    sceneryStar: "#ff9f68",
     pedestalTop: 0x45343c,
     pedestalBase: 0x2a1f26,
-    hemiSky: 0xffd199,
+    hemiSky: 0xffd6ad,
     hemiGround: 0x3b2a35,
-    hemiIntensity: 1.9,
-    keyColor: 0xff9f68,
-    keyIntensity: 2.95,
-    rimColor: 0xf472b6,
-    rimIntensity: 1.6,
+    hemiIntensity: 1.65,
+    keyColor: 0xffa66e,
+    keyIntensity: 2.4,
+    rimColor: 0xfbcfe8,
+    rimIntensity: 1.9,
   },
   neon_cyber: {
-    bg: 0x0b1120,
+    sceneryBg: "#0d1426",
+    sceneryBlob: "#192646",
+    sceneryStar: "#38bdf8",
     pedestalTop: 0x1e293b,
     pedestalBase: 0x0f172a,
-    hemiSky: 0x38bdf8,
+    hemiSky: 0x7dd3fc,
     hemiGround: 0x1e1b4b,
-    hemiIntensity: 1.8,
+    hemiIntensity: 1.55,
     keyColor: 0xe0f2fe,
-    keyIntensity: 2.4,
+    keyIntensity: 2.1,
     rimColor: 0x818cf8,
-    rimIntensity: 2.1,
+    rimIntensity: 2.3,
   },
 };
 
@@ -86,9 +106,9 @@ const CAMERA_FRAMING: Record<
   AvatarStudioCameraView,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  studio_45: { pos: [0.92, 1.42, 3.08], target: [0, 0.98, 0] },
-  portrait: { pos: [0.24, 1.52, 1.54], target: [0, 1.44, 0.04] },
-  full: { pos: [0, 1.28, 3.32], target: [0, 0.96, 0] },
+  portrait: { pos: [0.12, 1.49, 1.38], target: [0, 1.45, 0.03] },
+  studio_45: { pos: [0.88, 1.42, 3.04], target: [0, 1.0, 0] },
+  full: { pos: [0, 1.28, 3.28], target: [0, 0.98, 0] },
 };
 
 function hasWebglSupport(): boolean {
@@ -101,34 +121,45 @@ function hasWebglSupport(): boolean {
   }
 }
 
-function disposeObject3D(root: THREE.Object3D): void {
-  root.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
-    if (mesh.geometry) mesh.geometry.dispose();
-    const mat = mesh.material;
-    if (Array.isArray(mat)) {
-      for (const m of mat) {
-        if ("map" in m && m.map instanceof THREE.Texture) m.map.dispose();
-        m.dispose();
-      }
-    } else if (mat) {
-      if ("map" in mat && mat.map instanceof THREE.Texture) mat.map.dispose();
-      mat.dispose();
-    }
-  });
+/**
+ * ViewX Editorial Geometric Scenery Backdrop (adapted from `viewx.us/portrait.js` `backdrop()`),
+ * rendered behind the transparent `alpha: true` WebGL2 sculpture canvas.
+ */
+function ViewxSceneryBackdrop({
+  lighting,
+  accentColor,
+}: {
+  lighting: AvatarStudioLighting;
+  accentColor: string;
+}) {
+  const rig = LIGHTING_RIGS[lighting];
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+      <svg
+        viewBox="0 0 360 360"
+        preserveAspectRatio="xMidYMid slice"
+        className="block h-full w-full"
+      >
+        <rect width="360" height="360" fill={rig.sceneryBg} />
+        <circle cx="276" cy="118" r="122" fill={rig.sceneryBlob} opacity="0.42" />
+        <path d="M0 360Q115 205 360 238V360Z" fill={rig.sceneryBlob} opacity="0.26" />
+        <path
+          d="M58 88Q60 104 76 106Q60 108 58 124Q56 108 40 106Q56 104 58 88Z"
+          fill={rig.sceneryStar}
+          opacity="0.55"
+        />
+        <circle cx="294" cy="192" r="6.5" fill={accentColor} opacity="0.72" />
+      </svg>
+    </div>
+  );
 }
 
-/**
- * Rich multi-layered 3D-shaded isometric illustration fallback used ONLY when WebGL
- * is unavailable (e.g. headless JSDOM tests or disabled GPU acceleration).
- * Reflects all 6 hairstyles, 4 outfit styles, 3 archetypes, 5 accessories,
- * facial features, accentColor, badgeTitle, and favoriteEmote.
- */
 function Avatar3dFallbackVector({
   avatar,
   displayName,
   pose,
   lighting,
+  speaking,
   isZh,
   onRetryWebgl,
 }: {
@@ -136,6 +167,7 @@ function Avatar3dFallbackVector({
   displayName: string;
   pose: AvatarStudioPose;
   lighting: AvatarStudioLighting;
+  speaking: boolean;
   isZh: boolean;
   onRetryWebgl: () => void;
 }) {
@@ -148,8 +180,8 @@ function Avatar3dFallbackVector({
     <div
       data-testid="avatar-3d-fallback-vector"
       className={cn(
-        "relative flex h-full w-full flex-col items-center justify-center overflow-hidden p-4 select-none",
-        isDarkStage ? "bg-inverse text-inverse-foreground" : "bg-muted/60 text-card-foreground",
+        "relative z-[1] flex h-full w-full flex-col items-center justify-center overflow-hidden p-4 select-none",
+        isDarkStage ? "text-inverse-foreground" : "text-card-foreground",
       )}
     >
       <svg
@@ -158,121 +190,55 @@ function Avatar3dFallbackVector({
         role="img"
         aria-label={isZh ? "3D Avatar 实时舞台预览" : "3D Avatar live stage preview"}
       >
-        {/* 3D Turntable Plinth */}
-        <ellipse cx="100" cy="196" rx="64" ry="14" fill={avatar.accentColor} opacity="0.24" />
+        <ellipse cx="100" cy="196" rx="64" ry="14" fill={avatar.accentColor} opacity="0.28" />
         <ellipse cx="100" cy="194" rx="56" ry="11" fill="#1e293b" opacity={isDarkStage ? "0.8" : "0.18"} />
 
-        {/* Legs & Two-Tone Sneakers */}
         <rect x="83" y={pose === "seated" ? "154" : "144"} width="13" height={pose === "seated" ? "28" : "42"} rx="6.5" fill="#262e3d" />
         <rect x="104" y={pose === "seated" ? "154" : "144"} width="13" height={pose === "seated" ? "28" : "42"} rx="6.5" fill="#262e3d" />
-        <rect x="80" y={pose === "seated" ? "177" : "182"} width="18" height="8" rx="4" fill="#f8fafc" />
-        <rect x="102" y={pose === "seated" ? "177" : "182"} width="18" height="8" rx="4" fill="#f8fafc" />
-        <rect x="84" y={pose === "seated" ? "176" : "181"} width="9" height="4" rx="2" fill={avatar.accentColor} />
-        <rect x="107" y={pose === "seated" ? "176" : "181"} width="9" height="4" rx="2" fill={avatar.accentColor} />
+        <rect x="80" y={pose === "seated" ? "177" : "182"} width="18" height="8" rx="4" fill="#fffbf2" />
+        <rect x="102" y={pose === "seated" ? "177" : "182"} width="18" height="8" rx="4" fill="#fffbf2" />
 
-        {/* Wave Back Hair Layer */}
         {avatar.hairStyle === "wave" && (
-          <path
-            d="M68 62 C58 84, 60 112, 72 122 L128 122 C140 112, 142 84, 132 62 Z"
-            fill={avatar.hairColor}
-          />
+          <path d="M68 62 C58 84, 60 112, 72 122 L128 122 C140 112, 142 84, 132 62 Z" fill={avatar.hairColor} />
         )}
         {avatar.hairStyle === "bob" && (
-          <path
-            d="M71 62 C64 78, 66 98, 76 104 L124 104 C134 98, 136 78, 129 62 Z"
-            fill={avatar.hairColor}
-          />
+          <path d="M71 62 C64 78, 66 98, 76 104 L124 104 C134 98, 136 78, 129 62 Z" fill={avatar.hairColor} />
         )}
 
-        {/* Hoodie Back Hood */}
-        {avatar.outfitStyle === "hoodie" && (
-          <ellipse cx="100" cy="96" rx={bodyRx * 0.85} ry="12" fill={avatar.outfitColor} opacity="0.82" />
-        )}
-
-        {/* Left & Right Arms */}
         <g transform={bothRaise ? "rotate(138 72 106)" : undefined}>
-          <rect
-            x={100 - bodyRx - 11}
-            y="102"
-            width="12"
-            height={avatar.outfitStyle === "tshirt" ? "20" : "38"}
-            rx="6"
-            fill={avatar.outfitColor}
-          />
-          {avatar.outfitStyle === "tshirt" && (
-            <rect x={100 - bodyRx - 10} y="120" width="10" height="20" rx="5" fill={avatar.skinTone} />
-          )}
+          <rect x={100 - bodyRx - 11} y="102" width="12" height={avatar.outfitStyle === "tshirt" ? "20" : "38"} rx="6" fill={avatar.outfitColor} />
+          {avatar.outfitStyle === "tshirt" && <rect x={100 - bodyRx - 10} y="120" width="10" height="20" rx="5" fill={avatar.skinTone} />}
           <circle cx={100 - bodyRx - 5} cy="143" r="6" fill={avatar.skinTone} />
         </g>
         <g transform={waveRaise ? "rotate(-138 128 106)" : undefined}>
-          <rect
-            x={100 + bodyRx - 1}
-            y="102"
-            width="12"
-            height={avatar.outfitStyle === "tshirt" ? "20" : "38"}
-            rx="6"
-            fill={avatar.outfitColor}
-          />
-          {avatar.outfitStyle === "tshirt" && (
-            <rect x={100 + bodyRx} y="120" width="10" height="20" rx="5" fill={avatar.skinTone} />
-          )}
+          <rect x={100 + bodyRx - 1} y="102" width="12" height={avatar.outfitStyle === "tshirt" ? "20" : "38"} rx="6" fill={avatar.outfitColor} />
+          {avatar.outfitStyle === "tshirt" && <rect x={100 + bodyRx} y="120" width="10" height="20" rx="5" fill={avatar.skinTone} />}
           <circle cx={100 + bodyRx + 5} cy="143" r="6" fill={avatar.skinTone} />
         </g>
 
-        {/* Sculpted Torso */}
         <rect x={100 - bodyRx} y="96" width={bodyRx * 2} height="56" rx="18" fill={avatar.outfitColor} />
-
-        {/* 4 Distinct Outfit Styles Details */}
-        {avatar.outfitStyle === "blazer" && (
-          <g>
-            <polygon points="91,96 109,96 100,124" fill="#f8fafc" />
-            <polygon points="84,96 92,96 99,124 90,120" fill="#0f172a" opacity="0.22" />
-            <polygon points="116,96 108,96 101,124 110,120" fill="#0f172a" opacity="0.22" />
-            <rect x="108" y="109" width="9" height="5" rx="1.5" fill={avatar.accentColor} />
-          </g>
-        )}
-        {avatar.outfitStyle === "hoodie" && (
-          <g>
-            <line x1="94" y1="100" x2="94" y2="118" stroke={avatar.accentColor} strokeWidth="2.5" strokeLinecap="round" />
-            <line x1="106" y1="100" x2="106" y2="118" stroke={avatar.accentColor} strokeWidth="2.5" strokeLinecap="round" />
-            <rect x="86" y="128" width="28" height="15" rx="6" fill="#0f172a" opacity="0.18" />
-          </g>
-        )}
-        {avatar.outfitStyle === "sweater" && (
-          <g>
-            <rect x={100 - bodyRx + 4} y="95" width={(bodyRx - 4) * 2} height="7" rx="3.5" fill={avatar.accentColor} />
-            <rect x={100 - bodyRx + 2} y="144" width={(bodyRx - 2) * 2} height="7" rx="3.5" fill={avatar.accentColor} />
-          </g>
-        )}
-        {avatar.outfitStyle === "tshirt" && (
-          <g>
-            <path d="M88 97 Q100 106 112 97" stroke={avatar.accentColor} strokeWidth="3.5" fill="none" strokeLinecap="round" />
-            <circle cx="111" cy="112" r="4.5" fill={avatar.accentColor} />
-          </g>
-        )}
-
-        {/* Neck, Ears & Head */}
         <rect x="93" y="84" width="14" height="16" rx="6" fill={avatar.skinTone} />
         <ellipse cx="73" cy="66" rx="4.5" ry="6.5" fill={avatar.skinTone} />
         <ellipse cx="127" cy="66" rx="4.5" ry="6.5" fill={avatar.skinTone} />
-        <ellipse cx="100" cy="64" rx="26" ry="28" fill={avatar.skinTone} />
+        <path d="M75 62 Q75 35 100 35 Q125 35 125 62 L123 76 Q119 90 100 92 Q81 90 77 76 Z" fill={avatar.skinTone} />
 
-        {/* Expressive Eyes + Specular Catchlights + Smile */}
-        <ellipse cx="90" cy="64" rx="3.2" ry="3.8" fill="#18181b" />
-        <ellipse cx="110" cy="64" rx="3.2" ry="3.8" fill="#18181b" />
-        <circle cx="91.2" cy="62.6" r="1.2" fill="#ffffff" />
-        <circle cx="111.2" cy="62.6" r="1.2" fill="#ffffff" />
-        <path d="M85 57 Q90 55 95 57" stroke={avatar.hairColor} strokeWidth="2" fill="none" strokeLinecap="round" />
-        <path d="M105 57 Q110 55 115 57" stroke={avatar.hairColor} strokeWidth="2" fill="none" strokeLinecap="round" />
-        <path d="M94 75 Q100 80 106 75" stroke="#7c2d12" strokeWidth="2" fill="none" strokeLinecap="round" opacity="0.65" />
+        {/* ViewX Sclera + Iris + Catchlight + Dynamic Lip Ribbon */}
+        <ellipse cx="90" cy="63" rx="5.2" ry="4.4" fill="#fffbf2" />
+        <ellipse cx="110" cy="63" rx="5.2" ry="4.4" fill="#fffbf2" />
+        <ellipse cx="90.5" cy="63" rx="2.9" ry="3.6" fill="#181d30" />
+        <ellipse cx="110.5" cy="63" rx="2.9" ry="3.6" fill="#181d30" />
+        <circle cx="89.5" cy="61.6" r="1.1" fill="#ffffff" />
+        <circle cx="109.5" cy="61.6" r="1.1" fill="#ffffff" />
+        <path d="M84 56 Q90 53 96 56" stroke={avatar.hairColor} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        <path d="M104 56 Q110 53 116 56" stroke={avatar.hairColor} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        {speaking ? (
+          <ellipse cx="100" cy="76" rx="5.5" ry="4.2" fill="#582422" />
+        ) : (
+          <path d="M93 75 Q100 81 107 75" stroke="#582422" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+        )}
 
-        {/* 6 Distinct Hairstyles */}
-        {avatar.hairStyle === "short" && (
-          <path d="M74 58 C74 34, 126 34, 126 58 C118 46, 86 45, 74 58 Z" fill={avatar.hairColor} />
-        )}
-        {avatar.hairStyle === "bob" && (
-          <path d="M72 64 C72 33, 128 33, 128 64 L123 52 L77 52 Z" fill={avatar.hairColor} />
-        )}
+        {avatar.hairStyle === "short" && <path d="M74 58 C74 33, 126 33, 126 58 C118 46, 86 45, 74 58 Z" fill={avatar.hairColor} />}
+        {avatar.hairStyle === "bob" && <path d="M72 64 C72 33, 128 33, 128 64 L123 52 L77 52 Z" fill={avatar.hairColor} />}
         {avatar.hairStyle === "bun" && (
           <g>
             <circle cx="100" cy="27" r="11" fill={avatar.hairColor} />
@@ -281,50 +247,13 @@ function Avatar3dFallbackVector({
           </g>
         )}
         {avatar.hairStyle === "spiky" && (
-          <path
-            d="M74 58 L78 38 L88 45 L94 27 L102 41 L110 28 L116 44 L124 37 L126 58 C114 48, 86 48, 74 58 Z"
-            fill={avatar.hairColor}
-          />
+          <path d="M74 58 L78 38 L88 45 L94 27 L102 41 L110 28 L116 44 L124 37 L126 58 C114 48, 86 48, 74 58 Z" fill={avatar.hairColor} />
         )}
-        {avatar.hairStyle === "wave" && (
-          <path d="M72 60 C72 32, 128 32, 128 60 C115 45, 88 43, 72 60 Z" fill={avatar.hairColor} />
-        )}
-
-        {/* 5 Accessories */}
-        {avatar.accessory === "glasses" && (
-          <g stroke="#1e293b" strokeWidth="2.2" fill="rgba(186,230,253,0.24)">
-            <rect x="81" y="59" width="16" height="11" rx="3.5" />
-            <rect x="103" y="59" width="16" height="11" rx="3.5" />
-            <line x1="97" y1="64" x2="103" y2="64" />
-          </g>
-        )}
-        {avatar.accessory === "vr_visor" && (
-          <g>
-            <rect x="76" y="56" width="48" height="15" rx="7" fill="#0f172a" />
-            <rect x="81" y="61" width="38" height="4" rx="2" fill={avatar.accentColor} />
-          </g>
-        )}
-        {avatar.accessory === "headphones" && (
-          <g>
-            <path d="M72 65 C72 32, 128 32, 128 65" stroke="#1e293b" strokeWidth="5" fill="none" />
-            <rect x="67" y="57" width="8" height="17" rx="4" fill={avatar.accentColor} />
-            <rect x="125" y="57" width="8" height="17" rx="4" fill={avatar.accentColor} />
-          </g>
-        )}
-        {avatar.accessory === "hat" && (
-          <g>
-            <path d="M77 44 C78 27, 122 27, 123 44 Z" fill={avatar.outfitColor} />
-            <rect x="77" y="40" width="46" height="5" rx="2" fill={avatar.accentColor} />
-            <ellipse cx="100" cy="45" rx="35" ry="5.5" fill={avatar.outfitColor} />
-          </g>
-        )}
+        {avatar.hairStyle === "wave" && <path d="M72 60 C72 32, 128 32, 128 60 C115 45, 88 43, 72 60 Z" fill={avatar.hairColor} />}
       </svg>
 
       <div className="mt-1 flex items-center gap-2">
-        <span className="rounded-pill bg-background/85 px-2.5 py-0.5 text-11 font-medium text-card-foreground shadow-sm">
-          {displayName}
-          {avatar.badgeTitle.trim() ? ` · ${avatar.badgeTitle.trim()}` : ""}
-        </span>
+        <span className="sr-only">{displayName}</span>
         <Button
           type="button"
           size="xs"
@@ -340,6 +269,11 @@ function Avatar3dFallbackVector({
   );
 }
 
+export interface ActiveAvatarSpeech {
+  readonly rhythm: SpeechRhythm;
+  readonly startedAtMs: number;
+}
+
 export interface Avatar3dStageProps {
   readonly avatar: AvatarConfig;
   readonly displayName: string;
@@ -349,6 +283,8 @@ export interface Avatar3dStageProps {
   readonly onLightingChange: (lighting: AvatarStudioLighting) => void;
   readonly cameraView: AvatarStudioCameraView;
   readonly onCameraViewChange: (view: AvatarStudioCameraView) => void;
+  readonly motion?: AvatarMotionSettings;
+  readonly activeSpeech?: ActiveAvatarSpeech | null;
   readonly isZh: boolean;
   readonly compact?: boolean;
   readonly className?: string;
@@ -363,12 +299,13 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
   onLightingChange,
   cameraView,
   onCameraViewChange,
+  motion = DEFAULT_AVATAR_MOTION,
+  activeSpeech = null,
   isZh,
   compact = false,
   className,
 }: Avatar3dStageProps) {
   const hostRef = React.useRef<HTMLDivElement>(null);
-  const sceneRef = React.useRef<THREE.Scene | null>(null);
   const cameraRef = React.useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = React.useRef<OrbitControls | null>(null);
   const avatarHolderRef = React.useRef<THREE.Group | null>(null);
@@ -382,13 +319,19 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
     rim: THREE.DirectionalLight;
   } | null>(null);
   const transitionRef = React.useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
+
   const poseRef = React.useRef<AvatarStudioPose>(pose);
   poseRef.current = pose;
+  const motionRef = React.useRef<AvatarMotionSettings>(motion);
+  motionRef.current = motion;
+  const activeSpeechRef = React.useRef<ActiveAvatarSpeech | null>(activeSpeech);
+  activeSpeechRef.current = activeSpeech;
 
-  const [autoRotate, setAutoRotate] = React.useState(true);
+  const [autoRotate, setAutoRotate] = React.useState(false);
   const autoRotateRef = React.useRef(autoRotate);
   autoRotateRef.current = autoRotate;
   const userInteractingRef = React.useRef(false);
+  const keyboardPitchRef = React.useRef(0);
 
   const [webglFailed, setWebglFailed] = React.useState(false);
   const [retryNonce, setRetryNonce] = React.useState(0);
@@ -398,20 +341,22 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
   }, [onPoseChange]);
 
   const resetStageCamera = React.useCallback(() => {
-    onCameraViewChange("studio_45");
-    setAutoRotate(true);
+    keyboardPitchRef.current = 0;
+    if (avatarHolderRef.current) {
+      avatarHolderRef.current.rotation.y = 0;
+    }
     const cam = cameraRef.current;
     const ctrl = controlsRef.current;
     if (cam && ctrl) {
-      const cfg = CAMERA_FRAMING.studio_45;
+      const cfg = CAMERA_FRAMING[cameraView];
       transitionRef.current = {
         pos: new THREE.Vector3(...cfg.pos),
         target: new THREE.Vector3(...cfg.target),
       };
     }
-  }, [onCameraViewChange]);
+  }, [cameraView]);
 
-  // Initialize Three.js WebGL Studio Stage once
+  // Initialize Three.js WebGL2 Studio Stage (transparent alpha over ViewX editorial scenery)
   React.useEffect(() => {
     const container = hostRef.current;
     if (!container) return;
@@ -422,7 +367,7 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "low-power" });
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
     } catch {
       setWebglFailed(true);
       return;
@@ -431,40 +376,75 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
     setWebglFailed(false);
     const rig = LIGHTING_RIGS[lighting];
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(rig.bg);
-    sceneRef.current = scene;
 
     const initialFrame = CAMERA_FRAMING[cameraView];
-    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 30);
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 30);
     camera.position.set(...initialFrame.pos);
     cameraRef.current = camera;
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
-    renderer.domElement.className = "block h-full w-full touch-none cursor-grab active:cursor-grabbing";
-    renderer.domElement.style.display = "block";
-    renderer.domElement.style.width = "100%";
-    renderer.domElement.style.height = "100%";
-    renderer.domElement.setAttribute(
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setClearColor(0x000000, 0);
+    const canvas = renderer.domElement;
+    canvas.tabIndex = 0;
+    canvas.className =
+      "block h-full w-full touch-none cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
+    canvas.style.display = "block";
+    canvas.style.width = "100%";
+    canvas.style.height = "100%";
+    canvas.setAttribute(
       "aria-label",
-      isZh ? "3D Avatar 交互旋转预览舞台" : "Interactive 3D Avatar turntable stage",
+      isZh
+        ? "3D Avatar 旋转舞台：可拖动旋转，也可使用左右方向键旋转、Home 键复位"
+        : "3D Avatar stage: drag or use Left/Right Arrow keys to rotate, Home key to reset",
     );
     container.innerHTML = "";
-    container.appendChild(renderer.domElement);
+    container.appendChild(canvas);
 
-    // Sculpted Architectural Two-Tier Turntable Pedestal
+    // ViewX-style keyboard accessibility directly on the 3D canvas
+    const onCanvasKeyDown = (e: KeyboardEvent) => {
+      const holder = avatarHolderRef.current;
+      if (!holder) return;
+      if (e.key === "ArrowRight") {
+        holder.rotation.y += 0.28;
+      } else if (e.key === "ArrowLeft") {
+        holder.rotation.y -= 0.28;
+      } else if (e.key === "ArrowUp") {
+        keyboardPitchRef.current = Math.max(-0.22, keyboardPitchRef.current - 0.08);
+      } else if (e.key === "ArrowDown") {
+        keyboardPitchRef.current = Math.min(0.22, keyboardPitchRef.current + 0.08);
+      } else if (e.key === "Home") {
+        holder.rotation.y = 0;
+        keyboardPitchRef.current = 0;
+        const cfg = CAMERA_FRAMING[cameraView];
+        transitionRef.current = {
+          pos: new THREE.Vector3(...cfg.pos),
+          target: new THREE.Vector3(...cfg.target),
+        };
+      } else {
+        return;
+      }
+      e.preventDefault();
+    };
+    const onCanvasDblClick = () => {
+      if (avatarHolderRef.current) avatarHolderRef.current.rotation.y = 0;
+      keyboardPitchRef.current = 0;
+    };
+    canvas.addEventListener("keydown", onCanvasKeyDown);
+    canvas.addEventListener("dblclick", onCanvasDblClick);
+
+    // Two-Tier Architectural Turntable Pedestal
     const pedestalGroup = new THREE.Group();
     const basePlinth = new THREE.Mesh(
       new THREE.CylinderGeometry(0.76, 0.82, 0.08, 40),
-      new THREE.MeshStandardMaterial({ color: rig.pedestalBase, roughness: 0.45, metalness: 0.15 }),
+      new THREE.MeshStandardMaterial({ color: rig.pedestalBase, roughness: 0.45, metalness: 0.12 }),
     );
     basePlinth.position.y = -0.05;
     pedestalBaseRef.current = basePlinth;
 
     const topPlinth = new THREE.Mesh(
       new THREE.CylinderGeometry(0.66, 0.7, 0.04, 40),
-      new THREE.MeshStandardMaterial({ color: rig.pedestalTop, roughness: 0.35, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({ color: rig.pedestalTop, roughness: 0.35, metalness: 0.06 }),
     );
     topPlinth.position.y = 0.005;
     pedestalTopRef.current = topPlinth;
@@ -475,7 +455,7 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
         color: avatar.accentColor,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.88,
       }),
     );
     accentRing.rotation.x = -Math.PI / 2;
@@ -485,7 +465,7 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
     pedestalGroup.add(basePlinth, topPlinth, accentRing);
     scene.add(pedestalGroup);
 
-    // Minimalist Studio Stool (shown when pose === "seated")
+    // Minimalist Studio Stool for Seated Pose
     const stoolGroup = new THREE.Group();
     const stoolSeat = new THREE.Mesh(
       new THREE.CylinderGeometry(0.22, 0.22, 0.05, 24),
@@ -507,27 +487,26 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
     stoolGroupRef.current = stoolGroup;
     scene.add(stoolGroup);
 
-    // 3-Point Studio Lighting Rig
+    // ViewX 3-Point Editorial Lighting Rig (Key at (-3,5,4), Rim at (3,4,-3), Hemisphere)
     const hemi = new THREE.HemisphereLight(rig.hemiSky, rig.hemiGround, rig.hemiIntensity);
     const key = new THREE.DirectionalLight(rig.keyColor, rig.keyIntensity);
-    key.position.set(3.2, 4.8, 3.8);
+    key.position.set(-3, 5, 4);
     const rim = new THREE.DirectionalLight(rig.rimColor, rig.rimIntensity);
-    rim.position.set(-3.4, 3.2, -3.0);
+    rim.position.set(3, 4, -3);
     scene.add(hemi, key, rim);
     lightsRef.current = { hemi, key, rim };
 
-    // Turntable Avatar Holder
     const avatarHolder = new THREE.Group();
     scene.add(avatarHolder);
     avatarHolderRef.current = avatarHolder;
 
-    const controls = new OrbitControls(camera, renderer.domElement);
+    const controls = new OrbitControls(camera, canvas);
     controlsRef.current = controls;
     controls.target.set(...initialFrame.target);
     controls.enablePan = false;
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.minDistance = 1.15;
+    controls.minDistance = 0.95;
     controls.maxDistance = 4.2;
     controls.minPolarAngle = 0.28;
     controls.maxPolarAngle = Math.PI / 2 + 0.08;
@@ -554,30 +533,62 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
     const ro = new ResizeObserver(resize);
     ro.observe(container);
 
+    // ViewX IntersectionObserver power-saving pause when scrolled out of viewport
+    let inViewport = true;
+    const io =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(([entry]) => {
+            if (entry) inViewport = entry.isIntersecting;
+          })
+        : null;
+    io?.observe(container);
+
     const reducedMotion =
       typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 
     let rafId = 0;
     let lastTime = performance.now();
+    let lastRenderMs = 0;
+    let smoothedMouth = 0;
     const startTime = lastTime;
 
     const tick = (now: number) => {
       rafId = requestAnimationFrame(tick);
-      if (typeof document !== "undefined" && document.hidden) return;
+      if (!inViewport || (typeof document !== "undefined" && document.hidden)) return;
+
+      const speech = activeSpeechRef.current;
+      const minFrameMs = userInteractingRef.current || speech || transitionRef.current ? 16 : 33;
+      if (now - lastRenderMs < minFrameMs) return;
+      lastRenderMs = now;
+
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
       const elapsed = (now - startTime) / 1000;
 
+      // ViewX envelope-smoothed lip-sync + gaze + nod signals
+      const speechSignals = speech
+        ? sampleSpeechFrame(speech.rhythm, (now - speech.startedAtMs) / 1000)
+        : null;
+      const targetMouth = speechSignals ? speechSignals.mouth : 0;
+      smoothedMouth += (targetMouth - smoothedMouth) * (targetMouth > smoothedMouth ? 0.88 : 0.62);
+      if (smoothedMouth < 0.008) smoothedMouth = 0;
+
       const currentAvatar = avatarHolder.children[0];
       if (currentAvatar) {
-        applyAvatarStudioPose(currentAvatar, poseRef.current, elapsed, { reducedMotion });
+        applyAvatarStudioPose(currentAvatar, poseRef.current, elapsed, {
+          reducedMotion,
+          motion: motionRef.current,
+          mouth: smoothedMouth,
+          userPitch: keyboardPitchRef.current,
+          speechSignals,
+        });
       }
       if (stoolGroupRef.current) {
         stoolGroupRef.current.visible = poseRef.current === "seated";
       }
 
-      if (!reducedMotion && autoRotateRef.current && !userInteractingRef.current) {
-        avatarHolder.rotation.y += dt * 0.42;
+      if (!reducedMotion && autoRotateRef.current && !userInteractingRef.current && !speech) {
+        avatarHolder.rotation.y += dt * 0.45;
       }
 
       const tr = transitionRef.current;
@@ -609,47 +620,49 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
     const onContextRestored = () => {
       setWebglFailed(false);
     };
-    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
-    renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
+    canvas.addEventListener("webglcontextlost", onContextLost);
+    canvas.addEventListener("webglcontextrestored", onContextRestored);
 
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
-      renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
-      renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
+      io?.disconnect();
+      canvas.removeEventListener("keydown", onCanvasKeyDown);
+      canvas.removeEventListener("dblclick", onCanvasDblClick);
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      canvas.removeEventListener("webglcontextrestored", onContextRestored);
       controls.removeEventListener("start", onStartInteract);
       controls.removeEventListener("end", onEndInteract);
       controls.dispose();
-      disposeObject3D(scene);
+      disposeViewxSafe(scene);
       renderer.dispose();
-      sceneRef.current = null;
       cameraRef.current = null;
       controlsRef.current = null;
       avatarHolderRef.current = null;
       stoolGroupRef.current = null;
       lightsRef.current = null;
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
+      if (canvas.parentNode === container) {
+        container.removeChild(canvas);
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retryNonce, isZh]);
 
-  // Rebuild sculpted 3D avatar mesh whenever draft config or displayName changes
+  // Rebuild ViewX-sculpted 3D avatar mesh whenever draft config or displayName changes
   React.useEffect(() => {
     const holder = avatarHolderRef.current;
     if (!holder) return;
     while (holder.children.length > 0) {
       const prev = holder.children[0]!;
       holder.remove(prev);
-      disposeObject3D(prev);
+      disposeViewxSafe(prev);
     }
     const mesh = buildCustomizableAvatar(avatar, {
       name: displayName || (isZh ? "我" : "Me"),
       hideNameplate: true,
       showEmoteBubble: true,
     });
-    applyAvatarStudioPose(mesh, poseRef.current, 0);
+    applyAvatarStudioPose(mesh, poseRef.current, 0, { motion: motionRef.current });
     holder.add(mesh);
 
     if (pedestalRingRef.current) {
@@ -658,12 +671,9 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
     }
   }, [avatar, displayName, isZh, retryNonce]);
 
-  // Update lighting palette in-place without recreating WebGL context
+  // Update lighting palette in-place
   React.useEffect(() => {
     const rig = LIGHTING_RIGS[lighting];
-    if (sceneRef.current) {
-      sceneRef.current.background = new THREE.Color(rig.bg);
-    }
     if (lightsRef.current) {
       lightsRef.current.hemi.color.setHex(rig.hemiSky);
       lightsRef.current.hemi.groundColor.setHex(rig.hemiGround);
@@ -701,14 +711,14 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
   ];
 
   const lightingItems: readonly { id: AvatarStudioLighting; zh: string; en: string; Icon: typeof Sun }[] = [
-    { id: "daylight", zh: "日光摄影棚", en: "Studio Daylight", Icon: Sun },
+    { id: "daylight", zh: "插画柔光", en: "Editorial Daylight", Icon: Sun },
     { id: "warm_sunset", zh: "暖暮工坊", en: "Warm Sunset", Icon: Sunset },
     { id: "neon_cyber", zh: "赛博霓虹", en: "Cyber Neon", Icon: Moon },
   ];
 
   const cameraItems: readonly { id: AvatarStudioCameraView; zh: string; en: string }[] = [
+    { id: "portrait", zh: "肖像馆", en: "Portrait" },
     { id: "studio_45", zh: "45°", en: "45°" },
-    { id: "portrait", zh: "半身", en: "Bust" },
     { id: "full", zh: "全身", en: "Full" },
   ];
 
@@ -716,12 +726,16 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
     <div className="flex flex-col gap-1.5">
       <div
         data-testid="avatar-live-preview"
+        data-speaking={activeSpeech ? "true" : "false"}
         className={cn(
-          "relative flex flex-col overflow-hidden rounded-card border border-border bg-muted/40 shadow-sm",
+          "relative isolate flex flex-col overflow-hidden rounded-card border border-border shadow-sm",
           compact ? "h-72" : "h-80 md:h-96",
           className,
         )}
       >
+        {/* ViewX Editorial Geometric SVG Scenery Backdrop */}
+        <ViewxSceneryBackdrop lighting={lighting} accentColor={avatar.accentColor} />
+
         {/* Top Floating Studio Controls: Lighting + Turntable Toggle + Emote + Reset */}
         <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-10 flex items-center justify-between gap-1.5">
           <div
@@ -785,8 +799,8 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
             <button
               type="button"
               data-testid="avatar-3d-reset-camera"
-              aria-label={isZh ? "重置 3D 视角" : "Reset 3D camera"}
-              title={isZh ? "重置 3D 视角" : "Reset 3D camera"}
+              aria-label={isZh ? "重置正面视角" : "Reset front view"}
+              title={isZh ? "重置正面视角 (Home)" : "Reset front view (Home)"}
               onClick={resetStageCamera}
               className="inline-flex h-6 w-6 items-center justify-center rounded-pill border border-border/70 bg-background/85 text-muted-foreground shadow-sm backdrop-blur-md transition-all duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -795,12 +809,13 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
           </div>
         </div>
 
-        {/* Live Retina Nameplate Pill — positioned cleanly below top controls with zero overlap */}
+        {/* Live Retina Nameplate Pill — positioned cleanly below top controls */}
         <div
           data-testid="avatar-3d-stage-nameplate"
           className="pointer-events-none absolute inset-x-3 top-10 z-10 flex justify-center"
         >
           <span className="max-w-full truncate rounded-pill border border-border/60 bg-inverse/85 px-3 py-0.5 text-11 font-medium text-inverse-foreground shadow-sm backdrop-blur-md">
+            {activeSpeech ? "🔊 " : ""}
             {displayName || (isZh ? "我" : "Me")}
             {avatar.badgeTitle.trim() ? ` · ${avatar.badgeTitle.trim()}` : ""}
           </span>
@@ -813,14 +828,15 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
             displayName={displayName || (isZh ? "我" : "Me")}
             pose={pose}
             lighting={lighting}
+            speaking={Boolean(activeSpeech)}
             isZh={isZh}
             onRetryWebgl={() => setRetryNonce((n) => n + 1)}
           />
         ) : (
-          <div ref={hostRef} data-testid="avatar-3d-webgl-canvas" className="h-full w-full flex-1" />
+          <div ref={hostRef} data-testid="avatar-3d-webgl-canvas" className="relative z-[1] h-full w-full flex-1" />
         )}
 
-        {/* Single Sleek Centered Bottom Pose Bar — leaves sneakers & turntable plinth unobstructed */}
+        {/* Single Centered Bottom Pose Bar */}
         <div className="pointer-events-none absolute inset-x-2.5 bottom-2 z-10 flex justify-center">
           <div
             className="pointer-events-auto inline-flex items-center gap-0.5 rounded-pill border border-border/70 bg-background/85 p-0.5 shadow-sm backdrop-blur-md"
@@ -852,7 +868,7 @@ export const Avatar3dStage = React.memo(function Avatar3dStage({
         </div>
       </div>
 
-      {/* Camera Framing Sub-bar neatly docked below the stage */}
+      {/* Camera Framing Sub-bar (Portrait Gallery / 45° Studio / Full Spatial) */}
       <div
         className="flex items-center justify-between gap-1 rounded-control border border-border bg-muted/40 px-2 py-1"
         role="group"

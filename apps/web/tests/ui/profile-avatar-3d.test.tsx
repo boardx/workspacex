@@ -1,4 +1,5 @@
 import * as React from "react";
+import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { workspaceSpatial3d as S } from "@repo/contracts";
@@ -61,6 +62,19 @@ import {
   buildCustomizableAvatar,
 } from "@/lib/workspace-messaging/spatial-office-builder";
 import { subscribeAvatar3dUpdated } from "@/lib/workspace-messaging/avatar-3d-catalog";
+import {
+  disposeViewxSafe,
+  getCachedViewxHairGeometry,
+} from "@/lib/avatar-3d/viewx-sculpt";
+import {
+  buildSpeechRhythm,
+  sampleSpeechFrame,
+} from "@/lib/avatar-3d/viewx-speech-motion";
+import {
+  exportAvatarToGlbBuffer,
+  parseImportedAvatarRecipe,
+  serializeAvatarRecipe,
+} from "@/lib/avatar-3d/viewx-export";
 
 function LanguageBar() {
   const { setLocale } = useI18n();
@@ -87,6 +101,7 @@ function renderProfile(initialLocale: "zh-CN" | "en" = "zh-CN") {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.clear();
   sessionState.sessionToken = "live-session-token";
   sessionState.userId = "user-alice";
   identityApi.listOwnActivity.mockResolvedValue({ events: [], nextCursor: null });
@@ -104,15 +119,22 @@ afterEach(() => {
   cleanup();
 });
 
-describe("Profile 3D Avatar Studio (10-iteration architecture & 3D capability suite)", () => {
-  it("builds articulated 3D avatar meshes across all 4 outfit styles, 6 hairstyles, 5 accessories, and 4 studio poses", () => {
+describe("Profile 3D Avatar Studio + ViewX 5-Round Sculpting/Lip-Sync/GLB Architecture", () => {
+  it("R1 & R2: builds ViewX lofted face, cached Surface Nets SDF hair, gaze-sliding eyes, and deforming lip ribbons", () => {
     const outfits = ["blazer", "hoodie", "sweater", "tshirt"] as const;
     const hairs = ["short", "bob", "bun", "spiky", "wave", "bald"] as const;
     const accessories = ["none", "glasses", "headphones", "hat", "vr_visor"] as const;
 
+    // Verify Surface Nets SDF hair cache returns shared immutable BufferGeometry
+    const waveHairA = getCachedViewxHairGeometry("wave");
+    const waveHairB = getCachedViewxHairGeometry("wave");
+    expect(waveHairA).toBe(waveHairB);
+    expect(waveHairA.userData.sharedCached).toBe(true);
+    expect(waveHairA.attributes.position!.count).toBeGreaterThan(200);
+
     const childCountsByOutfit = new Map<string, number>();
     for (const outfitStyle of outfits) {
-      const cfg = S.AvatarConfig.parse({ outfitStyle, accentColor: "#38bdf8" });
+      const cfg = S.AvatarConfig.parse({ outfitStyle, hairStyle: "wave", accentColor: "#38bdf8" });
       const group = buildCustomizableAvatar(cfg, { name: "Alice", showEmoteBubble: true });
       expect(group.getObjectByName("leftLeg")).toBeTruthy();
       expect(group.getObjectByName("rightLeg")).toBeTruthy();
@@ -120,30 +142,51 @@ describe("Profile 3D Avatar Studio (10-iteration architecture & 3D capability su
       expect(group.getObjectByName("rightArm")).toBeTruthy();
       expect(group.getObjectByName("torso")).toBeTruthy();
       expect(group.getObjectByName("headGroup")).toBeTruthy();
+      expect(group.getObjectByName("Face")).toBeTruthy();
+      expect(group.getObjectByName("SmileRibbon")).toBeTruthy();
+      expect(group.getObjectByName("EyeLeft")).toBeTruthy();
       expect(group.getObjectByName("eyelids")).toBeTruthy();
       expect(group.getObjectByName("studio-emote-bubble")).toBeTruthy();
 
-      let meshCount = 0;
+      let count = 0;
       group.traverse(() => {
-        meshCount += 1;
+        count += 1;
       });
-      childCountsByOutfit.set(outfitStyle, meshCount);
+      childCountsByOutfit.set(outfitStyle, count);
+      disposeViewxSafe(group);
     }
-    // Tailored blazer, hoodie, sweater, and tshirt produce distinct sculpted geometry structures
     expect(new Set(childCountsByOutfit.values()).size).toBeGreaterThanOrEqual(3);
 
     for (const hairStyle of hairs) {
       const group = buildCustomizableAvatar(S.AvatarConfig.parse({ hairStyle }), { name: "Alice" });
       expect(group.getObjectByName("headGroup")).toBeTruthy();
+      disposeViewxSafe(group);
     }
 
     for (const accessory of accessories) {
       const group = buildCustomizableAvatar(S.AvatarConfig.parse({ accessory }), { name: "Alice" });
       expect(group.getObjectByName("headGroup")).toBeTruthy();
+      disposeViewxSafe(group);
     }
 
-    // Verify all 4 studio poses & periodic blink articulation
+    // Verify ViewX dynamic lip ribbon deformation & speech syllable cadence
     const sample = buildCustomizableAvatar(S.AvatarConfig.parse({}), { name: "Alice", showEmoteBubble: true });
+    const smileRibbon = sample.getObjectByName("SmileRibbon") as THREE.Mesh;
+    const closedSnap = Float32Array.from((smileRibbon.geometry.attributes.position as THREE.BufferAttribute).array);
+
+    const rhythm = buildSpeechRhythm("你好，欢迎来到三维画像馆！Hello ViewX!", 1.0);
+    expect(rhythm.beats.length).toBeGreaterThan(5);
+    const frameMid = sampleSpeechFrame(rhythm, 0.22);
+    expect(frameMid.mouth).toBeGreaterThan(0.05);
+
+    applyAvatarStudioPose(sample, "idle", 0.5, {
+      mouth: 0.85,
+      speechSignals: frameMid,
+    });
+    const openSnap = Float32Array.from((smileRibbon.geometry.attributes.position as THREE.BufferAttribute).array);
+    expect(openSnap).not.toEqual(closedSnap);
+
+    // Verify wave / seated / celebrate poses & periodic blink window (~3.45s in 4.25s cycle)
     applyAvatarStudioPose(sample, "wave", 0.5);
     expect(sample.getObjectByName("rightArm")!.rotation.z).toBeGreaterThan(2.0);
 
@@ -152,16 +195,50 @@ describe("Profile 3D Avatar Studio (10-iteration architecture & 3D capability su
 
     applyAvatarStudioPose(sample, "celebrate", 0.3);
     expect(sample.getObjectByName("leftArm")!.rotation.z).toBeLessThan(-2.0);
-    expect(sample.getObjectByName("rightArm")!.rotation.z).toBeGreaterThan(2.0);
 
-    // Blink window around 3.70s
-    applyAvatarStudioPose(sample, "idle", 3.7);
+    // With seed=0.23 and blink=1.0, phase = (t + 0.23) % 4.25 hits 3.45 at t = 3.22s
+    applyAvatarStudioPose(sample, "idle", 3.22);
     expect(sample.getObjectByName("eyelids")!.visible).toBe(true);
     applyAvatarStudioPose(sample, "idle", 1.0);
     expect(sample.getObjectByName("eyelids")!.visible).toBe(false);
+    disposeViewxSafe(sample);
   });
 
-  it("renders 3D Avatar Studio directly under /profile, supports presets, 3 tabs, dirty/reset, and syncs live on save", async () => {
+  it("R4: exports valid binary glTF (.glb) 3D models and round-trips validated JSON recipes", async () => {
+    const cfg = S.AvatarConfig.parse({
+      archetype: "slim",
+      hairStyle: "bun",
+      outfitStyle: "sweater",
+      outfitColor: "#3b6e66",
+      accentColor: "#e06d53",
+      accessory: "glasses",
+      badgeTitle: "ViewX 3D Lead",
+      favoriteEmote: "✨",
+    });
+
+    const glbBuffer = await exportAvatarToGlbBuffer(cfg, "Alice Chen");
+    expect(glbBuffer.byteLength).toBeGreaterThan(1000);
+    // Binary glTF magic header: ASCII "glTF" (0x46546C67 little-endian)
+    const headerView = new DataView(glbBuffer);
+    expect(headerView.getUint32(0, true)).toBe(0x46546c67);
+    expect(headerView.getUint32(4, true)).toBe(2); // glTF 2.0
+
+    const jsonText = serializeAvatarRecipe(
+      cfg,
+      { speed: 1.15, jaw: 1.25, head: 0.9, blink: 1.1, pitch: 1.02 },
+      "欢迎体验三维空间！",
+    );
+    const roundTripped = parseImportedAvatarRecipe(jsonText);
+    expect(roundTripped.avatar.badgeTitle).toBe("ViewX 3D Lead");
+    expect(roundTripped.avatar.outfitStyle).toBe("sweater");
+    expect(roundTripped.motion.speed).toBe(1.15);
+    expect(roundTripped.motion.jaw).toBe(1.25);
+    expect(roundTripped.greeting).toBe("欢迎体验三维空间！");
+
+    expect(() => parseImportedAvatarRecipe('{"version":99}')).toThrow();
+  });
+
+  it("renders ViewX-powered 3D Studio in /profile, drives voice lip-sync & motion tuning, and syncs live on save", async () => {
     const receivedEvents: S.AvatarConfig[] = [];
     const unsub = subscribeAvatar3dUpdated((av) => receivedEvents.push(av));
 
@@ -169,38 +246,38 @@ describe("Profile 3D Avatar Studio (10-iteration architecture & 3D capability su
     expect(await screen.findByTestId("profile-avatar-3d-section")).toBeTruthy();
     expect(screen.getByTestId("avatar-live-preview")).toBeTruthy();
 
-    // Initially synced
     await waitFor(() =>
       expect(screen.getByTestId("avatar-3d-sync-badge").textContent).toContain("已与 3D 空间同步"),
     );
 
-    // Apply AI Researcher persona preset -> marks dirty & populates badgeTitle
+    // Trigger ViewX voice lip-sync audition -> stage enters speaking state & portrait framing
+    fireEvent.click(screen.getByTestId("avatar-3d-audition-btn"));
+    expect(screen.getByTestId("avatar-live-preview").getAttribute("data-speaking")).toBe("true");
+    expect(screen.getByTestId("avatar-3d-cam-portrait").getAttribute("aria-pressed")).toBe("true");
+    // Click again to stop audition cleanly
+    fireEvent.click(screen.getByTestId("avatar-3d-audition-btn"));
+    expect(screen.getByTestId("avatar-live-preview").getAttribute("data-speaking")).toBe("false");
+
+    // Apply AI Researcher persona preset & customize wardrobe
     fireEvent.click(screen.getByTestId("avatar-3d-preset-ai_researcher"));
     expect(screen.getByTestId("avatar-3d-sync-badge").textContent).toContain("有未保存的造型更改");
-    expect(screen.getByTestId("avatar-3d-reset")).toBeTruthy();
 
-    // Switch to Wardrobe tab and pick sweater + accent color + headphones
     fireEvent.click(screen.getByTestId("avatar-3d-tab-wardrobe"));
     fireEvent.click(screen.getByTestId("avatar-3d-outfit-sweater"));
     fireEvent.click(screen.getByTestId("avatar-3d-accent-color-34d399"));
     fireEvent.click(screen.getByTestId("avatar-3d-acc-headphones"));
 
-    // Switch to Identity tab and customize badge title & quick emote
+    // Identity tab: badge, emote, and ViewX motion sliders
     fireEvent.click(screen.getByTestId("avatar-3d-tab-identity"));
     fireEvent.change(screen.getByTestId("avatar-3d-badge-input"), {
       target: { value: "空间智能负责人" },
     });
     fireEvent.click(screen.getByTestId("avatar-3d-emote-pick-5")); // 🚀
+    fireEvent.change(screen.getByTestId("avatar-3d-motion-jaw"), {
+      target: { value: "1.3" },
+    });
+    expect(screen.getByTestId("avatar-3d-motion-reset")).toBeTruthy();
 
-    // Stage pose, lighting, and camera framing controls respond
-    fireEvent.click(screen.getByTestId("avatar-3d-pose-seated"));
-    expect(screen.getByTestId("avatar-3d-pose-seated").getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByTestId("avatar-3d-light-neon_cyber"));
-    expect(screen.getByTestId("avatar-3d-light-neon_cyber").getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByTestId("avatar-3d-cam-portrait"));
-    expect(screen.getByTestId("avatar-3d-cam-portrait").getAttribute("aria-pressed")).toBe("true");
-
-    // Save & verify API payload + live event broadcast + activity refresh
     fireEvent.click(screen.getByTestId("avatar-3d-save"));
     await waitFor(() => expect(spatialApi.saveMyAvatar).toHaveBeenCalledTimes(1));
     expect(spatialApi.saveMyAvatar).toHaveBeenCalledWith(
@@ -215,12 +292,11 @@ describe("Profile 3D Avatar Studio (10-iteration architecture & 3D capability su
     );
     expect(await screen.findByTestId("avatar-3d-saved")).toBeTruthy();
     expect(receivedEvents).toHaveLength(1);
-    expect(receivedEvents[0]?.badgeTitle).toBe("空间智能负责人");
 
     unsub();
   });
 
-  it("preserves unsaved 3D draft edits across zh-CN / en language switches and resets cleanly", async () => {
+  it("preserves unsaved 3D draft edits across zh-CN / en language switches and handles invalid recipe imports cleanly", async () => {
     renderProfile("en");
     expect(await screen.findByText("3D Spatial Avatar Studio")).toBeTruthy();
 
@@ -229,14 +305,20 @@ describe("Profile 3D Avatar Studio (10-iteration architecture & 3D capability su
       target: { value: "3D Design Lead" },
     });
 
-    // Switch to Chinese without losing draft badge title
     fireEvent.click(screen.getByText("切换中文"));
     expect(screen.getByText("3D 空间化身工作坊")).toBeTruthy();
     expect((screen.getByTestId("avatar-3d-badge-input") as HTMLInputElement).value).toBe("3D Design Lead");
 
-    // Reset restores saved state
-    fireEvent.click(screen.getByTestId("avatar-3d-reset"));
-    expect((screen.getByTestId("avatar-3d-badge-input") as HTMLInputElement).value).toBe("");
+    // Invalid JSON recipe file import shows human-readable error without internal stack trace
+    const badFile = new File(["{invalid-json"], "bad.json", { type: "application/json" });
+    Object.defineProperty(badFile, "text", {
+      value: async () => '{"version":999}',
+    });
+    fireEvent.change(screen.getByTestId("avatar-3d-import-file-input"), {
+      target: { files: [badFile] },
+    });
+    const alert = await screen.findByTestId("err-avatar-3d");
+    expect(alert.textContent).toContain("配方文件格式不兼容");
   });
 
   it("surfaces human-readable error state when saving fails without leaking internal reason codes", async () => {

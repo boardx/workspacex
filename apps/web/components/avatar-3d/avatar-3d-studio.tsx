@@ -1,7 +1,19 @@
 "use client";
 
 import * as React from "react";
-import { Check, CheckCircle2, AlertTriangle, RotateCcw, Shuffle, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Download,
+  FileJson,
+  RotateCcw,
+  Shuffle,
+  Sparkles,
+  Square,
+  Upload,
+  Volume2,
+} from "lucide-react";
 import type { AvatarConfig } from "@repo/contracts/workspace-spatial-3d";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +22,21 @@ import { Label } from "@/components/ui/label";
 import { useI18n } from "@/lib/i18n/provider";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import {
+  exportAvatarToGlbBuffer,
+  parseImportedAvatarRecipe,
+  serializeAvatarRecipe,
+  triggerBrowserDownload,
+} from "@/lib/avatar-3d/viewx-export";
+import {
+  AVATAR_MOTION_RANGES,
+  DEFAULT_AVATAR_MOTION,
+  isDefaultAvatarMotion,
+  loadSavedAvatarMotion,
+  saveAvatarMotion,
+  startAvatarSpeechAudition,
+  type AvatarMotionSettings,
+} from "@/lib/avatar-3d/viewx-speech-motion";
 import {
   AVATAR_ACCENT_COLORS,
   AVATAR_HAIR_COLORS,
@@ -25,7 +52,7 @@ import {
   type AvatarStudioLighting,
   type AvatarStudioPose,
 } from "@/lib/workspace-messaging/avatar-3d-catalog";
-import { Avatar3dStage } from "./avatar-3d-stage";
+import { Avatar3dStage, type ActiveAvatarSpeech } from "./avatar-3d-stage";
 
 type StudioTab = "look" | "wardrobe" | "identity";
 
@@ -93,7 +120,6 @@ export interface Avatar3dStudioProps {
   readonly onCancel?: () => void;
   readonly cancelLabel?: string;
   readonly compactStage?: boolean;
-  /** Allow external controlled draft reset when enclosing dialog opens */
   readonly resetSignal?: unknown;
 }
 
@@ -115,11 +141,25 @@ export const Avatar3dStudio = React.memo(function Avatar3dStudio({
   const [pose, setPose] = React.useState<AvatarStudioPose>("idle");
   const [lighting, setLighting] = React.useState<AvatarStudioLighting>("daylight");
   const [cameraView, setCameraView] = React.useState<AvatarStudioCameraView>("studio_45");
-  const [busy, setBusy] = React.useState(false);
-  const [saveState, setSaveState] = React.useState<"idle" | "saved" | "error">("idle");
-  const [errorKind, setErrorKind] = React.useState<"expired" | "failed" | null>(null);
+  const [motion, setMotion] = React.useState<AvatarMotionSettings>(() =>
+    loadSavedAvatarMotion(avatar.userId),
+  );
+  const [greeting, setGreeting] = React.useState("");
+  const [activeSpeech, setActiveSpeech] = React.useState<ActiveAvatarSpeech | null>(null);
+  const stopAuditionRef = React.useRef<(() => void) | null>(null);
+  const importInputRef = React.useRef<HTMLInputElement>(null);
 
-  // Sync saved avatar into draft when initial load finishes (without clobbering active user edits)
+  const [exportingGlb, setExportingGlb] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [saveState, setSaveState] = React.useState<"idle" | "saved" | "imported" | "error">("idle");
+  const [errorKind, setErrorKind] = React.useState<"expired" | "failed" | "import_invalid" | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      stopAuditionRef.current?.();
+    };
+  }, []);
+
   const prevSavedRef = React.useRef<AvatarConfig>(avatar);
   React.useEffect(() => {
     const wasClean = !isAvatarDraftDirty(draft, prevSavedRef.current);
@@ -140,12 +180,46 @@ export const Avatar3dStudio = React.memo(function Avatar3dStudio({
   }, [resetSignal]);
 
   const dirty = isAvatarDraftDirty(draft, avatar);
+  const effectiveGreeting =
+    greeting.trim() ||
+    t("profile.avatar3dDefaultGreeting", {
+      name: displayName || (isZh ? "新成员" : "Teammate"),
+    });
 
   const updateDraft = React.useCallback((updater: (prev: AvatarConfig) => AvatarConfig) => {
     setDraft(updater);
     setSaveState("idle");
     setErrorKind(null);
   }, []);
+
+  const handleMotionChange = React.useCallback(
+    (patch: Partial<AvatarMotionSettings>) => {
+      setMotion((prev) => saveAvatarMotion(avatar.userId, { ...prev, ...patch }));
+    },
+    [avatar.userId],
+  );
+
+  const handleToggleAudition = React.useCallback(() => {
+    if (activeSpeech) {
+      stopAuditionRef.current?.();
+      stopAuditionRef.current = null;
+      setActiveSpeech(null);
+      return;
+    }
+    setCameraView("portrait");
+    stopAuditionRef.current = startAvatarSpeechAudition({
+      text: effectiveGreeting,
+      locale,
+      motion,
+      onStart: (rhythm) => {
+        setActiveSpeech({ rhythm, startedAtMs: performance.now() });
+      },
+      onEnd: () => {
+        stopAuditionRef.current = null;
+        setActiveSpeech(null);
+      },
+    });
+  }, [activeSpeech, effectiveGreeting, locale, motion]);
 
   const handleRandomize = React.useCallback(() => {
     updateDraft((prev) => randomizeAvatarDraft(prev));
@@ -174,6 +248,47 @@ export const Avatar3dStudio = React.memo(function Avatar3dStudio({
     [isZh, updateDraft],
   );
 
+  const handleExportGlb = React.useCallback(async () => {
+    setExportingGlb(true);
+    try {
+      const glb = await exportAvatarToGlbBuffer(draft, displayName);
+      const slug = (displayName || "workspacex-avatar").trim().replace(/\s+/g, "-");
+      triggerBrowserDownload(`${slug}-3d.glb`, glb, "model/gltf-binary");
+    } catch {
+      setSaveState("error");
+      setErrorKind("failed");
+    } finally {
+      setExportingGlb(false);
+    }
+  }, [draft, displayName]);
+
+  const handleExportRecipe = React.useCallback(() => {
+    const json = serializeAvatarRecipe(draft, motion, greeting);
+    const slug = (displayName || "workspacex-avatar").trim().replace(/\s+/g, "-");
+    triggerBrowserDownload(`${slug}-avatar-recipe.json`, json, "application/json");
+  }, [draft, motion, greeting, displayName]);
+
+  const handleImportRecipeFile = React.useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.currentTarget.files?.[0];
+      e.currentTarget.value = "";
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const imported = parseImportedAvatarRecipe(text);
+        setDraft((prev) => ({ ...prev, ...imported.avatar }));
+        setMotion(saveAvatarMotion(avatar.userId, imported.motion));
+        if (imported.greeting) setGreeting(imported.greeting);
+        setSaveState("imported");
+        setErrorKind(null);
+      } catch {
+        setSaveState("error");
+        setErrorKind("import_invalid");
+      }
+    },
+    [avatar.userId],
+  );
+
   const handleSubmit = async () => {
     setBusy(true);
     setSaveState("idle");
@@ -198,12 +313,13 @@ export const Avatar3dStudio = React.memo(function Avatar3dStudio({
 
   const badgeInputId = `${uid}-avatar-badge-title`;
   const emoteInputId = `${uid}-avatar-emote`;
+  const greetingInputId = `${uid}-avatar-greeting`;
+  const motionKeys = ["speed", "jaw", "head", "blink"] as const;
 
   return (
     <div className="flex flex-col gap-4" data-testid="avatar-3d-studio">
-      {/* Main Studio Grid: Interactive 3D Turntable Stage on Left, Tabbed Atelier Controls on Right */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
-        {/* Left Column: Live 3D WebGL Turntable + Quick Stage Actions */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[16.5rem_minmax(0,1fr)]">
+        {/* Left Column: ViewX 3D Sculpture Stage + Voice Lip-Sync Audition + GLB/Recipe IO */}
         <div className="flex flex-col gap-2">
           <Avatar3dStage
             avatar={draft}
@@ -214,11 +330,29 @@ export const Avatar3dStudio = React.memo(function Avatar3dStudio({
             onLightingChange={setLighting}
             cameraView={cameraView}
             onCameraViewChange={setCameraView}
+            motion={motion}
+            activeSpeech={activeSpeech}
             isZh={isZh}
             compact={compactStage}
           />
 
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="xs"
+              variant={activeSpeech ? "primary" : "secondary"}
+              onClick={handleToggleAudition}
+              data-testid="avatar-3d-audition-btn"
+              className="flex-1"
+            >
+              {activeSpeech ? (
+                <Square aria-hidden className="h-3 w-3" />
+              ) : (
+                <Volume2 aria-hidden className="h-3 w-3" />
+              )}
+              {activeSpeech ? t("profile.avatar3dAuditionStop") : t("profile.avatar3dAudition")}
+            </Button>
+
             <Button
               type="button"
               size="xs"
@@ -230,18 +364,65 @@ export const Avatar3dStudio = React.memo(function Avatar3dStudio({
               <Shuffle aria-hidden className="h-3 w-3" />
               {t("profile.avatar3dRandomize")}
             </Button>
-            {dirty ? (
+          </div>
+
+          {dirty ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              onClick={handleReset}
+              data-testid="avatar-3d-reset"
+            >
+              <RotateCcw aria-hidden className="h-3 w-3" />
+              {t("profile.avatar3dReset")}
+            </Button>
+          ) : null}
+
+          {/* ViewX Blender-ready GLB & Recipe Export / Import Bar */}
+          <div className="flex items-center justify-between gap-1 rounded-control border border-border bg-muted/30 px-2 py-1">
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={exportingGlb}
+              onClick={() => void handleExportGlb()}
+              data-testid="avatar-3d-export-glb"
+            >
+              <Download aria-hidden className="h-3 w-3" />
+              {exportingGlb ? t("profile.avatar3dExportingGlb") : t("profile.avatar3dExportGlb")}
+            </Button>
+
+            <div className="flex items-center gap-0.5">
               <Button
                 type="button"
                 size="xs"
                 variant="ghost"
-                onClick={handleReset}
-                data-testid="avatar-3d-reset"
+                onClick={handleExportRecipe}
+                data-testid="avatar-3d-export-json"
               >
-                <RotateCcw aria-hidden className="h-3 w-3" />
-                {t("profile.avatar3dReset")}
+                <FileJson aria-hidden className="h-3 w-3" />
+                {t("profile.avatar3dExportJson")}
               </Button>
-            ) : null}
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(e) => void handleImportRecipeFile(e)}
+                data-testid="avatar-3d-import-file-input"
+              />
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() => importInputRef.current?.click()}
+                data-testid="avatar-3d-import-json"
+              >
+                <Upload aria-hidden className="h-3 w-3" />
+                {t("profile.avatar3dImportJson")}
+              </Button>
+            </div>
           </div>
 
           <p className="text-center text-10 text-muted-foreground">
@@ -251,16 +432,12 @@ export const Avatar3dStudio = React.memo(function Avatar3dStudio({
 
         {/* Right Column: Persona Presets + 3-Tab Customization Controls */}
         <div className="flex min-w-0 flex-col gap-3.5">
-          {/* Curated 1-Click Persona Presets */}
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-11 font-medium text-muted-foreground">
                 {t("profile.avatar3dPresets")}
               </span>
-              <Badge
-                tone={dirty ? "warning" : "neutral"}
-                data-testid="avatar-3d-sync-badge"
-              >
+              <Badge tone={dirty ? "warning" : "neutral"} data-testid="avatar-3d-sync-badge">
                 {dirty ? t("profile.avatar3dUnsaved") : t("profile.avatar3dSynced")}
               </Badge>
             </div>
@@ -293,7 +470,6 @@ export const Avatar3dStudio = React.memo(function Avatar3dStudio({
             </div>
           </div>
 
-          {/* 3-Category Segmented Tab Bar */}
           <div
             role="tablist"
             aria-label={t("profile.avatar3dTitle")}
@@ -490,9 +666,9 @@ export const Avatar3dStudio = React.memo(function Avatar3dStudio({
             </div>
           ) : null}
 
-          {/* Tab Panel 3: Badge Nameplate & Signature Emote */}
+          {/* Tab Panel 3: Nameplate, Emote, Voice Greeting & ViewX Motion Rig Tuning */}
           {activeTab === "identity" ? (
-            <div className="flex flex-col gap-3.5" data-testid="avatar-3d-panel-identity">
+            <div className="flex flex-col gap-3" data-testid="avatar-3d-panel-identity">
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor={badgeInputId}>{t("profile.avatar3dBadgeLabel")}</Label>
@@ -526,33 +702,113 @@ export const Avatar3dStudio = React.memo(function Avatar3dStudio({
                     placeholder="👋"
                     className="w-24"
                   />
-                  <span className="text-11 text-muted-foreground">
-                    {t("profile.avatar3dQuickEmotes")}
-                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    {AVATAR_QUICK_EMOTES.map((emoji, idx) => {
+                      const active = draft.favoriteEmote === emoji;
+                      return (
+                        <button
+                          key={emoji}
+                          type="button"
+                          data-testid={`avatar-3d-emote-pick-${idx}`}
+                          aria-label={`${t("profile.avatar3dEmoteLabel")}: ${emoji}`}
+                          aria-pressed={active}
+                          onClick={() => {
+                            updateDraft((p) => ({ ...p, favoriteEmote: emoji }));
+                            setPose("wave");
+                          }}
+                          className={cn(
+                            "flex h-7 w-7 items-center justify-center rounded-control border text-13 transition-all duration-fast hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            active
+                              ? "border-primary bg-primary/10 ring-1 ring-primary"
+                              : "border-border bg-background hover:bg-muted",
+                          )}
+                        >
+                          {emoji}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {AVATAR_QUICK_EMOTES.map((emoji, idx) => {
-                    const active = draft.favoriteEmote === emoji;
+              </div>
+
+              {/* ViewX Speech Line + Tunable Lip-Sync & Expression Multipliers */}
+              <div
+                data-testid="avatar-3d-motion-panel"
+                className="flex flex-col gap-2.5 rounded-card border border-border bg-muted/35 p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-12 font-semibold text-card-foreground">
+                    {t("profile.avatar3dMotionTitle")}
+                  </span>
+                  {!isDefaultAvatarMotion(motion) ? (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      onClick={() =>
+                        setMotion(saveAvatarMotion(avatar.userId, DEFAULT_AVATAR_MOTION))
+                      }
+                      data-testid="avatar-3d-motion-reset"
+                    >
+                      {t("profile.avatar3dMotionReset")}
+                    </Button>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor={greetingInputId}>{t("profile.avatar3dGreetingLabel")}</Label>
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      id={greetingInputId}
+                      value={greeting}
+                      maxLength={80}
+                      data-testid="avatar-3d-greeting-input"
+                      onChange={(e) => setGreeting(e.target.value.slice(0, 80))}
+                      placeholder={effectiveGreeting}
+                    />
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant={activeSpeech ? "primary" : "outline"}
+                      onClick={handleToggleAudition}
+                      data-testid="avatar-3d-audition-inline"
+                    >
+                      <Volume2 aria-hidden className="h-3 w-3" />
+                      {activeSpeech ? t("profile.avatar3dAuditionStop") : t("profile.avatar3dAudition")}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {motionKeys.map((key) => {
+                    const spec = AVATAR_MOTION_RANGES[key];
+                    const sliderId = `${uid}-motion-${key}`;
+                    const val = motion[key];
+                    const formatted =
+                      key === "speed" ? `${val.toFixed(2)}×` : `${Math.round(val * 100)}%`;
                     return (
-                      <button
-                        key={emoji}
-                        type="button"
-                        data-testid={`avatar-3d-emote-pick-${idx}`}
-                        aria-label={`${t("profile.avatar3dEmoteLabel")}: ${emoji}`}
-                        aria-pressed={active}
-                        onClick={() => {
-                          updateDraft((p) => ({ ...p, favoriteEmote: emoji }));
-                          setPose("wave");
-                        }}
-                        className={cn(
-                          "flex h-8 w-8 items-center justify-center rounded-control border text-14 transition-all duration-fast hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          active
-                            ? "border-primary bg-primary/10 ring-1 ring-primary"
-                            : "border-border bg-background hover:bg-muted",
-                        )}
-                      >
-                        {emoji}
-                      </button>
+                      <div key={key} className="flex flex-col gap-1">
+                        <div className="flex items-center justify-between text-11">
+                          <Label htmlFor={sliderId} className="text-11 font-medium text-muted-foreground">
+                            {isZh ? spec.zh : spec.en}
+                          </Label>
+                          <span className="font-mono text-11 text-card-foreground">{formatted}</span>
+                        </div>
+                        <input
+                          id={sliderId}
+                          type="range"
+                          min={spec.min}
+                          max={spec.max}
+                          step={spec.step}
+                          value={val}
+                          aria-valuetext={formatted}
+                          data-testid={`avatar-3d-motion-${key}`}
+                          onChange={(e) =>
+                            handleMotionChange({ [key]: Number(e.currentTarget.value) })
+                          }
+                          className="h-2 w-full cursor-pointer accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                      </div>
                     );
                   })}
                 </div>
@@ -574,16 +830,18 @@ export const Avatar3dStudio = React.memo(function Avatar3dStudio({
               <AlertTriangle aria-hidden className="h-3.5 w-3.5 shrink-0" />
               {errorKind === "expired"
                 ? t("profile.sessionExpired")
-                : t("profile.avatar3dSaveFailed")}
+                : errorKind === "import_invalid"
+                  ? t("profile.avatar3dImportInvalid")
+                  : t("profile.avatar3dSaveFailed")}
             </p>
-          ) : saveState === "saved" ? (
+          ) : saveState === "saved" || saveState === "imported" ? (
             <p
               role="status"
               data-testid="avatar-3d-saved"
               className="flex items-center gap-1.5 text-11 font-medium text-success transition-opacity duration-base"
             >
               <CheckCircle2 aria-hidden className="h-3.5 w-3.5 shrink-0" />
-              {t("profile.avatar3dSaved")}
+              {saveState === "imported" ? t("profile.avatar3dImported") : t("profile.avatar3dSaved")}
             </p>
           ) : null}
         </div>
