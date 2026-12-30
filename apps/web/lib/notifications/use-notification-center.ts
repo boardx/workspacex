@@ -1,9 +1,20 @@
 "use client";
 import * as React from "react";
-import { operations, NotificationPreferences, type Notification } from "@repo/contracts/notifications";
+import {
+  operations,
+  NotificationPreferences,
+  type Notification,
+  type NotificationEmailMode,
+  type NotificationKind,
+} from "@repo/contracts/notifications";
 import { apiRequest } from "@/lib/api-client";
 import { acquireWorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 import { playNotificationChime, showDesktopNotification } from "@/lib/workspace-messaging/audio-cues";
+import {
+  computeSnoozeUntilIso,
+  isClientRealtimeSuppressed,
+  type SnoozePreset,
+} from "./notification-triage";
 
 const EMPTY: Notification[] = [];
 const DEFAULT_PREFS: NotificationPreferences = NotificationPreferences.parse({});
@@ -29,7 +40,7 @@ export interface LiveNotificationToast {
  * 全局通知中心（contracts/notifications.ts）的前端读端。
  * 服务端是唯一事实源：任何模块 publish 进去的通知（任务、邮件、系统、消息、@提及、好友、Huddle）
  * 都从这一个接口读出来；同时通过共享 Yjs WebSocket 订阅实时推送（零 10s 轮询延迟），
- * 保留低频轮询作为断线兜底。
+ * 保留低频轮询作为断线兜底，并同步跨端通知策略偏好（DND、定时免打扰、紧急突破、阿里云邮件策略、稍后提醒与收藏）。
  */
 export function useNotificationCenter(sessionToken: string | null | undefined, options?: { pollMs?: number }) {
   const activeToken = resolveAuthenticatedToken(sessionToken);
@@ -38,9 +49,16 @@ export function useNotificationCenter(sessionToken: string | null | undefined, o
   const [preferences, setPreferences] = React.useState<NotificationPreferences>(DEFAULT_PREFS);
   const [toast, setToast] = React.useState<LiveNotificationToast | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [nowMs, setNowMs] = React.useState(() => Date.now());
   const generation = React.useRef(0);
   const prefsRef = React.useRef(preferences);
   prefsRef.current = preferences;
+
+  React.useEffect(() => {
+    if (!activeToken) return;
+    const tick = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(tick);
+  }, [activeToken]);
 
   const refresh = React.useCallback(async () => {
     if (!activeToken) return;
@@ -99,7 +117,8 @@ export function useNotificationCenter(sessionToken: string | null | undefined, o
           if (event.type !== "notification-pushed") return;
           void refresh();
           const prefs = prefsRef.current;
-          if (prefs.dndEnabled) return;
+          const kind = (event.kind as NotificationKind | undefined) ?? "system";
+          if (isClientRealtimeSuppressed(prefs, kind, kind === "huddle")) return;
           if (prefs.soundEnabled) {
             const chimeKind =
               event.kind === "mention" ? "mention" : event.kind === "huddle" ? "huddle" : event.kind === "message" ? "message" : "system";
@@ -162,21 +181,83 @@ export function useNotificationCenter(sessionToken: string | null | undefined, o
   }, [activeToken]);
 
   const updatePreferences = React.useCallback(async (next: NotificationPreferences) => {
-    setPreferences(next);
+    const validated = NotificationPreferences.parse(next);
+    setPreferences(validated);
     if (!activeToken) return;
     try {
       const saved = operations.updatePreferences.out.parse(
         await apiRequest<unknown>(operations.updatePreferences.path, {
           method: "PUT",
-          body: operations.updatePreferences.in.parse(next),
+          body: operations.updatePreferences.in.parse(validated),
           sessionToken: activeToken,
         }),
       );
       setPreferences(saved);
     } catch {
-      // keep optimistic state
+      // keep optimistic state on mocks or transient failures
     }
   }, [activeToken]);
+
+  const snooze = React.useCallback(
+    async (ids: readonly string[], preset: SnoozePreset) => {
+      const until = computeSnoozeUntilIso(preset);
+      const nextMap = { ...prefsRef.current.snoozedUntilById };
+      for (const id of ids) nextMap[id] = until;
+      setNowMs(Date.now());
+      await updatePreferences({ ...prefsRef.current, snoozedUntilById: nextMap });
+    },
+    [updatePreferences],
+  );
+
+  const unsnooze = React.useCallback(
+    async (ids: readonly string[]) => {
+      const nextMap = { ...prefsRef.current.snoozedUntilById };
+      for (const id of ids) delete nextMap[id];
+      setNowMs(Date.now());
+      await updatePreferences({ ...prefsRef.current, snoozedUntilById: nextMap });
+    },
+    [updatePreferences],
+  );
+
+  const toggleSaved = React.useCallback(
+    async (ids: readonly string[]) => {
+      const current = new Set(prefsRef.current.savedIds);
+      const allSaved = ids.every((id) => current.has(id));
+      for (const id of ids) {
+        if (allSaved) current.delete(id);
+        else current.add(id);
+      }
+      await updatePreferences({ ...prefsRef.current, savedIds: [...current].slice(0, 200) });
+    },
+    [updatePreferences],
+  );
+
+  const toggleMutedKind = React.useCallback(
+    async (kind: NotificationKind) => {
+      const current = new Set(prefsRef.current.mutedKinds);
+      if (current.has(kind)) current.delete(kind);
+      else current.add(kind);
+      await updatePreferences({ ...prefsRef.current, mutedKinds: [...current] });
+    },
+    [updatePreferences],
+  );
+
+  const toggleEmailKind = React.useCallback(
+    async (kind: NotificationKind) => {
+      const current = new Set(prefsRef.current.emailKinds);
+      if (current.has(kind)) current.delete(kind);
+      else current.add(kind);
+      await updatePreferences({ ...prefsRef.current, emailKinds: [...current] });
+    },
+    [updatePreferences],
+  );
+
+  const setEmailMode = React.useCallback(
+    async (emailMode: NotificationEmailMode) => {
+      await updatePreferences({ ...prefsRef.current, emailMode });
+    },
+    [updatePreferences],
+  );
 
   const dismissToast = React.useCallback(() => setToast(null), []);
 
@@ -187,11 +268,18 @@ export function useNotificationCenter(sessionToken: string | null | undefined, o
     unreadCount: visible?.unreadCount ?? 0,
     failed: visible?.failed ?? false,
     busy,
+    nowMs,
     preferences,
     toast,
     dismissToast,
     refresh,
     markRead,
     updatePreferences,
+    snooze,
+    unsnooze,
+    toggleSaved,
+    toggleMutedKind,
+    toggleEmailKind,
+    setEmailMode,
   };
 }

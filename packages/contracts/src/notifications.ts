@@ -17,6 +17,16 @@ export const WORKSPACE_FRIEND_SOURCE_PREFIX = "ws-friend:";
  */
 export const NotificationId = z.string().uuid();
 export const NotificationKind = z.enum(["task", "email", "system", "message", "mention", "friend_request", "huddle"]);
+export const NotificationPriorityTier = z.enum(["critical", "high", "standard", "passive"]);
+export const NotificationEmailMode = z.enum(["smart_offline", "instant_urgent", "daily_digest", "off"]);
+
+export const DEFAULT_EMAIL_NOTIFICATION_KINDS = [
+  "mention",
+  "huddle",
+  "friend_request",
+  "task",
+] as const satisfies readonly z.infer<typeof NotificationKind>[];
+
 export const Notification = z.object({
   id: NotificationId,
   kind: NotificationKind,
@@ -52,8 +62,23 @@ export const NotificationPreferences = z.object({
   desktopEnabled: z.boolean().default(false),
   soundEnabled: z.boolean().default(true),
   mutedKinds: z.array(NotificationKind).default([]),
+  /** Scheduled Quiet Hours (Slack/Zoom focus boundary; supports overnight wraparound e.g. 22 -> 8). */
+  quietHoursEnabled: z.boolean().default(false),
+  quietHoursStart: z.number().int().min(0).max(23).default(22),
+  quietHoursEnd: z.number().int().min(0).max(23).default(8),
+  /** Allow P0 critical alerts (Huddle ring, awaiting approval/confirmation) to break through DND/Quiet Hours. */
+  allowUrgentBreakthrough: z.boolean().default(true),
+  /** Email escalation policy via Aliyun DirectMail / configured transactional provider. */
+  emailMode: NotificationEmailMode.default("smart_offline"),
+  emailKinds: z.array(NotificationKind).default([...DEFAULT_EMAIL_NOTIFICATION_KINDS]),
+  /** Cross-device Snooze ("remind me later") map: notificationId -> wake ISO timestamp. */
+  snoozedUntilById: z.record(NotificationId, z.string().datetime()).default({}),
+  /** Cross-device bookmarked/saved notification IDs ("Save for later"). */
+  savedIds: z.array(NotificationId).max(200).default([]),
 }).strict();
 export type NotificationPreferences = z.infer<typeof NotificationPreferences>;
+export type NotificationEmailMode = z.infer<typeof NotificationEmailMode>;
+export type NotificationPriorityTier = z.infer<typeof NotificationPriorityTier>;
 
 export const NOTIFICATION_PAGE_SIZE = 50;
 export const NotificationListOutput = z.object({

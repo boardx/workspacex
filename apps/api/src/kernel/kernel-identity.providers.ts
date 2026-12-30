@@ -78,7 +78,7 @@ import { REGISTRATION_REPOSITORY } from "../application/auth/ports";
 import { PgRegistrationRepository } from "../infrastructure/auth/pg-registration-repository";
 import { EMAIL_VERIFICATION_REPOSITORY, EMAIL_VERIFICATION_TOKEN_CODEC, VERIFICATION_MAIL_TRANSPORT } from "../application/auth/email-verification-ports";
 import { PgEmailVerificationRepository } from "../infrastructure/auth/pg-email-verification-repository";
-import { CloudflareEmailTransport, lazyCloudflareEmailConfig, type CloudflareEmailConfig } from "../infrastructure/auth/cloudflare-email-transport";
+import { type CloudflareEmailConfig } from "../infrastructure/auth/cloudflare-email-transport";
 import { CLOUDFLARE_EMAIL_CONFIG, MailOutboxWorker } from "../infrastructure/auth/mail-outbox-worker";
 import { HmacEmailVerificationTokenCodec, emailVerificationSecret } from "../infrastructure/auth/email-verification-token-codec";
 import { ORG_LIFECYCLE_REPOSITORY } from "../application/auth/ports";
@@ -123,11 +123,17 @@ import { HttpTelemetryTransport } from "../infrastructure/telemetry/http-telemet
 import { TelemetryReportWorker } from "../infrastructure/telemetry/telemetry-report-worker";
 import { FIRST_VALUE_FACT_STORE, FIRST_VALUE_RECORDER, FirstValueRecorder, type FirstValueFactStore } from "../application/first-value/first-value-recorder";
 import { PgFirstValueFacts } from "../infrastructure/first-value/pg-first-value-facts";
-import { FEEDBACK_SUBMITTER_DIRECTORY, GITHUB_ISSUE_CREATOR, GITHUB_ISSUE_IMAGE_UPLOADER } from "../application/feedback/notification-ports";
+import { FEEDBACK_SUBMITTER_DIRECTORY, GITHUB_ISSUE_CREATOR, GITHUB_ISSUE_IMAGE_UPLOADER, type FeedbackSubmitterDirectory } from "../application/feedback/notification-ports";
 import { PgFeedbackSubmitterDirectory } from "../infrastructure/feedback/pg-feedback-submitter-directory";
 import { FetchGithubIssueCreator, GITHUB_ISSUE_CONFIG, lazyGithubIssueConfig, type GithubIssueConfig } from "../infrastructure/feedback/github-issue-creator";
 import { TRANSACTIONAL_MAIL_TRANSPORT, type TransactionalMailTransport } from "../application/notifications/transactional-mail-ports";
-import { CloudflareTransactionalEmailTransport, TRANSACTIONAL_MAIL_CONFIG, lazyTransactionalMailConfig, type TransactionalMailConfig } from "../infrastructure/notifications/cloudflare-transactional-email-transport";
+import { TRANSACTIONAL_MAIL_CONFIG, type TransactionalMailConfig } from "../infrastructure/notifications/cloudflare-transactional-email-transport";
+import {
+  createActiveTransactionalMailTransport,
+  createActiveVerificationMailTransport,
+  lazyActiveTransactionalMailConfig,
+  lazyActiveVerificationEmailConfig,
+} from "../infrastructure/notifications/mail-provider-router";
 import { FEEDBACK_GITHUB_ISSUE_SCANNER } from "../application/feedback/github-issue-poll-ports";
 import { PgFeedbackGithubIssueScanner } from "../infrastructure/feedback/pg-feedback-github-issue-scanner";
 import { FeedbackGithubIssuePollWorker } from "../infrastructure/feedback/feedback-github-issue-poll-worker";
@@ -377,10 +383,10 @@ export const kernelIdentityProviders: Provider[] = [
   // ⚠ lazy：配置校验推迟到**第一次真正用到**时。用 `cloudflareEmailConfig()`
     //   会让整个 API 在 DI 阶段因为一个可能用不到的子系统而起不来（见该函数注释）。
     { provide: ORG_INVITATION_DELIVERY, useClass: OrgInvitationMailDelivery },
-  { provide: CLOUDFLARE_EMAIL_CONFIG, useFactory: () => lazyCloudflareEmailConfig() },
+  { provide: CLOUDFLARE_EMAIL_CONFIG, useFactory: () => lazyActiveVerificationEmailConfig() },
   {
       provide: VERIFICATION_MAIL_TRANSPORT,
-      useFactory: (config: CloudflareEmailConfig) => new CloudflareEmailTransport(config),
+      useFactory: (config: CloudflareEmailConfig) => createActiveVerificationMailTransport(config),
       inject: [CLOUDFLARE_EMAIL_CONFIG],
     },
   MailOutboxWorker,
@@ -388,15 +394,37 @@ export const kernelIdentityProviders: Provider[] = [
      * Phase 14 F03 (`streaming-transport` 契约束) -- 一个进程内单例，`AGENT_RUN_EXECUTOR`
      * （publish 侧）与 `interface/ws/agent-run-events.gateway.ts`（subscribe 侧，见
      * `main.ts` 的 `attachStreamingSurfaces`）必须共享同一个实例，否则一侧发布的事件
-     * 另一侧永远看不到。与 `SUBTASK_RUN_STORE` 同一条既有先例（`useValue`，同一份已知
+     * 另一侧永远看不到。与 `SUBTASK_RUN_STORE` 同一份已知
      * 取舍：进程重启丢缓冲、多副本不共享，见 `run-event-bus.ts` 头注"为什么现在用内存"）。
      */
-    /** 全局通知中心（contracts/notifications.ts）：任何模块 publish，前端 list/markRead。 */
+    /** 全局通知中心（contracts/notifications.ts）：集成 Slack/Zoom 分层策略与阿里云 DirectMail 离线邮件升级。 */
     {
       provide: NOTIFICATION_CENTER,
-      useFactory: (db: DatabasePort, presence: WorkspacePresenceRegistry, prefs: NotificationPreferencesStore) =>
-        new RealtimeNotificationCenter(new PgNotificationCenter(db), presence, prefs),
-      inject: [DATABASE_PORT, WORKSPACE_PRESENCE_REGISTRY, NOTIFICATION_PREFERENCES],
+      useFactory: (
+        db: DatabasePort,
+        presence: WorkspacePresenceRegistry,
+        prefs: NotificationPreferencesStore,
+        txConfig: TransactionalMailConfig,
+        recipients: FeedbackSubmitterDirectory,
+        emailConfig: CloudflareEmailConfig,
+        logger: LoggerPort,
+      ) =>
+        new RealtimeNotificationCenter(new PgNotificationCenter(db), presence, prefs, {
+          mail: createActiveTransactionalMailTransport(txConfig),
+          recipients,
+          appPublicUrl: () => emailConfig.appPublicUrl,
+          log: (message, detail) =>
+            logger.error(message, { traceId: randomUUID(), err: detail.err ?? message, ...detail }),
+        }),
+      inject: [
+        DATABASE_PORT,
+        WORKSPACE_PRESENCE_REGISTRY,
+        NOTIFICATION_PREFERENCES,
+        TRANSACTIONAL_MAIL_CONFIG,
+        FEEDBACK_SUBMITTER_DIRECTORY,
+        CLOUDFLARE_EMAIL_CONFIG,
+        LOGGER_PORT,
+      ],
     },
   // F159. 计量的唯一写入实现。挂在执行器上而不是 provider 上：provider 只知道
     // 「这次返回了多少 token」，不知道这次调用属于哪个组织的哪个人——那是 run 才有的事实。
@@ -559,13 +587,13 @@ export const kernelIdentityProviders: Provider[] = [
     },
   {
       provide: TRANSACTIONAL_MAIL_CONFIG,
-      useFactory: () => lazyTransactionalMailConfig(),
+      useFactory: () => lazyActiveTransactionalMailConfig(),
     },
   {
       provide: TRANSACTIONAL_MAIL_TRANSPORT,
-      // 2026-09-08：每封发给注册用户的邮件同时推一条 `email` 通知到通知中心（只带主题，不带正文）。
+      // 2026-09-08 / #8889：支持阿里云 DirectMail 与 Cloudflare 双云路由；每封发给注册用户的事务邮件同时推一条 `email` 通知到通知中心（只带主题，不带正文）。
       useFactory: (config: TransactionalMailConfig, credentials: CredentialRepository, notifications: NotificationPublisher, logger: LoggerPort) =>
-        new NotifyingMailTransport(new CloudflareTransactionalEmailTransport(config), credentials, notifications, (message, detail) =>
+        new NotifyingMailTransport(createActiveTransactionalMailTransport(config), credentials, notifications, (message, detail) =>
           logger.error(message, { traceId: randomUUID(), err: detail.err ?? message, ...detail })),
       inject: [TRANSACTIONAL_MAIL_CONFIG, CREDENTIAL_REPOSITORY, NOTIFICATION_CENTER, LOGGER_PORT],
     },

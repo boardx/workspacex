@@ -23,7 +23,8 @@ export async function runtimeEnvironment(config: DeploymentConfig, secretDirecto
   }
   assertSecretOperationActive(context);
   const secret = Object.fromEntries(names.map((name, i) => [name, values[i]!])) as Record<typeof names[number], string>;
-  const [modelKey, asrKey, githubIssueToken, mailToken] = await Promise.all([
+  const mailProfile = config.provision.mailProfile;
+  const [modelKey, asrKey, githubIssueToken, mailPrimarySecret, mailSecondarySecret] = await Promise.all([
     resolveSecret(config.provision.modelProfile.apiKeySecretRef, source, context),
     config.provision.asrProfile
       ? resolveSecret(config.provision.asrProfile.apiKeySecretRef, source, context)
@@ -31,8 +32,17 @@ export async function runtimeEnvironment(config: DeploymentConfig, secretDirecto
     config.provision.githubIssueProfile
       ? resolveSecret(config.provision.githubIssueProfile.tokenSecretRef, source, context)
       : Promise.resolve(undefined),
-    config.provision.mailProfile
-      ? resolveSecret(config.provision.mailProfile.apiTokenSecretRef, source, context)
+    mailProfile
+      ? resolveSecret(
+          mailProfile.provider === "aliyun"
+            ? mailProfile.accessKeyIdSecretRef
+            : mailProfile.apiTokenSecretRef,
+          source,
+          context,
+        )
+      : Promise.resolve(undefined),
+    mailProfile && mailProfile.provider === "aliyun"
+      ? resolveSecret(mailProfile.accessKeySecretRef, source, context)
       : Promise.resolve(undefined),
   ]);
   const model = {
@@ -66,16 +76,30 @@ export async function runtimeEnvironment(config: DeploymentConfig, secretDirecto
     });
   }
   const mail: Record<string, string> = {};
-  if (config.provision.mailProfile) {
-    if (!mailToken) throw new Error("MAIL_CONFIGURATION_INVALID");
-    Object.assign(mail, {
-      CLOUDFLARE_ACCOUNT_ID: config.provision.mailProfile.cloudflareAccountId,
-      CLOUDFLARE_EMAIL_API_TOKEN: mailToken,
-      MAIL_FROM: config.provision.mailProfile.mailFrom,
-      CLOUDFLARE_EMAIL_SENDING_DOMAIN: config.provision.mailProfile.sendingDomain,
-      // The API refuses production sends until the operator attests Email Preview is off.
-      CLOUDFLARE_EMAIL_PREVIEW_DISABLED: "true",
-    });
+  if (mailProfile) {
+    if (mailProfile.provider === "aliyun") {
+      if (!mailPrimarySecret || !mailSecondarySecret) throw new Error("MAIL_CONFIGURATION_INVALID");
+      Object.assign(mail, {
+        MAIL_PROVIDER: "aliyun",
+        ALIYUN_DM_ACCESS_KEY_ID: mailPrimarySecret,
+        ALIYUN_DM_ACCESS_KEY_SECRET: mailSecondarySecret,
+        ALIYUN_DM_ACCOUNT_NAME: mailProfile.accountName,
+        MAIL_FROM: mailProfile.accountName,
+        ...(mailProfile.fromAlias ? { ALIYUN_DM_FROM_ALIAS: mailProfile.fromAlias } : {}),
+        ...(mailProfile.regionId ? { ALIYUN_DM_REGION_ID: mailProfile.regionId } : {}),
+        ...(mailProfile.tagName ? { ALIYUN_DM_TAG_NAME: mailProfile.tagName } : {}),
+      });
+    } else {
+      if (!mailPrimarySecret) throw new Error("MAIL_CONFIGURATION_INVALID");
+      Object.assign(mail, {
+        CLOUDFLARE_ACCOUNT_ID: mailProfile.cloudflareAccountId,
+        CLOUDFLARE_EMAIL_API_TOKEN: mailPrimarySecret,
+        MAIL_FROM: mailProfile.mailFrom,
+        CLOUDFLARE_EMAIL_SENDING_DOMAIN: mailProfile.sendingDomain,
+        // The API refuses production sends until the operator attests Email Preview is off.
+        CLOUDFLARE_EMAIL_PREVIEW_DISABLED: "true",
+      });
+    }
   }
   const billingTariff: Record<string, string> = {};
   if (config.provision.billingTariffProfile) {
