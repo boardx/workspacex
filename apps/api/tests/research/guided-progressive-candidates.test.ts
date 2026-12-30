@@ -23,6 +23,20 @@ function fixture(parent?: AbortSignal, localDiscovery = false) {
   const run = () => executeTaskPipeline(state, persist, search, budget, async () => { throw new Error("Unexpected model recovery"); });
   return { state, snapshots, read, search, budget, run, hits, observe: vi.mocked(persist.observe) };
 }
+it("screens and saves only JSONB-safe external titles, snippets and document text", async () => {
+  const f = fixture();
+  f.hits[0]!.title = "网页\u0000标题😀";
+  f.hits[0]!.content = "摘要\ud800文本\udfff";
+  f.read.mockResolvedValue({ text: "正文\u0000资料🔎", contentKind: "text", truncated: false });
+  const expected = { title: "网页\uFFFD标题😀", content: "摘要\uFFFD文本\uFFFD", document: {
+    text: "正文\uFFFD资料🔎", contentHash: createHash("sha256").update("正文\uFFFD资料🔎").digest("hex"),
+  } };
+  let screened: ResearchRuntime["sources"] = [];
+  screen.mockImplementation(async (_state, candidates) => { screened = structuredClone(candidates); return candidates; });
+  try { await f.run(); } finally { f.budget.dispose(); }
+  expect(screened[0]).toMatchObject(expected);
+  expect(f.snapshots.at(-1)?.sources[0]).toMatchObject(expected);
+});
 it("stops reading additional search hits after three approved document sources", async () => {
   screen.mockImplementation(async (_state, candidates) => candidates);
   const f = fixture();

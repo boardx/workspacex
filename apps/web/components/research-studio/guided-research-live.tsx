@@ -606,6 +606,11 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
       if (sessionRef.current !== targetSession || generation !== sessionGeneration.current) return;
       const latest = newestSnapshot(received, snapshotRef.current);
       responseEpoch.current += 1; snapshotRef.current = latest; setState(latest);
+      // Only this command's confirmed interruption supersedes a generic stream error.
+      if (latest === received && latest.sessionId === targetSession && latest.version === commandVersion.current &&
+          !latest.busy && latest.errorCode === "RESEARCH_EXECUTION_INTERRUPTED") {
+        setError(current => current === "research.error.network" || current === "research.error.RESEARCH_WORKFLOW_UNAVAILABLE" ? null : current);
+      }
       // The POST may never close after a worker disappears. Detach its observer
       // only after the server confirms expiry for the version we started.
       if (pending && latest.version >= commandVersion.current && latest === received &&

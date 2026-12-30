@@ -74,9 +74,10 @@ describe("BoardX Google guided research search", () => {
     expect(hits).toHaveLength(2);
   });
   it("bounds source count and excerpt size", async () => {
-    const hits = await new GoogleGuidedSearch(provider({ results: Array.from({ length: 15 }, (_, index) => ({ ...hit, url: `https://example.org/policy/${index}`, snippet: "x".repeat(31000) })) })).search("policy");
+    const hits = await new GoogleGuidedSearch(provider({ results: Array.from({ length: 15 }, (_, index) => ({ ...hit, url: `https://example.org/policy/${index}`, snippet: index === 1 ? "x".repeat(29999) + "🍊" : "x".repeat(31000) })) })).search("policy");
     expect(hits).toHaveLength(10);
     expect(hits[0]?.content).toHaveLength(30000);
+    expect(hits[1]?.content).toBe("x".repeat(29999));
   });
   it("reads the linked document separately from the search excerpt", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response("<html><body>Full policy text</body></html>", { headers: { "content-type": "text/html" } }));

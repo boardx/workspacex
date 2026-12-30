@@ -8,7 +8,7 @@ export type ResearchExecutionPhase = "steer" | "state_read" | "source_authorizat
 export interface ResearchExecutionDiagnostic { phase: ResearchExecutionPhase; traceId: string; }
 const types = new Set(["Error", "TypeError", "SyntaxError", "RangeError", "ZodError", "AbortError", "ModelCallError"]);
 const reasonCodes = new Set<string>(research.operations.streamGuidedResearchRuntime.err);
-const codes = new Set<string>([...wave2Runtime.AgentRunError.options, "23505", "23503", "23514", "40001", "40P01", "53300", "57P01", "08000", "08006", "ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "ENOTFOUND", "ABORT_ERR"]);
+const codes = new Set<string>([...wave2Runtime.AgentRunError.options, "22P02", "22P05", "23505", "23503", "23514", "40001", "40P01", "53300", "57P01", "08000", "08006", "ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "ENOTFOUND", "ABORT_ERR"]);
 
 // These are protocol categories, never arbitrary provider or Zod messages/keys.
 type SafeValidationIssue = { code: string; path?: (string | number)[] };

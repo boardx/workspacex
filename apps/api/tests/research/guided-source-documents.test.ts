@@ -1,6 +1,27 @@
+import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { collectSourceDocuments } from "../../src/application/research/guided-source-documents";
 import { ResearchRuntimeError, type ResearchRuntime } from "../../src/application/research/guided-runtime-ports";
+
+it("hashes and summarizes the same JSONB-safe document while preserving valid Unicode", async () => {
+  const sources: ResearchRuntime["sources"] = [{ id: "s", taskId: "t", title: "Policy", content: "snippet", url: "https://example.org/policy", decision: "accepted", retrievedAt: "now" }];
+  const raw = "原文\u0000😀\ud800\ud800\udc00\udfff e\u0301\t🔎\n\n证据";
+  const text = "原文\uFFFD😀\uFFFD\u{10000}\uFFFD e\u0301\t🔎\n\n证据";
+  await collectSourceDocuments(sources, async () => ({ text: raw, contentKind: "html", truncated: false }), async () => {
+    expect(sources[0]!.document).toMatchObject({
+      text, contentHash: createHash("sha256").update(text).digest("hex"), summary: text.replace("\t", " "),
+    });
+  });
+  expect(sources[0]!.document?.text).toBe(text);
+});
+
+it.each([1998, 1999])("clips the summary without splitting an emoji after %i UTF-16 units", async length => {
+  const sources: ResearchRuntime["sources"] = [{ id: "s", taskId: "t", title: "Policy", content: "snippet", url: "https://example.org/policy", decision: "accepted", retrievedAt: "now" }];
+  const prefix = "文".repeat(length);
+  const text = prefix + "😀后文";
+  await collectSourceDocuments(sources, async () => ({ text, contentKind: "text", truncated: false }), async () => {});
+  expect(sources[0]!.document).toMatchObject({ text, summary: length === 1998 ? prefix + "😀" : prefix });
+});
 
 it("reduces the controlled mixed-latency workload from three batch barriers to a continuous queue", async () => {
   vi.useFakeTimers();
