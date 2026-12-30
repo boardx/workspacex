@@ -244,7 +244,7 @@ async function runCoreCase({ mode, modelsDir, ollamaBin }) {
         WORKSPACEX_MODELS_DIR: modelsDir,
         WORKSPACEX_UPDATE_DOWNLOAD_DIR: join(tempRoot, "updates"),
         WORKSPACEX_WEB_HOTFIX_DIR: join(tempRoot, "hotfix"),
-        WORKSPACEX_CLOUD_API_KEY: "sk-should-never-be-used-in-strict-offline",
+        WORKSPACEX_CLOUD_API_KEY: "sk-fake-offline-placeholder",
         WORKSPACEX_CLOUD_BASE_URL: "https://api.openai.com/v1",
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -278,7 +278,7 @@ async function runCoreCase({ mode, modelsDir, ollamaBin }) {
     const loginRes = await fetch(`${base}/api/auth/login`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "me@local.workspacex", password: "strict-offline-local" }),
+      body: JSON.stringify({ email: "me@local.workspacex", password: "strict-offline-placeholder" }),
     });
     assert.equal(loginRes.status, 200);
     const loginJson = await loginRes.json();

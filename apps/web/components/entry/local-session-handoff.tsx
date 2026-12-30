@@ -58,7 +58,7 @@ export function LocalSessionHandoff({ next }: { next?: string }) {
         const loginRes = await fetch("/api/auth/login", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ email: "me@local.workspacex", password: "strict-offline-local" }),
+          body: JSON.stringify({ email: "me@local.workspacex", password: "strict-offline-placeholder" }),
         });
         if (!loginRes || !loginRes.ok) return;
         const raw = await loginRes.json();

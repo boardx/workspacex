@@ -142,7 +142,7 @@ async fn pb06_strict_offline_blocks_updates_pulls_and_cloud_egress_with_zero_hit
     // 4. Offline local workspace sign-in (`POST /api/auth/login` -> `GET /api/identity/me`) lands in `我的本地工作区`
     let login_res = client
         .post(format!("{}/api/auth/login", gw.url))
-        .json(&json!({ "email": "me@local.workspacex", "password": "strict-offline-local" }))
+        .json(&json!({ "email": "me@local.workspacex", "password": "strict-offline-placeholder" }))
         .send()
         .await
         .unwrap();

@@ -438,7 +438,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
                 : await fetch("/api/auth/login", {
                     method: "POST",
                     headers: { "content-type": "application/json" },
-                    body: JSON.stringify({ email: "me@local.workspacex", password: "strict-offline-local" }),
+                    body: JSON.stringify({ email: "me@local.workspacex", password: "strict-offline-placeholder" }),
                   }).then((r) => (r.ok ? r.json() : null));
               const parsed = AuthContract.operations.login.out.safeParse(raw);
               if (!parsed.success) throw new Error("local_signin_unavailable");
