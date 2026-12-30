@@ -1,0 +1,58 @@
+/* WorkspaceX proposed palette • sRGB • Standalone review reference */
+.wx-brand {
+  --wx-apricot: #F69E46;
+  --wx-pink: #FF0A7C;
+  --wx-magenta: #F02AA8;
+  --wx-ink: #12080D;
+  --wx-gradient: linear-gradient(100deg, var(--wx-apricot) 0%, var(--wx-pink) 52%, var(--wx-magenta) 100%);
+  --wx-canvas: #F8F7F6;
+  --wx-surface: #FFFFFF;
+  --wx-text: #201F1D;
+  --wx-muted: #625C56;
+  --wx-divider: #E7E3DF;
+  --wx-outline: #8A827F;
+  --wx-action: #DB0758;
+  --wx-on-action: #FFFFFF;
+  --wx-hover: #B80050;
+  --wx-pressed: #92033D;
+  --wx-link: #B80050;
+  --wx-selected: #FFEDF3;
+  --wx-focus: #7B3D4B;
+  --wx-disabled: #F0F0EE;
+  --wx-on-disabled: #5C5C5C;
+  --wx-warm-fill: #FFF3E4;
+  --wx-warm-text: #904300;
+  --wx-success: #0B7967;
+  --wx-warning: #8A4C17;
+  --wx-danger: #B23A27;
+  --wx-info: #235CA4;
+  --wx-enterprise: #201F1D;
+  --wx-enterprise-hover: #000000;
+  --wx-on-enterprise: #FFFFFF;
+}
+.wx-brand[data-theme="dark"] {
+  --wx-canvas: #19171B;
+  --wx-surface: #252329;
+  --wx-text: #FAF8F6;
+  --wx-muted: #C8C2C5;
+  --wx-divider: #433D43;
+  --wx-outline: #99949D;
+  --wx-action: #FF82AC;
+  --wx-on-action: #28121D;
+  --wx-hover: #FF9CBD;
+  --wx-pressed: #F7699B;
+  --wx-link: #FF93B6;
+  --wx-selected: #482737;
+  --wx-focus: #FFB0C9;
+  --wx-disabled: #39353B;
+  --wx-on-disabled: #BFBAC2;
+  --wx-warm-fill: #452E21;
+  --wx-warm-text: #FFC894;
+  --wx-success: #7EDAC4;
+  --wx-warning: #FFC174;
+  --wx-danger: #FF978B;
+  --wx-info: #95C9FF;
+  --wx-enterprise: #FAF8F6;
+  --wx-enterprise-hover: #FFFFFF;
+  --wx-on-enterprise: #19171B;
+}

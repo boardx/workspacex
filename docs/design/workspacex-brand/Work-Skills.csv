@@ -1,0 +1,84 @@
+﻿编号,中文显示名,风险级别（定义）,必要依赖（定义）,包含该技能的工作包及版本,技能定义位置,统计口径
+S003,企业内部检索,low,"knowledge.read,knowledge.search,mail.search,project.read",work-research@1.0.1,skills/work-research/enterprise-search/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S005,会前准备,low,"knowledge.search,knowledge.read,project.read",work-sales@1.1.0,skills/work-sales/meeting-prep/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S006,会议纪要,low,未列出必要依赖,work-product@1.1.0,skills/work-product/meeting-summary/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S007,状态更新,low,"project.read,knowledge.read",work-product@1.1.0,skills/work-product/status-update/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S008,竞争分析,low,未列出必要依赖,work-product@1.1.0,skills/work-product/competitive-analysis/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S009,客户研究,low,knowledge.read,work-discovery-execution@1.2.0 | work-product@1.1.0,skills/work-product/customer-research/SKILL.md | skills/work-sales/customer-research/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S010,风险评估,low,"knowledge.read,project.read",work-research@1.0.1 | work-sales@1.1.0,skills/work-research/risk-assessment/SKILL.md | skills/work-sales/risk-assessment/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S011,根因分析,low,knowledge.read,work-resolution@1.0.0,skills/work-resolution/root-cause-analysis/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S012,决策简报,low,"knowledge.read,sandbox.exec",work-research@1.0.1,skills/work-research/decision-brief/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S013,情景分析,low,未列出必要依赖,work-executive@1.0.0,skills/work-executive/scenario-analysis/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S015,回复起草,low,knowledge.read,work-resolution@1.0.0,skills/work-resolution/response-drafting/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S016,知识捕获,low,"knowledge.read,knowledge.search,project.read",work-research@1.0.1,skills/work-research/knowledge-capture/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S017,任务抽取,low,未列出必要依赖,work-product@1.1.0 | work-research@1.0.1,skills/work-product/task-extraction/SKILL.md | skills/work-research/task-extraction/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S018,现状流程测绘,low,knowledge.read,work-product@1.1.0,skills/work-product/process-mapping/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S020,高管简报成文,low,knowledge.read,work-research@1.0.1,skills/work-research/executive-briefing/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S021,客户情报,low,"web.search,web.fetch,knowledge.search,knowledge.read",work-sales@1.1.0,skills/work-sales/customer-intelligence/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S022,客户分层,low,未列出必要依赖,work-sales@1.1.0,skills/work-sales/account-tiering/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S023,账户计划,low,未列出必要依赖,work-sales@1.1.0,skills/work-sales/account-planning/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S024,拓客名单构建,low,"knowledge.search,knowledge.read,project.read,web.search,web.fetch",work-sales@1.1.0,skills/work-sales/prospecting/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S025,线索分诊,low,未列出必要依赖,work-sales@1.1.0,skills/work-sales/lead-triage/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S026,外联触达序列起草,medium,未列出必要依赖,work-sales@1.1.0,skills/work-sales/outreach/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S028,销售通话纪要,low,knowledge.read,work-sales@1.1.0,skills/work-sales/sales-call-summary/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S029,商机字段更新,high,crm.read,work-sales@1.1.0,skills/work-sales/opportunity-update/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S030,管道评审,low,未列出必要依赖,work-sales@1.1.0,skills/work-sales/pipeline-review/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S031,销售预测,low,未列出必要依赖,work-sales@1.1.0,skills/work-sales/forecasting/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S032,成交计划,low,未列出必要依赖,work-sales@1.1.0,skills/work-sales/close-plan/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S033,续约雷达,low,crm.read,work-sales@1.1.0,skills/work-sales/renewal-radar/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S034,CRM 数据卫生审计,low,未列出必要依赖,work-sales@1.1.0,skills/work-sales/crm-hygiene/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S035,客户健康度,low,crm.read,work-sales@1.1.0,skills/work-sales/customer-health/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S036,商务方案 / 建议书构建,low,pricebook.read,work-sales@1.1.0,skills/work-sales/proposal-builder/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S061,产品探索,low,"knowledge.read,skill-artifact.read",work-discovery-execution@1.2.0 | work-product@1.1.0,skills/work-product/product-discovery/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S062,用户访谈规划,low,未列出必要依赖,work-discovery-execution@1.2.0 | work-product@1.1.0,skills/work-product/user-interview-planning/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S063,研究综合,low,"knowledge.read,sandbox.exec",work-discovery-execution@1.2.0 | work-product@1.1.0 | work-research@1.0.1,skills/work-product/research-synthesis/SKILL.md | skills/work-research/research-synthesis/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S064,问题框定,low,未列出必要依赖,work-discovery-execution@1.2.0 | work-product@1.1.0,skills/work-product/problem-framing/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S065,机会地图,low,未列出必要依赖,work-discovery-execution@1.2.0 | work-product@1.1.0,skills/work-product/opportunity-mapping/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S066,产品头脑风暴,low,未列出必要依赖,work-product@1.1.0,skills/work-product/product-brainstorming/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S067,PRD / 需求规格撰写,low,knowledge.read,work-product@1.1.0,skills/work-product/prd-spec-writing/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S068,优先级排序,low,未列出必要依赖,work-product@1.1.0,skills/work-product/prioritization/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S069,路线图规划,low,未列出必要依赖,work-product@1.1.0,skills/work-product/roadmap-planning/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S070,冲刺计划,low,未列出必要依赖,work-product@1.1.0,skills/work-product/sprint-planning/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S071,实验设计,low,未列出必要依赖,work-product@1.1.0,skills/work-product/experiment-design/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S072,指标复盘,low,sandbox.exec,work-product@1.1.0,skills/work-product/metrics-review/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S073,产品发布就绪与分级,low,未列出必要依赖,work-product@1.1.0,skills/work-product/product-launch/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S074,用户激活,low,"analytics.read,sandbox.exec",work-product@1.1.0,skills/work-product/user-activation/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S075,设计评审意见,low,未列出必要依赖,work-product@1.1.0,skills/work-product/design-critique/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S076,设计交付给开发,low,"design.read,knowledge.read",work-product@1.1.0,skills/work-product/design-handoff/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S141,立项受理与项目章程,low,未列出必要依赖,work-operations@1.0.0,skills/work-operations/project-planning/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S142,工作项管理,low,board.read,work-product@1.1.0,skills/work-product/work-item-management/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S143,基线偏差状态汇报,low,board.read,work-operations@1.0.0,skills/work-operations/status-reporting/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S144,容量规划,medium,board.read,work-operations@1.0.0,skills/work-operations/capacity-planning/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S145,变更请求,medium,未列出必要依赖,work-operations@1.0.0,skills/work-operations/change-request/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S148,流程说明文档,low,未列出必要依赖,work-operations@1.0.0,skills/work-operations/process-documentation/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S153,会议主持与引导,low,未列出必要依赖,work-operations@1.0.0,skills/work-operations/meeting-facilitation/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S154,执行计划,low,未列出必要依赖,work-operations@1.0.0,skills/work-operations/execution-plan/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S155,经营复盘,low,knowledge.read,work-product@1.1.0,skills/work-product/business-review/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S156,持续改进,low,未列出必要依赖,work-operations@1.0.0,skills/work-operations/continuous-improvement/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S157,数据探索,low,"knowledge.read,sandbox.exec,warehouse.read",work-product@1.1.0 | work-research@1.0.1,skills/work-product/data-exploration/SKILL.md | skills/work-research/data-exploration/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S158,数据校验,low,sandbox.exec,work-research@1.0.1,skills/work-research/data-validation/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S160,SQL 查询,medium,未列出必要依赖,work-research@1.0.1,skills/work-research/sql-query/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S161,统计分析,low,data.read,work-product@1.1.0 | work-research@1.0.1,skills/work-product/statistical-analysis/SKILL.md | skills/work-research/statistical-analysis/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S162,KPI 体系设计,low,未列出必要依赖,work-product@1.1.0,skills/work-product/kpi-design/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S164,数据可视化,low,未列出必要依赖,work-research@1.0.1,skills/work-research/data-visualization-report/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S167,市场规模测算,low,"knowledge.read,sandbox.exec",work-research@1.0.1,skills/work-research/market-sizing/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S168,趋势分析,low,"knowledge.read,sandbox.exec,warehouse.read",work-research@1.0.1,skills/work-research/trend-analysis/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S169,知识综合 / 跨来源知识结构化,low,knowledge.read,work-research@1.0.1,skills/work-research/knowledge-synthesis-review/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S170,科学研究规划,low,knowledge.read,work-research@1.0.1,skills/work-research/scientific-research-planning/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S171,证据评审,low,"knowledge.read,sandbox.exec",work-research@1.0.1,skills/work-research/evidence-review/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S172,数据叙事,low,artifact.read,work-research@1.0.1,skills/work-research/data-storytelling/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S177,事件响应,high,未列出必要依赖,work-operations@1.0.0,skills/work-operations/incident-response/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S179,技术文档,medium,未列出必要依赖,work-engineering@1.0.0,skills/work-engineering/technical-documentation/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S187,支持分诊,low,ticket.read,work-customer-success@1.0.0,skills/work-customer-success/support-triage/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S188,支持回复起草,medium,未列出必要依赖,work-customer-success@1.0.0,skills/work-customer-success/draft-support-response/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S189,客户升级,medium,ticket.read,work-customer-success@1.0.0,skills/work-customer-success/customer-escalation/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S190,知识库文章,medium,未列出必要依赖,work-customer-success@1.0.0,skills/work-customer-success/kb-article/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S191,季度业务回顾准备,medium,未列出必要依赖,work-customer-success@1.0.0,skills/work-customer-success/qbr-preparation/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S192,续约风险挽留方案,medium,crm.read,work-customer-success@1.0.0,skills/work-customer-success/renewal-risk/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S193,客户声音,medium,未列出必要依赖,work-customer-success@1.0.0,skills/work-customer-success/voice-of-customer/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S194,支持运营,low,ticket.read,work-customer-success@1.0.0,skills/work-customer-success/support-operations/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S195,战略复盘,medium,未列出必要依赖,work-executive@1.0.0,skills/work-executive/strategy-review/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S196,董事会会议准备,high,未列出必要依赖,work-executive@1.0.0,skills/work-executive/board-meeting-preparation/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S197,决策记账,low,未列出必要依赖,work-executive@1.0.0,skills/work-executive/decision-logging/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S198,OKR 对齐,low,未列出必要依赖,work-executive@1.0.0,skills/work-executive/okr-alignment/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态
+S199,商业模式分析,medium,未列出必要依赖,work-executive@1.0.0,skills/work-executive/business-model-analysis/SKILL.md,仓库 eeef0cf35 · 需核对组织内就绪状态

@@ -1,0 +1,79 @@
+{
+  "colorSpace": "sRGB",
+  "version": "proposal-1",
+  "brand": {
+    "apricot": "#F69E46",
+    "pink": "#FF0A7C",
+    "magenta": "#F02AA8",
+    "ink": "#12080D"
+  },
+  "light": {
+    "canvas": "#F8F7F6",
+    "surface": "#FFFFFF",
+    "text": "#201F1D",
+    "muted": "#625C56",
+    "divider": "#E7E3DF",
+    "outline": "#8A827F",
+    "action": "#DB0758",
+    "onAction": "#FFFFFF",
+    "hover": "#B80050",
+    "pressed": "#92033D",
+    "link": "#B80050",
+    "selected": "#FFEDF3",
+    "focus": "#7B3D4B",
+    "disabled": "#F0F0EE",
+    "onDisabled": "#5C5C5C",
+    "warmFill": "#FFF3E4",
+    "warmText": "#904300",
+    "success": "#0B7967",
+    "warning": "#8A4C17",
+    "danger": "#B23A27",
+    "info": "#235CA4",
+    "enterprise": "#201F1D",
+    "enterpriseHover": "#000000",
+    "onEnterprise": "#FFFFFF"
+  },
+  "dark": {
+    "canvas": "#19171B",
+    "surface": "#252329",
+    "text": "#FAF8F6",
+    "muted": "#C8C2C5",
+    "divider": "#433D43",
+    "outline": "#99949D",
+    "action": "#FF82AC",
+    "onAction": "#28121D",
+    "hover": "#FF9CBD",
+    "pressed": "#F7699B",
+    "link": "#FF93B6",
+    "selected": "#482737",
+    "focus": "#FFB0C9",
+    "disabled": "#39353B",
+    "onDisabled": "#BFBAC2",
+    "warmFill": "#452E21",
+    "warmText": "#FFC894",
+    "success": "#7EDAC4",
+    "warning": "#FFC174",
+    "danger": "#FF978B",
+    "info": "#95C9FF",
+    "enterprise": "#FAF8F6",
+    "enterpriseHover": "#FFFFFF",
+    "onEnterprise": "#19171B"
+  },
+  "gradient": {
+    "angle": 100,
+    "stops": [
+      [
+        0,
+        "brand.apricot"
+      ],
+      [
+        0.52,
+        "brand.pink"
+      ],
+      [
+        1,
+        "brand.magenta"
+      ]
+    ]
+  }
+}
