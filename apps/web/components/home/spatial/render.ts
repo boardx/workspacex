@@ -1,15 +1,26 @@
 import * as T from "three";
 import { makeCampus } from "./campus";
-export function renderCampus(canvas: HTMLCanvasElement, tags: HTMLElement[], select: (i: number) => void) {
-  const context = canvas.getContext("webgl2", { alpha: true, antialias: true, powerPreference: "low-power" });
+export function renderCampus(
+  canvas: HTMLCanvasElement,
+  tags: HTMLElement[],
+  select: (i: number) => void,
+  { preset, lowPower, personal, stage }: { preset: number; lowPower: boolean; personal: boolean; stage: number },
+) {
+  const context = canvas.getContext("webgl2", { alpha: true, antialias: !lowPower, powerPreference: "low-power" });
   if (!context) throw new Error("WebGL 2 unavailable");
-  const engine = new T.WebGLRenderer({ canvas, context, alpha: true, antialias: true, powerPreference: "low-power" });
+  const engine = new T.WebGLRenderer({
+    canvas,
+    context,
+    alpha: true,
+    antialias: !lowPower,
+    powerPreference: "low-power",
+  });
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-11, 11, 5, -5, 0.1, 90);
-  const model = makeCampus();
+  const model = makeCampus(preset, stage, personal);
   const key = new T.DirectionalLight(0xfff4e7, 1.78);
   key.position.set(-5, 12, 6);
-  key.castShadow = true;
+  key.castShadow = !lowPower;
   Object.assign(key.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 0.1, far: 35 });
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.normalBias = 0.016;
@@ -20,7 +31,7 @@ export function renderCampus(canvas: HTMLCanvasElement, tags: HTMLElement[], sel
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = new T.Box3().setFromObject(model).min.y - 0.01;
   floor.receiveShadow = true;
-  engine.shadowMap.enabled = true;
+  engine.shadowMap.enabled = !lowPower;
   engine.shadowMap.autoUpdate = false;
   engine.shadowMap.type = T.PCFSoftShadowMap;
   engine.shadowMap.needsUpdate = true;
@@ -35,7 +46,7 @@ export function renderCampus(canvas: HTMLCanvasElement, tags: HTMLElement[], sel
     frame = 0,
     stamp = 0;
   const clamp = T.MathUtils.clamp;
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const still = lowPower || matchMedia("(prefers-reduced-motion: reduce)").matches;
   function redraw() {
     if (!frame) frame = requestAnimationFrame(paint);
   }
@@ -63,16 +74,19 @@ export function renderCampus(canvas: HTMLCanvasElement, tags: HTMLElement[], sel
     camera.updateMatrixWorld();
     for (const [i, tag] of tags.entries()) {
       const p = new T.Vector3((i - 1) * 6.6, 3.75, -1.1).project(camera);
-      const m = tag.offsetWidth / 2 + 6;
-      tag.style.left = clamp(width * (1 + p.x) * 0.5, m, width - m) + "px";
-      tag.style.top = clamp(height * (1 - p.y) * 0.5, 36, height - 40) + "px";
       tag.hidden = zone !== -1 && zone !== i;
+      const m = tag.offsetWidth / 2 + 3;
+      const anchored = width < 625 && zone < 0;
+      const x = anchored ? ((i + 0.5) * width) / 3 : width * (1 + p.x) * 0.5;
+      tag.style.left = clamp(x, m, width - m) + "px";
+      tag.style.top =
+        clamp(height * (1 - p.y) * 0.5 - (anchored && width < 340 && i === 1 ? 25 : 0), 36, height - 40) + "px";
     }
     engine.render(scene, camera);
     if (Math.abs(cx - targetX) + Math.abs(scale - targetScale) > 0.001) redraw();
   }
   const observer = new ResizeObserver(() => {
-    engine.setPixelRatio(Math.min(2, Math.max(1.4, window.devicePixelRatio)));
+    engine.setPixelRatio(lowPower ? 1 : Math.min(1.75, Math.max(1.25, window.devicePixelRatio)));
     engine.setSize(Math.max(canvas.clientWidth, 1), Math.max(canvas.clientHeight, 1), false);
     redraw();
   });

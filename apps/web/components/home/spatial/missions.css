@@ -1,0 +1,337 @@
+.wx-home .wx-sheet:has(.nx-config, .wx-comms, .nx-flow, .nx-cost, .nx-document) {
+  width: min(560px, calc(100% - 26px));
+}
+.wx-home .nx-config {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.wx-home .nx-segment {
+  display: flex;
+  align-items: stretch;
+  background: #eae9ebbb;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 11px;
+}
+.wx-home .nx-segment button {
+  font-size: 13px;
+  min-height: 31px;
+  padding: 0 12px;
+  flex: 1;
+  color: #696872;
+  white-space: nowrap;
+  gap: 6px;
+  border-radius: 9px;
+}
+.wx-home .nx-segment button[aria-pressed="true"],
+.wx-home .nx-segment button:hover {
+  background: white;
+  box-shadow: 0 1px 4px #23202a14;
+  color: #23232a;
+  font-weight: 600;
+}
+.wx-home .nx-blueprints {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.wx-home .nx-blueprints button {
+  position: relative;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--tone-bg);
+  padding-top: 10px;
+  text-align: left;
+}
+.wx-home .nx-blueprints button[aria-pressed="true"],
+.wx-home .nx-cost button[aria-pressed="true"] {
+  border-color: var(--pink);
+  box-shadow: 0 0 0 1px var(--pink);
+}
+.nx-blueprints button > svg {
+  position: absolute;
+  right: 9px;
+  bottom: 20px;
+  padding: 2px;
+  color: #fff;
+  border-radius: 50%;
+  background: var(--pink);
+}
+.nx-blueprints img,
+.nx-selected img {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+.nx-selected {
+  background: var(--tone-bg);
+  border-radius: 14px;
+  padding: 15px;
+}
+.nx-blueprints button span {
+  padding: 11px 9px;
+  display: block;
+  background: #fff;
+}
+.wx-home .nx-blueprints small,
+.wx-home .nx-cost small,
+.wx-home .nx-reward small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.wx-home .nx-config > p {
+  font-size: 13px;
+  line-height: 1.65;
+}
+.wx-home .nx-detail {
+  padding: 10px 13px;
+  background: #f7f7f9;
+  border-radius: 10px;
+}
+.wx-home .nx-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 17px;
+}
+.wx-home .nx-options button {
+  justify-content: flex-start;
+  font-size: 13px;
+  min-height: 38px;
+}
+.wx-home .nx-options i {
+  background: #dcdbe0;
+  height: 21px;
+  width: 35px;
+  border-radius: 14px;
+  margin-left: auto;
+  flex: none;
+  padding: 3px;
+  transition: background 0.2s;
+}
+.wx-home .nx-options i::before {
+  content: "";
+  display: block;
+  border-radius: 50%;
+  height: 15px;
+  width: 15px;
+  background: white;
+  box-shadow: 0 1px 3px #17112233;
+  transition: transform 0.16s;
+}
+.wx-home .nx-options [aria-checked="true"] i {
+  background: #168760;
+}
+.wx-home .nx-options [aria-checked="true"] i::before {
+  transform: translateX(14px);
+}
+.nx-config .wx-actions {
+  justify-content: space-between;
+}
+.wx-home .nx-bar,
+.wx-home .nx-transfer,
+.wx-home .nx-inspect strong,
+.wx-home .nx-reward {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.wx-home .nx-bar {
+  justify-content: space-between;
+}
+.wx-home .nx-reward {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(110deg, #e2f5e7, #f4f9eb);
+  color: #12614d;
+}
+.wx-home .nx-reward small {
+  color: #426855;
+}
+.wx-home .nx-reward[data-testid="achievement"] {
+  background:
+    radial-gradient(circle at 96% 25%, #ffca67 0 3px, transparent 4px),
+    radial-gradient(circle at 86% 60%, #f18393 0 4px, transparent 5px),
+    radial-gradient(circle at 90% 36%, #22ad77 0 2px, transparent 3px), linear-gradient(115deg, #def6e7, #fffae4);
+}
+.nx-reward[data-testid="achievement"] svg {
+  animation: nx-grow 0.6s both;
+}
+@keyframes nx-grow {
+  from {
+    transform: rotate(-12deg) scale(0.55);
+  }
+  70% {
+    transform: rotate(8deg) scale(1.22);
+  }
+  to {
+    transform: none;
+  }
+}
+.wx-home .nx-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wx-home .nx-flow button {
+  display: flex;
+  padding: 12px;
+  min-height: 54px;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 15px;
+  border-radius: 12px;
+}
+.wx-home .nx-flow button > span:not(.wx-face) {
+  display: flex;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+.wx-home .nx-flow button > span small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wx-home .nx-flow button > svg:first-child {
+  color: var(--violet);
+}
+.wx-home .nx-flow button.nx-ok > svg:first-child {
+  color: #168760;
+}
+.wx-home .nx-flow button:not(:disabled):hover {
+  background: var(--rose);
+}
+.wx-home .nx-flow button:disabled {
+  background: #f7f7f8;
+  color: #64646c;
+  cursor: default;
+}
+.wx-home .nx-flow button > i {
+  width: 7px;
+  height: 7px;
+  background: var(--pink);
+  border-radius: 50%;
+}
+.wx-home .nx-facts,
+.wx-home .nx-document {
+  padding: 14px 16px;
+  background: #f7f7fa;
+  border-radius: 13px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.wx-home .nx-facts small {
+  display: block;
+  color: var(--muted);
+  margin-top: 8px;
+}
+.wx-home .nx-facts strong {
+  font-size: 15px;
+}
+.wx-home .nx-document {
+  white-space: pre-line;
+}
+.wx-home .nx-cost {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 13px;
+}
+.wx-home .nx-cost button {
+  display: block;
+  padding: 15px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  text-align: left;
+}
+.wx-home .nx-inspect {
+  font-size: 14px;
+  line-height: 1.75;
+  background: #f5f2ff;
+  color: #533c9c;
+  padding: 13px 15px;
+  border-radius: 13px;
+}
+.wx-home .nx-inspect.check {
+  color: #116856;
+  background: #eaf8f3;
+}
+.wx-home .nx-transfer {
+  font-size: 12px;
+  color: var(--muted);
+  margin: -6px 8px;
+}
+@media (max-width: 540px) {
+  .wx-home .nx-segment button {
+    min-height: 35px;
+  }
+  .wx-home .nx-blueprints {
+    gap: 6px;
+  }
+  .wx-home .nx-blueprints button {
+    border-radius: 9px;
+  }
+  .wx-home .nx-blueprints button span {
+    padding: 9px 5px;
+    white-space: nowrap;
+  }
+  .nx-blueprints button > svg {
+    top: 3px;
+    right: 3px;
+    width: 14px;
+    height: 14px;
+  }
+  .wx-home .nx-blueprints strong {
+    font-size: 12px;
+  }
+  .wx-home .nx-blueprints small {
+    font-size: 10px;
+  }
+  .wx-home .nx-options {
+    gap: 6px;
+  }
+  .wx-home .nx-options button {
+    font-size: 12px;
+    min-height: 44px;
+    gap: 4px;
+  }
+  .wx-home .nx-options button svg {
+    width: 14px;
+  }
+  .wx-home .nx-cost button {
+    font-size: 13px;
+    padding: 12px 9px;
+  }
+  .wx-home .nx-flow button {
+    padding: 10px 3px;
+    gap: 9px;
+  }
+  .wx-home .wx-sheet .wx-btn {
+    min-height: 42px;
+  }
+  .wx-home .nx-save {
+    min-height: 45px;
+  }
+}
+@media (max-width: 370px) {
+  .wx-home .nx-options button svg {
+    display: none;
+  }
+  .wx-home .nx-cost button {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wx-home .nx-reward svg {
+    animation: none;
+  }
+  .wx-home * {
+    transition-duration: 0s;
+  }
+}

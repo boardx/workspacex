@@ -3,7 +3,14 @@ import Image from "next/image";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowRight,
-  ArrowUp,
+  PenLine,
+  Bell,
+  BellOff,
+  MessageSquare,
+  Video,
+  UsersRound,
+  UserRound,
+  SlidersHorizontal,
   ArrowUpRight,
   Check,
   ChevronDown,
@@ -28,6 +35,10 @@ import { Artifact } from "./Artifacts";
 import "./header.css";
 import "./map.css";
 import "./home.css";
+import { MissionPanel, MissionStrip } from "./Missions";
+import { useCollaboration } from "./use-collaboration";
+import { blueprints, level } from "./mission";
+import "./dashboard.css";
 type Pane = "search" | "members" | "review" | "new" | "item" | "draft" | "scope" | "help" | "sent";
 type Preview = keyof typeof states;
 const titles: Record<Pane, string> = {
@@ -57,7 +68,15 @@ const verdicts = [
   "整理 AI 抽取会议承诺，复核 AI 对比路线图后标出了范围差异。",
   "整理 AI 提取访谈片段，复核 AI 标记了研究样本的局限。",
 ];
-export function SpatialHome({ onRoute }: { onRoute?: (href: string, label: string) => void }) {
+export function SpatialHome({
+  onRoute,
+  onPlan,
+  onMount,
+}: {
+  onRoute?: (href: string, label: string) => void;
+  onPlan?: (choice: number) => void;
+  onMount?: (complete: (result: string) => void) => () => void;
+}) {
   const [zone, locate] = useState(-1),
     [pane, show] = useState<Pane | null>(null);
   const [focus, pick] = useState(0),
@@ -66,14 +85,35 @@ export function SpatialHome({ onRoute }: { onRoute?: (href: string, label: strin
   const [history, log] = useState<Record<number, string>>({}),
     [past, archive] = useState(false);
   const [scope, limit] = useState(-1),
-    [prompt, write] = useState(""),
     [query, find] = useState(""),
     [invalid, invalidInput] = useState(false);
   const [favorites, save] = useState<number[]>([]);
   const [preview, state] = useState<Preview | null>(null);
-  const [draft, keep] = useState("");
+
+  const team = useCollaboration(zone, select, (i, text) => {
+    log((old) => {
+      const changed = { ...old };
+      if (text) changed[i] = text;
+      else delete changed[i];
+      return changed;
+    });
+    archive(!!text);
+  });
+  const [savedDraft, saved] = useState("");
+  const prompt = team.note,
+    write = team.remember;
+  const draft = savedDraft === prompt ? prompt : "",
+    keep = saved;
+  const preset = blueprints[team.config.preset]!;
+  const personal = team.mode === "personal";
+  const dialog = team.panel;
+  useEffect(() => onMount?.((result) => log((old) => ({ ...old, 0: result }))), [onMount]);
+  useEffect(() => {
+    if (team.index === 0 && team.mission.decision) onPlan?.(team.mission.decision.includes("轮架") ? 1 : 0);
+  }, [team.mission.decision, team.index, onPlan]);
   function select(i: number) {
     locate(i);
+    if (i >= 0) archive(false);
     limit(i);
   }
   function choose(i: number) {
@@ -105,11 +145,13 @@ export function SpatialHome({ onRoute }: { onRoute?: (href: string, label: strin
     return () => window.removeEventListener("keydown", keys);
   }, []);
   function acknowledge(value: string) {
+    if (task === 0) onPlan?.(choice);
     log((v) => ({ ...v, [task]: value }));
     show("sent");
   }
   function handle(i: number) {
     review(i);
+    select(i);
     option(0);
     show(history[i] ? "sent" : "review");
   }
@@ -147,7 +189,7 @@ export function SpatialHome({ onRoute }: { onRoute?: (href: string, label: strin
         return (
           <>
             <p>BoardX 创新团队 · 设计预览</p>
-            <p>当前为本地演示。成员状态、AI 复核和待办均为样例，决定只保留到本次刷新前。</p>
+            <p>成员、会议和 AI 均为模拟。本次工作只保留到页面刷新前。用一条聊天证据和一份会议决定培育共创树。</p>
             <button className="wx-btn" data-testid="team-detail" onClick={() => show("members")}>
               查看在线成员
             </button>
@@ -272,8 +314,8 @@ export function SpatialHome({ onRoute }: { onRoute?: (href: string, label: strin
                 className="wx-text"
                 data-testid="ask-about"
                 onClick={() => {
-                  limit(item.zone);
-                  write("整理「" + item.title + "」的下一步");
+                  select(item.zone);
+                  write("整理「" + item.title + "」的下一步", item.zone);
                   invalidInput(false);
                   show("draft");
                 }}
@@ -414,6 +456,15 @@ export function SpatialHome({ onRoute }: { onRoute?: (href: string, label: strin
             <span>搜索工作</span>
             <kbd>⌘ K</kbd>
           </button>
+          <button
+            className="wx-icon nx-notice"
+            data-testid="inbox"
+            aria-label={"通知，" + team.remaining + " 条未读"}
+            onClick={() => team.visit("notifications")}
+          >
+            {team.config.quiet ? <BellOff size={19} /> : <Bell size={19} />}
+            {!team.config.quiet && team.remaining > 0 && <b>{team.remaining}</b>}
+          </button>
           <button className="wx-btn" data-testid="create" onClick={() => show("new")}>
             <Plus size={17} />
             新建
@@ -422,19 +473,24 @@ export function SpatialHome({ onRoute }: { onRoute?: (href: string, label: strin
       </header>
       <main className="wx-main">
         <div className="wx-welcome">
-          <h1>
-            你好，usamshen <Sun className="wx-sun" size={26} />
-          </h1>
-          <div className="wx-actions">
-            {rooms.map((r, i) => {
-              const Icon = roomIcons[i]!;
-              return (
-                <button data-testid={"quick-" + i} key={i} className="wx-quick" onClick={() => go(r.href, r.title)}>
-                  <Icon size={16} />
-                  {["启动工作坊", "AI 转型咨询", "深度研究"][i]}
-                </button>
-              );
-            })}
+          <div className="nx-greeting">
+            <h1>
+              你好，usamshen <Sun className="wx-sun" size={24} />
+            </h1>
+          </div>
+          <div className="wx-actions nx-actions">
+            <button className="wx-quick" data-testid="start-chat" onClick={() => team.visit("chat", team.index)}>
+              <MessageSquare size={16} />
+              团队消息
+            </button>
+            <button className="wx-quick" data-testid="start-meet" onClick={() => team.visit("meet", team.index)}>
+              <Video size={17} />
+              视频会议
+            </button>
+            <button className="wx-quick" data-testid="space-settings" onClick={() => team.visit("spaces")}>
+              <SlidersHorizontal size={16} />
+              配置空间
+            </button>
           </div>
         </div>
         {preview ? (
@@ -458,8 +514,51 @@ export function SpatialHome({ onRoute }: { onRoute?: (href: string, label: strin
         ) : (
           <>
             <div className="wx-pair">
-              <div className="wx-suite">
-                <TeamMap zone={zone} select={select} roster={() => show("members")} open={openRoom} />
+              <div className={"wx-suite nx-look-" + team.config.preset} data-testid="studio-suite">
+                <div className="nx-top">
+                  <div className="nx-segment">
+                    <button
+                      data-testid="mode-team"
+                      aria-pressed={!personal}
+                      onClick={() => {
+                        team.switchMode("team");
+                        invalidInput(false);
+                      }}
+                    >
+                      <UsersRound size={16} />
+                      团队
+                    </button>
+                    <button
+                      data-testid="mode-personal"
+                      aria-pressed={personal}
+                      onClick={() => {
+                        team.switchMode("personal");
+                        invalidInput(false);
+                      }}
+                    >
+                      <UserRound size={15} />
+                      个人
+                    </button>
+                  </div>
+                  <button className="nx-preset" data-testid="switch-space" onClick={() => team.visit("spaces")}>
+                    {preset.name}
+                    <ChevronDown size={15} />
+                  </button>
+                  {personal && team.config.quiet ? (
+                    <span className="nx-focus-state">
+                      <BellOff size={15} />
+                      专注中
+                    </span>
+                  ) : null}
+                </div>
+                <TeamMap
+                  session={team}
+                  progress={level(team.mission)}
+                  zone={zone}
+                  select={select}
+                  roster={() => show("members")}
+                  open={openRoom}
+                />
                 <div className="wx-composer">
                   <form
                     data-testid="composer"
@@ -475,7 +574,15 @@ export function SpatialHome({ onRoute }: { onRoute?: (href: string, label: strin
                       aria-label="和 AI 协作"
                       maxLength={1950}
                       value={prompt}
-                      placeholder={invalid ? "请先写下问题" : "想和 AI 一起完成什么？"}
+                      placeholder={
+                        invalid
+                          ? "请先写下问题"
+                          : personal
+                            ? "写下个人思路，AI 会先起草…"
+                            : scope < 0
+                              ? "想和 AI 一起完成什么？"
+                              : "让 AI 帮你整理" + rooms[scope]!.name + "…"
+                      }
                       aria-invalid={invalid}
                       onChange={(e) => {
                         write(e.target.value);
@@ -495,7 +602,8 @@ export function SpatialHome({ onRoute }: { onRoute?: (href: string, label: strin
                       <ChevronDown size={13} />
                     </button>
                     <button type="submit" data-testid="draft" aria-label="准备协作草稿" className="wx-send">
-                      <ArrowUp size={20} />
+                      <PenLine size={16} />
+                      <span>起草</span>
                     </button>
                   </form>
                   {invalid ? (
@@ -507,67 +615,81 @@ export function SpatialHome({ onRoute }: { onRoute?: (href: string, label: strin
                   ) : null}
                 </div>
               </div>
-              <aside className="wx-tasks" data-testid="tasks">
-                <header>
-                  <h2>
-                    {past ? "已处理" : "待我处理"}
-                    <b>{visible.length}</b>
-                  </h2>
-                  <button className="wx-text" data-testid="history" onClick={() => archive(!past)}>
-                    {past ? <Inbox size={15} /> : <Clock3 size={15} />}
-                    {past ? "待处理" : "已处理"}
-                  </button>
-                </header>
-                {visible.length ? (
-                  visible.map((i) => {
-                    const t = queue[i]!;
-                    return (
-                      <button key={i} data-testid={"task-" + i} onClick={() => handle(i)} className="wx-task">
-                        <Face id={i === 0 ? 0 : -1} />
-                        <span className="wx-body">
-                          <span className="wx-who">
-                            {t.by}
-                            <small>{t.time}</small>
-                          </span>
-                          <strong>{history[i] ?? t.title}</strong>
-                          <small>{t.source}</small>
-                        </span>
-                        <ChevronRight size={16} />
-                      </button>
-                    );
-                  })
+              <div className="nx-side">
+                {team.config.showGame ? (
+                  <MissionStrip session={team} />
                 ) : (
-                  <div className="wx-empty" data-testid="empty">
-                    {past ? "还没有处理记录" : "这里的工作已处理完"}
-                    <button
-                      className="wx-link"
-                      data-testid="back-inbox"
-                      onClick={() => {
-                        archive(!past);
-                        select(-1);
-                      }}
-                    >
-                      {past ? "查看待办" : "查看记录"}
-                    </button>
-                  </div>
-                )}
-                {room && visible.length > 0 ? (
-                  <div className="wx-brief" data-testid="room-brief">
-                    <strong>{past ? "协作记录" : "为什么需要你"}</strong>
-                    <p>{past ? history[zone] : evidence[zone]}</p>
-                    <button className="wx-link" data-testid="jump-review" onClick={() => handle(zone)}>
-                      {past ? "查看记录" : queue[zone]!.action}
-                      <ArrowRight size={14} />
-                    </button>
-                  </div>
-                ) : null}
-                {zone >= 0 ? (
-                  <button className="wx-text wx-all" data-testid="clear-room" onClick={() => select(-1)}>
-                    <X size={14} />
-                    取消空间筛选
+                  <button
+                    className="nx-progress"
+                    data-testid="challenge"
+                    onClick={() => team.visit("quest", team.index)}
+                  >
+                    查看{rooms[team.index]!.name}的协作记录
+                    <ArrowRight size={16} />
                   </button>
-                ) : null}
-              </aside>
+                )}
+                <aside className="wx-tasks" data-testid="tasks">
+                  <header>
+                    <h2>
+                      {past ? "已处理" : "待我处理"}
+                      <b>{visible.length}</b>
+                    </h2>
+                    <button className="wx-text" data-testid="history" onClick={() => archive(!past)}>
+                      {past ? <Inbox size={15} /> : <Clock3 size={15} />}
+                      {past ? "待处理" : "已处理"}
+                    </button>
+                  </header>
+                  {visible.length ? (
+                    visible.map((i) => {
+                      const t = queue[i]!;
+                      return (
+                        <button key={i} data-testid={"task-" + i} onClick={() => handle(i)} className="wx-task">
+                          <Face id={i === 0 ? 0 : -1} />
+                          <span className="wx-body">
+                            <span className="wx-who">
+                              {t.by}
+                              <small>{t.time}</small>
+                            </span>
+                            <strong>{history[i] ?? t.title}</strong>
+                            <small>{t.source}</small>
+                          </span>
+                          <ChevronRight size={16} />
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <div className="wx-empty" data-testid="empty">
+                      {past ? "还没有处理记录" : "这里的工作已处理完"}
+                      <button
+                        className="wx-link"
+                        data-testid="back-inbox"
+                        onClick={() => {
+                          archive(!past);
+                          select(-1);
+                        }}
+                      >
+                        {past ? "查看待办" : "查看记录"}
+                      </button>
+                    </div>
+                  )}
+                  {room && visible.length > 0 ? (
+                    <div className="wx-brief" data-testid="room-brief">
+                      <strong>{past ? "协作记录" : "为什么需要你"}</strong>
+                      <p>{past ? history[zone] : evidence[zone]}</p>
+                      <button className="wx-link" data-testid="jump-review" onClick={() => handle(zone)}>
+                        {past ? "查看记录" : queue[zone]!.action}
+                        <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  ) : null}
+                  {zone >= 0 ? (
+                    <button className="wx-text wx-all" data-testid="clear-room" onClick={() => select(-1)}>
+                      <X size={14} />
+                      取消空间筛选
+                    </button>
+                  ) : null}
+                </aside>
+              </div>
             </div>
             <ContinueWork
               favorites={favorites}
@@ -579,7 +701,9 @@ export function SpatialHome({ onRoute }: { onRoute?: (href: string, label: strin
           </>
         )}
       </main>
-      {pane ? (
+      {dialog ? (
+        <MissionPanel session={team} route={go} />
+      ) : pane ? (
         <Sheet title={pane === "item" ? item.title : titles[pane]} close={() => show(null)}>
           {sheet()}
         </Sheet>
