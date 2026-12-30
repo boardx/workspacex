@@ -327,4 +327,27 @@ describe("synthesizePersonalTranscription (Realtime Pulse + Post-Session + Canva
       ),
     ).rejects.toBeInstanceOf(PersonalTranscriptionNotFound);
   });
+
+  it("sanity-bounds estimatedMinutesSaved when resumed sessions span multi-day wall-clock durationMs (#8852)", async () => {
+    const multiDayResumedRecord = {
+      ...sampleRecord,
+      sessionId: "00000000-0000-4000-8000-000000008852",
+      durationMs: 2_202_000_000, // ~25.5 days wall-clock gap
+    };
+    const deps = createFakeDeps({
+      records: [multiDayResumedRecord],
+      memberships: new Set([`${USER_1}:${ORG_A}`]),
+    });
+
+    const res = await synthesizePersonalTranscription(
+      deps,
+      { userId: USER_1, orgId: ORG_A },
+      C.operations.synthesizePersonalTranscription.in.parse({
+        sessionId: multiDayResumedRecord.sessionId,
+      }),
+    );
+
+    expect(res.meetingDynamics.estimatedMinutesSaved).toBeGreaterThanOrEqual(8);
+    expect(res.meetingDynamics.estimatedMinutesSaved).toBeLessThanOrEqual(120);
+  });
 });

@@ -992,6 +992,14 @@ fn build_qwen_tts_command(
     cmd
 }
 
+fn checked_tts_text(text: &str) -> Result<String, VoiceError> {
+    let clean = clean_tts_text(text, 280);
+    if clean.trim().is_empty() {
+        return Err(VoiceError::bad_input("EMPTY_TEXT", "朗读文本为空"));
+    }
+    Ok(clean)
+}
+
 pub fn synthesize_local_speech_with_options(
     root_dir: &Path,
     models_dir: &Path,
@@ -1000,11 +1008,7 @@ pub fn synthesize_local_speech_with_options(
     language_override: Option<&str>,
     isolated: bool,
 ) -> Result<String, VoiceError> {
-    let clean: String = clean_tts_text(text, 280);
-    if clean.trim().is_empty() {
-        return Err(VoiceError::bad_input("EMPTY_TEXT", "朗读文本为空"));
-    }
-
+    let clean = checked_tts_text(text)?;
     let language = normalize_tts_language(language_override, &clean);
     let key = format!("{speaker}|{language}|{clean}");
     let cache = TTS_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
@@ -1012,6 +1016,48 @@ pub fn synthesize_local_speech_with_options(
         return Ok(hit);
     }
 
+    let (_, audio) = run_qwen_tts(root_dir, models_dir, &clean, speaker, language, isolated)?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(audio);
+    if let Ok(mut g) = cache.lock() {
+        if g.len() >= 128 {
+            g.clear();
+        }
+        g.insert(key, encoded.clone());
+    }
+    Ok(encoded)
+}
+
+/// A trial must execute the current runtime without reading or populating the playback cache.
+pub(crate) fn trial_local_speech(
+    root_dir: &Path,
+    models_dir: &Path,
+    text: &str,
+    speaker: &str,
+    isolated: bool,
+) -> Result<(&'static str, String), VoiceError> {
+    let clean = checked_tts_text(text)?;
+    let language = normalize_tts_language(None, &clean);
+    let (engine, audio) = run_qwen_tts(root_dir, models_dir, &clean, speaker, language, isolated)?;
+    if audio.get(8..12) != Some(b"WAVE") || extract_wav_data_pcm(&audio).is_none() {
+        return Err(VoiceError::execution(
+            "QWEN_TTS_INVALID_AUDIO",
+            "未生成有效的 WAV 音频",
+        ));
+    }
+    Ok((
+        engine,
+        base64::engine::general_purpose::STANDARD.encode(audio),
+    ))
+}
+
+fn run_qwen_tts(
+    root_dir: &Path,
+    models_dir: &Path,
+    clean: &str,
+    speaker: &str,
+    language: &str,
+    isolated: bool,
+) -> Result<(&'static str, Vec<u8>), VoiceError> {
     let wav = std::env::temp_dir().join(format!("wsx-tts-{}.wav", Uuid::new_v4()));
 
     let (dir, bin) = find_qwen_runtime_inner(root_dir, models_dir, isolated).ok_or_else(|| {
@@ -1034,7 +1080,7 @@ pub fn synthesize_local_speech_with_options(
         _ => "vivian",
     };
 
-    let mut cmd = build_qwen_tts_command(&dir, &bin, qwen_speaker, language, &wav, &clean);
+    let mut cmd = build_qwen_tts_command(&dir, &bin, qwen_speaker, language, &wav, clean);
 
     let bytes_result: Result<Vec<u8>, VoiceError> = cmd
         .output()
@@ -1050,15 +1096,10 @@ pub fn synthesize_local_speech_with_options(
         });
     let _ = fs::remove_file(&wav);
 
-    let raw_bytes = normalize_wav_pcm16_loudness(bytes_result?);
-    let encoded = base64::engine::general_purpose::STANDARD.encode(raw_bytes);
-    if let Ok(mut g) = cache.lock() {
-        if g.len() >= 128 {
-            g.clear();
-        }
-        g.insert(key, encoded.clone());
-    }
-    Ok(encoded)
+    Ok((
+        infer_tts_engine_id(&dir),
+        normalize_wav_pcm16_loudness(bytes_result?),
+    ))
 }
 
 pub fn synthesize_local_speech(

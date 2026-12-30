@@ -311,12 +311,15 @@ function TranscriptionSession({
         setOrgSkills(
           entries.map((e) => ({
             skillId: e.skillId,
+            stableCode: e.stableCode,
             name: e.name,
             description: e.description,
             orgId: e.orgId,
             tags: e.tags,
             enabled: e.enabled,
             mountableInChat: e.mountableInChat,
+            category: e.category,
+            archetype: e.archetype,
           })),
         );
       })
@@ -332,8 +335,8 @@ function TranscriptionSession({
   }, [sessionToken, localOnly, orgId, locale]);
 
   const rankedSkills = React.useMemo(
-    () => rankSkillEntriesForTranscript(orgSkills, session.content, session.tags ?? []),
-    [orgSkills, session.content, session.tags],
+    () => rankSkillEntriesForTranscript(orgSkills, session.content, session.tags ?? [], locale),
+    [orgSkills, session.content, session.tags, locale],
   );
 
   function navigateTo(href: string) {
@@ -475,7 +478,7 @@ function TranscriptionSession({
     }
   }
 
-  async function handleCreateWhiteboard(selectedTemplate: CanvasTemplateKey) {
+  async function handleCreateWhiteboard(selectedTemplate: CanvasTemplateKey, fabricMarkdown?: string) {
     const canvasSource =
       effectiveSynthesis.canvas.templateId === selectedTemplate
         ? effectiveSynthesis.canvas
@@ -496,6 +499,7 @@ function TranscriptionSession({
       const board = await materializeTranscriptToWhiteboard({
         sessionId: session.sessionId,
         canvas: canvasSource,
+        fabricMarkdown,
         orgId: localOnly ? null : orgId,
         userId: localOnly ? null : userId,
         projectId,
@@ -1341,6 +1345,8 @@ function TranscriptionSession({
           <aside className="min-w-0 lg:col-span-5">
             <TranscriptSynthesisStudio
               orgId={orgId ?? "guest-local-org"}
+              userId={localOnly ? null : userId}
+              projectId={projectId}
               locale={locale}
               sessionId={session.sessionId}
               sessionToken={sessionToken}
@@ -1369,9 +1375,11 @@ function TranscriptionSession({
               onJumpToTimestamp={handleJumpToTimestamp}
               onRunSkill={(skillId, opts) => void handleRunSkillInline(skillId, opts)}
               onOpenSkillInChat={(skillId, opts) => void handleOpenSkillInChat(skillId, opts)}
-              onCreateCanvas={(tpl) => void handleCreateWhiteboard(tpl)}
+              onCreateCanvas={(tpl, fabricMd) => void handleCreateWhiteboard(tpl, fabricMd)}
               creatingCanvas={creatingCanvas}
               linkedBoards={linkedBoards}
+              onBoardLinked={() => setLinkedBoards(readLinkedTranscriptBoards(session.sessionId))}
+              onNavigate={navigateTo}
               askingQuestion={askingQuestion}
               onAskQuestion={(q) => void handleAskQuestion(q)}
               onExportMarkdown={(md) => {

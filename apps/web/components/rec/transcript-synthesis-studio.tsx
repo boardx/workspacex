@@ -9,11 +9,8 @@ import {
   Check,
   Copy,
   Download,
-  ExternalLink,
   FileSpreadsheet,
   HelpCircle,
-  LayoutGrid,
-  MessageSquarePlus,
   Quote,
   RefreshCw,
   Sparkles,
@@ -30,6 +27,15 @@ import {
   TranscriptPyramidBriefCard,
   TranscriptRoiAndGovernanceBar,
 } from "@/components/rec/transcript-executive-copilot-cards";
+import { TranscriptFabricCanvasEmbed } from "@/components/rec/transcript-fabric-canvas-embed";
+import { TranscriptSkillShowcaseCard } from "@/components/rec/transcript-skill-showcase-card";
+import {
+  normalizeSynthesisSkillEntry,
+  rankSkillEntriesForTranscript,
+  type SkillShowcaseArchetype,
+  type SkillShowcaseCategory,
+  type SynthesisSkillEntry,
+} from "@/lib/transcript-skill-runner";
 import {
   formatTranscriptTimestamp,
   synthesizeLocalTranscriptFallback,
@@ -47,13 +53,17 @@ export type CanvasTemplateKey = TranscriptCanvasTemplateId;
 
 export interface SynthesisSkillOption {
   skillId: string;
+  stableCode?: string | null;
   name: string;
   description: string;
   orgId: string;
   tags: string[];
   enabled: boolean;
   recommendedScore?: number;
+  isRecommended?: boolean;
   mountableInChat?: boolean;
+  category?: SkillShowcaseCategory;
+  archetype?: SkillShowcaseArchetype;
 }
 
 const SUMMARY_TEMPLATE_META: ReadonlyArray<{
@@ -87,24 +97,43 @@ const CANVAS_TEMPLATE_META: ReadonlyArray<{
 /** Multi-org tenant-isolated WorkspaceX Skill filter for Transcript Synthesis Studio. */
 export function filterSynthesisSkills(
   catalog: readonly SynthesisSkillOption[],
-  options: { orgId: string; query?: string },
-): SynthesisSkillOption[] {
+  options: {
+    orgId: string;
+    query?: string;
+    categoryFilter?: "all" | "recommended" | SkillShowcaseCategory;
+    locale?: "zh-CN" | "en";
+  },
+): SynthesisSkillEntry[] {
   const q = options.query?.trim().toLowerCase() ?? "";
-  const out: SynthesisSkillOption[] = [];
+  const locale = options.locale ?? "zh-CN";
+  const categoryFilter = options.categoryFilter ?? "all";
+  const out: SynthesisSkillEntry[] = [];
   for (const s of catalog) {
     if (!s.enabled) continue;
     if (s.orgId !== "platform" && s.orgId !== options.orgId) continue;
+    const normalized = normalizeSynthesisSkillEntry(s, locale);
+    if (!normalized) continue;
+    if (categoryFilter === "recommended" && !normalized.isRecommended) continue;
+    if (
+      categoryFilter !== "all" &&
+      categoryFilter !== "recommended" &&
+      normalized.category !== categoryFilter
+    ) {
+      continue;
+    }
     if (q) {
-      const hay = `${s.name} ${s.description} ${s.tags.join(" ")}`.toLowerCase();
+      const hay = `${normalized.name} ${normalized.description} ${normalized.tags.join(" ")}`.toLowerCase();
       if (!hay.includes(q)) continue;
     }
-    out.push(s);
+    out.push(normalized);
   }
   return out;
 }
 
 export interface TranscriptSynthesisStudioProps {
   orgId: string;
+  userId?: string | null;
+  projectId?: string | null;
   locale?: "zh-CN" | "en-US" | string;
   sessionId?: string;
   sessionToken?: string | null;
@@ -134,17 +163,12 @@ export interface TranscriptSynthesisStudioProps {
   onCreateCanvas: (templateId: CanvasTemplateKey, mermaid: string) => void;
   creatingCanvas?: boolean;
   linkedBoards?: readonly LinkedTranscriptBoard[];
+  onBoardLinked?: (board: LinkedTranscriptBoard) => void;
+  onNavigate?: (href: string) => void;
   askingQuestion?: boolean;
   onAskQuestion?: (question: string) => void;
   onExportMarkdown?: (markdown: string) => void;
   onExportActionsCsv?: (csv: string) => void;
-}
-
-function groupBadgeTone(group: string): "neutral" | "success" | "warning" | "danger" {
-  if (group === "decisions" || group === "q_s") return "success";
-  if (group === "actions" || group === "q_o") return "warning";
-  if (group === "risks" || group === "q_w" || group === "q_t") return "danger";
-  return "neutral";
 }
 
 /**
@@ -168,8 +192,10 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
   const [canvasTemplate, setCanvasTemplate] = useState<CanvasTemplateKey>(
     props.initialCanvasTemplate ?? "mind_map",
   );
-  const [showMermaidCode, setShowMermaidCode] = useState(false);
   const [skillQuery, setSkillQuery] = useState("");
+  const [skillCategoryFilter, setSkillCategoryFilter] = useState<
+    "all" | "recommended" | SkillShowcaseCategory
+  >("all");
   const [redactPii, setRedactPii] = useState(false);
   const [distilling, setDistilling] = useState(false);
   const [distilledCount, setDistilledCount] = useState<number | null>(null);
@@ -238,9 +264,26 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
 
   const hasText = activeSynthesis.hasContent;
 
+  const normalizedCatalog = useMemo(() => {
+    const localeCode = isZh ? "zh-CN" : "en";
+    const needsRanking = props.skills.some((s) => s.isRecommended === undefined);
+    if (needsRanking) {
+      return rankSkillEntriesForTranscript(props.skills, props.finalizedText, [], localeCode);
+    }
+    return props.skills
+      .map((s) => normalizeSynthesisSkillEntry(s, localeCode))
+      .filter((s): s is SynthesisSkillEntry => s !== null);
+  }, [props.skills, props.finalizedText, isZh]);
+
   const visibleSkills = useMemo(
-    () => filterSynthesisSkills(props.skills, { orgId: props.orgId, query: skillQuery }),
-    [props.skills, props.orgId, skillQuery],
+    () =>
+      filterSynthesisSkills(normalizedCatalog, {
+        orgId: props.orgId,
+        query: skillQuery,
+        categoryFilter: skillCategoryFilter,
+        locale: isZh ? "zh-CN" : "en",
+      }),
+    [normalizedCatalog, props.orgId, skillQuery, skillCategoryFilter, isZh],
   );
 
   const activeDeliverable = props.skillDeliverable ?? activeSynthesis.skillDeliverable;
@@ -791,7 +834,7 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
                   type="search"
                   value={skillQuery}
                   onChange={(e) => setSkillQuery(e.target.value)}
-                  placeholder={isZh ? "搜索 WorkspaceX 技能…" : "Search WorkspaceX Skills..."}
+                  placeholder={isZh ? "按技能名称、场景或产出形式搜索…" : "Search Skills by name or output format..."}
                   className="h-9 min-w-44 flex-1 text-12"
                 />
                 <label className="flex cursor-pointer items-center gap-2 text-12 text-muted-foreground">
@@ -805,76 +848,32 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
                 </label>
               </div>
 
-              {props.skillsLoading ? (
-                <div data-testid="rec-skills-loading" className="flex flex-col gap-2 motion-safe:animate-pulse">
-                  <div className="h-16 rounded-lg bg-muted" />
-                  <div className="h-16 rounded-lg bg-muted" />
-                </div>
-              ) : visibleSkills.length === 0 ? (
+              {normalizedCatalog.length > 0 && (
                 <div
-                  data-testid="rec-skills-empty"
-                  className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-muted/30 p-6 text-center"
+                  data-testid="rec-skill-category-bar"
+                  className="flex flex-wrap items-center gap-1.5"
                 >
-                  <Wand2 aria-hidden className="size-5 text-muted-foreground" />
-                  <p className="text-12 text-muted-foreground">
-                    {skillQuery.trim()
-                      ? isZh ? "没有匹配的技能，请尝试更换搜索词。" : "No matching Skills found."
-                      : isZh
-                        ? "当前组织暂无已启用的技能。前往技能中心启用或创建技能后，可在此一键提炼或带入对话。"
-                        : "No enabled Skills in this organization yet. Open Skill Center to enable or author Skills."}
-                  </p>
-                  <Button asChild size="xs" variant="outline">
-                    <Link href="/skill">{isZh ? "前往技能中心" : "Open Skill Center"}</Link>
-                  </Button>
-                </div>
-              ) : (
-                <ul className="grid grid-cols-1 gap-2.5">
-                  {visibleSkills.slice(0, 12).map((sk) => (
-                    <li
-                      key={sk.skillId}
-                      className="flex flex-col justify-between gap-2.5 rounded-lg border border-border bg-background p-3 sm:flex-row sm:items-center"
+                  {(
+                    [
+                      { id: "all", zh: `全部技能 (${normalizedCatalog.length})`, en: `All (${normalizedCatalog.length})` },
+                      { id: "recommended", zh: "适合本场", en: "Best Match" },
+                      { id: "meeting", zh: "会议与风险", en: "Meeting & Risk" },
+                      { id: "product", zh: "执行与规格", en: "Product & Action" },
+                      { id: "research", zh: "研究与检索", en: "Research & Search" },
+                    ] as const
+                  ).map((cat) => (
+                    <Button
+                      key={cat.id}
+                      type="button"
+                      size="xs"
+                      variant={skillCategoryFilter === cat.id ? "primary" : "outline"}
+                      data-testid={`rec-skill-filter-${cat.id}`}
+                      onClick={() => setSkillCategoryFilter(cat.id)}
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate text-13 font-medium text-foreground">{sk.name}</p>
-                          {(sk.recommendedScore ?? 0) > 0 && (
-                            <Badge tone="success">{isZh ? "智能推荐" : "Recommended"}</Badge>
-                          )}
-                        </div>
-                        <p className="mt-0.5 line-clamp-2 text-12 text-muted-foreground">{sk.description}</p>
-                      </div>
-                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="primary"
-                          data-testid={`run-skill-${sk.skillId}`}
-                          disabled={props.runningSkillId === sk.skillId}
-                          onClick={() => props.onRunSkill(sk.skillId, { redactPii })}
-                        >
-                          {props.runningSkillId === sk.skillId
-                            ? isZh ? "生成中…" : "Running…"
-                            : isZh ? "运行技能" : "Run Skill"}
-                        </Button>
-                        {props.onOpenSkillInChat && (
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="outline"
-                            data-testid={`chat-skill-${sk.skillId}`}
-                            disabled={props.openingChatSkillId === sk.skillId}
-                            onClick={() => props.onOpenSkillInChat?.(sk.skillId, { redactPii })}
-                          >
-                            <MessageSquarePlus aria-hidden className="size-3.5" />
-                            {props.openingChatSkillId === sk.skillId
-                              ? isZh ? "跳转中…" : "Opening…"
-                              : isZh ? "进对话深加工" : "In Chat"}
-                          </Button>
-                        )}
-                      </div>
-                    </li>
+                      {isZh ? cat.zh : cat.en}
+                    </Button>
                   ))}
-                </ul>
+                </div>
               )}
 
               {activeDeliverable && (
@@ -922,6 +921,61 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
                   </pre>
                 </div>
               )}
+
+              {props.skillsLoading ? (
+                <div data-testid="rec-skills-loading" className="flex flex-col gap-2 motion-safe:animate-pulse">
+                  <div className="h-24 rounded-lg bg-muted" />
+                  <div className="h-24 rounded-lg bg-muted" />
+                </div>
+              ) : visibleSkills.length === 0 ? (
+                <div
+                  data-testid="rec-skills-empty"
+                  className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-muted/30 p-6 text-center"
+                >
+                  <Wand2 aria-hidden className="size-5 text-muted-foreground" />
+                  <p className="text-12 text-muted-foreground">
+                    {skillQuery.trim() || skillCategoryFilter !== "all"
+                      ? isZh ? "当前筛选条件下暂无匹配技能，可切换分类或更换搜索词。" : "No matching Skills under current filter."
+                      : isZh
+                        ? "当前组织暂无已启用的技能。前往技能中心启用或创建技能后，可在此预览产出效果或带入对话。"
+                        : "No enabled Skills in this organization yet. Open Skill Center to enable or author Skills."}
+                  </p>
+                  {skillCategoryFilter !== "all" ? (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => setSkillCategoryFilter("all")}
+                    >
+                      {isZh ? "查看全部技能" : "Show All Skills"}
+                    </Button>
+                  ) : (
+                    <Button asChild size="xs" variant="outline">
+                      <Link href="/skill">{isZh ? "前往技能中心" : "Open Skill Center"}</Link>
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <ul className="grid grid-cols-1 gap-3">
+                  {visibleSkills.slice(0, 14).map((sk) => (
+                    <TranscriptSkillShowcaseCard
+                      key={sk.skillId}
+                      skill={sk}
+                      synthesis={activeSynthesis}
+                      isZh={isZh}
+                      isRunning={props.runningSkillId === sk.skillId}
+                      isOpeningChat={props.openingChatSkillId === sk.skillId}
+                      isActiveDeliverable={activeDeliverable?.skillId === sk.skillId}
+                      onRun={() => props.onRunSkill(sk.skillId, { redactPii })}
+                      onOpenInChat={
+                        props.onOpenSkillInChat
+                          ? () => props.onOpenSkillInChat?.(sk.skillId, { redactPii })
+                          : undefined
+                      }
+                    />
+                  ))}
+                </ul>
+              )}
             </div>
           )}
 
@@ -949,99 +1003,24 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
                 ))}
               </div>
 
-              <div
-                data-testid="rec-canvas-visual-preview"
-                className="flex flex-col gap-2.5 rounded-lg border border-border bg-muted/30 p-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-12 font-medium text-foreground">
-                    <LayoutGrid aria-hidden className="size-3.5 text-primary" />
-                    {isZh
-                      ? `可视化画布预览（${activeSynthesis.canvas.nodes.length} 张便签 · ${activeSynthesis.canvas.edges.length} 条连线）`
-                      : `Visual Board Preview (${activeSynthesis.canvas.nodes.length} cards · ${activeSynthesis.canvas.edges.length} links)`}
-                  </span>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => setShowMermaidCode((v) => !v)}
-                  >
-                    {showMermaidCode
-                      ? isZh ? "收起 Mermaid 源码" : "Hide Mermaid"
-                      : isZh ? "查看 Mermaid 源码" : "View Mermaid"}
-                  </Button>
-                </div>
-
-                <div className="grid max-h-60 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
-                  {activeSynthesis.canvas.nodes.map((node, idx) => (
-                    <div
-                      key={node.id}
-                      className="flex flex-col gap-1 rounded-md border border-border bg-card p-2.5 text-12 shadow-sm"
-                    >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <Badge tone={groupBadgeTone(node.group)}>{node.group}</Badge>
-                        {node.timestampMs !== undefined && (
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="ghost"
-                            onClick={() => props.onJumpToTimestamp?.(node.timestampMs!)}
-                            className="h-5 px-1.5 font-mono text-11"
-                          >
-                            {formatTranscriptTimestamp(node.timestampMs)}
-                          </Button>
-                        )}
-                      </div>
-                      <p className="line-clamp-3 text-foreground">
-                        {`#${idx + 1} ${node.label}`}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-
-                <pre
-                  data-testid="canvas-mermaid-preview"
-                  className={`${showMermaidCode ? "block" : "sr-only"} overflow-x-auto rounded-md border border-border bg-background p-2.5 text-11 text-muted-foreground`}
-                >
-                  {activeSynthesis.canvas.mermaid}
-                </pre>
-              </div>
-
-              {props.linkedBoards && props.linkedBoards.length > 0 && (
-                <div data-testid="rec-linked-boards" className="flex flex-col gap-1.5">
-                  <span className="text-11 font-medium text-muted-foreground">
-                    {isZh ? "本场录音已生成的白板" : "Linked Whiteboards"}
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {props.linkedBoards.map((board) => (
-                      <Button key={board.boardId} asChild size="xs" variant="outline">
-                        <Link href={board.url}>
-                          <ExternalLink aria-hidden className="size-3" />
-                          <span className="max-w-48 truncate">{board.title}</span>
-                        </Link>
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex justify-end">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="primary"
-                  data-testid="rec-create-whiteboard"
-                  disabled={Boolean(props.creatingCanvas)}
-                  onClick={() =>
-                    props.onCreateCanvas(canvasTemplate, activeSynthesis.canvas.mermaid)
-                  }
-                >
-                  <LayoutGrid aria-hidden className="size-4" />
-                  {props.creatingCanvas
-                    ? isZh ? "正在生成白板…" : "Creating Whiteboard…"
-                    : isZh ? "在白板中打开共创" : "Create Canvas Board"}
-                </Button>
-              </div>
+              <TranscriptFabricCanvasEmbed
+                isZh={isZh}
+                sessionId={props.sessionId}
+                title={props.title}
+                canvasTemplate={canvasTemplate}
+                synthesis={activeSynthesis}
+                orgId={props.orgId}
+                userId={props.userId}
+                projectId={props.projectId}
+                creatingCanvas={props.creatingCanvas}
+                linkedBoards={props.linkedBoards}
+                onJumpToTimestamp={props.onJumpToTimestamp}
+                onCreateStandaloneBoard={(tplId, fabricMd) =>
+                  props.onCreateCanvas(tplId, fabricMd)
+                }
+                onBoardLinked={props.onBoardLinked}
+                onNavigate={props.onNavigate}
+              />
             </div>
           )}
         </>

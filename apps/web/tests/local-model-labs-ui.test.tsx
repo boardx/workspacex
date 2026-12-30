@@ -87,11 +87,31 @@ describe("Local model labs", () => {
     fireEvent.click(run);
     await screen.findByText("本地回答");
     const call = fetchMock.mock.calls.find(([url]) => url === "/v1/capabilities/invoke");
+    expect(call?.[1]?.headers).not.toHaveProperty("x-workspacex-local-trial");
     expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
       capability: "text.generate",
       preferredModelId: "qwen3.5:4b",
       executionMode: "local-only",
       cloudAuthorized: false,
     });
+  });
+
+  it("keeps the regular speech lab compatible with the playback cache", async () => {
+    const tts = LOCAL_MODEL_LAB_SPECS.find(spec => spec.visualKind === "tts")!;
+    route.modelId = tts.slug;
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) =>
+      url.endsWith("/status")
+        ? response({ ok: true, installed: [tts.id] })
+        : response({ ok: true, audioBase64: "YQ==" })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<LocalModelLabDetailPage />);
+    const run = screen.getByTestId("run-model-lab-test-btn");
+    await waitFor(() => expect(run.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(run);
+    await screen.findByTestId("model-lab-output");
+    const init = fetchMock.mock.calls.find(([url]) => url === "/_core/audio/tts")?.[1];
+    expect(init?.headers).not.toHaveProperty("x-workspacex-local-trial");
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("trial");
   });
 });

@@ -4,7 +4,7 @@ import { navigationLabel } from "@/lib/i18n/navigation";
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, BarChart3, BrainCircuit, FlaskConical, FolderKanban, Languages, LogOut, MessageSquare, MessageSquarePlus, SlidersHorizontal, User } from "lucide-react";
+import { Activity, BarChart3, BrainCircuit, Cpu, FlaskConical, FolderKanban, Languages, LogOut, MessageSquare, MessageSquarePlus, Play, SlidersHorizontal, User } from "lucide-react";
 import { useOptionalFeedback } from "@/components/feedback/feedback-provider";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { useIsLocalEdition } from "@/lib/edition";
@@ -14,6 +14,8 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { cn } from "@/lib/utils";
 import { PERSONAL_BILLING_ENTRY, PERSONAL_FEEDBACK_DRAFTS_ENTRY } from "@/lib/navigation";
 import { LocalModelManagerDialog } from "./local-model-manager-button";
+
+const LocalModelTrialDialog = React.lazy(() => import("@/components/models/local-model-trial-dialog"));
 
 /**
  * 左下角头像 → 个人菜单（下拉，2026-08-09 信息架构调整）。
@@ -41,7 +43,8 @@ export function PersonalMenu({
   const mobile = testIdSuffix === "-mobile";
   const session = useOptionalSession();
   const local = useIsLocalEdition();
-  const [modelsOpen, setModelsOpen] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const [modelDialog, setModelDialog] = React.useState<"manage" | "trial" | null>(null);
   const signedIn = session?.status === "authenticated" && session.session && !isGuestLocalSession(session.session.sessionToken);
   const drafts = PERSONAL_FEEDBACK_DRAFTS_ENTRY;
   const pathname = usePathname();
@@ -52,6 +55,7 @@ export function PersonalMenu({
       <MenuTrigger asChild>
         <button
           type="button"
+          ref={trigger}
           data-testid={`rail-profile-menu${testIdSuffix}`}
           aria-label={t("ui.accountMenu")}
           className="mt-2 flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-11 font-medium text-accent-foreground transition-all duration-base hover:bg-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -65,7 +69,8 @@ export function PersonalMenu({
         sideOffset={8}
         aria-label={t("ui.accountMenu")}
         data-testid={`rail-personal-menu${testIdSuffix}`}
-        className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 overflow-y-auto"
+        className={cn("max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 overflow-y-auto",
+          local && "focus-visible:ring-0 focus-visible:ring-offset-0")}
       >
         {signedIn && (pathname === "/chat" || pathname?.startsWith("/chat/")) && (
           <MenuLabel className="text-12 text-muted-foreground" data-testid="personal-menu-status">
@@ -83,7 +88,7 @@ export function PersonalMenu({
             {t("ui.personalBrain")}</Link>
         </MenuItem>
         {local && (
-          <MenuItem data-testid="personal-menu-models" onSelect={() => setModelsOpen(true)} className="gap-2">
+          <MenuItem data-testid="personal-menu-models" onSelect={() => setModelDialog("manage")} className="gap-2">
             <SlidersHorizontal aria-hidden className="h-3.5 w-3.5" />
             {t("shell.modelManager.menu")}
           </MenuItem>
@@ -142,6 +147,19 @@ export function PersonalMenu({
             {locale === "zh-CN" ? "项目" : "Projects"}
           </Link>
         </MenuItem>
+        {local && (
+          <>
+            <MenuSeparator />
+            <MenuLabel className="inline-flex items-center gap-1.5" data-testid="personal-menu-trial-label">
+              <Play aria-hidden className="size-3" />
+              {t("shell.modelTrial.group")}
+            </MenuLabel>
+            <MenuItem data-testid="personal-menu-model-trial" onSelect={() => setModelDialog("trial")} aria-haspopup="dialog">
+              <Cpu aria-hidden className="size-3.5" />
+              {t("shell.modelTrial.title")}
+            </MenuItem>
+          </>
+        )}
         <MenuSeparator />
         {!mobile && (
           <MenuItem
@@ -174,7 +192,16 @@ export function PersonalMenu({
           </>
         )}
       </MenuContent>
-      {local && modelsOpen && <LocalModelManagerDialog onClose={() => setModelsOpen(false)} />}
+      {local && modelDialog === "manage" && <LocalModelManagerDialog onClose={() => setModelDialog(null)} />}
+      {local && modelDialog === "trial" && (
+        <React.Suspense fallback={null}>
+          <LocalModelTrialDialog
+            onClose={() => setModelDialog(null)}
+            onManage={() => setModelDialog("manage")}
+            returnFocus={() => trigger.current?.focus()}
+          />
+        </React.Suspense>
+      )}
     </Menu>
   );
 }
