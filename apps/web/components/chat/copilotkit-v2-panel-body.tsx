@@ -283,7 +283,22 @@ function useCopilotKitV2PanelController({
    * 权威读才知道成因，这个 ref 保证那句迟到的文案只会盖回它自己那一轮的横幅。
    */
   const bannerRunRef = React.useRef<string | null>(null);
-  const attemptErrors = useChatAttemptErrors(JSON.stringify([orgId, draftSession?.userId, draftSession?.currentOrgId, projectId, initialChatThreadId ?? threadId]), (reason) => {
+  /**
+   * 2026-08-30 review 反证（PR #2420 的下一轮）—— 「生成用户画像」建议 chip 需要
+   * "这条线程后端已经落库过至少一条消息"这件事实，`resolvedDuringThisSessionRef`
+   * 这个布尔量不够：它只标记"本次会话曾经发生过一次 resolve"，一旦置位就不会
+   * 复位，如果同一个组件实例后续又经历第二次 resolve（目前代码路径下不会，但
+   * 语义上是"曾经"不是"这一条线程"），会把这份"已确认落库"的信任错误地带到
+   * 别的线程上。这里改用一个 Set，逐个线程 id 精确记录"后端确认这个 id 是它
+   * 刚创建、已经落库了触发消息之后才回显给我们的"——见下方
+   * `showPersonaSuggestion` 的完整论证。
+   */
+  const resolvedThreadIdsRef = React.useRef<Set<string>>(new Set());
+  // chat_thread_id promotes the draft in place, even when the error arrives in the same SSE chunk.
+  // The shell remounts on navigation. An unrelated thread prop always starts a separate scope.
+  const attemptThread = initialChatThreadId && !resolvedThreadIdsRef.current.has(initialChatThreadId)
+    ? initialChatThreadId : threadId;
+  const attemptErrors = useChatAttemptErrors(JSON.stringify([orgId, draftSession?.userId, draftSession?.currentOrgId, projectId, attemptThread]), (reason) => {
     if (reason === "settled") setError(current => typeof current === "object" && current !== null && "kind" in current && current.kind === "owned-run-error" ? null : current);
     else { setError(null); setNotice(null); }
     bannerRunRef.current = null;
@@ -443,7 +458,7 @@ function useCopilotKitV2PanelController({
             : undefined;
         const code_ = typeof runtimeCode === "string" ? runtimeCode : runError.message;
         const attempt = attemptErrors.identity;
-        const cause = runReportContextRef.current.runId;
+        const cause = attempt.runId ?? runReportContextRef.current.runId;
         if (attempt.external || !attemptErrors.fail(attempt, {code:code_}, cause)) return;
         // issue #2779 —— 这条横幅此前把原始 code/message 完全吞掉：一旦
         // `describeCopilotkitV2RunError` 落进未登记兜底文案（"这次执行没有成功，
@@ -467,14 +482,20 @@ function useCopilotKitV2PanelController({
          * ⚠ `bannerRunRef` 挡住迟到的覆盖：这次读返回时若面板已经在处理**另一轮**
          * run 的失败，这句迟到的文案不许盖上去。
          */
-        const causeRunId = runReportContextRef.current.runId;
+        const causeRunId = cause;
         bannerRunRef.current = causeRunId;
         if (isGuestLocal) {
           setPlanLedgerRefetchTick((tick) => tick + 1);
           return;
         }
+        const sent = lastSentRef.current;
+        const thread = chatThreadIdRef.current;
         void resolveLiveRunErrorOutcome({
           runId: causeRunId, code: code_, bearer: getStoredSessionToken() ?? undefined,
+          firstMessage: !causeRunId && thread && resolvedThreadIdsRef.current.has(thread) &&
+            sent?.creditAttempt === attempt.attempt && draftSession?.userId
+            ? { threadId: thread, clientMessageId: sent.clientMessageId, actorId: draftSession.userId, text: sent.text,
+              current: () => attemptErrors.owns(attempt) && chatThreadIdRef.current === thread } : undefined,
         }).then((outcome) => {
           if (bannerRunRef.current !== causeRunId || !attemptErrors.owns(attempt)) return;
           if (outcome.kind === "reattach_approval") {
@@ -516,7 +537,7 @@ function useCopilotKitV2PanelController({
       },
     });
     return unsubscribe;
-  }, [attemptErrors, copilotkit, isGuestLocal, threadId]);
+  }, [attemptErrors, copilotkit, isGuestLocal, threadId, draftSession?.userId]);
 
   // DA-13 -- subscribe to the agent instance directly (not scoped to a single
   // `runAgent()` call) so a file created in one turn keeps receiving content deltas in
@@ -605,17 +626,7 @@ function useCopilotKitV2PanelController({
    * 我自己这一轮刚建的、内存态本来就是最新的，不需要回读"。
    */
   const resolvedDuringThisSessionRef = React.useRef(false);
-  /**
-   * 2026-08-30 review 反证（PR #2420 的下一轮）—— 「生成用户画像」建议 chip 需要
-   * "这条线程后端已经落库过至少一条消息"这件事实，`resolvedDuringThisSessionRef`
-   * 这个布尔量不够：它只标记"本次会话曾经发生过一次 resolve"，一旦置位就不会
-   * 复位，如果同一个组件实例后续又经历第二次 resolve（目前代码路径下不会，但
-   * 语义上是"曾经"不是"这一条线程"），会把这份"已确认落库"的信任错误地带到
-   * 别的线程上。这里改用一个 Set，逐个线程 id 精确记录"后端确认这个 id 是它
-   * 刚创建、已经落库了触发消息之后才回显给我们的"——见下方
-   * `showPersonaSuggestion` 的完整论证。
-   */
-  const resolvedThreadIdsRef = React.useRef<Set<string>>(new Set());
+
 
   React.useEffect(() => {
     const { unsubscribe } = agent.subscribe({

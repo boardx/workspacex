@@ -59,6 +59,8 @@ vi.mock("@/lib/agent-run", async (importOriginal) => ({
 vi.mock("@/components/session/session-provider", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/session/session-provider")>()),
   useSession: () => ({
+    status: "authenticated",
+    identity: { org: { id: "org-1", kind: "organization" }, orgRole: "consultant" },
     session: { sessionToken: "b", userId: "u", orgIds: ["org-1"], currentOrgId: "org-1", expiresAt: "2099-01-01T00:00:00.000Z" },
   }),
 }));
@@ -84,7 +86,7 @@ import { I18nProvider, useI18n } from "@/lib/i18n/provider";
 import { CopilotKitV2AgentSelectionProvider } from "@/lib/copilotkit-v2-agent-selection";
 import { CopilotKitV2Panel } from "@/components/chat/copilotkit-v2-panel";
 import { describeAgentRunError, describeAgentRunFailure } from "@/lib/agent-run";
-import { RUN_RECOVERED_NOTICE } from "@/lib/copilotkit-v2-failure-banner";
+import { RUN_RECOVERED_NOTICE, resolveLiveRunErrorOutcome } from "@/lib/copilotkit-v2-failure-banner";
 
 const THREAD_ID = "thr-live-failure";
 const RUN_ID = "run-live-1";
@@ -494,3 +496,79 @@ it.each([undefined, "member_monthly_limit"])("forwards authoritative live Credit
   await waitFor(()=>expect(notices).toContainEqual(expect.objectContaining({...creditFailure,noticeContext:expect.objectContaining({runId:RUN_ID})})));
  } finally {window.removeEventListener("workspacex:credit-failure",listener);}
 });
+
+function DraftConversation({ destination }: { destination?: string }) {
+  const [id, resolve] = React.useState<string | null>(null);
+  return <CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}>
+    <CopilotKitV2AgentSelectionProvider>
+      <CopilotKitV2Panel chatThreadId={destination ?? id} onThreadResolved={resolve} archived={false} canGeneratePersona={false} />
+    </CopilotKitV2AgentSelectionProvider>
+  </CopilotKit>;
+}
+
+it.each([false, true])("keeps a first-turn credit interruption across chat_thread_id, with journal=%s (#8882)", async (journal) => {
+  const fetchInfo = globalThis.fetch;
+  let sends = 0;
+  const text = "Draft my workshop agenda";
+  getAgentRun.mockResolvedValue({
+    ...AUTHORITATIVE_VIEW, inputMessageId: "accepted", error: "CREDIT_REQUIRED",
+    creditFailure: { code: "credit_required", ownerType: "user", ownerId: "u", rechargePath: "/billing?purchase=1" },
+  });
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!url.endsWith("/run")) return fetchInfo(input, init);
+    sends += 1;
+    const body = JSON.parse(String(init?.body));
+    listMessages.mockResolvedValue({
+      messages: [{ ...msg("accepted", "human", text, RUN_ID), clientMessageId: body.forwardedProps.clientMessageId }],
+      nextCursor: null,
+    });
+    const events = [
+      { type: "RUN_STARTED", runId: body.runId, threadId: body.threadId },
+      { type: "CUSTOM", name: "chat_thread_id", value: THREAD_ID },
+      ...(journal ? [{ type: "CUSTOM", name: "execution_event", value: {
+        runId: RUN_ID, seq: 0, kind: "status", status: "running", emittedAt: "2026-09-10T00:00:00.000Z",
+      } }] : []),
+      { type: "RUN_ERROR", message: "CREDIT_REQUIRED", code: "CREDIT_REQUIRED" },
+    ];
+    return new Response(events.map(e => "data: " + JSON.stringify(e) + "\n\n").join(""), {
+      headers: { "Content-Type": "text/event-stream" },
+    });
+  });
+  const view = render(<DraftConversation />);
+  const input = await screen.findByTestId("copilotkit-v2-input");
+  await waitFor(() => expect(screen.getByTestId("copilotkit-v2-messages")).toHaveAttribute("aria-busy", "false"));
+  fireEvent.change(input, { target: { value: text } });
+  const send = screen.getByTestId("copilotkit-v2-send");
+  await waitFor(() => expect(send).not.toBeDisabled());
+  fireEvent.click(send);
+  await waitFor(() => expect(sends).toBe(1));
+  expect(await screen.findByTestId("chat-credit-recovery")).toHaveTextContent(text);
+  expect(await screen.findByRole("link", { name: "查看订阅" })).toHaveAttribute("href", "/billing");
+  expect(getAgentRun).toHaveBeenCalledWith(RUN_ID, "b", undefined, { notifyCredit: false });
+  fireEvent.click(await screen.findByRole("button", { name: "放回输入框" }));
+  expect(input).toHaveValue(text);
+  expect(sends).toBe(1);
+  view.rerender(<DraftConversation destination="unrelated-thread" />);
+  expect(screen.queryByTestId("chat-credit-recovery")).toBeNull();
+});
+
+it.each(["authorId", "clientMessageId", "text", "threadId", "runId", "inputMessageId", "stale"] as const)(
+  "refuses first-turn credit guidance on a mismatched %s (#8882)", async (field) => {
+    const human = { ...msg("accepted", "human", "Draft my agenda", RUN_ID), clientMessageId: "sent" };
+    const mismatch = { [field]: "unrelated" };
+    listMessages.mockResolvedValue({ messages: [{ ...human, ...mismatch }], nextCursor: null });
+    getAgentRun.mockResolvedValue({
+      ...AUTHORITATIVE_VIEW, inputMessageId: human.id, error: "CREDIT_REQUIRED",
+      creditFailure: { code: "credit_required", ownerType: "user", ownerId: "u", rechargePath: "/billing?purchase=1" },
+      ...mismatch,
+    });
+    const outcome = await resolveLiveRunErrorOutcome({
+      code: "CREDIT_REQUIRED", runId: null, bearer: "b",
+      firstMessage: { threadId: THREAD_ID, clientMessageId: human.clientMessageId, actorId: human.authorId,
+        text: human.text, current: () => field !== "stale" || !listMessages.mock.calls.length },
+    });
+    expect(outcome).not.toHaveProperty("creditFailure");
+    expect(getAgentRun).toHaveBeenCalledTimes(["threadId", "runId", "inputMessageId"].includes(field) ? 1 : 0);
+  },
+);
