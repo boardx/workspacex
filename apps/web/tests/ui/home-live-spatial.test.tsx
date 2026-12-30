@@ -245,3 +245,36 @@ describe("spatial home rollout", () => {
     expect(spatialHomeEnabled("http://localhost:3000", "workspace")).toBe(true);
   });
 });
+
+describe("first AI task on the spatial home", () => {
+  it("opens a self-contained sample as a personal draft without submitting any content", async () => {
+    vi.mocked(useHomeWork).mockReturnValue({ ...work, threads: { status: "ready", items: [] } });
+    await openHome();
+    const el = screen.getByTestId;
+    fireEvent.change(el("live-input"), {target:{value:"我在写自己的需求"}});
+    expect(screen.queryByTestId("first-ai-examples")).toBeNull();
+    fireEvent.change(el("live-input"), {target:{value:""}});
+    fireEvent.click(el("first-ai-meeting"));
+    expect(push).toHaveBeenCalledWith("/chat");
+    const saved = renderHook(() => useComposerDraft(scope)).result.current;
+    expect(saved.text).toContain("小林");
+    expect(saved.text).toContain("截止时间");
+    expect(renderHook(() => useComposerDraft({...scope, projectId:"p1"})).result.current.text).toBe("");
+  });
+
+  it("protects unsent chat input when an example is chosen", async () => {
+    vi.mocked(useHomeWork).mockReturnValue({ ...work, threads: { status: "ready", items: [] } });
+    expect(seedComposerDraft(scope, "我刚写的")).toBe(true);
+    await openHome();
+    fireEvent.click(screen.getByTestId("first-ai-feedback"));
+    expect(screen.getByRole("link", {name:"查看草稿"})).toHaveAttribute("href","/chat");
+    expect(push).not.toHaveBeenCalled();
+    expect(renderHook(() => useComposerDraft(scope)).result.current.text).toBe("我刚写的");
+  });
+
+  it.each([work.threads, {status:"loading"} as const, {status:"error"} as const])("never mistakes an unavailable or nonempty list for a first visit",async (threads)=>{
+    vi.mocked(useHomeWork).mockReturnValue({...work,threads});
+    await openHome();
+    expect(screen.queryByTestId("first-ai-examples")).toBeNull();
+  });
+});

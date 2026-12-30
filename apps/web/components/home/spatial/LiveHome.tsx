@@ -23,6 +23,7 @@ import {
   Video,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
+import { FirstAiExamples } from "@/components/chat/first-ai-examples";
 import { seedComposerDraft } from "@/lib/chat-workbench/use-composer-draft";
 import { isAidtProject } from "@/lib/project-aidt";
 import { homeThemeStyle } from "@/lib/home-theme";
@@ -115,34 +116,36 @@ function Draft({
   area,
   zh,
   scope,
+  showExamples,
 }: {
   orgId: string;
   userId: string;
   area: string | undefined;
   zh: boolean;
   scope: string;
+  showExamples: boolean;
 }) {
   const router = useRouter();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [blocked, setBlocked] = useState<string | null>(null);
   const value = drafts[scope] ?? "";
   const label = zh ? "在 AI 对话中打开草稿" : "Open draft in AI chat";
+  function openDraft(prompt: string) {
+    if (prompt) {
+      const text = area ? (zh ? "在「" + area + "」中，" + prompt : "In " + area + ": " + prompt) : prompt;
+      if (!seedComposerDraft({ orgId, userId, projectId: null, threadId: null }, text)) {
+        setBlocked(scope);
+        return;
+      }
+    }
+    router.push("/chat");
+  }
   return (
     <div className="wx-composer">
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const prompt = value.trim();
-          if (!prompt) {
-            router.push("/chat");
-            return;
-          }
-          const text = area ? (zh ? "在「" + area + "」中，" + prompt : "In " + area + ": " + prompt) : prompt;
-          if (!seedComposerDraft({ orgId, userId, projectId: null, threadId: null }, text)) {
-            setBlocked(scope);
-            return;
-          }
-          router.push("/chat");
+          openDraft(value.trim());
         }}
       >
         <Sparkles size={19} />
@@ -170,6 +173,7 @@ function Draft({
           <ArrowRight size={18} />
         </button>
       </form>
+      {showExamples && !value && blocked !== scope && <FirstAiExamples home onChoose={openDraft} />}
       {blocked === scope && (
         <p role="alert">
           {zh ? "已有未发送的草稿，已保留原文。" : "An existing draft was kept. "}
@@ -380,7 +384,9 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
                 }}
                 stage={practice ? level(training.mission) : 0}
               />
-              <Draft orgId={orgId} userId={userId} area={area?.name} zh={zh} scope={mode + "/" + zone} />
+              <Draft
+                showExamples={recentWork && !preferences.quiet && !area && work.threads.status === "ready" && work.threads.items.length === 0}
+                orgId={orgId} userId={userId} area={area?.name} zh={zh} scope={mode + "/" + zone} />
             </div>
             <div className="nx-side">
               {practice && <MissionStrip session={training} practice={zh ? "zh" : "en"} />}

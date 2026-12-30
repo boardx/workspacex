@@ -1367,9 +1367,11 @@ export function CopilotKitV2Shell({
   } = useChatSessionPane(layoutRef, splitLayout);
   const [sidebar, setSidebar] = React.useState<HTMLDivElement | null>(null);
   const [titleTarget, setTitleTarget] = React.useState<HTMLDivElement | null>(null);
+  // Never interpret an empty search result or an unavailable list as a first session.
+  const noConversations = !!threads && cards.length === 0 && !threads.nextCursor && !listError && !filtering && !appliedQuery && !isGuestLocal;
   const entryLayout = React.useMemo(() => splitLayout ? {
-    sidebar, title: titleTarget, showConversation: () => setMobileListOpen(false),
-  } : null, [sidebar, titleTarget, splitLayout]);
+    sidebar, title: titleTarget, noConversations, showConversation: () => setMobileListOpen(false),
+  } : null, [sidebar, titleTarget, splitLayout, noConversations]);
   const [overviewTriggerTarget, setOverviewTriggerTarget] = React.useState<HTMLSpanElement | null>(null);
 
   React.useEffect(() => {

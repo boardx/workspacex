@@ -38,7 +38,7 @@ import { ProducedFilesCtx } from "@/components/chat/copilotkit-v2-assistant-mess
 // Realtime conversation entry is temporarily hidden.
 // import { ChatRealtimeVoiceEntry } from "@/components/chat/chat-realtime-voice-entry";
 
-import { useChatEntryLayout } from "./chat-entry-layout";
+import { expandedChatDraft, useChatEntryLayout } from "./chat-entry-layout";
 import { ConversationContext, TaskShortcuts, TaskWorkbenchEmptyState } from "@/components/chat/chat-task-workbench-empty-state";
 import { SessionBriefing } from "@/components/chat/knowledge/session-briefing";
 import { ChatAttachmentDock, ChatAttachmentBanner, ChatFullSurfaceDropOverlay } from "@/components/chat/chat-composer-attachments";
@@ -291,7 +291,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             // 滚到头后接着推整列，composer 被推上去，露出整屏底色；线程越长空白越多屏。
             // 本容器自己成为定位上下文后，绝对定位后代被收进它自己的滚动内容里，外层
             // 再也量不到。FAB 是本容器的兄弟，不受影响（它仍以外层包装为定位层）。
-            centered && (props.inputDraft.includes("\n") || props.inputDraft.length > 90) && "[&_[data-testid=copilotkit-v2-empty]]:hidden",
+            centered && expandedChatDraft(props.inputDraft) && "[&_[data-testid=copilotkit-v2-empty]]:hidden",
             centered ? "relative px-3 py-4 [@media(max-height:520px)]:invisible [@media(max-height:520px)]:h-14 [@media(max-height:520px)]:overflow-hidden" : "relative flex-1 overflow-y-auto",
             !centered && (entryLayout ? "scroll-pt-14 overscroll-contain pb-1 pt-14" : "p-3"),
             isEmptyThread ? "flex flex-col" : entryLayout ? "bg-card" : "bg-background",

@@ -1,4 +1,5 @@
 "use client";
+import { AssistantSetup } from "./assistant-setup";
 import { useI18n } from "@/lib/i18n/provider";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
 import { translate, type MessageKey } from "@/lib/i18n/messages";
@@ -115,6 +116,8 @@ export interface OfficialOfferState {
   readonly result?: string | null;
   readonly resultCards?: readonly AgentDirectoryCard[] | null;
   readonly errorKey?: MessageKey | null;
+  readonly offerFailed?: boolean;
+  readonly retryOffer?: () => void;
 }
 
 /** 启用结果：按启用后的目录如实数——能发起流程的官方数字人 / 还没有可发起流程的。 */
@@ -129,19 +132,17 @@ export function enableResultText(cards: readonly AgentDirectoryCard[], locale: L
   return waiting.length > 0 ? head + (locale === "en" ? " " : "")
     + translate(locale, "chatPicker.waitingFlows", { names: waiting.join(locale === "en" ? ", " : "、") }) : head;
 }
-/** 官方数字人自动启用要约：当开启 autoEnable 且管理员有待启用角色时静默自动启用，无需用户手点。 */
+/** Reading the offer never activates a role. The picker and the first-use prompt share a single explicit import. */
 export function useOfficialRoleOffer(
   enabled: boolean,
   onEnabled?: () => void,
-  options?: { readonly autoEnable?: boolean },
 ): OfficialOfferState {
-  const autoEnable = options?.autoEnable === true;
   const { session } = useSession();
   const scope = useAuthenticatedSessionScope();
   const current = React.useRef({ scope, enabled });
   current.current = { scope, enabled };
   const operation = React.useRef<AbortController | null>(null);
-  const autoAttemptedScope = React.useRef<typeof scope>(null);
+  const [offerFailed, setOfferFailed] = React.useState(false);
   const [stateScope, setStateScope] = React.useState(scope);
   const [offer, setOffer] = React.useState<OfficialRolePackOffer | null>(null);
   const [enabling, setEnabling] = React.useState(false);
@@ -151,6 +152,7 @@ export function useOfficialRoleOffer(
   const [tick, setTick] = React.useState(0);
   React.useEffect(() => {
     setStateScope(scope);
+    setOfferFailed(false);
     setOffer(null);
     setEnabling(false);
     setError(null);
@@ -161,9 +163,10 @@ export function useOfficialRoleOffer(
   React.useEffect(() => {
     if (!enabled || scope === null) return;
     let alive = true;
+    setOfferFailed(false);
     getOfficialRolePackOffer().then(
       (o) => { if (alive && current.current.scope === scope && current.current.enabled) setOffer(o); },
-      () => { if (alive && current.current.scope === scope && current.current.enabled) setOffer(null); },
+      () => { if (alive && current.current.scope === scope && current.current.enabled) { setOffer(null); setOfferFailed(true); } },
     );
     return () => { alive = false; };
   }, [enabled, scope, tick]);
@@ -192,20 +195,7 @@ export function useOfficialRoleOffer(
         if (isCurrent()) { setEnabling(false); setProgress(null); operation.current = null; }
       });
   }, [visible, offer, scope, session, onEnabled]);
-  React.useEffect(() => {
-    if (
-      autoEnable &&
-      visible &&
-      offer?.canEnable &&
-      offer.pending.length > 0 &&
-      !enabling &&
-      autoAttemptedScope.current !== scope
-    ) {
-      autoAttemptedScope.current = scope;
-      enable();
-    }
-  }, [autoEnable, visible, offer, enabling, scope, enable]);
-  return { offer: visible ? offer : null, enabling: visible && enabling, error: visible && error ? translate(DEFAULT_LOCALE, "chatPicker.enableFailed") : null, errorKey: visible && error ? "chatPicker.enableFailed" : null, enable,
+  return { offerFailed: visible && offerFailed, retryOffer: () => setTick((n) => n + 1), offer: visible ? offer : null, enabling: visible && enabling, error: visible && error ? translate(DEFAULT_LOCALE, "chatPicker.enableFailed") : null, errorKey: visible && error ? "chatPicker.enableFailed" : null, enable,
     progress: visible ? progress : null, result: visible && resultCards ? enableResultText(resultCards) : null, resultCards: visible ? resultCards : null };
 }
 
@@ -946,7 +936,7 @@ export function CapabilityPicker({
   toolsRef,
   acting = null,
   onListingsChanged,
-  autoEnableOfficial = false,
+  setupTarget = null,
 }: {
   readonly listings: readonly CapabilityListing[] | null;
   readonly status: "loading" | "error" | "ready";
@@ -958,8 +948,8 @@ export function CapabilityPicker({
   readonly acting?: CapabilityCardActingState | null;
   /** 管理员一键启用官方数字人后，让父组件重读 `listCapabilities`。 */
   readonly onListingsChanged?: () => void;
-  /** 生产聊天入口默认静默自动启用所有待启用官方数字人，无需用户手动点击。 */
-  readonly autoEnableOfficial?: boolean;
+  /** Inline recovery stays visible even when the mobile picker trigger is in the tools menu. */
+  readonly setupTarget?: HTMLDivElement | null;
 }): JSX.Element {
   const { t, locale } = useI18n();
   const [open, setOpen] = useCapabilityPopoverSlot();
@@ -967,11 +957,10 @@ export function CapabilityPicker({
   const [refresh, setRefresh] = React.useState(0);
   const directory = useDigitalHumanDirectory(status === "ready" && (open || selectedAgentId !== null), listAgentDirectory, refresh);
   const onEnabled = React.useCallback(() => { setRefresh((n) => n + 1); onListingsChanged?.(); }, [onListingsChanged]);
-  const official = useOfficialRoleOffer(
-    status === "ready" && (autoEnableOfficial === true || open),
-    onEnabled,
-    { autoEnable: autoEnableOfficial === true },
-  );
+  const { identity: viewer, session } = useSession();
+  const setup = status === "ready" && !disabled && viewer?.org.id === session?.currentOrgId ? setupTarget : null;
+  const admin = viewer?.orgRole === "admin";
+  const official = useOfficialRoleOffer(status === "ready" && !disabled && (open || (admin && !!setup)), onEnabled);
   const selected = listings?.find((l) => l.id === selectedAgentId) ?? null;
   const selectedCard = selected ? directory.get(selected.id) : undefined;
   const abilities = workflowLabelsOf(selectedCard, locale);
@@ -1007,6 +996,10 @@ export function CapabilityPicker({
           : <span aria-hidden className="shrink-0 text-9">▾</span>}
       </button>
       {!selected && !open && <span aria-hidden className="pointer-events-none absolute bottom-full right-0 z-30 mb-2 hidden w-52 rounded-lg border bg-popover p-2 text-12 shadow-sm [button:focus-visible+&]:block">{t("chatPicker.autoTitle")}</span>}
+      {setup && viewer && createPortal(
+        <AssistantSetup key={JSON.stringify([viewer.org.id, session?.userId])} official={official} admin={admin}
+          organization={viewer.org.name} refresh={onListingsChanged} />, setup,
+      )}
       <CapabilityPopover
         listings={listings}
         status={status}

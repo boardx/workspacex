@@ -50,6 +50,24 @@
 .wx-live .wx-composer .wx-context {
   white-space: nowrap;
 }
+.wx-live .wx-composer [data-testid="first-ai-examples"] {
+  gap: 8px;
+  color: var(--muted);
+}
+.wx-live .wx-composer [data-testid="first-ai-examples"] button {
+  background: var(--color-card, white);
+  padding: 0 11px;
+  font-size: 13px;
+  color: var(--ink);
+  border: 1px solid var(--border);
+}
+.wx-live .wx-composer [data-testid="first-ai-examples"] button:hover {
+  color: var(--pink);
+  background: var(--rose);
+}
+.wx-live .wx-composer [data-testid="first-ai-examples"] button svg {
+  color: var(--violet);
+}
 @media (max-width: 900px) {
   .wx-live.wx-home .wx-welcome {
     flex-wrap: wrap;
