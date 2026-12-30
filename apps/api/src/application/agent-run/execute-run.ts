@@ -22,43 +22,14 @@ import { RunLeaseLostError, currentRunLease } from "./run-lease";
 import type { ArtifactContinuationReader } from "../artifacts-steering/artifact-execution";
 import { publicExecutionPayload, publicExecutionSummary } from "./public-execution-payload";
 /**
- * `executeAgentRun` -- the Wave 2 §5 slice, and nothing else.
- *
- * ## What this function is allowed to decide
- *
- * Almost nothing. The Agent version, the ordered Skill versions, the provider and the
- * model were all decided at acceptance and are read off the claimed run. This code picks
- * no model, resolves no head, retries no provider, and invents no reply. It builds one
- * prompt out of already-pinned inputs, makes one call, and records what happened.
- *
- * ## Failure is a recorded transition, never a thrown surprise
- *
- * Every failure path lands on `failRun` with an enumerated code AND appends the failed
- * step. A run that dies without either is indistinguishable from one nobody started, and
- * "the message just never got answered" is the single hardest report to act on.
- *
- * ## Empty content is a failure, not an empty reply
- *
- * If the provider returns no usable text, the run fails. Storing `""` and letting #413
- * write it back would put a blank assistant message in a human's thread and mark the run
- * succeeded -- a fabricated reply with extra steps.
- *
- * ## #725 → #741 → Phase 14 F01: down to one call, in `invoke-kernel.ts`
- *
- * #725 added `executeToolLoop`, a bounded in-process tool-calling loop; #741 retired it in
- * favour of `DeepAgentModelProvider` handing the run's pinned Skills to a REMOTE
- * `deepagents`-based planning loop (`apps/deep-agent-service`). The design-delta
- * `skill-lazy-loading` pseudo-loop that #741 left behind (progressively expanding a Skill
- * catalog for non-deep-agent, non-streaming runs) is retired by THIS feature, for the same
- * "same fact must not be declared in two places" reason #741 retired the first one: it was a
- * second, simplified "how does an Agent get its Skills" implementation living next to the
- * one deep-agent-service now owns end to end.
- *
- * What's left is `invokeKernel` (`invoke-kernel.ts`): ONE call, whichever shape the run's
- * pinned provider actually offers (`completeWithProgress` > `completeStream` > `complete`,
- * unchanged priority, extracted rather than deleted). `execute-run.ts` itself no longer
- * branches on `deps.model`'s shape at all -- R4 E3 (`01-kernel-unification.md`) requires the
- * three old branches physically gone from this file's own source, not merely unreachable.
+ * `executeAgentRun` -- Wave 2 §5 thin gateway slice.
+ * - Agent version, ordered Skill versions, provider and model are pinned at acceptance; this
+ *   function picks no model, resolves no head, retries no provider, and invents no reply.
+ * - Every failure lands on `failRun` with an enumerated code AND appends the failed step;
+ *   empty provider content fails closed rather than storing a fabricated blank reply (#413).
+ * - #725 `executeToolLoop`, #741 `DeepAgentModelProvider` migration, and Phase 14 F01
+ *   (`01-kernel-unification.md` R4 E3) retired both in-process tool loops and `skill-lazy-loading`
+ *   so model execution converges on ONE `invokeKernel` (`invoke-kernel.ts`) call.
  */
 import { OpenToolCalls, type RunTerminationOutcome } from "./open-tool-calls";
 import { toolTraceMetadata, ToolTraceTimings } from "./tool-trace-metadata";
