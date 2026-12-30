@@ -1,10 +1,11 @@
+import { clipSourceText, normalizeSourceText } from "./guided-source-text";
 import { isDeepStrictEqual } from "node:util";
 import { EarlyReportChapter } from "./guided-early-report-chapter";
 import { ownedRunCreditFailure } from "../agent-run/run-credit-failure";
 import {rethrowCreditConsumption} from "../billing/credit-consumption";
 import { reportPerformance } from "./guided-report-performance";
 import { canRecoverPartialReport, isUnresolvedPartialDraft } from "./guided-partial-report-recovery";
-import { toPublicResearchRuntime } from "./guided-runtime-persistence";
+import { markInterruptedSearch, toPublicResearchRuntime } from "./guided-runtime-persistence";
 import { executeComposite } from "./guided-composite-execution";
 import { executeTaskPipeline, tasksFromConfirmedQuestions, normalizedResearchUrl } from "./guided-task-pipeline";
 import { withGuidedThinkingPolicy } from "./guided-thinking-policy";
@@ -227,6 +228,9 @@ export class GuidedRuntimeService {
     const { state, replay } = await this.store.claim(actor, command, fingerprint(command));
     const observe: RuntimeObserver = (event) => { try { observer?.(event); } catch (creditError) { rethrowCreditConsumption(creditError); /* A disconnected observer cannot cancel durable work. */ } };
     if (replay) { observe({ type: "snapshot", state: structuredClone(state) }); observe({ type: "result", state: structuredClone(state) }); return state; }
+    // Older fallback snapshots could be idle with unfinished workers. Repair
+    // them before selecting composite steps or checking the retry budget.
+    markInterruptedSearch(state);
     // Retry only the fenced database write. Never replay provider work or a
     // credit decision. PostgreSQL aborts the transaction on either SQLSTATE.
     const saveSnapshot = async (done: boolean) => {
@@ -287,9 +291,9 @@ export class GuidedRuntimeService {
         try {
           const saved = await this.store.read(actor, current);
           if (saved.busy && saved.version === state.version && saved.controlStatus !== "paused") {
-            await this.store.write(actor, command.requestId, {
-              ...saved, busy: false, leaseUntil: null, errorCode: "RESEARCH_EXECUTION_INTERRUPTED",
-            }, true);
+            const released = { ...saved, busy: false, leaseUntil: null, errorCode: "RESEARCH_EXECUTION_INTERRUPTED" };
+            markInterruptedSearch(released);
+            await this.store.write(actor, command.requestId, released, true);
           }
         } catch (releaseError) {
           rethrowCreditConsumption(releaseError);
@@ -351,7 +355,7 @@ export class GuidedRuntimeService {
   }
   private context(state: ResearchRuntime) {
     return { brief: state.brief, directions: state.directions.filter((item) => item.enabled), outline: state.outline.filter((item) => item.enabled),
-      tasks: state.tasks.map(researchTaskPrompt), sources: state.sources.filter((item) => state.currentNode !== "report" || item.decision === "accepted").map((item) => ({ ...item, content: item.content.slice(0, 4000) })), report: state.report,
+      tasks: state.tasks.map(researchTaskPrompt), sources: state.sources.filter((item) => state.currentNode !== "report" || item.decision === "accepted").map((item) => ({ ...item, content: clipSourceText(item.content, 4000) })), report: state.report,
       evidenceGaps: state.reportPartial ? state.tasks.filter((task) => task.status === "failed").map(({ sectionId, query, errorCode }) => ({ sectionId, query, errorCode })) : [],
       reportPartial: state.reportPartial ?? false,
       messages: C.groupReportFollowUps(state.messages.slice(-20)).map(group => group.at(-1)!) };
@@ -483,10 +487,10 @@ export class GuidedRuntimeService {
       const reference = internalSourceReference(source.id);
       const url = reference.url;
       if (state.sources.some((item) => item.url === url)) continue;
-      const text = source.content.slice(0, 60000);
+      const text = clipSourceText(source.content, 60000);
       state.sources.push(C.GuidedResearchSource.parse({
         id: reference.id, taskId, taskIds, title: source.title, url,
-        content: text.slice(0, 30000), retrievedAt: source.retrievedAt, decision: "accepted",
+        content: clipSourceText(text, 30000), retrievedAt: source.retrievedAt, decision: "accepted",
         document: { url, retrievedAt: source.retrievedAt, text, contentHash: source.contentHash, contentKind: "text", truncated: source.content.length > text.length },
       }));
     }
@@ -521,14 +525,6 @@ export class GuidedRuntimeService {
       await persist();
       if (state.tasks.some(task => task.status === "failed")) throw new ResearchRuntimeError("RESEARCH_SEARCH_PARTIAL_FAILURE");
       return;
-    }
-    // A previous command may have finalized after a progress write failed. This
-    // explicit search entry also covers approved start/retry proposals.
-    for (const task of state.tasks) {
-      if (task.status === "running") { task.status = "failed"; task.errorCode = "RESEARCH_EXECUTION_INTERRUPTED"; }
-      for (const attempt of task.searchAttempts ?? []) if (attempt.status === "running") {
-        attempt.status = "failed"; attempt.errorCode = "RESEARCH_EXECUTION_INTERRUPTED";
-      }
     }
     if (!state.tasks.length) {
       invalidate(state, "research");
@@ -619,7 +615,7 @@ export class GuidedRuntimeService {
     });
     if (!hit) throw new ResearchRuntimeError("RESEARCH_SOURCE_NOT_FOUND");
     const taskId = randomUUID();
-    const parsed = C.GuidedResearchSource.safeParse({ ...hit, url, id: randomUUID(), taskId, retrievedAt: new Date().toISOString(), decision: "accepted", addedByUser: true });
+    const parsed = C.GuidedResearchSource.safeParse({ ...hit, title: normalizeSourceText(hit.title), content: normalizeSourceText(hit.content), url, id: randomUUID(), taskId, retrievedAt: new Date().toISOString(), decision: "accepted", addedByUser: true });
     if (!parsed.success) throw new ResearchRuntimeError("RESEARCH_SOURCE_NOT_FOUND");
     // Do not alter the current report or append an incomplete task when adding a URL fails.
     invalidate(state, "research");

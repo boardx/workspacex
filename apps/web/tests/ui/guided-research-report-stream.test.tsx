@@ -327,6 +327,23 @@ describe("terminal stream recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "生成报告" }));
     await act(async () => {});
   }
+  it.each([
+    [new Error("disconnect"), 8, "上次检索已中断"],
+    [new ApiError(409, "RESEARCH_WORKFLOW_UNAVAILABLE", null), 8, "上次检索已中断"],
+    [new ApiError(409, "RESEARCH_SOURCE_ACCESS_DENIED", null), 8, "所选内部资料不在当前授权范围内"],
+    [new Error("disconnect"), 7, "暂时无法连接研究服务"],
+    [new Error("disconnect"), 9, "暂时无法连接研究服务"],
+  ] as const)("only replaces a generic failure with the current command's saved interruption (%s, version %i)", async (cause, version, expected) => {
+    vi.mocked(getResearchRuntime).mockResolvedValueOnce(initial).mockResolvedValue({
+      ...initial, version, executionGoal: "report", errorCode: "RESEARCH_EXECUTION_INTERRUPTED",
+    });
+    vi.mocked(executeResearchRuntime).mockRejectedValueOnce(cause);
+    await act(async () => { render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />); });
+    await act(async () => { fireEvent.click(screen.getByTestId("research-report-primary-action")); });
+    expect(screen.getByRole("alert")).toHaveTextContent(expected);
+    expect(screen.getByRole("button", { name: "继续生成" })).toBeEnabled();
+    expect(executeResearchRuntime).toHaveBeenCalledTimes(1);
+  });
   it.each(["future", "expired"])("ends local loading immediately when a %s lease recovery GET hangs and prevents replay", async (lease) => {
     await startFailure(new Promise(() => {}), lease === "future" ? "2099-01-01T00:00:00.000Z" : "2020-01-01T00:00:00.000Z");
     expect(screen.queryByTestId("research-step-loading")).not.toBeInTheDocument();

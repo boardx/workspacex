@@ -2,11 +2,13 @@ import { createHash } from "node:crypto";
 import { research as C } from "@repo/contracts";
 import { ResearchRuntimeError, type GuidedSearchPort, type ResearchRuntime } from "./guided-runtime-ports";
 import { boundedWork } from "./guided-bounded-work";
+import { clipSourceText, normalizeSourceText } from "./guided-source-text";
 
 /** An extractive summary keeps every statement traceable to the fetched document. */
 function summarizeBody(text: string): string {
   const paragraphs = text.split(/\n\s*\n/).map((part) => part.replace(/\s+/g, " ").trim()).filter(Boolean);
-  return paragraphs.slice(0, 3).join("\n\n").slice(0, 2000).trim();
+  const summary = paragraphs.slice(0, 3).join("\n\n");
+  return clipSourceText(summary, 2000).trim();
 }
 
 function dedupKey(url: string): string {
@@ -40,11 +42,12 @@ export async function collectSourceDocuments(sources: ResearchRuntime["sources"]
       options.signal?.throwIfAborted();
       try {
         if (result.status === "rejected") throw result.reason;
+        const text = normalizeSourceText(result.value.text);
         source.document = C.GuidedResearchDocument.parse({
-          url: source.url, retrievedAt: new Date().toISOString(), text: result.value.text,
+          url: source.url, retrievedAt: new Date().toISOString(), text,
           contentKind: result.value.contentKind, truncated: result.value.truncated,
-          contentHash: createHash("sha256").update(result.value.text).digest("hex"),
-          summary: summarizeBody(result.value.text),
+          contentHash: createHash("sha256").update(text).digest("hex"),
+          summary: summarizeBody(text),
         });
         delete source.documentError;
       } catch (error) {

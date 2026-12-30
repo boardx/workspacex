@@ -1,3 +1,4 @@
+import { clipSourceText } from "./guided-source-text";
 import { research as C } from "@repo/contracts";
 
 const querySchema = C.GuidedResearchTask.shape.searchAttempts.unwrap().element.shape.query;
@@ -28,6 +29,6 @@ export function supplementQuery(...parts: string[]): string {
     }
     pending = pending.filter((index) => !short.includes(index));
   }
-  const bounded = values.map((part, index) => part.slice(0, allocations[index]).trim());
+  const bounded = values.map((part, index) => clipSourceText(part, allocations[index]!).trim());
   return querySchema.parse(bounded.join(" "));
 }

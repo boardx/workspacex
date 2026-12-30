@@ -32,6 +32,15 @@ function fixture() {
 }
 
 describe("traceable research execution failures", () => {
+  it.each(["22P02", "22P05"])("records JSONB rejection %s without source text", code => {
+    const f = fixture();
+    const error = Object.assign(new Error("PRIVATE source text"), { code, detail: "PRIVATE database detail" });
+    recordResearchFailure({ record: f.record } as unknown as DebugTracePort, { phase: "final_persistence", traceId: f.traceId },
+      f.actor, f.command, error, "searching");
+    expect(f.record.mock.calls[0]![0].data.errors).toEqual([{ type: "Error", code }]);
+    expect(JSON.stringify(f.record.mock.calls)).not.toContain("PRIVATE");
+  });
+
   it("records only the owned supplier rejection category", () => {
     const f=fixture();
     recordResearchFailure({record:f.record} as unknown as DebugTracePort, {phase:"perform",traceId:f.traceId}, f.actor, f.command,new ModelCallError("MODEL_CALL_FAILED","PRIVATE PROVIDER SECRET",undefined,undefined,"content-policy"));

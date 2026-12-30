@@ -64,10 +64,10 @@ describe("guided research Firecrawl Local experiment", () => {
       .resolves.toMatchObject({ contentKind: "pdf", truncated: true });
   });
 
-  it("bounds the evidence text", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(document("x".repeat(60_001)));
+  it.each([[60_000, "x"], [59_999, "🍊"]] as const)("bounds the evidence text at %i complete characters", async (size, suffix) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(document("x".repeat(size) + suffix));
     const result = await createGuidedResearchSearch(endpoint, fetcher).read!(source);
-    expect(result.text).toHaveLength(60_000);
+    expect(result.text).toBe("x".repeat(size));
     expect(result.truncated).toBe(true);
   });
 });

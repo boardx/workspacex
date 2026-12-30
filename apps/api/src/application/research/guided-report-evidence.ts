@@ -1,3 +1,4 @@
+import { clipSourceText, sourceChunkBounds } from "./guided-source-text";
 import { sourceTaskIds } from "./guided-source-relevance";
 import { evidenceBatchBasis, readEvidenceBatch, rememberEvidenceBatch } from "./guided-report-evidence-cache";
 import { recordVerifiedEvidence, reconcileEvidenceLedger, ledgerQuestionKey, ledgerBasis } from "./guided-evidence-ledger";
@@ -65,8 +66,9 @@ function reportEvidenceBatches(state: ResearchRuntime, sectionIds?: ReadonlySet<
   const chunks = sources.flatMap((source) => {
     const result = [];
     const evidenceText = source.document?.text ?? source.content;
-    for (let start = 0, index = 0; start < evidenceText.length; start += GUIDED_EVIDENCE_CHUNK_SIZE, index++) {
-      result.push({ sourceId: source.id, alias: aliases.find((item) => item.sourceId === source.id)?.alias, chunkId: `source:${source.id}/chunk:${index}`, title: source.title.slice(0, 300), start, content: evidenceText.slice(start, start + GUIDED_EVIDENCE_CHUNK_SIZE), contentKind: source.document ? "fetched_document" as const : "search_excerpt" as const });
+    for (let offset = 0, index = 0; offset < evidenceText.length; offset += GUIDED_EVIDENCE_CHUNK_SIZE, index++) {
+      const { start, end } = sourceChunkBounds(evidenceText, offset, GUIDED_EVIDENCE_CHUNK_SIZE);
+      result.push({ sourceId: source.id, alias: aliases.find((item) => item.sourceId === source.id)?.alias, chunkId: `source:${source.id}/chunk:${index}`, title: clipSourceText(source.title, 300), start, content: evidenceText.slice(start, end), contentKind: source.document ? "fetched_document" as const : "search_excerpt" as const });
     }
     return result;
   });
@@ -238,7 +240,7 @@ export function selectQuestionEvidence(extracted: Awaited<ReturnType<typeof extr
     const chosen: VerifiedEvidence[] = []; const seen = new Set<string>(); let remaining = allowance;
     for (const item of ranked) {
       if (seen.has(item.sourceId) || item.quote.length + 50 > remaining) continue;
-      const insight = item.insight.slice(0, Math.min(600, remaining - item.quote.length));
+      const insight = clipSourceText(item.insight, Math.min(600, remaining - item.quote.length));
       chosen.push({ ...item, insight }); seen.add(item.sourceId); usage.set(item.sourceId, (usage.get(item.sourceId) ?? 0) + 1); remaining -= item.quote.length + insight.length;
       if (chosen.length === 4) break;
     }

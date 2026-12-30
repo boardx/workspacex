@@ -1,3 +1,4 @@
+import { clipSourceText } from "../../application/research/guided-source-text";
 import { z } from "zod";
 import { BuiltinWebSearch } from "../agent-run/builtin-web-search";
 import { declareOnRequestEgress } from "../egress/local-egress-guard";
@@ -112,7 +113,7 @@ async function readWithFirecrawl(
       ? "pdf"
       : mime === "text/markdown" || mime === "text/plain" ? "text" : "html";
     return {
-      text: text.slice(0, MAX_DOCUMENT_TEXT),
+      text: clipSourceText(text, MAX_DOCUMENT_TEXT),
       contentKind,
       truncated: text.length > MAX_DOCUMENT_TEXT || (contentKind === "pdf" && Boolean(data.warning?.includes("local engine has no OCR"))),
     };

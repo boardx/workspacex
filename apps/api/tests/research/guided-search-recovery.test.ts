@@ -539,6 +539,28 @@ describe("bounded search query recovery", () => {
     expect(saved.sources).toEqual([]);
     expect(saved.outline).toEqual([]);
   });
+  it("repairs an idle legacy running task before checking the explicit retry budget", async () => {
+    const state = seed();
+    state.errorCode = "RESEARCH_EXECUTION_INTERRUPTED";
+    state.tasks[0]!.status = "running";
+    state.tasks[0]!.searchAttempts = Array.from({ length: C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT - 1 },
+      () => ({ query: original, status: "failed" as const, errorCode: "RESEARCH_SEARCH_UNAVAILABLE" }));
+    state.tasks[0]!.searchAttempts.push({ query: short, status: "running", errorCode: null });
+    state.tasks.push({ id: "prior", sectionId: "market", query: "already done", status: "succeeded", attempts: 1, errorCode: null,
+      searchAttempts: [{ query: "already done", status: "succeeded", errorCode: null }, { query: "supplement", status: "running", errorCode: null }] });
+    const f = fixture(state);
+    const result = await f.run("retry");
+    expect(f.search.mock.calls.map(([query]) => query)).toEqual([short]);
+    expect(result.tasks[0]!.status).toBe("succeeded");
+    expect(result.tasks[0]!.searchAttempts).toHaveLength(C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT);
+    expect(result.tasks[0]!.searchAttempts?.slice(-2)).toEqual([
+      { query: short, status: "failed", errorCode: "RESEARCH_EXECUTION_INTERRUPTED" },
+      { query: short, status: "succeeded", errorCode: null },
+    ]);
+    expect(result.tasks[1]).toMatchObject({ status: "succeeded", attempts: 1, searchAttempts: [
+      { status: "succeeded" }, { status: "failed", errorCode: "RESEARCH_EXECUTION_INTERRUPTED" },
+    ] });
+  });
   it.each(["RESEARCH_SEARCH_UNAVAILABLE", "RESEARCH_EXECUTION_INTERRUPTED", "RESEARCH_SEARCH_REQUEST_TIMEOUT"])("allows an explicit retry after %s exhausted a previous attempt budget", async (errorCode) => {
     const state = seed();
     state.tasks[0]!.status = "failed";

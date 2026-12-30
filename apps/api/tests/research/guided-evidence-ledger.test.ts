@@ -32,6 +32,32 @@ async function extract(current: ResearchRuntime, relevance: "direct" | "context"
       matches: chunk.quoteOptions.length ? [{ questionId: context.questions.find((q: any) => q.sectionId === "a").id, quoteRef: chunk.quoteOptions[0].quoteRef, insight: "Literal quote support", relevance }] : [] })) }));
   });
 }
+it("keeps whole characters in quoted spans across quote and chunk boundaries, including on cache hits", async () => {
+  const current = state();
+  const text = "文".repeat(599) + "🍊" + "字".repeat(5398) + "🚲末段";
+  Object.assign(current.sources[0]!.document!, { text, contentHash: hash(text) });
+  const audit = vi.fn(async (input: { user: string }, validate: (value: string) => unknown) => {
+    const { chunks, questions } = JSON.parse(input.user);
+    const options = chunks.flatMap((chunk: { quoteOptions: { text: string }[] }) => chunk.quoteOptions);
+    expect(options.map((option: { text: string }) => option.text).join("")).toBe(text);
+    for (const { text: quote } of options) {
+      expect(Buffer.from(quote).toString()).toBe(quote);
+      expect(quote.length).toBeLessThanOrEqual(600);
+    }
+    return validate(JSON.stringify({ evaluations: chunks.map((chunk: { sourceId: string; chunkId: string; quoteOptions: { quoteRef: string }[] }) => ({
+      sourceId: chunk.sourceId, chunkId: chunk.chunkId, irrelevant: false,
+      matches: [{ questionId: questions[0].id, quoteRef: chunk.quoteOptions[0]!.quoteRef, insight: "Verified", relevance: "direct" }],
+    })) }));
+  });
+  const run = () => extractReportEvidence(current, config, audit, undefined, [], undefined, "same-model");
+  await run();
+  const records = readQuestionLedger(current, reportQuestions(current.outline)[0]!);
+  expect(records.map(record => record.quote)).toEqual(["文".repeat(599), "🚲末段"]);
+  expect(records[1]).toMatchObject({ chunkStart: 5999, quoteStart: 5999, quoteEnd: text.length });
+  await run();
+  expect(audit).toHaveBeenCalledTimes(1);
+});
+
 it("records only decoder-validated exact original spans and leaves unmatched questions as gaps", async () => {
   const current = state(), result = await extract(current), q = reportQuestions(current.outline)[0]!;
   const entries = readQuestionLedger(current, q);

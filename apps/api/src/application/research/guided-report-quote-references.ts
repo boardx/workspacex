@@ -1,3 +1,4 @@
+import { safeTextEnd } from "./guided-source-text";
 import { research as C } from "@repo/contracts";
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
@@ -8,7 +9,7 @@ const quoteLimit = (zodToJsonSchema(matchSchema.shape.quote, { $refStrategy: "no
 export function quoteOptions(chunk: EvidenceChunk) {
   const options: { quoteRef: string; text: string; offset: number }[] = [];
   for (let start = 0; start < chunk.content.length;) {
-    let end = Math.min(start + quoteLimit, chunk.content.length);
+    let end = safeTextEnd(chunk.content, start + quoteLimit);
     // Prefer a natural boundary while keeping every non-whitespace character.
     if (end < chunk.content.length) {
       const window = chunk.content.slice(start, end);

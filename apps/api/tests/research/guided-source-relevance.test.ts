@@ -41,6 +41,22 @@ function complete() {
 }
 
 describe("automatic research source relevance", () => {
+  it("preserves whole quote options across screening boundaries and validates the original refusal hash", async () => {
+    const state = runtime();
+    const content = "文".repeat(5999) + "🍊末段";
+    state.sources = [source("long", content)];
+    const model = Object.assign(async (_system: string, input: unknown) => {
+      const { chunks } = input as Input;
+      expect(chunks.map(chunk => JSON.parse(chunk.chunkId)[2])).toEqual([0, 6000]);
+      expect(chunks.map(chunk => chunk.quoteOptions.map(option => option.text).join("")))
+        .toEqual(["文".repeat(5999), "🍊末段"]);
+      throw new ModelCallError("MODEL_CALL_FAILED", "HTTP 400", undefined, undefined, "content-policy");
+    }, { configurationIdentity: "stable" });
+    await screenResearchSources(state, state.sources, model);
+    expect(relevanceModule.sourceTaskContentRejected(state, "task")).toBe(true);
+    state.sources[0]!.content = "字" + content.slice(1).replace("末段", "尾句");
+    expect(relevanceModule.sourceTaskContentRejected(state, "task")).toBe(false);
+  });
   it.each([0, 24000])("retains healthy chunks of one long source when request batch at %i is refused", async refusedOffset => {
     const state = runtime();
     const block = direct.content.padEnd(6000, "z");
