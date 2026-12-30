@@ -9,11 +9,12 @@ import { TodayBoardLive } from "@/components/tasks/today-board-live";
  * 跳 `/login`）；内容区 `TodayBoardLive` 只读 `GET /tasks/today`。
  * 七态 mock 演示与原型左右栏已搬到 `/preview/tasks`，生产路径不再回落到 mock。
  */
-export default function TasksPage({ searchParams }: { searchParams: { as?: string } }) {
+export default function TasksPage({ searchParams }: { searchParams: { as?: string; task?: string | string[] } }) {
   const previewRole = resolvePreviewRole(searchParams.as);
+  const task = searchParams.task;
   return (
     <AppShell previewRole={previewRole}>
-      <TodayBoardLive />
+      <TodayBoardLive focusTaskId={typeof task === "string" && task.trim() ? task : null} />
     </AppShell>
   );
 }

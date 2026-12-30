@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { listChannels, listDirectRooms } from "@/lib/workspace-messaging/api";
 import {
   listMeetingPlans,
   listMeetings,
@@ -8,7 +9,6 @@ import {
 } from "@/lib/workspace-messaging/meeting-api";
 import { meetingCode } from "../meeting-code";
 
-export type Room = { roomId: string; name: string };
 export type Entry = {
   id: string;
   code: string;
@@ -35,15 +35,14 @@ export function endLabel(plan: Pick<MeetingPlan, "startsAt" | "durationMinutes">
 }
 
 // A session can become active between the agenda and presence requests.
-export function scheduleEntries(active: HuddleSession[], plans: MeetingPlan[], rooms: Room[]) {
-  const names = new Map(rooms.map((r) => [r.roomId, r.name]));
+export function scheduleEntries(active: HuddleSession[], plans: MeetingPlan[], legacyNames?: ReadonlyMap<string, string>) {
   const live = active.filter((h) => h.active && h.meeting);
   const consumed = new Set(live.map((h) => h.planId));
   const entries: Entry[] = live.map((h) => ({
     id: h.huddleId,
     code: meetingCode(h.planId ?? h.huddleId),
     roomId: h.roomId,
-    roomName: names.get(h.roomId) || h.roomName,
+    roomName: h.roomName,
     title: h.title,
     start: new Date(h.startedAt),
     live: h,
@@ -54,7 +53,7 @@ export function scheduleEntries(active: HuddleSession[], plans: MeetingPlan[], r
       id: plan.planId,
       code: meetingCode(plan.planId),
       roomId: plan.roomId,
-      roomName: names.get(plan.roomId) ?? "团队会话",
+      roomName: plan.standalone ? "个人日程" : legacyNames?.get(plan.roomId) ?? "关联会话",
       title: plan.title,
       start: new Date(plan.startsAt),
       plan,
@@ -65,6 +64,7 @@ export function scheduleEntries(active: HuddleSession[], plans: MeetingPlan[], r
 
 interface Snapshot {
   plans: MeetingPlan[];
+  legacyNames?: ReadonlyMap<string, string>;
   history: MeetingSummary[];
   plansFailed: boolean;
   historyFailed: boolean;
@@ -83,13 +83,38 @@ export function useSchedule(token: string, refreshKey: number, currentRoom: stri
     void Promise.allSettled([listMeetingPlans(token, signal), listMeetings(token, undefined, signal)]).then(
       ([plans, history]) => {
         if (signal.aborted) return;
+        const items = plans.status === "fulfilled" ? plans.value : [];
         set({
-          plans: plans.status === "fulfilled" ? plans.value : [],
+          plans: items,
           history:
             history.status === "fulfilled" ? history.value.filter((m) => m.endedAt || m.interrupted) : [],
           plansFailed: plans.status === "rejected",
           historyFailed: history.status === "rejected",
         });
+        // Only older appointments can notify a conversation. Resolve their
+        // recipients independently so neither directory blocks the agenda.
+        const rooms = new Set(items.filter((p) => !p.standalone && !p.huddleId).map((p) => p.roomId));
+        if (!rooms.size) return;
+        const names = new Map<string, string>();
+        function publish() {
+          if (signal.aborted || !names.size) return;
+          const legacyNames = new Map(names);
+          set((prev) => prev && { ...prev, legacyNames });
+        }
+        void listChannels(token, {}, signal).then(({ items }) => {
+          for (const channel of items) {
+            if (rooms.has(channel.roomId) && channel.isMember && !channel.archived) {
+              names.set(channel.roomId, "#" + channel.name + "（" + channel.memberCount + " 人）");
+            }
+          }
+          publish();
+        }, () => undefined);
+        void listDirectRooms(token, signal).then(({ items }) => {
+          for (const { roomId, peer } of items) {
+            if (rooms.has(roomId) && peer.displayName.trim()) names.set(roomId, peer.displayName);
+          }
+          publish();
+        }, () => undefined);
       },
     );
     return () => controller.abort();
@@ -135,11 +160,11 @@ export function agendaDays(entry: Entry, today: string) {
   return days;
 }
 
-// Mirror the room's half-open intervals for a local hint. Saving remains
-// server-authoritative if a reservation has changed since the last refresh.
+// Independent reservations occupy their owner's calendar. Older conversation
+// bookings still conflict only within that conversation. The server has the final say.
 export function planConflict(
   plans: MeetingPlan[],
-  roomId: string,
+  roomId: string | undefined,
   start: Date,
   duration: number,
   omit?: string,
@@ -147,7 +172,8 @@ export function planConflict(
   let first: MeetingPlan | undefined;
   let available = +start;
   const relevant = plans
-    .filter((item) => item.roomId === roomId && item.planId !== omit)
+    .filter((item) => item.planId !== omit && !item.huddleId &&
+      (roomId ? item.roomId === roomId : item.standalone))
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   for (const item of relevant) {
     const from = Date.parse(item.startsAt);

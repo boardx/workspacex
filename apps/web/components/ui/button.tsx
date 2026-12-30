@@ -32,6 +32,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary: "bg-primary text-primary-foreground hover:bg-primary-hover active:scale-[0.98] shadow-sm",
+        action: "bg-action text-action-foreground hover:bg-action-hover active:bg-action-active active:scale-[0.98] shadow-sm",
         secondary: "bg-secondary text-secondary-foreground hover:bg-muted active:scale-[0.98]",
         outline: "border border-border bg-card text-card-foreground hover:bg-muted active:scale-[0.98]",
         ghost: "text-muted-foreground hover:bg-muted hover:text-background-foreground",

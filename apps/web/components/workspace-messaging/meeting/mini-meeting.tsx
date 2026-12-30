@@ -9,12 +9,13 @@ import "./mini-meeting.css";
 
 type Position = { left: number; top: number };
 
-export function MiniMeeting({ call, people, media, mirror, pin, children }: {
+export function MiniMeeting({ call, people, media, mirror, pin, presenter, children }: {
   call: MeetingCall;
   people: HuddleParticipant[];
   media: CallState["media"];
   mirror: boolean;
   pin?: string;
+  presenter?: HuddleParticipant;
   children: React.ReactNode;
 }) {
   const dock = React.useRef<HTMLDivElement>(null);
@@ -45,10 +46,11 @@ export function MiniMeeting({ call, people, media, mirror, pin, children }: {
   }, [moved, place]);
 
   const streamFor = (id: string) => id === call.selfId ? media.local : media.remote.get(id);
-  const cameras = people.filter((p) => (p.cameraOn || p.screenSharing) && streamFor(p.userId)?.getVideoTracks()[0]);
-  // Stay on the pinned participant or the shared screen while working in
-  // another module. Speaker detection only runs with the full grid mounted.
-  const preview = cameras.find((p) => p.userId === pin) ?? cameras.find((p) => p.screenSharing) ??
+  const cameras = people.filter((p) => p.cameraOn && streamFor(p.userId)?.getVideoTracks()[0]);
+  const screen = presenter?.userId === call.selfId ? media.localScreen : presenter && media.remoteScreens?.get(presenter.userId);
+  const screenTrack = screen?.getVideoTracks()[0];
+  const cameraId = presenter?.userId ?? (media.sharing ? call.selfId : undefined);
+  const preview = cameras.find((p) => p.userId === pin) ?? cameras.find((p) => p.userId === cameraId) ??
     cameras.find((p) => p.userId !== call.selfId) ?? cameras[0];
   return (
     <div ref={dock} className="mp-ui mt-mini" role="region" aria-label="进行中的会议"
@@ -73,10 +75,16 @@ export function MiniMeeting({ call, people, media, mirror, pin, children }: {
         onClick={(e) => { if (!e.detail) move(undefined); }}>
         <GripVertical size={16} />
       </button>
+      {presenter && screenTrack && (
+        <div className="mt-thumb" title={presenter.displayName + "的共享画面"}>
+          <MeetingVideo media={call.media} userId={presenter.userId} track={screenTrack}
+            mine={presenter.userId === call.selfId} share />
+        </div>
+      )}
       {preview && (
         <div className="mt-thumb" title={preview.displayName}>
           <MeetingVideo media={call.media} userId={preview.userId} track={streamFor(preview.userId)?.getVideoTracks()[0]}
-            mine={preview.userId === call.selfId} mirror={mirror} share={preview.screenSharing} />
+            mine={preview.userId === call.selfId} mirror={mirror} share={false} />
         </div>
       )}
       {children}

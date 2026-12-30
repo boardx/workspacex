@@ -10,6 +10,7 @@ import {
   Ellipsis,
   FileText,
   History,
+  LockKeyhole,
   RefreshCw,
   Search,
   Users,
@@ -37,14 +38,12 @@ import {
   useSchedule,
   weekDay,
   type Entry,
-  type Room,
 } from "./schedule";
 import "./center.css";
 
 interface Props {
   token: string;
   selfId: string;
-  rooms: Room[];
   active: HuddleSession[];
   liveStatus: "loading" | "ready" | "failed";
   open: (intent: Intent) => void;
@@ -157,6 +156,9 @@ function AgendaEvent({
               <Users size={15} />
             )}
             <span title={entry.roomName}>{entry.roomName}</span>
+            {(live?.passwordRequired || plan?.passwordRequired) && (
+              <LockKeyhole aria-label="需要入会密码" size={14} />
+            )}
             {live && <span>{live.participants.length} 人参会</span>}
             {owner && <span>我发起</span>}
           </div>
@@ -194,7 +196,6 @@ export function MeetingCenter(props: Props) {
 function Center({
   token,
   selfId,
-  rooms,
   active,
   liveStatus,
   open,
@@ -226,7 +227,7 @@ function Center({
   if (!now) return null;
   const today = dateKey(now);
   const day = selection || today;
-  const entries = offline ? [] : scheduleEntries(active, snapshot?.plans ?? [], rooms);
+  const entries = offline ? [] : scheduleEntries(active, snapshot?.plans ?? [], snapshot?.legacyNames);
   const history = snapshot?.history ?? [];
   const selected = typeof dialog === "object" ? entries.find((e) => e.id === dialog.entryId) : undefined;
   // Preserve the editor through a transient refresh failure. A successful
@@ -285,18 +286,25 @@ function Center({
         expectedId: live.huddleId,
         codeId: live.planId,
         roomName: live.roomName,
+        passwordRequired: live.passwordRequired,
         mode: live.mode === "audio" ? "audio" : "video",
         count: live.participants.length,
       });
-    } else if (plan.createdByUserId !== selfId) {
+    } else if (plan.createdByUserId !== selfId ||
+      (!plan.standalone && !snapshot?.legacyNames?.has(roomId) && selected?.id !== entry.id)) {
+      // A missing directory entry still has a link to the original conversation in Details.
       show({ entryId: entry.id });
     } else {
       close();
-      if (occupied.has(roomId)) {
+      if (!plan.standalone && occupied.has(roomId)) {
         notify("该会话正在通话中，请稍后再开始预约会议。");
         return;
       }
-      open({ roomId, name: title, mode: "video", planId: plan.planId });
+      open({
+        roomId: plan.standalone ? "" : roomId, name: title, mode: "video",
+        ...(!plan.standalone && { roomName: entry.roomName }),
+        planId: plan.planId, passwordRequired: plan.passwordRequired,
+      });
     }
   }
 
@@ -352,7 +360,7 @@ function Center({
                     data-testid="plan-query"
                     autoFocus
                     value={query}
-                    placeholder="主题、会议号、会话、说明或参会人"
+                    placeholder="主题、会议号、说明或参会人"
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Escape") changeDay(day);
@@ -536,8 +544,8 @@ function Center({
           token={token}
           day={day}
           plan={editing}
+          roomName={selected?.roomName}
           plans={snapshot?.plans ?? []}
-          rooms={rooms}
           close={close}
           saved={(p) => {
             close();

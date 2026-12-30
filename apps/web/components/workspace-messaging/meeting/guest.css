@@ -62,6 +62,6 @@
 .mg-form .mg-error { color: #ac352e; }
 .mg-form a, .mg-identity a, .mg-error button { color: #2556bf; font-size: 14px; }
 .mg-form a { display: block; text-align: center; margin-top: 18px; }
-.mg-identity { padding: 14px; border-radius: 10px; background: #f3f7ff; }
+.mg-identity { padding: 14px; border-radius: 10px; background: #f3f7ff; overflow-wrap: anywhere; }
 .mg-identity p { margin: 6px 0 10px; }
 .mg-form a:hover, .mg-identity a:hover, .mg-error button:hover { text-decoration: underline; }

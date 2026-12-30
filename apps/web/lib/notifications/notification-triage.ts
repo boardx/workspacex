@@ -7,11 +7,60 @@ import type { Locale } from "@/lib/i18n/locale";
 
 export type SnoozePreset = "30m" | "2h" | "tomorrow9";
 
-const FAILED_MARKERS = ["执行失败", "Failed", "失败", "异常停止"];
+const NON_FAILED_TASK_SUFFIXES = [
+  " · 已完成",
+  " · Completed",
+  " · 已暂停",
+  " · Paused",
+  " · 等待你确认计划",
+  " · Waiting for plan confirmation",
+  " · 等待你授权工具",
+  " · Waiting for tool authorization",
+] as const;
 
-export function isFailedTaskNotification(item: Pick<Notification, "kind" | "title">): boolean {
-  if (item.kind !== "task") return false;
-  return FAILED_MARKERS.some((marker) => item.title.includes(marker));
+const FAILED_TASK_SUFFIXES = [
+  " · 执行失败",
+  " · Failed",
+  " · 异常停止",
+] as const;
+
+const EXPLICIT_FAILED_MARKERS = ["执行失败", "异常停止", "运行失败", "Failed"] as const;
+
+const SYSTEM_TASK_BOILERPLATE_RE = /^任务.+，点开(?:查看结果|去处理)。$/;
+const SYSTEM_TASK_BOILERPLATE_EN = new Set([
+  "Open the task to view the result.",
+  "Open the task to respond.",
+]);
+
+export function isFailedTaskNotification(
+  item: Pick<Notification, "kind" | "title"> & { readonly actionable?: boolean },
+): boolean {
+  if (item.kind !== "task" || item.actionable === true) return false;
+  if (NON_FAILED_TASK_SUFFIXES.some((suffix) => item.title.endsWith(suffix))) {
+    return false;
+  }
+  if (FAILED_TASK_SUFFIXES.some((suffix) => item.title.endsWith(suffix))) {
+    return true;
+  }
+  return EXPLICIT_FAILED_MARKERS.some((marker) => item.title.includes(marker));
+}
+
+/**
+ * Omit zero-information boilerplate generated for standard run status notices in compact rows,
+ * while preserving genuine message snippets, email previews, and diagnostic error details.
+ */
+export function getCompactNotificationBody(
+  item: Pick<Notification, "kind">,
+  localizedBody: string,
+): string {
+  const trimmed = localizedBody.trim();
+  if (!trimmed) return "";
+  if (item.kind === "task") {
+    if (SYSTEM_TASK_BOILERPLATE_RE.test(trimmed) || SYSTEM_TASK_BOILERPLATE_EN.has(trimmed)) {
+      return "";
+    }
+  }
+  return trimmed;
 }
 
 export function classifyClientNotificationPriority(

@@ -37,6 +37,9 @@ const config: Config = {
         "destructive-hover": "hsl(var(--destructive-hover))",
         "ai-tint-hover": "hsl(var(--ai-tint-hover))",
         "brand-ink": { DEFAULT: "hsl(var(--brand-ink))", foreground: "hsl(var(--brand-ink-foreground))" },
+        action: { DEFAULT: "hsl(var(--action))", foreground: "hsl(var(--action-foreground))", hover: "hsl(var(--action-hover))", active: "hsl(var(--action-active))" },
+        "brand-surface": { DEFAULT: "hsl(var(--brand-surface))", foreground: "hsl(var(--brand-surface-foreground))" },
+        "control-outline": "hsl(var(--control-outline))",
         destructive: { DEFAULT: "hsl(var(--destructive))", foreground: "hsl(var(--destructive-foreground))" },
         success: { DEFAULT: "hsl(var(--success))", foreground: "hsl(var(--success-foreground))" },
         warning: { DEFAULT: "hsl(var(--warning))", foreground: "hsl(var(--warning-foreground))" },
@@ -170,65 +173,85 @@ const config: Config = {
           "36%, 100%": { transform: "scaleX(1)", opacity: "0" },
         },
         /**
-         * issue #8465 —— WorkspaceX 官方 X Logo「化蝶振翅」品牌加载动效
+         * issue #8895（Apple 级十轮视觉与动力学重构，升级自 #8465）—— WorkspaceX 抽象 X 化蝶液态丝绸三维动效
          * （`components/shell/workspacex-butterfly-loader.tsx`）。
-         * 几何完全同源于官方四瓣水滴有机 X 图形标（`public/apple-icon.png`），沿其天然
-         * -9.85° 蝶身胸轴拆分为左翼对、右翼对与蝶身中轴：
-         *   · `wsx-butterfly-glide`：整只蝴蝶 X 随拍翅产生轻盈空气动力学升力与微倾滑翔；
-         *   · `wsx-wing-left` / `wsx-wing-right`：左右双翼围绕蝶身中轴做 3D 透视非对称开合
-         *     （一个 2.4s 周期两次轻快拍翅 + 一次舒展滑翔，告别机械匀速缩放）；
-         *   · `wsx-wing-rest`：依赖暂不可用 / 会话保留态（`resting`）下的静栖微呼吸；
-         *   · `wsx-butterfly-aura` / `wsx-butterfly-orbit` / `wsx-butterfly-spore`：
-         *     柔光呼吸、破茧航迹细环与蝶翼微光星尘，与登录页 `Metamorphosis` 视觉同源。
+         * 剥离仪表盘式虚线圆环、追逐圆弧与噪点星尘，回归纯雕塑空间：
+         *   · 四片共线对角（`\` 与 `/`）宽幅流光蝶帆在滑翔舒展时构成精确抽象 `X`，扑翼时呈现 1.28:1 前后翅生物比例；
+         *   · `wsx-butterfly-glide`：3/4 微侧倾空间机位（pitch + yaw + roll）与双拍升力悬停滑翔曲线，彻底消除正视剪刀重叠与边缘锯齿；
+         *   · `wsx-wing-fore-*` / `wsx-wing-hind-*`：前翅领拍、后翅内置 10% 空气动力学相位延迟，形成真实丝绸波浪；
+         *   · `wsx-butterfly-caustic*`：底部柔和椭球焦散光影随升力呼吸缩放，将三维悬浮体锚定在空间台面上；
+         *   · `wsx-butterfly-rig-rest` / `wsx-wing-rest-*`：`resting` 态静栖微呼吸。
          */
         "wsx-butterfly-glide": {
-          "0%, 100%": { transform: "translateY(1px) rotate(0deg)" },
-          "22%": { transform: "translateY(-4.5px) rotate(-2deg)" },
-          "48%": { transform: "translateY(-1.5px) rotate(0.6deg)" },
-          "72%": { transform: "translateY(-5.5px) rotate(1.8deg)" },
-          "88%": { transform: "translateY(-1px) rotate(-0.4deg)" },
+          "0%, 100%": { transform: "translateY(0px) rotateX(17deg) rotateY(-11deg) rotateZ(-6deg)" },
+          "14%": { transform: "translateY(1.8px) rotateX(13deg) rotateY(-13deg) rotateZ(-7.2deg)" },
+          "33%": { transform: "translateY(-6.2px) rotateX(24deg) rotateY(-14deg) rotateZ(-3.8deg)" },
+          "54%": { transform: "translateY(-3.2px) rotateX(16deg) rotateY(-11deg) rotateZ(-6.2deg)" },
+          "69%": { transform: "translateY(-4.8px) rotateX(21deg) rotateY(-13deg) rotateZ(-4.8deg)" },
+          "85%": { transform: "translateY(-1.3px) rotateX(17deg) rotateY(-11deg) rotateZ(-6deg)" },
         },
-        "wsx-wing-left": {
-          "0%, 100%": { transform: "scaleX(1)", opacity: "1" },
-          "20%": { transform: "scaleX(0.3)", opacity: "0.84" },
-          "46%": { transform: "scaleX(0.98)", opacity: "1" },
-          "70%": { transform: "scaleX(0.36)", opacity: "0.86" },
-          "90%": { transform: "scaleX(1.02)", opacity: "1" },
+        "wsx-butterfly-rig-rest": {
+          "0%, 100%": { transform: "translateY(0px) rotateX(18deg) rotateY(-12deg) rotateZ(-6deg)" },
+          "50%": { transform: "translateY(-1.5px) rotateX(19.5deg) rotateY(-13deg) rotateZ(-5.5deg)" },
         },
-        "wsx-wing-right": {
-          "0%, 100%": { transform: "scaleX(1)", opacity: "1" },
-          "23%": { transform: "scaleX(0.34)", opacity: "0.86" },
-          "49%": { transform: "scaleX(1)", opacity: "1" },
-          "73%": { transform: "scaleX(0.4)", opacity: "0.88" },
-          "92%": { transform: "scaleX(1.02)", opacity: "1" },
+        "wsx-wing-fore-left": {
+          "0%, 100%": { transform: "rotateY(11deg) rotateZ(0deg)" },
+          "14%": { transform: "rotateY(-18deg) rotateZ(-2.2deg)" },
+          "33%": { transform: "rotateY(49deg) rotateZ(4.4deg)" },
+          "54%": { transform: "rotateY(9deg) rotateZ(-0.9deg)" },
+          "69%": { transform: "rotateY(32deg) rotateZ(2.3deg)" },
+          "85%": { transform: "rotateY(10deg) rotateZ(-0.3deg)" },
         },
-        "wsx-wing-rest": {
-          "0%, 100%": { transform: "scaleX(0.96)", opacity: "0.96" },
-          "50%": { transform: "scaleX(0.84)", opacity: "0.86" },
+        "wsx-wing-fore-right": {
+          "0%, 100%": { transform: "rotateY(-8deg) rotateZ(0deg)" },
+          "14%": { transform: "rotateY(18deg) rotateZ(2.2deg)" },
+          "33%": { transform: "rotateY(-37deg) rotateZ(-4.4deg)" },
+          "54%": { transform: "rotateY(-6deg) rotateZ(0.9deg)" },
+          "69%": { transform: "rotateY(-24deg) rotateZ(-2.3deg)" },
+          "85%": { transform: "rotateY(-7deg) rotateZ(0.3deg)" },
         },
-        "wsx-butterfly-aura": {
-          "0%, 100%": { transform: "scale(0.9)", opacity: "0.45" },
-          "25%": { transform: "scale(1.06)", opacity: "0.82" },
-          "50%": { transform: "scale(0.95)", opacity: "0.55" },
-          "75%": { transform: "scale(1.08)", opacity: "0.86" },
+        "wsx-wing-hind-left": {
+          "0%, 100%": { transform: "rotateY(9deg) rotateZ(0.1deg)" },
+          "10%": { transform: "rotateY(9.5deg) rotateZ(0deg)" },
+          "24%": { transform: "rotateY(-15.5deg) rotateZ(0.9deg)" },
+          "43%": { transform: "rotateY(42deg) rotateZ(-1.8deg)" },
+          "64%": { transform: "rotateY(7.8deg) rotateZ(0.4deg)" },
+          "79%": { transform: "rotateY(27.5deg) rotateZ(-1deg)" },
+          "95%": { transform: "rotateY(8.6deg) rotateZ(0.1deg)" },
         },
-        "wsx-butterfly-aura-rest": {
-          "0%, 100%": { transform: "scale(0.92)", opacity: "0.32" },
-          "50%": { transform: "scale(1.02)", opacity: "0.56" },
+        "wsx-wing-hind-right": {
+          "0%, 100%": { transform: "rotateY(-6.5deg) rotateZ(-0.1deg)" },
+          "10%": { transform: "rotateY(-7deg) rotateZ(0deg)" },
+          "24%": { transform: "rotateY(15.5deg) rotateZ(-0.9deg)" },
+          "43%": { transform: "rotateY(-31.8deg) rotateZ(1.8deg)" },
+          "64%": { transform: "rotateY(-5.2deg) rotateZ(-0.4deg)" },
+          "79%": { transform: "rotateY(-20.6deg) rotateZ(1deg)" },
+          "95%": { transform: "rotateY(-6deg) rotateZ(-0.1deg)" },
         },
-        "wsx-butterfly-orbit": {
-          from: { transform: "rotate(0deg)" },
-          to: { transform: "rotate(360deg)" },
+        "wsx-wing-rest-left": {
+          "0%, 100%": { transform: "rotateY(20deg) rotateZ(0.5deg)" },
+          "50%": { transform: "rotateY(28deg) rotateZ(1.4deg)" },
         },
-        "wsx-butterfly-spore": {
-          "0%": { transform: "translate(0px, 0px) scale(0.35)", opacity: "0" },
-          "28%": { transform: "translate(var(--sx), var(--sy)) scale(1)", opacity: "0.85" },
-          "75%": { transform: "translate(calc(var(--sx) * 1.7), calc(var(--sy) * 1.8)) scale(0.55)", opacity: "0.35" },
-          "100%": { transform: "translate(calc(var(--sx) * 2.1), calc(var(--sy) * 2.2)) scale(0.2)", opacity: "0" },
+        "wsx-wing-rest-right": {
+          "0%, 100%": { transform: "rotateY(-15deg) rotateZ(-0.5deg)" },
+          "50%": { transform: "rotateY(-22deg) rotateZ(-1.4deg)" },
+        },
+        "wsx-butterfly-caustic": {
+          "0%, 100%": { transform: "scale(0.92)", opacity: "0.86" },
+          "14%": { transform: "scale(1.04)", opacity: "1" },
+          "33%": { transform: "scale(0.68)", opacity: "0.52" },
+          "54%": { transform: "scale(0.84)", opacity: "0.76" },
+          "69%": { transform: "scale(0.74)", opacity: "0.62" },
+          "85%": { transform: "scale(0.89)", opacity: "0.82" },
+        },
+        "wsx-butterfly-caustic-rest": {
+          "0%, 100%": { transform: "scale(0.88)", opacity: "0.62" },
+          "50%": { transform: "scale(0.82)", opacity: "0.48" },
         },
         "wsx-shimmer-bar": {
-          "0%": { transform: "translateX(-110%)" },
-          "100%": { transform: "translateX(240%)" },
+          "0%": { transform: "translateX(-120%)", opacity: "0.35" },
+          "50%": { opacity: "0.95" },
+          "100%": { transform: "translateX(220%)", opacity: "0.35" },
         },
         /**
          * issue #8471（R13）—— 多人协作、知识图谱与全局交互微动效家族：
@@ -277,15 +300,17 @@ const config: Config = {
         "meta-orbit": "meta-orbit 40s linear infinite",
         "meta-step": "meta-step 9s ease-in-out infinite",
         "meta-step-bar": "meta-step-bar 9s linear infinite",
-        "wsx-butterfly-glide": "wsx-butterfly-glide 2.4s cubic-bezier(0.42, 0, 0.25, 1) infinite",
-        "wsx-wing-left": "wsx-wing-left 2.4s cubic-bezier(0.42, 0, 0.25, 1) infinite",
-        "wsx-wing-right": "wsx-wing-right 2.4s cubic-bezier(0.42, 0, 0.25, 1) infinite",
-        "wsx-wing-rest": "wsx-wing-rest 3.8s ease-in-out infinite",
-        "wsx-butterfly-aura": "wsx-butterfly-aura 2.4s ease-in-out infinite",
-        "wsx-butterfly-aura-rest": "wsx-butterfly-aura-rest 3.8s ease-in-out infinite",
-        "wsx-butterfly-orbit": "wsx-butterfly-orbit 9s linear infinite",
-        "wsx-butterfly-spore": "wsx-butterfly-spore 2.4s ease-out infinite",
-        "wsx-shimmer-bar": "wsx-shimmer-bar 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite",
+        "wsx-butterfly-glide": "wsx-butterfly-glide 2.6s cubic-bezier(0.42, 0, 0.24, 1) infinite",
+        "wsx-butterfly-rig-rest": "wsx-butterfly-rig-rest 4s ease-in-out infinite",
+        "wsx-wing-fore-left": "wsx-wing-fore-left 2.6s cubic-bezier(0.42, 0, 0.24, 1) infinite",
+        "wsx-wing-fore-right": "wsx-wing-fore-right 2.6s cubic-bezier(0.42, 0, 0.24, 1) infinite",
+        "wsx-wing-hind-left": "wsx-wing-hind-left 2.6s cubic-bezier(0.42, 0, 0.24, 1) infinite",
+        "wsx-wing-hind-right": "wsx-wing-hind-right 2.6s cubic-bezier(0.42, 0, 0.24, 1) infinite",
+        "wsx-wing-rest-left": "wsx-wing-rest-left 4s ease-in-out infinite",
+        "wsx-wing-rest-right": "wsx-wing-rest-right 4s ease-in-out infinite",
+        "wsx-butterfly-caustic": "wsx-butterfly-caustic 2.6s cubic-bezier(0.42, 0, 0.24, 1) infinite",
+        "wsx-butterfly-caustic-rest": "wsx-butterfly-caustic-rest 4s ease-in-out infinite",
+        "wsx-shimmer-bar": "wsx-shimmer-bar 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite",
         "wsx-presence-pulse": "wsx-presence-pulse 2.2s cubic-bezier(0, 0, 0.2, 1) infinite",
         "wsx-typing-dot": "wsx-typing-dot 1.1s ease-in-out infinite",
         "wsx-msg-enter": "wsx-msg-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both",

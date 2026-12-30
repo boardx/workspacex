@@ -1,3 +1,4 @@
+import { clipSourceText } from "./guided-source-text";
 import {rethrowCreditConsumption} from "../billing/credit-consumption";
 import { reportPerformance, type ReportPerformanceSink } from "./guided-report-performance";
 import { reportWorkQueue, queuedReportRequest } from "./guided-report-work-queue";
@@ -287,7 +288,7 @@ async function runReportChapters(state: ResearchRuntime, model: ModelCallPort, c
       ];
       await saveChapter();
       const ids = new Set(evidenceByQuestion.flatMap((question) => question.evidence.map((item) => item.sourceId)));
-      const sources = extracted.sources.filter((source) => ids.has(source.id)).map((source) => ({ id: source.id, alias: aliases.find((item) => item.sourceId === source.id)!.alias, title: source.title.slice(0, 300),
+      const sources = extracted.sources.filter((source) => ids.has(source.id)).map((source) => ({ id: source.id, alias: aliases.find((item) => item.sourceId === source.id)!.alias, title: clipSourceText(source.title, 300),
         site: new URL(source.url).hostname, indexPage: C.researchReferenceIsIndex(source.url),
         content: [...new Set(evidenceByQuestion.flatMap((question) => question.evidence.filter((item) => item.sourceId === source.id).map((item) => item.quote)))].join("\n"), contentKind: "verified_search_excerpt" }));
 
@@ -338,7 +339,7 @@ async function runReportChapters(state: ResearchRuntime, model: ModelCallPort, c
         const questionCount = parts.reduce((sum, part) => sum + part.questions.length, 0);
         const questionBudget = Math.max(0, Math.floor((bodyLimit - fixedBody.length) / questionCount));
         chapter = { sectionId: section.id, sourceIds: [], body: parts.map((part) =>
-          `### ${part.title}\n\n${part.questions.map((question) => prefix + (question.length > questionBudget ? question.slice(0, questionBudget) + omitted : question)).join("\n\n")}\n\n${gap}`).join("\n\n") };
+          `### ${part.title}\n\n${part.questions.map((question) => prefix + (question.length > questionBudget ? clipSourceText(question, questionBudget) + omitted : question)).join("\n\n")}\n\n${gap}`).join("\n\n") };
         chapterState.reportQualityWarnings ??= [];
         chapterState.reportQualityWarnings.push({ sectionId: section.id, issues: ["No usable verified excerpts are available for this chapter. Obtain relevant evidence and retry."] });
         updateReportTimeline(chapterState, "chapter", "warning", { sectionId: section.id, reasonCode: "RESEARCH_REPORT_QUALITY_INSUFFICIENT" });
@@ -384,7 +385,7 @@ async function runReportChapters(state: ResearchRuntime, model: ModelCallPort, c
             // Citation-valid content remains visibly unverified; never promote this to a formal report.
             const issues = privateFeedback || isReviewRewriteFeedback(repair) ? ["Chapter quality could not be verified."] : repair && typeof repair === "object" && "issues" in repair && Array.isArray(repair.issues) ? repair.issues : ["Chapter quality could not be verified."];
             chapterState.reportQualityWarnings ??= [];
-            chapterState.reportQualityWarnings.push({ sectionId: section.id, issues: issues.map(String).filter(Boolean).slice(0, 100).map((issue) => issue.slice(0, 2000)) });
+            chapterState.reportQualityWarnings.push({ sectionId: section.id, issues: issues.map(String).filter(Boolean).slice(0, 100).map((issue) => clipSourceText(issue, 2000)) });
             updateReportTimeline(chapterState, "review", "warning", { sectionId: section.id, reasonCode: error.reasonCode });
             await saveChapter();
             break;

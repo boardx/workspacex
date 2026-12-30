@@ -384,7 +384,20 @@
   font-weight: 550;
   font-size: 14px;
 }
-.mp-settings textarea {
+.mp-name-field {
+  margin-top: 14px;
+}
+.mp-name-field > button,
+.mp-name-field > span:not(.mp-warning) {
+  float: right;
+  font-size: 12px;
+  color: var(--mp-subtle);
+}
+.mp-name-field > button {
+  color: var(--mp-green);
+}
+.mp-settings textarea,
+.mp-name-field input {
   margin-top: 7px;
   border: 1px solid #d6d4cf;
   border-radius: 8px;
@@ -394,6 +407,8 @@
   display: block;
   width: 100%;
   font-weight: 400;
+}
+.mp-settings textarea {
   field-sizing: content;
   max-height: 8em;
   resize: vertical;
@@ -405,11 +420,13 @@
   background: var(--mp-mute);
   border-color: transparent;
 }
-.mp-settings textarea:focus {
+.mp-settings textarea:focus,
+.mp-name-field input:focus {
   border-color: var(--mp-green);
   box-shadow: 0 0 0 3px #0e81641c;
 }
-.mp-settings textarea[aria-invalid="true"] {
+.mp-settings textarea[aria-invalid="true"],
+.mp-name-field input[aria-invalid="true"] {
   border-color: #ad382b;
 }
 .mp-setting-line {
@@ -619,7 +636,8 @@
   .mp-dialog .mp-settings p {
     font-size: 12px;
   }
-  .mp-dialog .mp-settings textarea {
+  .mp-dialog .mp-settings textarea,
+  .mp-dialog .mp-name-field input {
     font-size: 16px;
   }
   .mp-dialog .mp-device-caption {
@@ -802,49 +820,25 @@
   font-weight: 550;
   box-shadow: 0 1px 4px rgb(15 41 76 / 10%);
 }
-.mp-quick-invite {
-  margin-top: 12px;
-  padding-bottom: 11px;
-  border-bottom: 1px solid var(--mp-edge);
+.mp-password .mp-setting-line {
+  margin-top: 0;
 }
-.mp-quick-invite button {
-  display: flex;
+.mp-settings .mp-password {
+  margin-top: 16px;
+}
+.mp-password input {
+  display: block;
+  margin-top: 7px;
   width: 100%;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  font-size: 13px;
-  color: var(--mp-subtle);
-}
-.mp-quick-invite button:hover {
-  color: var(--mp-green);
-}
-.mp-quick-invite svg:last-child {
-  margin-left: auto;
-}
-.mp-quick-invite button[aria-expanded="true"] svg:last-child {
-  transform: rotate(180deg);
-}
-.mp-quick-invite fieldset,
-.mp-quick-invite label {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.mp-quick-invite :is(input, select) {
-  min-width: 0;
-  width: 100%;
-  padding: 8px;
+  padding: 9px 11px;
   border: 1px solid var(--mp-edge);
-  border-radius: 7px;
-  color: inherit;
-  background: white;
-  font-weight: 400;
+  border-radius: 8px;
+  font-size: 14px;
 }
-.mp-quick-invite p {
-  margin: 0;
-  overflow-wrap: anywhere;
+.mp-password input:focus {
+  outline: 2px solid #3266eb;
 }
-.mp-quick-invite [role="alert"] {
-  color: #ad382b;
+.mp-password p {
+  margin: 6px 0 0;
+  font-size: 12px;
 }

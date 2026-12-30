@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Expand, Shrink, Minus, Plus, PanelRightClose, PanelRightOpen, Scan, Type } from "lucide-react";
+import { Expand, Shrink, Minus, Plus, PanelRightClose, PanelRightOpen, Scan, Type, Video } from "lucide-react";
 import type { HuddleParticipant } from "@/lib/workspace-messaging/meeting-api";
 import "./stage-controls.css";
 
@@ -8,23 +8,25 @@ const initialShare: Layout = { view: "speaker" };
 
 // Keep the camera layout separate so an incoming share can take focus temporarily.
 // A second presenter (including an earlier seat) must not take over the first.
-export function useStageView(people: HuddleParticipant[], speaker?: string) {
+export function useStageView(people: HuddleParticipant[], speaker?: string, hiddenScreen?: string) {
   const [normal, changeNormal] = React.useState<Layout>({ view: "grid" });
   const [share, changeShare] = React.useState(initialShare);
   const [source, setSource] = React.useState<string>();
   const [zoom, setZoom] = React.useState(100);
   const [solo, setSolo] = React.useState(false);
-  const screens = people.filter((p) => p.screenSharing);
+  const screens = people.filter((p) => p.screenSharing && p.userId !== hiddenScreen);
   const presenter = screens.find((p) => p.userId === source) ?? screens[0];
   const sharing = !!presenter;
   const { view, pin, pinnedScreen } = sharing ? share : normal;
   const apply = sharing ? changeShare : changeNormal;
-  const pinned = people.find((p) => p.userId === pin && (!pinnedScreen || p.screenSharing));
+  const pinned = (pinnedScreen ? screens : people).find((p) => p.userId === pin);
   const primary =
     pinned ??
     (view === "speaker" ? (presenter ?? people.find((p) => p.userId === speaker) ?? people[0]) : undefined);
-  const focused = !!primary && people.length > 1;
-  const viewing = primary?.screenSharing && (focused || people.length === 1) ? primary.userId : undefined;
+  // A presenter can pin their own camera separately from the presentation.
+  const tileCount = people.length + screens.length;
+  const focused = !!primary && tileCount > 1;
+  const viewing = (pinned ? pinnedScreen : sharing) ? primary?.userId : undefined;
   const activeSource = presenter?.userId;
   React.useEffect(() => {
     setSource(activeSource);
@@ -37,28 +39,35 @@ export function useStageView(people: HuddleParticipant[], speaker?: string) {
     setZoom(100);
     setSolo(false);
   }, [viewing]);
-  const togglePin = (id: string) => {
-    // A pinned presentation expires when its stream stops, even if the user stays.
-    const screen = screens.some((p) => p.userId === id);
-    apply(pin === id ? { view } : { view, pin: id, pinnedScreen: screen });
+  const togglePin = (id: string, screen = false) => {
+    // Remember the chosen presenter when switching from their screen to their camera.
+    if (screen) setSource(id);
+    apply(pin === id && !!pinnedScreen === screen ? { view } : { view, pin: id, pinnedScreen: screen });
   };
   const choose = (id: string) => {
     setSource(id);
     changeShare(initialShare);
   };
+  const showCamera = (id: string) => {
+    setSource(id);
+    changeShare({ view: "speaker", pin: id });
+  };
   const toggleLayout = () => {
-    if (people.length > 1) apply({ view: focused ? "grid" : "speaker" });
+    if (tileCount > 1) apply({ view: focused ? "grid" : "speaker" });
   };
   return {
     primary,
+    tileCount,
     focused,
     presenter,
     screens,
     viewing,
-    pin,
+    pin: pinnedScreen ? undefined : pin,
+    screenPin: pinnedScreen ? pin : undefined,
     togglePin,
     toggleLayout,
     choose,
+    showCamera,
     zoom,
     setZoom,
     solo,
@@ -66,11 +75,25 @@ export function useStageView(people: HuddleParticipant[], speaker?: string) {
   };
 }
 
-export function PresentationTools({ layout }: { layout: ReturnType<typeof useStageView> }) {
+export function PresentationTools({ layout, hasCamera, preview }: {
+  layout: ReturnType<typeof useStageView>;
+  hasCamera: boolean;
+  preview?: { visible: boolean; toggle: () => void };
+}) {
   const { screens, presenter, choose, viewing, focused, zoom, setZoom, solo, setSolo } = layout;
-  if (!presenter) return null;
+  if (!presenter && !preview) return null;
   return (
     <div className="mt-zoom" role="group" aria-label="共享视图设置">
+      {preview && (
+        <button
+          data-testid="meeting-screen-preview"
+          aria-pressed={preview.visible}
+          title="共享整个屏幕时，隐藏本机预览可避免画面重复。其他人仍能看到共享内容。"
+          onClick={preview.toggle}
+        >
+          {preview.visible ? "隐藏本机预览" : "显示本机预览"}
+        </button>
+      )}
       {screens.length > 1 && (
         <select aria-label="选择共享画面" value={viewing ?? ""} onChange={(e) => choose(e.target.value)}>
           <option disabled value="">
@@ -84,9 +107,14 @@ export function PresentationTools({ layout }: { layout: ReturnType<typeof useSta
         </select>
       )}
       {!viewing ? (
-        <button onClick={() => choose(presenter.userId)}>查看共享</button>
+        presenter && <button onClick={() => choose(presenter.userId)}>查看共享</button>
       ) : (
         <>
+          {hasCamera && (
+            <button title="放大共享者的视频，保留共享画面" onClick={() => layout.showCamera(viewing)}>
+              <Video size={15} />查看视频
+            </button>
+          )}
           <button aria-label="缩小共享画面" disabled={zoom <= 100} onClick={() => setZoom(zoom - 25)}>
             <Minus size={15} />
           </button>

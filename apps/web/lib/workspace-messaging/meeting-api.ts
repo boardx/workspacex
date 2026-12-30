@@ -7,6 +7,8 @@ export { MEETING_FINALIZATION_MS, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST } fro
 export interface JoinMeetingOptions {
   mode: "audio" | "video";
   title?: string;
+  meetingDisplayName?: string;
+  password?: string;
   record: boolean;
   expectedId?: string;
   planId?: string;
@@ -24,11 +26,14 @@ function meetingPath(path: string, huddleId: string) {
 }
 
 export async function joinMeeting(sessionToken: string, roomId: string, options: JoinMeetingOptions): Promise<HuddleSession> {
-  // Only a new quick meeting can omit a room. Never create one for a broken invitation.
-  if (!roomId && !options.expectedId && !options.planId) {
+  // Independent meetings and personal reservations need no channel.
+  if (!roomId && !options.expectedId) {
     const op = ops.startInstantMeeting;
-    const { mode, title, record } = options;
-    const body = op.in.parse({ mode, title, record });
+    const { mode, title, record, meetingDisplayName, planId, password } = options;
+    const body = op.in.parse({
+      mode, title, record, meetingDisplayName,
+      ...(planId ? { planId } : password && { password }),
+    });
     const res = await apiRequest<unknown>(op.path, { sessionToken, method: op.method, body });
     return op.out.parse(res);
   }

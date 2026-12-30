@@ -2,10 +2,11 @@ import { rethrowCreditConsumption } from "../billing/credit-consumption";
 import { localDiscoveryQueries, scopedSupplementQueries } from "./guided-supplement-task-scope";
 import { diversifyResearchHits, interleaveSearchPages, researchSite } from "./guided-source-discovery";
 import { fairTaskWork } from "./guided-task-work";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { research as C } from "@repo/contracts";
 import { reportDocumentCapacity, reportQuestions } from "./guided-report-evidence";
 import { collectSourceDocuments } from "./guided-source-documents";
+import { clipSourceText, normalizeSourceText } from "./guided-source-text";
 import { screenResearchSources, sourceRelevanceBasis, sourceTaskIds } from "./guided-source-relevance";
 import { NegativeSourceScreenCache } from "./guided-negative-screen-cache";
 import { canAdaptResearchQuery, isRecoverableSearchFailure, recoveryQueries } from "./guided-search-recovery";
@@ -23,6 +24,8 @@ export type PipelineComplete = (system: string, context: unknown, validate: (val
 const TASK_WORKERS = 3;
 const MODEL_WORKERS = 2;
 const READ_WORKERS = 3;
+// collectSourceDocuments hashes the normalized text after a successful read.
+const fetchedDocument = C.GuidedResearchDocument.omit({ contentHash: true });
 const MIN_SOURCE_TARGET = 3;
 /** Reserve every chapter's existing search target first. Extra perspectives
  * come only from the initial result set and within the report's capacity. */
@@ -58,7 +61,7 @@ export function tasksFromConfirmedQuestions(state: Pick<ResearchRuntime, "brief"
   const objectiveLimit = C.GuidedResearchTask.shape.objective.unwrap().maxLength!;
   return [...sections].sort((a, b) => a.order - b.order).map(section => C.GuidedResearchTask.parse({
     id: randomUUID(), sectionId: section.id, title: section.title,
-    objective: (section.objective || section.title).slice(0, objectiveLimit),
+    objective: clipSourceText(section.objective || section.title, objectiveLimit),
     query: supplementQuery(state.brief.topic, state.brief.region, section.title),
     status: "pending", attempts: 0, errorCode: null,
   }));
@@ -120,7 +123,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
         await commit(async () => { discovered.add(key); reading++; await publishProgress(); });
         try {
           const result = await budget.run(() => search.read!(url, { signal })); check();
-          C.GuidedResearchDocument.parse({ ...result, url, retrievedAt: new Date().toISOString(), contentHash: createHash("sha256").update(result.text).digest("hex") });
+          fetchedDocument.parse({ ...result, url, retrievedAt: new Date().toISOString() });
           await commit(async () => { readUrls.add(key); await publishProgress(); });
           return result;
         } finally {
@@ -324,7 +327,10 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
         // this window, so a preceding shared-URL writer cannot be overwritten.
         const batch = batchHits.map(hit => {
           const existing = state.sources.find(source => normalizedResearchUrl(source.url) === normalizedResearchUrl(hit.url));
-          const source: Source = existing ? structuredClone(existing) : C.GuidedResearchSource.parse({ ...hit, id: randomUUID(), taskId: task.id, taskIds: [task.id], retrievedAt: new Date().toISOString(), decision: "accepted" });
+          const source: Source = existing ? structuredClone(existing) : C.GuidedResearchSource.parse({
+            ...hit, title: normalizeSourceText(hit.title), content: normalizeSourceText(hit.content),
+            id: randomUUID(), taskId: task.id, taskIds: [task.id], retrievedAt: new Date().toISOString(), decision: "accepted",
+          });
           const cached = existing?.relevanceBasis === sourceRelevanceBasis(state, source) && sourceTaskIds(source).includes(task.id);
           return source.decision === "excluded" || cached ? source : { ...source, taskId: task.id, taskIds: [task.id], addedByUser: false };
         });
@@ -368,7 +374,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
   const evidenceFor = (task: Task) => state.sources
     .filter(source => source.decision === "accepted" && source.document && sourceTaskIds(source).includes(task.id))
     .slice(0, 9)
-    .flatMap(source => source.document ? [{ title: source.title, site: researchSite(source.url), excerpt: source.document.text.slice(0, 1800) }] : []);
+    .flatMap(source => source.document ? [{ title: source.title, site: researchSite(source.url), excerpt: clipSourceText(source.document.text, 1800) }] : []);
   const decideSearch = async (task: Task, evidence: ReturnType<typeof evidenceFor>) => {
     try { return await recoveryQueries(state, task, model(false), evidence); }
     catch (error) { check(); rethrowCreditConsumption(error); return undefined; }

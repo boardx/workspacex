@@ -24,7 +24,7 @@
  .research-split { display:flex; flex-direction:column; height:calc(100dvh - 88px); gap:6px }
  .research-chat { display:contents }
  .research-split .research-chat { padding:0 }
- .research-split .research-context > :not(button,[data-report-plan=active]) { display:none }
+ .research-split .research-context > :not(button,[data-report-plan=active],.research-run-summary) { display:none }
  .research-split .research-chat button { padding:12px 18px }
  /* The open paper already shows the topic. Keep the plan and source count in one row. */
  .research-split .research-context:has([data-report-plan=active]) {
@@ -72,7 +72,7 @@
 
 }
 .research-chip { background:#eff4f9; color:#1e293b }
-.research-result { background:#dcf1ff; color:#0f172a }
+.research-result, .research-run-card { background:#dcf1ff; color:#0f172a }
 .research-result:hover { background:#cfeaff }
 .research-caption { color:#475569 }
 button.research-start { background:#a8d7ff; color:#0f172a }
@@ -125,7 +125,10 @@ button.research-start:hover { background:#93cdff }
 }
 
 /* Keep the live run summary outside the scrolling plan and assistant. */
-.research-run-summary { flex:none; min-width:0 }
+.research-run-summary { flex:none; min-width:0; width:100% }
+.research-run-card { padding:18px 20px 6px }
+.research-run-card > button { min-height:44px; margin-top:4px }
+.research-run-summary > p { padding-inline:4px }
 .research-plan-review { max-height:25dvh; overflow-wrap:anywhere }
 .research-split .research-chat[hidden] { display:none }
 .research-split[data-reading] { grid-template-columns:minmax(0,1fr) }
@@ -139,7 +142,19 @@ button.research-start:hover { background:#93cdff }
  .research-split .research-chat .research-context:has(details[open]) > details { margin-top:0 }
 }
 @media(max-width:850px){
- .research-split .research-run-summary { padding-bottom:0 }
+ /* Long failure notices scroll with the composer. Keep the launcher aligned
+    with the input footer even when that footer is below the viewport. */
+ .research-split .research-composer:has([data-expanded=false]) { display:grid; grid-template-columns:minmax(0,1fr) }
+ .research-split .research-composer [data-expanded=false],
+ .research-split .research-composer:has([data-expanded=false]) > button { grid-area:2 / 1 }
+ .research-split .research-composer:has([data-expanded=false]) > button {
+   position:static; place-self:end start; margin:0 0 11px 20px;
+ }
+ .research-split .research-context:has(.research-run-summary) { flex-wrap:wrap; gap:4px }
+ .research-split .research-run-summary { margin-top:0 }
+ .research-split .research-run-card { padding:10px 14px 0; border-radius:16px }
+ .research-split .research-run-card > button { margin:0; padding:0; font-size:12px }
+ .research-split .research-run-summary > p { margin-top:4px }
  .research-split .research-context:has([data-report-plan=active]) { flex-shrink:1; min-height:40px }
  .research-split .research-context [data-report-plan=active] { min-width:0;flex-shrink:1 }
  .research-split .research-context [data-report-plan=active] summary { flex-wrap:wrap; gap:4px }

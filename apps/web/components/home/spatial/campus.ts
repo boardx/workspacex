@@ -23,7 +23,13 @@ const up = new T.Vector3(0, 1, 0);
 
 // A single architectural model in metres. Bake local poses and colour into
 // geometry so hundreds of individual objects can share four draw calls.
-export function makeCampus(preset: number = 0, progress: number = 0, personal: boolean = false): T.Group {
+export function makeCampus(
+  preset: number = 0,
+  progress: number = 0,
+  personal: boolean = false,
+  liveSeats?: number,
+  liveDisplays = false,
+): T.Group {
   const campus = new T.Group();
   campus.name = "WorkSpaceX";
   const batches: Record<Batch, T.BufferGeometry[]> = { solid: [], light: [], shade: [], glass: [] };
@@ -131,9 +137,16 @@ export function makeCampus(preset: number = 0, progress: number = 0, personal: b
       box(0, 0.706, -0.228, 0.614, 0.472, 0.14, color, 0.069);
     });
   }
+  let remainingSeats = liveSeats === undefined ? undefined : Math.min(3, Math.max(0, Math.floor(liveSeats)));
   function person(x: number, z: number, yaw: number, id: number, sitting: boolean, gesture: "talk" | "write" | "read") {
-    // In personal mode only the reader at the central workstation remains.
-    if (personal && id !== 5) return;
+    if (remainingSeats === undefined) {
+      // The preview retains its original population, including the solo reader.
+      if (personal && id !== 5) return;
+    } else {
+      // Use world space: coastal builds the central desks before the meeting area.
+      if (!remainingSeats || new T.Vector3(x, 0, z).applyMatrix4(frame).x >= -3.3) return;
+      remainingSeats--;
+    }
     const top = [coral, pine, 0xffe7b4, 0x59618c, 0xdf8848, 0x459485, ivory][id] ?? sea;
     const skin = [0xeeb381, 0x9f633f, 0xe79c69, 0xbd7850][id % 4] ?? 0xeeb381;
     const hair = id % 3 === 0 ? 0x693921 : 0x2f2525,
@@ -199,6 +212,7 @@ export function makeCampus(preset: number = 0, progress: number = 0, personal: b
     }
   }
   function screen(x: number, y: number, z: number, w: number, h: number, kind: "notes" | "chart" | "sound") {
+    if (liveDisplays) return;
     at(x, y, z, 0, () => {
       box(0, 0, 0, w, h, 0.114, kind === "notes" ? oak : ink, 0.053);
       box(0, 0, 0.061, w - 0.115, h - 0.115, 0.015, kind === "sound" ? pine : chalk, 0, "light");
@@ -240,6 +254,7 @@ export function makeCampus(preset: number = 0, progress: number = 0, personal: b
     });
   }
   function pendant(x: number, z: number, drop: number, r: number, c: number) {
+    if (liveDisplays) return;
     cyl(x, 3.14 - drop / 2, z, 0.012, drop, teak);
     cyl(x, 3.14 - drop, z, 0.062, 0.14, oak);
     cyl(x, 3.04 - drop, z, r * 0.49, 0.188, c, r);
@@ -367,7 +382,8 @@ export function makeCampus(preset: number = 0, progress: number = 0, personal: b
       chair(0.68, 1.615, pi + 0.18, coral);
       person(0.686, 1.608, pi + 0.17, 1, true, "read");
       chair(-1.804, 0.737, 1.32, ivory);
-      person(0.701, -2.027, pi + 0.105, 0, false, "write");
+      if (liveDisplays) person(-1.804, 0.737, 1.32, 0, true, "talk");
+      else person(0.701, -2.027, pi + 0.105, 0, false, "write");
       at(2.226, -0.193, -0.677, -0.502, () => {
         for (const a of [-1, 1]) {
           box(a * 0.564, 0.296, 0, 0.069, 0.065, 0.523, teak);
@@ -382,7 +398,7 @@ export function makeCampus(preset: number = 0, progress: number = 0, personal: b
             box(-0.42 + i * 0.421, 1.681 - j * 0.268, 0.068, 0.245, 0.205, 0.012, i === 1 ? blush : 0xffdf72);
         }
       });
-      plant(-2.428, 0.018, -1.43, 1.317);
+      plant(-2.428, 0.018, -1.43, liveDisplays ? 0.92 : 1.317);
       plant(2.424, 0.023, 1.91, 0.677, coral);
       pendant(-1.667, 0.635, 0.458, 0.337, coral);
       pendant(-0.899, 0.576, 0.198, 0.219, ivory);
@@ -417,9 +433,11 @@ export function makeCampus(preset: number = 0, progress: number = 0, personal: b
       at(-0.73 + i * 0.38, 0.848, 0.872, -0.046 + i * 0.075, () =>
         box(0, 0, 0, 0.346, 0.012, 0.42, i === 2 ? jade : ivory),
       );
-    for (const x of [-1.598, 1.432]) cyl(x, 2.911, 0.472, 0.012, 0.595, teak);
-    box(-0.078, 2.587, 0.472, 3.556, 0.115, 0.206, oak, 0.045);
-    box(-0.078, 2.529, 0.472, 3.507, 0.039, 0.165, 0xfff7d9, 0.017, "light");
+    if (!liveDisplays) {
+      for (const x of [-1.598, 1.432]) cyl(x, 2.911, 0.472, 0.012, 0.595, teak);
+      box(-0.078, 2.587, 0.472, 3.556, 0.115, 0.206, oak, 0.045);
+      box(-0.078, 2.529, 0.472, 3.507, 0.039, 0.165, 0xfff7d9, 0.017, "light");
+    }
     if (personal) book(-1.58, 0.842, 0.066, 0.38, coral);
 
     // Research lounge. Upholstered booth, broadcast microphones and a pair
@@ -432,7 +450,7 @@ export function makeCampus(preset: number = 0, progress: number = 0, personal: b
       screen(-0.368, 1.945, -2.611, 2.739, 1.168, "sound");
       bookshelf(-2.383, -2.25, 1.362, 4);
       plant(-2.677, 2.052, -2.24, 0.405, ivory);
-      plant(2.281, 0.019, -1.679, 1.522, ivory);
+      plant(2.281, 0.019, -1.679, liveDisplays ? 1.13 : 1.522, ivory);
       place(new T.CylinderGeometry(1, 1, 0.023, 52).scale(2.776, 1, 2.166), 0xaddacf, 0, 0.021, 0.351);
       place(new T.RingGeometry(0.92, 0.933, 56).rotateX(-pi / 2).scale(2.776, 1, 2.166), ivory, 0, 0.034, 0.351);
       shade(-0.403, -1.037, 4.79, 1.932);
@@ -493,13 +511,15 @@ export function makeCampus(preset: number = 0, progress: number = 0, personal: b
       cyl(-2.13, 0.248, 1.173, 0.455, 0.421, 0x428e8c);
       cyl(-2.13, 0.465, 1.173, 0.465, 0.064, 0x65b5ae);
       plant(2.689, 0.021, 1.939, 0.639, ivory);
-      for (let j = 0; j < 3; j++) {
-        const x = 1.302 + j * 0.409,
-          z = -0.727 + sin(j * 3.72) * 0.279;
-        const low = 2.44 + 0.231 * cos(j * 4.45);
-        cyl(x, (3.207 + low) / 2, z, 0.012, 3.207 - low, teak);
-        oval(x, low, z, 0.201, 0.201, 0.201, 0xfff6ce, 0, "light");
-        cyl(x, low + 0.194, z, 0.071, 0.063, teak);
+      if (!liveDisplays) {
+        for (let j = 0; j < 3; j++) {
+          const x = 1.302 + j * 0.409,
+            z = -0.727 + sin(j * 3.72) * 0.279;
+          const low = 2.44 + 0.231 * cos(j * 4.45);
+          cyl(x, (3.207 + low) / 2, z, 0.012, 3.207 - low, teak);
+          oval(x, low, z, 0.201, 0.201, 0.201, 0xfff6ce, 0, "light");
+          cyl(x, low + 0.194, z, 0.071, 0.063, teak);
+        }
       }
     });
   }
@@ -711,7 +731,8 @@ export function makeCampus(preset: number = 0, progress: number = 0, personal: b
       // Low side planters leave the main route open between the three bays.
       box(sign * 3.32, 0.291, 0.519, 0.696, 0.547, 1.504, fir, 0.081);
       for (let j = 0; j < 3; j++) plant(sign * 3.32, 0.369, 0.017 + j * 0.473, 0.54 + 0.131 * sin(j * 3.9), fir);
-      woodlandTree(sign * 8.954, -0.537, 0.804);
+      if (liveDisplays) plant(sign * 8.954, 0.021, -0.537, 1.27, 0xc77844);
+      else woodlandTree(sign * 8.954, -0.537, 0.804);
     }
     // Left bay: a field-notes circle, with a portable board inside easy reach.
     at(-6.6, 0, 0, 0, () => {
@@ -780,7 +801,7 @@ export function makeCampus(preset: number = 0, progress: number = 0, personal: b
       plant(2.141, 1.554, -2.105, 0.401, ivory);
       rug(0, 0.27, 4.356, 3.61, 0xb4cb93);
       for (const a of [-1, 1]) {
-        soloSeat(1.21 * a, -0.411, -a * 0.49, a === 1 ? 0xe79453 : sage, fir, true);
+        soloSeat(1.21 * a, -0.411, -a * 0.49, a === 1 ? 0xe79453 : sage, fir, !liveDisplays);
         person(1.21 * a, -0.411, -a * 0.49, a === 1 ? 3 : 4, true, "read");
       }
       pedestal(0, 0.558, 0.569, 0.588, honey, walnut);
@@ -930,7 +951,7 @@ export function makeCampus(preset: number = 0, progress: number = 0, personal: b
     for (let i = 0; i < 4; i++) {
       const x = 2.107 + i * 0.298;
       box(-x, 3.052, -1.31, 0.124, 0.087, 0.877, ivory, 0.029);
-      box(x, 2.723, -1.31, 0.124, 0.087, 0.877, ivory, 0.029);
+      box(x, liveDisplays ? 2.94 : 2.723, -1.31, 0.124, 0.087, 0.877, ivory, 0.029);
     }
     for (const side of [-1, 1]) {
       box(side * 1.249, 0.401, -2.159, 2.465, 0.721, 0.619, ivory, 0.036);
@@ -1016,9 +1037,9 @@ export function makeCampus(preset: number = 0, progress: number = 0, personal: b
     // Open-air observatory with a tripod telescope under a tensile sail.
     at(6.6, 0, 0, 0, () => {
       const masts: [Point, Point, Point] = [
-        [-0.712, 3.176, -1.558],
+        [liveDisplays ? -2.78 : -0.712, 3.176, -1.558],
         [2.727, 3.366, -1.972],
-        [2.177, 2.627, 0.327],
+        [liveDisplays ? 2.799 : 2.177, liveDisplays ? 3.6 : 2.627, liveDisplays ? -1.225 : 0.327],
       ];
       for (const p of masts) {
         cyl(p[0], p[1] / 2, p[2], 0.042, p[1], chalk);

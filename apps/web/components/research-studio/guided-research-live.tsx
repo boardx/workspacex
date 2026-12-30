@@ -18,7 +18,8 @@ import { ApiError } from "@/lib/api-client";
 import { readResearchMemory, writeResearchMemory, getResearchMemoryScope, readResearchOnce, forgetResearchMemory } from "@/lib/guided-research-memory";
 import { research as C } from "@repo/contracts";
 import { ResearchPaper, type PaperView } from "./research-paper";
-import { Loader2, Globe2, ChevronDown, ArrowUpRight, FilePenLine, ListTree } from "lucide-react";
+import { ResearchRunSummary } from "./guided-research-runtime-progress";
+import { Globe2, ChevronDown, ArrowUpRight, FilePenLine, ListTree } from "lucide-react";
 import { WorkflowActionButton as Button, WorkflowActionBar } from "./research-workflow-actions";
 import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -511,7 +512,8 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
       ? null : submittedDraft;
     messageDraft.current = action === "message" && recoveryDraft ? { draft: recoveryDraft, node: requestNode } : null;
     if (following) { setLoadingNode(following); setChaptersOpen(false); }
-    else if (["generate", "start", "retry"].includes(approvedAction ?? action)) setLoadingNode(requestNode);
+    else if (["generate", "start", "retry"].includes(approvedAction ?? action)
+      || (action === "generate_report" && requestNode === "report")) setLoadingNode(requestNode);
     responseEpoch.current += 1; commandVersion.current = state.version + 1; setPending(true); setError(null);
     try {
       const input = { sessionId, node: requestNode, action, requestId: crypto.randomUUID(), expectedVersion: state.version, ...extra };
@@ -606,6 +608,11 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
       if (sessionRef.current !== targetSession || generation !== sessionGeneration.current) return;
       const latest = newestSnapshot(received, snapshotRef.current);
       responseEpoch.current += 1; snapshotRef.current = latest; setState(latest);
+      // Only this command's confirmed interruption supersedes a generic stream error.
+      if (latest === received && latest.sessionId === targetSession && latest.version === commandVersion.current &&
+          !latest.busy && latest.errorCode === "RESEARCH_EXECUTION_INTERRUPTED") {
+        setError(current => current === "research.error.network" || current === "research.error.RESEARCH_WORKFLOW_UNAVAILABLE" ? null : current);
+      }
       // The POST may never close after a worker disappears. Detach its observer
       // only after the server confirms expiry for the version we started.
       if (pending && latest.version >= commandVersion.current && latest === received &&
@@ -681,7 +688,9 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   const reportVisible = viewedNode === "research" || viewedNode === "report";
   const executingNode = preparingBrief ? "outline" : loadingNode ?? (pending ? pendingCommand?.node : null) ?? state.currentNode;
   const startingPlan = routeStage === "plan" && !bootstrapStarted.current && state.currentNode === "brief" && !state.errorCode && !state.legacyCheckpoint && isUnstartedResearch(state);
-  const waiting = startingPlan || Boolean(loadingNode || (!pending && state.busy && !expired)) && !recovery && !topicSaveCompletion.current && viewedNode === executingNode && !chaptersOpen;
+  // A legacy search retry keeps its disabled action until the server accepts it.
+  const streamingReport = pendingCommand?.action === "generate_report" && state.version >= commandVersion.current;
+  const waiting = startingPlan || Boolean(loadingNode || ((!pending || streamingReport) && state.busy && !expired)) && !recovery && !topicSaveCompletion.current && viewedNode === executingNode && !chaptersOpen;
   const publishedReport = reportVisible && Boolean(state.report) && !state.busy && !state.errorCode && !state.reportDraft;
   if (publishedReport && !waiting && node === "research") {
     setNode("report");
@@ -765,7 +774,16 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
     setActivityOpen(true);
     requestAnimationFrame(() => document.getElementById("research-activity")?.focus({ preventScroll: true }));
   };
-  const showReport = () => openPanel(canRead ? "output" : panel);
+  const showRun = waiting && !asking;
+  const startingReport = pending && (pendingCommand?.action === "retry" || pendingCommand?.action === "generate_report");
+  const submittingRetry = showRun && startingReport && state.version < commandVersion.current;
+  const returnToText = hasOutput && panel === "activity";
+  const showReport = () => openPanel(showRun ? "activity" : canRead ? "output" : panel);
+  // Coverage is recomputed on final persistence, not on each streamed chapter.
+  // Preserve meaningful search evidence while waiting for a report verdict.
+  const unansweredPlan = !state.report && !state.reportDraft && !state.coverage?.some(item => item.status !== "missing");
+  const pendingCoverage = (showRun && (state.currentNode === "report" || startingReport))
+    || ((showRun || resumeReport) && unansweredPlan);
   const canAdjustChapters = reportVisible && state.availableNodes.includes("research");
   const chapterWorkspace = <ResearchChaptersWorkspace
     onDirtyChange={setChaptersDirty} runtime={state} disabled={busy}
@@ -791,7 +809,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
     </ResearchReportMenu>
   </div>;
 
-  const notices = asking && state.version === followUp?.version && (state.errorCode || expired) ? null : <>
+  const notices = (submittingRetry || (asking && state.version === followUp?.version)) && (state.errorCode || expired) ? null : <>
         {proposal && !waiting && <p role="status" className="rounded-lg border border-primary/30 bg-muted/30 px-4 py-3 text-12" data-testid="research-conversation-draft">{t("research.live.proposal", { label: t(`research.node.${node}`) })}{proposalEdited && t("research.live.proposalEdited")}</p>}
     {recovery && <details className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-12" data-testid="research-recovery"><summary className="cursor-pointer font-medium">{t("research.recovery.heading")}{recovery.draft ? t("research.recovery.draftLabel") : ""}</summary><div className="mt-3 space-y-3">
       <p role="status" className="text-12">{recovery.synchronized ? processing ? t("research.recovery.processing") : t("research.recovery.loaded") : t("research.recovery.unsynchronized")}{recovery.draft && t("research.recovery.draftPreserved")}</p>
@@ -815,8 +833,6 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   const showPlanRecovery = viewedNode === "directions" || (viewedNode === "outline" && !draft && retryPlan);
   const planBrief = draft?.node === "brief" ? draft.value : state.brief;
   const projectTitle = researchName?.trim() && researchName !== C.DEFAULT_RESEARCH_NAME ? researchName : state.brief.topic;
-  const activeSection = waiting && !asking ? state.outline.find(section => section.id === state.progress?.sectionId
-    || (!state.progress?.sectionId && state.tasks.some(task => task.sectionId === section.id && task.status === "running"))) : undefined;
   const focused = activityOpen && canRead && !editing && focusReading;
   const shellAssistant = chaptersOpen || reportVisible || planPending ? null : conversation;
 return <GuidedResearchSixStepShell hideSteps={hideSteps} researchName={guidedResearchHeading(state, researchName)} hasUnsavedChanges={Boolean(message.trim()) || chaptersDirty || markdownDirty || Boolean(draft && JSON.stringify(draft) !== JSON.stringify(draftOf(state, node)))} sessionId={sessionId} current={chaptersOpen && (browsing || !loadingNode) ? "chapters" : visualStage.current} running={processing && !asking ? toGuidedResearchVisualStage({ currentNode: executingNode, availableNodes: state.availableNodes }).current : undefined} completed={state.completed} completedStages={completedStages} available={visualStage.available} onBack={onBack} onNavigate={navigateVisual} onHistoryNavigate={restoreVisualRoute} assistant={shellAssistant} assistantOpen={reportAssistantOpen} onAssistantOpenChange={setReportAssistantOpen} main={<div className="max-w-none space-y-4" data-layout="signed-desktop" data-testid={`research-flow-${node === "research" ? "search" : node}`}>
@@ -827,32 +843,22 @@ return <GuidedResearchSixStepShell hideSteps={hideSteps} researchName={guidedRes
         {reportVisible && !chaptersOpen && <>
           <div className={activityOpen ? "research-split" : "mx-auto max-w-2xl"} data-reading={focused || undefined}>
             <aside className="research-chat" hidden={focused}>
-              {waiting && !asking && <div className="research-run-summary space-y-1 px-3 pb-2 text-sm">
-                <div role="status" data-testid={state.currentNode === "research" || (state.currentNode === "report" && !state.reportStream)
-                  ? "research-step-loading" : undefined} className="flex items-center gap-2 font-medium">
-                  <Loader2 aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" />
-                  <span className="truncate" title={activeSection?.title}>
-                    {t(state.currentNode === "research" ? "research.loading.research.title" : "research.stage.report")}
-                    {activeSection && <> · {activeSection.title}</>}
-                  </span>
-                  <span className="ml-auto shrink-0 tabular-nums">{t("research.sources.count", { count: sourceCount })}</span>
-                </div>
-                <p className="text-xs leading-5 text-muted-foreground">{t(state.busy && !isLocalOrGuestResearchSessionId(sessionId)
-                  ? "research.reader.background" : "research.reader.pendingRun")}</p>
-              </div>}
               <div className="research-context space-y-4 overflow-y-auto p-3">
                 <p className="ml-auto max-h-32 w-fit max-w-full overflow-y-auto break-words rounded-3xl bg-muted px-5 py-3">
                   <span className="mb-1 block text-xs text-muted-foreground">{t("research.reader.project")}</span>
                   {projectTitle}
                 </p>
-                <ResearchReportPlan sessionId={sessionId} coverage={state.coverage} outline={state.outline} previous={finishedReport && canRead ? undefined : previousSteps}
+                <ResearchReportPlan sessionId={sessionId} coverage={pendingCoverage ? undefined : state.coverage} outline={state.outline} previous={finishedReport && canRead ? undefined : previousSteps}
                   running={processing && !asking} onShowReport={showReport} />
 
                 {canRead && <div className="space-y-1">
                   {finishedReport && <p className="text-sm font-medium" role="status">{t("research.canvas.ready")}</p>}
                   <ResearchViewLinks view={activityOpen ? panel : null} count={sourceCount} select={openPanel} />
                 </div>}
-                <button type="button" className="flex w-full items-start gap-3 rounded-2xl research-result p-4 text-left transition-colors" aria-expanded={activityOpen} ref={activityTrigger} aria-controls="research-activity" onClick={showReport}>
+                {showRun ? <ResearchRunSummary state={state} sourceCount={sourceCount} open={activityOpen} submitting={submittingRetry}
+                  background={state.busy && !isLocalOrGuestResearchSessionId(sessionId)} trigger={activityTrigger}
+                  returnToText={returnToText} onSelect={() => openPanel(returnToText ? "output" : "activity")} />
+                : <button type="button" className="flex w-full items-start gap-3 rounded-2xl research-result p-4 text-left transition-colors" aria-expanded={activityOpen} ref={activityTrigger} aria-controls="research-activity" onClick={showReport}>
                   <Globe2 aria-hidden className="size-6 shrink-0" />
                   <span className="min-w-0 flex-1 break-words">
                     <span className="line-clamp-2 font-medium" title={reportDocument?.title || state.brief.topic}>{reportDocument?.title || state.brief.topic}</span>
@@ -863,7 +869,7 @@ return <GuidedResearchSixStepShell hideSteps={hideSteps} researchName={guidedRes
                     </span>
                   </span>
                   <ArrowUpRight aria-hidden className="size-5 shrink-0" />
-                </button>
+                </button>}
               </div>
               <div className="research-composer">
                 <div className="research-notices">{notices}</div>
@@ -902,7 +908,7 @@ return <GuidedResearchSixStepShell hideSteps={hideSteps} researchName={guidedRes
                 </div>}
                 <div hidden={panel === "history" || panel === "sources" || (hasOutput && panel !== "output")}>
                 {reportVisible && !displayReport && <GuidedResearchQualityDraft state={state} actions={reportCommandActions} moreActions={reportAssistantMenuAction} onRegenerate={() => void run("generate_report", { node: "report" })} />}
-                {reportVisible && !writing && !state.report && !state.reportDraft && (state.reportStream || (!state.report && state.reportCheckpoint)) && <GuidedResearchReportPreview state={state} interrupted={expired || state.controlStatus === "paused"} moreActions={showReportRecoveryActions ? undefined : reportAssistantMenuAction} onRegenerate={() => void run("generate_report", { node: "report" })} />}
+                {reportVisible && !writing && !state.report && !state.reportDraft && (state.reportStream || (!state.report && state.reportCheckpoint)) && <GuidedResearchReportPreview state={state} submitting={submittingRetry} interrupted={expired || state.controlStatus === "paused"} moreActions={showReportRecoveryActions ? undefined : reportAssistantMenuAction} onRegenerate={() => void run("generate_report", { node: "report" })} />}
                 </div>
                 {hasSources && <div hidden={panel !== "sources"}><GuidedResearchSourceWorkspace
                   references={canRead ? reportDocument?.references : undefined}

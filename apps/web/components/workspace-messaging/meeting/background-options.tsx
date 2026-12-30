@@ -75,11 +75,10 @@ export function BackgroundOptions({ camera, disabled }: { camera: MeetingCamera;
 }
 
 export function BackgroundDialog({
-  camera, mirror, sharing, close,
+  camera, mirror, close,
 }: {
   camera: MeetingCamera;
   mirror: boolean;
-  sharing: boolean;
   close: () => void;
 }) {
   const { track, pending, error } = React.useSyncExternalStore(camera.subscribe, camera.snapshot, camera.snapshot);
@@ -87,12 +86,12 @@ export function BackgroundDialog({
     <Modal title="视频背景" close={close}>
       <div className="mp-background-body">
         <div className="mp-preview">
-          {track && !sharing ? (
+          {track ? (
             <MeetingVideo track={track} mine share={false} mirror={mirror} />
           ) : (
             <span className="mp-background-placeholder">
               <VideoOff size={24} />
-              {sharing ? "正在共享屏幕，停止共享后恢复镜头" : pending ? "正在准备画面…" : "摄像头已关闭"}
+              {pending ? "正在准备画面…" : "摄像头已关闭"}
             </span>
           )}
         </div>
@@ -101,7 +100,7 @@ export function BackgroundDialog({
         <p>仅更改摄像头画面，不影响屏幕共享。支持 8 MB 以内的 JPG、PNG 或 WebP 图片。</p>
       </div>
       <footer>
-        <span>{track && !sharing ? "更改将立即对参会人可见" : "选择背景不会打开摄像头"}</span>
+        <span>{track ? "更改将立即对参会人可见" : "选择背景不会打开摄像头"}</span>
         <button type="button" className="mp-primary" onClick={close}>完成</button>
       </footer>
     </Modal>

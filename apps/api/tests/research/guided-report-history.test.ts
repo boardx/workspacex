@@ -13,6 +13,13 @@ function fixture() {
 }
 
 describe("previous report snapshot", () => {
+  it("can save the previous report if a character straddles the excerpt limit", () => {
+    const state = fixture();
+    state.sources[0]!.content = "文".repeat(599) + "🍊原文";
+    preservePreviousReport(state);
+    expect(state.reportPrevious?.sources[0]?.content).toBe("文".repeat(599));
+    expect(state.sources[0]!.content).toContain("🍊原文");
+  });
   it("retains a detached report with its original titles, sources and alias map", () => {
     const state = fixture();
     state.reportPartial = true;

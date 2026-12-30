@@ -20,6 +20,43 @@ function fixture() {
 }
 
 describe("durable research orchestration", () => {
+  it("closes interrupted primary and supplemental work on the last durable snapshot when finalization fails", async () => {
+    const f = fixture();
+    f.state.executionGoal = "report";
+    f.state.tasks = [{ id: "pending", sectionId: "o", query: "Grid policy", status: "pending", attempts: 0, errorCode: null }];
+    const saved = structuredClone(f.state);
+    saved.busy = true;
+    saved.leaseUntil = "2030-01-01T00:00:00Z";
+    saved.tasks = [
+      { ...saved.tasks[0]!, status: "running", searchAttempts: [{ query: "Grid policy", status: "running", errorCode: null }] },
+      { id: "done", sectionId: "o", query: "Grid", status: "succeeded", attempts: 1, errorCode: null, searchAttempts: [
+        { query: "Grid", status: "succeeded", errorCode: null }, { query: "Grid rules", status: "running", errorCode: null },
+      ] },
+    ];
+    saved.sources = [{ id: "source", taskId: "done", title: "Grid", url: "https://example.org/", decision: "accepted", content: "Evidence", retrievedAt: "now" }];
+    saved.progress = { stage: "searching", completed: 1, total: 2, sourceCounts: { discovered: 12, read: 7, screened: 4, reading: 2, screening: 1 } };
+    const write = f.store.write;
+    let failed = false;
+    f.store.read = async () => failed ? structuredClone(saved) : f.state;
+    f.store.write = async (actor, requestId, next, done) => {
+      if (!failed) { failed = true; throw new Error("progress write failed"); }
+      if (!done || next.busy || next.errorCode !== "RESEARCH_EXECUTION_INTERRUPTED") throw new Error("terminal write failed");
+      return write(actor, requestId, next, done);
+    };
+    const search = vi.fn();
+    const service = new GuidedRuntimeService(f.store, { complete: vi.fn() }, { search }, { provider: "test", id: "test" });
+    await expect(service.execute(f.actor, f.session, { sessionId: "session", node: "research", action: "retry", requestId: "resume", expectedVersion: 0 }))
+      .rejects.toThrow("terminal write failed");
+    expect(search).not.toHaveBeenCalled();
+    expect(f.writes).toHaveLength(1);
+    expect(f.latest()).toMatchObject({ busy: false, leaseUntil: null, errorCode: "RESEARCH_EXECUTION_INTERRUPTED",
+      progress: { sourceCounts: { discovered: 12, read: 7, screened: 4, reading: 0, screening: 0 } },
+      tasks: [
+        { status: "failed", errorCode: "RESEARCH_EXECUTION_INTERRUPTED", searchAttempts: [{ status: "failed", errorCode: "RESEARCH_EXECUTION_INTERRUPTED" }] },
+        { status: "succeeded", errorCode: null, searchAttempts: [{ status: "succeeded" }, { status: "failed", errorCode: "RESEARCH_EXECUTION_INTERRUPTED" }] },
+      ] });
+    expect(f.latest().sources).toEqual(saved.sources);
+  });
   it("includes the stable workspace version and timestamps in the Markdown rendered for PDF and DOCX", async () => {
     const f = fixture();
     f.state.currentNode = "report";

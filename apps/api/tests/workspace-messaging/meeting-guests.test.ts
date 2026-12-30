@@ -98,6 +98,20 @@ async function fixture() {
 }
 
 describe("meeting-only guest credentials", () => {
+  it("publishes a custom guest name without changing the guest's seat or privileges", async () => {
+    const { id, preview, request, presence, orgId, roomId } = await fixture();
+    const { token, userId } = await preview();
+    const response = await request(ops.startOrJoinHuddle, token, {
+      expectedId: id, mode: "video", record: false, meetingDisplayName: "  林澈  ",
+    });
+    const live = HuddleSession.parse(await response.json());
+    const seat = { userId, displayName: "林澈", record: false };
+    expect(live.hostUserId).toBe("host");
+    expect(live.participants.at(-1)).toMatchObject(seat);
+    expect(presence.getHuddle(orgId, roomId)?.participants.at(-1)).toMatchObject(seat);
+    expect((await request(ops.endMeeting, token)).status).toBe(401);
+  });
+
   it("limits anonymous lookup by source, including misses, and refuses ambiguous or forged identity data", async () => {
     const { id, roomId, preview, request } = await fixture();
     const pass = await preview({ code: meetingDigits(id) });

@@ -74,11 +74,36 @@ export interface NotificationStrategyDecision {
   readonly emailSuppressionReason?: NotificationSuppressionReason;
 }
 
-const FAILED_TASK_MARKERS = ["执行失败", "Failed", "失败", "异常停止"];
+const NON_FAILED_TASK_SUFFIXES = [
+  " · 已完成",
+  " · Completed",
+  " · 已暂停",
+  " · Paused",
+  " · 等待你确认计划",
+  " · Waiting for plan confirmation",
+  " · 等待你授权工具",
+  " · Waiting for tool authorization",
+] as const;
 
-export function isFailedTaskNotice(input: Pick<NotificationStrategyEvent, "kind" | "title">): boolean {
-  if (input.kind !== "task") return false;
-  return FAILED_TASK_MARKERS.some((marker) => input.title.includes(marker));
+const FAILED_TASK_SUFFIXES = [
+  " · 执行失败",
+  " · Failed",
+  " · 异常停止",
+] as const;
+
+const EXPLICIT_FAILED_TASK_MARKERS = ["执行失败", "异常停止", "运行失败", "Failed"] as const;
+
+export function isFailedTaskNotice(
+  input: Pick<NotificationStrategyEvent, "kind" | "title" | "actionable">,
+): boolean {
+  if (input.kind !== "task" || input.actionable === true) return false;
+  if (NON_FAILED_TASK_SUFFIXES.some((suffix) => input.title.endsWith(suffix))) {
+    return false;
+  }
+  if (FAILED_TASK_SUFFIXES.some((suffix) => input.title.endsWith(suffix))) {
+    return true;
+  }
+  return EXPLICIT_FAILED_TASK_MARKERS.some((marker) => input.title.includes(marker));
 }
 
 /**

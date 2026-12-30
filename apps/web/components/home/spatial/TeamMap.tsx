@@ -19,8 +19,19 @@ import { level, type Layout, type Mode } from "./mission";
 import type { TeamSession } from "./use-collaboration";
 import type { renderCampus } from "./render";
 
+import type { RoomSignal } from "./room-signals";
+
 type SceneProps = {
-  areas: readonly { name: string; title?: string; task?: string; signal?: ReactNode }[];
+  signals?: readonly RoomSignal[] | undefined;
+  liveSeats?: number;
+  areas: readonly {
+    beacon?: ReactNode;
+    name: string;
+    title?: string;
+    task?: string;
+    purpose?: string;
+    signal?: ReactNode;
+  }[];
   config: Layout;
   mode: Mode;
   stage: number;
@@ -29,14 +40,26 @@ type SceneProps = {
   select: (x: number) => void;
 };
 
-function Campus({ zone, select, fail, config, mode, stage, zh, areas }: SceneProps & { fail: () => void }) {
+function Campus({
+  zone,
+  select,
+  fail,
+  config,
+  mode,
+  stage,
+  zh,
+  areas,
+  liveSeats,
+  signals,
+}: SceneProps & { fail: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { preset, lowPower } = config;
   const personal = mode === "personal";
   const handle = useRef<ReturnType<typeof renderCampus>>();
-  const latest = useRef({ zone, select, fail });
+  const latest = useRef({ zone, select, fail, signals });
   useEffect(() => {
-    latest.current = { zone, select, fail };
+    latest.current = { zone, select, fail, signals };
+    if (signals) handle.current?.update?.(signals);
   });
   useEffect(() => {
     handle.current?.focus(zone);
@@ -55,6 +78,8 @@ function Campus({ zone, select, fail, config, mode, stage, zh, areas }: ScenePro
           lowPower,
           personal,
           stage,
+          liveSeats,
+          signals: latest.current.signals,
         });
         handle.current.focus(latest.current.zone);
       })
@@ -67,7 +92,7 @@ function Campus({ zone, select, fail, config, mode, stage, zh, areas }: ScenePro
       handle.current?.dispose();
       handle.current = undefined;
     };
-  }, [preset, lowPower, personal, stage]);
+  }, [preset, lowPower, personal, stage, liveSeats]);
   return (
     <div className="wx-canvas" data-testid="team-map">
       <canvas
@@ -78,6 +103,12 @@ function Campus({ zone, select, fail, config, mode, stage, zh, areas }: ScenePro
         }
       />
       {areas.map((room, i) => {
+        if (room.beacon)
+          return (
+            <div key={i} className={"wx-pin wx-beacon wx-tone-" + i} style={{ left: i * 30 + 20 + "%" }}>
+              {room.beacon}
+            </div>
+          );
         const Icon = roomIcons[i]!;
         return (
           <button
@@ -85,6 +116,8 @@ function Campus({ zone, select, fail, config, mode, stage, zh, areas }: ScenePro
             className={"wx-pin wx-tone-" + i}
             data-testid={"place-" + i}
             aria-pressed={zone === i}
+            title={room.purpose}
+            aria-label={[room.name, room.purpose, room.task].filter(Boolean).join(" · ")}
             style={{ left: i * 30 + 20 + "%" }}
             onClick={() => select(i)}
           >
@@ -99,8 +132,7 @@ function Campus({ zone, select, fail, config, mode, stage, zh, areas }: ScenePro
         data-testid="map-reset"
         className="wx-reset wx-icon"
         onClick={() => {
-          handle.current?.focus(-1);
-          select(-1);
+          handle.current?.focus(zone);
         }}
       >
         <RotateCcw size={16} />
@@ -112,28 +144,89 @@ export function MapSurface({
   toolbar,
   focus,
   className = "",
+  overview,
+  viewKey,
   ...scene
 }: SceneProps & {
   className?: string;
+  overview?: ReactNode;
+  viewKey?: string;
   toolbar: ReactNode;
   focus: (collapse: () => void) => ReactNode;
 }) {
   const { areas, zone, select, zh, mode } = scene;
-  const [flat, list] = useState(false),
+  const root = useRef<HTMLElement>(null);
+  const fullScreen = useRef<HTMLButtonElement>(null);
+  const listButton = useRef<HTMLButtonElement>(null);
+  const [flat, setFlat] = useState(() => {
+      try {
+        return !!viewKey && window.localStorage.getItem(viewKey) === "list";
+      } catch {
+        return false;
+      }
+    }),
     [failed, fail] = useState(false),
     [big, expand] = useState(false);
+  // Only an explicit choice changes the preference, never a temporary WebGL failure.
+  function list(next: boolean) {
+    setFlat(next);
+    if (!viewKey) return;
+    try {
+      window.localStorage.setItem(viewKey, next ? "list" : "3d");
+    } catch {
+      // Keep switching views even if the browser disallows storage.
+    }
+  }
+  function leaveRoom() {
+    const target = root.current?.querySelector<HTMLButtonElement>(
+      '.wx-pin[aria-pressed="true"], .wx-roomlist button[aria-pressed="true"]',
+    );
+    select(-1);
+    const pin = root.current?.querySelectorAll<HTMLButtonElement>(".wx-pulse button")[zone];
+    (target ?? pin)?.focus({ preventScroll: true });
+    // Returning from a tool replaces its old pin with the activity layer.
+    if (target)
+      requestAnimationFrame(() => {
+        if (!target.isConnected && document.activeElement === document.body) {
+          root.current?.querySelectorAll<HTMLButtonElement>(".wx-places button")[zone]?.focus({ preventScroll: true });
+        }
+      });
+  }
   useEffect(() => {
     if (!big) return;
+    const toggle = fullScreen.current;
+    toggle?.focus();
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) expand(false);
+      if (document.querySelector("dialog[open]")) return;
+      if (e.key === "Escape") expand(false);
+      if (e.key !== "Tab") return;
+      const controls = Array.from(root.current?.querySelectorAll<HTMLElement>("button:enabled, a[href]") ?? []).filter(
+        (el) => el.getClientRects().length,
+      );
+      const first = controls[0],
+        last = controls.at(-1);
+      const outside = !root.current?.contains(document.activeElement);
+      if (first && last && (outside || document.activeElement === (e.shiftKey ? first : last))) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
     };
     document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("keydown", key);
+      toggle?.focus({ preventScroll: true });
+    };
   }, [big]);
   const room = areas[zone],
     shown = flat || failed;
   return (
     <section
+      ref={root}
+      role={big ? "dialog" : undefined}
+      aria-modal={big || undefined}
+      onKeyDown={(e) => {
+        if (zone >= 0 && !big && e.key === "Escape") leaveRoom();
+      }}
       className={"wx-map " + className + (big ? " wx-wide" : "")}
       data-testid="team-space"
       lang={zh ? "zh-CN" : "en"}
@@ -141,7 +234,7 @@ export function MapSurface({
     >
       <header>
         {room ? (
-          <button data-testid="all-rooms" className="wx-row" onClick={() => select(-1)}>
+          <button data-testid="all-rooms" className="wx-row" onClick={leaveRoom}>
             <ChevronLeft size={16} />
             {zh ? "全部空间" : "All areas"}
           </button>
@@ -152,13 +245,14 @@ export function MapSurface({
             data-testid="view-3d"
             disabled={failed}
             aria-pressed={!shown}
-            aria-label={failed ? (zh ? "设备不支持 3D" : "3D unavailable") : zh ? "三维空间" : "3D view"}
+            aria-label={failed ? (zh ? "3D 暂时不可用" : "3D unavailable") : zh ? "三维空间" : "3D view"}
             onClick={() => list(false)}
           >
             <Box size={15} />
-            <span>{zh ? "空间" : "3D"}</span>
+            <span>{viewKey || !zh ? "3D" : "空间"}</span>
           </button>
           <button
+            ref={listButton}
             data-testid="view-list"
             aria-label={zh ? "列表视图" : "List view"}
             aria-pressed={shown}
@@ -169,6 +263,7 @@ export function MapSurface({
           </button>
         </div>
         <button
+          ref={fullScreen}
           aria-label={big ? (zh ? "退出全屏" : "Exit fullscreen") : zh ? "展开空间" : "Expand workspace"}
           aria-expanded={big}
           className="wx-icon"
@@ -178,9 +273,26 @@ export function MapSurface({
           {big ? <Minimize size={16} /> : <Maximize size={16} />}
         </button>
       </header>
+      {failed && (
+        <div className="wx-view-recovery" role="status">
+          <span>{zh ? "3D 暂时不可用，已切换到列表。" : "3D is unavailable. You can use the list."}</span>
+          <button
+            type="button"
+            data-testid="retry-3d"
+            onClick={() => {
+              listButton.current?.focus({ preventScroll: true });
+              fail(false);
+              setFlat(false);
+            }}
+          >
+            {zh ? "重试 3D" : "Retry 3D"}
+          </button>
+        </div>
+      )}
       {shown ? (
         <div className="wx-roomlist" data-testid="room-list">
           {areas.map((r, i) => {
+            if (r.beacon) return <div key={i}>{r.beacon}</div>;
             const Icon = roomIcons[i]!;
             return (
               <button
@@ -193,6 +305,7 @@ export function MapSurface({
                 <Icon size={20} />
                 <span>
                   <strong>{r.title ?? r.name}</strong>
+                  {r.purpose && <small>{r.purpose}</small>}
                   {r.task && <small>{r.task}</small>}
                 </span>
                 {zone === i ? <Check size={16} /> : <ArrowRight size={17} />}
@@ -201,9 +314,9 @@ export function MapSurface({
           })}
         </div>
       ) : (
-        <Campus key={String(scene.config.lowPower)} {...scene} fail={() => fail(true)} />
+        <Campus key={String(scene.config.lowPower) + Boolean(areas[0]?.beacon)} {...scene} fail={() => fail(true)} />
       )}
-      {room && focus(() => expand(false))}
+      {room ? focus(() => expand(false)) : overview}
     </section>
   );
 }

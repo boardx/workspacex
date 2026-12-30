@@ -4,10 +4,18 @@ import * as React from "react";
 import { RefreshCw, X } from "lucide-react";
 import { mediaCaptureError } from "@/lib/workspace-messaging/meeting-device-error";
 
+const graphemes = typeof Intl.Segmenter === "function" ? new Intl.Segmenter() : null;
+function firstLetters(word: string, count: number) {
+  const letters = graphemes
+    ? Array.from(graphemes.segment(word), (item) => item.segment)
+    : Array.from(word);
+  return letters.slice(0, count).join("").toUpperCase();
+}
+
 export function initials(displayName: string) {
   const parts = displayName.trim().split(/\s+/);
-  if (parts.length > 1) return ((parts[0]?.[0] ?? "") + (parts.at(-1)?.[0] ?? "")).toUpperCase();
-  return displayName.slice(0, 2).toUpperCase();
+  if (parts.length > 1) return firstLetters(parts[0]!, 1) + firstLetters(parts.at(-1)!, 1);
+  return firstLetters(parts[0]!, 2);
 }
 
 export function elapsed(ms: number) {

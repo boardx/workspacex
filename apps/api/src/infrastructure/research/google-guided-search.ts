@@ -1,3 +1,4 @@
+import { clipSourceText } from "../../application/research/guided-source-text";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { inflateSync } from "node:zlib";
@@ -106,7 +107,7 @@ export class GoogleGuidedSearch implements GuidedSearchPort {
         if (!["http:", "https:"].includes(sourceUrl.protocol) || sourceUrl.username || sourceUrl.password) {
           throw new ResearchRuntimeError("RESEARCH_CONTENT_REFERENCE_INVALID");
         }
-        const content = hit.snippet.trim().slice(0, 30000);
+        const content = clipSourceText(hit.snippet.trim(), 30000);
         if (!content) continue;
         const canonical = canonicalizeResearchUrl(sourceUrl.href);
         if (!usable.has(canonical)) usable.set(canonical, { title: hit.title, url: canonical, content });
@@ -144,7 +145,7 @@ export class GoogleGuidedSearch implements GuidedSearchPort {
         : isHtml
           ? extractReadableHtmlText(new TextDecoder().decode(bytes))
           : new TextDecoder().decode(bytes);
-      const clean = (isHtml ? text : text.replace(/[ \t]+/g, " ").replace(/\r\n/g, "\n")).trim().slice(0, MAX_DOCUMENT_TEXT);
+      const clean = clipSourceText((isHtml ? text : text.replace(/[ \t]+/g, " ").replace(/\r\n/g, "\n")).trim(), MAX_DOCUMENT_TEXT);
       if (!clean) throw new Error("empty");
       return { text: clean, contentKind: type === "application/pdf" ? "pdf" as const : isHtml ? "html" as const : "text" as const, truncated: text.length > MAX_DOCUMENT_TEXT };
     } catch (error) {

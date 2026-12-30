@@ -16,6 +16,8 @@ export interface HomeAssetProps {
 /** 后台表单的本地状态。`bannerColorInput` 是输入框里的原始文本（可能还不合法）。 */
 export interface HomeConfigFormState {
   themeColors: ThemeColors;
+  /** `false` when server `themeColors` was `null`/`undefined` and the admin has not customized theme colors. */
+  hasCustomTheme?: boolean;
   title: string;
   tagline: string;
   bannerHeadline: string;
@@ -45,6 +47,7 @@ export function toFormState(config: HomeConfig): HomeConfigFormState {
   ) as Record<QuickActionKey, boolean>;
   return {
     themeColors: { ...(config.themeColors ?? homeConfig.DEFAULT_HOME_THEME) },
+    hasCustomTheme: config.themeColors != null,
     title: config.title,
     tagline: config.tagline ?? "",
     bannerHeadline: config.bannerHeadline,
@@ -81,10 +84,20 @@ export function validateForm(form: HomeConfigFormState, locale: Locale = "zh-CN"
   return v;
 }
 
+function isDefaultThemePalette(colors: ThemeColors): boolean {
+  return (Object.keys(homeConfig.DEFAULT_HOME_THEME) as Array<keyof ThemeColors>).every(
+    (key) => colors[key].toUpperCase() === homeConfig.DEFAULT_HOME_THEME[key].toUpperCase(),
+  );
+}
+
 export function toUpdateInput(form: HomeConfigFormState): Omit<UpdateHomeConfigIn, "orgId"> {
   const tagline = form.tagline.trim();
+  const effectiveTheme =
+    form.hasCustomTheme === false && isDefaultThemePalette(form.themeColors)
+      ? null
+      : form.themeColors;
   return {
-    themeColors: form.themeColors,
+    themeColors: effectiveTheme,
     title: form.title.trim(),
     tagline: tagline.length > 0 ? tagline : null,
     bannerHeadline: form.bannerHeadline.trim(),
@@ -107,7 +120,7 @@ export function toUpdateInput(form: HomeConfigFormState): Omit<UpdateHomeConfigI
 export function formToPreviewConfig(form: HomeConfigFormState, orgId: string): HomeConfig {
   const body = toUpdateInput(form);
   return {
-    themeColors: form.themeColors,
+    themeColors: body.themeColors ?? null,
     orgId,
     title: body.title,
     tagline: body.tagline,

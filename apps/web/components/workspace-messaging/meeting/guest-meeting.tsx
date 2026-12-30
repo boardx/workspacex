@@ -8,6 +8,7 @@ import { joinMeeting, leaveMeeting } from "@/lib/workspace-messaging/meeting-api
 import { MeetingCall } from "@/lib/workspace-messaging/meeting-call";
 import { Landscape } from "./center/artwork";
 import { Lobby } from "./lobby";
+import { meetingPasswordProblem } from "./meeting-password";
 import { Stage } from "./stage";
 import { liveInvitation } from "./meeting-link";
 import { meetingCode } from "./meeting-code";
@@ -102,7 +103,7 @@ export function GuestMeeting({ query }: { query: string }) {
     edit("");
     setDeparture({ kind, number: meetingCode(meeting.planId ?? meeting.huddleId), link: liveInvitation(meeting) });
   };
-  const join: React.ComponentProps<typeof Lobby>["join"] = async (stream, _title, _record, mirror, _intent, camera) => {
+  const join: React.ComponentProps<typeof Lobby>["join"] = async (stream, _title, _record, mirror, intent, camera) => {
     if (!pass || current.current || joining.current) throw new Error("会议状态已变更，请重新加入。");
     joining.current = true;
     const { token, userId, meeting } = pass;
@@ -110,6 +111,8 @@ export function GuestMeeting({ query }: { query: string }) {
     try {
       const joined = await joinMeeting(token, id, {
         expectedId: id, mode: meeting.mode === "audio" ? "audio" : "video", record: false,
+        meetingDisplayName: intent.meetingDisplayName,
+        ...(intent.password && { password: intent.password }),
       });
       const client = new WorkspaceYjsClient(token);
       try {
@@ -132,6 +135,7 @@ export function GuestMeeting({ query }: { query: string }) {
         throw reason;
       }
     } catch (reason) {
+      if (meetingPasswordProblem(reason)) throw reason;
       if (reason instanceof ApiError && [401, 403, 404, 410].includes(reason.status)) {
         throw new Error("会议已结束或预览已过期，请关闭预览后重新打开邀请。");
       }
@@ -179,7 +183,7 @@ export function GuestMeeting({ query }: { query: string }) {
       </section>
       {pass && !live && <Lobby name={pass.displayName} guestLogin={login} ready close={closePreview} join={join}
         intent={{ roomId: pass.meeting.huddleId, expectedId: pass.meeting.huddleId, codeId: pass.meeting.planId,
-          name: pass.meeting.title, mode: pass.meeting.mode === "audio" ? "audio" : "video" }} />}
+          passwordRequired: pass.meeting.passwordRequired, name: pass.meeting.title, mode: pass.meeting.mode === "audio" ? "audio" : "video" }} />}
       {pass && live && <GuestStage live={live} token={pass.token} mini={mini} minimize={minimize}
         abandon={() => { dispose(); leave("left", pass.meeting); }} />}
     </main>

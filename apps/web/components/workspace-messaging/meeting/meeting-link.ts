@@ -24,12 +24,13 @@ export function meetingLink(huddleId: string, standalone = false): string {
 }
 
 export const meetingAccess = "凭会议号或链接即可加入，无需登录";
+export const protectedMeetingAccess = "无需登录，入会密码请向主持人索取";
 export const isMeetingId = (value: string) => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 
 // Projected guests in a planned call have no room, but the meeting number
 // still comes from the plan. Preserve the linked ticket when they re-invite.
 export function liveInvitation(session: Pick<HuddleSession, "huddleId" | "standalone" | "planId">) {
-  return meetingLink(session.huddleId, !!session.standalone && !session.planId);
+  return meetingLink(session.huddleId, !!session.standalone && (!session.planId || session.planId === session.huddleId));
 }
 
 export function isMeetingPreview(session: Pick<HuddleSession, "active" | "meeting" | "standalone" | "roomId" | "huddleId" | "mode">) {

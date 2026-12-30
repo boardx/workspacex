@@ -1,3 +1,4 @@
+import { clipSourceText } from "./guided-source-text";
 import type { ResearchRuntime } from "./guided-runtime-ports";
 
 /** Retain the last formal publication, or latest unpublished attempt when none
@@ -21,7 +22,7 @@ export function preservePreviousReport(state: ResearchRuntime) {
     text,
     chapters,
     // Historical rendering needs links and descriptions, not duplicate full excerpts.
-    sources: state.sources.map((source) => ({ ...source, content: source.content.slice(0, 600) })),
+    sources: state.sources.map((source) => ({ ...source, content: clipSourceText(source.content, 600) })),
     outline: state.outline,
     aliases: state.reportSourceAliases ?? [],
   });

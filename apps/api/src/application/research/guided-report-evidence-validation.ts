@@ -1,3 +1,4 @@
+import { normalizeSourceText } from "./guided-source-text";
 import { extractJson } from "./guided-structured-json";
 import { materializeQuoteReferences, selectedQuoteOffset } from "./guided-report-quote-references";
 import { research as C } from "@repo/contracts";
@@ -38,8 +39,8 @@ export function collectChunkEvidence(text: string, chunks: readonly EvidenceChun
     const candidates: EvidenceCandidate[] = [];
     for (const [matchIndex, match] of parsed.data.matches.entries()) {
       if (!questionIds.has(match.questionId)) { fail("unknown_question"); rejected.add(chunk.chunkId); continue; }
-      if (!chunk.content.includes(match.quote)) { fail("non_verbatim_quote"); rejected.add(chunk.chunkId); continue; }
-      candidates.push({ questionId: match.questionId, quoteOffset: selectedQuoteOffset((identity.matches as unknown[])[matchIndex], chunk), evidence: { sourceId: chunk.sourceId, quote: match.quote, insight: match.insight, relevance: match.relevance } });
+      if (normalizeSourceText(match.quote) !== match.quote || !chunk.content.includes(match.quote)) { fail("non_verbatim_quote"); rejected.add(chunk.chunkId); continue; }
+      candidates.push({ questionId: match.questionId, quoteOffset: selectedQuoteOffset((identity.matches as unknown[])[matchIndex], chunk), evidence: { sourceId: chunk.sourceId, quote: match.quote, insight: normalizeSourceText(match.insight), relevance: match.relevance } });
     }
     if (rejected.has(chunk.chunkId)) rejectedValues.push(value);
     else valid.set(chunk.chunkId, candidates);

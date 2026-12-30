@@ -16,6 +16,8 @@ const api = vi.hoisted(() => ({
   updateMeetingPlan: vi.fn(),
   cancelMeetingPlan: vi.fn(),
 }));
+const directory = vi.hoisted(() => ({ listChannels: vi.fn(), listDirectRooms: vi.fn() }));
+vi.mock("@/lib/workspace-messaging/api", () => directory);
 vi.mock("@/components/shell/edition-switch", () => ({ EditionSwitch: () => <span>切换云端</span> }));
 vi.mock("@/lib/workspace-messaging/meeting-api", () => ({
   ...api,
@@ -26,7 +28,6 @@ vi.mock("@/lib/workspace-messaging/meeting-api", () => ({
 const props = {
   token: "one",
   selfId: "me",
-  rooms: [{ roomId: "r", name: "研发组" }],
   active: [],
   liveStatus: "ready" as const,
   local: false,
@@ -79,6 +80,10 @@ beforeEach(() => {
   };
   api.listMeetingPlans.mockResolvedValue([]);
   api.listMeetings.mockResolvedValue([]);
+  directory.listChannels.mockResolvedValue({
+    items: [{ roomId: "r", name: "研发组", isMember: true, archived: false, memberCount: 3 }],
+  });
+  directory.listDirectRooms.mockResolvedValue({ items: [] });
   api.resolveInstantMeeting.mockImplementation(async (_token: string, digits: string) => {
     if (digits !== meetingCode("reservation").replaceAll(" ", "")) throw new ApiError(404, "ROOM_NOT_FOUND", {});
     return { ...live, standalone: true, roomId: live.huddleId, roomName: "会议" };
@@ -122,7 +127,7 @@ describe("独立会议中心", () => {
     expect(api.listMeetings).not.toHaveBeenCalled();
   });
   it("opens the lobby directly without a room, even while the directory is unavailable", async () => {
-    render(<MeetingCenter {...props} rooms={[]} liveStatus="failed" />);
+    render(<MeetingCenter {...props} liveStatus="failed" />);
     await screen.findByTestId("empty");
     click("open-quick");
     expect(screen.queryByTestId("quick-room")).toBeNull();
@@ -211,21 +216,69 @@ describe("独立会议中心", () => {
     await screen.findByTestId("empty");
     click("open-schedule");
     fill("schedule-title", "团队周会");
-    fill("schedule-room", "r");
     click("schedule-save");
     expect(await screen.findByRole("alert")).toHaveTextContent("预约冲突");
     expect(screen.getByTestId("schedule-title")).toHaveValue("团队周会");
     expect(screen.getByTestId("schedule-save")).toBeEnabled();
     expect(screen.queryByTestId("success")).toBeNull();
   });
-  it("hands the full selected plan ID to the lobby", async () => {
+  it("does not request a directory for personal or already started plans", async () => {
+    api.listMeetingPlans.mockResolvedValue([
+      { ...plan, standalone: true },
+      { ...plan, planId: "started", huddleId: "live" },
+    ]);
+    render(<MeetingCenter {...props} />);
+    expect(await screen.findByTestId("event-p")).toHaveTextContent("个人日程");
+    expect(directory.listChannels).not.toHaveBeenCalled();
+    expect(directory.listDirectRooms).not.toHaveBeenCalled();
+    click("detail-p");
+    expect(screen.queryByRole("link", { name: "查看原会话" })).toBeNull();
+    click("detail-join");
+    expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ roomId: "", planId: "p" }));
+    expect(props.open.mock.calls[0]?.[0]).not.toHaveProperty("roomName");
+  });
+
+  it("shows personal plans and resolves legacy direct recipients while channel lookup is pending", async () => {
+    directory.listChannels.mockReturnValue(new Promise(() => {}));
+    directory.listDirectRooms.mockResolvedValue({ items: [{ roomId: "r", peer: { displayName: "林明" } }] });
+    api.listMeetingPlans.mockResolvedValue([plan, { ...plan, planId: "mine", roomId: "mine", standalone: true }]);
+    render(<MeetingCenter {...props} />);
+    expect(await screen.findByTestId("event-mine")).toHaveTextContent("个人日程");
+    await screen.findByText("林明");
+    click("enter-p");
+    expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ roomId: "r", roomName: "林明" }));
+  });
+
+  it("offers the original conversation before launch when no accessible name is available", async () => {
+    directory.listDirectRooms.mockRejectedValue(new Error("offline"));
+    directory.listChannels.mockResolvedValue({ items: [
+      { roomId: "r", name: "未加入", isMember: false, archived: false },
+      { roomId: "r", name: "已归档", isMember: true, archived: true },
+    ] });
     api.listMeetingPlans.mockResolvedValue([plan]);
     render(<MeetingCenter {...props} />);
-    await screen.findByTestId("event-p");
+    fireEvent.click(await screen.findByTestId("enter-p"));
+    expect(props.open).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "查看原会话" })).toHaveAttribute("href", "/workspace/messages?room=r");
+    expect(screen.queryByText(/未加入|已归档/)).toBeNull();
+    expect(screen.getByText(/会通知该会话的其他成员/)).toBeVisible();
+    click("detail-join");
+    expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ roomId: "r", planId: "p" }));
+  });
+
+  it("shows the same legacy channel recipient in the agenda, edit form and lobby", async () => {
+    api.listMeetingPlans.mockResolvedValue([plan]);
+    render(<MeetingCenter {...props} />);
+    const roomName = "#研发组（3 人）";
+    await screen.findByText(roomName);
+    click("detail-p");
+    click("edit-event");
+    expect(screen.getByText(/会通知「#研发组（3 人）」/)).toBeVisible();
+    click("cancel-dialog");
     byCode(meetingCode(plan.planId));
     await waitFor(() =>
       expect(props.open).toHaveBeenCalledWith(
-        expect.objectContaining({ planId: "p", roomId: "r", name: plan.title }),
+        expect.objectContaining({ planId: "p", roomId: "r", name: plan.title, roomName }),
       ),
     );
   });
@@ -248,9 +301,7 @@ describe("独立会议中心", () => {
     render(<MeetingCenter {...props} />);
     await screen.findByTestId("empty");
     click("open-schedule");
-    fill("schedule-room", "r");
-    click("schedule-save");
-    expect(api.createMeetingPlan).not.toHaveBeenCalled();
+    expect(screen.getByTestId<HTMLInputElement>("schedule-title").value).toMatch(/^预约会议 /);
     fill("schedule-title", "产品评审");
     fill("schedule-date", "2039-06-28");
     fill("schedule-time", "12:30");
@@ -260,7 +311,6 @@ describe("独立会议中心", () => {
     expect(api.createMeetingPlan).toHaveBeenCalledWith(
       "one",
       expect.objectContaining({
-        roomId: "r",
         title: "产品评审",
         startsAt: new Date(2039, 5, 28, 12, 30).toISOString(),
         durationMinutes: 45,
@@ -268,14 +318,14 @@ describe("独立会议中心", () => {
     );
     click("detail-p");
     click("edit-event");
-    expect(screen.getByTestId("schedule-room")).toBeDisabled();
+    expect(screen.queryByTestId("schedule-room")).toBeNull();
     fill("schedule-title", "设计联席会");
     click("schedule-save");
     await screen.findByText("设计联席会");
     expect(api.updateMeetingPlan).toHaveBeenCalledWith(
       "one",
       "p",
-      expect.objectContaining({ title: "设计联席会" }),
+      expect.objectContaining({ title: "设计联席会", roomId: "r" }),
     );
     click("detail-p");
     click("delete-event");
@@ -442,16 +492,108 @@ describe("日程与报告查找", () => {
 });
 
 describe("快速入会与预约管理", () => {
-  it("filters long room lists while scheduling", async () => {
-    const rooms = [
-      ...props.rooms,
-      ...Array.from({ length: 6 }, (_, i) => ({ roomId: "room-" + i, name: "部门" + i })),
-    ];
-    render(<MeetingCenter {...props} rooms={rooms} />);
+  it("schedules directly on a personal calendar with no directory, room or password", async () => {
+    api.createMeetingPlan.mockResolvedValue({ ...plan, standalone: true });
+    render(<MeetingCenter {...props} />);
     await screen.findByTestId("empty");
     click("open-schedule");
-    fill("schedule-room-filter", "研发组");
-    expect(within(screen.getByTestId("schedule-room")).getAllByRole("option")).toHaveLength(2);
+    expect(screen.queryByTestId("schedule-room")).toBeNull();
+    expect(screen.queryByText(/团队会话/)).toBeNull();
+    expect(screen.getByTestId("meeting-password-toggle")).toHaveAttribute("aria-checked", "false");
+    fill("schedule-date", "2039-06-28");
+    fill("schedule-time", "12:30");
+    click("schedule-save");
+    await screen.findByTestId("success");
+    const input = api.createMeetingPlan.mock.calls[0]?.[1];
+    expect(input).toMatchObject({ title: "预约会议 2039-06-28 12:30", durationMinutes: 30 });
+    expect(input).not.toHaveProperty("roomId");
+    expect(input).not.toHaveProperty("password");
+  });
+
+  it("does not retain a password when returning to a reservation draft", async () => {
+    api.createMeetingPlan.mockResolvedValue({ ...plan, standalone: true, passwordRequired: true });
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("empty");
+    click("open-schedule");
+    click("meeting-password-toggle");
+    expect(screen.getByTestId("meeting-password-toggle")).toHaveAttribute("aria-checked", "true");
+    fill("meeting-password", "保密字段");
+    expect(document.body.innerHTML).not.toContain("保密字段");
+    click("cancel-dialog");
+    click("keep-draft");
+    expect(screen.getByTestId("meeting-password")).toHaveValue("");
+    expect(screen.getByTestId("schedule-save")).toBeDisabled();
+    fill("meeting-password", "  单独告知  ");
+    click("schedule-save");
+    await screen.findByTestId("success");
+    expect(api.createMeetingPlan.mock.calls[0]?.[1]).toMatchObject({ password: "单独告知" });
+    expect(api.createMeetingPlan.mock.calls[0]?.[1]).not.toHaveProperty("roomId");
+    expect(document.body.innerHTML).not.toContain("单独告知");
+  });
+
+  it.each(["keep", "remove", "replace"])("edits a protected personal plan, action %s", async (action) => {
+    const appointment = { ...crossDay, standalone: true, passwordRequired: true };
+    api.listMeetingPlans.mockResolvedValue([appointment]);
+    api.updateMeetingPlan.mockResolvedValue(appointment);
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("next-plan");
+    click("next-plan");
+    click("detail-p");
+    click("edit-event");
+    expect(screen.getByTestId("meeting-password")).toHaveValue("");
+    if (action === "remove") click("meeting-password-toggle");
+    if (action === "replace") fill("meeting-password", "新密码1");
+    click("schedule-save");
+    await screen.findByTestId("success");
+    const body = api.updateMeetingPlan.mock.calls[0]?.[2];
+    expect(body).not.toHaveProperty("roomId");
+    if (action === "keep") expect(body).not.toHaveProperty("password");
+    else expect(body.password).toBe(action === "remove" ? null : "新密码1");
+  });
+
+  it.each(["keep", "replace", "untouched"])("requires a choice only when a replacement was cleared (%s)", async (action) => {
+    const appointment = { ...crossDay, standalone: true, passwordRequired: true };
+    api.listMeetingPlans.mockResolvedValue([appointment]);
+    api.updateMeetingPlan.mockResolvedValue(appointment);
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("next-plan");
+    click("next-plan");
+    click("detail-p");
+    click("edit-event");
+    fill("schedule-title", "运营复盘");
+    if (action !== "untouched") fill("meeting-password", "保密字段");
+    click("cancel-dialog");
+    click("keep-draft");
+
+    const password = screen.getByTestId("meeting-password");
+    expect(password).toHaveValue("");
+    expect(screen.getByTestId("schedule-title")).toHaveValue("运营复盘");
+    if (action !== "untouched") {
+      expect(password).toBeRequired();
+      expect(password).toHaveAccessibleDescription("新密码已清空，请重新输入或选择保留原密码。");
+      expect(screen.getByTestId("schedule-save")).toBeDisabled();
+      fireEvent.submit(screen.getByTestId("schedule-form"));
+      expect(api.updateMeetingPlan).not.toHaveBeenCalled();
+      if (action === "keep") {
+        click("meeting-password-keep");
+        expect(password).not.toBeRequired();
+      } else {
+        fill("meeting-password", "短");
+        expect(screen.getByTestId("meeting-password-error")).toHaveTextContent("4 至 32");
+        expect(screen.getByTestId("schedule-save")).toBeDisabled();
+        fill("meeting-password", "替换口令");
+      }
+    } else {
+      expect(screen.queryByTestId("meeting-password-keep")).toBeNull();
+      expect(password).not.toBeRequired();
+    }
+    expect(screen.queryByTestId("meeting-password-error")).toBeNull();
+    expect(screen.getByTestId("schedule-save")).toBeEnabled();
+    click("schedule-save");
+    await screen.findByTestId("success");
+    const body = api.updateMeetingPlan.mock.calls[0]?.[2];
+    if (action === "replace") expect(body.password).toBe("替换口令");
+    else expect(body).not.toHaveProperty("password");
   });
 
   const id = "53775e6a-f4b7-4024-a07e-2fd09ce04058";
@@ -472,7 +614,7 @@ describe("快速入会与预约管理", () => {
     window.location.origin + "/workspace/messages?room=89b418a3-a9b6-43e5-98c8-aaba12802ddb&meeting=" + id,
   ])("opens an outside conversation's meeting without its room for %s", async (url) => {
     api.previewInstantMeeting.mockResolvedValue({ ...instant, planId: "reservation", roomName: "会议" });
-    render(<MeetingCenter {...props} rooms={[]} />);
+    render(<MeetingCenter {...props} />);
     await screen.findByTestId("empty");
     const text = "产品评审\n会议号 " + meetingCode("reservation") + "\n" + meetingAccess + "\n" + url;
     byCode(text.replace(meetingCode("reservation"), "999 999 999"));
@@ -643,6 +785,38 @@ describe("快速入会与预约管理", () => {
     await waitFor(() => expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ expectedId: "live" })));
   });
 
+  it("starts personal plans without a chat room and shares the same short link before and after launch", async () => {
+    const appointment: MeetingPlan = {
+      ...plan, title: "订单 123456789 讨论", standalone: true, passwordRequired: true, planId: id, roomId: id,
+    };
+    const copy = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText: copy } } }));
+    try {
+      api.listMeetingPlans.mockResolvedValue([appointment]);
+      render(<MeetingCenter {...props} />);
+      await screen.findByTestId("event-" + id);
+      click("detail-" + id);
+      click("copy-invite");
+      await screen.findByText("邀请已复制");
+      const text = copy.mock.calls[0]?.[0] as string;
+      expect(text).toContain("会议号 " + meetingCode(id));
+      expect(text).toContain("入会密码请向主持人索取");
+      expect(text).toContain(meetingLink(id, true));
+      expect(text).not.toContain(appointment.note);
+      click("detail-join");
+      expect(props.open).toHaveBeenCalledWith(expect.objectContaining({
+        roomId: "", planId: id, passwordRequired: true,
+      }));
+      api.previewInstantMeeting.mockResolvedValueOnce({ ...instant, planId: id, passwordRequired: true });
+      byCode(text);
+      await waitFor(() => expect(props.open).toHaveBeenCalledWith(expect.objectContaining({
+        roomId: id, expectedId: id, passwordRequired: true,
+      })));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("copies and reuses a scheduled invitation without disclosing notes, even with a blocked clipboard", async () => {
     const writeText = vi.fn().mockRejectedValueOnce(new Error("denied")).mockResolvedValueOnce(undefined);
     vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
@@ -669,17 +843,16 @@ describe("快速入会与预约管理", () => {
     }
   });
 
-  it("warns about room conflicts, skips consecutive blockers and permits adjacent reservations", async () => {
-    const item = { ...crossDay, startsAt: new Date(2039, 0, 31, 23, 30).toISOString() };
+  it("warns about personal conflicts across virtual rooms and permits adjacent reservations", async () => {
+    const item = { ...crossDay, standalone: true, startsAt: new Date(2039, 0, 31, 23, 30).toISOString() };
     api.listMeetingPlans.mockResolvedValue([
-      { ...item, planId: "next", startsAt: new Date(2039, 1, 1, 0, 5).toISOString() },
-      { ...item, planId: "other", roomId: "another", startsAt: new Date(2039, 1, 1, 0, 35).toISOString() },
+      { ...item, planId: "next", roomId: "next", startsAt: new Date(2039, 1, 1, 0, 5).toISOString() },
+      { ...item, planId: "other", standalone: undefined, roomId: "another", startsAt: new Date(2039, 1, 1, 0, 35).toISOString() },
       item,
     ]);
     render(<MeetingCenter {...props} />);
     await screen.findByTestId("empty");
     click("open-schedule");
-    fill("schedule-room", "r");
     fill("schedule-date", "2039-01-31");
     fill("schedule-time", "23:00");
     expect(screen.queryByTestId("schedule-conflict")).toBeNull();

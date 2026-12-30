@@ -6,13 +6,21 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
+  AtSign,
   Bookmark,
   Check,
+  CheckCircle2,
   Clock,
   Inbox,
+  Info,
+  Mail,
+  MessageSquare,
   Search,
   ShieldAlert,
   SlidersHorizontal,
+  Sparkles,
+  UserPlus,
+  Video,
   X,
 } from "lucide-react";
 import { NotificationId, operations, type Notification } from "@repo/contracts/notifications";
@@ -34,6 +42,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import {
   classifyClientNotificationPriority,
   formatRelativeNotificationTime,
+  getCompactNotificationBody,
   getSnoozedUntil,
   isFailedTaskNotification,
   isFocusNotification,
@@ -43,7 +52,27 @@ import { useNotificationCenter } from "@/lib/notifications/use-notification-cent
 import { workbenchThreadPath } from "@/lib/chat-workbench/project-scope";
 import { cn } from "@/lib/utils";
 
-type InboxFilter = "all" | "unread" | "actionable" | "saved" | "snoozed" | "email" | "task";
+type InboxFilter = "all" | "unread" | "actionable" | "email" | "task" | "saved" | "snoozed";
+
+function renderInboxKindIcon(item: Pick<Notification, "kind" | "title" | "actionable">) {
+  if (item.kind === "huddle") return <Video className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />;
+  if (item.actionable) return <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />;
+  if (isFailedTaskNotification(item)) return <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-destructive" aria-hidden="true" />;
+  switch (item.kind) {
+    case "mention":
+      return <AtSign className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />;
+    case "friend_request":
+      return <UserPlus className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />;
+    case "message":
+      return <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
+    case "email":
+      return <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
+    case "system":
+      return <Info className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
+    case "task":
+      return <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
+  }
+}
 
 export function InboxScreen({ initialMessage }: { initialMessage?: string }) {
   const session = useOptionalSession()?.session;
@@ -65,6 +94,7 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
   const [filter, setFilter] = React.useState<InboxFilter>("all");
   const [query, setQuery] = React.useState("");
   const [strategyOpen, setStrategyOpen] = React.useState(false);
+  const [snoozeOpen, setSnoozeOpen] = React.useState(false);
   const [savedMessage, setSavedMessage] = React.useState<Notification | null>(null);
   const [finishedLookupId, setFinishedLookupId] = React.useState<string | null>(null);
 
@@ -75,6 +105,10 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
   React.useEffect(() => {
     if (listed) setSavedMessage(listed);
   }, [listed]);
+
+  React.useEffect(() => {
+    setSnoozeOpen(false);
+  }, [selectedId]);
 
   React.useEffect(() => {
     if (loading || listed || !token || !selectedId || !NotificationId.safeParse(selectedId).success) return;
@@ -106,6 +140,22 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
 
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   const normalizedQuery = query.trim().toLowerCase();
+
+  const focusUnreadItems = React.useMemo(
+    () =>
+      [...items]
+        .filter((item) => item.readAt === null && isFocusNotification(item))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [items],
+  );
+
+  const snoozedCount = React.useMemo(
+    () =>
+      items.filter((item) =>
+        Boolean(getSnoozedUntil([item.id], center.preferences.snoozedUntilById, center.nowMs)),
+      ).length,
+    [center.nowMs, center.preferences.snoozedUntilById, items],
+  );
 
   const messages = React.useMemo(() => {
     const sorted = [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -149,7 +199,7 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
     <div className="flex min-h-full min-w-0 flex-col md:h-full">
       <header className="flex flex-col gap-3 border-b border-border bg-card/60 px-5 py-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <Inbox aria-hidden className="h-5 w-5 text-primary" />
             <h1 className="text-20 font-semibold text-background-foreground">{t("notifications.inbox")}</h1>
             <Badge tone={unreadCount > 0 ? "primary" : "neutral"}>
@@ -163,10 +213,11 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
                 size="sm"
                 variant="ghost"
                 data-testid="inbox-sweep-receipts"
+                title={t("notifications.sweepReceiptsHint")}
                 disabled={busy}
                 onClick={() => void markRead(passiveReceiptIds)}
               >
-                {t("notifications.sweepReceipts")}
+                {t("notifications.sweepReceipts")} ({passiveReceiptIds.length})
               </Button>
             )}
             <Button
@@ -190,18 +241,22 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
           </div>
         </div>
 
-        {/* Filter Tabs & Search Bar */}
+        {/* Clean Filter Tabs with Live Counts + Search Input */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1" data-testid="inbox-filter-tabs">
             {(
               [
-                { id: "all", label: t("bilingualR13R14.notifications.filterAll") },
-                { id: "unread", label: t("bilingualR13R14.notifications.filterUnread") },
-                { id: "actionable", label: t("notifications.filter.actionable") },
-                { id: "saved", label: t("notifications.filter.saved") },
-                { id: "snoozed", label: t("notifications.filter.snoozed") },
-                { id: "email", label: t("notifications.filter.email") },
-                { id: "task", label: t("bilingualR13R14.notifications.filterTask") },
+                { id: "all", label: t("bilingualR13R14.notifications.filterAll"), count: 0 },
+                { id: "unread", label: t("bilingualR13R14.notifications.filterUnread"), count: unreadCount },
+                { id: "actionable", label: t("notifications.filter.actionable"), count: focusUnreadItems.length },
+                { id: "email", label: t("notifications.filter.email"), count: 0 },
+                { id: "task", label: t("bilingualR13R14.notifications.filterTask"), count: 0 },
+                ...(center.preferences.savedIds.length > 0 || filter === "saved"
+                  ? [{ id: "saved" as const, label: t("notifications.filter.saved"), count: center.preferences.savedIds.length }]
+                  : []),
+                ...(snoozedCount > 0 || filter === "snoozed"
+                  ? [{ id: "snoozed" as const, label: t("notifications.filter.snoozed"), count: snoozedCount }]
+                  : []),
               ] as const
             ).map((tabItem) => (
               <Button
@@ -211,12 +266,13 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
                 data-testid={`inbox-filter-${tabItem.id}`}
                 variant={filter === tabItem.id ? "primary" : "ghost"}
                 className={cn(
-                  "h-7 rounded-full px-3 text-12",
+                  "h-7 gap-1 rounded-full px-3 text-12",
                   filter !== tabItem.id && "bg-muted text-muted-foreground",
                 )}
                 onClick={() => setFilter(tabItem.id)}
               >
-                {tabItem.label}
+                <span>{tabItem.label}</span>
+                {tabItem.count > 0 && <span className="text-11">({tabItem.count})</span>}
               </Button>
             ))}
           </div>
@@ -260,7 +316,7 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
         </div>
       )}
 
-      <div className="grid min-w-0 flex-1 md:min-h-0 md:grid-cols-[minmax(16rem,24rem)_minmax(0,1fr)]">
+      <div className="grid min-w-0 flex-1 md:min-h-0 md:grid-cols-[minmax(18rem,25rem)_minmax(0,1fr)]">
         <nav
           aria-label={t("notifications.inbox")}
           className={cn(
@@ -299,6 +355,9 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
           ) : null}
 
           {messages.map((item) => {
+            const copy = taskNoticeCopy(item, locale);
+            const compactBody = getCompactNotificationBody(item, copy.body);
+            const isUnread = item.readAt === null;
             const isFailed = isFailedTaskNotification(item);
             const isSaved = center.preferences.savedIds.includes(item.id);
             const snoozeUntil = getSnoozedUntil([item.id], center.preferences.snoozedUntilById, center.nowMs);
@@ -314,15 +373,19 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
                   setReading(true);
                 }}
                 className={cn(
-                  "block w-full min-w-0 border-b border-border px-5 py-3.5 text-left transition-colors duration-base hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "block w-full min-w-0 border-b border-border px-4 py-3 text-left transition-colors duration-base hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  isUnread ? "bg-card" : "bg-muted/20",
+                  isUnread && item.actionable && "border-l-2 border-l-primary",
+                  isUnread && isFailed && !item.actionable && "border-l-2 border-l-destructive",
                   item.id === selectedId && "bg-muted",
                 )}
               >
                 <span className="flex flex-wrap items-center justify-between gap-2 text-11 text-muted-foreground">
                   <span className="flex flex-wrap items-center gap-1.5">
-                    {item.readAt === null && (
+                    {isUnread && (
                       <span className="h-2 w-2 rounded-full bg-primary" aria-hidden="true" />
                     )}
+                    {renderInboxKindIcon(item)}
                     <span className="font-medium">{t(`notifications.kind.${item.kind}`)}</span>
                     {item.actionable && (
                       <Badge tone="attention">{t("notifications.priority.critical")}</Badge>
@@ -339,15 +402,20 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
                 </span>
                 <span
                   className={cn(
-                    "mt-1.5 block break-words text-14 text-background-foreground",
-                    item.readAt === null && "font-semibold",
+                    "mt-1 block break-words text-13 leading-snug",
+                    isUnread ? "font-semibold text-background-foreground" : "font-normal text-muted-foreground",
                   )}
                 >
-                  {item.readAt === null && (
+                  {isUnread && (
                     <span className="sr-only">{t("notifications.unread", { count: 1 })} </span>
                   )}
-                  {taskNoticeCopy(item, locale).title}
+                  {copy.title}
                 </span>
+                {compactBody.length > 0 && (
+                  <span className="mt-0.5 line-clamp-1 block break-words text-12 text-muted-foreground">
+                    {compactBody}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -366,7 +434,7 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
           </Button>
           {selected ? (
             <article className="mx-auto max-w-3xl space-y-5">
-              <div className="space-y-2 border-b border-border pb-4">
+              <div className="space-y-3 border-b border-border pb-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone="neutral">{t(`notifications.kind.${selected.kind}`)}</Badge>
                   {selected.actionable && (
@@ -384,15 +452,47 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
                   {selectedSaved && <Badge tone="ai">{t("notifications.savedBadge")}</Badge>}
                 </div>
 
-                <h2 className="break-words text-24 font-semibold text-background-foreground">
+                <h2 className="break-words text-20 font-semibold text-background-foreground">
                   {taskNoticeCopy(selected, locale).title}
                 </h2>
                 <time className="block text-12 text-muted-foreground" dateTime={selected.createdAt}>
                   {date.format(new Date(selected.createdAt))}
                 </time>
 
-                {/* Triage Actions Bar in Detail Reading Pane */}
-                <div className="flex flex-wrap items-center gap-2 pt-2">
+                {/* Primary Destination CTA + Clean Secondary Triage Toolbar */}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {selected.inboxInviteId && (
+                    <Button asChild size="sm" variant="primary">
+                      <Link
+                        href={`${orgAdmin.INVITATION_ACTIVATION_PATH}?${orgAdmin.INBOX_INVITE_PARAM}=${encodeURIComponent(selected.inboxInviteId)}`}
+                      >
+                        {t("notifications.openInvitation")}
+                      </Link>
+                    </Button>
+                  )}
+                  {selected.threadId && (
+                    <Button asChild size="sm" variant="primary">
+                      <Link href={workbenchThreadPath(selected.threadId, null)}>
+                        {t("notifications.openConversation")}
+                      </Link>
+                    </Button>
+                  )}
+                  {selected.roomId && (
+                    <Button asChild size="sm" variant="primary">
+                      <Link
+                        href={
+                          selected.kind === "huddle" && selected.huddleId
+                            ? `/workspace/messages?room=${encodeURIComponent(selected.roomId)}&meeting=${encodeURIComponent(selected.huddleId)}`
+                            : `/workspace/messages?room=${encodeURIComponent(selected.roomId)}`
+                        }
+                      >
+                        {selected.kind === "huddle"
+                          ? t("notifications.joinHuddleNow")
+                          : t("notifications.openWorkspaceRoom")}
+                      </Link>
+                    </Button>
+                  )}
+
                   {selected.readAt === null && (
                     <Button
                       type="button"
@@ -428,16 +528,33 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
                       {t("notifications.unsnooze")}
                     </Button>
                   ) : (
-                    (["30m", "2h", "tomorrow9"] as readonly SnoozePreset[]).map((preset) => (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={snoozeOpen ? "secondary" : "outline"}
+                      data-testid="inbox-detail-snooze-toggle"
+                      onClick={() => setSnoozeOpen((v) => !v)}
+                    >
+                      <Clock className="mr-1 h-3.5 w-3.5" />
+                      {t("notifications.snoozeAria")}
+                    </Button>
+                  )}
+                </div>
+
+                {snoozeOpen && !selectedSnoozeUntil && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {(["30m", "2h", "tomorrow9"] as readonly SnoozePreset[]).map((preset) => (
                       <Button
                         key={preset}
                         type="button"
                         size="sm"
-                        variant="ghost"
+                        variant="outline"
                         data-testid={`inbox-detail-snooze-${preset}`}
-                        onClick={() => void center.snooze([selected.id], preset)}
+                        onClick={() => {
+                          setSnoozeOpen(false);
+                          void center.snooze([selected.id], preset);
+                        }}
                       >
-                        <Clock className="mr-1 h-3.5 w-3.5" />
                         {t(
                           preset === "30m"
                             ? "notifications.snooze30m"
@@ -446,59 +563,105 @@ function InboxContent({ token, initialMessage }: { token?: string; initialMessag
                               : "notifications.snoozeTomorrow",
                         )}
                       </Button>
-                    ))
-                  )}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <p className="whitespace-pre-wrap break-words text-14 leading-relaxed text-background-foreground">
                 {taskNoticeCopy(selected, locale).body}
               </p>
-
-              <div className="flex flex-wrap gap-2 pt-2">
-                {selected.inboxInviteId && (
-                  <Button asChild variant="primary">
-                    <Link
-                      href={`${orgAdmin.INVITATION_ACTIVATION_PATH}?${orgAdmin.INBOX_INVITE_PARAM}=${encodeURIComponent(selected.inboxInviteId)}`}
-                    >
-                      {t("notifications.openInvitation")}
-                    </Link>
-                  </Button>
-                )}
-                {selected.threadId && (
-                  <Button asChild variant="outline">
-                    <Link href={workbenchThreadPath(selected.threadId, null)}>
-                      {t("notifications.openConversation")}
-                    </Link>
-                  </Button>
-                )}
-                {selected.roomId && (
-                  <Button asChild variant={selected.kind === "huddle" ? "primary" : "outline"}>
-                    <Link
-                      href={
-                        selected.kind === "huddle" && selected.huddleId
-                          ? `/workspace/messages?room=${encodeURIComponent(selected.roomId)}&meeting=${encodeURIComponent(selected.huddleId)}`
-                          : `/workspace/messages?room=${encodeURIComponent(selected.roomId)}`
-                      }
-                    >
-                      {selected.kind === "huddle"
-                        ? t("notifications.joinHuddleNow")
-                        : t("notifications.openWorkspaceRoom")}
-                    </Link>
-                  </Button>
-                )}
-              </div>
             </article>
+          ) : loading || lookingUp ? (
+            <p className="text-14 text-muted-foreground">{t("notifications.loading")}</p>
+          ) : selectedId && !failed ? (
+            <p className="text-14 text-muted-foreground">{t("notifications.messageUnavailable")}</p>
           ) : (
-            <p className="text-14 text-muted-foreground">
-              {t(
-                loading || lookingUp
-                  ? "notifications.loading"
-                  : selectedId && !failed
-                    ? "notifications.messageUnavailable"
-                    : "notifications.selectMessage",
-              )}
-            </p>
+            /* Executive Triage Overview Card in Resting Right Pane (eliminates confusing blank void) */
+            <div
+              data-testid="inbox-triage-overview"
+              className="mx-auto max-w-2xl space-y-4 rounded-card border border-border bg-card p-6"
+            >
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <h2 className="text-16 font-semibold text-card-foreground">
+                    {t("notifications.inboxOverviewTitle")}
+                  </h2>
+                </div>
+                <p className="text-13 text-muted-foreground">
+                  {t("notifications.inboxOverviewDesc")}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-control border border-border/70 bg-muted/30 p-3">
+                  <span className="block text-11 text-muted-foreground">
+                    {t("notifications.focusSection")}
+                  </span>
+                  <span className="mt-1 block text-20 font-semibold text-card-foreground">
+                    {focusUnreadItems.length}
+                  </span>
+                </div>
+                <div className="rounded-control border border-border/70 bg-muted/30 p-3">
+                  <span className="block text-11 text-muted-foreground">
+                    {t("notifications.updatesSection")}
+                  </span>
+                  <span className="mt-1 block text-20 font-semibold text-card-foreground">
+                    {passiveReceiptIds.length}
+                  </span>
+                </div>
+                <div className="rounded-control border border-border/70 bg-muted/30 p-3">
+                  <span className="block text-11 text-muted-foreground">
+                    {t("notifications.filter.email")}
+                  </span>
+                  <span className="mt-1 truncate block text-13 font-medium text-card-foreground">
+                    {t(`notifications.strategy.emailMode.${center.preferences.emailMode}`)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {focusUnreadItems[0] && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    data-testid="inbox-overview-open-top"
+                    onClick={() => {
+                      setSelectedId(focusUnreadItems[0]!.id);
+                      setReading(true);
+                    }}
+                  >
+                    {t("notifications.inboxOpenTopFocus")}
+                  </Button>
+                )}
+                {passiveReceiptIds.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void markRead(passiveReceiptIds)}
+                  >
+                    {t("notifications.sweepReceipts")} ({passiveReceiptIds.length})
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setStrategyOpen(true)}
+                >
+                  <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
+                  {t("notifications.strategy.openButton")}
+                </Button>
+              </div>
+
+              <p className="border-t border-border/60 pt-3 text-12 text-muted-foreground">
+                {t("notifications.selectMessage")}
+              </p>
+            </div>
           )}
         </section>
       </div>

@@ -1,9 +1,45 @@
 import { expect, test } from "@playwright/test";
-import { openFreshThread } from "./chat-task-workbench-fixture";
+import { openChatEmptyState, openFreshThread } from "./chat-task-workbench-fixture";
 import { awaitAssistantReply, bearerOf, listPersistedMessages, snapshotMessageIds } from "./chat-v2-send";
 
 test.setTimeout(180_000);
 const deviceId = "chat-task-workbench-composer-mic-devices";
+
+test("空输入框聚焦不增高，换行后清空恢复单行", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await openChatEmptyState(page);
+  const composer = page.getByTestId("chat-task-workbench-composer");
+  const input = page.getByTestId("copilotkit-v2-input");
+  const height = () => composer.evaluate(el => el.clientHeight);
+
+  await input.blur();
+  const singleLine = await height();
+  await input.click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute("aria-keyshortcuts", "Enter Shift+Enter");
+  await expect.poll(height).toBe(singleLine);
+  await input.fill("一行文字");
+  await expect.poll(height).toBe(singleLine);
+  await input.press("Shift+Enter");
+  await expect.poll(height).toBeGreaterThan(singleLine);
+  await input.clear();
+  await expect.poll(height).toBe(singleLine);
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(input).toHaveAttribute("placeholder", "输入问题…");
+  const sameRow = async () => {
+    const editor = await input.boundingBox();
+    const send = await page.getByTestId("copilotkit-v2-send").boundingBox();
+    return editor && send && editor.width > 0 && editor.y < send.y + send.height && editor.y + editor.height > send.y;
+  };
+  await expect.poll(sameRow).toBe(true);
+  await input.fill("试一下窄屏输入");
+  await expect.poll(sameRow).toBe(false);
+  await input.clear();
+  await expect.poll(sameRow).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await expect(input).toHaveAttribute("placeholder", "输入问题，或拖入文件…");
+});
 
 test("草稿示例、预览撤销和组合键发送", async ({ page }) => {
   test.setTimeout(240_000);

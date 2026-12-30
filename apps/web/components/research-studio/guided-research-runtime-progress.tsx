@@ -1,12 +1,12 @@
 "use client";
 
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
-import { translate } from "@/lib/i18n/messages";
+import { translate, type MessageKey } from "@/lib/i18n/messages";
 import { researchZhCN } from "@/lib/i18n/namespaces/research";
 import { useI18n } from "@/lib/i18n/provider";
 import { research as C } from "@repo/contracts";
 import type { GuidedResearchRuntime } from "@/lib/guided-research-api";
-import { CheckCircle2, Circle } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Circle, Globe2, Loader2 } from "lucide-react";
 
 export function ResearchChapterTasks({ state }: { state: GuidedResearchRuntime }) {
   const { t } = useI18n();
@@ -47,6 +47,71 @@ export function getResearchStageLabel(
   locale: Locale = DEFAULT_LOCALE,
 ): string {
   return translate(locale, researchStageMessageKeys[stage]);
+}
+
+export function savedChapterCount(state: GuidedResearchRuntime) {
+  return state.reportSavedChapterCount ?? state.reportCheckpoint?.chapters.length;
+}
+
+// Final validation is only recorded on the timeline. It supersedes the
+// synthesizing phase that can still be present on the latest progress event.
+export function activeReportStep(state: GuidedResearchRuntime) {
+  if (!state.busy) return;
+  const active = state.reportTimeline?.filter(step => step.status === "running" || step.status === "retrying");
+  return active?.find(step => step.stage === "validation") ?? active?.at(-1);
+}
+
+// A retry can move from research to report without changing the requested node.
+function currentWork(state: GuidedResearchRuntime, submitting: boolean): { key: MessageKey; sectionId?: string } {
+  if (submitting) return { key: state.currentNode === "research" ? "research.loading.research.title" : "research.loading.report.title" };
+  const progress = state.busy && state.progress?.executionVersion === state.version ? state.progress : undefined;
+  if (state.currentNode === "research") {
+    const sectionId = progress?.sectionId ?? (state.busy ? state.tasks.find(task => task.status === "running")?.sectionId : undefined);
+    return { key: "research.loading.research.title", sectionId };
+  }
+  const step = activeReportStep(state);
+  if (step?.stage === "validation") return { key: "research.timeline.validation" };
+  if (progress) return { key: researchStageMessageKeys[progress.stage], sectionId: progress.sectionId };
+  if (!step) return { key: "research.loading.report.title" };
+  const stage = { evidence: "organizing", chapter: "writing", review: "reviewing", synthesis: "synthesizing" } as const;
+  return { key: researchStageMessageKeys[stage[step.stage]], sectionId: step.sectionId };
+}
+
+export function ResearchRunSummary({ state, sourceCount, submitting, background, open, returnToText, onSelect, trigger }: {
+  state: GuidedResearchRuntime;
+  sourceCount: number;
+  submitting: boolean;
+  background: boolean;
+  open: boolean;
+  returnToText: boolean;
+  onSelect: () => void;
+  trigger: React.Ref<HTMLButtonElement>;
+}) {
+  const { t } = useI18n();
+  const work = currentWork(state, submitting);
+  const section = state.outline.find(item => item.enabled && item.id === work.sectionId);
+  const saved = !submitting && state.busy && state.currentNode === "report" ? savedChapterCount(state) : undefined;
+  const total = state.outline.filter(item => item.enabled).length;
+  const label = section ? t(work.key) + " · " + section.title : t(work.key);
+  return <div className="research-run-summary text-sm">
+    <div className="research-run-card rounded-3xl">
+      <div role="status" aria-atomic="true" data-testid={state.currentNode === "research" || (state.currentNode === "report" && !state.reportStream)
+        ? "research-step-loading" : undefined} className="flex items-center gap-2 font-medium">
+        <Loader2 aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" />
+        <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
+        {saved !== undefined && total > 0 && <span className="shrink-0 text-xs tabular-nums">{t("research.reader.chaptersSaved", { saved, total })}</span>}
+      </div>
+      <button type="button" ref={trigger} aria-expanded={open} aria-controls="research-activity"
+        className="flex w-full items-center gap-2 rounded-lg text-left research-caption transition-colors hover:underline" onClick={onSelect}>
+        <Globe2 aria-hidden className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1">{!open && t("research.reader.returnPanel") + " · "}
+          {t(returnToText ? "research.canvas.backToReport" : "research.notes.activity")} · {t("research.canvas.sources", { count: sourceCount })}
+        </span>
+        <ArrowUpRight aria-hidden className="size-4 shrink-0" />
+      </button>
+    </div>
+    <p className="mt-2 text-xs leading-5 text-muted-foreground">{t(background && !submitting ? "research.reader.background" : "research.reader.pendingRun")}</p>
+  </div>;
 }
 
 export function GuidedResearchRuntimeProgress({ state }: { state: GuidedResearchRuntime }) {

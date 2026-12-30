@@ -8,6 +8,7 @@ type Preferences = {
   mode: Mode;
   layouts: Record<Mode, Layout>;
   persistent: boolean;
+  saveFailed?: boolean;
 };
 
 function initial(key: string): Preferences {
@@ -68,12 +69,18 @@ export function useLiveLayout(orgId: string, userId: string) {
     setSaved(identified ? load(key) : initial(key));
   }, [identified, key]);
 
-  function commit(mode: Mode, next?: Layout) {
-    if ((mode !== "team" && mode !== "personal") || (next !== undefined && !isLayout(next))) return;
+  function commit(mode: Mode, plans: Partial<Record<Mode, Layout>> = {}) {
+    if (mode !== "team" && mode !== "personal") return;
+    // applyLayout preserves the reference for each untouched view. Selecting a tab
+    // must not overwrite that view's stored settings with a stale copy or defaults.
+    const changed = (["team", "personal"] as const).filter(
+      (view) => plans[view] !== undefined && plans[view] !== current.layouts[view],
+    );
+    if (changed.some((view) => !isLayout(plans[view]))) return;
     let persistent = current.persistent;
     if (persistent) {
       try {
-        if (next) window.localStorage.setItem(key + ":" + mode, JSON.stringify(next));
+        for (const view of changed) window.localStorage.setItem(key + ":" + view, JSON.stringify(plans[view]));
         window.localStorage.setItem(key + ":mode", mode);
       } catch {
         persistent = false;
@@ -84,8 +91,9 @@ export function useLiveLayout(orgId: string, userId: string) {
       return {
         key,
         mode,
-        layouts: next ? applyLayout(base.layouts, mode, next) : base.layouts,
+        layouts: changed.reduce((layouts, view) => applyLayout(layouts, view, plans[view]!), base.layouts),
         persistent: persistent && base.persistent,
+        saveFailed: !persistent,
       };
     });
   }
@@ -95,7 +103,9 @@ export function useLiveLayout(orgId: string, userId: string) {
     layouts: current.layouts,
     config: current.layouts[current.mode],
     switchMode: (mode: Mode) => commit(mode),
-    apply: (mode: Mode, next: Layout) => commit(mode, next),
+    apply: (mode: Mode, next: Layout) => commit(mode, { [mode]: next }),
+    applyViews: (mode: Mode, plans: Record<Mode, Layout>) => commit(mode, plans),
     persistent: current.persistent,
+    saveFailed: current.saveFailed,
   };
 }

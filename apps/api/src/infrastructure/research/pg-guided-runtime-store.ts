@@ -1,4 +1,4 @@
-import { PersistedResearchRuntimeSchema } from "../../application/research/guided-runtime-persistence";
+import { markInterruptedSearch, PersistedResearchRuntimeSchema } from "../../application/research/guided-runtime-persistence";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import { guard } from "../../application/security/permission-filter";
 import { ResearchRuntimeError, type GuidedRuntimeStore, type RuntimeActor, type RuntimeCommand, type ResearchRuntime } from "../../application/research/guided-runtime-ports";
@@ -54,14 +54,7 @@ export class PgGuidedRuntimeStore implements GuidedRuntimeStore {
           || state.availableNodes.length !== 1 || state.availableNodes[0] !== "brief")) {
         throw new ResearchRuntimeError("RESEARCH_NODE_STATE_INVALID");
       }
-      if (state.busy) {
-        state.tasks = state.tasks.map((task) => ({
-          ...task,
-          ...(task.status === "running" ? { status: "failed" as const, errorCode: "RESEARCH_EXECUTION_INTERRUPTED" } : {}),
-          ...(task.searchAttempts ? { searchAttempts: task.searchAttempts.map((attempt) => attempt.status === "running"
-            ? { ...attempt, status: "failed" as const, errorCode: "RESEARCH_EXECUTION_INTERRUPTED" } : attempt) } : {}),
-        }));
-      }
+      if (state.busy) markInterruptedSearch(state);
       state.version += 1;
       state.busy = true;
       state.leaseUntil = new Date(Date.now() + 600000).toISOString();

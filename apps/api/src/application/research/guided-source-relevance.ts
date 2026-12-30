@@ -1,3 +1,4 @@
+import { clipSourceText, normalizeSourceText, sourceChunkBounds } from "./guided-source-text";
 import { researchTaskPrompt } from "./guided-source-discovery";
 import { research as C } from "@repo/contracts";
 import type { NegativeSourceScreenCache } from "./guided-negative-screen-cache";
@@ -42,6 +43,10 @@ const instruction = `Screen provided source excerpts for relevance to the confir
 function screeningContent(source: Source): string {
   return source.document?.text.trim() ? source.document.text : source.content;
 }
+function screeningChunk(text: string, offset: number): string {
+  const { start, end } = sourceChunkBounds(text, offset, SOURCE_SCREEN_CHUNK_CHARS);
+  return text.slice(start, end);
+}
 // Include the validator version so a stricter gate can recheck persisted approvals.
 const SOURCE_RELEVANCE_VALIDATOR_VERSION = 4;
 export function sourceTaskIds(source: Source): string[] { return [...new Set([source.taskId, ...(source.taskIds ?? [])])]; }
@@ -54,7 +59,7 @@ export function sourceTaskContentRejected(state: ResearchRuntime, taskId: string
     try { identity = JSON.parse(chunk.chunkId); } catch { return false; }
     if (!Array.isArray(identity) || identity.length !== 3 || identity[0] !== source.id || identity[1] !== taskId
       || !Number.isInteger(identity[2]) || identity[2] < 0) return false;
-    const content = screeningContent(source).slice(identity[2], identity[2] + SOURCE_SCREEN_CHUNK_CHARS);
+    const content = screeningChunk(screeningContent(source), identity[2]);
     return Boolean(content) && createHash("sha256").update(content).digest("hex") === chunk.contentHash;
   })));
 }
@@ -140,7 +145,7 @@ export async function screenResearchSources(state: ResearchRuntime, sources: Sou
       const questionIds = (scopedQuestions.length || !task || task.questionId ? scopedQuestions : questions).map((question) => question.id);
       if (!task || !questionIds.length) continue;
       for (let offset = 0; offset < content.length; offset += SOURCE_SCREEN_CHUNK_CHARS) result.push({ sourceId: source.id, taskId, questionIds,
-        chunkId: JSON.stringify([source.id, taskId, offset]), title: source.title.slice(0, 300), url: source.url, content: content.slice(offset, offset + SOURCE_SCREEN_CHUNK_CHARS) });
+        chunkId: JSON.stringify([source.id, taskId, offset]), title: clipSourceText(source.title, 300), url: source.url, content: screeningChunk(content, offset) });
     }
     return result;
   });
@@ -182,7 +187,7 @@ export async function screenResearchSources(state: ResearchRuntime, sources: Sou
         for (const [matchIndex, match] of entry.matches.entries()) {
           const matchPath = [...path, "matches", matchIndex];
           if (!chunk.questionIds.includes(match.questionId)) add([...matchPath, "questionId"], "task_question", `Use only questionIds ${JSON.stringify(chunk.questionIds)} for task ${chunk.taskId}.`);
-          if (!chunk.content.includes(match.quote)) add([...matchPath, "quote"], "verbatim_quote", `Quote a contiguous verbatim passage from chunk ${chunk.chunkId}; do not paraphrase or add ellipses. If unsupported, remove the match and mark irrelevant when none remain.`);
+          if (normalizeSourceText(match.quote) !== match.quote || !chunk.content.includes(match.quote)) add([...matchPath, "quote"], "verbatim_quote", `Quote a contiguous verbatim passage from chunk ${chunk.chunkId}; do not paraphrase or add ellipses. If unsupported, remove the match and mark irrelevant when none remain.`);
         }
       }
       for (const chunk of batch) if (!seen.has(chunk.chunkId)) add(["evaluations"], "missing_chunk", `Missing sourceId ${chunk.sourceId}, chunkId ${chunk.chunkId}. Evaluate it even if irrelevant.`);
@@ -263,7 +268,9 @@ export async function screenResearchSources(state: ResearchRuntime, sources: Sou
   const excerpts = new Map<string, string>();
   for (const [index, evaluations] of evaluated.entries()) {
     for (const entry of evaluations) if (!entry.irrelevant) {
-      if (entry.presentation && !presentations.has(entry.sourceId)) presentations.set(entry.sourceId, entry.presentation);
+      if (entry.presentation && !presentations.has(entry.sourceId)) presentations.set(entry.sourceId, {
+        title: normalizeSourceText(entry.presentation.title), summary: normalizeSourceText(entry.presentation.summary),
+      });
       const quote = entry.matches.find(match => match.relevance === "direct")?.quote;
       if (quote && !excerpts.has(entry.sourceId)) excerpts.set(entry.sourceId, quote);
       const taskId = batches[index]!.find((chunk) => chunk.chunkId === entry.chunkId)!.taskId;

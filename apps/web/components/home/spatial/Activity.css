@@ -1,0 +1,526 @@
+.wx-team {
+  --accent: #087865;
+  --accent-wash: #e0f5ee;
+}
+.wx-ai {
+  --accent: #6843bf;
+  --accent-wash: #f1ebff;
+}
+.wx-mine {
+  --accent: #ae5412;
+  --accent-wash: #fff0db;
+}
+
+.wx-live .wx-activity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  padding: 16px 18px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+}
+.wx-activity-title,
+.wx-group-header,
+.wx-activity-nav,
+.wx-entry-meta,
+.wx-entry-action,
+.wx-detail-title,
+.wx-no-events {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wx-live .wx-activity-title h2 {
+  font-size: 18px;
+  font-weight: 650;
+}
+.wx-activity-title button,
+.wx-live .wx-group-header button,
+.wx-detail-title a {
+  margin-left: auto;
+  color: #66656f;
+  font-size: 12px;
+  min-height: 34px;
+}
+.wx-live .wx-partial {
+  color: #965117;
+  font-size: 12px;
+  margin-block: 3px;
+}
+.wx-groups {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  max-height: 432px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.wx-group {
+  padding: 8px 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.wx-group + .wx-group,
+.wx-activity-nav {
+  border-top: 1px solid var(--border);
+}
+.wx-group-header {
+  min-height: 34px;
+  color: var(--accent);
+}
+.wx-group-header h3 {
+  font-weight: 600;
+  font-size: 13px;
+}
+.wx-group-header b {
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 18px;
+  min-width: 18px;
+  text-align: center;
+  border-radius: 6px;
+  padding: 0 4px;
+}
+.wx-live a.wx-entry {
+  justify-content: flex-start;
+  text-align: left;
+  min-width: 0;
+  width: 100%;
+  gap: 10px;
+  padding: 8px 3px 10px;
+  border-radius: 10px;
+}
+.wx-entry-icon {
+  background: var(--accent-wash);
+  color: var(--accent);
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+}
+.wx-entry-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+.wx-entry-body strong,
+.wx-entry-meta > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wx-entry-body strong {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.wx-entry-meta {
+  font-size: 12px;
+  color: #696874;
+  min-height: 19px;
+}
+.wx-entry-action {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+  gap: 1px;
+}
+.wx-live a.wx-entry:hover {
+  background: var(--accent-wash);
+}
+.wx-live a.wx-entry:focus-visible {
+  outline-offset: -2px;
+}
+.wx-faces {
+  display: flex;
+  flex: none;
+  margin-left: 4px;
+}
+.wx-faces b {
+  font-size: 10px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  background: #477c76;
+  border: 1px solid white;
+  color: white;
+  border-radius: 50%;
+  margin-left: -4px;
+}
+.wx-faces b:nth-child(2) {
+  background: #6f598e;
+}
+.wx-faces b:nth-child(3) {
+  background: #995239;
+}
+.wx-activity-nav {
+  font-size: 12px;
+  color: #625f6c;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wx-activity-nav a {
+  min-height: 45px;
+}
+.wx-live .wx-activity-nav a:hover {
+  color: var(--pink);
+}
+.wx-no-events {
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  min-height: 51px;
+  flex-wrap: wrap;
+}
+.wx-no-events a {
+  color: var(--accent);
+  min-height: 36px;
+}
+.wx-detail {
+  margin: 5px 14px 12px;
+  padding: 8px 14px;
+  background: #ffffffed;
+  border-radius: 14px;
+  max-height: 205px;
+  overflow: auto;
+}
+.wx-detail-title {
+  color: var(--accent);
+}
+.wx-detail p {
+  color: var(--muted);
+  font-size: 13px;
+  padding-bottom: 8px;
+}
+.wx-live .wx-pulse {
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  color: var(--accent);
+  border: 1px solid #2319160d;
+  border-radius: 14px;
+  background: white;
+  overflow: hidden;
+}
+.wx-live .wx-pulse button,
+.wx-live .wx-pulse a {
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 13px;
+  gap: 5px;
+  line-height: 1.2;
+}
+.wx-live .wx-pulse button {
+  color: var(--ink);
+}
+.wx-live .wx-pulse button svg {
+  color: var(--accent);
+}
+.wx-live .wx-pulse a {
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 12px;
+}
+.wx-live .wx-pulse a:hover,
+.wx-live .wx-pulse button:hover {
+  color: white;
+  background: var(--accent);
+}
+.wx-live .wx-pulse button:hover svg,
+.wx-live .wx-beacon .wx-pulse a:hover svg {
+  color: white;
+}
+.wx-live .wx-pulse :focus-visible {
+  outline-offset: -3px;
+}
+.wx-live .wx-pulse span,
+.wx-live .wx-pulse strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wx-live.wx-home .wx-live-map .wx-canvas .wx-pin.wx-beacon {
+  height: auto;
+  padding: 0;
+  max-width: calc(33.333% - 8px);
+  width: clamp(152px, 24%, 194px);
+  border-radius: 14px;
+  box-shadow:
+    0 3px 16px #4a302118,
+    0 0 0 1px #372e2510;
+}
+.wx-live .wx-beacon.wx-tone-0 {
+  --tone: #087865;
+}
+.wx-live .wx-beacon.wx-tone-2 {
+  --tone: #ae5412;
+}
+.wx-live .wx-places {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 2px 10px 12px;
+}
+.wx-live .wx-places button {
+  background: #ffffffcf;
+  border: 1px solid #20192112;
+  font-size: 13px;
+  font-weight: 550;
+  min-height: 38px;
+  padding: 5px 13px;
+  border-radius: 12px;
+}
+.wx-live .wx-places button svg {
+  color: var(--tone);
+}
+.wx-live .wx-places button:hover {
+  background: white;
+}
+.wx-live .wx-map.wx-wide .wx-places {
+  padding-bottom: 16px;
+}
+.wx-live .wx-places small {
+  display: none;
+}
+.wx-live .wx-map .wx-roomlist .wx-pulse {
+  flex-direction: row;
+  align-items: stretch;
+}
+.wx-live .wx-map .wx-roomlist .wx-pulse button {
+  background: white;
+  color: var(--ink);
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 54px;
+}
+.wx-live .wx-map .wx-roomlist .wx-pulse button:hover svg {
+  color: var(--accent);
+}
+.wx-live .wx-roomlist .wx-pulse a {
+  min-width: 40%;
+}
+@container (max-width:560px) {
+  .wx-live .wx-canvas .wx-pulse button,
+  .wx-live .wx-canvas .wx-pulse a {
+    font-size: 12px;
+    gap: 3px;
+    padding: 4px;
+    min-height: 34px;
+  }
+  .wx-live .wx-canvas .wx-pulse button svg:first-child {
+    display: none;
+  }
+}
+@container (max-width:360px) {
+  .wx-live .wx-canvas .wx-pulse button,
+  .wx-live .wx-canvas .wx-pulse a {
+    font-size: 11px;
+  }
+  .wx-live .wx-canvas .wx-pulse button svg {
+    display: none;
+  }
+}
+@media (min-width: 901px) {
+  .wx-live.wx-home .wx-pair {
+    grid-template-columns: minmax(0, 1fr) clamp(346px, 28%, 405px);
+  }
+  .wx-live .wx-suite .wx-canvas:has(.wx-beacon) {
+    min-height: clamp(322px, 26vw, 410px);
+  }
+}
+@media (max-width: 900px) {
+  .wx-live.wx-home .wx-pair .nx-side {
+    display: flex;
+    flex-direction: column;
+  }
+  .wx-live .wx-activity {
+    padding: 12px 14px 0;
+  }
+  .wx-groups {
+    max-height: none;
+  }
+  .wx-live .wx-group {
+    flex: none;
+  }
+}
+@media (max-width: 680px) {
+  .wx-live .wx-places {
+    gap: 5px;
+    padding: 0 7px 10px;
+  }
+  .wx-live .wx-places button {
+    flex: auto;
+    padding: 4px 3px;
+    gap: 3px;
+    font-size: 12px;
+  }
+  .wx-live .wx-places button svg {
+    display: none;
+  }
+  .wx-live .wx-suite .wx-canvas:has(.wx-beacon) {
+    min-height: 246px;
+  }
+  .wx-live .wx-map .wx-roomlist .wx-pulse button {
+    padding: 6px;
+    font-size: 12px;
+  }
+  .wx-live .wx-map .wx-roomlist .wx-pulse a {
+    padding-inline: 5px;
+  }
+}
+
+.wx-live .wx-pulse a {
+  flex-direction: column;
+  gap: 2px;
+  min-height: 48px;
+  align-items: center;
+  padding: 5px 7px;
+}
+.wx-live .wx-pulse a > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 12px;
+  max-width: 100%;
+}
+.wx-live .wx-pulse a > strong {
+  display: block;
+  max-width: 100%;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.wx-live .wx-map .wx-roomlist .wx-pulse a {
+  width: 56%;
+}
+.wx-live .wx-map .wx-roomlist .wx-pulse button {
+  min-width: 0;
+}
+.wx-live .wx-map .wx-roomlist .wx-pulse button:hover {
+  background: #f8f7f6;
+}
+.wx-live .wx-activity .wx-entry-action {
+  gap: 0;
+}
+.wx-live .wx-activity .wx-entry {
+  gap: 8px;
+}
+.wx-live .wx-activity .wx-entry-icon {
+  width: 30px;
+  height: 30px;
+}
+.wx-live .wx-suite .wx-canvas:has(.wx-beacon) canvas:not([data-painted]) {
+  background: none;
+}
+.wx-live .wx-activity-title button:disabled {
+  color: #74717d;
+  cursor: default;
+}
+@container (max-width:560px) {
+  .wx-live .wx-canvas .wx-pulse a {
+    gap: 2px;
+    min-height: 45px;
+    padding-inline: 3px;
+  }
+  .wx-live .wx-canvas .wx-pulse a > strong,
+  .wx-live .wx-canvas .wx-pulse a > span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 370px) {
+  .wx-live .wx-activity .wx-entry-icon {
+    display: none;
+  }
+  .wx-live .wx-map .wx-roomlist .wx-pulse button svg:first-child {
+    display: none;
+  }
+  .wx-live .wx-map .wx-roomlist .wx-pulse a > strong {
+    font-size: 12px;
+  }
+}
+
+.wx-live.wx-home .wx-scene.wx-pair {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wx-live.wx-home .wx-scene .wx-live-map:not(.wx-wide) .wx-canvas {
+  min-height: clamp(250px, 34vw, 560px);
+}
+.wx-live-map:has(.wx-roomlist) .wx-signal-hint,
+.wx-live .wx-open-arrow {
+  display: none;
+}
+.wx-live .wx-signal-hint {
+  margin: 0 0 10px;
+  padding-inline: 10px;
+  font-size: 12px;
+  text-align: center;
+  color: #6b6260;
+}
+.wx-live.wx-home .wx-welcome .wx-actions {
+  flex-wrap: wrap;
+}
+.wx-live .wx-pulse .wx-extra {
+  font-size: 11px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+@container (min-width:620px) {
+  .wx-live .wx-canvas:has(canvas[data-painted]) .wx-extra {
+    display: none;
+  }
+  .wx-live.wx-home .wx-live-map .wx-canvas:has(canvas[data-painted]) .wx-pin.wx-beacon {
+    width: max-content;
+  }
+  .wx-live .wx-canvas:has(canvas[data-painted]) .wx-pulse {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .wx-live .wx-canvas:has(canvas[data-painted]) .wx-pulse a {
+    min-height: 36px;
+    width: 36px;
+    padding: 0;
+  }
+  .wx-live .wx-canvas:has(canvas[data-painted]) .wx-pulse .wx-open-arrow {
+    display: block;
+  }
+  .wx-live .wx-canvas:has(canvas[data-painted]) .wx-pulse a > strong,
+  .wx-live .wx-canvas:has(canvas[data-painted]) .wx-pulse a > span {
+    display: none;
+  }
+}
+@container (max-width:619px) {
+  .wx-live.wx-home .wx-live-map:has(.wx-detail) .wx-canvas .wx-pin.wx-beacon {
+    max-width: 85%;
+    width: auto;
+  }
+  .wx-live .wx-live-map:has(.wx-detail) .wx-canvas .wx-pulse a,
+  .wx-live .wx-canvas .wx-pulse button:has(.wx-extra) svg {
+    display: none;
+  }
+  .wx-live .wx-map .wx-roomlist .wx-pulse button {
+    flex-wrap: wrap;
+  }
+}
+@container (max-width:330px) {
+  .wx-live .wx-canvas .wx-pulse button .wx-extra {
+    display: none;
+  }
+}

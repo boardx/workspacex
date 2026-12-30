@@ -22,6 +22,7 @@ beforeEach(() => {
   vi.stubGlobal("MediaStream", class extends EventTarget {
     constructor(private tracks: MediaStreamTrack[] = []) { super(); }
     getTracks() { return this.tracks; }
+    getVideoTracks() { return this.tracks.filter((t) => t.kind === "video"); }
   });
   vi.stubGlobal("RTCPeerConnection", class {});
   media = new MeetingMedia({
@@ -259,6 +260,27 @@ it("麦克风断开时提示重新连接，不取消正在进行的换麦", asyn
   expect(state.deviceErrors?.mic).toBeUndefined();
 });
 
+it("限制高分屏采集负载，优先共享其他标签页，保留文字细节且不采集系统声音", async () => {
+  const screen = track("video", "display");
+  const display = vi.fn().mockResolvedValue(new MediaStream([screen]));
+  Object.assign(navigator.mediaDevices, { getDisplayMedia: display });
+  await media.start(new MediaStream(), []);
+  await media.setShare(true);
+  expect(display).toHaveBeenCalledWith({
+    audio: false,
+    selfBrowserSurface: "exclude",
+    video: {
+      displaySurface: "browser",
+      width: { max: 1600 },
+      height: { max: 900 },
+      frameRate: { ideal: 24, max: 24 },
+    },
+  });
+  expect(screen.contentHint).toBe("detail");
+  expect(state.localScreen?.getTracks()).toEqual([screen]);
+  expect(state.cam).toBe(false);
+});
+
 it("共享时主持人关闭摄像头会立即释放镜头，停止共享时不会自动开镜", async () => {
   const camera = track("video", "camera");
   const screen = track("video", "screen");
@@ -266,19 +288,24 @@ it("共享时主持人关闭摄像头会立即释放镜头，停止共享时不�
   Object.assign(navigator.mediaDevices, { getDisplayMedia: async () => new MediaStream([screen]) });
   await media.start(new MediaStream([mic, camera]), []);
   await media.setShare(true);
-  expect(camera.enabled).toBe(false);
+  expect(camera.enabled).toBe(true);
+  expect(state.local.getTracks()).toEqual([mic, camera]);
+  const sharing = state.localScreen;
+  expect(sharing?.getTracks()).toEqual([screen]);
   await media.setCamera(false);
   expect(camera.stop).toHaveBeenCalledOnce();
-  expect(state.local.getTracks()).toEqual([mic, screen]);
+  expect(state.local.getTracks()).toEqual([mic]);
+  expect(state.localScreen).toBe(sharing);
   expect(screen.stop).not.toHaveBeenCalled();
   await media.setShare(false);
   expect(state.local.getTracks()).toEqual([mic]);
+  expect(state.localScreen).toBeUndefined();
   expect(screen.stop).toHaveBeenCalledOnce();
   expect(mic.stop).not.toHaveBeenCalled();
   expect(capture).not.toHaveBeenCalled();
 });
 
-it.each(["toolbar", "ended", "inactive"])("停止共享 (%s) 回收整组采集且恢复镜头，迟到事件不影响下次共享", async (via) => {
+it.each(["toolbar", "ended", "inactive"])("停止共享 (%s) 回收整组采集且镜头不中断，迟到事件不影响下次共享", async (via) => {
   const camera = track("video", "camera");
   const screen = track("video", "screen");
   const audio = track("audio", "tab");
@@ -288,16 +315,20 @@ it.each(["toolbar", "ended", "inactive"])("停止共享 (%s) 回收整组采集�
   const display = vi.fn().mockResolvedValueOnce(stream).mockResolvedValueOnce(new MediaStream([next]));
   Object.assign(navigator.mediaDevices, { getDisplayMedia: display });
   await media.start(new MediaStream([camera]), []);
+  const preview = state.local;
   await media.setShare(true);
-  expect(state.local.getTracks()).toEqual([screen]);
+  expect(state.localScreen?.getTracks()).toEqual([screen]);
+  expect(state.local).toBe(preview);
   expect(audio.stop).toHaveBeenCalledOnce();
   expect(extra.stop).toHaveBeenCalledOnce();
-  expect(camera.enabled).toBe(false);
+  expect(camera.enabled).toBe(true);
   if (via === "toolbar") await media.setShare(false);
   else if (via === "ended") screen.dispatchEvent(new Event("ended"));
   else stream.dispatchEvent(new Event("inactive"));
   expect(screen.stop).toHaveBeenCalledOnce();
   expect(state.sharing).toBe(false);
+  expect(state.localScreen).toBeUndefined();
+  expect(state.local).toBe(preview);
   expect(state.local.getTracks()).toEqual([camera]);
   expect(camera.enabled).toBe(true);
   await media.setShare(true);
@@ -336,6 +367,121 @@ it("共享选择取消或返回失效画面时保留原镜头，不进入共享�
   expect(ended.stop).toHaveBeenCalledOnce();
   expect(camera.enabled).toBe(true);
   expect(state.local.getTracks()).toEqual([camera]);
+});
+
+async function connectPresenter(dual: boolean) {
+  vi.useFakeTimers();
+  vi.stubGlobal("window", globalThis);
+  const camera = track("video", "camera");
+  const screen = track("video", "screen");
+  Object.assign(navigator.mediaDevices, { getDisplayMedia: async () => new MediaStream([screen]) });
+  const slot = (kind: string) => ({
+    receiver: { track: track(kind) },
+    sender: {
+      track: null as MediaStreamTrack | null,
+      async replaceTrack(next: MediaStreamTrack | null) { this.track = next; },
+    },
+  });
+  const slots: ReturnType<typeof slot>[] = [];
+  const close = vi.fn();
+  const createOffer = vi.fn(async () => ({}));
+  vi.stubGlobal("RTCPeerConnection", class {
+    connectionState = "connected";
+    addTransceiver(kind: string) { slots.push(slot(kind)); }
+    getTransceivers = () => slots;
+    getReceivers = () => slots.map((t) => t.receiver).reverse();
+    createOffer = createOffer;
+    async setLocalDescription() {}
+    close = close;
+  });
+  let receive!: (event: WorkspaceMessagingEvent) => void;
+  const send = vi.fn();
+  media.bindSignaling({
+    onEvent: (fn) => { receive = fn; return vi.fn(); }, onState: () => vi.fn(),
+    connectionState: "connected", sendHuddleSignal: send,
+  }, "room");
+  await media.start(new MediaStream([camera]), []);
+  await media.setShare(true);
+  media.syncPeers(["peer"], ["peer"]);
+  const toKey = send.mock.calls[0]![2].key;
+  const signal = async (action: string, sharing = true) => {
+    receive({
+      type: "huddle-signal", signalType: "media", roomId: "room", fromUserId: "peer",
+      payload: {
+        action, key: "theirs", toKey, meetingId: "call", audio: true, video: true,
+        ...(dual && { camera: true, screen: sharing }),
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  await signal("ready");
+  await signal("state");
+  return { camera, screen, signal, send, close, createOffer, slots };
+}
+
+it("共享后加入时独立协商摄像头和屏幕，切换任一路不重协商、不复制音频", async () => {
+  const { camera, screen, signal, send, close, createOffer, slots } = await connectPresenter(true);
+  expect(slots.map((t) => t.sender.track)).toEqual([null, camera, screen]);
+  const [mic, cam, share] = slots.map((t) => t.receiver.track);
+  const remote = state.remote.get("peer");
+  expect(remote?.getTracks()).toEqual([mic, cam]);
+  expect(state.remoteScreens?.get("peer")?.getTracks()).toEqual([share]);
+  expect(state.legacyScreenIds?.size).toBe(0);
+  await media.setCamera(false);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(slots.map((t) => t.sender.track)).toEqual([null, null, screen]);
+  expect(send.mock.lastCall?.[2]).toMatchObject({ camera: false, screen: true, video: true });
+  await signal("state", false);
+  expect(state.remote.get("peer")).toBe(remote);
+  expect(state.remoteScreens?.has("peer")).toBe(false);
+  media.reconnectVideo("peer", share, true);
+  expect(close).not.toHaveBeenCalled();
+  media.requestVideoState("peer", true);
+  expect(send.mock.lastCall?.[2].action).toBe("ready");
+  await signal("state");
+  expect(state.remoteScreens?.get("peer")?.getTracks()).toEqual([share]);
+  expect(createOffer).toHaveBeenCalledOnce();
+  media.syncPeers([]);
+  expect(state.remote.size).toBe(0);
+  expect(state.remoteScreens?.size).toBe(0);
+});
+
+it("与单视频轨旧客户端互通时优先共享，停止后单独恢复摄像头", async () => {
+  const { slots, camera, screen, createOffer } = await connectPresenter(false);
+  expect(slots.map((t) => t.sender.track)).toEqual([null, screen]);
+  const [mic, combined] = slots.map((t) => t.receiver.track);
+  expect(state.legacyScreenIds?.has("peer")).toBe(true);
+  expect(state.remote.get("peer")?.getTracks()).toEqual([mic]);
+  expect(state.remoteScreens?.get("peer")?.getTracks()).toEqual([combined]);
+  expect(state.local.getTracks()).toEqual([camera]);
+  await media.setShare(false);
+  media.syncPeers(["peer"], []);
+  expect(slots.map((t) => t.sender.track)).toEqual([null, camera]);
+  expect(state.remote.get("peer")?.getTracks()).toEqual([mic, combined]);
+  expect(state.remoteScreens?.size).toBe(0);
+  expect(state.legacyScreenIds?.size).toBe(0);
+  expect(createOffer).toHaveBeenCalledOnce();
+});
+
+it("屏幕还在切换发送轨时立即停止，仍提交空轨，迟到的错误不会打断镜头", async () => {
+  const { slots, camera, close } = await connectPresenter(true);
+  await media.setShare(false);
+  const next = track("video", "next");
+  Object.assign(navigator.mediaDevices, { getDisplayMedia: async () => new MediaStream([next]) });
+  let reject!: (error: Error) => void;
+  const replace = vi.spyOn(slots[2]!.sender, "replaceTrack").mockImplementationOnce(
+    () => new Promise<void>((_, fail) => { reject = fail; }),
+  );
+  const starting = media.setShare(true);
+  await vi.advanceTimersByTimeAsync(0);
+  await media.setShare(false);
+  expect(replace.mock.calls).toEqual([[next], [null]]);
+  reject(new Error("capture stopped"));
+  await starting;
+  await vi.advanceTimersByTimeAsync(2200);
+  expect(next.stop).toHaveBeenCalledOnce();
+  expect(slots[1]!.sender.track).toBe(camera);
+  expect(close).not.toHaveBeenCalled();
 });
 
 it("会中重新开镜沿用预览低流量偏好，无有效画面时释放意外音轨并保留当前镜头", async () => {

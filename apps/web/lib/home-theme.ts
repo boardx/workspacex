@@ -87,8 +87,16 @@ export function homeThemeStyle(colors?: ThemeColors | null): CSSProperties {
     if (token === "destructive") variables["--destructive-hover"] = hsl(color);
   });
   if (/^#[0-9a-f]{6}$/i.test(colors.primary)) {
-    variables["--ring"] = hsl(colors.primary);
-    variables["--primary-hover"] = hsl(hex(rgb(colors.primary).map((v) => v * 0.85)));
+    const primaryHsl = hsl(colors.primary);
+    const primaryFg = readableTextOn(colors.primary) === "light" ? "0 0% 100%" : "240 6% 8.4%";
+    const primaryHover = hsl(hex(rgb(colors.primary).map((v) => v * 0.85)));
+    const primaryActive = hsl(hex(rgb(colors.primary).map((v) => v * 0.75)));
+    variables["--ring"] = primaryHsl;
+    variables["--primary-hover"] = primaryHover;
+    variables["--action"] = primaryHsl;
+    variables["--action-foreground"] = primaryFg;
+    variables["--action-hover"] = primaryHover;
+    variables["--action-active"] = primaryActive;
   }
   return variables as CSSProperties;
 }

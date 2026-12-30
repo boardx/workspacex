@@ -1,6 +1,9 @@
-import { isMeetingId, meetingAccess, readTicket } from "../meeting-link";
+import { isMeetingId, meetingAccess, meetingLink, protectedMeetingAccess, readTicket } from "../meeting-link";
 import { meetingCode } from "../meeting-code";
 import { clock, dateKey, endLabel, searchKey, type Entry } from "./schedule";
+
+const scheduledAccess = "会议开始后即可加入，无需登录。";
+const protectedScheduledAccess = "会议开始后即可加入。" + protectedMeetingAccess + "。";
 
 export function planInvitation(entry: Entry) {
   const { title, code, plan, start } = entry;
@@ -16,7 +19,8 @@ export function planInvitation(entry: Entry) {
       "（" +
       Intl.DateTimeFormat().resolvedOptions().timeZone +
       "）",
-    "会议开始后即可加入，无需登录。",
+    plan.passwordRequired ? protectedScheduledAccess : scheduledAccess,
+    ...(plan.standalone ? [meetingLink(plan.planId, true)] : []),
   ].join("\n");
 }
 
@@ -35,10 +39,13 @@ export function resolveInvitation(raw: string, entries: Entry[], origin: string)
   // notice, then its link. Numbers in the title are never meeting codes.
   const lines = raw.trim().split(/\r?\n/);
   const instantText = lines.length === 3 && lines[1] === "仅本组织成员可凭邀请链接加入" && lines[2] === links[0];
+  const scheduledText = lines.length === (links.length ? 5 : 4) &&
+    (lines[3] === scheduledAccess || lines[3] === protectedScheduledAccess) &&
+    lines[4] === links[0] && lines[1]?.startsWith("会议号 ");
   const fullText = lines.length === 4 && lines[3] === links[0] &&
-    (lines[2] === meetingAccess || lines[2] === "登录 WorkspaceX 后可凭会议号或链接加入" ||
+    (lines[2] === meetingAccess || lines[2] === protectedMeetingAccess || lines[2] === "登录 WorkspaceX 后可凭会议号或链接加入" ||
       lines[2] === "同一组织成员可凭会议号或链接加入" || lines[2]?.endsWith(" · 仅原会话成员可加入")) && lines[1]?.startsWith("会议号 ");
-  const body = (instantText ? "" : fullText ? lines[1]! : raw.replace(links[0] ?? "", "")).normalize("NFKC").trim();
+  const body = (instantText ? "" : fullText || scheduledText ? lines[1]! : raw.replace(links[0] ?? "", "")).normalize("NFKC").trim();
   // A labeled number can sit between a title and a time on the same line.
   // Ignore dates and times, but never choose between two possible numbers.
   const labels = body.split(/会议号\s*:?\s*/);

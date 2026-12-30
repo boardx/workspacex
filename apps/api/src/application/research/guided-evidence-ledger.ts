@@ -1,3 +1,4 @@
+import { sourceChunkBounds } from "./guided-source-text";
 import { createHash } from "node:crypto";
 import { sourceAllowedByPolicy } from "./guided-source-policy";
 import { GUIDED_EVIDENCE_CHUNK_SIZE, GUIDED_EVIDENCE_VALIDATOR_VERSION, GuidedEvidenceLedger, GuidedEvidenceLedgerRecord } from "./guided-evidence-ledger-record";
@@ -84,7 +85,10 @@ function ledgerReader(state: ResearchRuntime) {
       const original = materials.get(record.sourceId);
       if (!original || record.sourceUrl !== original.sourceUrl || record.documentUrl !== original.documentUrl || record.sourceRetrievedAt !== original.sourceRetrievedAt || record.documentRetrievedAt !== original.documentRetrievedAt) return false;
       if (record.documentHash !== original.documentHash || record.taskId !== original.source.taskId || !taskIds.has(record.taskId)) return false;
-      if (record.chunkStart % GUIDED_EVIDENCE_CHUNK_SIZE || record.chunkId !== `source:${record.sourceId}/chunk:${record.chunkStart / GUIDED_EVIDENCE_CHUNK_SIZE}` || record.quoteEnd > Math.min(original.text.length, record.chunkStart + GUIDED_EVIDENCE_CHUNK_SIZE)) return false;
+      // A boundary can shift one UTF-16 unit left to keep a pair intact.
+      const index = Math.ceil(record.chunkStart / GUIDED_EVIDENCE_CHUNK_SIZE);
+      const { start, end } = sourceChunkBounds(original.text, index * GUIDED_EVIDENCE_CHUNK_SIZE, GUIDED_EVIDENCE_CHUNK_SIZE);
+      if (record.chunkStart !== start || record.chunkId !== `source:${record.sourceId}/chunk:${index}` || record.quoteEnd > end) return false;
       if (original.text.slice(record.quoteStart, record.quoteEnd) !== record.quote || record.quoteHash !== hash(record.quote)) return false;
       // Exact span and evidence identity preserve the validated selected occurrence,
       // including repeated text within one chunk.

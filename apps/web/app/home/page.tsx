@@ -4,6 +4,7 @@ import { LanguageSwitcher } from "@/components/shell/language-switcher";
 import { AppShell } from "@/components/shell/app-shell";
 import { resolvePreviewRole } from "@/lib/identity";
 import { HomeScreen } from "@/components/home/home-screen";
+import { HomeNotificationsProvider } from "@/lib/notifications/home-notifications";
 import { personalPricingEnabled } from "@/lib/personal-pricing-enabled";
 
 const SpatialHome = dynamic(() => import("@/components/home/spatial/SpatialHome").then((m) => m.SpatialHome));
@@ -15,17 +16,21 @@ const SpatialHome = dynamic(() => import("@/components/home/spatial/SpatialHome"
  */
 export default function HomePage({ searchParams }: { searchParams: { as?: string; experience?: string } }) {
   const previewRole = resolvePreviewRole(searchParams.as);
-  if (searchParams.experience === "spatial") {
-    assertPreviewEnabled();
-    return (
-      <AppShell previewRole={previewRole} hideTopBar>
-        <SpatialHome />
-      </AppShell>
-    );
-  }
+  const preview = searchParams.experience === "spatial";
+  if (preview) assertPreviewEnabled();
   return (
-    <AppShell previewRole={previewRole} hideTopBar>
-      <HomeScreen personalPricingEnabled={personalPricingEnabled()} experience={searchParams.experience} language={<LanguageSwitcher />} />
-    </AppShell>
+    <HomeNotificationsProvider preview={preview || (process.env.NODE_ENV !== "production" && !!searchParams.as)}>
+      <AppShell previewRole={previewRole} hideTopBar>
+        {preview ? (
+          <SpatialHome />
+        ) : (
+          <HomeScreen
+            personalPricingEnabled={personalPricingEnabled()}
+            experience={searchParams.experience}
+            language={<LanguageSwitcher />}
+          />
+        )}
+      </AppShell>
+    </HomeNotificationsProvider>
   );
 }
