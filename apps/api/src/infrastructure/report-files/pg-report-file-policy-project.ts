@@ -47,7 +47,7 @@ export async function resolveReportFilePolicyProject(s: TenantSession, orgId: Or
   if (record.requestId !== row.request_id || record.actor.orgId !== orgId || record.actor.userId !== userId
     || record.threadId !== threadId || !record.projectId) throw new Error('REPORT_POLICY_BINDING_DENIED');
   if (source.projectId !== record.projectId || source.bindingKey !== record.bindingKey
-    || reportRenderHash(source) !== record.renderHash || source.reportVersion !== record.job.source.reportVersion
+    || reportRenderHash(source, record.job.format) !== record.renderHash || source.reportVersion !== record.job.source.reportVersion
     || source.reportHash !== record.job.source.reportHash) throw new Error('REPORT_POLICY_BINDING_DENIED');
   return source.projectId;
 }

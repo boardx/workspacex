@@ -182,3 +182,12 @@ it('checks pictographs and CJK quotation marks even when PDF omits the emoji pre
   expect(() => check('Sports recap ⚽ ⚽比赛日⚽研究来源')).toThrow();
   expect(() => check('Sports recap 「比赛日」研究来源')).toThrow();
 });
+
+it('only matches a printed numeric research citation at the recorded position', () => {
+  const saved = { ...source, kind: 'research' as const, markdown: '# 中文报告\n\n研究内容必须保留[^12]并且不能篡改原始引用。\n\n[^12]: 来源说明' };
+  const text = '中文报告 研究内容必须保留[12]并且不能篡改原始引用。 来源说明';
+  expect(() => validateReportContent('pdf', text, saved)).not.toThrow();
+  expect(() => validateReportContent('pdf', text.replace('[12]', '[13]'), saved)).toThrow();
+  expect(() => validateReportContent('pdf', text.replace('保留[12]', '[12]保留'), saved)).toThrow();
+  expect(() => validateReportContent('docx', text, saved)).toThrow();
+});

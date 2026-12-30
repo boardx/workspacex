@@ -13,7 +13,12 @@ it('uses a safe canonical title for both formats without corrupting Unicode',()=
 it('invalidates a persisted file from the previous render rules',()=>{
  const snapshot={kind:'interview' as const,id:'saved',title:'报告',markdown:'# 报告',reportVersion:1,reportHash:'a'.repeat(64),bindingKey:'r/d/1',notices:[],projectId:null};
  const legacy=createHash('sha256').update(JSON.stringify([snapshot.title,snapshot.markdown,'',snapshot.notices,null])).digest('hex');
- expect(REPORT_EXPORT_RENDER_POLICY).toBeTruthy();expect(reportRenderHash(snapshot)).not.toBe(legacy);
+ expect(REPORT_EXPORT_RENDER_POLICY).toBeTruthy();expect(reportRenderHash(snapshot, 'pdf')).not.toBe(legacy);
+ const v2 = createHash('sha256').update(JSON.stringify(['report-presentation-v2',snapshot.title,snapshot.markdown,'',snapshot.notices,null])).digest('hex');
+ const research = { ...snapshot, kind: 'research' as const };
+ expect(reportRenderHash(research, 'pdf')).not.toBe(v2);
+ expect(reportRenderHash(research, 'docx')).toBe(v2);
+ expect(reportRenderHash(snapshot, 'pdf')).toBe(v2);
 });
 it('freezes the human report filename in publication while keeping the workspace path stable',async()=>{
  const {reportFilePublication}=await import('../../src/application/report-files/publication');
