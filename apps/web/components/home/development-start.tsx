@@ -15,10 +15,10 @@ import { seedComposerDraft } from "@/lib/chat-workbench/use-composer-draft";
 import { isGuestLocalSession } from "@/lib/guest-chat-store";
 import { useI18n } from "@/lib/i18n/provider";
 import { isLocalOrg } from "@/lib/identity";
-import { createProject, listProjects, type CreateProjectInput } from "@/lib/live-projects";
+import { createProject, type CreateProjectInput } from "@/lib/live-projects";
 import { isLocalAccountToken } from "@/lib/local-account";
 import { PERSONAL_BILLING_ENTRY } from "@/lib/navigation";
-import { isAidtProject } from "@/lib/project-aidt";
+import { writableProjectOptions } from "@/lib/writable-project-options";
 
 class ArchivedProject extends Error {}
 
@@ -68,19 +68,9 @@ function useProjectOptions(orgId: string, userId: string, enabled: boolean) {
     if (!enabled) return;
     let cancelled = false;
     setOptions({ state: "loading" });
-    void listProjects(orgId)
-      .then((projects) => {
+    void writableProjectOptions(orgId, userId)
+      .then((items) => {
         if (cancelled) return;
-        const items = projects
-          .filter(
-            (p) =>
-              p.kind === "general" &&
-              !isAidtProject(p) &&
-              p.status === "active" &&
-              p.readOnlyReason === null &&
-              (!p.members || p.members.some((m) => m.userId === userId)),
-          )
-          .map((p) => ({ value: p.id, label: p.name }));
         setOptions({ state: "ready", items });
       })
       .catch(() => {

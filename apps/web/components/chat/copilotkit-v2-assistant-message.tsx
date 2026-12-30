@@ -1,4 +1,5 @@
 "use client";
+import { ReplyCollaboration } from "./workbench/reply-collaboration";
 import { MESSAGE_ANCHOR_ATTR } from "@/lib/chat-message-focus";
 import { useChatEntryLayout } from "./chat-entry-layout";
 import { cn } from "@/lib/utils";
@@ -415,6 +416,13 @@ function V2AssistantMessageImpl({
         }
       />
       <CitationList />
+      {persistedMessageId && artifactThreadId && artifactBearer && liveMessages.at(-1)?.id === messageId &&
+        !handoffPreambleSettled && !handoffNarration && !isActivelyStreaming && (
+          <ReplyCollaboration
+            messageId={persistedMessageId} threadId={artifactThreadId} bearer={artifactBearer}
+            projectId={artifactProjectId ?? null} text={text}
+          />
+        )}
       {/* issue #2052（CK-P7）—— 打开后的表单/提交中/出错/完成四态，需要的宽度进不了
           行内工具栏，所以仍作为气泡的兄弟节点挂在下面（未打开时它自己不渲染任何东西，
           见 `MessageLandingPanel`）。⚠ 这不是第二层 slot 包装：`assistantMessage` slot
