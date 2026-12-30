@@ -28,6 +28,8 @@ description: 用户研究计划、资料检索、来源证据和研究报告；�
 
 ## 踩坑与经验（append-only）
 
+- 2026-12-30：按章扩搜的候选 URL 只用于发现统计和本地排序。模型仅接收有限窗口的正文，查询历史留在任务上用于重试。显式本地网关缺失时应拒绝配置，避免改走默认代理。独立候选导出不进入模型流程，见 #8904 与 docs/modules/research-guided-runtime.md。
+
 - 2026-10-07：综合结论若直接复制长 UUID，模型可能两次重复同一拼写错误。上下文章节正文与来源列表应使用精确短别名，服务端严格还原；修复反馈指出字段及无效引用，不能模糊匹配或放宽质量门。真实续写综合一次成功约11.4秒，但两章质量警告仍阻止正式发布（出处：issue #5502、docs/verification/research-synthesis-citations-5502/README.md）。
 
 - 2026-10-07：SSE 的当前与历史来源可以引用同一份完整传输对象，但只有整个来源对象一致、完整 baseline fingerprint 匹配或同 patch 已带完整 sources 时才允许；浏览器先合并后独立克隆历史，元数据不能冒充正文。压缩必须逐帧 flush，并在背压下保留大帧及终态尾部。样本字节减少不等于线上耗时改善（出处：issue #5499、docs/verification/research-compact-report-transport-5499/README.md）。

@@ -26,7 +26,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { paths, type LocalConfig } from "./config";
-import { BILLING_PAYMENT_ENV_KEYS, LOCAL_ENV_PARITY } from "./parity";
+import { BILLING_PAYMENT_ENV_KEYS, LOCAL_ENV_PARITY, WEB_SEARCH_ENV_KEYS } from "./parity";
 
 export type CapabilityState =
   /** No implementation exists on this machine (vendor-only, or not bundled in v1). */
@@ -70,7 +70,7 @@ export const LOCAL_CAPABILITY_BASELINE: readonly LocalCapability[] = [
     state: "unavailable",
     because: "检索要走公网服务，本地版承诺零出网。",
     remedy: "连接 WorkspaceX 云后可用。",
-    envKeys: ["KERNEL_GUIDED_SEARCH_URL"],
+    envKeys: WEB_SEARCH_ENV_KEYS,
   },
   {
     id: "image-generation",

@@ -1,7 +1,9 @@
 import { z } from "zod";
-import { ResearchRuntimeError, type GuidedSearchPort } from "../../application/research/guided-runtime-ports";
+import { BuiltinWebSearch } from "../agent-run/builtin-web-search";
+import { declareOnRequestEgress } from "../egress/local-egress-guard";
+import { GUIDED_SEARCH_PAGE_SIZE, ResearchRuntimeError, type GuidedSearchPort } from "../../application/research/guided-runtime-ports";
 import { GUIDED_READ_CALL_BUDGET_MS } from "../../application/research/guided-search-budget";
-import { assertPublicDocumentUrl, GoogleGuidedSearch, MAX_DOCUMENT_TEXT, readLimitedBytes } from "./google-guided-search";
+import { canonicalizeResearchUrl, assertPublicDocumentUrl, GoogleGuidedSearch, MAX_DOCUMENT_TEXT, readLimitedBytes } from "./google-guided-search";
 
 const scrapeResponse = z.object({
   success: z.literal(true),
@@ -24,7 +26,11 @@ export function createGuidedResearchSearch(
   localUrl = process.env.KERNEL_GUIDED_FIRECRAWL_LOCAL_URL,
   fetcher: typeof fetch = fetch,
 ): GuidedSearchPort {
-  const baseline = new GoogleGuidedSearch(fetcher);
+  const mode = process.env.KERNEL_GUIDED_LOCAL_DISCOVERY;
+  const baseline = mode === "builtin"
+    ? builtinDiscovery(fetcher) : new GoogleGuidedSearch(fetcher);
+  // An explicitly selected local gateway must never silently dispatch to the default proxy.
+  if (mode === "1" && !baseline.localDiscovery) throw new ResearchRuntimeError("RESEARCH_SEARCH_NOT_CONFIGURED");
   if (!localUrl?.trim()) return baseline;
 
   const endpoint = URL.parse(localUrl);
@@ -34,9 +40,36 @@ export function createGuidedResearchSearch(
   }
   const scrapeUrl = new URL("/v2/scrape", endpoint).href;
   return {
+    localDiscovery: baseline.localDiscovery,
     search: (query, options) => baseline.search(query, options),
     read: (url, options) => readWithFirecrawl(scrapeUrl, url, fetcher, options?.signal),
   };
+}
+
+/** Public search only. The built-in engines never fall back to the configured
+ * proxy, and document reads get no loopback exemption from a proxy URL. */
+function builtinDiscovery(fetcher: typeof fetch) {
+  const engines = new BuiltinWebSearch(fetcher);
+  const documents = new GoogleGuidedSearch(fetcher, "");
+  return {
+    localDiscovery: true,
+    read: documents.read.bind(documents),
+    async search(query, options) {
+      const candidates = await declareOnRequestEgress("web_search", () =>
+        engines.researchCandidates(query, options?.signal));
+      const seen = new Set<string>();
+      const results = [];
+      for (const hit of candidates) {
+        const url = canonicalizeResearchUrl(hit.identity);
+        const content = hit.snippet.trim();
+        if (!content || seen.has(url)) continue;
+        seen.add(url);
+        results.push({ title: hit.title, url, content });
+        if (results.length >= GUIDED_SEARCH_PAGE_SIZE) break;
+      }
+      return results;
+    },
+  } satisfies GuidedSearchPort;
 }
 
 async function readWithFirecrawl(

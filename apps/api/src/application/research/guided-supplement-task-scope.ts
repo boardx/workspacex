@@ -2,13 +2,14 @@ import { research as C } from "@repo/contracts";
 import type { ResearchRuntime } from "./guided-runtime-ports";
 import { reportQuestions } from "./guided-report-evidence";
 import { supplementQuery } from "./guided-supplement-query";
+type DiscoveryPlan = Pick<ResearchRuntime, "brief" | "outline">;
 type Task = ResearchRuntime["tasks"][number];
 const objectiveLimit = C.GuidedResearchTask.shape.objective.unwrap().maxLength!;
 type Section = ResearchRuntime["outline"][number];
 /** Only per-question tasks whose saved objective proves the complete current
  * question may receive its derived query. Legacy chapter tasks retain their
  * existing chapter-wide gate; no index-only or truncated-tail inference. */
-export function scopedSupplementQueries(state: ResearchRuntime, section: Section, ordered: readonly Task[]): Array<{ task: Task; query: string }> {
+export function scopedSupplementQueries(state: DiscoveryPlan, section: Section, ordered: readonly Task[]): Array<{ task: Task; query: string }> {
   const questions = reportQuestions(state.outline.filter(item => item.enabled)).filter(question => question.sectionId === section.id);
   const candidates = ordered.filter(task => {
     if (task.sectionId !== section.id) return false;
@@ -38,4 +39,30 @@ export function scopedSupplementQueries(state: ResearchRuntime, section: Section
     if (seen.has(key)) return false;
     seen.add(key); return true;
   }).slice(0, 6);
+}
+
+export function interruptedSearch(errorCode: string | null) {
+  return ["RESEARCH_SEARCH_UNAVAILABLE", "RESEARCH_EXECUTION_INTERRUPTED", "RESEARCH_SEARCH_REQUEST_TIMEOUT"].includes(errorCode ?? "");
+}
+
+/** Rebuild the ephemeral candidate pool on explicit retry. Prioritize any
+ * interrupted request over replaying successful pages when the budget is low. */
+export function localDiscoveryQueries(state: DiscoveryPlan, task: Task, ordered: readonly Task[]): string[] {
+  const attempts = task.searchAttempts ?? [];
+  const section = state.outline.find(item => item.enabled && item.id === task.sectionId);
+  const queries = new Map([[task.query.toLowerCase(), task.query]]);
+  // Never drop an explicit query operator by substituting an outline question.
+  const constrained = /(?:site|filetype|inurl|intitle|after|before):|(?:^|\s)-\S|"|\b(?:NOT|OR)\b/i.test(task.query);
+  if (section && !task.questionId && !constrained) {
+    for (const entry of scopedSupplementQueries(state, section, ordered)) {
+      if (entry.task === task && !queries.has(entry.query.toLowerCase())) queries.set(entry.query.toLowerCase(), entry.query);
+    }
+  }
+  const retryRank = new Map<string, number>();
+  for (const [index, item] of attempts.entries()) {
+    if (interruptedSearch(item.errorCode)) retryRank.set(item.query, index + 1);
+    else retryRank.delete(item.query);
+  }
+  return [...queries.values()].sort((a, b) => (retryRank.get(b) ?? 0) - (retryRank.get(a) ?? 0))
+    .slice(0, Math.max(0, C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT - attempts.length));
 }

@@ -187,3 +187,15 @@ describe("BoardX Google guided research search", () => {
     await expect(new GoogleGuidedSearch(fetcher).read!(hit.url)).rejects.toMatchObject({ reasonCode: "RESEARCH_DOCUMENT_EMPTY" });
   });
 });
+
+it("opts into local discovery only with an explicit flag and a loopback search adapter", () => {
+  vi.stubEnv("KERNEL_GUIDED_LOCAL_DISCOVERY", undefined);
+  vi.stubEnv("KERNEL_GUIDED_SEARCH_URL", "http://127.0.0.1:9999/search");
+  expect(new GoogleGuidedSearch().localDiscovery).toBe(false);
+  vi.stubEnv("KERNEL_GUIDED_LOCAL_DISCOVERY", "1");
+  expect(new GoogleGuidedSearch().localDiscovery).toBe(true);
+  vi.stubEnv("KERNEL_GUIDED_SEARCH_URL", "https://example.org/search");
+  expect(new GoogleGuidedSearch().localDiscovery).toBe(false);
+  vi.stubEnv("KERNEL_GUIDED_SEARCH_URL", undefined);
+  expect(new GoogleGuidedSearch().localDiscovery).toBe(false);
+});

@@ -15,7 +15,10 @@ export interface GuidedRuntimeStore {
   steer?(actor: RuntimeActor, command: RuntimeCommand, hash: string): Promise<ResearchRuntime>;
   write(actor: RuntimeActor, requestId: string, state: ResearchRuntime, done: boolean): Promise<ResearchRuntime | void>;
 }
+export const GUIDED_SEARCH_PAGE_SIZE = 10;
 export interface GuidedSearchPort {
+  /** Only the configured local proxy or built-in public search may expand queries. */
+  readonly localDiscovery?: boolean;
   search(query: string, options?: { signal?: AbortSignal }): Promise<readonly { title: string; url: string; content: string }[]>;
   read?(url: string, options?: { signal?: AbortSignal }): Promise<{ text: string; contentKind: "html" | "pdf" | "text"; truncated: boolean }>;
 }

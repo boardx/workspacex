@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { createDocument } from "domino";
 import { z } from "zod";
 import {
@@ -86,7 +87,7 @@ export class BuiltinWebSearch {
 
   constructor(private readonly request: typeof fetch = fetch, private readonly now = Date.now) {}
 
-  private async source(engine: Engine, query: string, chinese: boolean): Promise<Candidate[]> {
+  private async source(engine: Engine, query: string, chinese: boolean, signal?: AbortSignal): Promise<Candidate[]> {
     const now = this.now();
     if ((this.heldUntil.get(engine) ?? 0) > now) throw new StandardWebFailure("rate_limited", 429);
     this.heldUntil.set(engine, now + minInterval[engine]);
@@ -99,7 +100,7 @@ export class BuiltinWebSearch {
     endpoint.searchParams.set("q", query);
     if (engine === "wikipedia") endpoint.searchParams.set("limit", "10");
     const response = await this.request(endpoint, {
-      redirect: "error", signal: AbortSignal.timeout(4_000),
+      redirect: "error", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(4_000)]) : AbortSignal.timeout(4_000),
       headers: { "User-Agent": userAgent, Accept: engine === "duckduckgo" ? "text/html" : "application/json" },
     });
     if (!response.ok) {
@@ -119,10 +120,25 @@ export class BuiltinWebSearch {
     return mwmblResults(body);
   }
 
-  async search(input: z.infer<typeof WebSearchInput>) {
+  private nextResearchQuery = 0;
+
+  /** Space concurrent chapter queries so one task does not consume all engines
+   * while the others see only Wikipedia. Individual 429 holds still apply. */
+  async researchCandidates(query: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    while (this.nextResearchQuery > this.now()) {
+      await delay(this.nextResearchQuery - this.now(), undefined, { signal });
+    }
+    this.nextResearchQuery = this.now() + Math.max(...Object.values(minInterval));
+    const { hits } = await this.collect(query, signal);
+    return hits;
+  }
+
+  private async collect(query: string, signal?: AbortSignal) {
     const engines = FREE_WEB_SEARCH_ENGINES;
-    const chinese = /\p{Script=Han}/u.test(input.query);
-    const settled = await Promise.allSettled(engines.map(engine => this.source(engine, input.query, chinese)));
+    const chinese = /\p{Script=Han}/u.test(query);
+    const settled = await Promise.allSettled(engines.map(engine => this.source(engine, query, chinese, signal)));
+    signal?.throwIfAborted();
     const unavailableEngines = settled.flatMap((outcome, index) => {
       if (outcome.status === "fulfilled") return [];
       const reason = outcome.reason instanceof StandardWebFailure && outcome.reason.reason === "rate_limited"
@@ -159,7 +175,12 @@ export class BuiltinWebSearch {
         });
       }
     }
-    const candidates = [...hits.values()].slice(0, limits.maxResults);
+    return { hits: [...hits.values()], unavailableEngines, omitted };
+  }
+
+  async search(input: z.infer<typeof WebSearchInput>) {
+    const { hits, unavailableEngines, omitted } = await this.collect(input.query);
+    const candidates = hits.slice(0, limits.maxResults);
     const eligible = candidates.filter(hit => {
       const host = new URL(hit.identity).hostname;
       return !input.domains?.length || input.domains.some(domain => host === domain || host.endsWith("." + domain));
@@ -167,7 +188,7 @@ export class BuiltinWebSearch {
     const selected = eligible.slice(0, input.limit ?? limits.maxResults);
     return {
       results: selected, unavailableEngines,
-      truncated: omitted || unavailableEngines.length > 0 || hits.size >= limits.maxResults || eligible.length > selected.length,
+      truncated: omitted || unavailableEngines.length > 0 || hits.length >= limits.maxResults || eligible.length > selected.length,
     };
   }
 }

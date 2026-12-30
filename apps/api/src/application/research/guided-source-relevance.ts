@@ -1,3 +1,4 @@
+import { researchTaskPrompt } from "./guided-source-discovery";
 import { research as C } from "@repo/contracts";
 import type { NegativeSourceScreenCache } from "./guided-negative-screen-cache";
 import { adaptiveSourceEvidenceWork, sourceEvidenceTerms, sourceScreenBatches, SOURCE_SCREEN_CHUNK_CHARS, type SourceEvidenceChunk } from "./guided-source-evidence-work";
@@ -192,7 +193,7 @@ export async function screenResearchSources(state: ResearchRuntime, sources: Sou
     let repairIssues: OutputIssue[] = [];
     const context = { researchStage: "source_relevance", brief: state.brief,
       questions: questions.filter((question) => batch.some((chunk) => chunk.questionIds.includes(question.id))),
-      tasks: state.tasks.filter((task) => batch.some((chunk) => chunk.taskId === task.id)), chunks: batch.map(evidenceWireChunk) };
+      tasks: state.tasks.filter((task) => batch.some((chunk) => chunk.taskId === task.id)).map(researchTaskPrompt), chunks: batch.map(evidenceWireChunk) };
     let requestBasis = createHash("sha256").update(JSON.stringify({ instruction, context, configurationIdentity: complete.configurationIdentity })).digest("hex");
     const rejectBatch = () => {
       check(); hadRejection = true;

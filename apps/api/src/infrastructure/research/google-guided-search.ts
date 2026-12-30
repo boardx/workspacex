@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { inflateSync } from "node:zlib";
 import { research as C } from "@repo/contracts";
-import { ResearchRuntimeError, type GuidedSearchPort } from "../../application/research/guided-runtime-ports";
+import { GUIDED_SEARCH_PAGE_SIZE, ResearchRuntimeError, type GuidedSearchPort } from "../../application/research/guided-runtime-ports";
 
 const MAX_DOCUMENT_BYTES = 1_048_576;
 export const MAX_DOCUMENT_TEXT = 60_000;
@@ -77,10 +77,14 @@ export function extractReadableHtmlText(html: string): string {
 
 /** BoardX's existing Google Custom Search proxy returns excerpts, not full-page content. */
 export class GoogleGuidedSearch implements GuidedSearchPort {
+  readonly localDiscovery: boolean;
+
   constructor(
     private readonly fetcher: typeof fetch = fetch,
     private readonly endpoint = process.env.KERNEL_GUIDED_SEARCH_URL ?? "https://www.web-search.boardx.us/",
-  ) {}
+  ) {
+    this.localDiscovery = process.env.KERNEL_GUIDED_LOCAL_DISCOVERY === "1" && !!trustedLoopbackOrigin(endpoint);
+  }
 
   async search(query: string, options?: { signal?: AbortSignal }) {
     if (!this.endpoint.trim()) throw new ResearchRuntimeError("RESEARCH_SEARCH_NOT_CONFIGURED");
@@ -108,7 +112,7 @@ export class GoogleGuidedSearch implements GuidedSearchPort {
         if (!usable.has(canonical)) usable.set(canonical, { title: hit.title, url: canonical, content });
       }
       if (hits.length && !usable.size) throw new ResearchRuntimeError("RESEARCH_SEARCH_CONTENT_EMPTY");
-      return [...usable.values()].slice(0, 10);
+      return [...usable.values()].slice(0, GUIDED_SEARCH_PAGE_SIZE);
     } catch (error) {
       if (error instanceof ResearchRuntimeError) throw error;
       throw new ResearchRuntimeError("RESEARCH_SEARCH_UNAVAILABLE");
