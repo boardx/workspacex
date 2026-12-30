@@ -83,6 +83,7 @@ export function renderCampus(
         clamp(height * (1 - p.y) * 0.5 - (anchored && width < 340 && i === 1 ? 25 : 0), 36, height - 40) + "px";
     }
     engine.render(scene, camera);
+    if (!canvas.dataset.painted) canvas.dataset.painted = "true";
     if (Math.abs(cx - targetX) + Math.abs(scale - targetScale) > 0.001) redraw();
   }
   const observer = new ResizeObserver(() => {
@@ -133,6 +134,7 @@ export function renderCampus(
     redraw();
   }
   function dispose() {
+    delete canvas.dataset.painted;
     observer.disconnect();
     cancelAnimationFrame(frame);
     canvas.removeEventListener("pointerdown", down);

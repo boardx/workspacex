@@ -1,0 +1,128 @@
+.wx-home .wx-map.wx-live-map:not(.wx-wide) header {
+  padding: 12px 14px 0;
+}
+
+.wx-home .wx-live-map .nx-top {
+  position: static;
+  min-width: 0;
+}
+
+.wx-home .wx-live-map .nx-segment,
+.wx-home .wx-live-map .wx-view {
+  flex-shrink: 0;
+}
+
+.wx-live-map .nx-preset > span,
+.wx-live-map .wx-area-name,
+.wx-live-map .wx-focus strong,
+.wx-live-map .wx-live-count {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wx-live-map .wx-live-count {
+  flex-shrink: 0;
+  padding: 3px 5px;
+  border-radius: 6px;
+  max-width: 4.5em;
+  background: var(--wash);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.wx-live-map .wx-canvas {
+  container-type: size;
+}
+
+.wx-home .wx-live-map .wx-canvas .wx-pin {
+  max-width: min(28%, 64cqh);
+}
+
+.wx-home .wx-live-map .wx-focus {
+  max-width: calc(100% - 96px);
+}
+
+.wx-live-map .wx-focus > div {
+  min-width: 0;
+}
+
+.wx-live-map .wx-focus strong {
+  display: block;
+}
+
+.wx-home .wx-live-map .wx-focus a {
+  flex-shrink: 0;
+}
+
+@container (max-width: 624px) {
+  .wx-home .wx-live-map .wx-canvas .wx-pin {
+    max-width: calc(33.333% - 6px);
+    gap: 4px;
+    padding-inline: 6px;
+  }
+}
+
+@container (max-width: 475px) {
+  .wx-home .wx-live-map .wx-canvas .wx-pin > svg {
+    display: none;
+  }
+
+  .wx-home .wx-live-map .wx-live-count {
+    padding: 2px 3px;
+    font-size: 10px;
+  }
+
+  .wx-home .wx-live-map:lang(en) .wx-canvas .wx-pin {
+    padding-inline: 4px;
+    gap: 2px;
+    height: 32px;
+  }
+
+  .wx-live-map:lang(en) .wx-area-name {
+    white-space: normal;
+    line-height: 1.1;
+  }
+}
+
+@media (max-width: 680px) {
+  .wx-home .wx-map.wx-live-map:not(.wx-wide) header {
+    padding: 8px 6px 0;
+    gap: 4px;
+  }
+
+  .wx-home .wx-live-map .nx-top {
+    gap: 6px;
+  }
+
+  .wx-live-map:lang(en) .nx-preset > span {
+    white-space: normal;
+    line-height: 1.15;
+  }
+
+  .wx-home .wx-live-map .wx-focus {
+    max-width: calc(100% - 12px);
+  }
+
+  .wx-home .wx-live-map .wx-roomlist + .wx-focus {
+    margin-inline: auto;
+  }
+
+  .wx-home .wx-live-map .wx-view button span {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .wx-home .wx-live-map:lang(en) .nx-top .nx-segment button {
+    flex: none;
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+
+  .wx-home .wx-live-map:lang(en) .nx-preset {
+    font-size: 10px;
+    gap: 0;
+  }
+}
