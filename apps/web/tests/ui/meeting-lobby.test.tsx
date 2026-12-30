@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Lobby, type QuickDirectory } from "@/components/workspace-messaging/meeting/lobby";
+import { meetingLink } from "@/components/workspace-messaging/meeting/meeting-link";
 import { ApiError } from "@/lib/api-client";
 import { Meetings } from "@/components/workspace-messaging/meeting/meetings";
 
@@ -82,6 +83,13 @@ describe("快速会议预览", () => {
   }
   const click = (id: string) => fireEvent.click(screen.getByTestId(id));
   const pick = (value: string) => fireEvent.change(screen.getByTestId("quick-room"), { target: { value } });
+
+  it("does not put a private conversation name in a new meeting title", () => {
+    start();
+    const title = screen.getByLabelText<HTMLTextAreaElement>("会议主题").value;
+    expect(title).toMatch(/^视频会议 \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+    expect(title).not.toContain(intent.name);
+  });
 
   it("uses a stable local timestamp and starts without a team, typing or device access", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -359,6 +367,37 @@ describe("meeting lobby", () => {
   });
 });
 
+describe("meeting invitation", () => {
+  const outsideId = "53775e6a-f4b7-4024-a07e-2fd09ce04058";
+  const outsideRoom = "89b418a3-a9b6-43e5-98c8-aaba12802ddb";
+  const outsideUrl = "/workspace/meetings?invite=" + new URL(meetingLink(outsideId, false)).pathname.slice(3);
+  const linked = { huddleId: outsideId, roomId: outsideRoom, mode: "video", active: true, title: "评审会",
+    meeting: true, roomName: "私聊", participants: [] };
+
+  it.each([outsideUrl, "/workspace/messages?room=" + outsideRoom + "&meeting=" + outsideId])(
+    "previews a linked meeting as a guest without accessing its conversation for %s", async (url) => {
+      window.history.replaceState(null, "", url);
+      mocks.preview.mockResolvedValueOnce({ ...linked, roomId: outsideId, roomName: "会议", standalone: true });
+      render(<Meetings {...props} />);
+      await screen.findByTestId("join-meeting");
+      expect(screen.queryByText(/私聊/)).toBeNull();
+      expect(props.selectLinkedRoom).not.toHaveBeenCalled();
+      expect(mocks.preview).toHaveBeenCalledWith("token", outsideId, expect.any(AbortSignal));
+      expect(location.search).toBe("");
+      expect(mocks.getUserMedia).not.toHaveBeenCalled();
+    },
+  );
+
+  it("retains the original room for an authorized participant", async () => {
+    window.history.replaceState(null, "", outsideUrl);
+    mocks.active.mockResolvedValue({ items: [linked] });
+    render(<Meetings {...props} />);
+    await screen.findByTestId("join-meeting");
+    expect(props.selectLinkedRoom).toHaveBeenCalledWith(outsideRoom);
+    expect(mocks.preview).not.toHaveBeenCalled();
+  });
+});
+
 describe("expired invitation", () => {
   beforeEach(() => window.history.replaceState(null, "", "/workspace/messages?room=room&meeting=first"));
 
@@ -371,7 +410,7 @@ describe("expired invitation", () => {
         meeting: true, standalone: true, participants: [] });
     mocks.history.mockResolvedValueOnce([]);
     render(<Meetings {...props} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("与发起人在同一组织");
+    expect(await screen.findByRole("alert")).toHaveTextContent("会议已结束或邀请已失效");
     expect(location.href).toContain(url);
     fireEvent.click(screen.getByText("重新加载邀请"));
     await screen.findByTestId("join-meeting");
@@ -399,7 +438,7 @@ describe("expired invitation", () => {
   ].map((items) => ({ items })))("keeps the generic prompt without a matching ended meeting ($items)", async ({ items }) => {
     mocks.history.mockResolvedValue(items);
     render(<Meetings {...props} />);
-    expect(await screen.findByText(/会议已结束，或当前组织的账号没有访问权限/)).toBeVisible();
+    expect(await screen.findByText(/会议已结束或邀请已失效/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "查看会议报告" })).toBeNull();
     expect(screen.queryByTestId("join-meeting")).toBeNull();
   });

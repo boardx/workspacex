@@ -10,6 +10,55 @@ import type { NotificationCenter } from "../../src/application/notifications/not
 import { toOrgId } from "../../src/domain/org-id";
 
 describe("WorkspacePresenceRegistry & RealtimeNotificationCenter", () => {
+  it("binds an invited user's seat to its current socket even after reconnecting from a different organization", async () => {
+    vi.useFakeTimers();
+    try {
+      const registry = new WorkspacePresenceRegistry();
+      const user = (userId: string) => ({ userId, displayName: userId, avatarUrl: null });
+      const owner = "org-1";
+      const roomId = "9e5ab274-fa98-4c35-8a03-d66c505bdb4d";
+      const mode = { mode: "video" as const, record: false };
+      registry.startOrJoinHuddle(owner, roomId, "private room", user("host"), mode);
+      const departure = vi.fn(async (orgId: string, room: string, userId: string, _id: string, absent: () => boolean) => {
+        if (absent()) registry.leaveHuddle(orgId, room, userId);
+      });
+      registry.onMeetingDeparture(departure);
+      registry.connect("org-2", "guest", "Guest", "first");
+      const session = registry.prepareHuddleJoin(owner, roomId, "private room", user("guest"), mode);
+      registry.publishHuddleJoin(owner, session, user("guest"), ["host"], true);
+      const { huddleId } = session;
+      expect(registry.listLiveMeetings()).toEqual([{ orgId: owner, session }]);
+      expect(registry.getHuddle("org-2", roomId)).toBeNull();
+      expect(registry.getPresence(owner, "guest")).toBeNull();
+      expect(registry.isMeetingGuest(huddleId, "guest")).toBe(true);
+      const frame = {
+        type: "meeting-attendance" as const, roomId: huddleId, huddleId, action: "attach" as const,
+        joinedAt: session.participants[1]!.joinedAt,
+      };
+      registry.meetingAttendance("org-2", "guest", "first", frame);
+      registry.disconnect("org-2", "guest", "first");
+      await vi.advanceTimersByTimeAsync(14_900);
+      registry.connect("org-3", "guest", "Guest", "resumed");
+      registry.meetingAttendance("org-3", "guest", "resumed", frame);
+      registry.meetingAttendance("org-3", "guest", "resumed", { ...frame, roomId, action: "leave" });
+      await vi.advanceTimersByTimeAsync(50_000);
+      expect(departure).not.toHaveBeenCalled();
+      registry.disconnect("org-3", "guest", "resumed");
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(departure).toHaveBeenCalledOnce();
+      expect(departure).toHaveBeenCalledWith(owner, roomId, "guest", huddleId, expect.any(Function));
+      expect(registry.isMeetingGuest(huddleId, "guest")).toBe(false);
+      expect(registry.findMeeting(huddleId)?.session.participants.map((p) => p.userId)).toEqual(["host"]);
+      registry.endHuddle(owner, roomId);
+      registry.startOrJoinHuddle(owner, roomId, "private room", user("host"), { mode: "3d" });
+      expect(registry.findMeeting(huddleId)).toBeUndefined();
+      expect(registry.listLiveMeetings()).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps a meeting seat only for its attached tab, including reconnects, stale closes and pagehide", async () => {
     vi.useFakeTimers();
     try {

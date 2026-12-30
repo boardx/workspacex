@@ -70,7 +70,7 @@ export class MeetingCall {
   constructor(
     private token: string,
     readonly selfId: string,
-    private readonly client: WorkspaceYjsClient,
+    private client: WorkspaceYjsClient,
     session: HuddleSession,
     stream: MediaStream,
     record: boolean,
@@ -111,6 +111,15 @@ export class MeetingCall {
         this.syncDevices();
       },
     });
+    this.unsubscribe = this.bindAttendance(client, roomId, huddleId);
+    void this.media.start(
+      stream,
+      session.participants.map((p) => p.userId),
+    );
+    void this.refresh();
+  }
+
+  private bindAttendance(client: WorkspaceYjsClient, roomId: string, huddleId: string) {
     const offEvent = client.onEvent((e) => {
       if (e.type !== "huddle-updated" || e.roomId !== roomId || this.disposed || this.finishMode) return;
       if (!e.huddle || e.huddle.huddleId !== huddleId) void this.finish("ended");
@@ -123,15 +132,40 @@ export class MeetingCall {
         void this.refresh();
       }
     });
-    this.unsubscribe = () => {
+    client.meetingAttendance(roomId, huddleId, this.joinedAt, "attach");
+    return () => {
       offEvent();
       offState();
     };
-    client.meetingAttendance(roomId, huddleId, this.joinedAt, "attach");
-    void this.media.start(
-      stream,
-      session.participants.map((p) => p.userId),
-    );
+  }
+
+  // Re-authenticate the existing seat. Never leave/rejoin or recreate media
+  // while the same user switches workspace or refreshes their login token.
+  rebind(token: string, client: WorkspaceYjsClient, linkedRoomId?: string) {
+    if (this.disposed) return;
+    const { session } = this.state;
+    const roomId = linkedRoomId ?? session.huddleId;
+    this.unsubscribe();
+    this.revision++;
+    for (const request of this.requests) request.abort();
+    // Its finally block must not cancel or delay the new token's first poll.
+    this.poll = undefined;
+    this.token = token;
+    this.client = client;
+    // A previous workspace must never carry its chat into this one. Wait
+    // for an authenticated refresh before restoring a linked room.
+    this.patch({ session: { ...session, standalone: true, roomName: "会议", roomId } });
+    if (this.finishMode) return;
+    this.unsubscribe = this.bindAttendance(client, roomId, session.huddleId);
+    this.media.bindSignaling(client, roomId);
+    this.connection("socket", client.connectionState === "connected");
+    if (this.asr) {
+      this.asr.changeToken(token);
+      if (this.track) {
+        void this.asr.stop();
+        this.retryAsr();
+      }
+    }
     void this.refresh();
   }
 
@@ -289,6 +323,13 @@ export class MeetingCall {
       this.discardTranscript();
       this.patch({ notice: "转录授权已撤销，已停止本机转录。" });
     }
+    // Losing room membership does not revoke a meeting seat. Switch the
+    // signaling address before sending any more media or caption frames.
+    if (session.roomId !== this.state.session.roomId) {
+      this.unsubscribe();
+      this.unsubscribe = this.bindAttendance(this.client, session.roomId, session.huddleId);
+      this.media.bindSignaling(this.client, session.roomId);
+    }
     this.patch({ session });
     this.media.syncPeers(session.participants.map((p) => p.userId));
   }
@@ -317,7 +358,7 @@ export class MeetingCall {
         (signal) => getMeeting(this.token, this.state.session.huddleId, signal, this.after),
         ac,
       );
-      if (this.disposed || this.finishMode) return;
+      if (this.disposed || this.finishMode || this.poll !== ac) return;
       if (!detail.session || detail.endedAt) {
         void this.finish("ended");
         return;
@@ -336,10 +377,13 @@ export class MeetingCall {
       if (this.pendingRevoke && !this.state.busy) void this.retryRevoke();
       if (this.queued.size) void this.flush();
     } catch (error) {
-      if (!this.disposed && !this.finishMode && !this.lostAccess(error)) this.connection("api", false);
+      if (this.poll === ac && !this.disposed && !this.finishMode && !this.lostAccess(error))
+        this.connection("api", false);
     } finally {
-      this.poll = undefined;
-      if (!this.disposed && !this.finishMode) this.timer = setTimeout(() => void this.refresh(), 2500);
+      if (this.poll === ac) {
+        this.poll = undefined;
+        if (!this.disposed && !this.finishMode) this.timer = setTimeout(() => void this.refresh(), 2500);
+      }
     }
   }
   private syncDevices() {
@@ -350,12 +394,12 @@ export class MeetingCall {
     this.update({ muted: !mic, cameraOn: cam, screenSharing: sharing }, next);
   }
   private update(patch: MeetingParticipantPatch, devices?: string) {
-    const { roomId, huddleId } = this.state.session;
     const notice = devices ? DEVICE_NOTICE : HAND_NOTICE;
     this.updates = this.updates
       .then(async () => {
         if (this.disposed || this.finishMode) return;
         const rev = this.revision;
+        const { roomId, huddleId } = this.state.session;
         const next = await this.request((signal) =>
           updateMeetingParticipant(this.token, roomId, huddleId, patch, signal),
         );

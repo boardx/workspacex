@@ -22,6 +22,8 @@ const start = vi.fn();
 const stop = vi.fn();
 const destroy = vi.fn();
 const release = vi.fn();
+const bindSignaling = vi.fn();
+const changeToken = vi.fn();
 let changeMedia: ConstructorParameters<typeof MeetingMedia>[0]["onChange"];
 vi.mock("@/lib/workspace-messaging/meeting-asr", () => ({
   MeetingAsr: class {
@@ -31,6 +33,7 @@ vi.mock("@/lib/workspace-messaging/meeting-asr", () => ({
     start = start;
     stop = stop;
     destroy = destroy;
+    changeToken = changeToken;
   },
 }));
 vi.mock("@/lib/workspace-messaging/meeting-media", () => ({
@@ -50,6 +53,7 @@ vi.mock("@/lib/workspace-messaging/meeting-media", () => ({
     }
     syncPeers() {}
     dispose = release;
+    bindSignaling = bindSignaling;
   },
 }));
 
@@ -138,6 +142,78 @@ beforeEach(() => {
   api.appendMeetingSegment.mockImplementation(async (_token, _id, segment) => ({
     ...segment, userId: "a", displayName: "a", sequence: 1,
   }));
+});
+
+it("切换组织使用新凭据和会议身份，保留同一条媒体流和同一席位", async () => {
+  const { call, attendance, session, finished } = setup();
+  await tick();
+  const local = call.snapshot().media.local;
+  const next = {
+    onEvent: () => vi.fn(), onState: () => vi.fn(), meetingAttendance: vi.fn(), connectionState: "connected",
+  };
+  const projected = { ...session, roomId: session.huddleId, standalone: true, roomName: "会议" };
+  api.getMeeting.mockResolvedValue({ session: projected, segments: [] });
+  api.updateMeetingParticipant.mockResolvedValue(projected);
+  call.rebind("rotated", next as unknown as WorkspaceYjsClient);
+  await tick();
+  call.raiseHand();
+  await tick();
+  expect(next.meetingAttendance).toHaveBeenCalledWith("call-1", "call-1", startedAt, "attach");
+  expect(attendance).toHaveBeenCalledTimes(1);
+  expect(bindSignaling).toHaveBeenCalledWith(next, "call-1");
+  expect(changeToken).toHaveBeenCalledWith("rotated");
+  expect(api.updateMeetingParticipant).toHaveBeenLastCalledWith(
+    "rotated", "call-1", "call-1", { handRaised: true }, expect.any(AbortSignal),
+  );
+  expect(call.snapshot().media.local).toBe(local);
+  expect(call.snapshot().session).toEqual(projected);
+  expect(release).not.toHaveBeenCalled();
+  expect(finished).not.toHaveBeenCalled();
+  expect(api.leaveMeeting).not.toHaveBeenCalled();
+});
+
+it("退出所属频道后仍在同一会场，转为只接收会议消息", async () => {
+  const { call, session, attendance, finished } = setup();
+  await tick();
+  const projected = { ...session, standalone: true, roomId: session.huddleId, roomName: "会议" };
+  api.getMeeting.mockResolvedValue({ session: projected, segments: [] });
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(attendance).toHaveBeenLastCalledWith("call-1", "call-1", startedAt, "attach");
+  expect(bindSignaling).toHaveBeenCalledWith(expect.anything(), "call-1");
+  expect(attendance.mock.invocationCallOrder.at(-1)).toBeLessThan(bindSignaling.mock.invocationCallOrder[0]!);
+  expect(call.snapshot().session).toEqual(projected);
+  api.getMeeting.mockResolvedValue({ session, segments: [] });
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(attendance).toHaveBeenLastCalledWith("room", "call-1", startedAt, "attach");
+  expect(bindSignaling).toHaveBeenLastCalledWith(expect.anything(), "room");
+  expect(call.snapshot().session).toEqual(session);
+  expect(finished).not.toHaveBeenCalled();
+  expect(release).not.toHaveBeenCalled();
+  expect(api.leaveMeeting).not.toHaveBeenCalled();
+});
+
+it("切组时立即取消旧轮询，新身份不会被旧请求的 403 断开", async () => {
+  let rejectOld!: (error: unknown) => void;
+  api.getMeeting.mockReturnValueOnce(new Promise((_, reject) => { rejectOld = reject; }));
+  const { call, finished, session } = setup();
+  await tick();
+  const signal = api.getMeeting.mock.calls[0]![2] as AbortSignal;
+  const next = {
+    onEvent: () => vi.fn(), onState: () => vi.fn(), meetingAttendance: vi.fn(), connectionState: "connected",
+  } as unknown as WorkspaceYjsClient;
+  const projected = { ...session, roomId: session.huddleId, standalone: true, roomName: "会议" };
+  api.getMeeting.mockResolvedValue({ session: projected, segments: [] });
+  call.rebind("rotated", next);
+  expect(signal.aborted).toBe(true);
+  expect(api.getMeeting).toHaveBeenCalledTimes(2);
+  rejectOld({ status: 403 });
+  await tick();
+  expect(finished).not.toHaveBeenCalled();
+  expect(call.snapshot().session).toEqual(projected);
+  expect(call.snapshot().notice).toBe("");
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(api.getMeeting).toHaveBeenCalledTimes(3);
+  expect(api.getMeeting).toHaveBeenLastCalledWith("rotated", "call-1", expect.any(AbortSignal), 0);
 });
 
 it("会中改名不会覆盖其他参会人的更新，也不会被迟到的轮询覆盖", async () => {

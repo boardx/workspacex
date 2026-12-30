@@ -14,14 +14,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MEETING_ALREADY_JOINED, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST } from "@repo/contracts/workspace-messaging";
 import { ApiError } from "@/lib/api-client";
-import { acquireWorkspaceYjsClient, type WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
+import { acquireWorkspaceYjsClient, WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 import { listActiveHuddles } from "@/lib/workspace-messaging/api";
 import { joinMeeting, leaveMeeting, listMeetings, previewInstantMeeting, type HuddleSession } from "@/lib/workspace-messaging/meeting-api";
 import type { MeetingCamera } from "@/lib/workspace-messaging/meeting-camera";
 import { MeetingCall } from "@/lib/workspace-messaging/meeting-call";
 import { useMeetingSession, type MeetingWindowProps } from "./meeting-session";
 import { MeetingTaskProvider } from "./meeting-task-provider";
-import { readTicket } from "./meeting-link";
+import { isMeetingId, isMeetingPreview, readTicket } from "./meeting-link";
 import { InvitationProblem, type InviteFailure } from "./invitation-problem";
 import { Modal } from "./common";
 import { Lobby, type Intent, type QuickDirectory } from "./lobby";
@@ -124,6 +124,30 @@ interface Props {
   blocked: boolean;
 }
 
+// A local membership can add access to the original conversation. Otherwise
+// resolve only the meeting UUID. Never select a room supplied by a guest link.
+async function findInvitation(
+  token: string, id: string, roomId: string | null, ticket: boolean, signal: AbortSignal,
+) {
+  const canPreview = isMeetingId(id) && (!roomId || isMeetingId(roomId));
+  if (roomId !== id) {
+    try {
+      const { items } = await listActiveHuddles(token, signal);
+      const local = items.find((m) => m.active && m.huddleId === id && (!ticket || m.meeting));
+      if (local) return !roomId || local.standalone || local.roomId === roomId ? local : undefined;
+    } catch (error) {
+      if (signal.aborted || !canPreview || (error instanceof ApiError && error.status === 401)) throw error;
+    }
+  }
+  if (!canPreview || signal.aborted) return;
+  try {
+    const preview = await previewInstantMeeting(token, id, signal);
+    if (preview.huddleId === id && isMeetingPreview(preview)) return preview;
+  } catch (error) {
+    if (!(error instanceof ApiError && (error.status === 404 || error.reasonCode === "ROOM_NOT_FOUND"))) throw error;
+  }
+}
+
 /** Subscribe inside a Suspense boundary so query-only navigation works on the messages page too. */
 function MeetingLinks({ onChange }: { onChange: (query: string) => void }) {
   const query = useSearchParams()?.toString() ?? "";
@@ -181,19 +205,16 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       else setHistory(room);
     },
   }));
-  const consume = React.useCallback(() => {
+  const consume = React.useCallback((keepRoom = false) => {
     const url = new URL(window.location.href);
     if (url.searchParams.toString() !== query) return;
-    if (url.searchParams.get("room")?.replace(/\\$/, "") === url.searchParams.get("meeting")) {
-      url.searchParams.delete("room");
-    }
+    if (!keepRoom) url.searchParams.delete("room");
     url.searchParams.delete("meeting");
     url.searchParams.delete("invite");
     window.history.replaceState(null, "", url);
   }, [query]);
   const link = new URLSearchParams(query);
-  const linkedRoom = link.has("invite") || link.get("room")?.replace(/\\$/, "") === link.get("meeting")
-    ? null : link.get("room");
+  const linkedRoom = link.has("invite") || link.has("meeting") ? null : link.get("room");
   React.useEffect(() => {
     if (linkedRoom) selectLinkedRoom?.(linkedRoom);
   }, [linkedRoom, selectLinkedRoom]);
@@ -231,30 +252,17 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
     setSpatial(undefined);
     setIntent(undefined);
     setProblem(undefined);
-    const standalone = !!expectedId && roomId === expectedId;
-    const lookup = standalone
-      ? previewInstantMeeting(token, expectedId, request.signal)
-          .then((item) => ({ items: [item] }))
-          .catch((error: unknown) => {
-            // Some deployments omit the optional reason code on a 404.
-            if (error instanceof ApiError && (error.status === 404 || error.reasonCode === "ROOM_NOT_FOUND")) {
-              return { items: [] };
-            }
-            throw error;
-          })
-      : listActiveHuddles(token, request.signal);
-    void lookup
-      .then(async ({ items }) => {
+    if (!expectedId) return;
+    void findInvitation(token, expectedId, roomId ?? null, !!ticket, request.signal)
+      .then(async (meeting) => {
         if (request.signal.aborted || host?.roomId) return;
-        const meeting = items.find((m) => m.active && m.huddleId === expectedId &&
-          (!roomId || m.roomId === roomId) && !!m.standalone === standalone && (!ticket || m.meeting));
         if (!meeting) {
           // Only an attendee's own history can confirm that a meeting ended.
           let ended = false;
           try {
-            const past = await listMeetings(token, roomId ?? undefined, request.signal);
+            const past = await listMeetings(token, undefined, request.signal);
             ended = past.some((m) =>
-              (!roomId || m.roomId === roomId) && m.huddleId === expectedId && !!(m.endedAt || m.interrupted),
+              (!roomId || m.roomId === roomId || m.standalone) && m.huddleId === expectedId && !!(m.endedAt || m.interrupted),
             );
           } catch {
             // Missing access and inaccessible history must not disclose meeting details.
@@ -266,7 +274,8 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
           } else setProblem("access");
           return;
         }
-        consume();
+        consume(!meeting.standalone);
+        if (!meeting.standalone) selectLinkedRoom?.(meeting.roomId);
         if (!meeting.meeting) {
           setSpatial(meeting);
           return;
@@ -288,7 +297,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
           status === 400 ? "invalid" : "network");
       });
     return () => request.abort();
-  }, [local, token, query, blocked, host, attempt, consume]);
+  }, [local, token, query, blocked, host, attempt, consume, selectLinkedRoom]);
   async function enter(stream: MediaStream, title: string, record: boolean, mirrorPreview: boolean, intent: Intent, camera?: MeetingCamera) {
     if (!client || !connected || host?.roomId)
       throw new Error("会议服务尚未连接，请稍后重试。");
@@ -314,14 +323,21 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       token,
       Window: MeetingWindow,
       create(finished) {
-        // Hold our own lease before the entry page can unmount. The shared
-        // transport and room subscription outlive both agenda and chat.
+        // The meeting has a seat-scoped connection independent of chat.
+        // A room subscription belongs solely to the message timeline.
         const lease = acquireWorkspaceYjsClient(token);
-        const unsubscribe = lease.client.subscribeRoom(meeting.roomId);
-        const release = () => { unsubscribe(); lease.release(); };
+        const { release } = lease;
         try {
           const call = new MeetingCall(token, selfId, lease.client, meeting, stream, record, finished, camera);
-          return { call, client: lease.client, release, mirror: mirrorPreview };
+          const reconnect = (nextToken: string, linkedRoomId?: string) => {
+            // The app can reuse a token across organizations. Never reattach
+            // a meeting to a cached socket authenticated for an old workspace.
+            const fresh = new WorkspaceYjsClient(nextToken);
+            fresh.connect();
+            call.rebind(nextToken, fresh, linkedRoomId);
+            return { client: fresh, release: () => fresh.dispose() };
+          };
+          return { call, client: lease.client, release, mirror: mirrorPreview, reconnect };
         } catch (error) {
           release();
           throw error;
@@ -363,9 +379,9 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       {needsCloud && (
         <Dialog open onOpenChange={setNeedsCloud}>
           <DialogContent>
-            <DialogTitle>在团队空间开会</DialogTitle>
+            <DialogTitle>登录后开会</DialogTitle>
             <DialogDescription>
-              多人会议需要团队账号。请切换到云端后发起会议。本地对话不会随会议发送。
+              请切换到云端并登录后使用会议。本地对话不会随会议发送。
             </DialogDescription>
             <EditionSwitch />
           </DialogContent>
@@ -382,7 +398,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
           <div className="mp-copy">{typeof message === "string" ? message : "会议已结束，你可以查看会后报告。"}</div>
           <footer>
             <button className={typeof message === "string" ? "mp-primary" : "mp-secondary"} onClick={() => setMessage("")}>
-              {typeof message === "string" ? "知道了" : "返回会话"}
+              {typeof message === "string" ? "知道了" : "关闭"}
             </button>
             {typeof message !== "string" && (
               <button className="mp-primary" onClick={() => {

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MeetingCenter } from "@/components/workspace-messaging/meeting/center";
 import { dateKey, offsetDate } from "@/components/workspace-messaging/meeting/center/schedule";
-import { instantAccess, meetingLink } from "@/components/workspace-messaging/meeting/meeting-link";
+import { meetingAccess, meetingLink } from "@/components/workspace-messaging/meeting/meeting-link";
 import { meetingCode } from "@/components/workspace-messaging/meeting/meeting-code";
 import { ApiError } from "@/lib/api-client";
 import type { HuddleSession, MeetingPlan } from "@/lib/workspace-messaging/meeting-api";
@@ -79,22 +79,26 @@ beforeEach(() => {
   };
   api.listMeetingPlans.mockResolvedValue([]);
   api.listMeetings.mockResolvedValue([]);
+  api.resolveInstantMeeting.mockImplementation(async (_token: string, digits: string) => {
+    if (digits !== meetingCode("reservation").replaceAll(" ", "")) throw new ApiError(404, "ROOM_NOT_FOUND", {});
+    return { ...live, standalone: true, roomId: live.huddleId, roomName: "会议" };
+  });
 });
 afterEach(cleanup);
 
 describe("独立会议中心", () => {
-  it("waits for active meetings before resolving a number, even when plans are ready", async () => {
+  it("allows a global lookup while the local agenda loads, retaining matching chat access", async () => {
     const ui = render(<MeetingCenter {...props} liveStatus="loading" />);
     await screen.findByTestId("empty");
     click("open-join");
     fill("join-id", meetingCode("reservation"));
-    expect(screen.getByTestId("join-next")).toBeDisabled();
+    expect(screen.getByTestId("join-next")).toBeEnabled();
     ui.rerender(<MeetingCenter {...props} liveStatus="failed" />);
     expect(screen.getByRole("alert")).toHaveTextContent("日程暂不可用");
     expect(screen.getByTestId("join-next")).toBeEnabled();
     ui.rerender(<MeetingCenter {...props} active={[live]} />);
     click("join-next");
-    expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ expectedId: "live" }));
+    await waitFor(() => expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ expectedId: "live", roomId: "r" })));
   });
 
   it("preserves an edited title on transient refresh failure but closes on confirmed removal", async () => {
@@ -454,6 +458,33 @@ describe("快速入会与预约管理", () => {
   const link = window.location.origin + "/workspace/meetings?room=" + id + "&meeting=" + id;
   const instant: HuddleSession = { ...live, huddleId: id, roomId: id, standalone: true, planId: undefined };
 
+  it("does not choose a local match when a number is globally ambiguous", async () => {
+    api.resolveInstantMeeting.mockRejectedValueOnce(new ApiError(409, "MEETING_PLAN_CONFLICT", {}));
+    render(<MeetingCenter {...props} active={[live]} />);
+    await screen.findByTestId("event-live");
+    byCode(meetingCode("reservation"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("多场会议");
+    expect(props.open).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    meetingLink(id, false),
+    window.location.origin + "/workspace/messages?room=89b418a3-a9b6-43e5-98c8-aaba12802ddb&meeting=" + id,
+  ])("opens an outside conversation's meeting without its room for %s", async (url) => {
+    api.previewInstantMeeting.mockResolvedValue({ ...instant, planId: "reservation", roomName: "会议" });
+    render(<MeetingCenter {...props} rooms={[]} />);
+    await screen.findByTestId("empty");
+    const text = "产品评审\n会议号 " + meetingCode("reservation") + "\n" + meetingAccess + "\n" + url;
+    byCode(text.replace(meetingCode("reservation"), "999 999 999"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("不一致");
+    expect(props.open).not.toHaveBeenCalled();
+    fill("join-id", text);
+    click("join-next");
+    await waitFor(() => expect(props.open).toHaveBeenCalledWith(expect.objectContaining({
+      roomId: id, expectedId: id, codeId: "reservation", roomName: "会议",
+    })));
+  });
+
   it("shows the number and compact link together on the agenda and detail", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
@@ -501,7 +532,7 @@ describe("快速入会与预约管理", () => {
     api.previewInstantMeeting.mockResolvedValueOnce(instant);
     render(<MeetingCenter {...props} />);
     await screen.findByTestId("empty");
-    const text = "订单 123456789 复盘\n会议号 " + meetingCode(id) + "\n" + instantAccess + "\n" + meetingLink(id, true);
+    const text = "订单 123456789 复盘\n会议号 " + meetingCode(id) + "\n" + meetingAccess + "\n" + meetingLink(id, true);
     byCode(text.replace(meetingCode(id), "999 999 999"));
     expect(screen.getByRole("alert")).toHaveTextContent("不一致");
     expect(api.previewInstantMeeting).not.toHaveBeenCalled();
@@ -592,7 +623,7 @@ describe("快速入会与预约管理", () => {
     byCode(text + link);
     expect(props.open).toHaveBeenCalledTimes(2);
     byCode("会议号：" + code.replaceAll(" ", "－"));
-    expect(props.open).toHaveBeenCalledTimes(3);
+    await waitFor(() => expect(props.open).toHaveBeenCalledTimes(3));
   });
 
   it("recognizes one labeled number inline with the start time but rejects a second number", async () => {
@@ -609,7 +640,7 @@ describe("快速入会与预约管理", () => {
     }
     fill("join-id", invite);
     click("join-next");
-    expect(props.open).toHaveBeenCalledWith(expect.objectContaining({expectedId: "live"}));
+    await waitFor(() => expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ expectedId: "live" })));
   });
 
   it("copies and reuses a scheduled invitation without disclosing notes, even with a blocked clipboard", async () => {
@@ -623,7 +654,7 @@ describe("快速入会与预约管理", () => {
       click("copy-invite");
       const invite = ((await screen.findByLabelText("会议邀请")) as HTMLTextAreaElement).value;
       expect(invite).toContain("会议号 " + meetingCode("p"));
-      expect(invite).toContain("研发组");
+      expect(invite).not.toContain("研发组");
       expect(invite).toContain(plan.title);
       expect(invite).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
       expect(invite).not.toContain(plan.note);
@@ -632,7 +663,7 @@ describe("快速入会与预约管理", () => {
       expect(writeText).toHaveBeenLastCalledWith(invite);
       fireEvent.click(screen.getByRole("button", { name: "关闭" }));
       byCode(invite);
-      expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ planId: "p" }));
+      await waitFor(() => expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ planId: "p" })));
     } finally {
       vi.unstubAllGlobals();
     }

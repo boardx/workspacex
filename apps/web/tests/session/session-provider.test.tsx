@@ -15,6 +15,7 @@ const { resolveIdentity, switchCurrentOrganization } = vi.hoisted(() => ({
 vi.mock("@/lib/session-api", () => ({ resolveIdentity, switchCurrentOrganization }));
 
 import {
+  isStoredSessionOwner,
   PreviewSessionProvider,
   SESSION_COMMIT_STORAGE_KEY,
   SESSION_STORAGE_KEY,
@@ -98,6 +99,19 @@ beforeEach(() => {
 });
 
 describe("SessionProvider", () => {
+  it("only recognizes the owner of a committed and current login during an organization switch", () => {
+    expect(isStoredSessionOwner(LOGIN.userId)).toBe(false);
+    window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, LOGIN.sessionToken);
+    const metadata = { ...JSON.parse(storedSession()), version: 2, revision: "committed" };
+    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(metadata));
+    expect(isStoredSessionOwner(LOGIN.userId)).toBe(false);
+    window.localStorage.setItem(SESSION_COMMIT_STORAGE_KEY, "committed");
+    expect(isStoredSessionOwner(LOGIN.userId)).toBe(true);
+    expect(isStoredSessionOwner("other")).toBe(false);
+    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ ...metadata, expiresAt: "2000-01-01" }));
+    expect(isStoredSessionOwner(LOGIN.userId)).toBe(false);
+  });
+
   it.each([
     ["guest-local-offline", LOGIN.userId, "org-one"],
     ["local-session", LOGIN.userId, "org-one"],
