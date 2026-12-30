@@ -1,5 +1,8 @@
 import * as T from "three";
 import { makeCampus } from "./campus";
+
+const DRAG_THRESHOLD = 5;
+
 export function renderCampus(
   canvas: HTMLCanvasElement,
   tags: HTMLElement[],
@@ -72,41 +75,70 @@ export function renderCampus(
     Object.assign(camera, { left: -w / 2, right: w / 2, top: h / 2, bottom: -h / 2 });
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    for (const [i, tag] of tags.entries()) {
+    const anchored = width < 625 && zone < 0;
+    for (const [i, tag] of tags.entries()) tag.hidden = zone !== -1 && zone !== i;
+    const pins = tags.map((tag, i) => {
       const p = new T.Vector3((i - 1) * 6.6, 3.75, -1.1).project(camera);
-      tag.hidden = zone !== -1 && zone !== i;
-      const m = tag.offsetWidth / 2 + 3;
-      const anchored = width < 625 && zone < 0;
+      const radius = tag.offsetWidth / 2 + 3;
       const x = anchored ? ((i + 0.5) * width) / 3 : width * (1 + p.x) * 0.5;
-      tag.style.left = clamp(x, m, width - m) + "px";
-      tag.style.top =
-        clamp(height * (1 - p.y) * 0.5 - (anchored && width < 340 && i === 1 ? 25 : 0), 36, height - 40) + "px";
+      const y = height * (1 - p.y) * 0.5 - (anchored && width < 340 && i === 1 ? 25 : 0);
+      return { tag, radius, x: clamp(x, radius, width - radius), y };
+    });
+    // Keep the middle label on its room and push neighbours out only as far as needed.
+    const [left, middle, right] = pins;
+    if (zone < 0 && !anchored && left && middle && right) {
+      const min = 2 * left.radius + middle.radius;
+      const max = width - 2 * right.radius - middle.radius;
+      if (min <= max) {
+        middle.x = clamp(middle.x, min, max);
+        left.x = Math.min(left.x, middle.x - middle.radius - left.radius);
+        right.x = Math.max(right.x, middle.x + middle.radius + right.radius);
+      }
+    }
+    for (const { tag, x, y } of pins) {
+      if (tag.hidden) continue;
+      tag.style.left = x + "px";
+      tag.style.top = clamp(y, 36, height - 40) + "px";
     }
     engine.render(scene, camera);
     if (!canvas.dataset.painted) canvas.dataset.painted = "true";
     if (Math.abs(cx - targetX) + Math.abs(scale - targetScale) > 0.001) redraw();
   }
-  const observer = new ResizeObserver(() => {
-    engine.setPixelRatio(lowPower ? 1 : Math.min(1.75, Math.max(1.25, window.devicePixelRatio)));
-    engine.setSize(Math.max(canvas.clientWidth, 1), Math.max(canvas.clientHeight, 1), false);
+  const observer = new ResizeObserver((entries) => {
+    if (entries.some(({ target }) => target === canvas)) {
+      engine.setPixelRatio(lowPower ? 1 : Math.min(1.75, Math.max(1.25, window.devicePixelRatio)));
+      engine.setSize(Math.max(canvas.clientWidth, 1), Math.max(canvas.clientHeight, 1), false);
+    }
     redraw();
   });
   observer.observe(canvas);
-  let press: { x: number; y: number; yaw: number; angle: number } | null = null;
+  for (const tag of tags) observer.observe(tag);
+  let press: { id: number; x: number; y: number; yaw: number; angle: number; dragged: boolean } | null = null;
   const down = (e: PointerEvent) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    press = { x: e.clientX, y: e.clientY, yaw, angle };
+    if (press || !e.isPrimary || e.button !== 0) return;
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw, angle, dragged: false };
     canvas.setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent) => {
-    if (!press || !e.isPrimary) return;
-    yaw = clamp(press.yaw + (press.x - e.clientX) * 0.005, -0.68, 0.68);
-    angle = clamp(press.angle + (e.clientY - press.y) * 0.004, 0.3, 1);
+    if (!press || press.id !== e.pointerId) return;
+    const dx = e.clientX - press.x;
+    const dy = e.clientY - press.y;
+    if (!press.dragged) {
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      // Leave vertical touch gestures to the page's native pan-y scrolling.
+      if (e.pointerType === "touch" && Math.abs(dy) > Math.abs(dx)) {
+        press = null;
+        return;
+      }
+      press.dragged = true;
+    }
+    yaw = clamp(press.yaw - dx * 0.005, -0.68, 0.68);
+    angle = clamp(press.angle + dy * 0.004, 0.3, 1);
     redraw();
   };
   const up = (e: PointerEvent) => {
-    if (!press || !e.isPrimary) return;
-    const click = Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5;
+    if (!press || press.id !== e.pointerId) return;
+    const click = !press.dragged && Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_THRESHOLD;
     press = null;
     if (!click) return;
     const box = canvas.getBoundingClientRect(),
@@ -118,13 +150,14 @@ export function renderCampus(
     const hit = ray.intersectObject(model, true)[0];
     if (hit) select(clamp(Math.round(hit.point.x / 6.6) + 1, 0, 2));
   };
-  const cancel = () => {
-    press = null;
+  const cancel = (e: PointerEvent) => {
+    if (press?.id === e.pointerId) press = null;
   };
   canvas.addEventListener("pointerdown", down);
   canvas.addEventListener("pointermove", move);
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", cancel);
+  canvas.addEventListener("lostpointercapture", cancel);
   function focus(i: number) {
     zone = i;
     targetX = i < 0 ? 0 : (i - 1) * 6.6;
@@ -141,6 +174,7 @@ export function renderCampus(
     canvas.removeEventListener("pointermove", move);
     canvas.removeEventListener("pointerup", up);
     canvas.removeEventListener("pointercancel", cancel);
+    canvas.removeEventListener("lostpointercapture", cancel);
     scene.traverse((obj) => {
       if (obj instanceof T.Mesh) {
         obj.geometry.dispose();

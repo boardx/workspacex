@@ -50,7 +50,7 @@ export function LiveSpaces({
   zh: boolean;
   close: () => void;
 }) {
-  return <SpaceEditor view={layout} zh={zh} live={{ persistent: layout.persistent, close }} />;
+  return <SpaceEditor view={layout} zh={zh} live={{ persistent: layout.persistent, applyViews: layout.applyViews, close }} />;
 }
 
 function SpaceEditor({
@@ -60,7 +60,7 @@ function SpaceEditor({
 }: {
   view: View;
   zh: boolean;
-  live?: { persistent: boolean; close: () => void };
+  live?: Pick<ReturnType<typeof useLiveLayout>, "persistent" | "applyViews"> & { close: () => void };
 }) {
   const [draft, edit] = useState({ source: view.layouts, mode: view.mode, plans: view.layouts });
   const [confirm, ask] = useState(false);
@@ -73,12 +73,16 @@ function SpaceEditor({
     edit({ source: view.layouts, mode, plans: applyLayout(plans, mode, { ...value, ...patch }) });
   }
   function save() {
-    if (!live && mode === "team" && !confirm) {
+    if (live) {
+      live.applyViews(mode, plans);
+      live.close();
+      return;
+    }
+    if (mode === "team" && !confirm) {
       ask(true);
       return;
     }
     view.apply(mode, value);
-    live?.close();
   }
   const toggles = [
     [
@@ -101,11 +105,11 @@ function SpaceEditor({
       : "只改变你的视图。个人草稿不会进入团队消息或交接记录。"
     : live.persistent
       ? zh
-        ? "两种视图分别保存在这台设备上，仅供你使用。"
-        : "Both views are saved separately for you on this device."
+        ? "个人和团队视图只改变你在这台设备上的布局，不影响其他成员或访问权限。"
+        : "Personal and team views change only your layout on this device. Other members and access permissions stay the same."
       : zh
-        ? "浏览器无法保存设置。更改只在当前页面生效。"
-        : "Storage is unavailable. Changes last until you leave this page.";
+        ? "浏览器无法保存设置。两种视图只改变你在当前页面的布局，不影响其他成员或访问权限。"
+        : "Storage is unavailable. Both views change only your layout on this page. Other members and access permissions stay the same.";
   return (
     <div className="nx-config" data-testid="choose-space">
       {!confirm ? (
@@ -168,8 +172,8 @@ function SpaceEditor({
           <button type="button" className="wx-btn nx-save" data-testid="save-space" onClick={save}>
             {live
               ? zh
-                ? "应用" + labels[mode]
-                : "Apply " + labels[mode].toLowerCase()
+                ? "应用更改并使用" + labels[mode]
+                : "Apply changes and use " + labels[mode].toLowerCase()
               : mode === "team"
                 ? "预览团队变更"
                 : "应用到我的空间"}
