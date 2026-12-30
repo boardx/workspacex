@@ -10,6 +10,7 @@ import {
 import { LocalModelManagerDialog } from "@/components/shell/local-model-manager-button";
 import { ModelInteractivePlayground } from "@/components/models/model-interactive-playground";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { useIsLocalEdition } from "@/lib/edition";
 import { useI18n } from "@/lib/i18n/provider";
 import { LOCAL_TRIAL_HEADERS } from "@/lib/local-model-probe";
@@ -122,10 +123,10 @@ export default function LocalModelTrialPage() {
                 const passed = results.get(item.id);
                 const label = t(`shell.modelTrial.${passed === undefined ? item.state : passed ? "tested" : "notPassed"}`);
                 return (
-                  <button key={item.id} type="button" aria-current={current ? "true" : undefined} disabled={busy}
+                  <Button variant="ghost" key={item.id} type="button" aria-current={current ? "true" : undefined} disabled={busy}
                     onClick={() => setModelId(item.id)} data-testid={`trial-model-${item.id}`}
-                    className={cn("flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left focus-visible:ring-inset",
-                      current ? "bg-accent text-accent-foreground" : "hover:bg-muted")}>
+                    className={cn("flex h-auto w-full items-center gap-3 whitespace-normal rounded-control px-3 py-2.5 text-left font-normal transition-colors focus-visible:ring-inset disabled:bg-transparent disabled:text-foreground",
+                      current ? "bg-accent text-accent-foreground hover:bg-accent disabled:bg-accent" : "text-foreground hover:bg-muted")}>
                     <Icon aria-hidden className={cn("size-4 shrink-0", !current && "text-muted-foreground")} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-13 font-medium" title={item.name}>{item.name}</span>
@@ -141,35 +142,37 @@ export default function LocalModelTrialPage() {
                         : passed === false ? <CircleAlert aria-hidden className="size-4 text-destructive" />
                         : <span className={cn("mx-1 size-2 rounded-full", item.state === "ready" ? "bg-success" : "border border-muted-foreground")} />}
                     </span>
-                  </button>
+                  </Button>
                 );
               })}
             </nav>
-            <Link href="/model-labs" className="flex items-center gap-2 border-t border-border-subtle px-6 py-4 text-13 text-muted-foreground hover:text-foreground">
+            <Link href="/model-labs" className="flex items-center gap-2 border-t border-border-subtle px-6 py-4 text-13 text-muted-foreground transition-colors hover:text-foreground">
               <Cpu aria-hidden className="size-4" />{t("shell.modelTrial.lab")}<ArrowUpRight className="ml-auto size-4" aria-hidden />
             </Link>
           </aside>
           <div className="shrink-0 border-b border-border-subtle bg-panel p-4 md:hidden">
-            <select className="h-10 w-full truncate rounded-control border border-border bg-card px-3 text-14"
-              aria-label={t("shell.modelTrial.model")} value={selected.id} disabled={busy} onChange={e => setModelId(e.target.value)}>
-              {models.map(item => <option key={item.id} value={item.id}>{item.name} · {t(`shell.modelTrial.${item.state}`)}</option>)}
-            </select>
+            <Select className="h-10 w-full text-14" aria-label={t("shell.modelTrial.model")}
+              value={selected.id} disabled={busy} onValueChange={setModelId}
+              options={models.map(item => ({
+                value: item.id, label: `${item.name} · ${t(`shell.modelTrial.${item.state}`)}`,
+              }))} />
           </div>
           <section key={selected.id} className="min-w-0 flex-1 overflow-y-auto" aria-labelledby="trial-model-title">
             <div className="mx-auto w-full max-w-4xl px-5 py-6 sm:px-10 lg:py-10">
               <div className="mb-6">
                 <div className="mb-2 flex items-center gap-3 text-13 text-muted-foreground">
                   {selected.customOllama ? (
-                    <select aria-label={t("shell.modelTrial.capability")} disabled={busy}
-                      className="h-8 rounded-control border border-border bg-card px-2 text-foreground" value={selected.visualKind}
-                      onChange={e => {
-                        const kind = e.target.value === "embedding" ? "embedding" : "llm";
+                    <Select aria-label={t("shell.modelTrial.capability")} disabled={busy}
+                      className="min-w-28 text-foreground" value={selected.visualKind}
+                      options={[
+                        { value: "llm", label: t("shell.modelTrial.kind.llm") },
+                        { value: "embedding", label: t("shell.modelTrial.kind.embedding") },
+                      ]}
+                      onValueChange={value => {
+                        const kind = value === "embedding" ? "embedding" : "llm";
                         setCustomKinds(previous => new Map(previous).set(selected.id, kind));
                         setResults(previous => { const next = new Map(previous); next.delete(selected.id); return next; });
-                      }}>
-                      <option value="llm">{t("shell.modelTrial.kind.llm")}</option>
-                      <option value="embedding">{t("shell.modelTrial.kind.embedding")}</option>
-                    </select>
+                      }} />
                   ) : t(`shell.modelTrial.kind.${selected.visualKind}`)}
                   <span className="h-3 border-l border-border" />
                   <span className={cn("flex items-center gap-1.5", selected.state === "ready" && "text-success")}>

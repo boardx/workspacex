@@ -69,7 +69,8 @@ describe("客户端本地模型试运行", () => {
     expect(JSON.parse(String(init?.body))).toMatchObject({
       preferredModelId: model, capability: "text.generate", executionMode: "local-only", cloudAuthorized: false,
     });
-    fireEvent.change(screen.getByRole("combobox", { name: "本地模型" }), { target: { value: embedding } });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "本地模型" }), { button: 0 });
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /Qwen3-Embedding/ }));
     expect(screen.queryByText("本机回答")).toBeNull();
     fireEvent.click(await run());
     expect(await screen.findByText(/2 维向量/)).toBeVisible();
@@ -123,7 +124,7 @@ describe("客户端本地模型试运行", () => {
       }));
     const { unmount } = openTrial();
     fireEvent.click(await run());
-    expect(screen.getByRole("combobox")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "本地模型" })).toBeDisabled();
     expect(screen.getByTestId("trial-model-" + embedding)).toBeDisabled();
     expect(screen.getByRole("button", { name: "刷新" })).toBeDisabled();
     unmount();
@@ -165,7 +166,7 @@ describe("客户端本地模型试运行", () => {
     request.mockResolvedValueOnce(reply({ installed: ["u2netp", "depth-anything-v2-small", "flux2-klein-4b"], sdCliReady: false }));
     openTrial();
     expect(await run()).toBeDisabled();
-    expect(screen.getAllByRole("option")).toHaveLength(8);
+    expect(within(screen.getByRole("navigation", { name: "选择模型" })).getAllByRole("button")).toHaveLength(8);
     expect(screen.getByTestId("trial-model-u2netp")).toHaveTextContent("可试运行");
     fireEvent.click(screen.getByTestId("trial-model-depth-anything-v2-small"));
     expect(screen.getByLabelText("选择测试图片")).toBeEnabled();
@@ -184,7 +185,7 @@ describe("客户端本地模型试运行", () => {
     openTrial();
     fireEvent.click(await run());
     expect(await screen.findByText("额外模型输出")).toBeVisible();
-    expect(within(screen.getByRole("combobox", { name: "本地模型" })).getAllByRole("option")).toHaveLength(9);
+    expect(within(screen.getByRole("navigation", { name: "选择模型" })).getAllByRole("button")).toHaveLength(9);
     expect(JSON.parse(String(request.mock.calls[1]![1]?.body)).preferredModelId).toBe(extra);
   });
 
@@ -209,7 +210,8 @@ describe("客户端本地模型试运行", () => {
     request.mockResolvedValueOnce(reply({ models: [extra] }))
       .mockResolvedValueOnce(reply({ capability: "embedding.encode", provenance: { ...local, modelId: extra }, output: { embedding: [1, 2, 3] } }));
     openTrial();
-    fireEvent.change(await screen.findByRole("combobox", { name: "试运行类型" }), { target: { value: "embedding" } });
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "试运行类型" }), { button: 0 });
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "文本向量" }));
     fireEvent.click(await run());
     expect(await screen.findByText(/3 维向量/)).toBeVisible();
     expect(JSON.parse(String(request.mock.calls[1]![1]?.body))).toMatchObject({ preferredModelId: extra, capability: "embedding.encode" });

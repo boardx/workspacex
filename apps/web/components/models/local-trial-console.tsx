@@ -67,7 +67,7 @@ export function TrialConsole(props: ConsoleProps) {
           )}
         </div>
         {vision ? (
-          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-card border border-dashed border-border bg-panel p-5 text-13 hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-card border border-dashed border-border bg-panel p-5 text-13 transition-colors hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
             <input type="file" className="sr-only" aria-label={t("shell.modelTrial.image")} accept="image/png,image/jpeg,image/webp"
               disabled={running} onChange={props.onFile} />
             {inputImage ? <Image width={180} height={96} unoptimized className="h-24 object-contain" src={inputImage} alt={t("shell.modelTrial.sample")} />
