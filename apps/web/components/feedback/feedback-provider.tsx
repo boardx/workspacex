@@ -5,9 +5,11 @@ import Link from "next/link";
 import { useOptionalSession } from "@/components/session/session-provider";
 import type { FeedbackTarget } from "@/lib/live-feedback";
 import { FeedbackDialog } from "./feedback-dialog";
+import { FloatingFeedbackButton } from "./floating-feedback-button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 /**
- * FB-2 —— 反馈弹层的**唯一实例**，挂在壳层（`app-shell.tsx`）。
+ * FB-2 —— 根布局提供唯一的反馈弹层。独立渲染的壳层与预览页仍可自行提供上下文。
  *
  * ## 为什么是一个 context 而不是「每个按钮自带一个弹层」
  *
@@ -52,12 +54,28 @@ export function useOptionalFeedback(): FeedbackContextValue | null {
   return React.useContext(FeedbackContext);
 }
 
-export function FeedbackProvider({ children }: { children: React.ReactNode }) {
+interface FeedbackProviderProps {
+  children: React.ReactNode;
+  floating?: boolean;
+}
+
+export function FeedbackProvider(props: FeedbackProviderProps) {
+  const parent = useOptionalFeedback();
+  return parent ? <>{props.children}</> : <FeedbackHost {...props} />;
+}
+
+function FeedbackHost({ children, floating }: FeedbackProviderProps) {
   const { t } = useI18n();
-  const session = useOptionalSession()?.session;
+  const auth = useOptionalSession();
+  const session = auth?.session;
   const receiptKey = session == null ? null : `feedback-saved-inbox-id:${encodeURIComponent(session.userId)}:${encodeURIComponent(session.currentOrgId)}`;
   const [savedInboxId, setSavedInboxId] = React.useState<string | null>(null);
+  const [open, setOpen] = React.useState<FeedbackOpenRequest | null>(null);
+  const [loginRequired, setLoginRequired] = React.useState(false);
   React.useEffect(() => {
+    // The root survives sign-out and organization changes. Never carry pending images across them.
+    setOpen(null);
+    setLoginRequired(false);
     setSavedInboxId(null);
     if (receiptKey !== null) {
       try { setSavedInboxId(window.sessionStorage.getItem(receiptKey)); } catch { /* Receipt still works in memory. */ }
@@ -71,7 +89,6 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
       else window.sessionStorage.setItem(receiptKey, id);
     } catch { /* Storage is optional; never repeat the saved POST. */ }
   };
-  const [open, setOpen] = React.useState<FeedbackOpenRequest | null>(null);
 
   const value = React.useMemo<FeedbackContextValue>(
     () => ({ openFeedback: (request) => setOpen(request), savedInboxId }),
@@ -81,8 +98,25 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   return (
     <FeedbackContext.Provider value={value}>
       {children}
+      {floating && open === null && !loginRequired && (
+        <FloatingFeedbackButton onOpen={() => {
+          if (auth && auth.status !== "authenticated") setLoginRequired(true);
+          else setOpen({ target: { kind: "product" }, targetLabel: null });
+        }} />
+      )}
+      {loginRequired && (
+        <Dialog open onOpenChange={setLoginRequired}>
+          <DialogContent>
+            <DialogTitle>{t("feedbackOverlay.heading.product")}</DialogTitle>
+            <DialogDescription>{t("feedbackOverlay.signInHint")}</DialogDescription>
+            <Link className="text-13 text-primary underline" href="/login" onClick={() => setLoginRequired(false)}>
+              {t("account.goToLogin")}
+            </Link>
+          </DialogContent>
+        </Dialog>
+      )}
       {savedInboxId !== null && (
-        <div role="status" className="fixed bottom-4 right-4 z-50 max-w-md rounded-md border border-border bg-card p-3 text-12 shadow-lg" data-testid="feedback-saved-receipt">
+        <div role="status" className="fixed bottom-24 right-4 z-50 max-w-md rounded-md border border-border bg-card p-3 text-12 shadow-lg print:hidden" data-testid="feedback-saved-receipt">
           {t("feedbackOverlay.saved", { id: savedInboxId })}
           <Link href={`/platform-admin/inbox?open=${encodeURIComponent(savedInboxId)}`}>{t("feedbackOverlay.open")}</Link>
           {t("feedbackOverlay.tail")}
@@ -91,6 +125,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
       )}
       {open !== null && (
         <FeedbackDialog
+          key={receiptKey}
           target={open.target}
           targetLabel={open.targetLabel}
           afterSubmit={open.afterSubmit}

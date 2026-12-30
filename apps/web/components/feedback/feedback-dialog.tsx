@@ -31,6 +31,7 @@ import {
   type FeedbackTarget,
 } from "@/lib/live-feedback";
 import { FeedbackTagsInput, commitFeedbackTags } from "./feedback-tags";
+import { useFeedbackScreenshot } from "./feedback-screenshot";
 import { FeedbackStructuredView, STRUCTURED_FIELDS, feedbackStructuredFieldLabel } from "./feedback-structured";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -221,7 +222,8 @@ export function FeedbackDialog({
   const session = useOptionalSession()?.session;
   const draftKey = buildUnsentDraftKey(target, session?.userId, session?.currentOrgId);
   const initialDraft = React.useMemo(() => readUnsentDraft(draftKey), [draftKey]);
-  const pathname = usePathname();
+  // Public links carry access tokens in their path. Only include the route template in feedback.
+  const pathname = usePathname()?.replace(/^\/(share\/(?:board|chat)|surveys|d)\/[^/]+/, "/$1/[token]");
   const router = useRouter();
   const [tab, setTab] = React.useState<"submit" | "mine">("submit");
   const [fullscreen, setFullscreen] = React.useState(false);
@@ -401,13 +403,21 @@ export function FeedbackDialog({
     return null;
   })();
 
-  // 弹层关闭/卸载时释放本地预览的 object URL，不留内存泄漏。
+  // Updating upload status must not revoke a still-visible thumbnail or full-size preview.
+  const previews = React.useRef(new Set<string>());
   React.useEffect(() => {
-    return () => {
-      for (const a of attachments) if (a.previewUrl !== null) URL.revokeObjectURL(a.previewUrl);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在卸载时跑一次，用最新的 attachments 靠 ref 语义（数组引用变化本来就该重新挂 cleanup）。
+    const urls = previews.current;
+    for (const url of urls) {
+      if (!attachments.some(a => a.previewUrl === url)) {
+        URL.revokeObjectURL(url);
+        urls.delete(url);
+      }
+    }
   }, [attachments]);
+  React.useEffect(() => {
+    const urls = previews.current;
+    return () => { urls.forEach(url => URL.revokeObjectURL(url)); };
+  }, []);
 
   // 一张图的上传（首次与「重试」共用同一条路径）。⚠ 重试用的是当初选中的那个 `File`，
   // 不要求用户重新打开文件选择器——部署重启那种一分钟的失败窗口过后，点一下就能补上。
@@ -430,7 +440,7 @@ export function FeedbackDialog({
   /** 迭代 35：超量/已满这一类——与"类型不对"同样要说出来，不能只有一半会说话。 */
   const [quotaNotice, setQuotaNotice] = React.useState<{ accepted: number; extra: number } | null>(null);
 
-  const addAttachments = React.useCallback((files: FileList | null) => {
+  const addAttachments = React.useCallback((files: FileList | readonly File[] | null) => {
     if (files === null || files.length === 0) return;
     const room = MAX_ATTACHMENTS - attachments.length;
     /*
@@ -458,19 +468,41 @@ export function FeedbackDialog({
     for (const { file, mime } of accepted.slice(0, room)) {
       const localId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const previewUrl = isImageAttachmentMime(mime) ? URL.createObjectURL(file) : null;
+      if (previewUrl) previews.current.add(previewUrl);
       setAttachments((prev) => [...prev, { localId, file, mime, previewUrl, status: "uploading" }]);
       runUpload(localId, file, mime);
     }
   }, [attachments.length, runUpload]);
 
+  const screenshot = useFeedbackScreenshot(addAttachments, busy || draftBusy);
+  const { active: screenshotActive, cancel: cancelScreenshot } = screenshot;
+
+  // Focus can be on the document after switching back from a screenshot tool.
+  // Handle images before the underlying page's paste listeners, and leave text paste alone.
+  React.useEffect(() => {
+    function pasteImages(event: ClipboardEvent) {
+      const clipboard = event.clipboardData;
+      if (!clipboard) return;
+      let images = Array.from(clipboard.files ?? []).filter(file => isImageAttachmentMime(file.type));
+      if (!images.length) {
+        images = Array.from(clipboard.items ?? [])
+          .filter(item => item.kind === "file")
+          .map(item => item.getAsFile())
+          .filter((file): file is File => file !== null && isImageAttachmentMime(file.type));
+      }
+      if (!images.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (tab === "submit" && !preview && !screenshotActive && !busy && !draftBusy) addAttachments(images);
+    }
+    document.addEventListener("paste", pasteImages, true);
+    return () => document.removeEventListener("paste", pasteImages, true);
+  }, [addAttachments, busy, draftBusy, preview, screenshotActive, tab]);
+
   const removeAttachment = React.useCallback((localId: string) => {
     // 去掉一个之后「已经有 5 个了」就不再成立——留着比不说更糟（静态痕迹不能当现状用）。
     setQuotaNotice(null);
-    setAttachments((prev) => {
-      const target = prev.find((a) => a.localId === localId);
-      if (target && target.previewUrl !== null) URL.revokeObjectURL(target.previewUrl);
-      return prev.filter((a) => a.localId !== localId);
-    });
+    setAttachments((prev) => prev.filter((a) => a.localId !== localId));
   }, []);
 
   /** 剩余空间放不下完整模板时，说给用户听的一句话；套用成功或改了正文就清掉。 */
@@ -521,14 +553,17 @@ export function FeedbackDialog({
   // Esc 关闭挂在 window 上，焦点在遮罩或输入框内外都能命中，并走 handleClose 保留未发送草稿。
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleClose();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (screenshotActive) cancelScreenshot();
+      else if (preview) setPreview(null);
+      else handleClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [handleClose]);
+  }, [handleClose, preview, screenshotActive, cancelScreenshot]);
 
-  const attachmentsUploading = attachments.some((a) => a.status === "uploading");
-  const canSubmit = title.trim() !== "" && detail.trim() !== "" && detail.length <= DETAIL_MAX && !busy && !attachmentsUploading;
+  const canSubmit = title.trim() !== "" && detail.trim() !== "" && detail.length <= DETAIL_MAX
+    && !busy && !draftBusy && !screenshotActive && attachments.every(a => a.status === "done");
 
   const uploadedAttachmentIds = () =>
     attachments
@@ -542,7 +577,6 @@ export function FeedbackDialog({
     setTitle("");
     updateDetail("");
     setStage("compose");
-    for (const a of attachments) if (a.previewUrl !== null) URL.revokeObjectURL(a.previewUrl);
     setAttachments([]);
   };
 
@@ -676,10 +710,11 @@ export function FeedbackDialog({
 
   return (
     <div
-      className={cn("fixed inset-0 z-50 flex items-center justify-center", fullscreen ? "p-0" : "p-4")}
+      className={cn("fixed inset-0 z-50 flex items-center justify-center", fullscreen ? "p-0" : "p-4", screenshot.hideDialog && "opacity-0")}
+      data-html2canvas-ignore={screenshot.hideDialog || undefined}
       data-testid="feedback-dialog-backdrop"
     >
-      <div className="absolute inset-0 bg-inverse/40" onClick={handleClose} aria-hidden />
+      <div className="absolute inset-0 bg-inverse/40" onClick={screenshot.active ? undefined : handleClose} aria-hidden />
       <div
         role="dialog"
         aria-modal="true"
@@ -866,7 +901,7 @@ export function FeedbackDialog({
             {/* FB-5——语音输入：**复用 chat composer 同一套组件**（分段胶囊按钮 + 底部状态栏），
                 不再是本文件自己攒的一份，见上方 `voice` hook 头注。 */}
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-center [&>div]:shrink-0">
                 <p className="text-11 text-muted-foreground">
                   {t("feedbackOverlay.voice.guidance")}
                 </p>
@@ -905,7 +940,7 @@ export function FeedbackDialog({
             <div
               className={cn(
                 "flex flex-col gap-1.5 rounded-md border border-dashed p-2 transition-colors",
-                dragOver ? "border-primary bg-ai-tint/20" : "border-transparent",
+                dragOver ? "border-primary bg-ai-tint/20" : "border-border",
               )}
               data-testid="feedback-attachment-dropzone"
               onDragOver={(e) => {
@@ -917,12 +952,12 @@ export function FeedbackDialog({
               onDrop={(e) => {
                 e.preventDefault();
                 setDragOver(false);
-                addAttachments(e.dataTransfer.files);
+                if (!screenshot.active && !busy && !draftBusy) addAttachments(e.dataTransfer.files);
               }}
             >
               {/* UC-17.8 R4.1：达到 5 个上限后，整个上传入口**隐藏**（不是置灰）。 */}
               {attachments.length < MAX_ATTACHMENTS ? (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -940,13 +975,15 @@ export function FeedbackDialog({
                     variant="outline"
                     size="sm"
                     className="gap-1"
+                    disabled={screenshot.active || busy || draftBusy}
                     onClick={() => fileInputRef.current?.click()}
                     data-testid="feedback-attachment-add"
                   >
                     <Paperclip aria-hidden className="h-3.5 w-3.5" />
                     {t("feedbackOverlay.attachment.add", { count: attachments.length, limit: MAX_ATTACHMENTS })}
                   </Button>
-                  <span className="text-10 text-muted-foreground">{t("feedbackOverlay.attachment.drop")}</span>
+                  {screenshot.controls}
+                  <span className="basis-full text-11 text-muted-foreground">{t("feedbackOverlay.attachment.drop")}</span>
                 </div>
               ) : (
                 <p className="text-10 text-muted-foreground" data-testid="feedback-attachment-full">{t("feedbackOverlay.attachment.full", { limit: MAX_ATTACHMENTS })}</p>
@@ -1051,6 +1088,9 @@ export function FeedbackDialog({
             )}
           </div>
           <footer className="flex shrink-0 flex-col gap-2 border-t border-border bg-card px-4 py-3">
+            {attachments.some(a => a.status === "failed") && (
+              <p role="alert" className="text-11 text-destructive">{t("feedbackOverlay.attachment.failed")}</p>
+            )}
             {stage === "compose" ? (
               <div className="flex items-center justify-end">
                 <Button
@@ -1089,6 +1129,7 @@ export function FeedbackDialog({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Link
                 href="/platform-admin/design-workbench"
+                onClick={handleClose}
                 data-testid="feedback-workbench-link"
                 className="inline-flex items-center gap-1 text-11 text-primary transition-colors duration-fast hover:underline"
               >
@@ -1139,6 +1180,7 @@ export function FeedbackDialog({
           </>
         )}
       </div>
+      {screenshot.preview}
       {/* issue #2679 ③——点开待提交附件的预览；本地 blob URL 已经在浏览器里，不需要再发请求。 */}
       {preview !== null && (
         <Modal
