@@ -186,3 +186,29 @@ export async function stopPersonalTranscription(sessionId: string,
     ...(captureId ? { body: { captureId: input.captureId } } : {}) });
   return parseSummary(raw);
 }
+
+export type SynthesizePersonalTranscriptionInput = Omit<
+  z.input<typeof operations.synthesizePersonalTranscription.in>,
+  "sessionId"
+>;
+export type PersonalTranscriptionSynthesisOutput = z.infer<
+  typeof operations.synthesizePersonalTranscription.out
+>;
+
+export async function synthesizePersonalTranscription(
+  sessionId: string,
+  input: SynthesizePersonalTranscriptionInput = {},
+  sessionToken?: string | null,
+  signal?: AbortSignal,
+): Promise<PersonalTranscriptionSynthesisOutput> {
+  const parsed = operations.synthesizePersonalTranscription.in.parse({ ...input, sessionId });
+  const { sessionId: id, ...body } = parsed;
+  const path = operations.synthesizePersonalTranscription.path.replace(":sessionId", encodeURIComponent(id));
+  const raw = await apiRequest<unknown>(path, {
+    method: operations.synthesizePersonalTranscription.method,
+    body,
+    sessionToken,
+    signal,
+  });
+  return operations.synthesizePersonalTranscription.out.parse(raw);
+}

@@ -3,10 +3,11 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
-import { ArrowDown, ArrowLeft, BrainCircuit, Check, ChevronDown, ChevronUp, Copy, Download, Mic, Pencil, Search, Square, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, BrainCircuit, Check, ChevronDown, ChevronUp, Copy, Download, FileText, ListOrdered, Mic, PanelRightClose, PanelRightOpen, Pencil, Search, Square, Star, X } from "lucide-react";
 import { distillModuleInsightsToBrain } from "@/lib/kg-cross-module-distill";
 import { personalRealtimeTranscription as C } from "@repo/contracts";
 import type { z } from "zod";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { WorkflowActionButton, WorkflowActionBar } from "@/components/research-studio/research-workflow-actions";
 import { Card } from "@/components/ui/card";
@@ -16,10 +17,30 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { LocalMicrophoneCheck } from "./local-microphone-check";
 import { LocalModelManagerButton } from "@/components/shell/local-model-manager-button";
 import { TermCorrectionDialog } from "./term-correction-dialog";
+import { TranscriptSynthesisStudio, type CanvasTemplateKey, type SummaryTemplateKey, type SynthesisSkillOption } from "./transcript-synthesis-studio";
 import { MicDevicePicker } from "@/components/chat/chat-composer-pickers";
 import type { AudioInputDevice } from "@/lib/live-recording";
 import type { PersonalTermCorrection, RealtimeAsrStreamState } from "@/lib/realtime-asr.types";
 import { formatRecordingElapsed, type RealtimeAsrFlowState } from "@/lib/realtime-asr-flow";
+import { synthesizePersonalTranscription } from "@/lib/live-personal-transcriptions";
+import {
+  buildTimelineSegmentsFromFinalized,
+  formatTranscriptTimestamp,
+  synthesizeLocalTranscriptFallback,
+  type PersonalTranscriptionSegment,
+  type PersonalTranscriptionSynthesisOutput,
+  type TranscriptSkillDeliverable,
+} from "@/lib/transcript-local-synthesis";
+import {
+  materializeTranscriptToWhiteboard,
+  readLinkedTranscriptBoards,
+  type LinkedTranscriptBoard,
+} from "@/lib/transcript-whiteboard-bridge";
+import {
+  launchTranscriptChatWithSkill,
+  loadRealSynthesisSkillEntries,
+  rankSkillEntriesForTranscript,
+} from "@/lib/transcript-skill-runner";
 import {
   computeTranscriptStats,
   formatPersonalTranscriptMarkdown,
@@ -27,6 +48,23 @@ import {
   transcriptMatchOffsets,
   triggerTextDownload,
 } from "@/lib/transcript-workspace-tools";
+
+function inferPresetTemplates(tags: readonly string[] | undefined): {
+  readonly summary: SummaryTemplateKey;
+  readonly canvas: CanvasTemplateKey;
+} {
+  const joined = (tags ?? []).join(" ").toLowerCase();
+  if (joined.includes("访谈") || joined.includes("interview") || joined.includes("调研")) {
+    return { summary: "interview_insights", canvas: "customer_journey" };
+  }
+  if (joined.includes("共创") || joined.includes("workshop") || joined.includes("脑暴")) {
+    return { summary: "workshop_synthesis", canvas: "affinity_diagram" };
+  }
+  if (joined.includes("会议") || joined.includes("meeting")) {
+    return { summary: "executive_brief", canvas: "action_board" };
+  }
+  return { summary: "executive_brief", canvas: "mind_map" };
+}
 
 type PersonalTranscriptionDetail = z.infer<typeof C.PersonalTranscriptionDetail>;
 
@@ -37,6 +75,11 @@ export function RealtimeTranscriptionWorkspace(props: React.ComponentProps<typeo
 function TranscriptionSession({
   session,
   sessionToken,
+  orgId,
+  userId,
+  projectId,
+  liveSegments = [],
+  onNavigate,
   onBack,
   streamState = "idle",
   interimSegment = "",
@@ -65,6 +108,11 @@ function TranscriptionSession({
 }: {
   session: PersonalTranscriptionDetail;
   sessionToken?: string | null;
+  orgId?: string | null;
+  userId?: string | null;
+  projectId?: string | null;
+  liveSegments?: readonly PersonalTranscriptionSegment[];
+  onNavigate?: (href: string) => void;
   onBack: () => void;
   streamState?: RealtimeAsrStreamState;
   interimSegment?: string;
@@ -92,6 +140,373 @@ function TranscriptionSession({
   onSelectDevice?: (deviceId: string | null) => void;
 }) {
   const { t, locale } = useI18n();
+  const presetTemplates = React.useMemo(() => inferPresetTemplates(session.tags), [session.tags]);
+  const [copilotOpen, setCopilotOpen] = React.useState(true);
+  const [readingView, setReadingView] = React.useState<"plain" | "timeline">("plain");
+  const [highlightedSegmentId, setHighlightedSegmentId] = React.useState<string | null>(null);
+  const [summaryTemplate, setSummaryTemplate] = React.useState<SummaryTemplateKey>(presetTemplates.summary);
+  const [canvasTemplate, setCanvasTemplate] = React.useState<CanvasTemplateKey>(presetTemplates.canvas);
+  const [autoPulseEnabled, setAutoPulseEnabled] = React.useState(true);
+  const [remoteSynthesis, setRemoteSynthesis] = React.useState<PersonalTranscriptionSynthesisOutput | null>(null);
+  const [synthesizing, setSynthesizing] = React.useState(false);
+  const [orgSkills, setOrgSkills] = React.useState<SynthesisSkillOption[]>([]);
+  const [skillsLoading, setSkillsLoading] = React.useState(false);
+  const [skillDeliverable, setSkillDeliverable] = React.useState<TranscriptSkillDeliverable | null>(null);
+  const [runningSkillId, setRunningSkillId] = React.useState<string | null>(null);
+  const [openingChatSkillId, setOpeningChatSkillId] = React.useState<string | null>(null);
+  const [creatingCanvas, setCreatingCanvas] = React.useState(false);
+  const [askingQuestion, setAskingQuestion] = React.useState(false);
+  const [timelineSpeakerFilter, setTimelineSpeakerFilter] = React.useState<string>("all");
+  const [timelineFocusOnly, setTimelineFocusOnly] = React.useState<"all" | "starred" | "insights">("all");
+  const [starredSegmentIds, setStarredSegmentIds] = React.useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = window.localStorage.getItem(`wsx.rec.starred.${session.sessionId}`);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const [linkedBoards, setLinkedBoards] = React.useState<readonly LinkedTranscriptBoard[]>(() =>
+    readLinkedTranscriptBoards(session.sessionId),
+  );
+  const lastPulseAtRef = React.useRef(0);
+  const lastPulsedSegmentCountRef = React.useRef(0);
+
+  React.useEffect(() => {
+    setLinkedBoards(readLinkedTranscriptBoards(session.sessionId));
+    setSkillDeliverable(null);
+    setRemoteSynthesis(null);
+    setHighlightedSegmentId(null);
+    setTimelineSpeakerFilter("all");
+    setTimelineFocusOnly("all");
+    try {
+      const raw = window.localStorage.getItem(`wsx.rec.starred.${session.sessionId}`);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      setStarredSegmentIds(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : []);
+    } catch {
+      setStarredSegmentIds([]);
+    }
+    lastPulseAtRef.current = 0;
+    lastPulsedSegmentCountRef.current = 0;
+  }, [session.sessionId]);
+
+  function toggleStarSegment(segmentId: string) {
+    setStarredSegmentIds((prev) => {
+      const next = prev.includes(segmentId)
+        ? prev.filter((id) => id !== segmentId)
+        : [...prev, segmentId];
+      try {
+        window.localStorage.setItem(`wsx.rec.starred.${session.sessionId}`, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota issues
+      }
+      return next;
+    });
+  }
+
+  React.useEffect(() => {
+    setRemoteSynthesis(null);
+    setSkillDeliverable(null);
+  }, [session.content]);
+
+  const timelineSegments = React.useMemo(
+    () =>
+      buildTimelineSegmentsFromFinalized({
+        finalizedText: session.content,
+        durationMs: session.durationMs,
+        liveSegments,
+      }),
+    [session.content, session.durationMs, liveSegments],
+  );
+
+  const localSynthesis = React.useMemo(
+    () =>
+      synthesizeLocalTranscriptFallback({
+        sessionId: session.sessionId,
+        title: session.name,
+        finalizedText: session.content,
+        durationMs: session.durationMs,
+        isLiveSnapshot: streamState === "recording" || streamState === "stopping",
+        input: {
+          mode: streamState === "recording" ? "live_pulse" : "full_summary",
+          templateId: summaryTemplate,
+          canvasTemplateId: canvasTemplate,
+          locale: locale === "zh-CN" ? "zh-CN" : "en-US",
+          liveSegments: liveSegments.length > 0 ? [...liveSegments] : undefined,
+        },
+      }),
+    [session.sessionId, session.name, session.content, session.durationMs, streamState, summaryTemplate, canvasTemplate, locale, liveSegments],
+  );
+
+  const effectiveSynthesis = remoteSynthesis ?? localSynthesis;
+
+  const requestRemoteSynthesis = React.useCallback(
+    async (mode: "live_pulse" | "full_summary") => {
+      if (!sessionToken || localOnly || (!session.content.trim() && liveSegments.length === 0)) return;
+      setSynthesizing(true);
+      try {
+        const res = await synthesizePersonalTranscription(
+          session.sessionId,
+          {
+            mode,
+            templateId: summaryTemplate,
+            canvasTemplateId: canvasTemplate,
+            locale: locale === "zh-CN" ? "zh-CN" : "en-US",
+            ...(liveSegments.length > 0 ? { liveSegments: [...liveSegments] } : {}),
+          },
+          sessionToken,
+        );
+        setRemoteSynthesis(res);
+      } catch {
+        // Silently preserve deterministic synthesis when offline or unconfigured
+      } finally {
+        setSynthesizing(false);
+      }
+    },
+    [sessionToken, localOnly, session.sessionId, session.content, summaryTemplate, canvasTemplate, locale, liveSegments],
+  );
+
+  // Automatic real-time rolling pulse: triggers every >= 3 new finalized segments with >= 20s cooldown
+  React.useEffect(() => {
+    if (streamState !== "recording" || !autoPulseEnabled || !sessionToken || localOnly) return;
+    const count = timelineSegments.length;
+    if (count === 0 || count - lastPulsedSegmentCountRef.current < 3) return;
+    const now = Date.now();
+    const elapsed = now - lastPulseAtRef.current;
+    const fire = () => {
+      lastPulseAtRef.current = Date.now();
+      lastPulsedSegmentCountRef.current = count;
+      void requestRemoteSynthesis("live_pulse");
+    };
+    if (elapsed >= 20_000) {
+      fire();
+      return;
+    }
+    const timer = window.setTimeout(fire, 20_000 - elapsed);
+    return () => window.clearTimeout(timer);
+  }, [streamState, autoPulseEnabled, sessionToken, localOnly, timelineSegments.length, requestRemoteSynthesis]);
+
+  // Post-session synthesis refresh once finalized content is available in idle mode
+  React.useEffect(() => {
+    if (streamState !== "idle" || !sessionToken || localOnly || !session.content.trim()) return;
+    const timer = window.setTimeout(() => {
+      void requestRemoteSynthesis("full_summary");
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [streamState, sessionToken, localOnly, session.content, summaryTemplate, canvasTemplate, requestRemoteSynthesis]);
+
+  // Load real organization-enabled WorkspaceX Skills
+  React.useEffect(() => {
+    if (!sessionToken || localOnly || !orgId || orgId === "guest-local-org") {
+      setOrgSkills([]);
+      return;
+    }
+    let active = true;
+    setSkillsLoading(true);
+    void loadRealSynthesisSkillEntries(orgId, locale)
+      .then((entries) => {
+        if (!active) return;
+        setOrgSkills(
+          entries.map((e) => ({
+            skillId: e.skillId,
+            name: e.name,
+            description: e.description,
+            orgId: e.orgId,
+            tags: e.tags,
+            enabled: e.enabled,
+            mountableInChat: e.mountableInChat,
+          })),
+        );
+      })
+      .catch(() => {
+        if (active) setOrgSkills([]);
+      })
+      .finally(() => {
+        if (active) setSkillsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [sessionToken, localOnly, orgId, locale]);
+
+  const rankedSkills = React.useMemo(
+    () => rankSkillEntriesForTranscript(orgSkills, session.content, session.tags ?? []),
+    [orgSkills, session.content, session.tags],
+  );
+
+  function navigateTo(href: string) {
+    if (onNavigate) {
+      onNavigate(href);
+      return;
+    }
+    if (typeof window !== "undefined") {
+      window.location.assign(href);
+    }
+  }
+
+  function handleJumpToTimestamp(timestampMs: number) {
+    if (timelineSegments.length === 0) return;
+    setSearchQuery("");
+    setReadingView("timeline");
+    let best = timelineSegments[0]!;
+    let minDiff = Math.abs(best.startMs - timestampMs);
+    for (const seg of timelineSegments) {
+      const diff = Math.abs(seg.startMs - timestampMs);
+      if (diff < minDiff) {
+        best = seg;
+        minDiff = diff;
+      }
+    }
+    setHighlightedSegmentId(best.segmentId);
+    window.setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(`[data-segment-id="${best.segmentId}"]`);
+      el?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    }, 40);
+  }
+
+  async function handleAskQuestion(question: string) {
+    const q = question.trim();
+    if (!q || !sessionToken || localOnly) return;
+    setAskingQuestion(true);
+    try {
+      const res = await synthesizePersonalTranscription(
+        session.sessionId,
+        {
+          mode: streamState === "recording" ? "live_pulse" : "full_summary",
+          templateId: summaryTemplate,
+          canvasTemplateId: canvasTemplate,
+          question: q,
+          locale: locale === "zh-CN" ? "zh-CN" : "en-US",
+          ...(liveSegments.length > 0 ? { liveSegments: [...liveSegments] } : {}),
+        },
+        sessionToken,
+      );
+      setRemoteSynthesis(res);
+    } catch {
+      // Studio automatically computes offline grounded answer when remote unavailable
+    } finally {
+      setAskingQuestion(false);
+    }
+  }
+
+  async function handleRunSkillInline(skillId: string, options: { redactPii: boolean }) {
+    const chosen = rankedSkills.find((s) => s.skillId === skillId);
+    setRunningSkillId(skillId);
+    try {
+      if (sessionToken && !localOnly) {
+        const res = await synthesizePersonalTranscription(
+          session.sessionId,
+          {
+            mode: "skill_brief",
+            templateId: summaryTemplate,
+            canvasTemplateId: canvasTemplate,
+            skillId,
+            skillName: chosen?.name ?? skillId,
+            skillInstructions: chosen?.description,
+            redactPii: options.redactPii,
+            locale: locale === "zh-CN" ? "zh-CN" : "en-US",
+            ...(liveSegments.length > 0 ? { liveSegments: [...liveSegments] } : {}),
+          },
+          sessionToken,
+        );
+        if (res.skillDeliverable) {
+          setSkillDeliverable(res.skillDeliverable);
+          return;
+        }
+      }
+      const localRes = synthesizeLocalTranscriptFallback({
+        sessionId: session.sessionId,
+        title: session.name,
+        finalizedText: session.content,
+        durationMs: session.durationMs,
+        input: {
+          mode: "skill_brief",
+          templateId: summaryTemplate,
+          canvasTemplateId: canvasTemplate,
+          skillId,
+          skillName: chosen?.name ?? skillId,
+          redactPii: options.redactPii,
+          locale: locale === "zh-CN" ? "zh-CN" : "en-US",
+          liveSegments: liveSegments.length > 0 ? [...liveSegments] : undefined,
+        },
+      });
+      setSkillDeliverable(localRes.skillDeliverable);
+    } catch {
+      const fallbackRes = synthesizeLocalTranscriptFallback({
+        sessionId: session.sessionId,
+        title: session.name,
+        finalizedText: session.content,
+        durationMs: session.durationMs,
+        input: {
+          mode: "skill_brief",
+          skillId,
+          skillName: chosen?.name ?? skillId,
+          redactPii: options.redactPii,
+          locale: locale === "zh-CN" ? "zh-CN" : "en-US",
+        },
+      });
+      setSkillDeliverable(fallbackRes.skillDeliverable);
+    } finally {
+      setRunningSkillId(null);
+    }
+  }
+
+  async function handleOpenSkillInChat(skillId: string, options: { redactPii: boolean }) {
+    const chosen = rankedSkills.find((s) => s.skillId === skillId);
+    setOpeningChatSkillId(skillId);
+    try {
+      const launched = await launchTranscriptChatWithSkill({
+        skillId,
+        skillName: chosen?.name ?? skillId,
+        title: session.name,
+        finalizedText: session.content,
+        synthesis: effectiveSynthesis,
+        redactPii: options.redactPii,
+        locale,
+        orgId,
+        userId,
+        projectId,
+      });
+      navigateTo(launched.chatHref);
+    } finally {
+      setOpeningChatSkillId(null);
+    }
+  }
+
+  async function handleCreateWhiteboard(selectedTemplate: CanvasTemplateKey) {
+    const canvasSource =
+      effectiveSynthesis.canvas.templateId === selectedTemplate
+        ? effectiveSynthesis.canvas
+        : synthesizeLocalTranscriptFallback({
+            sessionId: session.sessionId,
+            title: session.name,
+            finalizedText: session.content,
+            durationMs: session.durationMs,
+            input: {
+              canvasTemplateId: selectedTemplate,
+              templateId: summaryTemplate,
+              locale: locale === "zh-CN" ? "zh-CN" : "en-US",
+              liveSegments: liveSegments.length > 0 ? [...liveSegments] : undefined,
+            },
+          }).canvas;
+    setCreatingCanvas(true);
+    try {
+      const board = await materializeTranscriptToWhiteboard({
+        sessionId: session.sessionId,
+        canvas: canvasSource,
+        orgId: localOnly ? null : orgId,
+        userId: localOnly ? null : userId,
+        projectId,
+        forceGuest: Boolean(localOnly),
+      });
+      setLinkedBoards(readLinkedTranscriptBoards(session.sessionId));
+      navigateTo(board.url);
+    } finally {
+      setCreatingCanvas(false);
+    }
+  }
   const [distillingBrain, setDistillingBrain] = React.useState(false);
   const [brainResult, setBrainResult] = React.useState<number | "error" | "unavailable" | null>(null);
   const brainRevision = React.useRef(0);
@@ -428,6 +843,22 @@ function TranscriptionSession({
             <MicDevicePicker devices={devices} selectedDeviceId={selectedDeviceId}
               disabled={recording || busy} onSelect={onSelectDevice} testIdPrefix="rec" side="down" />
             <Button ref={micCheckOpener} type="button" size="sm" variant="outline" disabled={recording || busy || checkingMic} onClick={() => setCheckingMic(true)}>{t("rec.micCheck.open")}</Button>
+            {!editing && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                data-testid="rec-copilot-toggle"
+                onClick={() => setCopilotOpen((prev) => !prev)}
+              >
+                {copilotOpen ? (
+                  <PanelRightClose aria-hidden className="size-4" />
+                ) : (
+                  <PanelRightOpen aria-hidden className="size-4" />
+                )}
+                {t(copilotOpen ? "rec.copilot.toggleHide" : "rec.copilot.toggleShow")}
+              </Button>
+            )}
             <div className={streamState === "recording" || streamState === "stopping" ? "inline-flex items-center gap-2" : "hidden"}>
               <div className={streamState === "recording" ? "flex items-end gap-0.5" : "hidden"} role="meter" aria-label={t("rec.workspace.level")}
                 aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(inputLevel * 100)}
@@ -498,7 +929,8 @@ function TranscriptionSession({
         </div>}
         {connectionNotice && <p role="status" className="text-12 text-muted-foreground">{connectionNotice}</p>}
 
-        <Card className={`flex min-w-0 flex-1 flex-col p-3 sm:p-4 ${editing ? "min-h-80" : "min-h-64"}`} data-testid="rec-live-transcript">
+        <div className={`grid min-h-0 flex-1 grid-cols-1 gap-4 ${copilotOpen && !editing ? "lg:grid-cols-12" : ""}`}>
+        <Card className={`flex min-w-0 flex-1 flex-col p-3 sm:p-4 ${editing ? "min-h-80" : "min-h-64"} ${copilotOpen && !editing ? "lg:col-span-7" : ""}`} data-testid="rec-live-transcript">
           <div className="shrink-0 border-b border-border pb-2 sm:pb-3">
             <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
               <div className="min-w-0">
@@ -513,6 +945,30 @@ function TranscriptionSession({
                         minutes: transcriptStats.readingMinutes,
                       })}
                     </span>
+                  )}
+                  {!editing && timelineSegments.length > 0 && (
+                    <div className="inline-flex items-center gap-1 rounded-md bg-muted/60 p-0.5">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant={readingView === "plain" ? "primary" : "ghost"}
+                        data-testid="rec-view-plain"
+                        onClick={() => setReadingView("plain")}
+                      >
+                        <FileText aria-hidden className="size-3" />
+                        {t("rec.view.plain")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant={readingView === "timeline" ? "primary" : "ghost"}
+                        data-testid="rec-view-timeline"
+                        onClick={() => setReadingView("timeline")}
+                      >
+                        <ListOrdered aria-hidden className="size-3" />
+                        {t("rec.view.timeline")}
+                      </Button>
+                    </div>
                   )}
                 </div>
                 <p data-testid="rec-live-reading-hint" id={localOnly ? "rec-local-hint" : undefined} className="mt-1 text-12 text-muted-foreground">{readingHint}{activeInterim && <> {t("rec.workspace.confirmedOnly")}</>}</p>
@@ -674,18 +1130,176 @@ function TranscriptionSession({
                 }} data-testid="rec-live-scroll" role="region"
                 aria-label={t("rec.workspace.transcript")} tabIndex={0}
                 className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg bg-card p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <p data-testid="rec-live-content" className="w-full whitespace-pre-wrap text-left break-words text-base leading-8 [overflow-wrap:anywhere]">
-                  {searchQuery.trim()
-                    ? searchResult.parts.map((part, i) =>
-                        part.match
-                          ? <mark key={i} ref={part.active ? activeMark : undefined} aria-current={part.active || undefined}
-                              className={part.active ? "rounded bg-primary text-primary-foreground" : "rounded bg-accent text-accent-foreground"}>{part.text}</mark>
-                          : <React.Fragment key={i}>{part.text}</React.Fragment>,
-                      )
-                    : session.content}
-                  {session.content && activeInterim ? " " : ""}
-                  {activeInterim && <span data-testid="rec-live-interim" className="text-muted-foreground underline decoration-dashed underline-offset-4">{activeInterim}</span>}
-                </p>
+                {readingView === "timeline" && !searchQuery.trim() && timelineSegments.length > 0 ? (
+                  <div data-testid="rec-timeline-list" className="flex flex-col gap-2.5 p-1">
+                    <div
+                      data-testid="rec-timeline-filter-bar"
+                      className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5"
+                    >
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant={timelineSpeakerFilter === "all" && timelineFocusOnly === "all" ? "secondary" : "ghost"}
+                          data-testid="rec-speaker-filter-all"
+                          onClick={() => {
+                            setTimelineSpeakerFilter("all");
+                            setTimelineFocusOnly("all");
+                          }}
+                        >
+                          {locale === "zh-CN" ? "全部原声" : "All"}
+                        </Button>
+                        {effectiveSynthesis.speakers.length > 1 &&
+                          effectiveSynthesis.speakers.slice(0, 6).map((sp, sIdx) => (
+                            <Button
+                              key={sp.speaker}
+                              type="button"
+                              size="xs"
+                              variant={timelineSpeakerFilter === sp.speaker ? "primary" : "ghost"}
+                              data-testid={`rec-speaker-filter-${sIdx}`}
+                              onClick={() =>
+                                setTimelineSpeakerFilter((cur) => (cur === sp.speaker ? "all" : sp.speaker))
+                              }
+                            >
+                              {`${sp.speaker} (${sp.turns})`}
+                            </Button>
+                          ))}
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant={timelineFocusOnly === "insights" ? "primary" : "ghost"}
+                          data-testid="rec-filter-insights"
+                          onClick={() =>
+                            setTimelineFocusOnly((cur) => (cur === "insights" ? "all" : "insights"))
+                          }
+                        >
+                          {locale === "zh-CN" ? "决策与待办" : "Key Insights"}
+                        </Button>
+                        {starredSegmentIds.length > 0 && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant={timelineFocusOnly === "starred" ? "primary" : "ghost"}
+                            data-testid="rec-filter-starred"
+                            onClick={() =>
+                              setTimelineFocusOnly((cur) => (cur === "starred" ? "all" : "starred"))
+                            }
+                          >
+                            <Star aria-hidden className="size-3 fill-current" />
+                            {`${locale === "zh-CN" ? "星标" : "Starred"} (${starredSegmentIds.length})`}
+                          </Button>
+                        )}
+                      </div>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        data-testid="rec-pin-latest-moment"
+                        onClick={() => {
+                          const latest = timelineSegments[timelineSegments.length - 1];
+                          if (latest) {
+                            if (!starredSegmentIds.includes(latest.segmentId)) {
+                              toggleStarSegment(latest.segmentId);
+                            }
+                            setHighlightedSegmentId(latest.segmentId);
+                          }
+                        }}
+                      >
+                        <Star aria-hidden className="size-3" />
+                        {locale === "zh-CN" ? "标记最新重点" : "Star Latest"}
+                      </Button>
+                    </div>
+
+                    {timelineSegments
+                      .filter((seg) => {
+                        if (timelineSpeakerFilter !== "all" && seg.speaker !== timelineSpeakerFilter) {
+                          return false;
+                        }
+                        if (timelineFocusOnly === "starred") {
+                          return starredSegmentIds.includes(seg.segmentId);
+                        }
+                        if (timelineFocusOnly === "insights") {
+                          return (
+                            effectiveSynthesis.decisions.some((d) => d.segmentId === seg.segmentId) ||
+                            effectiveSynthesis.actionItems.some((a) => a.segmentId === seg.segmentId) ||
+                            effectiveSynthesis.risks.some((r) => r.segmentId === seg.segmentId)
+                          );
+                        }
+                        return true;
+                      })
+                      .map((seg) => {
+                      const isHighlighted = highlightedSegmentId === seg.segmentId;
+                      const isStarred = starredSegmentIds.includes(seg.segmentId);
+                      const isDec = effectiveSynthesis.decisions.some((d) => d.segmentId === seg.segmentId);
+                      const isAct = effectiveSynthesis.actionItems.some((a) => a.segmentId === seg.segmentId);
+                      const isRisk = effectiveSynthesis.risks.some((r) => r.segmentId === seg.segmentId);
+                      return (
+                        <div
+                          key={seg.segmentId}
+                          data-segment-id={seg.segmentId}
+                          data-testid={`rec-timeline-seg-${seg.ordinal}`}
+                          onClick={() => setHighlightedSegmentId(seg.segmentId)}
+                          className={`flex flex-col gap-1 rounded-lg border p-3 transition-colors ${
+                            isHighlighted
+                              ? "border-primary bg-accent/40 ring-2 ring-primary"
+                              : "border-border bg-background hover:bg-muted/40"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="rounded bg-muted px-2 py-0.5 font-mono text-11 text-primary">
+                                {formatTranscriptTimestamp(seg.startMs)}
+                              </span>
+                              <span className="text-12 font-semibold text-foreground">{seg.speaker}</span>
+                              {isDec && <Badge tone="success">{locale === "zh-CN" ? "决策" : "Decision"}</Badge>}
+                              {isAct && <Badge tone="warning">{locale === "zh-CN" ? "待办" : "Action"}</Badge>}
+                              {isRisk && <Badge tone="danger">{locale === "zh-CN" ? "痛点" : "Risk"}</Badge>}
+                            </div>
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant={isStarred ? "secondary" : "ghost"}
+                              data-testid={`rec-star-seg-${seg.ordinal}`}
+                              aria-pressed={isStarred}
+                              aria-label={locale === "zh-CN" ? "星标重点原声" : "Star key moment"}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleStarSegment(seg.segmentId);
+                              }}
+                              className="h-6 px-1.5"
+                            >
+                              <Star aria-hidden className={`size-3.5 ${isStarred ? "fill-current text-primary" : "text-muted-foreground"}`} />
+                            </Button>
+                          </div>
+                          <p className="whitespace-pre-wrap break-words text-14 leading-7 text-foreground [overflow-wrap:anywhere]">
+                            {seg.text}
+                          </p>
+                        </div>
+                      );
+                    })}
+                    {activeInterim && (
+                      <div className="rounded-lg border border-dashed border-border bg-muted/20 p-3">
+                        <span data-testid="rec-live-interim" className="text-14 text-muted-foreground underline decoration-dashed underline-offset-4">
+                          {activeInterim}
+                        </span>
+                      </div>
+                    )}
+                    <p data-testid="rec-live-content" className="sr-only">{session.content}</p>
+                  </div>
+                ) : (
+                  <p data-testid="rec-live-content" className="w-full whitespace-pre-wrap text-left break-words text-base leading-8 [overflow-wrap:anywhere]">
+                    {searchQuery.trim()
+                      ? searchResult.parts.map((part, i) =>
+                          part.match
+                            ? <mark key={i} ref={part.active ? activeMark : undefined} aria-current={part.active || undefined}
+                                className={part.active ? "rounded bg-primary text-primary-foreground" : "rounded bg-accent text-accent-foreground"}>{part.text}</mark>
+                            : <React.Fragment key={i}>{part.text}</React.Fragment>,
+                        )
+                      : session.content}
+                    {session.content && activeInterim ? " " : ""}
+                    {activeInterim && <span data-testid="rec-live-interim" className="text-muted-foreground underline decoration-dashed underline-offset-4">{activeInterim}</span>}
+                  </p>
+                )}
               </div>
               {followTranscript && (scrolledAway || browsingMatches) && (
                 <Button
@@ -722,6 +1336,56 @@ function TranscriptionSession({
             </div>
           )}
         </Card>
+
+        {copilotOpen && !editing && (
+          <aside className="min-w-0 lg:col-span-5">
+            <TranscriptSynthesisStudio
+              orgId={orgId ?? "guest-local-org"}
+              locale={locale}
+              sessionId={session.sessionId}
+              sessionToken={sessionToken}
+              title={session.name}
+              finalizedText={session.content}
+              durationMs={session.durationMs}
+              liveSegments={liveSegments}
+              synthesis={effectiveSynthesis}
+              synthesizing={synthesizing}
+              enableLivePulse
+              isRecording={streamState === "recording" || streamState === "stopping"}
+              autoPulseEnabled={autoPulseEnabled}
+              onToggleAutoPulse={() => setAutoPulseEnabled((prev) => !prev)}
+              onRefreshSynthesis={() =>
+                void requestRemoteSynthesis(streamState === "recording" ? "live_pulse" : "full_summary")
+              }
+              initialSummaryTemplate={presetTemplates.summary}
+              initialCanvasTemplate={presetTemplates.canvas}
+              onSummaryTemplateChange={setSummaryTemplate}
+              onCanvasTemplateChange={setCanvasTemplate}
+              skills={rankedSkills}
+              skillsLoading={skillsLoading}
+              skillDeliverable={skillDeliverable}
+              runningSkillId={runningSkillId}
+              openingChatSkillId={openingChatSkillId}
+              onJumpToTimestamp={handleJumpToTimestamp}
+              onRunSkill={(skillId, opts) => void handleRunSkillInline(skillId, opts)}
+              onOpenSkillInChat={(skillId, opts) => void handleOpenSkillInChat(skillId, opts)}
+              onCreateCanvas={(tpl) => void handleCreateWhiteboard(tpl)}
+              creatingCanvas={creatingCanvas}
+              linkedBoards={linkedBoards}
+              askingQuestion={askingQuestion}
+              onAskQuestion={(q) => void handleAskQuestion(q)}
+              onExportMarkdown={(md) => {
+                const safe = (session.name || "transcript-summary").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 72);
+                triggerTextDownload(`${safe}-summary.md`, md, "text/markdown;charset=utf-8");
+              }}
+              onExportActionsCsv={(csv) => {
+                const safe = (session.name || "transcript-actions").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 72);
+                triggerTextDownload(`${safe}-actions.csv`, csv, "text/csv;charset=utf-8");
+              }}
+            />
+          </aside>
+        )}
+        </div>
       </div>
       <Dialog open={reconnectableError && Boolean(errorMessage) && !errorDialogDismissed} onOpenChange={(open) => { if (!open) setErrorDialogDismissed(true); }}>
         <DialogContent onOpenAutoFocus={() => { reconnectOpener.current = window.document.activeElement as HTMLElement | null; }}

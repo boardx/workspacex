@@ -53,6 +53,7 @@ import {
   HttpStatus,
   Inject,
   NotFoundException,
+  Optional,
   Param,
   Patch,
   Post,
@@ -137,6 +138,14 @@ import {
 } from "../../application/recording/personal-transcription-ports";
 import { REALTIME_ASR_TICKET_STORE, type RealtimeAsrTicketStore } from "../../application/recording/personal-realtime-asr";
 import { ASR_PROVIDER, type AsrProviderPort } from "../../application/recording/asr-ports";
+import {
+  synthesizePersonalTranscription,
+  TRANSCRIPT_SYNTHESIS_MODEL_PORT,
+  type TranscriptSynthesisModelPort,
+} from "../../application/recording/personal-transcription-synthesis";
+
+const SynthesizePersonalBody = PersonalC.operations.synthesizePersonalTranscription.in.omit({ sessionId: true });
+type SynthesizePersonalBodyType = typeof SynthesizePersonalBody._type;
 
 type StartBody = typeof C.operations.startRecording.in._type;
 type EndBody = typeof C.operations.endRecording.in._type;
@@ -189,6 +198,9 @@ export class RecordingController {
     private readonly personalTranscriptions: PersonalTranscriptionRepository,
     @Inject(REALTIME_ASR_TICKET_STORE) private readonly personalAsrTickets: RealtimeAsrTicketStore,
     @Inject(ASR_PROVIDER) private readonly personalAsr: AsrProviderPort,
+    @Optional()
+    @Inject(TRANSCRIPT_SYNTHESIS_MODEL_PORT)
+    private readonly synthesisModel?: TranscriptSynthesisModelPort,
   ) {}
 
   private personalDependencies() {
@@ -221,6 +233,30 @@ export class RecordingController {
       ...this.personalDependencies(),tickets:this.personalAsrTickets,ids:this.ids,isConfigured:()=>this.personalAsr.isConfigured()},
       {userId:principal.userId,orgId:toOrgId(principal.orgId),transcriptionId:sessionId}));}
     catch(error){this.personalError(error);}
+  }
+
+  @Post(PersonalC.operations.synthesizePersonalTranscription.path)
+  @HttpCode(HttpStatus.OK)
+  async synthesizePersonal(
+    @CurrentPrincipal() principal: Principal,
+    @Param("sessionId") sessionId: string,
+    @Body(new ZodBodyPipe(SynthesizePersonalBody))
+    body: SynthesizePersonalBodyType,
+  ) {
+    assertPrincipal(principal);
+    try {
+      const result = await synthesizePersonalTranscription(
+        {
+          ...this.personalDependencies(),
+          model: this.synthesisModel,
+        },
+        { userId: principal.userId, orgId: toOrgId(principal.orgId) },
+        { ...body, sessionId },
+      );
+      return PersonalC.operations.synthesizePersonalTranscription.out.parse(result);
+    } catch (error) {
+      this.personalError(error);
+    }
   }
 
   @Post(PersonalC.operations.createPersonalTranscription.path)
