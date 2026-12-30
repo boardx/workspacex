@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { test, expect, type Page, type TestInfo, type Browser } from "@playwright/test";
+import { HuddleSession, MeetingDetail, operations } from "@repo/contracts/workspace-messaging";
 import { FULLSTACK_E2E as users } from "./fullstack-smoke-fixture";
+import { createSurveyOrganization, surveyAccountFixture, switchSurveyOrganization } from "./support/survey-owned-organization";
 
 test.use({
   permissions: ["camera", "microphone"],
@@ -635,6 +637,13 @@ test("R10 逐字稿和历史报告", async ({ page }, info) => {
   await expect(page.locator(".wr-quote p")).toHaveText(quote);
 });
 
+async function cameraAndMic(p: Page) {
+  await p.getByTestId("lobby-cam").click();
+  await p.getByTestId("lobby-mic").click();
+  await expect(p.getByTestId("lobby-camera-size")).toContainText("×");
+  await expect(p.getByTestId("lobby-mic")).toHaveAttribute("aria-pressed", "true");
+}
+
 test("独立快速会议可直接确认，改名后跨模块保持同一双向音视频通话", async ({
   page, browser, baseURL,
 }, info) => {
@@ -647,12 +656,6 @@ test("独立快速会议可直接确认，改名后跨模块保持同一双向�
     await id("meeting-title-input").fill(title);
     await id("meeting-title-save").click();
     await expect(id("meeting-title-input")).toHaveCount(0);
-  };
-  const cameraAndMic = async (p: Page) => {
-    await p.getByTestId("lobby-cam").click();
-    await p.getByTestId("lobby-mic").click();
-    await expect(p.getByTestId("lobby-camera-size")).toContainText("×");
-    await expect(p.getByTestId("lobby-mic")).toHaveAttribute("aria-pressed", "true");
   };
   try {
     await signIn(page, users.email, users.password);
@@ -822,3 +825,294 @@ test("9 位号与旧邀请可加入同一场，虚化及自定义背景随视频
     await peer.close();
   }
 });
+
+for (const linked of [false, true]) {
+  test(`${linked ? "关联" : "独立"}会议最小化后切换组织，双端保持同一音视频轨道、计时和主持人身份`, async ({
+    page, browser, baseURL,
+  }, info) => {
+    test.setTimeout(240000);
+    // Use a disposable verified account. Never add a second organization to the
+    // shared smoke accounts, whose other tests require single-org membership.
+    const fixture = surveyAccountFixture();
+    const peer = await browser.newPage({ baseURL, locale: "zh-CN", permissions: ["microphone", "camera"] });
+    const id = (key: string) => page.getByTestId(key);
+    const remote = (p: Page) => p.locator(".mt-tile video:not(.mirror)");
+    const frames = (p: Page) => remote(p).evaluate((v: HTMLVideoElement) => v.getVideoPlaybackQuality().totalVideoFrames);
+    const audio = (p: Page) => p.locator("audio").filter({ visible: false });
+    const playerTime = (p: Page) => audio(p).evaluate((a: HTMLAudioElement) => a.paused ? -1 : a.currentTime);
+    const timer = async () => {
+      const value = await page.locator(".mt-time, .mt-resume small").innerText();
+      return value.slice(0, 8).split(":").reduce((seconds, part) => 60 * seconds + Number(part), 0);
+    };
+    try {
+      const account = fixture.seed();
+      const identity = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/identity/me"));
+      const [headers] = await Promise.all([
+        signIn(page, account.email, account.password),
+        signIn(peer, users.memberEmail, users.memberPassword),
+      ]);
+      const identityUrl = (await identity).url();
+      const secondOrg = await createSurveyOrganization(page, identityUrl);
+      expect(secondOrg).not.toBe(account.orgId);
+      await expect(page).toHaveURL(/\/projects(?:\?.*)?$/, { timeout: 90000 });
+      let sourceRoom: string | undefined;
+      if (linked) {
+        const created = await page.request.post("/__fullstack_api" + operations.createChannel.path, {
+          headers, data: { name: "切组回归频道", kind: "private_channel" },
+        });
+        expect(created.ok()).toBe(true);
+        sourceRoom = operations.createChannel.out.parse(await created.json()).roomId;
+      }
+      await page.goto("/workspace/meetings");
+      await id("open-quick").click();
+      if (sourceRoom) {
+        await id("quick-invite").click();
+        await id("quick-room").selectOption(sourceRoom);
+      }
+      await cameraAndMic(page);
+      const path = sourceRoom ? operations.startOrJoinHuddle.path.replace(":roomId", sourceRoom) : operations.startInstantMeeting.path;
+      const started = page.waitForResponse((r) => r.url().endsWith(path));
+      await id("join-meeting").click();
+      const original = HuddleSession.parse(await (await started).json());
+      expect(original.hostUserId).toBe(account.userId);
+      await id("meeting-invite").click();
+      const link = await page.getByLabel("会议链接").inputValue();
+      await page.getByRole("button", { name: "关闭", exact: true }).last().click();
+      await peer.goto(link);
+      await expect(peer.getByLabel("会议主题")).toHaveValue(original.title);
+      await cameraAndMic(peer);
+      await peer.getByTestId("join-meeting").click();
+
+      // Retain track objects, not just IDs. The host video elements are expected
+      // to be re-created on restore, but a replacement stream must fail.
+      const checks = await Promise.all([page, peer].map(async (p) => {
+        await expect.poll(() => frames(p), { timeout: 30000 }).toBeGreaterThan(1);
+        await expect.poll(() => playerTime(p)).toBeGreaterThan(0);
+        const tracks = await Promise.all([p.locator(".mt-tile video.mirror"), remote(p), audio(p)].map(async (element) => {
+          const before = await element.evaluateHandle((el: HTMLMediaElement) => (el.srcObject as MediaStream).getTracks()[0]!);
+          return async () => {
+            expect(await element.evaluate((el: HTMLMediaElement, originalTrack) =>
+              originalTrack.readyState === "live" && (el.srcObject as MediaStream).getTracks()[0] === originalTrack, before,
+            )).toBe(true);
+          };
+        }));
+        const time = await playerTime(p);
+        return async () => {
+          for (const sameTrack of tracks) await sameTrack();
+          await expect.poll(() => playerTime(p)).toBeGreaterThan(time);
+          const count = await frames(p);
+          await expect.poll(() => frames(p)).toBeGreaterThan(count);
+        };
+      }));
+      const elapsed = await timer();
+      await id("minimize-meeting").click();
+      const decoded = await frames(peer);
+      await switchSurveyOrganization(page, identityUrl, account.orgId);
+      await expect(page).toHaveURL(/\/projects(?:\?.*)?$/, { timeout: 90000 });
+      await expect(id("resume-meeting")).toContainText(original.title);
+      await expect.poll(timer).toBeGreaterThan(elapsed);
+      await expect.poll(() => frames(peer)).toBeGreaterThan(decoded);
+      await page.screenshot({ path: info.outputPath("switched-org-mini.png") });
+      await id("resume-meeting").click();
+      await expect(id("meeting-tile")).toHaveCount(2);
+      for (const check of checks) await check();
+      const session = await page.evaluate(() => JSON.parse(localStorage.getItem("wsx.session") ?? "null"));
+      expect(session).toMatchObject({ currentOrgId: account.orgId, userId: account.userId });
+      const token = await page.evaluate(() => localStorage.getItem("wsx.sessionToken"));
+      const report = await page.request.get("/__fullstack_api" + operations.getMeeting.path.replace(":huddleId", original.huddleId), {
+        headers: { authorization: "Bearer " + token },
+      });
+      const live = MeetingDetail.parse(await report.json()).session;
+      expect(live?.roomId).toBe(original.huddleId);
+      await expect(id("meeting-chat")).toHaveCount(0);
+      expect(live).toMatchObject({ huddleId: original.huddleId, startedAt: original.startedAt, hostUserId: account.userId });
+      expect(live?.participants.find((p) => p.userId === account.userId)?.joinedAt).toBe(original.participants[0]!.joinedAt);
+      await id("meeting-hand").click();
+      await expect(peer.getByTestId("meeting-members").locator(".mt-hands")).toHaveText("1");
+      if (sourceRoom) {
+        await id("minimize-meeting").click();
+        await switchSurveyOrganization(page, identityUrl, secondOrg);
+        await id("resume-meeting").click();
+        await expect(id("meeting-chat")).toBeVisible();
+        await expect(peer.getByTestId("meeting-chat")).toHaveCount(0);
+        for (const check of checks) await check();
+        await id("meeting-hand").click();
+        await expect(peer.getByTestId("meeting-members").locator(".mt-hands")).toHaveCount(0);
+
+        // Delay only the identity response. The server has switched already
+        // while the mini window still has the original channel address.
+        await id("minimize-meeting").click();
+        const newIdentity = (url: URL) => url.pathname.endsWith("/identity/me") &&
+          url.searchParams.get("orgId") === account.orgId;
+        let resumeIdentity!: () => void;
+        const pause = new Promise<void>((resolve) => { resumeIdentity = resolve; });
+        await page.route(newIdentity, async (route) => {
+          await pause;
+          await route.continue();
+        }, { times: 1 });
+        try {
+          const pending = page.waitForRequest((request) => newIdentity(new URL(request.url())));
+          await id("org-switcher").click();
+          await id(`org-switcher-option-${account.orgId}`).click();
+          await pending;
+          const patch = page.waitForResponse((r) => r.request().method() === "PATCH" &&
+            r.url().endsWith("/huddle/me") && r.request().postDataJSON()?.muted === true);
+          await page.locator(".mt-mini").getByRole("button", { name: "静音", exact: true }).click();
+          const response = await patch;
+          expect(response.ok()).toBe(true);
+          expect(HuddleSession.parse(await response.json())).toMatchObject({ roomId: original.huddleId, standalone: true });
+        } finally {
+          resumeIdentity();
+        }
+        await expect.poll(() => page.evaluate(() =>
+          JSON.parse(localStorage.getItem("wsx.session") ?? "null")?.currentOrgId)).toBe(account.orgId);
+        await id("resume-meeting").click();
+        await expect(id("meeting-mic")).toHaveText("解除静音");
+        await expect(id("meeting-chat")).toHaveCount(0);
+      }
+      await id("meeting-end").click();
+      await id("end-for-all").click();
+      for (const p of [page, peer]) await expect(p.getByTestId("meeting-report")).toContainText(original.title);
+    } finally {
+      await peer.close();
+      fixture.cleanup();
+    }
+  });
+}
+
+// These identities each have exactly one organization. Switching the invitee
+// to the host's tenant (or granting them membership) must never be necessary.
+async function expectAccount(page: Page, userId: string, orgId: string) {
+  const account = await page.evaluate(() => JSON.parse(localStorage.getItem("wsx.session") ?? "null"));
+  expect(account).toMatchObject({ userId, currentOrgId: orgId, orgs: [orgId] });
+}
+
+for (const linked of [false, true]) {
+  test(`跨组织${linked ? "关联" : "独立"}会议，短链接入会、9 位号重入、字幕与个人报告不授予聊天权限`, async ({
+    page, browser, baseURL,
+  }, info) => {
+    test.setTimeout(210000);
+    const peer = await browser.newPage({ baseURL, locale: "zh-CN", permissions: ["microphone", "camera"] });
+    const host = (key: string) => page.getByTestId(key);
+    const guest = (key: string) => peer.getByTestId(key);
+    const title = "跨团队交流 " + Date.now();
+    const roomName = "私密频道-" + Date.now();
+    const checkGuest = () => expectAccount(peer, users.workflowRunsUserId, users.workflowRunsOrgId);
+    try {
+      const headers = await signIn(page, users.email, users.password);
+      await expectAccount(page, users.userId, users.orgId);
+      expect(users.workflowRunsOrgId).not.toBe(users.orgId);
+      let roomId: string | undefined;
+      if (linked) {
+        const response = await page.request.post("/__fullstack_api" + operations.createChannel.path, {
+          headers, data: { name: roomName, kind: "private_channel", memberUserIds: [users.memberUserId] },
+        });
+        expect(response.ok()).toBe(true);
+        roomId = operations.createChannel.out.parse(await response.json()).roomId;
+      }
+      await page.goto("/workspace/meetings");
+      await host("open-quick").click();
+      if (roomId) {
+        await host("quick-invite").click();
+        await host("quick-room").selectOption(roomId);
+      }
+      await page.getByLabel("会议主题").fill(title);
+      await host("lobby-cam").click();
+      await expect(host("lobby-camera-size")).toContainText("×");
+      // The facilitator fixture owns the ASR wallet. Wait to unmute until
+      // the other account has rejoined, so we test a live remote caption.
+      await host("lobby-record").click();
+      await expect(host("lobby-record")).toHaveAttribute("aria-checked", "true");
+      const startPath = roomId
+        ? operations.startOrJoinHuddle.path.replace(":roomId", roomId)
+        : operations.startInstantMeeting.path;
+      const started = page.waitForResponse((r) => r.url().endsWith(startPath));
+      await host("join-meeting").click();
+      const { huddleId } = HuddleSession.parse(await (await started).json());
+      if (linked) await expect(host("meeting-chat")).toBeVisible();
+      await host("meeting-invite").click();
+      const link = await page.getByLabel("会议链接").inputValue();
+      const code = (await page.locator(".mt-code b").innerText()).replace(/\D/g, "");
+      expect(code).toMatch(/^[1-9]\d{8}$/);
+      expect(new URL(link).pathname).toMatch(/^\/m\/[\w-]+$/);
+      await page.getByRole("button", { name: "关闭", exact: true }).last().click();
+
+      await peer.goto(link);
+      await guest("login-email").fill(users.workflowRunsEmail);
+      await guest("login-password").fill(users.workflowRunsPassword);
+      await guest("login-submit").click();
+      await expect(peer.getByLabel("会议主题")).toHaveValue(title, { timeout: 60000 });
+      await checkGuest();
+      await expect(guest("meeting-lobby")).not.toContainText(roomName);
+      await expect(guest("lobby-meeting-code")).toContainText(code.match(/.../g)!.join(" "));
+      const token = await peer.evaluate(() => localStorage.getItem("wsx.sessionToken"));
+      const readAsGuest = (path: string) => peer.request.get("/__fullstack_api" + path, {
+        headers: { authorization: "Bearer " + token },
+      });
+      const reportPath = operations.getMeeting.path.replace(":huddleId", huddleId);
+      expect((await readAsGuest(reportPath)).status()).toBe(404);
+      const enter = async () => {
+        const response = peer.waitForResponse((r) => r.url().endsWith(
+          operations.startOrJoinHuddle.path.replace(":roomId", huddleId),
+        ));
+        await guest("join-meeting").click();
+        const joined = HuddleSession.parse(await (await response).json());
+        expect(joined).toMatchObject({ huddleId, roomId: huddleId, standalone: true });
+        expect(joined.roomName).not.toContain(roomName);
+        expect(joined.participants.map((p) => p.userId).sort()).toEqual([users.userId, users.workflowRunsUserId].sort());
+        await expect(host("meeting-tile")).toHaveCount(2);
+        await expect(guest("meeting-tile")).toHaveCount(2);
+        await expect(guest("meeting-chat")).toHaveCount(0);
+        await checkGuest();
+      };
+      await guest("lobby-cam").click();
+      await expect(guest("lobby-camera-size")).toContainText("×");
+      await enter();
+      for (const viewer of [page, peer]) {
+        const video = viewer.locator(".mt-tile video:not(.mirror)");
+        await expect.poll(() => video.evaluate(
+          (v: HTMLVideoElement) => v.getVideoPlaybackQuality().totalVideoFrames,
+        ), { timeout: 30000 }).toBeGreaterThan(2);
+      }
+      if (roomId) {
+        const messages = operations.listMessages.path.replace(":roomId", roomId);
+        expect((await page.request.get("/__fullstack_api" + messages, { headers })).status()).toBe(200);
+        expect((await readAsGuest(messages)).status()).toBe(404);
+      }
+      await peer.screenshot({ path: info.outputPath("external-video.png") });
+      await guest("meeting-end").click();
+      await guest("meeting-leave").click();
+      await expect(host("meeting-tile")).toHaveCount(1);
+      await expect(guest("meeting-stage")).toHaveCount(0);
+
+      await guest("open-join").click();
+      await guest("join-id").fill(code);
+      await guest("join-next").click();
+      await expect(peer.getByLabel("会议主题")).toHaveValue(title);
+      await enter();
+      await host("meeting-mic").click();
+      await expect(guest("remote-caption")).toBeVisible({ timeout: 25000 });
+      await host("meeting-mic").click();
+      const quote = guest("meeting-transcript").locator("article p").first();
+      await expect(guest("remote-caption")).toHaveCount(0);
+      await expect(quote).toContainText(users.asrTranscriptPrefix, { timeout: 30000 });
+      const text = await quote.innerText();
+      await host("meeting-end").click();
+      await host("end-for-all").click();
+      for (const viewer of [page, peer]) {
+        await expect(viewer.getByTestId("meeting-report")).toContainText(title, { timeout: 30000 });
+        await expect(viewer.locator(".wr-quote p").first()).toHaveText(text);
+      }
+      await expect(guest("meeting-report").getByRole("button", { name: /分享/ })).toHaveCount(0);
+      const report = MeetingDetail.parse(await (await readAsGuest(reportPath)).json());
+      expect(report).toMatchObject({ huddleId, roomId: huddleId, standalone: true, session: null });
+      expect(report.segments[0]).toMatchObject({ userId: users.userId, text });
+      await peer.screenshot({ path: info.outputPath("external-report.png") });
+      await peer.reload();
+      await expect(peer.getByTestId(/^past-/).filter({ hasText: title })).toBeVisible({ timeout: 60000 });
+      await checkGuest();
+    } finally {
+      await peer.close();
+    }
+  });
+}

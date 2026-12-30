@@ -117,8 +117,7 @@ function WorkspaceAgenda({ token, selfId, name }: { token: string; selfId: strin
         resume={() => controls.current?.resume()}
         open={(intent) => controls.current?.open({
           ...intent,
-          codeId: directory.active.find((a) => a.huddleId === intent.expectedId)?.planId,
-          roomName: directory.rooms.find((r) => r.roomId === intent.roomId)?.name,
+          roomName: directory.rooms.find((r) => r.roomId === intent.roomId)?.name ?? intent.roomName,
         })}
         report={(id) => controls.current?.report(id)}
       />

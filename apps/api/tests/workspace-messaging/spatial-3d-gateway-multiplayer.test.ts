@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import * as Y from "yjs";
-import { WORKSPACE_MESSAGING_YJS_SYNC } from "@repo/contracts/workspace-messaging";
+import { WORKSPACE_MESSAGING_YJS_SYNC, type HuddleSession } from "@repo/contracts/workspace-messaging";
 import { WorkspacePresenceRegistry } from "../../src/application/workspace-messaging/presence-registry";
 import {
   attachWorkspaceMessagingGateway,
@@ -35,6 +35,18 @@ function connectPeer(port: number, token: string): Promise<{ ws: WebSocket; rece
 
 function delay(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+async function flush({ ws }: { ws: WebSocket }) {
+  const done = once(ws, "pong");
+  ws.ping();
+  await done;
+}
+
+async function attach(peer: { ws: WebSocket }, session: HuddleSession, userId: string, roomId = session.roomId) {
+  const joinedAt = session.participants.find((p) => p.userId === userId)!.joinedAt;
+  peer.ws.send(JSON.stringify({ type: "meeting-attendance", roomId, huddleId: session.huddleId, joinedAt, action: "attach" }));
+  await flush(peer);
 }
 
 describe("3D Multiplayer /messaging/yjs WebSocket Gateway (R05-R08)", () => {
@@ -87,6 +99,204 @@ describe("3D Multiplayer /messaging/yjs WebSocket Gateway (R05-R08)", () => {
     expect(extractRoomIdFromDocKey("org:presence")).toBeNull();
   });
 
+  it.each([false, true])("routes only an invited user's meeting view and media across organizations (standalone=%s)", async (standalone) => {
+    const { port, presence, principalsMap } = await startTestGateway();
+    const source = toOrgId("host-org");
+    const remote = toOrgId("guest-org");
+    principalsMap.set("host", { orgId: source, userId: "host" });
+    principalsMap.set("guest", { orgId: remote, userId: "guest" });
+    principalsMap.set("observer", { orgId: remote, userId: "observer" });
+    const host = await connectPeer(port, "host");
+    const guest = await connectPeer(port, "guest");
+    const observer = await connectPeer(port, "observer");
+    const roomId = "33333333-3333-4333-8333-333333333333";
+    const person = (userId: string) => ({ userId, displayName: userId, avatarUrl: null });
+    const mode = { mode: "video" as const, record: true };
+    const name = standalone ? "快速会议" : "private-channel";
+    const call = presence.prepareHuddleJoin(source, roomId, name, person("host"), mode);
+    if (standalone) {
+      call.standalone = true;
+      call.huddleId = roomId;
+    } else {
+      call.planId = "77777777-7777-4777-8777-777777777777";
+    }
+    const { huddleId } = call;
+    presence.publishHuddleJoin(source, call, person("host"), ["host"]);
+    observer.ws.send(JSON.stringify({ type: "subscribe", roomIds: [roomId, huddleId] }));
+    await flush(observer);
+    const joined = presence.prepareHuddleJoin(source, roomId, name, person("guest"), mode);
+    presence.publishHuddleJoin(source, joined, person("guest"), ["host"], true);
+    const updates = (peer: typeof host) => peer.received.filter((f) => f.type === "huddle-updated");
+    await Promise.all([attach(host, joined, "host"), attach(guest, joined, "guest", huddleId)]);
+    expect(updates(guest)).toHaveLength(1);
+    expect(updates(guest)[0]).toMatchObject({
+      roomId: huddleId,
+      huddle: { roomId: huddleId, huddleId, standalone: true, roomName: standalone ? name : "会议" },
+    });
+    if (!standalone) {
+      expect(updates(guest)[0]).toMatchObject({ huddle: { planId: call.planId } });
+      expect(JSON.stringify(guest.received)).not.toContain(roomId);
+      expect(JSON.stringify(guest.received)).not.toContain(name);
+    }
+    expect(presence.snapshot(source).some((p) => p.userId === "guest")).toBe(false);
+    expect(presence.snapshot(remote).some((p) => p.userId === "host")).toBe(false);
+    expect(presence.listActiveHuddles(remote)).toEqual([]);
+
+    const fromHost = {
+      type: "huddle-signal", signalType: "media", roomId, targetUserId: "guest",
+      payload: { meetingId: huddleId, action: "offer" },
+    };
+    const fromGuest = {
+      ...fromHost, targetUserId: "host", roomId: huddleId,
+      payload: { meetingId: huddleId, action: "caption", text: "确认" },
+    };
+    host.ws.send(JSON.stringify(fromHost));
+    host.ws.send(JSON.stringify({ ...fromHost, targetUserId: "observer" }));
+    host.ws.send(JSON.stringify({ ...fromHost, signalType: "reaction" }));
+    guest.ws.send(JSON.stringify(fromGuest));
+    if (!standalone) guest.ws.send(JSON.stringify({ ...fromGuest, roomId }));
+    observer.ws.send(JSON.stringify(fromGuest));
+    await Promise.all([flush(host), flush(guest), flush(observer)]);
+    presence.updateHuddleParticipant(source, roomId, "guest", { record: false }, ["host"]);
+    guest.ws.send(JSON.stringify(fromGuest));
+    await flush(guest);
+    presence.leaveHuddle(source, roomId, "guest", ["host"]);
+    presence.publishMeetingTitle(source, presence.getHuddle(source, roomId)!, "new title", ["host"]);
+    host.ws.send(JSON.stringify(fromHost));
+    guest.ws.send(JSON.stringify({ ...fromGuest, payload: fromHost.payload }));
+    await Promise.all([flush(host), flush(guest)]);
+    await Promise.all([flush(host), flush(guest), flush(observer)]);
+    const signals = (peer: typeof host) => peer.received.filter((f) => f.type === "huddle-signal");
+    expect(signals(host)).toEqual([{
+      type: "huddle-signal", roomId, signalType: "media", fromUserId: "guest", payload: fromGuest.payload,
+    }]);
+    expect(signals(guest)).toEqual([{
+      type: "huddle-signal", roomId: huddleId, signalType: "media", fromUserId: "host", payload: fromHost.payload,
+    }]);
+    expect(updates(guest)).toHaveLength(3);
+    expect(updates(guest).at(-1)).toEqual({ type: "huddle-updated", roomId: huddleId, huddle: null });
+    expect(updates(observer)).toEqual([]);
+    expect(signals(observer)).toEqual([]);
+    expect(guest.received.some((f) => f.type === "yjs-sync" && f.scope !== "org:presence")).toBe(false);
+  });
+
+  it("does not relay signals or captions before attach or to idle tabs during reconnect grace", async () => {
+    const { port, presence, principalsMap } = await startTestGateway();
+    const org = toOrgId("first-org");
+    const remote = toOrgId("second-org");
+    const roomId = "33333333-3333-4333-8333-333333333333";
+    principalsMap.set("host", { orgId: org, userId: "host" });
+    principalsMap.set("guest", { orgId: remote, userId: "guest" });
+    principalsMap.set("idle", { orgId: toOrgId("third-org"), userId: "guest" });
+    const host = await connectPeer(port, "host");
+    const idle = await connectPeer(port, "idle");
+    const guest = await connectPeer(port, "guest");
+    const user = (userId: string) => ({ userId, displayName: userId, avatarUrl: null });
+    const mode = { mode: "video" as const, record: true };
+    presence.onMeetingDeparture(async (orgId, room, person, _id, absent) => {
+      if (absent()) presence.leaveHuddle(orgId, room, person);
+    });
+    presence.startOrJoinHuddle(org, roomId, "team", user("host"), mode);
+    const session = presence.prepareHuddleJoin(org, roomId, "team", user("guest"), mode);
+    const { huddleId } = session;
+    presence.publishHuddleJoin(org, session, user("guest"), ["host"], true);
+    const incoming = (peer: typeof host) => peer.received.filter((f) => f.type === "huddle-signal");
+    const send = (peer: typeof host, room: string, targetUserId: string) => {
+      for (const action of ["ready", "caption"]) {
+        peer.ws.send(JSON.stringify({
+          type: "huddle-signal", signalType: "media", roomId: room, targetUserId,
+          payload: { meetingId: huddleId, action, text: "private" },
+        }));
+      }
+    };
+    const assertUnbound = async () => {
+      send(host, roomId, "guest");
+      send(idle, huddleId, "host");
+      await Promise.all([flush(host), flush(idle)]);
+      await Promise.all([flush(host), flush(idle)]);
+      expect(incoming(host)).toEqual([]);
+      expect(incoming(idle)).toEqual([]);
+    };
+    await attach(host, session, "host");
+    await assertUnbound();
+    await attach(guest, session, "guest", huddleId);
+    send(host, roomId, "guest");
+    await expect.poll(() => incoming(guest).length).toBe(2);
+    expect(incoming(idle)).toEqual([]);
+    guest.ws.close();
+    await expect.poll(() => presence.isConnected(remote, "guest")).toBe(false);
+    await assertUnbound();
+    expect(presence.findMeeting(huddleId)?.session.participants).toHaveLength(2);
+    await attach(idle, session, "guest", huddleId);
+    send(host, roomId, "guest");
+    await expect.poll(() => incoming(idle).length).toBe(2);
+    presence.endHuddle(org, roomId);
+  });
+
+  it("keeps a room member's seat and routes media to the right view across organization changes", async () => {
+    const { port, presence, principalsMap } = await startTestGateway();
+    const org = toOrgId("original-org");
+    const roomId = "33333333-3333-4333-8333-333333333333";
+    principalsMap.set("source", { orgId: org, userId: "member" });
+    principalsMap.set("switched", { orgId: toOrgId("other-org"), userId: "member" });
+    principalsMap.set("peer", { orgId: org, userId: "peer" });
+    const original = await connectPeer(port, "source");
+    const peer = await connectPeer(port, "peer");
+    const join = (userId: string) => presence.startOrJoinHuddle(org, roomId, "confidential-room",
+      { userId, displayName: userId, avatarUrl: null }, { mode: "video", record: false });
+    const peerSession = join("peer");
+    presence.onMeetingDeparture(async (orgId, room, user, _id, absent) => {
+      if (absent()) presence.leaveHuddle(orgId, room, user);
+    });
+    const { huddleId, participants } = join("member");
+    await attach(peer, peerSession, "peer");
+    const joinedAt = participants.find((p) => p.userId === "member")!.joinedAt;
+    const bind = async ({ ws }: typeof peer, view: string, action: "attach" | "leave") => {
+      ws.send(JSON.stringify({ type: "meeting-attendance", roomId: view, huddleId, joinedAt, action }));
+      const done = once(ws, "pong");
+      ws.ping();
+      await done;
+    };
+    const signal = {
+      type: "huddle-signal", signalType: "media", roomId, targetUserId: "member",
+      payload: { meetingId: huddleId, action: "ready" },
+    };
+    await bind(original, roomId, "attach");
+    const switched = await connectPeer(port, "switched");
+    await bind(switched, huddleId, "attach");
+    await bind(original, roomId, "leave"); // stale pagehide cannot displace the new socket
+    original.ws.send(JSON.stringify({ ...signal, targetUserId: "peer" }));
+    presence.updateHuddleParticipant(org, roomId, "member", { muted: false });
+    peer.ws.send(JSON.stringify(signal));
+    const received = (tab: typeof peer, type: string) => tab.received.filter((e) => e.type === type);
+    await expect.poll(() => received(switched, "huddle-signal").length).toBe(1);
+    await bind(original, roomId, "leave");
+    expect(received(original, "huddle-signal")).toEqual([]);
+    expect(received(peer, "huddle-signal")).toEqual([]);
+    original.ws.close();
+    expect(received(switched, "huddle-updated")[0]).toMatchObject({
+      roomId: huddleId, huddle: { roomId: huddleId, standalone: true },
+    });
+    expect(received(switched, "huddle-signal")[0]?.roomId).toBe(huddleId);
+    expect(JSON.stringify(switched.received)).not.toContain("confidential-room");
+    expect(JSON.stringify(switched.received)).not.toContain(roomId);
+    const back = await connectPeer(port, "source");
+    await bind(back, roomId, "attach");
+    await bind(switched, huddleId, "leave");
+    switched.ws.close();
+    presence.updateHuddleParticipant(org, roomId, "member", { cameraOn: true });
+    peer.ws.send(JSON.stringify(signal));
+    await expect.poll(() => received(back, "huddle-signal").length).toBe(1);
+    expect(received(back, "huddle-signal")[0]?.roomId).toBe(roomId);
+    expect(received(back, "huddle-updated")[0]).toMatchObject({
+      roomId, huddle: { roomName: "confidential-room", participants: [
+        { userId: "peer" }, { userId: "member", joinedAt, muted: false, cameraOn: true },
+      ] },
+    });
+    await bind(back, roomId, "leave");
+    expect(presence.findMeeting(huddleId)?.session.participants.map((p) => p.userId)).toEqual(["peer"]);
+  });
+
   it("relays meeting media only to a current, explicitly addressed peer in the same session", async () => {
     const { port, presence, principalsMap } = await startTestGateway();
     const roomId = "33333333-3333-4333-8333-333333333333";
@@ -99,7 +309,8 @@ describe("3D Multiplayer /messaging/yjs WebSocket Gateway (R05-R08)", () => {
     const join = (userId: string) => presence.startOrJoinHuddle(orgId, roomId, "demo",
       { userId, displayName: userId, avatarUrl: null }, { mode: "video", record: false });
     const { huddleId: meetingId } = join("alice");
-    join("bob");
+    const both = join("bob");
+    await Promise.all([attach(alice, both, "alice"), attach(bob, both, "bob")]);
     const frame = { type: "huddle-signal", roomId, signalType: "media", targetUserId: "bob", payload: { meetingId, action: "ready" } };
     alice.ws.send(JSON.stringify({ ...frame, targetUserId: undefined }));
     alice.ws.send(JSON.stringify({ ...frame, targetUserId: "eve" }));
@@ -115,7 +326,8 @@ describe("3D Multiplayer /messaging/yjs WebSocket Gateway (R05-R08)", () => {
     expect(signals(eve)).toEqual([]);
     presence.endHuddle(orgId, roomId);
     join("alice");
-    join("bob");
+    const replacement = join("bob");
+    await Promise.all([attach(alice, replacement, "alice"), attach(bob, replacement, "bob")]);
     alice.ws.send(JSON.stringify(frame));
     await delay(80);
     expect(signals(bob)).toHaveLength(1);
@@ -134,7 +346,9 @@ describe("3D Multiplayer /messaging/yjs WebSocket Gateway (R05-R08)", () => {
       presence.startOrJoinHuddle(orgId, roomId, "demo", { userId, displayName: userId, avatarUrl: null },
         { mode: "audio", record: userId === "alice" });
     }
-    const meetingId = presence.getHuddle(orgId, roomId)!.huddleId;
+    const live = presence.getHuddle(orgId, roomId)!;
+    const meetingId = live.huddleId;
+    await Promise.all([attach(alice, live, "alice"), attach(bob, live, "bob"), attach(eve, live, "eve")]);
     const caption = (text: unknown) => JSON.stringify({
       type: "huddle-signal", roomId, targetUserId: "bob", signalType: "media", payload: { meetingId, action: "caption", text },
     });
@@ -207,12 +421,6 @@ describe("3D Multiplayer /messaging/yjs WebSocket Gateway (R05-R08)", () => {
     const bob = await connectPeer(port, "bob");
     const otherOrg = await connectPeer(port, "other-org");
     const peers = [alice, secondTab, bob, otherOrg];
-    // Wait for earlier frames on each socket without timing the network.
-    async function flush({ ws }: typeof alice) {
-      const pong = once(ws, "pong");
-      ws.ping();
-      await pong;
-    }
     for (const peer of peers) peer.ws.send(JSON.stringify({ type: "subscribe", roomIds: [roomId, otherRoom] }));
     await Promise.all(peers.map(flush));
 

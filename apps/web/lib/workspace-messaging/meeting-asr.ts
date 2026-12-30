@@ -43,6 +43,10 @@ export class MeetingAsr {
 
   constructor(private readonly options: MeetingAsrOptions) {}
 
+  changeToken(sessionToken: string) {
+    this.options.sessionToken = sessionToken;
+  }
+
   start(track: MediaStreamTrack): Promise<void> {
     if (this.destroyed) return Promise.resolve();
     if (this.active?.track === track && canListen(track)) return this.active.ready;

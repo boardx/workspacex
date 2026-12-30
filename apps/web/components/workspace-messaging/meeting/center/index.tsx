@@ -142,7 +142,7 @@ function AgendaEvent({
           <div className="mc-event-code">
             <span>会议号</span> {entry.code}
             <CopyCode id={entry.id} code={entry.code} />
-            {live?.standalone && <CopyInvitation entry={entry} />}
+            {live && <CopyInvitation entry={entry} />}
           </div>
           <div className="mc-event-team">
             {live ? (
@@ -283,6 +283,8 @@ function Center({
         roomId,
         name: title,
         expectedId: live.huddleId,
+        codeId: live.planId,
+        roomName: live.roomName,
         mode: live.mode === "audio" ? "audio" : "video",
         count: live.participants.length,
       });
@@ -415,7 +417,7 @@ function Center({
             {offline ? (
               <div className="mc-blank" data-testid="cloud-required">
                 <Users size={30} />
-                切换至云端团队空间后即可发起和加入会议。
+                登录云端账号后即可发起和加入会议。
                 <EditionSwitch />
               </div>
             ) : !snapshot && !visible.length ? (

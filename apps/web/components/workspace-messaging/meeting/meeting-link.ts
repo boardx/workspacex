@@ -1,5 +1,7 @@
+import type { HuddleSession } from "@/lib/workspace-messaging/meeting-api";
+
 // The compact link binds the exact live session, even if its nine-digit number
-// is reused. Linked invitations still require a match in the member's agenda.
+// is reused. A linked invitation also identifies a meeting outside the sender’s organization.
 function encode(id: string) {
   const bytes = id.replaceAll("-", "").match(/../g) ?? [];
   return btoa(String.fromCharCode(...bytes.map((b) => Number.parseInt(b, 16))))
@@ -21,4 +23,16 @@ export function meetingLink(huddleId: string, standalone = false): string {
   return new URL("/m/" + ticket, window.location.origin).href;
 }
 
-export const instantAccess = "同一组织成员可凭会议号或链接加入";
+export const meetingAccess = "登录 WorkspaceX 后可凭会议号或链接加入";
+export const isMeetingId = (value: string) => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
+
+// Projected guests in a planned call have no room, but the meeting number
+// still comes from the plan. Preserve the linked ticket when they re-invite.
+export function liveInvitation(session: HuddleSession) {
+  return meetingLink(session.huddleId, !!session.standalone && !session.planId);
+}
+
+export function isMeetingPreview(session: HuddleSession) {
+  return session.active && session.meeting && session.standalone &&
+    session.roomId === session.huddleId && session.mode !== "3d";
+}

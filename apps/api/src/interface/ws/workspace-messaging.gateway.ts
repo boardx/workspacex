@@ -383,21 +383,35 @@ export function attachWorkspaceMessagingGateway(
               }
               const sanitized = sanitizeHuddlePayload(frame.signalType, frame.payload);
               if (!sanitized) break;
-              const active = deps.presence.getHuddle(principal.orgId, frame.roomId);
-              // A room subscription does not make the subscriber a meeting peer.
-              // The room may already have been reused for the next meeting.
-              if (active?.meeting || frame.signalType === "media" || "meetingId" in sanitized) {
-                const sender = active?.participants.find((p) => p.userId === principal.userId);
+              // Only the addressed media protocol may cross organizations.
+              // Both sender and recipient need a seat in this exact live call.
+              if (frame.signalType === "media") {
+                if (typeof sanitized.meetingId !== "string" || "gridHuddleId" in sanitized) break;
+                const live = deps.presence.findMeeting(sanitized.meetingId);
+                if (!live || frame.roomId !== deps.presence.mediaRoomId(live, principal.orgId, principal.userId, connId)) break;
+                const sender = live.session.participants.find((p) => p.userId === principal.userId);
                 if (
-                  !active?.meeting || active.huddleId !== sanitized.meetingId ||
                   !frame.targetUserId || frame.targetUserId === principal.userId ||
                   !sender ||
-                  !active.participants.some((p) => p.userId === frame.targetUserId)
+                  !live.session.participants.some((p) => p.userId === frame.targetUserId)
                 ) break;
                 if (sanitized.action === "caption" && (
                   !sender.record || typeof sanitized.text !== "string" || sanitized.text.length > 500
                 )) break;
+                for (const other of peers) {
+                  if (other.principal.userId !== frame.targetUserId) continue;
+                  const roomId = deps.presence.mediaRoomId(live, other.principal.orgId, other.principal.userId, other.connId);
+                  if (!roomId) continue;
+                  send(other.ws, {
+                    type: "huddle-signal", roomId, fromUserId: principal.userId, signalType: "media", payload: sanitized,
+                  });
+                }
+                break;
               }
+              // Neither the source room nor its user-scoped alias may fall
+              // through to legacy same-organization signaling during a meeting.
+              if ("meetingId" in sanitized || deps.presence.getHuddle(principal.orgId, frame.roomId)?.meeting ||
+                deps.presence.findMeeting(frame.roomId)) break;
               const targets = frame.targetUserId ? [frame.targetUserId] : undefined;
               const event: WorkspaceMessagingEvent = {
                 type: "huddle-signal",
