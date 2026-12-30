@@ -44,6 +44,7 @@ export interface Intent {
 
 export function Lobby({
   intent: source,
+  guestLogin,
   quickDirectory,
   name,
   ready,
@@ -51,6 +52,7 @@ export function Lobby({
   close,
 }: {
   intent: Intent;
+  guestLogin?: string;
   quickDirectory?: QuickDirectory;
   name: string;
   ready: boolean;
@@ -438,6 +440,11 @@ export function Lobby({
               </select>
             </label>
           )}
+          {guestLogin ? <div className="mg-identity">
+            <strong>以 {name} 加入会议</strong>
+            <p>访客可参与音视频和屏幕共享。需要转录自己的发言或查看会后报告，请先登录。</p>
+            <a href={guestLogin} data-testid="guest-login">登录参会</a>
+          </div> : <>
           <div className="mp-setting-line">
             <Speech size={18} />
             转录我的发言
@@ -453,7 +460,8 @@ export function Lobby({
               <span />
             </button>
           </div>
-          <p>仅在开麦时识别你的发言。云端识别会使用账户额度。参会人可查看并导出逐字稿和报告。</p>
+          <p>仅在开麦时识别你的发言。云端识别会使用账户额度。登录参会后可查看并导出逐字稿和报告。</p>
+          </>}
         </div>
       </div>
       {(!ready || error) && (

@@ -679,8 +679,9 @@ test("独立快速会议可直接确认，改名后跨模块保持同一双向�
     await expect(page.locator(".mt-code b")).toHaveText(number.match(/.../g)!.join(" "));
     await shot("invitation");
     await page.getByRole("button", { name: "关闭", exact: true }).last().click();
-    // A fresh context first has to authenticate. The invitation must survive the redirect.
+    // Visitors can choose to sign in before joining. Keep the exact invitation.
     await peer.goto(link);
+    await peer.getByTestId("guest-login").click();
     await peer.getByTestId("login-email").fill(users.memberEmail);
     await peer.getByTestId("login-password").fill(users.memberPassword);
     await peer.getByTestId("login-submit").click();
@@ -1038,6 +1039,7 @@ for (const linked of [false, true]) {
       await page.getByRole("button", { name: "关闭", exact: true }).last().click();
 
       await peer.goto(link);
+      await guest("guest-login").click();
       await guest("login-email").fill(users.workflowRunsEmail);
       await guest("login-password").fill(users.workflowRunsPassword);
       await guest("login-submit").click();
@@ -1116,3 +1118,131 @@ for (const linked of [false, true]) {
     }
   });
 }
+
+test("主持人与两位未登录访客通过链接和会议号入会，音轨不重复，主持人可关闭其他人的设备", async ({
+  page, browser, baseURL,
+}, info) => {
+  test.setTimeout(270000);
+  const options = { baseURL, locale: "zh-CN", permissions: ["camera", "microphone"] };
+  const visitors = await Promise.all([browser.newPage(options), browser.newPage(options)]);
+  const [first, second] = visitors as [Page, Page];
+  const host = (id: string) => page.getByTestId(id);
+  const guest = (id: string) => first.getByTestId(id);
+  const api = "/__fullstack_api";
+  const hasSession = (p: Page) => p.evaluate(() => [localStorage.getItem("wsx.session"), localStorage.getItem("wsx.sessionToken")]);
+  try {
+    const headers = await signIn(page, users.email, users.password);
+    await page.goto("/workspace/meetings");
+    await host("open-quick").click();
+    await cameraAndMic(page);
+    const started = page.waitForResponse((r) => r.url().endsWith(operations.startInstantMeeting.path));
+    await host("join-meeting").click();
+    const original = HuddleSession.parse(await (await started).json());
+    const detail = api + operations.getMeeting.path.replace(":huddleId", original.huddleId);
+    const infoForHost = async () => MeetingDetail.parse(await (await page.request.get(detail, { headers })).json());
+    await host("meeting-invite").click();
+    const link = await page.getByLabel("会议链接").inputValue();
+    const code = await page.locator(".mt-code b").innerText();
+    await page.getByRole("button", { name: "关闭", exact: true }).last().click();
+
+    const pass = first.waitForResponse((r) => r.url().endsWith(operations.createMeetingGuest.path) && r.ok());
+    await first.goto(link);
+    await second.goto("/workspace/meetings");
+    await second.getByTestId("guest-code").fill(code);
+    await second.getByTestId("guest-preview").click();
+    const response = await (await pass).json();
+    expect(response.meeting).not.toHaveProperty("startedByUserId");
+    expect(response.meeting).not.toHaveProperty("participants");
+    const { token, userId } = operations.createMeetingGuest.out.parse(response);
+    const visitorHeaders = { authorization: "Bearer " + token };
+    for (const p of visitors) {
+      await expect(p.getByTestId("lobby-meeting-code")).toContainText(code);
+      await expect(p.getByTestId("lobby-record")).toHaveCount(0);
+      await expect(p.getByTestId("lobby-mic")).toHaveAttribute("aria-pressed", "false");
+      await expect(p.getByTestId("lobby-cam")).toHaveAttribute("aria-pressed", "false");
+      expect(await hasSession(p)).toEqual([null, null]);
+    }
+    await first.screenshot({ path: info.outputPath("guest-preview.png") });
+    expect((await infoForHost()).session?.participants).toHaveLength(1);
+    expect((await first.request.get(detail, { headers: visitorHeaders })).ok()).toBe(false);
+    for (const p of visitors) {
+      await cameraAndMic(p);
+      await p.getByTestId("join-meeting").click();
+      await expect(p.getByTestId("meeting-stage")).toBeVisible();
+      await expect(p.getByTestId("meeting-chat")).toHaveCount(0);
+      await expect(p.getByTestId("meeting-record")).toHaveCount(0);
+    }
+    for (const p of [page, ...visitors]) {
+      await expect(p.getByTestId("meeting-tile")).toHaveCount(3);
+      await expect.poll(() => p.locator(".mt-tile video").evaluateAll((nodes) =>
+        nodes.filter((el) => (el as HTMLVideoElement).videoWidth > 0 && (el as HTMLVideoElement).currentTime > 0).length,
+      )).toBe(3);
+      await expect.poll(() => p.locator("audio").evaluateAll((nodes) => {
+        const playing = (nodes as HTMLAudioElement[]).filter((el) => el.srcObject && !el.paused && !el.muted && el.currentTime > 0);
+        const tracks = playing.map((el) => (el.srcObject as MediaStream).getAudioTracks()[0]?.id);
+        return [playing.length, new Set(tracks).size, playing.every((el) => el.volume > 0 && el.volume < 1)];
+      })).toEqual([2, 2, true]);
+      await expect.poll(() => p.locator(".mt-tile video").evaluateAll((nodes) =>
+        nodes.every((el) => (el as HTMLVideoElement).muted))).toBe(true);
+    }
+    const report = await infoForHost();
+    const visitor = report.session!.participants.find((p) => p.userId === userId)!;
+    const leader = report.session!.participants.find((p) => p.userId === original.hostUserId)!;
+    expect(visitor.displayName).toContain("访客");
+    expect(visitor.record).toBe(false);
+    expect((await first.request.get(api + operations.listMeetings.path, { headers: visitorHeaders })).ok()).toBe(false);
+    expect((await first.request.patch(api + operations.updateHuddleParticipant.path.replace(":roomId", original.huddleId), {
+      headers: visitorHeaders, data: {
+        expectedId: original.huddleId, moderate: {
+          hostJoinedAt: visitor.joinedAt, device: "mic",
+          targets: [{ userId: leader.userId, joinedAt: leader.joinedAt, version: 0 }],
+        },
+      },
+    })).ok()).toBe(false);
+    await guest("meeting-members").click();
+    await expect(guest("host-mute-all")).toHaveCount(0);
+    await host("meeting-members").click();
+    const mute = host("host-mute-" + userId);
+    const camera = host("host-camera-" + userId);
+    await expect(mute).toBeEnabled();
+    await expect(camera).toBeEnabled();
+    await page.screenshot({ path: info.outputPath("guest-three.png") });
+    await mute.click();
+    await expect(guest("meeting-mic")).toHaveText("解除静音");
+    await camera.click();
+    await expect(guest("meeting-camera")).toHaveText("开启视频");
+    await expect(second.getByTestId("meeting-mic")).toHaveText("静音");
+    await expect(host("meeting-mic")).toHaveText("静音");
+    await expect.poll(async () => (await infoForHost()).session?.participants.find((p) => p.userId === userId))
+      .toMatchObject({ muted: true, cameraOn: false });
+    await first.screenshot({ path: info.outputPath("guest-muted.png") });
+    await guest("meeting-mic").click();
+    await guest("meeting-camera").click();
+    await expect(guest("meeting-mic")).toHaveText("静音");
+    await expect.poll(async () => (await infoForHost()).session?.participants.find((p) => p.userId === userId))
+      .toMatchObject({ muted: false, cameraOn: true });
+    await host("host-mute-all").click();
+    await host("host-camera-all").click();
+    for (const p of visitors) {
+      await expect(p.getByTestId("meeting-mic")).toHaveText("解除静音");
+      await expect(p.getByTestId("meeting-camera")).toHaveText("开启视频");
+      expect(await hasSession(p)).toEqual([null, null]);
+    }
+    await expect(host("meeting-mic")).toHaveText("静音");
+    await expect(page.locator(".mt-tile video.mirror")).toBeVisible();
+    await host("meeting-end").click();
+    await host("end-for-all").click();
+    await expect(host("meeting-report")).toBeVisible();
+    for (const p of visitors) {
+      await expect(p.getByTestId("meeting-stage")).toHaveCount(0);
+      await expect(p.getByTestId("meeting-report")).toHaveCount(0);
+      await expect(p.getByTestId("guest-code")).toBeVisible();
+    }
+    expect((await first.request.get(detail, { headers: visitorHeaders })).ok()).toBe(false);
+    await first.goto(link);
+    await expect(guest("guest-meeting").getByRole("alert")).toContainText(/已结束|不存在/);
+    await expect(guest("join-meeting")).toHaveCount(0);
+  } finally {
+    await Promise.all(visitors.map((p) => p.close()));
+  }
+});

@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, HttpException, Inject, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Header, HttpException, Inject, Param, Patch, Post, Query, Req } from "@nestjs/common";
+import { isIP } from "node:net";
+import type { Request } from "express";
 import { workspaceMessaging as C } from "@repo/contracts";
 import type { z } from "zod";
 import {
@@ -8,6 +10,8 @@ import {
 } from "../../application/workspace-messaging/messaging";
 import type { Principal } from "../../domain/principal";
 import { CurrentPrincipal } from "../current-principal.decorator";
+import { AcceptMeetingGuest } from "../guards/principal.guard";
+import { Public } from "../public.decorator";
 import { ZodBodyPipe } from "../pipes/zod-body.pipe";
 import { statusByError } from "./workspace-messaging-errors";
 
@@ -160,18 +164,21 @@ export class WorkspaceMessagingController {
   }
 
   @Post(ops.startOrJoinHuddle.path)
+  @AcceptMeetingGuest("join")
   startOrJoinHuddle(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
     const parsed = validated(ops.startOrJoinHuddle.in, { ...body, roomId });
     return this.respond(() => this.messaging.startOrJoinHuddle(principal, parsed));
   }
 
   @Patch(ops.updateHuddleParticipant.path)
+  @AcceptMeetingGuest("seat")
   updateHuddleParticipant(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
     const parsed = validated(ops.updateHuddleParticipant.in, { ...body, roomId });
     return this.respond(() => this.messaging.updateHuddleParticipant(principal, parsed));
   }
 
   @Post(ops.leaveHuddle.path)
+  @AcceptMeetingGuest("seat")
   leaveHuddle(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
     const parsed = validated(ops.leaveHuddle.in, { ...body, roomId });
     return this.respond(() => this.messaging.leaveHuddle(principal, parsed.roomId, parsed.expectedId, parsed.expectedJoinedAt));
@@ -185,6 +192,21 @@ export class WorkspaceMessagingController {
   @Post(ops.startInstantMeeting.path)
   startInstantMeeting(@CurrentPrincipal() principal: Principal, @Body(new ZodBodyPipe(ops.startInstantMeeting.in)) body: z.infer<typeof ops.startInstantMeeting.in>) {
     return this.respond(() => this.messaging.startInstantMeeting(principal, body));
+  }
+
+  @Post(ops.createMeetingGuest.path)
+  @Public()
+  @Header("Cache-Control", "no-store")
+  createMeetingGuest(
+    @Req() req: Request,
+    @Body(new ZodBodyPipe(ops.createMeetingGuest.in)) body: z.infer<typeof ops.createMeetingGuest.in>,
+  ) {
+    // Only the configured ingress may supply its overwritten client IP.
+    const peer = req.socket.remoteAddress ?? "unknown";
+    const trusted = ["127.0.0.1", "::1", "::ffff:127.0.0.1", ...(process.env.TRUSTED_PROXY_IPS ?? "").split(",").map(s => s.trim())];
+    const source = req.headers["x-real-ip"];
+    const address = trusted.includes(peer) && typeof source === "string" && isIP(source) ? source : peer;
+    return this.respond(() => this.messaging.createMeetingGuest(address, body));
   }
 
   @Post(ops.resolveInstantMeeting.path)
@@ -235,6 +257,7 @@ export class WorkspaceMessagingController {
   }
 
   @Get(ops.getMeeting.path)
+  @AcceptMeetingGuest("seat")
   getMeeting(@CurrentPrincipal() principal: Principal, @Param("huddleId") huddleId: string, @Query() query: Record<string, unknown>) {
     const parsed = validated(ops.getMeeting.in, { ...query, huddleId });
     return this.respond(() => this.messaging.getMeeting(principal, parsed.huddleId, parsed.after));

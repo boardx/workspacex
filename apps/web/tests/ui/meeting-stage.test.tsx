@@ -41,8 +41,9 @@ function setup() {
   };
   const client = { onEvent: () => vi.fn() } as unknown as WorkspaceYjsClient;
   const rename = vi.fn().mockResolvedValue(undefined);
+  const moderate = vi.fn().mockResolvedValue(undefined);
   const call = {
-    rename,
+    rename, moderate,
     media: {}, selfId: "a", subscribe: () => vi.fn(), snapshot: () => state,
   } as unknown as MeetingCall;
   const view = (mini = false) => (
@@ -50,8 +51,36 @@ function setup() {
       mirror mini={mini} minimize={vi.fn()} />
   );
   const { rerender, container } = render(view());
-  return { state, rename, container, update: (mini = false) => rerender(view(mini)) };
+  return { state, rename, moderate, container, update: (mini = false) => rerender(view(mini)) };
 }
+
+it("主持人可关闭其他成员的麦克风和摄像头，不能远程开启，移交后立即撤去控制", async () => {
+  const { state, moderate, update } = setup();
+  const peer = state.session.participants[1]!;
+  fireEvent.click(screen.getByTestId("meeting-members"));
+  expect(screen.queryByTestId("host-mute-a")).toBeNull();
+  expect(screen.getByTestId("host-mute-b")).toBeDisabled();
+  expect(screen.getByTestId("host-camera-b")).toBeDisabled();
+  expect(screen.getByTestId("host-mute-all")).toBeDisabled();
+  expect(screen.getByTestId("host-camera-all")).toBeDisabled();
+  peer.muted = false;
+  peer.cameraOn = true;
+  peer.screenSharing = true;
+  update();
+  fireEvent.click(screen.getByLabelText("静音 小陈"));
+  expect(moderate).toHaveBeenCalledWith("mic", [peer]);
+  await waitFor(() => expect(screen.getByTestId("host-camera-b")).toBeEnabled());
+  fireEvent.click(screen.getByLabelText("关闭 小陈 的摄像头"));
+  expect(moderate).toHaveBeenLastCalledWith("camera", [peer]);
+  await waitFor(() => expect(screen.getByTestId("host-camera-all")).toBeEnabled());
+  moderate.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(screen.getByTestId("host-camera-all"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("操作未完成");
+  state.session.hostUserId = peer.userId;
+  update();
+  expect(screen.queryByTestId("host-camera-all")).toBeNull();
+  expect(screen.queryByTestId("host-mute-b")).toBeNull();
+});
 
 it("频道成员权限变化会立即隐藏原聊天内容并切回转录", () => {
   const { state, update } = setup();
@@ -86,7 +115,7 @@ it("独立会议在标题栏和邀请里展示可复制会议号与绑定场次�
   expect(copy).toHaveBeenCalledWith(code.replaceAll(" ", ""));
   fireEvent.click(screen.getByText("复制邀请文字"));
   await screen.findByText("邀请已复制");
-  expect(copy).toHaveBeenCalledWith("例会\n会议号 " + code + "\n登录 WorkspaceX 后可凭会议号或链接加入\n" + link);
+  expect(copy).toHaveBeenCalledWith("例会\n会议号 " + code + "\n凭会议号或链接即可加入，无需登录\n" + link);
 });
 
 it("主持人可以稍后改名，保留保存失败的草稿，移交主持权后撤去入口", async () => {

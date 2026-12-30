@@ -16,6 +16,8 @@ import {
   ExecutionContext,
   Inject,
   Injectable,
+  Optional,
+  SetMetadata,
   ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
@@ -25,12 +27,22 @@ import {
   type PrincipalResolverPort,
 } from "../../application/ports/principal-resolver.port";
 import { IS_PUBLIC } from "../public.decorator";
+import { isMeetingGuestToken } from "../../application/workspace-messaging/meeting-guests";
+import {
+  WORKSPACE_PRESENCE_REGISTRY, type WorkspacePresenceRegistry,
+} from "../../application/workspace-messaging/presence-registry";
+
+const GUEST_ACTION = Symbol("meeting-guest-action");
+type GuestAction = "join" | "seat";
+/** Explicit per-handler opt-in. A meeting pass is never an account bearer. */
+export const AcceptMeetingGuest = (action: GuestAction): MethodDecorator => SetMetadata(GUEST_ACTION, action);
 
 @Injectable()
 export class PrincipalGuard implements CanActivate {
   constructor(
     @Inject(PRINCIPAL_RESOLVER_PORT) private readonly resolver: PrincipalResolverPort,
     @Inject(Reflector) private readonly reflector: Reflector,
+    @Optional() @Inject(WORKSPACE_PRESENCE_REGISTRY) private readonly presence?: WorkspacePresenceRegistry,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -42,7 +54,18 @@ export class PrincipalGuard implements CanActivate {
 
     const req = ctx
       .switchToHttp()
-      .getRequest<{ headers: Record<string, string | string[] | undefined>; principal?: unknown }>();
+      .getRequest<{ headers: Record<string, string | string[] | undefined>; principal?: unknown;
+        params?: { roomId?: string; huddleId?: string } }>();
+    const auth = req.headers.authorization;
+    const token = typeof auth === "string" && /^Bearer /i.test(auth) ? auth.slice(7) : "";
+    if (isMeetingGuestToken(token)) {
+      const action = this.reflector.get<GuestAction | undefined>(GUEST_ACTION, ctx.getHandler());
+      const target = req.params?.roomId ?? req.params?.huddleId;
+      const guest = action && target && this.presence?.temporaryGuests.resolve(token, action, target);
+      if (!guest) throw new UnauthorizedException("unauthenticated");
+      req.principal = guest;
+      return true;
+    }
     let principal;
     try {
       principal = await this.resolver.resolve(req.headers);

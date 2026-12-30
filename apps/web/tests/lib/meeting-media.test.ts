@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MeetingMedia, type MeetingMediaState } from "@/lib/workspace-messaging/meeting-media";
 import { captureMeetingTrack } from "@/lib/workspace-messaging/meeting-capture";
+import * as speech from "@/lib/workspace-messaging/meeting-speech";
+import type { WorkspaceMessagingEvent } from "@/lib/workspace-messaging/yjs-client";
 
 vi.mock("@/lib/workspace-messaging/webrtc-voice-mesh", () => ({ resolveDefaultIceServers: () => [] }));
 
@@ -30,7 +32,148 @@ beforeEach(() => {
 });
 afterEach(() => {
   media.dispose();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+// Exercise real offer creation and device changes with controllable senders.
+async function voicePeers(replace: (value: MediaStreamTrack | null) => Promise<void>) {
+  vi.useFakeTimers();
+  vi.stubGlobal("window", globalThis);
+  const mic = track();
+  const camera = track("video");
+  const filtered = track("audio", "processed");
+  const first = vi.fn(replace);
+  const second = vi.fn(async (_value: MediaStreamTrack | null) => {});
+  const video = vi.fn().mockResolvedValue(undefined);
+  const closed = vi.fn();
+  const senders = [first, second, first];
+  vi.stubGlobal("RTCPeerConnection", class {
+    private audio = senders.shift();
+    getTransceivers = () => [
+      { sender: { replaceTrack: video }, receiver: { track: { kind: "video" } } },
+      this.voice,
+    ];
+    private voice = { sender: { replaceTrack: this.audio }, receiver: { track: { kind: "audio" } } };
+    addTransceiver() {}
+    async createOffer() { return {}; }
+    async setLocalDescription() {}
+    close = closed;
+  });
+  vi.spyOn(speech, "processMeetingSpeech").mockImplementation((input, _, publish) => {
+    if (input === mic) queueMicrotask(() => publish(filtered));
+    return vi.fn();
+  });
+  let receive!: (event: WorkspaceMessagingEvent) => void;
+  const client = {
+    onEvent: (listener: typeof receive) => {
+      receive = listener;
+      return vi.fn();
+    },
+    onState: () => vi.fn(), connectionState: "connected" as const, sendHuddleSignal: vi.fn(),
+  };
+  media.bindSignaling(client, "room");
+  await media.start(new MediaStream([mic, camera]), ["one", "two"]);
+  const ready = (fromUserId: string) => receive({
+    type: "huddle-signal", signalType: "media", roomId: "room", fromUserId,
+    payload: { action: "ready", key: fromUserId, meetingId: "call" },
+  });
+  ready("one");
+  ready("two");
+  await vi.advanceTimersByTimeAsync(0);
+  return { mic, filtered, camera, first, second, video, closed, ready };
+}
+
+it("降噪轨被拒时只给该对端换回原生麦，刷新设备不再发送失败的轨道", async () => {
+  const peers = await voicePeers(async (value) => {
+    if (value?.getSettings().deviceId === "processed") throw new Error("unsupported");
+  });
+  const { first, second, mic, filtered, video, camera } = peers;
+  expect(first.mock.calls).toEqual([[filtered], [mic]]);
+  expect(second.mock.calls).toEqual([[filtered]]);
+  expect(video.mock.calls).toEqual([[camera], [camera]]);
+  await media.setCamera(false);
+  expect(first).toHaveBeenLastCalledWith(mic);
+  expect(second).toHaveBeenLastCalledWith(filtered);
+  await vi.advanceTimersByTimeAsync(2200);
+  expect(peers.closed).not.toHaveBeenCalled();
+  expect(capture).not.toHaveBeenCalled();
+});
+
+it("处理轨和原生麦都被拒后才重建，重建时保留该对端的原生麦选择", async () => {
+  let failures = 2;
+  const { first, second, mic, filtered, ready, closed } = await voicePeers(async () => {
+    if (failures-- > 0) throw new Error("rejected");
+  });
+  expect(first.mock.calls).toEqual([[filtered], [mic]]);
+  await vi.advanceTimersByTimeAsync(2200);
+  expect(closed).toHaveBeenCalledOnce();
+  ready("one");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(first.mock.calls).toEqual([[filtered], [mic], [mic]]);
+  expect(second.mock.calls).toEqual([[filtered]]);
+});
+
+it.each(["关麦", "换麦", "并发更新", "硬件静音"])("处理中发生%s，迟到的发送错误不会恢复旧麦或重连", async (action) => {
+  let reject!: (error: Error) => void;
+  let pending = true;
+  const { first, mic, filtered, closed } = await voicePeers(async () => {
+    if (!pending) return;
+    pending = false;
+    await new Promise<void>((_, fail) => { reject = fail; });
+  });
+  const next = track("audio", "usb");
+  if (action === "关麦") await media.setMic(false);
+  if (action === "换麦") {
+    capture.mockResolvedValueOnce(new MediaStream([next]));
+    await media.setMic(true, "usb");
+  }
+  if (action === "并发更新") await media.setCamera(false);
+  if (action === "硬件静音") Object.assign(mic, { muted: true });
+  reject(new Error("late rejection"));
+  await vi.advanceTimersByTimeAsync(2200);
+  if (action === "硬件静音") expect(first).toHaveBeenCalledOnce();
+  else expect(first.mock.calls).toEqual([[filtered], [action === "关麦" ? null : action === "换麦" ? next : filtered]]);
+  expect(first).not.toHaveBeenCalledWith(mic);
+  expect(closed).not.toHaveBeenCalled();
+  expect(state.mic).toBe(action !== "关麦");
+});
+
+it.each([false, true])("硬件恢复时重试发送，但不能绕过主持人静音 %s", async (stopped) => {
+  let reject!: (error: Error) => void;
+  let initial = true;
+  const { first, mic, filtered, closed } = await voicePeers(async (value) => {
+    if (value?.getSettings().deviceId !== "processed") return;
+    if (!initial) throw new Error("unsupported");
+    initial = false;
+    await new Promise<void>((_, fail) => { reject = fail; });
+  });
+  Object.assign(mic, { muted: true });
+  reject(new Error("unsupported"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(first.mock.calls).toEqual([[filtered]]);
+  if (stopped) await media.setMic(false);
+  Object.assign(mic, { muted: false });
+  mic.dispatchEvent(new Event("unmute"));
+  await vi.advanceTimersByTimeAsync(2200);
+  expect(first.mock.calls).toEqual(stopped ? [[filtered], [null]] : [[filtered], [filtered], [mic]]);
+  expect(closed).not.toHaveBeenCalled();
+});
+
+it("原生麦回退未完成时主持人关麦，不继续发送或重建连接", async () => {
+  let reject!: (error: Error) => void;
+  const { first, mic, filtered, closed } = await voicePeers(async (value) => {
+    if (value?.getSettings().deviceId === "processed") throw new Error("unsupported");
+    if (value) await new Promise<void>((_, fail) => { reject = fail; });
+  });
+  await media.setMic(false);
+  reject(new Error("late fallback error"));
+  await vi.advanceTimersByTimeAsync(2200);
+  expect(first.mock.calls).toEqual([[filtered], [mic], [null]]);
+  expect(mic.stop).toHaveBeenCalledOnce();
+  expect(closed).not.toHaveBeenCalled();
+  expect(state.mic).toBe(false);
 });
 
 it("切组只切换信令连接，麦克风、摄像头和对端握手密钥不变", async () => {
@@ -114,6 +257,25 @@ it("麦克风断开时提示重新连接，不取消正在进行的换麦", asyn
   expect(media.deviceId("mic")).toBe("usb");
   first.dispatchEvent(new Event("mute"));
   expect(state.deviceErrors?.mic).toBeUndefined();
+});
+
+it("共享时主持人关闭摄像头会立即释放镜头，停止共享时不会自动开镜", async () => {
+  const camera = track("video", "camera");
+  const screen = track("video", "screen");
+  const mic = track();
+  Object.assign(navigator.mediaDevices, { getDisplayMedia: async () => new MediaStream([screen]) });
+  await media.start(new MediaStream([mic, camera]), []);
+  await media.setShare(true);
+  expect(camera.enabled).toBe(false);
+  await media.setCamera(false);
+  expect(camera.stop).toHaveBeenCalledOnce();
+  expect(state.local.getTracks()).toEqual([mic, screen]);
+  expect(screen.stop).not.toHaveBeenCalled();
+  await media.setShare(false);
+  expect(state.local.getTracks()).toEqual([mic]);
+  expect(screen.stop).toHaveBeenCalledOnce();
+  expect(mic.stop).not.toHaveBeenCalled();
+  expect(capture).not.toHaveBeenCalled();
 });
 
 it("会中重新开镜沿用预览低流量偏好，无有效画面时释放意外音轨并保留当前镜头", async () => {

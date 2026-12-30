@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { workspaceMessaging as C } from "@repo/contracts";
+import { isMeetingGuestUser, meetingSuccessor } from "@repo/contracts/workspace-messaging";
 import type { z } from "zod";
+import { MeetingGuests } from "./meeting-guests";
 
 export const WORKSPACE_PRESENCE_REGISTRY = Symbol("WorkspacePresenceRegistry");
 
@@ -66,6 +68,7 @@ function colorForUser(userId: string): string {
  * one tab does not mark a user offline while another tab stays connected.
  */
 export class WorkspacePresenceRegistry {
+  readonly temporaryGuests = new MeetingGuests();
   // orgId -> userId -> socket -> attached meeting IDs (including calls hosted elsewhere).
   private readonly connections = new Map<string, Map<string, Map<string, SocketSeats>>>();
   private readonly records = new Map<string, Map<string, PresenceRecord>>(); // orgId -> userId -> PresenceRecord
@@ -190,7 +193,9 @@ export class WorkspacePresenceRegistry {
     }
   }
 
-  connect(orgId: string, userId: string, displayName: string, connId: string): PresenceRecord {
+  // Guest sockets need the attendance binding only, never presence records,
+  // room subscriptions, or an organization-wide snapshot.
+  connectMeetingSocket(orgId: string, userId: string, connId: string): void {
     let orgConns = this.connections.get(orgId);
     if (!orgConns) {
       orgConns = new Map();
@@ -202,7 +207,10 @@ export class WorkspacePresenceRegistry {
       orgConns.set(userId, userConns);
     }
     if (!userConns.has(connId)) userConns.set(connId, new Set());
+  }
 
+  connect(orgId: string, userId: string, displayName: string, connId: string): PresenceRecord {
+    this.connectMeetingSocket(orgId, userId, connId);
     let orgRecords = this.records.get(orgId);
     if (!orgRecords) {
       orgRecords = new Map();
@@ -436,6 +444,7 @@ export class WorkspacePresenceRegistry {
       const ref = this.meetings.get(huddleId) ?? { orgId, roomId, guests: new Set<string>() };
       if (asInvite || (nextSession.standalone && user.userId !== nextSession.startedByUserId)) ref.guests.add(user.userId);
       this.meetings.set(huddleId, ref);
+      this.temporaryGuests.admitted(user.userId);
       this.trackMeeting(orgId, nextSession, user.userId, undefined, 45_000);
     }
     if (!this.isMeetingGuest(nextSession.huddleId, user.userId)) {
@@ -464,13 +473,44 @@ export class WorkspacePresenceRegistry {
     if (!session) return null;
     const participant = session.participants.find((p) => p.userId === userId);
     if (!participant) return null;
+    if (patch.moderate) {
+      const { device, targets, hostJoinedAt } = patch.moderate;
+      if (!session.meeting || patch.expectedId !== session.huddleId || isMeetingGuestUser(userId) ||
+          (session.hostUserId ?? session.startedByUserId) !== userId || participant.joinedAt !== hostJoinedAt) return null;
+      const requested = new Map(targets.map((target) => [target.userId, target]));
+      if (requested.has(userId) || requested.size !== targets.length) return null;
+      // Never apply a delayed click to a replacement seat or replay a stop
+      // that its owner has already seen and chosen to undo.
+      let changed = false;
+      const participants = session.participants.map((p) => {
+        const target = requested.get(p.userId);
+        if (!target || target.joinedAt !== p.joinedAt) return p;
+        if (device === "mic" && !p.muted && target.version === (p.micVersion ?? 0)) {
+          changed = true;
+          return { ...p, muted: true, speaking: false, micVersion: target.version + 1 };
+        }
+        if (device === "camera" && p.cameraOn && target.version === (p.cameraVersion ?? 0)) {
+          changed = true;
+          return { ...p, cameraOn: false, cameraVersion: target.version + 1 };
+        }
+        return p;
+      });
+      if (!changed) return null;
+      const next = { ...session, participants };
+      orgHuddles!.set(roomId, next);
+      this.notifyHuddle(orgId, next, audience);
+      return next;
+    }
+    // Device updates sent before a host stop cannot re-enable that device.
+    const micCurrent = (patch.micVersion ?? 0) === (participant.micVersion ?? 0);
+    const cameraCurrent = (patch.cameraVersion ?? 0) === (participant.cameraVersion ?? 0);
     const updatedParticipant: HuddleParticipant = {
       ...participant,
-      muted: patch.muted ?? participant.muted,
-      cameraOn: patch.cameraOn ?? participant.cameraOn,
+      muted: micCurrent ? patch.muted ?? participant.muted : participant.muted,
+      cameraOn: cameraCurrent ? patch.cameraOn ?? participant.cameraOn : participant.cameraOn,
       screenSharing: patch.screenSharing ?? participant.screenSharing,
       handRaised: patch.handRaised ?? participant.handRaised,
-      speaking: patch.speaking ?? participant.speaking,
+      speaking: micCurrent ? patch.speaking ?? participant.speaking : participant.speaking,
       seatIndex: patch.seatIndex ?? participant.seatIndex,
       ...(patch.record !== undefined && { record: patch.record }),
     };
@@ -492,14 +532,15 @@ export class WorkspacePresenceRegistry {
     const remaining = session.participants.filter((p) => p.userId !== userId);
     if (remaining.length === session.participants.length) return session;
     if (session.meeting) this.unbindMeeting(orgId, session.huddleId, userId);
-    if (!remaining.length) {
+    this.temporaryGuests.revoke(userId);
+    const successor = session.meeting ? meetingSuccessor(remaining, userId) : undefined;
+    if (!remaining.length || (session.meeting && !successor)) {
       this.endHuddle(orgId, roomId, audience);
       return null;
     }
     const nextSession = { ...session, participants: remaining };
-    if (session.meeting && (session.hostUserId ?? session.startedByUserId) === userId) {
-      // Tied seats keep the earliest current join. The original creator is immutable.
-      nextSession.hostUserId = remaining.reduce((first, p) => p.seatIndex < first.seatIndex ? p : first).userId;
+    if (successor && (session.hostUserId ?? session.startedByUserId) === userId) {
+      nextSession.hostUserId = successor.userId;
     }
     orgHuddles!.set(roomId, nextSession);
     if (session.meeting) this.notifyMeetingUsers(orgId, session, [userId], true);
@@ -514,6 +555,7 @@ export class WorkspacePresenceRegistry {
     this.huddles.get(orgId)!.delete(roomId);
     this.notifyHuddle(orgId, session, audience, true);
     for (const participant of session.participants) {
+      this.temporaryGuests.revoke(participant.userId);
       if (session.meeting) this.unbindMeeting(orgId, session.huddleId, participant.userId);
       if (!this.isMeetingGuest(session.huddleId, participant.userId)) this.restorePresence(orgId, participant.userId, roomId);
     }

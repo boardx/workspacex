@@ -11,12 +11,14 @@ import {
 import type { PrincipalResolverPort } from "../../application/ports/principal-resolver.port";
 import type { DatabasePort } from "../../application/ports/database.port";
 import type { WorkspacePresenceRegistry } from "../../application/workspace-messaging/presence-registry";
+import { isMeetingGuestToken, type GuestSeat } from "../../application/workspace-messaging/meeting-guests";
 import type { Principal } from "../../domain/principal";
 
 interface MessagingPeer {
   readonly connId: string;
   readonly ws: WebSocket;
   readonly principal: Principal;
+  readonly guest?: GuestSeat;
   readonly displayName: string;
   readonly subscribedRooms: Set<string>;
   lastPongAt: number;
@@ -160,12 +162,15 @@ export function attachWorkspaceMessagingGateway(
     for (const peer of peers) {
       if (peer.principal.orgId !== orgId) continue;
       if (targets && !targets.has(peer.principal.userId)) continue;
+      if (peer.guest && (!targets || event.type !== "huddle-updated" ||
+          event.roomId !== peer.guest.guestMeetingId || (event.huddle && !event.huddle.standalone))) continue;
       if (peer.ws.readyState !== peer.ws.OPEN) continue;
       if (peer.ws.bufferedAmount > MAX_BUFFERED_BYTES) {
         peer.ws.close(1013, "slow client");
         continue;
       }
       peer.ws.send(frame);
+      if (peer.guest && event.type === "huddle-updated" && !event.huddle) peer.ws.close(1000, "meeting ended");
     }
   }
 
@@ -228,22 +233,28 @@ export function attachWorkspaceMessagingGateway(
 
     const token = credential.slice(WORKSPACE_MESSAGING_YJS_SYNC.bearerSubprotocolPrefix.length);
     void (async () => {
-      const principal = await deps.principals.resolve({ authorization: `Bearer ${token}` }).catch(() => null);
+      const temporary = isMeetingGuestToken(token);
+      const guest = temporary ? deps.presence.temporaryGuests.resolve(token, "seat") : undefined;
+      const principal = temporary
+        ? guest
+        : await deps.principals.resolve({ authorization: `Bearer ${token}` }).catch(() => null);
       if (!principal) {
         refuse(401);
         return;
       }
-      let displayName = principal.userId;
-      try {
-        displayName = await deps.db.withTenant(principal.orgId, async (session) => {
-          const { rows } = await session.query<{ display_name: string }>(
-            "SELECT display_name FROM credentials WHERE user_id = $1",
-            [principal.userId],
-          );
-          return rows[0]?.display_name ?? principal.userId;
-        });
-      } catch {
-        // fallback to userId
+      let displayName = guest?.displayName ?? principal.userId;
+      if (!guest) {
+        try {
+          displayName = await deps.db.withTenant(principal.orgId, async (session) => {
+            const { rows } = await session.query<{ display_name: string }>(
+              "SELECT display_name FROM credentials WHERE user_id = $1",
+              [principal.userId],
+            );
+            return rows[0]?.display_name ?? principal.userId;
+          });
+        } catch {
+          // fallback to userId
+        }
       }
 
       wss.handleUpgrade(request, socket, head, (ws) => {
@@ -252,32 +263,36 @@ export function attachWorkspaceMessagingGateway(
           connId,
           ws,
           principal,
+          guest,
           displayName,
           subscribedRooms: new Set(),
           lastPongAt: Date.now(),
         };
         peers.add(peer);
 
-        // Register presence & send initial snapshots (both structured snapshot and Yjs state)
-        deps.presence.connect(principal.orgId, principal.userId, displayName, connId);
-        const snapshot = deps.presence.snapshot(principal.orgId);
-        send(ws, {
-          type: "presence-snapshot",
-          users: snapshot.map((r) => ({
-            userId: r.userId,
-            displayName: r.displayName,
-            presence: r.presence,
-            statusEmoji: r.statusEmoji,
-            statusText: r.statusText,
-            activeRoomId: r.activeRoomId,
-          })),
-        });
-        const presenceDoc = getDoc(principal.orgId, "org:presence");
-        send(ws, {
-          type: "yjs-sync",
-          scope: "org:presence",
-          updateBase64: encodeYjs(Y.encodeStateAsUpdate(presenceDoc)),
-        });
+        if (guest) {
+          deps.presence.connectMeetingSocket(principal.orgId, principal.userId, connId);
+        } else {
+          deps.presence.connect(principal.orgId, principal.userId, displayName, connId);
+          const snapshot = deps.presence.snapshot(principal.orgId);
+          send(ws, {
+            type: "presence-snapshot",
+            users: snapshot.map((r) => ({
+              userId: r.userId,
+              displayName: r.displayName,
+              presence: r.presence,
+              statusEmoji: r.statusEmoji,
+              statusText: r.statusText,
+              activeRoomId: r.activeRoomId,
+            })),
+          });
+          const presenceDoc = getDoc(principal.orgId, "org:presence");
+          send(ws, {
+            type: "yjs-sync",
+            scope: "org:presence",
+            updateBase64: encodeYjs(Y.encodeStateAsUpdate(presenceDoc)),
+          });
+        }
 
         ws.on("pong", () => {
           peer.lastPongAt = Date.now();
@@ -296,6 +311,17 @@ export function attachWorkspaceMessagingGateway(
           }
           peer.lastPongAt = Date.now();
 
+          if (guest) {
+            const id = guest.guestMeetingId;
+            if (!deps.presence.temporaryGuests.resolve(token, "seat", id)) {
+              ws.close(1008, "guest pass expired");
+              return;
+            }
+            if (frame.type !== "ping" &&
+                !(frame.type === "meeting-attendance" && frame.huddleId === id && frame.roomId === id) &&
+                !(frame.type === "huddle-signal" && frame.roomId === id && frame.signalType === "media" &&
+                  frame.payload.meetingId === id && !("gridHuddleId" in frame.payload))) return;
+          }
           switch (frame.type) {
             case "ping":
               send(ws, { type: "pong", ts: frame.ts });
@@ -334,7 +360,7 @@ export function attachWorkspaceMessagingGateway(
                 isTyping: frame.isTyping,
               };
               for (const other of peers) {
-                if (other === peer || other.principal.orgId !== principal.orgId) continue;
+                if (other === peer || other.guest || other.principal.orgId !== principal.orgId) continue;
                 if (!other.subscribedRooms.has(frame.roomId)) continue;
                 send(other.ws, typingEvent);
               }
@@ -355,7 +381,7 @@ export function attachWorkspaceMessagingGateway(
                 updateBase64: frame.updateBase64,
               } satisfies WorkspaceMessagingEvent);
               for (const other of peers) {
-                if (other === peer || other.principal.orgId !== principal.orgId) continue;
+                if (other === peer || other.guest || other.principal.orgId !== principal.orgId) continue;
                 if (scopedRoomId && !other.subscribedRooms.has(scopedRoomId)) continue;
                 if (other.ws.readyState !== other.ws.OPEN) continue;
                 if (other.ws.bufferedAmount > MAX_BUFFERED_BYTES) {
@@ -400,6 +426,7 @@ export function attachWorkspaceMessagingGateway(
                 )) break;
                 for (const other of peers) {
                   if (other.principal.userId !== frame.targetUserId) continue;
+                  if (other.guest && other.guest.guestMeetingId !== live.session.huddleId) continue;
                   const roomId = deps.presence.mediaRoomId(live, other.principal.orgId, other.principal.userId, other.connId);
                   if (!roomId) continue;
                   send(other.ws, {
@@ -421,7 +448,7 @@ export function attachWorkspaceMessagingGateway(
                 payload: sanitized,
               };
               for (const other of peers) {
-                if (other === peer || other.principal.orgId !== principal.orgId) continue;
+                if (other === peer || other.guest || other.principal.orgId !== principal.orgId) continue;
                 if (targets) {
                   if (!targets.includes(other.principal.userId)) continue;
                 } else if (!other.subscribedRooms.has(frame.roomId)) {

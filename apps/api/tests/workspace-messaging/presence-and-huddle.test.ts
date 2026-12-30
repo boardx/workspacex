@@ -8,8 +8,33 @@ import {
 } from "../../src/application/notifications/preferences";
 import type { NotificationCenter } from "../../src/application/notifications/notification-center";
 import { toOrgId } from "../../src/domain/org-id";
+import { MEETING_GUEST_USER_PREFIX } from "@repo/contracts/workspace-messaging";
 
 describe("WorkspacePresenceRegistry & RealtimeNotificationCenter", () => {
+  it("applies a batch once, excludes the host and never transfers control to an anonymous visitor", () => {
+    const registry = new WorkspacePresenceRegistry();
+    const org = "org-1";
+    const room = "9e5ab274-fa98-4c35-8a03-d66c505bdb4d";
+    const guest = MEETING_GUEST_USER_PREFIX + "anonymous";
+    const join = (userId: string) => registry.startOrJoinHuddle(org, room, "demo",
+      { userId, displayName: userId, avatarUrl: null }, { mode: "video", record: false });
+    join("host");
+    join(guest);
+    const live = join("member");
+    const expectedId = live.huddleId;
+    const hostJoinedAt = live.participants[0]!.joinedAt;
+    const targets = live.participants.slice(1).map(({ userId, joinedAt }) => ({ userId, joinedAt, version: 0 }));
+    for (const { userId } of live.participants) registry.updateHuddleParticipant(org, room, userId, { expectedId, muted: false });
+    const action = { expectedId, moderate: { device: "mic" as const, targets, hostJoinedAt } };
+    expect(registry.updateHuddleParticipant(org, room, guest, action)).toBeNull();
+    const muted = registry.updateHuddleParticipant(org, room, "host", action);
+    expect(muted?.participants.map((p) => p.muted)).toEqual([false, true, true]);
+    expect(registry.updateHuddleParticipant(org, room, "host", action)).toBeNull();
+    expect(registry.leaveHuddle(org, room, "host")?.hostUserId).toBe("member");
+    expect(registry.leaveHuddle(org, room, "member")).toBeNull();
+    expect(registry.findMeeting(expectedId)).toBeUndefined();
+  });
+
   it("binds an invited user's seat to its current socket even after reconnecting from a different organization", async () => {
     vi.useFakeTimers();
     try {

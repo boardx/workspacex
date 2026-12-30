@@ -16,7 +16,7 @@ export function planInvitation(entry: Entry) {
       "（" +
       Intl.DateTimeFormat().resolvedOptions().timeZone +
       "）",
-    "会议开始后，登录 WorkspaceX 即可加入。",
+    "会议开始后即可加入，无需登录。",
   ].join("\n");
 }
 
@@ -36,7 +36,8 @@ export function resolveInvitation(raw: string, entries: Entry[], origin: string)
   const lines = raw.trim().split(/\r?\n/);
   const instantText = lines.length === 3 && lines[1] === "仅本组织成员可凭邀请链接加入" && lines[2] === links[0];
   const fullText = lines.length === 4 && lines[3] === links[0] &&
-    (lines[2] === meetingAccess || lines[2] === "同一组织成员可凭会议号或链接加入" || lines[2]?.endsWith(" · 仅原会话成员可加入")) && lines[1]?.startsWith("会议号 ");
+    (lines[2] === meetingAccess || lines[2] === "登录 WorkspaceX 后可凭会议号或链接加入" ||
+      lines[2] === "同一组织成员可凭会议号或链接加入" || lines[2]?.endsWith(" · 仅原会话成员可加入")) && lines[1]?.startsWith("会议号 ");
   const body = (instantText ? "" : fullText ? lines[1]! : raw.replace(links[0] ?? "", "")).normalize("NFKC").trim();
   // A labeled number can sit between a title and a time on the same line.
   // Ignore dates and times, but never choose between two possible numbers.

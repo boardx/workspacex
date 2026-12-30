@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { workspaceMessaging as C } from "@repo/contracts";
 import { InMemoryRateLimiter } from "../system/in-memory-rate-limiter";
-import { meetingDigits, MEETING_FINALIZATION_MS } from "@repo/contracts/workspace-messaging";
+import { meetingDigits, meetingSuccessor, MEETING_FINALIZATION_MS } from "@repo/contracts/workspace-messaging";
 import { WORKSPACE_HUDDLE_SOURCE_PREFIX } from "@repo/contracts/notifications";
 import type { z } from "zod";
 import type { NotificationPublisher } from "../../application/notifications/notification-center";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import { WorkspaceMessagingError } from "../../application/workspace-messaging/messaging";
+import { guestSeat } from "../../application/workspace-messaging/meeting-guests";
 import { projectMeeting, type WorkspacePresenceRegistry } from "../../application/workspace-messaging/presence-registry";
 import { toOrgId } from "../../domain/org-id";
 import { assertPrincipal, type Principal } from "../../domain/principal";
@@ -123,6 +124,7 @@ export class PgWorkspaceMeetings {
   private readonly registryStartedAt = Date.now();
   // The active call registry and the lookup budget share the same process lifetime.
   private readonly numberLookups = new InMemoryRateLimiter({ now: () => new Date() }, 60_000, 8);
+  private readonly guestLinks = new InMemoryRateLimiter({ now: () => new Date() }, 60_000, 90);
   private readonly mutations = new Map<string, Promise<void>>();
 
   constructor(
@@ -227,6 +229,10 @@ export class PgWorkspaceMeetings {
     assertPrincipal(actor);
     const budget = await this.numberLookups.hit(actor.userId);
     if (!budget.allowed) throw new WorkspaceMessagingError("MEETING_LOOKUP_LIMIT");
+    return this.previewNumber(code);
+  }
+
+  private previewNumber(code: string) {
     const matches = this.presence.listLiveMeetings().filter(({ session: s }) =>
       s.active && s.meeting && meetingDigits(s.planId ?? s.huddleId) === code,
     );
@@ -238,15 +244,30 @@ export class PgWorkspaceMeetings {
 
   async previewInstantMeeting(actor: Principal, huddleId: string) {
     assertPrincipal(actor);
+    return this.previewLive(huddleId);
+  }
+
+  private previewLive(huddleId: string) {
     const live = this.presence.findMeeting(huddleId)?.session;
     if (!live?.active || !live.meeting || live.huddleId !== huddleId) missing();
     return { ...projectMeeting(live), participants: [] };
+  }
+
+  async createMeetingGuest(peer: string, input: z.infer<typeof C.operations.createMeetingGuest.in>) {
+    // A shared office may open the same high-entropy invite in many browsers.
+    // Number searches get the tighter budget, independent of browser storage.
+    const limiter = "code" in input ? this.numberLookups : this.guestLinks;
+    if (!(await limiter.hit("guest-ip:" + peer)).allowed) throw new WorkspaceMessagingError("MEETING_LOOKUP_LIMIT");
+    const preview = "code" in input ? this.previewNumber(input.code) : this.previewLive(input.huddleId);
+    return this.presence.temporaryGuests.issue(preview);
   }
 
   // The alias is always the exact live meeting UUID. It never names a chat
   // room. Resolve only on the server and recheck the UUID inside the queue.
   private routeMeeting(actor: Principal, roomId: string, expectedId?: string) {
     assertPrincipal(actor);
+    const guest = guestSeat(actor);
+    if (guest && (roomId !== guest.guestMeetingId || expectedId !== guest.guestMeetingId)) missing();
     if (expectedId && expectedId === roomId) {
       const route = this.presence.findMeeting(expectedId);
       if (!route?.session.meeting || !route.session.active) missing();
@@ -261,6 +282,10 @@ export class PgWorkspaceMeetings {
 
   private async join(actor: Principal, input: z.infer<typeof C.operations.startOrJoinHuddle.in>, createInstant: boolean) {
     const { expectedId, record, planId, createOnly } = input;
+    const guest = guestSeat(actor);
+    if (guest && (createInstant || record !== false || input.theme || input.seatIndex !== undefined)) {
+      throw new WorkspaceMessagingError("FORBIDDEN");
+    }
     const { owner, roomId, invited } = this.routeMeeting(actor, input.roomId, expectedId);
     const { orgId, userId } = owner;
     const meeting = record !== undefined;
@@ -276,7 +301,9 @@ export class PgWorkspaceMeetings {
       const joined = await this.db.withTenant(orgId, async (tx) => {
         const standalone = createInstant || current?.standalone;
         const room = standalone || invited
-          ? { name: "会议", kind: "instant", ...await meetingIdentity(tx, userId) }
+          ? { name: "会议", kind: "instant", ...(guest
+              ? { display_name: guest.displayName, avatar_url: null }
+              : await meetingIdentity(tx, userId)) }
           : (await tx.query<{ name: string; kind: string; display_name: string; avatar_url: string | null }>(
               `SELECT r.name, r.kind, c.display_name, c.avatar_url
                  FROM workspace_rooms r
@@ -353,6 +380,7 @@ export class PgWorkspaceMeetings {
   // identity. Accept the old channel address for an existing seat only.
   // Joining still requires the invitation alias or normal room membership.
   private routeSeat(actor: Principal, roomId: string, expectedId?: string) {
+    if (guestSeat(actor)) return this.routeMeeting(actor, roomId, expectedId);
     if (expectedId && expectedId !== roomId) {
       const live = this.presence.findMeeting(expectedId);
       if (live && live.orgId !== actor.orgId && live.session.roomId === roomId &&
@@ -365,12 +393,20 @@ export class PgWorkspaceMeetings {
 
   async updateHuddleParticipant(actor: Principal, input: z.infer<typeof C.operations.updateHuddleParticipant.in>) {
     const { expectedId, record } = input;
+    if (guestSeat(actor) && (input.moderate || record !== undefined || input.seatIndex !== undefined)) {
+      throw new WorkspaceMessagingError("FORBIDDEN");
+    }
     const { owner, roomId, invited } = this.routeSeat(actor, input.roomId, expectedId);
     const { orgId, userId } = owner;
     return this.mutate(owner, roomId, async () => {
       const current = this.presence.getHuddle(orgId, roomId);
-      if (!current?.participants.some((p) => p.userId === userId)) missing();
+      const seat = current?.participants.find((p) => p.userId === userId);
+      if (!current || !seat || (input.expectedJoinedAt && input.expectedJoinedAt !== seat.joinedAt)) missing();
       if (current.meeting ? expectedId !== current.huddleId || input.mode || input.theme : expectedId || record !== undefined) missing();
+      if (input.moderate && (!current.meeting || (current.hostUserId ?? current.startedByUserId) !== userId ||
+          input.moderate.hostJoinedAt !== seat.joinedAt || record !== undefined)) {
+        throw new WorkspaceMessagingError("FORBIDDEN");
+      }
       const audience = await this.db.withTenant(orgId, async (tx) => {
         const members = await roomAudience(tx, orgId, roomId, current);
         if (record !== undefined) {
@@ -406,7 +442,7 @@ export class PgWorkspaceMeetings {
       if (!participant || (expectedJoinedAt && participant.joinedAt !== expectedJoinedAt)) return { roomId, huddle: null };
       const audience = await this.db.withTenant(orgId, async (tx) => {
         if (current.meeting) {
-          if (current.participants.length === 1) {
+          if (!meetingSuccessor(current.participants, userId)) {
             await tx.query("UPDATE workspace_meetings SET ended_at = now() WHERE org_id = $1 AND huddle_id = $2 AND ended_at IS NULL",
               [orgId, current.huddleId]);
           } else {
@@ -447,6 +483,7 @@ export class PgWorkspaceMeetings {
   // tenant RLS and recheck the same attendee, including for ended calls.
   private attendancePartitions(actor: Principal, huddleId?: string) {
     assertPrincipal(actor);
+    if (guestSeat(actor)) missing();
     return this.db.withTenant(actor.orgId, async (tx) => {
       await tx.query("SELECT set_config('app.meeting_user_id', $1, true)", [actor.userId]);
       const { rows } = await tx.query<{ org_id: string }>(
@@ -491,6 +528,20 @@ export class PgWorkspaceMeetings {
   }
 
   async getMeeting(actor: Principal, huddleId: string, after = 0): Promise<C.MeetingDetail> {
+    const guest = guestSeat(actor);
+    if (guest) {
+      // Never perform a history or transcript read for a temporary seat.
+      const live = this.presence.findMeeting(huddleId)?.session;
+      if (guest.guestMeetingId !== huddleId || !live?.participants.some((p) => p.userId === actor.userId)) missing();
+      const session = projectMeeting(live);
+      return {
+        huddleId, roomId: huddleId, standalone: true, title: session.title,
+        ...(session.planId && { planId: session.planId }),
+        startedByUserId: session.startedByUserId, startedAt: session.startedAt, endedAt: null, session,
+        participants: session.participants.map(({ userId, displayName }) => ({ userId, displayName })),
+        segments: [],
+      };
+    }
     const orgId = await this.attendancePartition(actor, huddleId);
     return this.db.withTenant(orgId, async (tx) => {
       // Serialize the two reads with this attendee's departure. Do not return

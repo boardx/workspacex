@@ -3,6 +3,7 @@ import type { MeetingCamera } from "./meeting-camera";
 import { MeetingAsr } from "./meeting-asr";
 import { MeetingMedia, type MeetingMediaState } from "./meeting-media";
 import type { WorkspaceYjsClient } from "./yjs-client";
+import { meetingSuccessor, type MeetingModeration } from "@repo/contracts/workspace-messaging";
 import {
   appendMeetingSegment,
   endMeeting,
@@ -12,6 +13,7 @@ import {
   setMeetingRecording,
   updateMeetingParticipant,
   type HuddleSession,
+  type HuddleParticipant,
   type MeetingSegment,
   type MeetingSegmentInput,
   type MeetingParticipantPatch,
@@ -27,6 +29,7 @@ export interface CallState {
   confirming?: { text: string; segmentId?: string };
   segments: MeetingSegment[];
   notice: string;
+  hostNotice?: string;
   asrError: string;
   unsaved: number;
   busy: boolean;
@@ -60,6 +63,8 @@ export class MeetingCall {
   private writes?: Promise<void>;
   private updates = Promise.resolve();
   private deviceSync = "";
+  private applyingStop = false;
+  private hostNoticeTimer?: ReturnType<typeof setTimeout>;
   private revision = 0;
   private after = 0;
   private pendingRevoke = false;
@@ -317,6 +322,10 @@ export class MeetingCall {
     const self = session.participants.find((p) => p.userId === this.selfId);
     if (!self || self.joinedAt !== this.joinedAt)
       return this.disconnect("你已不在本次会议中，音视频和转录已关闭。");
+    const before = this.state.session.participants.find((p) => p.userId === this.selfId);
+    const micChange = (self.micVersion ?? 0) - (before?.micVersion ?? 0);
+    const cameraChange = (self.cameraVersion ?? 0) - (before?.cameraVersion ?? 0);
+    if (micChange < 0 || cameraChange < 0) return;
     this.revision++;
     // A remote opt-out takes effect immediately. An opt-in elsewhere never starts this device.
     if (self.record === false && (this.state.record || this.asr)) {
@@ -331,6 +340,21 @@ export class MeetingCall {
       this.media.bindSignaling(this.client, session.roomId);
     }
     this.patch({ session });
+    if (micChange || cameraChange) {
+      // A stop is a single-use instruction, never a request to turn a device
+      // on. Run the ordinary shutdown paths, including pending captures and
+      // the camera paused behind a screen share. Acknowledge both together.
+      this.applyingStop = true;
+      if (micChange) void this.media.setMic(false);
+      if (cameraChange) void this.media.setCamera(false);
+      this.applyingStop = false;
+      this.syncDevices();
+      const hostNotice = micChange && cameraChange ? "主持人已将你静音并关闭你的摄像头"
+        : micChange ? "主持人已将你静音" : "主持人已关闭你的摄像头";
+      this.patch({ hostNotice });
+      clearTimeout(this.hostNoticeTimer);
+      this.hostNoticeTimer = setTimeout(() => this.patch({ hostNotice: undefined }), 5000);
+    }
     this.media.syncPeers(session.participants.map((p) => p.userId));
   }
 
@@ -387,11 +411,15 @@ export class MeetingCall {
     }
   }
   private syncDevices() {
+    if (this.applyingStop) return;
     const { mic, cam, sharing } = this.state.media;
-    const next = [mic, cam, sharing].join();
+    const self = this.state.session.participants.find((p) => p.userId === this.selfId);
+    const micVersion = self?.micVersion ?? 0;
+    const cameraVersion = self?.cameraVersion ?? 0;
+    const next = [mic, cam, sharing, micVersion, cameraVersion].join();
     if (this.deviceSync === next) return;
     this.deviceSync = next;
-    this.update({ muted: !mic, cameraOn: cam, screenSharing: sharing }, next);
+    this.update({ muted: !mic, cameraOn: cam, screenSharing: sharing, micVersion, cameraVersion, expectedJoinedAt: this.joinedAt }, next);
   }
   private update(patch: MeetingParticipantPatch, devices?: string) {
     const notice = devices ? DEVICE_NOTICE : HAND_NOTICE;
@@ -419,6 +447,22 @@ export class MeetingCall {
     this.update({
       handRaised: !this.state.session.participants.find((p) => p.userId === this.selfId)?.handRaised,
     });
+  }
+
+  async moderate(device: MeetingModeration["device"], people: readonly HuddleParticipant[]) {
+    const { session } = this.state;
+    if (this.disposed || this.finishMode || (session.hostUserId ?? session.startedByUserId) !== this.selfId)
+      throw new Error("主持人权限已变更");
+    const targets = people.filter((p) => p.userId !== this.selfId && (device === "mic" ? !p.muted : p.cameraOn))
+      .map((p) => ({ userId: p.userId, joinedAt: p.joinedAt, version: (device === "mic" ? p.micVersion : p.cameraVersion) ?? 0 }));
+    if (!targets.length) return;
+    const rev = this.revision;
+    const next = await this.request((signal) => updateMeetingParticipant(
+      this.token, session.roomId, session.huddleId,
+      { moderate: { device, hostJoinedAt: this.joinedAt, targets } }, signal,
+    ));
+    // Losing host powers or a stale target must not disconnect the host.
+    if (rev === this.revision) this.accept(next);
   }
 
   async rename(title: string) {
@@ -587,7 +631,7 @@ export class MeetingCall {
       });
       return;
     }
-    const report = this.finishMode === "ended" || this.state.session.participants.length === 1;
+    const report = this.finishMode === "ended" || !meetingSuccessor(this.state.session.participants, this.selfId);
     this.dispose();
     this.finished(report ? huddleId : undefined);
   }
@@ -609,6 +653,7 @@ export class MeetingCall {
     if (this.disposed) return;
     this.disposed = true;
     clearTimeout(this.timer);
+    clearTimeout(this.hostNoticeTimer);
     clearTimeout(this.reconnectTimer);
     for (const request of this.requests) request.abort();
     this.unsubscribe();

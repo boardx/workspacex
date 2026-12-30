@@ -50,6 +50,32 @@ describe("meeting attendance, consent and transcript persistence", () => {
     await expect(api.getMeeting(outsider, huddleId)).rejects.toThrow("ROOM_NOT_FOUND");
   });
 
+  it("keeps guest attendance separate from organization membership and private transcript history", async () => {
+    const roomId = await room();
+    const { huddleId } = await api.startOrJoinHuddle(host, { ...video, roomId });
+    const saved = await api.appendMeetingSegment(host, { ...utterance, huddleId });
+    const pass = await api.createMeetingGuest("test-peer", { huddleId });
+    const attendee = presence.temporaryGuests.resolve(pass.token, "join", huddleId)!;
+    const alias = { roomId: huddleId, expectedId: huddleId };
+    const joined = await api.startOrJoinHuddle(attendee, { ...alias, mode: "video", record: false });
+    expect(joined.participants.at(-1)).toMatchObject({
+      userId: pass.userId, displayName: pass.displayName, record: false,
+    });
+    expect(await api.getMeeting(attendee, huddleId)).toMatchObject({
+      session: { roomId: huddleId, standalone: true }, segments: [],
+    });
+    expect(await api.isRoomMember(attendee, roomId)).toBe(false);
+    await expect(api.listMeetings(attendee)).rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(api.updateHuddleParticipant(attendee, { ...alias, record: true })).rejects.toThrow("FORBIDDEN");
+    await api.leaveHuddle(attendee, huddleId, huddleId);
+    expect(presence.temporaryGuests.resolve(pass.token, "seat")).toBeUndefined();
+    await expect(api.getMeeting(attendee, huddleId)).rejects.toThrow("ROOM_NOT_FOUND");
+    const report = await api.endMeeting(host, huddleId);
+    expect(report.participants).toContainEqual({ userId: pass.userId, displayName: pass.displayName });
+    expect(report.segments).toEqual([saved]);
+    await expect(api.getMeeting(attendee, huddleId)).rejects.toThrow("ROOM_NOT_FOUND");
+  });
+
   it("limits number lookup by account across organizations and rejects ambiguous numbers", async () => {
     const live = await api.startInstantMeeting(host, { ...video, title: "独立会议" });
     const code = meetingDigits(live.huddleId);
@@ -371,6 +397,40 @@ describe("meeting attendance, consent and transcript persistence", () => {
     await expect(api.appendMeetingSegment(guest, { ...utterance, huddleId })).rejects.toThrow("FORBIDDEN");
     await api.endMeeting(host, huddleId);
     presence.disconnect(orgId, guest.userId, "reconnected");
+  });
+
+  it("allows only the current host to stop media for a specific live seat, even after changing organization", async () => {
+    const roomId = await room();
+    const { huddleId, participants } = await api.startOrJoinHuddle(host, { ...video, roomId });
+    const address = { roomId, expectedId: huddleId };
+    const joined = await api.startOrJoinHuddle(guest, { ...video, ...address });
+    const { userId, joinedAt } = joined.participants[1]!;
+    const hostJoinedAt = participants[0]!.joinedAt;
+    const target = { userId, joinedAt, version: 0 };
+    const moderate = { hostJoinedAt, device: "mic" as const, targets: [target] };
+    const initial = { ...address, muted: false, cameraOn: true, screenSharing: true };
+    await api.updateHuddleParticipant(guest, initial);
+    await expect(api.updateHuddleParticipant(guest, { ...address, moderate: { ...moderate, hostJoinedAt: joinedAt } }))
+      .rejects.toThrow("FORBIDDEN");
+    const obsolete = "2020-09-01T00:00:00.000Z";
+    await expect(api.updateHuddleParticipant(host, { ...address, moderate: { ...moderate, hostJoinedAt: obsolete } }))
+      .rejects.toThrow("FORBIDDEN");
+    await expect(api.updateHuddleParticipant(host, { ...address, moderate: { ...moderate, targets: [{ ...target, joinedAt: obsolete }] } }))
+      .rejects.toThrow("ROOM_NOT_FOUND");
+    await expect(api.updateHuddleParticipant(host, { ...address, moderate, expectedId: randomUUID() }))
+      .rejects.toThrow("ROOM_NOT_FOUND");
+    const switched = { ...host, orgId: toOrgId("switched-" + randomUUID()) };
+    const muted = await api.updateHuddleParticipant(switched, { roomId: huddleId, expectedId: huddleId, moderate });
+    expect(muted).toMatchObject({ standalone: true, roomId: huddleId });
+    expect(muted.participants[1]).toMatchObject({ muted: true, cameraOn: true, micVersion: 1, record: true });
+    const stopped = await api.updateHuddleParticipant(host, { ...address, moderate: { ...moderate, device: "camera" } });
+    expect(stopped.participants[1]).toMatchObject({ muted: true, cameraOn: false, cameraVersion: 1, screenSharing: true });
+    const late = await api.updateHuddleParticipant(guest, initial);
+    expect(late.participants[1]).toMatchObject({ muted: true, cameraOn: false });
+    const opened = await api.updateHuddleParticipant(guest, { ...initial, expectedJoinedAt: joinedAt, micVersion: 1, cameraVersion: 1 });
+    expect(opened.participants[1]).toMatchObject({ muted: false, cameraOn: true });
+    await expect(api.updateHuddleParticipant(host, { ...address, moderate })).rejects.toThrow("ROOM_NOT_FOUND");
+    await api.endMeeting(host, huddleId);
   });
 
   it("hands control to the first remaining seat without rewriting the creator or restoring control on rejoin", async () => {

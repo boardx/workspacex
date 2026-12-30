@@ -1,4 +1,4 @@
-import { operations as ops, type HuddleParticipant, type HuddleSession, type MeetingDetail, type MeetingPlan, type MeetingPlanInput, type MeetingSegment, type MeetingSegmentInput, type MeetingSummary } from "@repo/contracts/workspace-messaging";
+import { operations as ops, type HuddleParticipant, type HuddleSession, type MeetingDetail, type MeetingModeration, type MeetingPlan, type MeetingPlanInput, type MeetingSegment, type MeetingSegmentInput, type MeetingSummary } from "@repo/contracts/workspace-messaging";
 import { apiRequest } from "@/lib/api-client";
 
 export type { HuddleParticipant, HuddleSession, MeetingDetail, MeetingPlan, MeetingPlanInput, MeetingSegment, MeetingSegmentInput, MeetingSummary };
@@ -12,7 +12,8 @@ export interface JoinMeetingOptions {
   planId?: string;
   createOnly?: boolean;
 }
-export type MeetingParticipantPatch = Partial<Pick<HuddleParticipant, "muted" | "cameraOn" | "screenSharing" | "handRaised" | "speaking">>;
+export type MeetingParticipantPatch = Partial<Pick<HuddleParticipant, "muted" | "cameraOn" | "screenSharing" | "handRaised" | "speaking" | "micVersion" | "cameraVersion">> &
+  { expectedJoinedAt?: string; moderate?: MeetingModeration };
 
 function roomPath(path: string, roomId: string) {
   return path.replace(":roomId", encodeURIComponent(roomId));

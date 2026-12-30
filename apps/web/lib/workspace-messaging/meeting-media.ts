@@ -4,6 +4,7 @@ import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
 import { mediaCaptureError } from "./meeting-device-error";
 import { captureMeetingTrack } from "./meeting-capture";
 import { MeetingCamera } from "./meeting-camera";
+import { hasRecentSpeech, processMeetingSpeech } from "./meeting-speech";
 import type { VideoBackground } from "./video-background";
 import type { WorkspaceYjsClient } from "./yjs-client";
 
@@ -54,6 +55,11 @@ export class MeetingMedia {
   private readonly unsubscribe: (() => void)[] = [];
   private disconnectSignaling?: () => void;
   private readonly devices: Partial<Record<Device, MediaStreamTrack>> = {};
+  private voice?: MediaStreamTrack;
+  private closeVoice?: () => void;
+  private readonly nativeVoicePeers = new Set<string>();
+  private retryVoiceOnUnmute = false;
+  private readonly audioChanges = new WeakMap<RTCRtpSender, number>();
   private readonly deviceErrors: { mic?: string } = {};
   private readonly requests = { mic: 0, screen: 0 };
   readonly camera: MeetingCamera;
@@ -126,6 +132,7 @@ export class MeetingMedia {
       if (participants.has(peer.id)) continue;
       this.close(peer);
       this.peers.delete(peer.id);
+      this.nativeVoicePeers.delete(peer.id);
     }
     for (const id of participants) {
       if (!this.peers.has(id)) this.connect(id);
@@ -176,7 +183,26 @@ export class MeetingMedia {
     for (const peer of this.peers.values()) this.close(peer);
     this.peers.clear();
     this.camera.close();
+    this.stopVoice();
     Object.values(this.devices).forEach((track) => track.stop());
+  }
+
+  private stopVoice() {
+    this.nativeVoicePeers.clear();
+    this.retryVoiceOnUnmute = false;
+    this.closeVoice?.();
+    this.closeVoice = undefined;
+    this.voice = undefined;
+  }
+
+  private remoteTalking() {
+    const now = performance.now();
+    for (const peer of this.peers.values()) {
+      if (!peer.audio || peer.pc?.connectionState !== "connected") continue;
+      const receiver = peer.pc.getReceivers().find((r) => r.track.kind === "audio");
+      if (receiver?.getSynchronizationSources?.().some((s) => hasRecentSpeech(s, now))) return true;
+    }
+    return false;
   }
 
   private emit() {
@@ -197,6 +223,12 @@ export class MeetingMedia {
     this.devices[kind] = track;
     if (kind === "mic") {
       if ("contentHint" in track) track.contentHint = "speech";
+      this.stopVoice();
+      this.closeVoice = processMeetingSpeech(track, () => this.remoteTalking(), (voice) => {
+        if (this.disposed || this.devices.mic !== track) return;
+        this.voice = voice;
+        void this.publishDevices();
+      });
       const updateMute = () => {
         if (this.disposed || this.devices.mic !== track) return;
         if (track.muted) this.deviceErrors.mic = "麦克风输入暂停，请检查设备静音键或切换麦克风。";
@@ -204,9 +236,13 @@ export class MeetingMedia {
       };
       updateMute();
       const refresh = () => {
-        if (this.devices.mic !== track) return;
+        if (this.disposed || this.devices.mic !== track) return;
         updateMute();
         this.emit();
+        if (this.retryVoiceOnUnmute && !track.muted && track.enabled && track.readyState === "live") {
+          this.retryVoiceOnUnmute = false;
+          void this.publishDevices();
+        }
       };
       track.addEventListener("mute", refresh);
       track.addEventListener("unmute", refresh);
@@ -220,6 +256,7 @@ export class MeetingMedia {
       // A USB device may disappear while another one is opening. Don't
       // invalidate the user's pending replacement request in that case.
       delete this.devices[kind];
+      this.stopVoice();
       this.deviceErrors.mic = "麦克风已断开，请重新连接或选择其他设备。";
       void this.publishDevices();
     }, { once: true });
@@ -263,7 +300,10 @@ export class MeetingMedia {
       }
     } else {
       delete this.devices[kind];
-      if (kind !== "screen") delete this.deviceErrors[kind];
+      if (kind === "mic") {
+        this.stopVoice();
+        delete this.deviceErrors[kind];
+      }
     }
     previous?.stop();
     this.error = null;
@@ -276,7 +316,7 @@ export class MeetingMedia {
       const pc = peer.pc;
       if (!pc) return;
       try {
-        await this.replaceTracks(pc);
+        await this.replaceTracks(peer, pc);
         if (peer.pc === pc) this.send(peer, "state");
       } catch {
         if (peer.pc === pc) this.retry(peer, 1000);
@@ -294,10 +334,42 @@ export class MeetingMedia {
     this.emit();
   }
 
-  private replaceTracks(pc: RTCPeerConnection) {
+  private async replaceAudio(peer: Peer, pc: RTCPeerConnection, sender: RTCRtpSender) {
+    const change = (this.audioChanges.get(sender) ?? 0) + 1;
+    this.audioChanges.set(sender, change);
+    const mic = this.devices.mic;
+    const track = this.nativeVoicePeers.has(peer.id) ? mic : this.voice ?? mic;
+    const current = () => !this.disposed && peer.pc === pc && this.devices.mic === mic &&
+      this.audioChanges.get(sender) === change;
+    try {
+      await sender.replaceTrack(track ?? null);
+    } catch (error) {
+      // A late failure must not reopen a muted/replaced microphone or
+      // reconnect a sender whose newer update has already succeeded.
+      if (!current()) return;
+      if (track === mic) throw error;
+      if (!mic || !mic.enabled || mic.readyState !== "live") return;
+      if (mic.muted) {
+        // The input is temporarily unavailable. Re-evaluate current peers
+        // on hardware recovery, never revive a disconnected sender.
+        this.retryVoiceOnUnmute = true;
+        return;
+      }
+      // Only this peer rejected the processed format. Preserve the working
+      // path for all other peers and remember the fallback across reconnects.
+      this.nativeVoicePeers.add(peer.id);
+      try {
+        await sender.replaceTrack(mic);
+      } catch (nativeError) {
+        if (current()) throw nativeError;
+      }
+    }
+  }
+
+  private replaceTracks(peer: Peer, pc: RTCPeerConnection) {
     return Promise.all(pc.getTransceivers().map(({ sender, receiver }) => {
-      const track = receiver.track.kind === "audio" ? this.devices.mic : this.devices.screen ?? this.camera.snapshot().track;
-      return sender.replaceTrack(track ?? null);
+      if (receiver.track.kind === "audio") return this.replaceAudio(peer, pc, sender);
+      return sender.replaceTrack(this.devices.screen ?? this.camera.snapshot().track ?? null);
     }));
   }
 
@@ -396,7 +468,7 @@ export class MeetingMedia {
       // Reserve both m-lines even for listen-only joins. Device changes need no new SDP.
       pc.addTransceiver("audio", { direction: "sendrecv" });
       pc.addTransceiver("video", { direction: "sendrecv" });
-      await this.replaceTracks(pc);
+      await this.replaceTracks(peer, pc);
       await pc.setLocalDescription(await pc.createOffer());
       if (pc.signalingState !== "closed") this.send(peer, "offer", { sdp: pc.localDescription?.sdp });
       return;
@@ -411,7 +483,7 @@ export class MeetingMedia {
       const pc = this.createConnection(peer);
       await pc.setRemoteDescription({ type: "offer", sdp });
       for (const transceiver of pc.getTransceivers()) transceiver.direction = "sendrecv";
-      await this.replaceTracks(pc);
+      await this.replaceTracks(peer, pc);
       await pc.setLocalDescription(await pc.createAnswer());
       if (pc.signalingState !== "closed") this.send(peer, "answer", { sdp: pc.localDescription?.sdp });
     } else if (action === "answer" && offerer && peer.pc?.signalingState === "have-local-offer") {

@@ -2,6 +2,7 @@ import * as React from "react";
 import { initials } from "./common";
 import { Hand, Mic, MicOff, Video, VideoOff, MonitorUp, Pin, PinOff } from "lucide-react";
 import type { HuddleParticipant } from "@/lib/workspace-messaging/meeting-api";
+import type { MeetingCall } from "@/lib/workspace-messaging/meeting-call";
 
 export function Participants({
   people,
@@ -10,6 +11,7 @@ export function Participants({
   invite,
   pin,
   togglePin,
+  moderate,
 }: {
   people: HuddleParticipant[];
   selfId: string;
@@ -17,9 +19,26 @@ export function Participants({
   invite: () => void;
   pin?: string;
   togglePin?: (id: string) => void;
+  moderate?: MeetingCall["moderate"];
 }) {
   const [query, search] = React.useState("");
   const [filter, setFilter] = React.useState("全部");
+  const [sending, setSending] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+  const controls = selfId === hostId && moderate;
+  const others = people.filter((p) => p.userId !== selfId);
+  const stop = async (device: "mic" | "camera", targets: HuddleParticipant[]) => {
+    if (!controls || sending) return;
+    setSending(true);
+    setFailed(false);
+    try {
+      await controls(device, targets);
+    } catch {
+      setFailed(true);
+    } finally {
+      setSending(false);
+    }
+  };
   const raised = people.filter((p) => p.handRaised);
   const members = [...raised, ...people.filter((p) => !p.handRaised)].filter((p) => {
     if (!p.displayName.toLowerCase().includes(query.trim().toLowerCase())) return false;
@@ -49,6 +68,20 @@ export function Participants({
           ))}
         </select>
       </section>
+      {controls && others.length > 0 && (
+        <section className="mt-host-actions" aria-label="主持人控制" aria-busy={sending}>
+          <button type="button" disabled={sending || !others.some((p) => !p.muted)}
+            data-testid="host-mute-all" onClick={() => void stop("mic", others)}>
+            <MicOff size={15} />全体静音
+          </button>
+          <button type="button" disabled={sending || !others.some((p) => p.cameraOn)}
+            data-testid="host-camera-all" onClick={() => void stop("camera", others)}>
+            <VideoOff size={15} />关闭全体视频
+          </button>
+          <small>仅对其他成员生效，成员可自行重新开启。</small>
+          {failed && <small role="alert">操作未完成，请确认成员状态并重试。</small>}
+        </section>
+      )}
       {filtered && (
         <button
           className="mt-clear"
@@ -90,8 +123,28 @@ export function Participants({
             {host && <small>主持人</small>}
             {p.handRaised && <Hand aria-hidden />}
             {p.record && <small>已授权转录</small>}
-            {p.muted ? <MicOff aria-hidden /> : <Mic aria-hidden />}
-            {p.cameraOn && !p.screenSharing ? <Video aria-hidden /> : <VideoOff aria-hidden />}
+            {controls && !host ? (
+              <>
+                <button type="button" className="mt-device-stop" data-testid={"host-mute-" + p.userId}
+                  disabled={sending || p.muted} title={p.muted ? "已静音" : "静音"}
+                  aria-label={p.muted ? name + "已静音" : "静音 " + name}
+                  onClick={() => void stop("mic", [p])}>
+                  {p.muted ? <MicOff size={16} /> : <Mic size={16} />}
+                </button>
+                <button type="button" className="mt-device-stop" data-testid={"host-camera-" + p.userId}
+                  disabled={sending || !p.cameraOn} title={!p.cameraOn ? "摄像头已关闭" :
+                    p.screenSharing ? "关闭摄像头并保留屏幕共享" : "关闭摄像头"}
+                  aria-label={p.cameraOn ? "关闭 " + name + " 的摄像头" : name + "的摄像头已关闭"}
+                  onClick={() => void stop("camera", [p])}>
+                  {p.cameraOn ? <Video size={16} /> : <VideoOff size={16} />}
+                </button>
+              </>
+            ) : (
+              <>
+                {p.muted ? <MicOff aria-hidden /> : <Mic aria-hidden />}
+                {p.cameraOn && !p.screenSharing ? <Video aria-hidden /> : <VideoOff aria-hidden />}
+              </>
+            )}
             {togglePin && (
               <button
                 className="mt-member-pin"
@@ -107,7 +160,7 @@ export function Participants({
         );
       })}
       <button className="mp-primary" onClick={invite}>
-        邀请会话成员
+        邀请参会
       </button>
     </div>
   );

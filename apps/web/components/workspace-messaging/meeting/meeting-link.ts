@@ -23,16 +23,16 @@ export function meetingLink(huddleId: string, standalone = false): string {
   return new URL("/m/" + ticket, window.location.origin).href;
 }
 
-export const meetingAccess = "登录 WorkspaceX 后可凭会议号或链接加入";
+export const meetingAccess = "凭会议号或链接即可加入，无需登录";
 export const isMeetingId = (value: string) => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 
 // Projected guests in a planned call have no room, but the meeting number
 // still comes from the plan. Preserve the linked ticket when they re-invite.
-export function liveInvitation(session: HuddleSession) {
+export function liveInvitation(session: Pick<HuddleSession, "huddleId" | "standalone" | "planId">) {
   return meetingLink(session.huddleId, !!session.standalone && !session.planId);
 }
 
-export function isMeetingPreview(session: HuddleSession) {
+export function isMeetingPreview(session: Pick<HuddleSession, "active" | "meeting" | "standalone" | "roomId" | "huddleId" | "mode">) {
   return session.active && session.meeting && session.standalone &&
     session.roomId === session.huddleId && session.mode !== "3d";
 }
