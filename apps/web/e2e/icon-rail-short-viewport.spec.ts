@@ -39,6 +39,33 @@ async function hasFocusRing(page: Page, testid: string) {
 }
 
 test.describe("IconRail 短视口三段布局", () => {
+  test("短视口中键盘可固定应用，标题和侧栏选项保持可见，Esc 返回入口", async ({ page }) => {
+    await gotoRail(page, 380);
+    const trigger = page.getByTestId("rail-apps");
+    await trigger.press("Enter");
+    const menu = page.getByRole("menu", { name: "全部应用" });
+    const mode = menu.getByTestId("rail-mode-all");
+    const close = menu.getByRole("menuitem", { name: "关闭应用菜单" });
+    await expect(close).toBeFocused();
+    await expect(mode).toBeInViewport();
+    await page.keyboard.press("End");
+    await expect(mode).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(menu.getByTestId("rail-mode-favorites")).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    const pin = menu.getByRole("menuitemcheckbox").last();
+    await expect(pin).toBeFocused();
+    await expect(pin).toBeInViewport();
+    const checked = await pin.getAttribute("aria-checked");
+    await page.keyboard.press("Space");
+    await expect(pin).toHaveAttribute("aria-checked", checked === "true" ? "false" : "true");
+    await expect(close).toBeInViewport();
+    await expect(mode).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+
   for (const height of HEIGHTS) {
     test(`高度 ${height}px：只有中段滚动，头像/组织菜单固定可见，每个入口可达`, async ({ page }) => {
       await gotoRail(page, height);
