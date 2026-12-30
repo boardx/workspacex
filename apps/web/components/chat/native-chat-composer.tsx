@@ -44,8 +44,19 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
   const [setupTarget, setSetupTarget] = useState<HTMLDivElement | null>(null);
   const reference = useContext(OrganizationDecisionReference);
   const showInlineDecision = mainChat && !reference;
+  const [shortPrompt, setShortPrompt] = useState(false);
+  useEffect(() => {
+    // A focused textarea clips a long placeholder instead of showing an ellipsis.
+    if (!centered || !window.matchMedia) return;
+    const phone = window.matchMedia("(max-width: 420px)");
+    const update = () => setShortPrompt(phone.matches);
+    update();
+    phone.addEventListener("change", update);
+    return () => phone.removeEventListener("change", update);
+  }, [centered]);
+  const startPrompt = shortPrompt ? "chatEntry.shortPlaceholder" : "chatEntry.startPlaceholder";
   const placeholder = mainChat
-    ? t(centered ? "chatEntry.startPlaceholder" : "chatEntry.continuePlaceholder")
+    ? t(centered ? startPrompt : "chatEntry.continuePlaceholder")
     : t("chatComposer.placeholder");
   const inputSpacing = mainChat ? "px-1.5 py-0 leading-6" : "px-0.5 py-0.5 leading-relaxed";
   const toolsRef = useRef<HTMLButtonElement>(null);
@@ -119,7 +130,8 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
   */
   const expandFirstDraft = centered && layout?.noConversations && expandedChatDraft(inputDraft);
   const editor = (
-    <div className={cn("relative min-w-0", mainChat && "my-1.5 flex-1 max-[360px]:order-first max-[360px]:my-0 max-[360px]:basis-full",
+    <div className={cn("relative min-w-0", mainChat && "my-1.5 flex-1",
+      mainChat && inputDraft.length > 0 && "max-[360px]:order-first max-[360px]:my-0 max-[360px]:basis-full",
       expandFirstDraft && "max-sm:order-first max-sm:my-0 max-sm:basis-full")}>
       {dictating ? (() => {
         const dark = appendTranscript(speech.baseText, speech.committedText);
@@ -148,8 +160,6 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
         // 读到的控件名会跟着状态变。名字与旧屏 `chat-live-message-panel.tsx` 逐字相同，
         // 迁移过来的 e2e 可以直接用回 `getByRole("textbox", { name: "消息内容" })`。
         aria-label={t("chatComposer.messageContent")}
-        onFocus={() => drafts.focus(true)}
-        onBlur={() => drafts.focus(false)}
         aria-description={mainChat && !archived ? drafts.hint : undefined}
         aria-keyshortcuts={mainChat && !archived ? (drafts.modifier ? "Control+Enter Meta+Enter" : "Enter Shift+Enter") : undefined}
         onPaste={(event) => {

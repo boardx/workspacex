@@ -21,7 +21,6 @@ export function useDraftTools({ value, set, editor, disabled }: Props) {
   const [dialog, show] = React.useState<"preview" | "example" | null>(null);
   const [removed, save] = React.useState("");
   const [restored, announce] = React.useState(Boolean(value));
-  const [focused, focus] = React.useState(false);
   const [area, region] = React.useState("");
   const [range, period] = React.useState("");
   const [example, choose] = React.useState(0);
@@ -98,8 +97,8 @@ export function useDraftTools({ value, set, editor, disabled }: Props) {
     </Dialog>
     <div role="status" className="px-5 pb-2 text-12 text-muted-foreground empty:hidden">
       {removed && !value ? <button type="button" data-testid="draft-undo" className="underline" onClick={() => { set(removed); save(""); editor.current?.focus(); }}>{t("chatEntry.undoClear")}</button>
-        : restored && value ? t("chatEntry.restored") : focused && !value ? <span className="hidden sm:inline">{hint}</span> : null}
+        : restored && value ? t("chatEntry.restored") : null}
     </div>
   </>;
-  return { modifier, hint, focus, menu, detail };
+  return { modifier, hint, menu, detail };
 }
