@@ -1005,6 +1005,16 @@ button.mc-today {
 .mc-fields [role="alert"] {
   color: var(--mc-red);
 }
+.mc-fields .mp-switch[aria-checked="true"] {
+  background: var(--mc-blue);
+}
+.mc-conversation {
+  margin-inline-start: 8px;
+  color: var(--mc-deep);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .mc-home .mp-dialog:has(.mc-times) {
   width: 540px;
 }

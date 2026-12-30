@@ -15,7 +15,7 @@ import {
 import { Modal } from "../common";
 import { meetingCode } from "../meeting-code";
 import { isMeetingPreview, liveInvitation } from "../meeting-link";
-import { RoomSelect } from "./room-select";
+import { useMeetingPassword } from "../meeting-password";
 import { ambiguous, planInvitation, resolveInvitation, unavailable } from "./invitation";
 import {
   clock,
@@ -27,24 +27,22 @@ import {
   shortDate,
   weekDay,
   type Entry,
-  type Room,
 } from "./schedule";
 
 type Close = { close: () => void };
-type Choose = { rooms: Room[] };
 type Visit = { visit: (entry: Entry) => void };
 
 function message(error: unknown) {
   if (error instanceof ApiError) {
     switch (error.reasonCode) {
       case MEETING_PLAN_CONFLICT:
-        return "此会话已有会议或预约冲突，请选择其他时间或刷新日程。";
+        return "预约冲突，请选择其他时间或刷新日程。";
       case MEETING_PLAN_PAST:
         return "请选择晚于当前时间的开始时间。";
       case "FORBIDDEN":
         return "仅预约发起人可执行此操作。";
       case "ROOM_NOT_FOUND":
-        return "预约已失效或你没有会话权限，请刷新日程。";
+        return "预约已失效或不可访问，请刷新日程。";
     }
   }
   return "操作未完成，请刷新日程后重试。";
@@ -128,13 +126,13 @@ export function Join({
         }
         if (local.plan.planId !== meeting.planId) return fail(ambiguous);
       }
-      const [entry] = scheduleEntries([meeting], [], []);
+      const [entry] = scheduleEntries([meeting], []);
       if (entry) visit(entry);
       else fail(unavailable);
     } catch (reason) {
       if (request.signal.aborted) return;
       if (reason instanceof ApiError && reason.status === 404 && "local" in result && result.local?.plan) {
-        // Unstarted reservations are only visible on the original room's agenda.
+        // A reservation on the local agenda need not have started yet.
         visit(result.local);
       } else if (reason instanceof ApiError && reason.status === 409) fail(ambiguous);
       else if (reason instanceof ApiError && reason.status === 429) fail("查找次数过多，请稍后再试或使用邀请链接。");
@@ -209,25 +207,35 @@ function suggestedTime(day: string) {
   return new Date(Math.ceil((+now + 15 * 60_000) / halfHour) * halfHour);
 }
 
+function ConversationLink({ roomId }: { roomId: string }) {
+  return (
+    <a className="mc-conversation" href={"/workspace/messages?room=" + encodeURIComponent(roomId)}
+      target="_blank" rel="noopener noreferrer">
+      查看原会话
+    </a>
+  );
+}
+
 export function Reservation({
   token,
-  rooms,
   close,
   plan,
+  roomName,
   plans,
   day,
   saved,
-}: Choose &
-  Close & {
+}: Close & {
     token: string;
     plan?: MeetingPlan;
+    roomName?: string;
     plans: MeetingPlan[];
     day: string;
     saved: (plan: MeetingPlan) => void;
   }) {
   const [start] = useState(() => (plan ? new Date(plan.startsAt) : suggestedTime(day)));
-  const [roomId, choose] = useState(plan?.roomId ?? "");
-  const [title, setTitle] = useState(plan?.title ?? "");
+  const roomId = plan && !plan.standalone ? plan.roomId : undefined;
+  const password = useMeetingPassword(plan ? "edit" : "create", plan?.passwordRequired);
+  const [title, setTitle] = useState(plan?.title);
   const [date, setDate] = useState(dateKey(start));
   const [time, setTime] = useState(clock(start));
   const [duration, setDuration] = useState(plan?.durationMinutes ?? 30);
@@ -239,13 +247,13 @@ export function Reservation({
   const valid = Number.isFinite(+proposed) && dateKey(proposed) === date && clock(proposed) === time;
   const durations = [...new Set([15, 30, 45, 60, 90, 120, 180, duration])].sort((a, b) => a - b);
   const today = dateKey(new Date());
+  const defaultTitle = "预约会议 " + date + " " + time;
   const conflict =
-    valid && roomId && +proposed > Date.now()
+    valid && +proposed > Date.now()
       ? planConflict(plans, roomId, proposed, duration, plan?.planId)
       : undefined;
   const dirty =
-    title !== (plan?.title ?? "") ||
-    roomId !== (plan?.roomId ?? "") ||
+    title !== plan?.title || password.dirty ||
     note !== (plan?.note ?? "") ||
     duration !== (plan?.durationMinutes ?? 30) ||
     date !== dateKey(start) ||
@@ -257,18 +265,21 @@ export function Reservation({
   }
   function dismiss() {
     if (busy) return;
-    if (dirty) ask(true);
-    else close();
+    if (dirty) {
+      password.clearDraft();
+      ask(true);
+    } else close();
   }
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (!title.trim()) return fail("请填写会议主题。");
-    if (!plan && !rooms.some((r) => r.roomId === roomId)) return fail("请选择一个可用的团队会话。");
+    const secret = password.read();
+    if (secret === false) return;
     if (!valid || +proposed <= Date.now()) return fail("请选择晚于当前时间的有效开始时间。");
     const input: MeetingPlanInput = {
-      roomId,
-      title: title.trim(),
+      ...(roomId && { roomId }),
+      ...(secret !== undefined && { password: secret }),
+      title: title?.trim() || defaultTitle,
       startsAt: proposed.toISOString(),
       durationMinutes: duration,
       note: note.trim(),
@@ -311,14 +322,12 @@ export function Reservation({
             会议主题
             <input
               data-testid="schedule-title"
-              required
-              value={title}
+              value={title ?? defaultTitle}
               maxLength={160}
-              placeholder="输入会议主题"
+              placeholder={defaultTitle}
               onChange={(e) => setTitle(e.target.value)}
             />
           </label>
-          <RoomSelect rooms={rooms} value={roomId} change={choose} locked={!!plan} id="schedule-room" />
           <div className="mc-date-shortcuts">
             <button
               type="button"
@@ -408,7 +417,12 @@ export function Reservation({
               onChange={(e) => setNote(e.target.value)}
             />
           </label>
-          <p className="mc-hint">所选会话的成员均可查看预约。发起人开始会议后，系统将通知其他成员。</p>
+          {password.render(busy)}
+          <p className="mc-hint">
+            {roomId ? (
+              <>会议开始后会通知「{roomName ?? "关联会话"}」的其他成员。<ConversationLink roomId={roomId} /></>
+            ) : "预约仅保存在你的日程。可复制邀请，会议开始后参会人即可加入。"}
+          </p>
           {error && <p role="alert">{error}</p>}
         </fieldset>
       </form>
@@ -419,7 +433,7 @@ export function Reservation({
           data-testid="schedule-save"
           type="submit"
           form="mc-schedule"
-          disabled={busy || (!plan && !rooms.length)}
+          disabled={busy || password.blocked}
         >
           {busy ? "保存中…" : plan ? "保存修改" : "预约会议"}
         </button>
@@ -505,18 +519,22 @@ export function Details({
         </p>
         <p>
           <Users size={16} /> {entry.roomName}
+          {plan && !plan.standalone && <ConversationLink roomId={entry.roomId} />}
         </p>
         {confirm ? (
-          <p>该会话的所有成员都将从日程中移除此预约。此操作无法撤销。</p>
+          <p>{plan?.standalone ? "此预约将从个人日程中移除，原邀请随即失效。" : "该会话的所有成员都将从日程中移除此预约。"}此操作无法撤销。</p>
         ) : (
           <>
             <p>
               会议号　{entry.code} <CopyCode code={entry.code} id="detail" />
             </p>
             <CopyInvitation entry={entry} />
+            {(plan?.passwordRequired || live?.passwordRequired) && (
+              <p>已设置入会密码。{owner ? "请单独告知参会人。" : "可向主持人索取。"}</p>
+            )}
             {live && <p>参会人　{live.participants.map((p) => p.displayName).join("、")}</p>}
             {plan?.note && <p className="mc-hint">{plan.note}</p>}
-            {plan && (
+            {plan && !plan.standalone && (
               <p>{owner ? "开始会议后会通知该会话的其他成员。" : "会议尚未开始，请等待发起人开会。"}</p>
             )}
           </>

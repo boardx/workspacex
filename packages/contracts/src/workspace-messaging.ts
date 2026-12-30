@@ -188,6 +188,7 @@ export const HuddleSession = z.object({
   meeting: z.literal(true).optional(),
   /** A standalone meeting uses its UUID for signaling only. There is no chat room. */
   standalone: z.literal(true).optional(),
+  passwordRequired: z.boolean().optional(),
   planId: resourceId.optional(),
 }).strict();
 export type HuddleSession = z.infer<typeof HuddleSession>;
@@ -200,7 +201,7 @@ export const MeetingGuest = z.object({
   // Public pre-join metadata only. Future participant fields stay private.
   meeting: HuddleSession.pick({
     huddleId: true, roomId: true, title: true, mode: true, active: true,
-    standalone: true, meeting: true, planId: true, startedAt: true,
+    standalone: true, meeting: true, planId: true, startedAt: true, passwordRequired: true,
   }),
 }).strict();
 export type MeetingGuest = z.infer<typeof MeetingGuest>;
@@ -210,9 +211,16 @@ export const MEETING_FINALIZATION_MS = 30_000;
 export const MEETING_ALREADY_JOINED = "MEETING_ALREADY_JOINED";
 export const MEETING_PLAN_CONFLICT = "MEETING_PLAN_CONFLICT";
 export const MEETING_PLAN_PAST = "MEETING_PLAN_PAST";
+export const MEETING_PASSWORD_REQUIRED = "MEETING_PASSWORD_REQUIRED";
+export const MEETING_PASSWORD_INVALID = "MEETING_PASSWORD_INVALID";
+export const MEETING_PASSWORD_THROTTLED = "MEETING_PASSWORD_THROTTLED";
 
+export const MeetingPassword = z.string().trim().min(4).max(32)
+  .regex(/^[^\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]+$/u);
 export const MeetingPlanInput = z.object({
-  roomId: resourceId,
+  roomId: resourceId.optional(),
+  // On edit, omission keeps the current password and null removes it.
+  password: MeetingPassword.nullable().optional(),
   title: HuddleSession.shape.title.trim().min(1),
   startsAt: timestamp,
   durationMinutes: z.number().int().min(1).max(1440),
@@ -220,8 +228,11 @@ export const MeetingPlanInput = z.object({
 }).strict();
 export type MeetingPlanInput = z.infer<typeof MeetingPlanInput>;
 const planQuery = z.object({ planId: resourceId }).strict();
-export const MeetingPlan = MeetingPlanInput.extend({
+export const MeetingPlan = MeetingPlanInput.omit({ password: true }).extend({
   ...planQuery.shape,
+  roomId: resourceId,
+  standalone: z.literal(true).optional(),
+  passwordRequired: z.boolean().optional(),
   createdByUserId: memberId,
   huddleId: resourceId.nullable().optional(),
 });
@@ -525,15 +536,17 @@ export const operations = {
       createOnly: z.boolean().optional(),
       record: z.boolean().optional(),
       meetingDisplayName: MeetingDisplayName.optional(),
+      password: MeetingPassword.optional(),
       title: z.string().trim().max(160).optional(),
       mode: z.enum(["audio", "video", "3d"]).optional(),
       theme: HuddleTheme.optional(),
       seatIndex: z.number().int().min(0).max(15).optional(),
-    }).strict().refine((input) => !input.meetingDisplayName || (
+    }).strict().refine((input) => !(input.meetingDisplayName || input.password) || (
       input.record !== undefined && (input.mode === "audio" || input.mode === "video")
     )),
     out: HuddleSession,
-    err: [...roomReadErrors, MEETING_ALREADY_JOINED, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST, "FORBIDDEN"] as const,
+    err: [...roomReadErrors, MEETING_ALREADY_JOINED, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST, "FORBIDDEN",
+      MEETING_PASSWORD_REQUIRED, MEETING_PASSWORD_INVALID, MEETING_PASSWORD_THROTTLED] as const,
   },
   updateHuddleParticipant: {
     method: "PATCH", path: "/messaging/rooms/:roomId/huddle/me",
@@ -577,9 +590,11 @@ export const operations = {
       title: MeetingPlanInput.shape.title,
       record: z.boolean(),
       meetingDisplayName: MeetingDisplayName.optional(),
-    }).strict(),
+      planId: resourceId.optional(),
+      password: MeetingPassword.optional(),
+    }).strict().refine((input) => !(input.planId && input.password)),
     out: HuddleSession,
-    err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS"] as const,
+    err: [...roomReadErrors, "NO_ORGANIZATION_ACCESS", "FORBIDDEN", MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST] as const,
   },
   createMeetingGuest: {
     method: "POST", path: "/messaging/meetings/guest",

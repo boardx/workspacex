@@ -24,7 +24,7 @@ import { MeetingTaskProvider } from "./meeting-task-provider";
 import { isMeetingId, isMeetingPreview, readTicket } from "./meeting-link";
 import { InvitationProblem, type InviteFailure } from "./invitation-problem";
 import { Modal } from "./common";
-import { Lobby, type Intent, type QuickDirectory } from "./lobby";
+import { Lobby, type Intent } from "./lobby";
 import { History, Report } from "./report";
 import { Stage } from "./stage";
 import "./base.css";
@@ -119,7 +119,6 @@ interface Props {
   onShared: (room: string) => void;
   selectLinkedRoom?: (room: string) => void;
   joinSpatial: (invitation: HuddleSession) => Promise<void>;
-  quickDirectory?: QuickDirectory;
   beforeJoin?: () => void;
   blocked: boolean;
 }
@@ -158,7 +157,7 @@ function MeetingLinks({ onChange }: { onChange: (query: string) => void }) {
 }
 
 export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetings(
-  { token, selfId, name, local, client, connected, onShared, quickDirectory, beforeJoin, blocked, selectLinkedRoom, joinSpatial },
+  { token, selfId, name, local, client, connected, onShared, beforeJoin, blocked, selectLinkedRoom, joinSpatial },
   ref,
 ) {
   const [intent, setIntent] = React.useState<Intent>();
@@ -284,6 +283,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
           roomId: meeting.roomId,
           expectedId: meeting.huddleId,
           codeId: meeting.planId ?? meeting.huddleId,
+          passwordRequired: meeting.passwordRequired,
           roomName: meeting.roomName,
           mode: meeting.mode === "audio" ? "audio" : "video",
           name: meeting.title,
@@ -298,7 +298,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       });
     return () => request.abort();
   }, [local, token, query, blocked, host, attempt, consume, selectLinkedRoom]);
-  async function enter(stream: MediaStream, title: string, record: boolean, mirrorPreview: boolean, intent: Intent, camera?: MeetingCamera) {
+  async function enter(stream: MediaStream, title: string, record: boolean, mirrorPreview: boolean, intent: Intent & { password?: string }, camera?: MeetingCamera) {
     if (!client || !connected || host?.roomId)
       throw new Error("会议服务尚未连接，请稍后重试。");
     beforeJoin?.();
@@ -306,6 +306,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
     const meeting = await joinMeeting(token, intent.roomId, {
       mode: intent.mode,
       meetingDisplayName: intent.meetingDisplayName,
+      ...(intent.password && { password: intent.password }),
       title,
       expectedId: intent.expectedId,
       ...(intent.planId && { planId: intent.planId }),
@@ -415,7 +416,6 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
           key={intent.expectedId ?? intent.planId ?? intent.roomId}
           name={name}
           intent={intent}
-          quickDirectory={quickDirectory}
           ready={!!client && connected}
           join={enter}
           close={() => setIntent(undefined)}

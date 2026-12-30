@@ -1,0 +1,42 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { operations } from "@repo/contracts/workspace-messaging";
+import { joinMeeting } from "@/lib/workspace-messaging/meeting-api";
+
+const request = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api-client", () => ({ apiRequest: request }));
+
+const id = "53775e6a-f4b7-4024-a07e-2fd09ce04058";
+const start = { title: "产品讨论", mode: "video", record: false, createOnly: true } as const;
+const live = {
+  title: start.title, mode: start.mode, participants: [], active: true, startedByUserId: "host",
+  startedAt: new Date().toISOString(), huddleId: id, roomId: id, roomName: "会议", meeting: true, standalone: true,
+};
+
+beforeEach(() => { request.mockReset().mockResolvedValue(live); });
+
+it("starts a personal plan through the independent endpoint without resending its password", async () => {
+  request.mockResolvedValueOnce({ ...live, planId: id, passwordRequired: true });
+  const meeting = await joinMeeting("signed-in", "", { ...start, planId: id });
+  expect(request).toHaveBeenCalledWith(operations.startInstantMeeting.path, {
+    sessionToken: "signed-in", method: "POST", body: { title: start.title, mode: start.mode, record: false, planId: id },
+  });
+  expect(meeting).toMatchObject({ planId: id, passwordRequired: true });
+  expect(meeting).not.toHaveProperty("password");
+});
+
+it("sends an optional password in the request body for a quick meeting, never in its URL", async () => {
+  await joinMeeting("signed-in", "", { ...start, password: "  会议口令  " });
+  expect(request).toHaveBeenCalledWith(operations.startInstantMeeting.path, {
+    sessionToken: "signed-in", method: "POST", body: { title: start.title, mode: start.mode, record: false, password: "会议口令" },
+  });
+  await joinMeeting("signed-in", "", start);
+  expect(request.mock.calls[1]?.[1].body).not.toHaveProperty("password");
+});
+
+it("keeps the exact meeting ID when admitting an attendee with a password", async () => {
+  const input = { expectedId: id, mode: "audio", password: "会议口令", record: false } as const;
+  await joinMeeting("signed-in", id, input);
+  expect(request).toHaveBeenCalledWith(operations.startOrJoinHuddle.path.replace(":roomId", id), {
+    sessionToken: "signed-in", method: "POST", body: input,
+  });
+});

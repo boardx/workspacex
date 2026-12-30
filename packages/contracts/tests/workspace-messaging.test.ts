@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { operations, WorkspaceMessagingEvent } from "../src/workspace-messaging";
+import { MeetingGuest, MeetingPlan, operations, WorkspaceMessagingEvent } from "../src/workspace-messaging";
 
 const roomId = "9e5ab274-fa98-4c35-8a03-d66c505bdb4d";
 const boardId = "15b49333-e896-4793-bf6f-3afa4c6c658e";
@@ -47,7 +47,7 @@ describe("workspace messaging contract", () => {
     const schema = operations.startInstantMeeting.in;
     expect(schema.parse(input).title).toBe(input.title.trim());
     for (const patch of [{ roomId }, { huddleId: requestId }, { orgId: "other" }, { hostUserId: "other" },
-      { planId: requestId }, { mode: "3d" }, { record: undefined }, { title: " " }, { title: "x".repeat(161) }]) {
+      { planId: "bad" }, { mode: "3d" }, { record: undefined }, { title: " " }, { title: "x".repeat(161) }]) {
       expect(schema.safeParse({ ...input, ...patch }).success).toBe(false);
     }
     expect(operations.resolveInstantMeeting.in.safeParse({ code: "123456789" }).success).toBe(true);
@@ -60,6 +60,38 @@ describe("workspace messaging contract", () => {
     for (const patch of [{ huddleId: "bad" }, { title: "" }, { title: "x".repeat(161) }, { userId: "other" }]) {
       expect(operations.renameMeeting.in.safeParse({ ...rename, ...patch }).success).toBe(false);
     }
+  });
+
+  it("allows personal reservations and keeps admission secrets out of meeting responses", () => {
+    const plan = { title: "例会", startsAt: "2027-01-01T14:30:00+08:00", durationMinutes: 45, note: "" };
+    const start = { title: plan.title, mode: "video", record: false };
+    const join = { ...start, roomId, expectedId: requestId };
+    for (const [schema, input] of [
+      [operations.createMeetingPlan.in, plan],
+      [operations.startInstantMeeting.in, start],
+      [operations.startOrJoinHuddle.in, join],
+    ] as const) {
+      expect(schema.parse(input)).not.toHaveProperty("password");
+      expect(schema.parse({ ...input, password: "  例会25  " }).password).toBe("例会25");
+      for (const password of ["", "123", "a".repeat(33), "123\u200b4", "12\n34"]) {
+        expect(schema.safeParse({ ...input, password }).success).toBe(false);
+      }
+      expect(schema.safeParse({ ...input, passwordRequired: false }).success).toBe(false);
+    }
+    const scheduled = { ...start, planId: requestId };
+    expect(operations.startInstantMeeting.in.parse(scheduled).planId).toBe(requestId);
+    expect(operations.startInstantMeeting.in.safeParse({ ...scheduled, password: "change" }).success).toBe(false);
+    const change = { ...plan, planId: requestId };
+    expect(operations.updateMeetingPlan.in.parse({ ...change, password: null }).password).toBeNull();
+    const output = { ...change, roomId: requestId, createdByUserId: "host", passwordRequired: true, standalone: true };
+    expect(MeetingPlan.parse(output)).toEqual(output);
+    expect(MeetingPlan.safeParse({ ...output, password: "1234" }).success).toBe(false);
+    const meeting = {
+      huddleId: requestId, roomId: requestId, mode: "video", title: "例会", startedAt: plan.startsAt,
+      active: true, standalone: true, meeting: true, passwordRequired: true,
+    };
+    expect(MeetingGuest.shape.meeting.parse(meeting)).toEqual(meeting);
+    expect(MeetingGuest.shape.meeting.safeParse({ ...meeting, passwordHash: "secret" }).success).toBe(false);
   });
 
   it("validates room-scoped meeting reservations and forbids caller-supplied identity", () => {

@@ -118,6 +118,22 @@ it("独立会议在标题栏和邀请里展示可复制会议号与绑定场次�
   expect(copy).toHaveBeenCalledWith("例会\n会议号 " + code + "\n凭会议号或链接即可加入，无需登录\n" + link);
 });
 
+it("受保护预约的短链接保持不变，复制邀请仅提示向主持人索取密码", async () => {
+  const copy = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText: copy } });
+  const { state, update } = setup();
+  const id = "53775e6a-f4b7-4024-a07e-2fd09ce04058";
+  state.session = { ...state.session, standalone: true, huddleId: id, roomId: id, planId: id, passwordRequired: true };
+  update();
+  fireEvent.click(screen.getByTestId("stage-meeting-code"));
+  const link = (screen.getByLabelText("会议链接") as HTMLInputElement).value;
+  expect(new URL(link).search).toBe("");
+  expect(readTicket(new URL(link).pathname.slice(3))).toEqual({ id, standalone: true });
+  fireEvent.click(screen.getByText("复制邀请文字"));
+  await screen.findByText("邀请已复制");
+  expect(copy).toHaveBeenCalledWith("例会\n会议号 " + meetingCode(id) + "\n无需登录，入会密码请向主持人索取\n" + link);
+});
+
 it("主持人可以稍后改名，保留保存失败的草稿，移交主持权后撤去入口", async () => {
   const { state, rename, update } = setup();
   rename.mockRejectedValueOnce(new Error("offline"));

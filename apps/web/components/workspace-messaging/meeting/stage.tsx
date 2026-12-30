@@ -37,7 +37,7 @@ import { MiniMeeting } from "./mini-meeting";
 import { BackgroundDialog } from "./background-options";
 import { MeetingVideo } from "./meeting-video";
 import { meetingCode } from "./meeting-code";
-import { liveInvitation, meetingAccess } from "./meeting-link";
+import { liveInvitation, meetingAccess, protectedMeetingAccess } from "./meeting-link";
 import { RenameButton, RenameMeeting } from "./rename-meeting";
 import { Panels, type Tab } from "./panels";
 
@@ -201,9 +201,10 @@ function Tool({
     </div>
   );
 }
-function Invite({ link, code, title, standalone, close }: {
-  link: string; code: string; title: string; standalone?: boolean; close: () => void;
+function Invite({ link, code, title, standalone, passwordRequired, close }: {
+  link: string; code: string; title: string; standalone?: boolean; passwordRequired?: boolean; close: () => void;
 }) {
+  const access = passwordRequired ? protectedMeetingAccess : meetingAccess;
   type CopyKind = "link" | "text" | "code";
   const [copied, setCopied] = React.useState<CopyKind>();
   const [failed, setFailed] = React.useState(false);
@@ -213,7 +214,7 @@ function Invite({ link, code, title, standalone, close }: {
     try {
       await navigator.clipboard.writeText(
         kind === "code" ? code.replaceAll(" ", "") : kind === "link" ? link : [
-          title.replace(/[\r\n]+/g, " "), "会议号 " + code, meetingAccess, link,
+          title.replace(/[\r\n]+/g, " "), "会议号 " + code, access, link,
         ].join("\n"),
       );
       setCopied(kind);
@@ -225,7 +226,7 @@ function Invite({ link, code, title, standalone, close }: {
     <Modal title="邀请成员" close={close}>
       <div className="mp-copy">
         <strong>{title}</strong>
-        <p>{meetingAccess}。{!standalone && "仅原会话成员可以查看会话消息。"}</p>
+        <p>{access}。{!standalone && "仅原会话成员可以查看会话消息。"}</p>
         <div className="mt-code">
           <span>会议号 <b>{code}</b></span>
           <button className="mp-secondary" data-testid="meeting-copy-code" onClick={() => void copy("code")}>
@@ -738,7 +739,7 @@ export function Stage({
           )}
           {dialog === "invite" && (
             <Invite link={liveInvitation(session)} code={meetingCode(session.planId ?? session.huddleId)}
-              standalone={session.standalone} title={session.title} close={close} />
+              standalone={session.standalone} passwordRequired={session.passwordRequired} title={session.title} close={close} />
           )}
           {dialog === "rename" && (
             <RenameMeeting title={session.title} save={(title) => call.rename(title)} close={close} />

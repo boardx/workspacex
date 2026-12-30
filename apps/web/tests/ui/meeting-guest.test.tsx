@@ -60,6 +60,42 @@ it("allows a guest name at confirmation while leaving the meeting title and pass
   expect(mocks.getUserMedia).not.toHaveBeenCalled();
 });
 
+it.each(["link", "code"])("asks the guest for a password after resolving the %s and retries with the same pass", async (source) => {
+  vi.stubGlobal("RTCPeerConnection", class {});
+  vi.stubGlobal("MediaStream", class { getTracks() { return []; } });
+  mocks.request.mockResolvedValueOnce({ ...pass, meeting: { ...pass.meeting, passwordRequired: true } })
+    .mockRejectedValueOnce(new ApiError(403, "MEETING_PASSWORD_INVALID", {}))
+    .mockRejectedValueOnce(new ApiError(403, "ROOM_NOT_FOUND", {}));
+  if (source === "code") mocks.query = "";
+  renderEntry();
+  if (source === "code") {
+    fireEvent.change(screen.getByTestId("guest-code"), { target: { value: meetingDigits(id) } });
+    fireEvent.click(screen.getByTestId("guest-preview"));
+  }
+  const password = await screen.findByTestId("meeting-password");
+  const join = screen.getByTestId("join-meeting");
+  expect(join).toBeDisabled();
+  expect(screen.queryByTestId("meeting-password-toggle")).toBeNull();
+  fireEvent.change(password, { target: { value: "访客口令" } });
+  expect(document.body.innerHTML).not.toContain("访客口令");
+  expect(mocks.request).toHaveBeenCalledTimes(1);
+  fireEvent.click(join);
+  expect(await screen.findByTestId("meeting-password-error")).toHaveTextContent("密码错误");
+  expect(password).toHaveValue("");
+  expect(join).toBeDisabled();
+  expect(mocks.request).toHaveBeenLastCalledWith(operations.startOrJoinHuddle.path.replace(":roomId", id), {
+    method: "POST", sessionToken: pass.token,
+    body: { expectedId: id, mode: "video", record: false, password: "访客口令" },
+  });
+  fireEvent.change(password, { target: { value: "再次输入" } });
+  fireEvent.click(join);
+  expect(await screen.findByRole("alert")).toHaveTextContent("预览已过期");
+  expect(mocks.request).toHaveBeenCalledTimes(3);
+  expect(mocks.request.mock.calls[2]?.[1].sessionToken).toBe(pass.token);
+  expect(document.body.innerHTML).not.toContain("再次输入");
+  expect(mocks.getUserMedia).not.toHaveBeenCalled();
+});
+
 it("previews a scoped invitation with no account shell, device capture or implicit join", async () => {
   renderEntry();
   await screen.findByTestId("meeting-lobby");

@@ -19,6 +19,10 @@ for (const guard of [
   "set_config('app.meeting_user_id', $1, true)", "WHERE user_id = $1 AND ($2::uuid IS NULL OR huddle_id = $2)",
   "[actor.userId, huddleId ?? null]", "partitions.length !== 1", "await this.attendancePartition(actor, huddleId)",
   "viewer.user_id = $2", "viewer.user_id = $3", "plan.createdByUserId !== actor.userId", "FOR UPDATE OF p",
+  "p.room_id IS NULL AND p.created_by_user_id = $2", "set_config('app.meeting_plan_user_id', $1, true)",
+  "p.org_id = $1 AND EXISTS", "roomId !== plan.roomId", "created_by_user_id = $3 AND plan_id = $9",
+  "current?.passwordRequired", "if (hash == null) missing()", "temporaryGuests.passwordKey(userId)",
+  "await requireMeetingPassword", "hash = plan.password_hash", "if (hash !== null) next.passwordRequired = true",
   "if (!meeting) missing();", "me.recording_allowed", "s.huddle_id = $2",
 ]) {
   test("meeting adapter fails closed without " + guard, () => {

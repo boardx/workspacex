@@ -808,11 +808,13 @@ function WorkspaceMessagingHub({
       const name = channels.find((ch) => ch.roomId === roomId)?.name
         ?? (target?.kind === "direct" && target.roomId === roomId ? target.peer.displayName : selfDisplayName);
       meetingRef.current?.open({
-        roomId,
+        roomId: ongoing ? roomId : "",
+        ...(!ongoing && !roomId.startsWith("local-") && { inviteRoomId: roomId }),
         mode: (ongoing?.mode ?? mode) === "audio" ? "audio" : "video",
         name: ongoing?.title ?? name,
         expectedId: ongoing?.huddleId,
         codeId: ongoing?.planId,
+        passwordRequired: ongoing?.passwordRequired,
         count: ongoing?.participants.length,
       });
       return;

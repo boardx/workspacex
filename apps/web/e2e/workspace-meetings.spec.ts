@@ -74,9 +74,7 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
       await page.getByTestId("join-meeting").click();
       await expect(page.getByTestId("meeting-stage")).toBeVisible({ timeout: 20000 });
     };
-    await lead.goto("/workspace/messages?room=" + roomId);
-    await tid("start-meeting").click({ timeout: 40000 });
-    await tid("start-video").click();
+    await openLinkedMeeting(lead, roomId);
     await lead.getByLabel("会议主题").fill("产品周会 · 项目进展");
     await join(lead, true);
     await expect(lead.locator(".mt-tile video")).not.toHaveClass(/mirror/);
@@ -193,8 +191,11 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
     await tid("report-back").click();
     await tid("start-meeting").click();
     await tid("start-audio").click();
+    await expect(tid("lobby-invite-conversation")).toHaveAttribute("aria-checked", "false");
     await expect(tid("lobby-record")).toHaveAttribute("aria-checked", "false");
+    const personal = lead.waitForResponse((r) => r.url().endsWith(operations.startInstantMeeting.path));
     await tid("join-meeting").click();
+    expect(HuddleSession.parse(await (await personal).json())).toMatchObject({ standalone: true, mode: "audio" });
     await expect(tid("meeting-tile")).toHaveCount(1);
     await expect(lead.locator(".mt-tile video")).toHaveCount(0);
     await tid("meeting-end").click();
@@ -218,6 +219,118 @@ test("三名成员入会，授权发言归属到当场会议并在结束后回�
   }
 });
 
+async function joinWithPassword(page: Page, secret: string) {
+  const field = page.getByTestId("meeting-password");
+  const join = page.getByTestId("join-meeting");
+  await field.fill("wrong-pass");
+  await join.click();
+  await expect(page.getByTestId("meeting-password-error")).toContainText("入会密码错误");
+  await expect(field).toHaveValue("");
+  await expect(page.getByTestId("meeting-stage")).toHaveCount(0);
+  await field.fill(secret);
+  await join.click();
+  await expect(page.getByTestId("meeting-stage")).toBeVisible();
+}
+
+async function liveInvite(page: Page) {
+  await page.getByTestId("meeting-invite").click();
+  const link = await page.getByLabel("会议链接").inputValue();
+  await page.getByRole("button", { name: "关闭", exact: true }).last().click();
+  return link;
+}
+
+async function openLinkedMeeting(page: Page, roomId: string) {
+  await page.goto("/workspace/messages?room=" + roomId);
+  await page.getByTestId("start-meeting").click({ timeout: 40000 });
+  await page.getByTestId("start-video").click();
+  const invite = page.getByTestId("lobby-invite-conversation");
+  await expect(invite).toHaveAttribute("aria-checked", "false");
+  await invite.click();
+}
+
+test("快速会议入会密码，访客凭链接预览、输错后原地重试", async ({ page, browser, baseURL }, info) => {
+  const guest = await browser.newPage({ baseURL, locale: "zh-CN", viewport: { width: 1440, height: 900 } });
+  try {
+    const { id, quick, join, end } = await openMeeting(page, info);
+    await quick();
+    const secret = "Quick-" + Date.now();
+    await id("meeting-password-toggle").click();
+    await id("meeting-password").fill(secret);
+    await join();
+    const link = await liveInvite(page);
+    expect(link).not.toContain(secret);
+    await guest.goto(link);
+    await expect(guest.getByTestId("meeting-password")).toBeVisible();
+    await guest.screenshot({ path: info.outputPath("guest-password.png") });
+    await joinWithPassword(guest, secret);
+    await expect(id("meeting-tile")).toHaveCount(2);
+    await end();
+  } finally {
+    await guest.close();
+  }
+});
+
+test("个人预约切换组织后可改为免密，访客用预约时的链接入会", async ({ page, browser, baseURL }, info) => {
+  test.setTimeout(210000);
+  const fixture = surveyAccountFixture();
+  const guest = await browser.newPage({ baseURL, locale: "zh-CN" });
+  const id = (name: string) => page.getByTestId(name);
+  const title = "预约验证 " + Date.now();
+  const secret = "Edit-" + Date.now();
+  try {
+    const account = fixture.seed();
+    const identity = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/identity/me"));
+    await signIn(page, account.email, account.password);
+    const identityUrl = (await identity).url();
+    await page.goto("/workspace/meetings");
+    await id("open-schedule").click();
+    await id("schedule-title").fill(title);
+    await id("schedule-tomorrow").click();
+    await id("meeting-password-toggle").click();
+    await id("meeting-password").fill(secret);
+    await id("schedule-save").click();
+    const event = page.getByTestId(/^event-/).filter({ hasText: title });
+    const details = event.getByTestId(/^detail-/);
+    await details.click();
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await id("copy-invite").click();
+    await expect(page.getByText("邀请已复制")).toBeVisible();
+    const invitation = await page.evaluate(() => navigator.clipboard.readText());
+    expect(invitation).not.toContain(secret);
+    expect(invitation).toContain("入会密码");
+    const link = invitation.split("\n").at(-1)!;
+    expect(link).toMatch(/\/m\/[a-zA-Z0-9_-]{22}$/);
+
+    await page.goto("/home");
+    expect(await createSurveyOrganization(page, identityUrl)).not.toBe(account.orgId);
+    await expect(page).toHaveURL(/\/projects(?:\?.*)?$/, { timeout: 90000 });
+    await page.goto("/workspace/meetings");
+    await id("open-query").click();
+    await id("plan-query").fill(title);
+    await details.click();
+    await id("edit-event").click();
+    await expect(id("meeting-password")).toHaveValue("");
+    await id("meeting-password-toggle").click();
+    await id("schedule-save").click();
+    await expect(event.getByLabel("需要入会密码")).toHaveCount(0);
+    await event.getByTestId(/^enter-/).click();
+    await id("join-meeting").click();
+    expect(await liveInvite(page)).toBe(link);
+    await guest.goto(link);
+    await expect(guest.getByTestId("lobby-meeting-code")).toBeVisible();
+    await expect(guest.getByTestId("meeting-password")).toHaveCount(0);
+    await guest.getByTestId("join-meeting").click();
+    await expect(id("meeting-tile")).toHaveCount(2);
+    await page.screenshot({ path: info.outputPath("personal-switched.png") });
+    await id("meeting-end").click();
+    await id("end-for-all").click();
+    await expect(id("meeting-report")).toContainText(title);
+  } finally {
+    await guest.close();
+    fixture.cleanup();
+  }
+});
+
 test("独立会议中心：预约持久化、按原会议号加入并从首页回看报告", async ({
   page: lead,
   browser,
@@ -228,16 +341,11 @@ test("独立会议中心：预约持久化、按原会议号加入并从首页�
   const tid = (id: string) => lead.getByTestId(id);
   const title = "研发团队周会 " + Date.now();
   try {
-    const [headers] = await Promise.all([
+    const secret = "Plan-" + Date.now();
+    await Promise.all([
       signIn(lead, users.email, users.password),
       signIn(member, users.memberEmail, users.memberPassword),
     ]);
-    const response = await lead.request.post("/__fullstack_api/messaging/channels", {
-      headers,
-      data: { name: "周会验收-" + Date.now(), kind: "private_channel", memberUserIds: [users.memberUserId] },
-    });
-    expect(response.ok()).toBeTruthy();
-    const { roomId } = await response.json();
     await expect(tid("rail-workspace-messaging")).toBeVisible({ timeout: 60000 });
     await tid("rail-workspace-meetings").click();
     await expect(tid("meeting-home")).toBeVisible({ timeout: 45000 });
@@ -249,7 +357,9 @@ test("独立会议中心：预约持久化、按原会议号加入并从首页�
     await lead.getByRole("button", { name: "取消", exact: true }).click();
 
     await tid("open-schedule").click();
-    await tid("schedule-room").selectOption(roomId);
+    await expect(tid("schedule-room")).toHaveCount(0);
+    await tid("meeting-password-toggle").click();
+    await tid("meeting-password").fill(secret);
     await tid("schedule-title").fill(title);
     const tomorrow = await lead.evaluate(() => {
       const d = new Date();
@@ -258,7 +368,17 @@ test("独立会议中心：预约持久化、按原会议号加入并从首页�
     });
     await tid("schedule-date").fill(tomorrow);
     await tid("schedule-time").fill("14:00");
+    await expect(tid("meeting-password-toggle")).toHaveAttribute("aria-checked", "true");
+    await lead.screenshot({ path: testInfo.outputPath("personal-booking.png"), animations: "disabled" });
+    const creating = lead.waitForResponse((r) => r.url().endsWith(operations.createMeetingPlan.path)
+      && r.request().method() === "POST");
     await tid("schedule-save").click();
+    const response = await creating;
+    expect(response.request().postDataJSON()).not.toHaveProperty("roomId");
+    const payload = await response.json();
+    expect(JSON.stringify(payload)).not.toContain(secret);
+    const plan = operations.createMeetingPlan.out.parse(payload);
+    expect(plan).toMatchObject({ standalone: true, passwordRequired: true, roomId: plan.planId });
     const entry = lead.getByTestId(/^event-/).filter({ hasText: title });
     await expect(entry).toBeVisible();
     const code = (await entry.innerText()).match(/\d{3} \d{3} \d{3}/)?.[0];
@@ -275,12 +395,13 @@ test("独立会议中心：预约持久化、按原会议号加入并从首页�
     await expect(tid("meeting-stage")).toBeVisible();
 
     await member.goto("/workspace/meetings");
-    await expect(member.getByTestId(/^event-/).filter({ hasText: title })).toContainText(code);
+    await expect(member.getByTestId("meeting-home")).toBeVisible();
+    await expect(member.getByTestId(/^event-/).filter({ hasText: title })).toHaveCount(0);
     await member.getByTestId("open-join").click();
     await member.getByTestId("join-id").fill(code.replaceAll(" ", ""));
     await member.getByTestId("join-next").click();
     await expect(member.getByTestId("lobby-meeting-code")).toContainText(code);
-    await member.getByTestId("join-meeting").click();
+    await joinWithPassword(member, secret);
     for (const page of [lead, member]) await expect(page.getByTestId("meeting-tile")).toHaveCount(2);
     await tid("meeting-end").click();
     await tid("end-for-all").click();
@@ -302,7 +423,7 @@ test("独立会议中心：预约持久化、按原会议号加入并从首页�
   }
 });
 
-// Independent journeys, each with new browser storage, private room and live call.
+// Independent journeys, each with new browser storage and a live call.
 // No simulated responses in the client. The fullstack fixture supplies the ASR loopback.
 async function openMeeting(page: Page, info: TestInfo) {
   test.setTimeout(180000);
@@ -312,20 +433,23 @@ async function openMeeting(page: Page, info: TestInfo) {
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const headers = await signIn(page, users.email, users.password);
 
-  const result = await page.request.post("/__fullstack_api/messaging/channels", {
-    headers,
-    data: { name: title, kind: "private_channel", memberUserIds: [users.memberUserId] },
-  });
-  expect(result.ok()).toBe(true);
-  const { roomId } = await result.json();
+  const note = "复盘材料" + Date.now();
   await page.goto("/workspace/meetings");
   await expect(id("meeting-home")).toBeVisible({ timeout: 30000 });
 
-  const quick = async (mode: "video" | "audio" = "video") => {
-    await id("open-quick").click();
-    if (mode === "audio") await id("quick-audio").click();
-    await id("quick-invite").click();
-    await id("quick-room").selectOption(roomId);
+  const quick = async (mode: "video" | "audio" | "linked" = "video") => {
+    if (mode === "linked") {
+      const result = await page.request.post("/__fullstack_api" + operations.createChannel.path, {
+        headers,
+        data: { name: title, kind: "private_channel", memberUserIds: [users.memberUserId] },
+      });
+      expect(result.ok()).toBe(true);
+      await openLinkedMeeting(page, operations.createChannel.out.parse(await result.json()).roomId);
+    } else {
+      await id("open-quick").click();
+      if (mode === "audio") await id("quick-audio").click();
+      await expect(id("quick-room")).toHaveCount(0);
+    }
     await expect(id("lobby-mic")).toHaveAttribute("aria-pressed", "false");
     await expect(id("lobby-cam")).toHaveAttribute("aria-pressed", "false");
     await expect(id("lobby-record")).toHaveAttribute("aria-checked", "false");
@@ -342,7 +466,7 @@ async function openMeeting(page: Page, info: TestInfo) {
   };
   const schedule = async (time: string, date?: string) => {
     await id("open-schedule").click();
-    await id("schedule-room").selectOption(roomId);
+    await expect(id("schedule-room")).toHaveCount(0);
     await id("schedule-title").fill(title);
     if (date) await id("schedule-date").fill(date);
     else await id("schedule-tomorrow").click();
@@ -352,7 +476,7 @@ async function openMeeting(page: Page, info: TestInfo) {
   const book = async (time: string) => {
     await schedule(time);
     const booked = await id("schedule-date").inputValue();
-    await id("schedule-note").fill("复盘材料" + roomId);
+    await id("schedule-note").fill(note);
     await id("schedule-save").click();
     const entry = page.getByTestId(/^event-/).filter({ hasText: title });
     await expect(entry).toBeVisible();
@@ -367,10 +491,7 @@ async function openMeeting(page: Page, info: TestInfo) {
     const peer = await browser.newPage({ baseURL, locale: "zh-CN", viewport: { width: 1440, height: 900 } });
     try {
       await signIn(peer, users.memberEmail, users.memberPassword);
-      await peer.goto("/workspace/meetings");
-      await peer.getByTestId("open-quick").click();
-      await peer.getByTestId("quick-invite").click();
-      await peer.getByTestId("quick-room").selectOption(roomId);
+      await peer.goto(await liveInvite(page));
       await expect(peer.getByTestId("join-meeting")).toHaveText("加入会议");
       if (video) await peer.getByTestId("lobby-cam").click();
       await peer.getByTestId("join-meeting").click();
@@ -402,11 +523,11 @@ async function openMeeting(page: Page, info: TestInfo) {
 
     return { transcript, text };
   };
-  return { id, title, roomId, button, quick, book, schedule, join, end, shot, withPeer, transcribe };
+  return { id, title, note, button, quick, book, schedule, join, end, shot, withPeer, transcribe };
 }
 
 test("R01 跨日与带横线的会议号", async ({ page }, info) => {
-  const { id, title, roomId, book, shot, join, end } = await openMeeting(page, info);
+  const { id, title, note, book, shot, join, end } = await openMeeting(page, info);
   const { entry, booked, code, dashed } = await book("23:50");
   const tomorrow = new Date(booked + "T00:00:00Z");
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
@@ -416,7 +537,7 @@ test("R01 跨日与带横线的会议号", async ({ page }, info) => {
   await expect(entry).toBeVisible();
   await page.reload();
   await id("open-query").click();
-  await id("plan-query").fill("复盘材料" + roomId);
+  await id("plan-query").fill(note);
   await expect(entry).toBeVisible();
   await id("plan-query").fill(dashed);
   await expect(entry).toContainText(code);
@@ -550,7 +671,7 @@ test("R06 共享聚焦和恢复布局", async ({ page, browser }, info) => {
 
 test("R07 举手筛选与会话草稿", async ({ page, browser }, info) => {
   const { id, quick, shot, join, withPeer, end } = await openMeeting(page, info);
-  await quick();
+  await quick("linked");
   await join();
   await withPeer(browser, false, async (peer) => {
     await id("meeting-chat").click();
@@ -853,11 +974,10 @@ for (const linked of [false, true]) {
         expect(created.ok()).toBe(true);
         sourceRoom = operations.createChannel.out.parse(await created.json()).roomId;
       }
-      await page.goto("/workspace/meetings");
-      await id("open-quick").click();
-      if (sourceRoom) {
-        await id("quick-invite").click();
-        await id("quick-room").selectOption(sourceRoom);
+      if (sourceRoom) await openLinkedMeeting(page, sourceRoom);
+      else {
+        await page.goto("/workspace/meetings");
+        await id("open-quick").click();
       }
       await cameraAndMic(page);
       const path = sourceRoom ? operations.startOrJoinHuddle.path.replace(":roomId", sourceRoom) : operations.startInstantMeeting.path;
@@ -1000,11 +1120,10 @@ for (const linked of [false, true]) {
         expect(response.ok()).toBe(true);
         roomId = operations.createChannel.out.parse(await response.json()).roomId;
       }
-      await page.goto("/workspace/meetings");
-      await host("open-quick").click();
-      if (roomId) {
-        await host("quick-invite").click();
-        await host("quick-room").selectOption(roomId);
+      if (roomId) await openLinkedMeeting(page, roomId);
+      else {
+        await page.goto("/workspace/meetings");
+        await host("open-quick").click();
       }
       await page.getByLabel("会议主题").fill(title);
       await host("lobby-cam").click();

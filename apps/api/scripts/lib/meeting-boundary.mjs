@@ -63,14 +63,30 @@ export function checkMeetingBoundary(source, tenantTables) {
       !sql.includes("!member.allowed")) errors.push("segment append requires locked attendee consent");
   const plans = sql.slice(sql.indexOf("async listMeetingPlans("), sql.indexOf("createMeetingPlan(actor:"));
   const bookings = sql.slice(sql.indexOf("private savePlan("), sql.indexOf("async cancelMeetingPlan("));
-  if (!sql.includes("JOIN workspace_room_members viewer ON viewer.org_id = p.org_id AND viewer.room_id = p.room_id WHERE p.org_id = $1 AND viewer.user_id = $2") ||
-      !plans.includes("${planScope}") || !plans.includes("[actor.orgId, actor.userId]") ||
+  const scope = sql.slice(sql.indexOf("const planScope ="), sql.indexOf("function projectPlan("));
+  if (!scope.includes("p.room_id IS NULL AND p.created_by_user_id = $2") ||
+      !scope.includes("p.org_id = $1 AND EXISTS ( SELECT 1 FROM workspace_rooms r") ||
+      !scope.includes("JOIN workspace_room_members viewer ON viewer.org_id = r.org_id AND viewer.room_id = r.room_id WHERE r.org_id = p.org_id AND r.room_id = p.room_id AND NOT r.archived AND viewer.user_id = $2") ||
+      !sql.includes("set_config('app.meeting_plan_user_id', $1, true)") ||
+      !plans.includes("await planViewer(tx, actor)") || !plans.includes("${planScope}") || !plans.includes("[actor.orgId, actor.userId]") ||
+      !plans.includes("SELECT p.org_id, p.room_id ${planScope} AND p.plan_id = $3") ||
       !bookings.includes("r.org_id = $1 AND r.room_id = $2 AND viewer.user_id = $3 AND NOT r.archived") ||
-      !bookings.includes("if (planId) await ownedPlan(tx, actor, planId, roomId)") ||
-      !sql.includes("${planScope} AND p.plan_id = $3 FOR UPDATE OF p") ||
-      !sql.includes("plan.createdByUserId !== actor.userId") ||
+      !bookings.includes("planId ? await ownedPlan(tx, actor, planId, roomId) : null") ||
+      !bookings.includes("room_id IS NOT DISTINCT FROM $2 AND created_by_user_id = $3 AND plan_id = $9") ||
+      !sql.includes("${planScope} AND p.org_id = $1 AND p.plan_id = $3 FOR UPDATE OF p") ||
+      !sql.includes("roomId !== plan.roomId") || !sql.includes("plan.createdByUserId !== actor.userId") ||
       !sql.includes("DELETE FROM workspace_meeting_plans WHERE org_id = $1 AND plan_id = $2 AND created_by_user_id = $3")) {
-    errors.push("meeting reservations require current room membership and owner-only mutation");
+    errors.push("meeting plans require account ownership or current room membership and owner-only mutation");
+  }
+  const admission = join.slice(0, join.indexOf("this.presence.prepareHuddleJoin("));
+  if (!admission.includes("if (current?.passwordRequired)") ||
+      !admission.includes("SELECT password_hash FROM workspace_meetings WHERE org_id = $1 AND huddle_id = $2 AND ended_at IS NULL") ||
+      !admission.includes("if (hash == null) missing()") ||
+      !admission.includes("guest ? this.presence.temporaryGuests.passwordKey(userId) : userId") ||
+      !admission.includes("await requireMeetingPassword(hash, password, current.huddleId, key)") ||
+      !join.includes("await ownedPlan(tx, actor, planId, createInstant ? null : roomId)") ||
+      !join.includes("hash = plan.password_hash") || !join.includes("if (hash !== null) next.passwordRequired = true")) {
+    errors.push("all protected meetings require admission before a seat, including invites and guests");
   }
   return errors;
 }
