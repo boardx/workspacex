@@ -22,7 +22,7 @@ const plan = "eff9fc18-bf3c-421a-b5b6-41e371700b6c";
 const pass = {
   token: "test-guest-pass", userId: "meeting-guest-test", displayName: "访客 ABCD",
   meeting: {
-    huddleId: id, roomId: id, roomName: "会议", active: true, mode: "video", title: "评审会",
+    huddleId: id, roomId: id, active: true, mode: "video", title: "评审会",
     meeting: true, standalone: true, startedAt: new Date().toISOString(),
   },
 };

@@ -16,7 +16,7 @@ export function planInvitation(entry: Entry) {
       "（" +
       Intl.DateTimeFormat().resolvedOptions().timeZone +
       "）",
-    "会议开始后可凭会议号加入，无需登录。",
+    "会议开始后即可加入，无需登录。",
   ].join("\n");
 }
 
