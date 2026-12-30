@@ -19,8 +19,8 @@ let state: MeetingMediaState;
 beforeEach(() => {
   capture.mockReset();
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: capture } });
-  vi.stubGlobal("MediaStream", class {
-    constructor(private tracks: MediaStreamTrack[] = []) {}
+  vi.stubGlobal("MediaStream", class extends EventTarget {
+    constructor(private tracks: MediaStreamTrack[] = []) { super(); }
     getTracks() { return this.tracks; }
   });
   vi.stubGlobal("RTCPeerConnection", class {});
@@ -276,6 +276,66 @@ it("共享时主持人关闭摄像头会立即释放镜头，停止共享时不�
   expect(screen.stop).toHaveBeenCalledOnce();
   expect(mic.stop).not.toHaveBeenCalled();
   expect(capture).not.toHaveBeenCalled();
+});
+
+it.each(["toolbar", "ended", "inactive"])("停止共享 (%s) 回收整组采集且恢复镜头，迟到事件不影响下次共享", async (via) => {
+  const camera = track("video", "camera");
+  const screen = track("video", "screen");
+  const audio = track("audio", "tab");
+  const extra = track("video", "extra");
+  const next = track("video", "next");
+  const stream = new MediaStream([audio, screen, extra]);
+  const display = vi.fn().mockResolvedValueOnce(stream).mockResolvedValueOnce(new MediaStream([next]));
+  Object.assign(navigator.mediaDevices, { getDisplayMedia: display });
+  await media.start(new MediaStream([camera]), []);
+  await media.setShare(true);
+  expect(state.local.getTracks()).toEqual([screen]);
+  expect(audio.stop).toHaveBeenCalledOnce();
+  expect(extra.stop).toHaveBeenCalledOnce();
+  expect(camera.enabled).toBe(false);
+  if (via === "toolbar") await media.setShare(false);
+  else if (via === "ended") screen.dispatchEvent(new Event("ended"));
+  else stream.dispatchEvent(new Event("inactive"));
+  expect(screen.stop).toHaveBeenCalledOnce();
+  expect(state.sharing).toBe(false);
+  expect(state.local.getTracks()).toEqual([camera]);
+  expect(camera.enabled).toBe(true);
+  await media.setShare(true);
+  stream.dispatchEvent(new Event("inactive"));
+  screen.dispatchEvent(new Event("ended"));
+  expect(state.sharing).toBe(true);
+  expect(next.stop).not.toHaveBeenCalled();
+  media.dispose();
+  expect(next.stop).toHaveBeenCalledOnce();
+  expect(camera.stop).toHaveBeenCalledOnce();
+});
+
+it.each(["离会", "取消共享"])("%s 后授权才返回，不发布并停止所有共享轨道", async (action) => {
+  const display = [track("video"), track("audio")];
+  Object.assign(navigator.mediaDevices, { getDisplayMedia: async () => new MediaStream(display) });
+  await media.start(new MediaStream(), []);
+  const permission = media.setShare(true);
+  if (action === "离会") media.dispose();
+  else await media.setShare(false);
+  await permission;
+  expect(state.sharing).toBe(false);
+  for (const item of display) expect(item.stop).toHaveBeenCalledOnce();
+});
+
+it("共享选择取消或返回失效画面时保留原镜头，不进入共享态", async () => {
+  const camera = track("video", "camera");
+  const ended = Object.assign(track("video"), { readyState: "ended" as const });
+  const display = vi.fn().mockRejectedValueOnce(new DOMException("", "AbortError"))
+    .mockResolvedValueOnce(new MediaStream([ended]));
+  Object.assign(navigator.mediaDevices, { getDisplayMedia: display });
+  await media.start(new MediaStream([camera]), []);
+  await media.setShare(true);
+  expect(state.sharing).toBe(false);
+  await media.setShare(true);
+  expect(state.sharing).toBe(false);
+  expect(ended.stop).toHaveBeenCalledOnce();
+  expect(camera.enabled).toBe(true);
+  expect(state.local.getTracks()).toEqual([camera]);
 });
 
 it("会中重新开镜沿用预览低流量偏好，无有效画面时释放意外音轨并保留当前镜头", async () => {

@@ -593,12 +593,18 @@ export class MeetingCall {
     }
   }
 
+  // Terminal media callbacks are intentionally ignored. Clear the last
+  // published device flags even if the leave request still needs a retry.
+  private stoppedMedia(): MeetingMediaState {
+    return { ...this.state.media, mic: false, cam: false, sharing: false, cameraPending: false, remote: new Map() };
+  }
+
   async finish(mode: FinishMode, discard = false) {
     if (this.state.closing || this.disposed) return;
     if (mode === "left") return this.disconnect("你已离会，音视频和转录已关闭。");
     this.finishMode = mode;
     const { huddleId } = this.state.session;
-    this.patch({ closing: true, notice: "", listening: false, interim: "", confirming: undefined });
+    this.patch({ closing: true, notice: "", listening: false, interim: "", confirming: undefined, media: this.stoppedMedia() });
     this.poll?.abort();
     clearTimeout(this.timer);
     clearTimeout(this.reconnectTimer);
@@ -659,6 +665,7 @@ export class MeetingCall {
     this.unsubscribe();
     this.discardTranscript();
     this.media.dispose();
+    this.state = { ...this.state, media: this.stoppedMedia() };
     this.listeners.clear();
   }
 }

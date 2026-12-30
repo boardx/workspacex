@@ -539,6 +539,26 @@ it("aborts a pending upload when the user opts to discard before leaving", async
   expect(f.finished).toHaveBeenCalledWith(undefined);
 });
 
+it.each(["leave", "end", "ended", "abandon", "disconnect"] as const)(
+  "exiting via %s clears active screen sharing before any pending network confirmation", async (mode) => {
+    const f = setup(false);
+    await tick();
+    changeMedia({ ...f.call.snapshot().media, sharing: true });
+    await tick();
+    api.leaveMeeting.mockImplementation(pending);
+    api.endMeeting.mockImplementation(pending);
+    if (mode === "abandon") f.call.abandon();
+    else if (mode === "disconnect") {
+      f.state("offline");
+      await vi.advanceTimersByTimeAsync(30001);
+    } else if (mode === "ended") f.publish(null);
+    else void f.call.finish(mode);
+    expect(release).toHaveBeenCalled();
+    expect(f.call.snapshot().media.sharing).toBe(false);
+    if (mode === "leave" || mode === "end") expect(f.finished).not.toHaveBeenCalled();
+  },
+);
+
 it.each(["api", "socket"])("warns and disconnects after prolonged %s loss", async (source) => {
   if (source === "api") api.getMeeting.mockImplementation(pending);
   const f = setup();

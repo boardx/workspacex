@@ -487,15 +487,9 @@
   color: var(--mt-blue);
   background: #6996ff20;
 }
-.mt-tool .mt-share {
+.mt-tool .mt-share[aria-pressed="true"] {
   color: var(--mt-accent);
-}
-.mt-tool .mt-share.active {
-  color: #ff8087;
-  background: transparent;
-}
-.mt-tool .mt-share:hover {
-  background: #ffffff15;
+  background: #42deb01a;
 }
 .mt-tool > button.off svg {
   color: #ff817c;

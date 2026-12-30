@@ -1256,6 +1256,10 @@ test("主持人与两位未登录访客通过链接和会议号入会，音轨�
     for (const p of visitors) {
       await expect(p.getByTestId("meeting-stage")).toHaveCount(0);
       await expect(p.getByTestId("meeting-report")).toHaveCount(0);
+      const exit = p.getByTestId("guest-departure");
+      await expect(exit.getByRole("heading")).toHaveText("会议已结束");
+      await expect(exit.getByRole("button", { name: "重新加入" })).toHaveCount(0);
+      await exit.getByRole("link", { name: "加入其他会议" }).click();
       await expect(p.getByTestId("guest-code")).toBeVisible();
     }
     expect((await first.request.get(detail, { headers: visitorHeaders })).ok()).toBe(false);
@@ -1264,5 +1268,82 @@ test("主持人与两位未登录访客通过链接和会议号入会，音轨�
     await expect(guest("join-meeting")).toHaveCount(0);
   } finally {
     await Promise.all(visitors.map((p) => p.close()));
+  }
+});
+
+test("访客停止共享、离会和会议结束均释放屏幕并恢复正确的界面", async ({ page, browser, baseURL }, info) => {
+  test.setTimeout(180000);
+  const visitor = await browser.newPage({ baseURL, locale: "zh-CN" });
+  const host = (id: string) => page.getByTestId(id);
+  const guest = (id: string) => visitor.getByTestId(id);
+  const share = guest("meeting-share");
+  const exit = guest("guest-departure");
+  const normalColor = (p: Page) => p.getByTestId("meeting-invite").evaluate(el => getComputedStyle(el).color);
+  const startSharing = async () => {
+    await expect(share).toHaveAttribute("aria-pressed", "false");
+    await expect(share).toHaveCSS("color", await normalColor(visitor));
+    await share.click();
+    await expect(share).toHaveAttribute("aria-pressed", "true");
+    await expect(share).not.toHaveCSS("color", await normalColor(visitor));
+    await expect(host("meeting-share")).toHaveText("同时共享");
+    await expect(host("meeting-share")).toHaveCSS("color", await normalColor(page));
+    const preview = visitor.locator('.mt-tile[data-sharing="true"] video');
+    await expect(preview).toBeVisible();
+    const track = await preview.evaluateHandle((video: HTMLVideoElement) => {
+      const source = (video.srcObject as MediaStream).getVideoTracks()[0];
+      if (!source || source.readyState !== "live") throw new Error("未捕获屏幕视频轨道");
+      return source;
+    });
+    return track;
+  };
+  const join = async () => {
+    await expect(guest("lobby-mic")).toHaveAttribute("aria-pressed", "false");
+    await expect(guest("lobby-cam")).toHaveAttribute("aria-pressed", "false");
+    await guest("join-meeting").click();
+    await expect(host("meeting-tile")).toHaveCount(2);
+  };
+  try {
+    await signIn(page, users.email, users.password);
+    await page.goto("/workspace/meetings");
+    await host("open-quick").click();
+    await host("join-meeting").click();
+    await host("meeting-invite").click();
+    const link = await page.getByLabel("会议链接").inputValue();
+    await page.getByRole("button", { name: "关闭", exact: true }).last().click();
+    await visitor.goto(link);
+    await join();
+    const first = await startSharing();
+    await visitor.screenshot({ path: info.outputPath("sharing.png") });
+    await share.click();
+    await expect.poll(() => first.evaluate(t => t.readyState)).toBe("ended");
+    await expect(host("meeting-sharing")).toHaveCount(0);
+    await expect(share).toHaveText("共享屏幕");
+    await expect(share).toHaveCSS("color", await normalColor(visitor));
+    await visitor.screenshot({ path: info.outputPath("share-stopped.png") });
+
+    const second = await startSharing();
+    await guest("meeting-end").click();
+    await guest("meeting-leave").click();
+    await expect(exit.getByRole("heading")).toHaveText("你已离开会议");
+    expect(await second.evaluate(t => t.readyState)).toBe("ended");
+    await expect(host("meeting-tile")).toHaveCount(1);
+    await expect(guest("guest-code")).toHaveCount(0);
+    const brand = await visitor.locator(".mg-brand").boundingBox();
+    const heading = await exit.getByRole("heading").boundingBox();
+    if (!brand || !heading) throw new Error("缺少访客离会提示");
+    expect(brand.height).toBeGreaterThan(0);
+    expect(brand.y + brand.height).toBeLessThan(heading.y);
+    await visitor.screenshot({ path: info.outputPath("guest-left.png") });
+
+    await exit.getByRole("button", { name: "重新加入" }).click();
+    await join();
+    const last = await startSharing();
+    await host("meeting-end").click();
+    await host("end-for-all").click();
+    await expect(exit.getByRole("heading")).toHaveText("会议已结束");
+    expect(await last.evaluate(t => t.readyState)).toBe("ended");
+    await visitor.screenshot({ path: info.outputPath("guest-ended.png") });
+  } finally {
+    await visitor.close();
   }
 });
