@@ -9,7 +9,7 @@ import { getHomeProjectPreviews } from "@/lib/live-home-project-previews";
 import { listGuidedResearchSessions } from "@/lib/live-guided-research-api";
 import { listMyDigitalInterviews } from "@/lib/live-interviews";
 import { surveyRequest } from "@/lib/survey/runtime-client";
-import { getMyToday, type RenderedTaskCard } from "@/lib/live-tasks";
+import { getMyToday, type MyTodaySections, type RenderedTaskCard } from "@/lib/live-tasks";
 import type { GuidedResearchVisualStage } from "@/lib/guided-research-six-step";
 
 /**
@@ -93,7 +93,10 @@ function isGuestLocalHomeContext(orgId: string | null): boolean {
   return false;
 }
 
-function useLoad<T>(fetcher: (() => Promise<T>) | null, depsKey = ""): Load<T> {
+type Refreshable<T> = Load<T> & { refresh?: () => void };
+
+function useLoad<T>(fetcher: (() => Promise<T>) | null, depsKey = ""): Refreshable<T> {
+  const refresh = React.useRef<() => void>();
   const [state, setState] = React.useState<Load<T>>({ status: "loading" });
   const ref = React.useRef(fetcher);
   ref.current = fetcher;
@@ -102,12 +105,20 @@ function useLoad<T>(fetcher: (() => Promise<T>) | null, depsKey = ""): Load<T> {
     if (!enabled) return;
     let cancelled = false;
     setState({ status: "loading" });
-    ref.current!()
-      .then((items) => { if (!cancelled) setState({ status: "ready", items }); })
-      .catch(() => { if (!cancelled) setState({ status: "error" }); });
-    return () => { cancelled = true; };
+    let pending = false;
+    const load = () => {
+      if (pending || !ref.current) return;
+      pending = true;
+      ref.current()
+        .then((items) => { if (!cancelled) setState({ status: "ready", items }); })
+        .catch(() => { if (!cancelled) setState({ status: "error" }); })
+        .finally(() => { pending = false; });
+    };
+    refresh.current = load;
+    load();
+    return () => { cancelled = true; refresh.current = undefined; };
   }, [enabled, depsKey]);
-  return state;
+  return { ...state, refresh: () => refresh.current?.() };
 }
 
 export function useHomeWork(orgId: string | null, enabled: boolean) {
@@ -192,13 +203,14 @@ export function useHomeWork(orgId: string | null, enabled: boolean) {
 export interface HomeTasks {
   readonly anchorProjectName: string;
   readonly mine: readonly RenderedTaskCard[];
+  readonly sections?: MyTodaySections;
 }
 
 /**
  * Loads "Current Tasks" using the first workshop project where the user is a confirmed member
  * (`collaborators !== null`) to avoid doomed 403s on projects the user only administers.
  */
-export function useHomeTasks(projects: Load<HomeProject[]>, enabled: boolean): Load<HomeTasks | null> {
+export function useHomeTasks(projects: Load<HomeProject[]>, enabled: boolean): Refreshable<HomeTasks | null> {
   const anchor = projects.status === "ready" ? (projects.items.find((p) => p.kind === "workshop" && p.collaborators !== null) ?? null) : undefined;
   const fetcher = enabled && anchor !== undefined
     ? async (): Promise<HomeTasks | null> => {
@@ -206,10 +218,10 @@ export function useHomeTasks(projects: Load<HomeProject[]>, enabled: boolean): L
         const today = await getMyToday(anchor.id);
         const s = today.sections;
         const mine = [...s.awaiting_my_judgment, ...s.my_push_today, ...s.ai_running_for_me].slice(0, 5);
-        return { anchorProjectName: anchor.name, mine };
+        return { anchorProjectName: anchor.name, mine, sections: s };
       }
     : null;
-  const state = useLoad<HomeTasks | null>(fetcher);
+  const state = useLoad<HomeTasks | null>(fetcher, anchor?.id);
   if (enabled && projects.status === "error") return { status: "error" };
   return state;
 }

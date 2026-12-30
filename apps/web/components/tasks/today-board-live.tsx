@@ -43,7 +43,8 @@ const SECTION_META: { key: keyof GetMyTodayOut["sections"]; hint?: "tasks.hint.a
   { key: "waiting_on_others" },
 ];
 
-function LiveCard({ card, onAdvance, onBlock }: {
+function LiveCard({ card, onAdvance, onBlock, targetRef }: {
+  targetRef: React.RefObject<HTMLElement> | undefined;
   card: RenderedTaskCard;
   onAdvance: (id: string) => void;
   onBlock: (id: string) => void;
@@ -52,7 +53,10 @@ function LiveCard({ card, onAdvance, onBlock }: {
   return (
     <article
       data-testid={`tasks-live-card-${card.id}`}
-      className="flex flex-col gap-1.5 rounded-md border border-border bg-card p-3 shadow-sm"
+      ref={targetRef}
+      tabIndex={targetRef ? -1 : undefined}
+      aria-label={targetRef ? card.title : undefined}
+      className="flex flex-col gap-1.5 rounded-md border border-border bg-card p-3 shadow-sm focus:ring-2 focus:ring-ring focus:ring-offset-2"
     >
       <div className="flex flex-wrap items-center gap-2">
         {card.riskLevel && (
@@ -210,9 +214,23 @@ async function findBoardAnchor(
   return null;
 }
 
-export function TodayBoardLive() {
-  const { locale, t } = useI18n();
+export function TodayBoardLive({ focusTaskId = null }: { focusTaskId?: string | null }) {
   const { status, session } = useSession();
+  // A late response from a previous account must never resolve this account's link.
+  return (
+    <SessionBoard
+      key={JSON.stringify([session?.currentOrgId, session?.userId])}
+      status={status}
+      session={session}
+      focusTaskId={focusTaskId}
+    />
+  );
+}
+
+function SessionBoard({ status, session, focusTaskId }: Pick<ReturnType<typeof useSession>, "status" | "session"> & {
+  focusTaskId: string | null;
+}) {
+  const { locale, t } = useI18n();
   const [projectId, setProjectId] = React.useState<string | null>(null);
   const [data, setData] = React.useState<GetMyTodayOut | null>(null);
   const [otherTasks, setOtherTasks] = React.useState<RenderedTaskCard[]>([]);
@@ -273,6 +291,25 @@ export function TodayBoardLive() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, session?.currentOrgId]);
 
+  const targetRef = React.useRef<HTMLElement>(null);
+  const located = React.useRef<string | null>(null);
+  const [missing, setMissing] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    // Resolve only from rendered cards. Refetching after a user action must not steal focus.
+    if (located.current === focusTaskId && focusTaskId) return;
+    const card = targetRef.current;
+    if (!focusTaskId || !data || !card) {
+      // A different link can be missing or still waiting for the second task list.
+      located.current = null;
+      setMissing(data && !loading && !error && !otherTasksError ? focusTaskId : null);
+      return;
+    }
+    card.focus({ preventScroll: true });
+    card.scrollIntoView?.({ block: "center" });
+    located.current = focusTaskId;
+    setMissing(null);
+  }, [focusTaskId, data, otherTasks, loading, error, otherTasksError]);
+
   const advance = async (id: string, card: RenderedTaskCard) => {
     const next = board.TASK_STATUSES[board.TASK_STATUSES.indexOf(card.status) + 1];
     if (!next) return;
@@ -316,6 +353,11 @@ export function TodayBoardLive() {
     <div className={`${RESOURCE_PAGE_CLASS} flex flex-col gap-5`} data-testid="tasks-live-board">
       <ResourcePageHeader title={t("tasks.heading")} description={t("tasks.subtitle")} action={projectId && <NewTaskForm projectId={projectId} ownerUserId={session.userId} onCreated={refresh} />} />
 
+      {focusTaskId && missing === focusTaskId && !loading && !cardsById.has(focusTaskId) && (
+        <p role="status" className="text-13 text-muted-foreground">
+          {locale === "zh-CN" ? "当前看板中找不到这项任务。可以继续查看其他任务。" : "This task is unavailable on this board. You can still view your other tasks."}
+        </p>
+      )}
       {error && <p role="alert" className="text-12 text-destructive" data-testid="tasks-live-error">{error.kind === "load" ? describeFailure(error.cause, locale) : t(error.kind === "advance" ? "tasks.advanceFailure" : "tasks.backFailure", { error: describeFailure(error.cause, locale) })}</p>}
       {noProject && !loading && (
         <div
@@ -361,6 +403,7 @@ export function TodayBoardLive() {
                       <LiveCard
                         key={c.id}
                         card={c}
+                        targetRef={c.id === focusTaskId ? targetRef : undefined}
                         onAdvance={(id) => void advance(id, cardsById.get(id)!)}
                         onBlock={(id) => void block(id, cardsById.get(id)!)}
                       />
@@ -374,7 +417,7 @@ export function TodayBoardLive() {
           <section className="flex flex-col gap-2" data-testid="tasks-live-other-tasks">
             <h2 className="text-14 font-semibold">{t("tasks.otherHeading")}</h2>
             <p className="text-11 text-muted-foreground">{t("tasks.otherDescription")}</p>
-            {loading ? <p role="status" className="text-11 text-muted-foreground">{t("tasks.otherLoading")}</p> : otherTasksError ? <div role="alert"><p className="text-12 text-destructive">{t("tasks.otherFailure", { error: describeFailure(otherTasksError.cause, locale) })}</p><Button size="sm" variant="outline" onClick={() => void refresh()}>{t("tasks.otherRetry")}</Button></div> : otherTasks.length === 0 ? <p className="text-11 text-muted-foreground">{t("tasks.otherEmpty")}</p> : otherTasks.map((card) => <LiveCard key={card.id} card={card} onAdvance={(id) => void advance(id, cardsById.get(id)!)} onBlock={(id) => void block(id, cardsById.get(id)!)} />)}
+            {loading ? <p role="status" className="text-11 text-muted-foreground">{t("tasks.otherLoading")}</p> : otherTasksError ? <div role="alert"><p className="text-12 text-destructive">{t("tasks.otherFailure", { error: describeFailure(otherTasksError.cause, locale) })}</p><Button size="sm" variant="outline" onClick={() => void refresh()}>{t("tasks.otherRetry")}</Button></div> : otherTasks.length === 0 ? <p className="text-11 text-muted-foreground">{t("tasks.otherEmpty")}</p> : otherTasks.map((card) => <LiveCard key={card.id} card={card} targetRef={card.id === focusTaskId ? targetRef : undefined} onAdvance={(id) => void advance(id, cardsById.get(id)!)} onBlock={(id) => void block(id, cardsById.get(id)!)} />)}
           </section>
 
           <footer

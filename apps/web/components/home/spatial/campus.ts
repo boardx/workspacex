@@ -23,7 +23,12 @@ const up = new T.Vector3(0, 1, 0);
 
 // A single architectural model in metres. Bake local poses and colour into
 // geometry so hundreds of individual objects can share four draw calls.
-export function makeCampus(preset: number = 0, progress: number = 0, personal: boolean = false): T.Group {
+export function makeCampus(
+  preset: number = 0,
+  progress: number = 0,
+  personal: boolean = false,
+  liveSeats?: number,
+): T.Group {
   const campus = new T.Group();
   campus.name = "WorkSpaceX";
   const batches: Record<Batch, T.BufferGeometry[]> = { solid: [], light: [], shade: [], glass: [] };
@@ -131,9 +136,16 @@ export function makeCampus(preset: number = 0, progress: number = 0, personal: b
       box(0, 0.706, -0.228, 0.614, 0.472, 0.14, color, 0.069);
     });
   }
+  let remainingSeats = liveSeats === undefined ? undefined : Math.min(3, Math.max(0, Math.floor(liveSeats)));
   function person(x: number, z: number, yaw: number, id: number, sitting: boolean, gesture: "talk" | "write" | "read") {
-    // In personal mode only the reader at the central workstation remains.
-    if (personal && id !== 5) return;
+    if (remainingSeats === undefined) {
+      // The preview retains its original population, including the solo reader.
+      if (personal && id !== 5) return;
+    } else {
+      // Use world space: coastal builds the central desks before the meeting area.
+      if (!remainingSeats || new T.Vector3(x, 0, z).applyMatrix4(frame).x >= -3.3) return;
+      remainingSeats--;
+    }
     const top = [coral, pine, 0xffe7b4, 0x59618c, 0xdf8848, 0x459485, ivory][id] ?? sea;
     const skin = [0xeeb381, 0x9f633f, 0xe79c69, 0xbd7850][id % 4] ?? 0xeeb381;
     const hair = id % 3 === 0 ? 0x693921 : 0x2f2525,
