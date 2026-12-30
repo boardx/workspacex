@@ -10,6 +10,23 @@ The normal `/research?session=…` workspace reads a durable session runtime. Br
 - `KERNEL_GUIDED_SEARCH_URL` optionally overrides that endpoint for a trusted compatible gateway or isolated loopback test provider. Remove any old Tavily endpoint override when deploying this change. Queries are sent to this configured destination; authorization headers and model credentials are never forwarded.
 - Credentials belong in local/deployment secrets, never in tracked files.
 
+## Optional local discovery
+
+Leave `KERNEL_GUIDED_LOCAL_DISCOVERY` unset to retain the ordinary search path. Set it on the API process before startup to change candidate discovery for that deployment. The offline WorkspaceX Local desktop runtime keeps web search disabled.
+
+- `builtin` runs the existing [multi-engine search](../operations/builtin-web-search.md) in the API process. It sends public queries to DuckDuckGo, Mwmbl and Wikipedia. It needs network access and does not fall back to the configured proxy. Use it only where these destinations may receive the research terms.
+- `1` enables expansion with a loopback `KERNEL_GUIDED_SEARCH_URL` that implements the proxy contract above. With this setting an external or missing proxy fails configuration before any queries are sent. The operator controls the local gateway’s upstreams and costs.
+
+For a candidate list alone, run from the repository root with dependencies installed. Supply the topic and one or more section titles. This command does not create a session, call a model, read page bodies or generate a report.
+
+```sh
+KERNEL_GUIDED_LOCAL_DISCOVERY=builtin node --import tsx apps/api/scripts/discover-research-sources.ts "Python" "pathlib" "asyncio" > candidates.ndjson
+```
+
+Each distinct URL is emitted with its title and query as a JSON line. Counts go to stderr. Exit 1 signals a failed query or no candidates and preserves earlier rows. Exit 2 indicates invalid input or configuration. Treat results as unverified leads.
+
+The guided workflow uses the confirmed outline to generate bounded queries without model calls for keyword selection or retry planning. It interleaves results across queries, removes duplicate and excluded URLs, diversifies sites and limits the shortlist per task to one search page. Progress distinguishes discovery, reads and screening. Intermediate result pages are transient. Source screening, evidence extraction and writing still use the configured model. Candidate counts depend on provider availability, policy and topic. They do not predict citations or the total token cost of a report.
+
 ## Persistence and concurrency
 
 Apply migration `20260905120000_guided_research_runtime.sql`. The runtime row belongs to the existing research session and tenant. Both owner and explicit collaborator authorization are rechecked inside short transactions before each external operation and each persisted write. No database transaction spans a model/search call.
@@ -24,7 +41,7 @@ Messages, model attempts, proposals, drafts, tasks, retrieved content, source de
 
 ## Sources and reports
 
-Search tasks are created from model-generated queries covering the confirmed outline. Source IDs are minted by the server, URLs/content come from the search provider, and sources are included automatically. Users can add a URL or remove a source without per-source confirmation. Removed records persist as excluded tombstones, so search retries cannot resurrect them. Existing pending records become accepted when generating a report; explicitly excluded records remain excluded. Reports must cover every enabled outline section and reference only retained source IDs. Links are resolved from those persisted records, not from URLs invented by the report model. The model receives bounded source excerpts (Google search snippets, not fetched full pages) and is asked to state evidence limitations; structural citation validation is not a guarantee of semantic correctness.
+Initial searches use the confirmed topic, region and section titles. Source IDs are minted by the server, URLs/content come from the search provider, and sources are included automatically. Users can add a URL or remove a source without per-source confirmation. Removed records persist as excluded tombstones, so search retries cannot resurrect them. Existing pending records become accepted when generating a report; explicitly excluded records remain excluded. Reports must cover every enabled outline section and reference only retained source IDs. Links are resolved from those persisted records, not from URLs invented by the report model. Report evidence uses verified quotations from retrieved documents. A structurally valid citation does not guarantee semantic correctness.
 
 Source editing uses versioned, idempotent `add_source` (`sourceUrl`) and `remove_source` (`sourceId`) commands on the research node, including when revisiting it after report generation. An added URL is queried through the configured search port, never fetched directly. Only an exact normalized URL match with nonempty provider content can become evidence, with a succeeded task tied to an enabled section. Failed additions leave existing tasks, sources and reports unchanged. Duplicate additions do not duplicate evidence; explicitly re-adding a removed URL restores its existing evidence. Successful source changes invalidate the report. These operations do not bypass incomplete search tasks.
 

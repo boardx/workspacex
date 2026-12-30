@@ -1,6 +1,6 @@
 import { rethrowCreditConsumption } from "../billing/credit-consumption";
-import { scopedSupplementQueries } from "./guided-supplement-task-scope";
-import { diversifyResearchHits, researchSite } from "./guided-source-discovery";
+import { localDiscoveryQueries, scopedSupplementQueries } from "./guided-supplement-task-scope";
+import { diversifyResearchHits, interleaveSearchPages, researchSite } from "./guided-source-discovery";
 import { fairTaskWork } from "./guided-task-work";
 import { createHash, randomUUID } from "node:crypto";
 import { research as C } from "@repo/contracts";
@@ -10,7 +10,7 @@ import { screenResearchSources, sourceRelevanceBasis, sourceTaskIds } from "./gu
 import { NegativeSourceScreenCache } from "./guided-negative-screen-cache";
 import { canAdaptResearchQuery, isRecoverableSearchFailure, recoveryQueries } from "./guided-search-recovery";
 import { supplementQuery } from "./guided-supplement-query";
-import { ResearchRuntimeError, type GuidedSearchPort, type ResearchRuntime } from "./guided-runtime-ports";
+import { GUIDED_SEARCH_PAGE_SIZE, ResearchRuntimeError, type GuidedSearchPort, type ResearchRuntime } from "./guided-runtime-ports";
 import type { RuntimePersistence } from "./guided-report-stream";
 import type { SearchBudget } from "./guided-search-budget";
 
@@ -52,7 +52,7 @@ export function normalizedResearchUrl(value: string): string {
 
 /** Initial search is shared within each chapter; confirmed questions remain
  * untouched and evidence screening still receives every question in that scope. */
-export function tasksFromConfirmedQuestions(state: ResearchRuntime): Task[] {
+export function tasksFromConfirmedQuestions(state: Pick<ResearchRuntime, "brief" | "outline">): Task[] {
   const sections = state.outline.filter(section => section.enabled);
   reportQuestions(sections); // Preserve the existing confirmed-question budget validation.
   const objectiveLimit = C.GuidedResearchTask.shape.objective.unwrap().maxLength!;
@@ -86,6 +86,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
   sectionReady?: (sectionId: string, admit: (work: () => Promise<void>) => Promise<void>, signal: AbortSignal) => Promise<void>): Promise<void> {
   const started = Date.now(), initialModels = state.modelCalls.length;
   const negativeCache = new NegativeSourceScreenCache();
+  const localDiscovery = search.localDiscovery && search.read && state.sourcePolicy?.mode !== "materials";
   const discovered = new Set<string>(), readUrls = new Set<string>(), screenedUrls = new Set<string>();
   let reading = 0, screening = 0;
   let firstSourceMs: number | null = null;
@@ -198,6 +199,12 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
     }));
     if (search.read) await collectSourceDocuments(candidates, read, async () => {}, { signal, retryTransient: true });
     check();
+    if (localDiscovery && task) {
+      // The larger pool is untrusted discovery material. A failed page read
+      // must not turn a provider snippet into screened evidence.
+      candidates = candidates.filter(source => source.document);
+      if (!candidates.length) return [];
+    }
     const upgraded = candidates.filter(source => !previous.get(source.id)?.document && source.document && previous.has(source.id));
     for (const source of upgraded) {
       source.taskIds = [...new Set([...sourceTaskIds(previous.get(source.id)!), ...sourceTaskIds(source)])];
@@ -242,9 +249,48 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
     targetFor(task.sectionId).minimum - chapterUrls(task.sectionId).size,
     task.questionId ? MIN_SOURCE_TARGET - readableUrls([task.id]).size : Infinity,
   ));
-  const compute = async (task: Task, query: string, primary: boolean): Promise<{ sources: Source[]; errorCode: string | null }> => {
-    check();
+  const lookup = async (query: string) => {
     const hits = await budget.run(() => search.search(query, { signal })); check();
+    return hits;
+  };
+  // Each chapter worker issues only one query at a time. Keep discovery
+  // attempts durable and their result pages transient, outside model inputs.
+  const discover = async (task: Task, first: Awaited<ReturnType<typeof lookup>>, queries: readonly string[]) => {
+    const pages = [first];
+    const excluded = new Set(state.sources.filter(source => source.decision === "excluded").map(source => normalizedResearchUrl(source.url)));
+    const collect = (hits: typeof first) => {
+      for (const hit of hits) {
+        const url = normalizedResearchUrl(hit.url);
+        if (!excluded.has(url)) discovered.add(url);
+      }
+    };
+    await commit(async () => collect(first));
+    for (const query of queries) {
+      const record: Attempt = { query, status: "running", errorCode: null };
+      await commit(async () => { task.searchAttempts!.push(record); await save(); });
+      let hits: typeof first = [], error: string | null = null;
+      try { hits = await lookup(query); }
+      catch (cause) { check(); error = taskError(cause); }
+      await commit(async () => {
+        collect(hits);
+        record.errorCode = error ?? (hits.length ? null : "RESEARCH_SEARCH_EMPTY");
+        record.status = record.errorCode ? "failed" : "succeeded";
+        await save();
+      });
+      // Keep earlier results on an optional page failure, but never keep
+      // hitting a failing provider or swallow an interruption.
+      if (error) {
+        if (!pages.some(page => page.length)) throw new ResearchRuntimeError(error);
+        break;
+      }
+      pages.push(hits);
+    }
+    return interleaveSearchPages(pages).filter(hit => !excluded.has(normalizedResearchUrl(hit.url)));
+  };
+  const compute = async (task: Task, query: string, primary: boolean, extraQueries: readonly string[]): Promise<{ sources: Source[]; errorCode: string | null }> => {
+    check();
+    const initial = await lookup(query);
+    const hits = localDiscovery ? await discover(task, initial, extraQueries) : initial;
     if (!hits.length) return { sources: [], errorCode: "RESEARCH_SEARCH_EMPTY" };
     // Reserve only the next admitted window. Unread discovery tails must not
     // hold unrelated chapters behind a URL they will never actually consume.
@@ -253,9 +299,11 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
     // A supplement cannot fill a gap with an already linked, readable URL.
     // Keep cross-task associations eligible for independent validation.
     if (!primary) for (const url of readableUrls([task.id])) distinct.delete(url);
-    const uniqueHits = diversifyResearchHits([...distinct.values()], covered, state.sourcePolicy);
-    await commit(async () => { for (const hit of uniqueHits) discovered.add(normalizedResearchUrl(hit.url)); await publishProgress(); });
+    const ranked = diversifyResearchHits([...distinct.values()], covered, state.sourcePolicy);
+    if (!localDiscovery) await commit(async () => { for (const url of distinct.keys()) discovered.add(url); await publishProgress(); });
+    const uniqueHits = localDiscovery ? ranked.slice(0, GUIDED_SEARCH_PAGE_SIZE) : ranked;
     const sources: Source[] = [];
+    let unavailableDocument = false;
     const target = task.questionId ? MIN_SOURCE_TARGET : targetFor(task.sectionId).discovery;
     for (let offset = 0; offset < uniqueHits.length;) {
       check();
@@ -281,6 +329,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
           return source.decision === "excluded" || cached ? source : { ...source, taskId: task.id, taskIds: [task.id], addedByUser: false };
         });
         const screened = await readAndScreen(batch, task);
+        if (localDiscovery && batch.some(item => item.documentError === "unavailable")) unavailableDocument = true;
         sources.push(...screened);
         await commit(async () => {
           merge(screened); await save();
@@ -288,9 +337,12 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
         });
       } finally { release(); }
     }
-    return { sources, errorCode: sources.some(source => source.decision !== "excluded" && sourceTaskIds(source).includes(task.id)) ? null : "RESEARCH_SEARCH_NO_RELEVANT_SOURCES" };
+    // The UI must still be able to retry a transport failure after the last
+    // query slot. Don't classify an unavailable document as negative evidence.
+    const accepted = sources.some(source => source.decision !== "excluded" && sourceTaskIds(source).includes(task.id));
+    return { sources, errorCode: accepted ? null : unavailableDocument ? "RESEARCH_SEARCH_UNAVAILABLE" : "RESEARCH_SEARCH_NO_RELEVANT_SOURCES" };
   };
-  const attempt = async (task: Task, query: string, primary: boolean) => {
+  const attempt = async (task: Task, query: string, primary: boolean, extraQueries: readonly string[] = []) => {
     let record!: Attempt;
     await commit(async () => {
       record = { query, status: "running", errorCode: null };
@@ -299,7 +351,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
       await save();
     });
     let result: { sources: Source[]; errorCode: string | null };
-    try { result = await compute(task, query, primary); }
+    try { result = await compute(task, query, primary, extraQueries); }
     catch (error) { check(); result = { sources: [], errorCode: taskError(error) }; }
     await commit(async () => {
       merge(result.sources);
@@ -347,6 +399,12 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
     if (task.status === "succeeded") { notifyReadySection(task.sectionId); return false; }
     const previousError = task.searchAttempts?.at(-1)?.errorCode ?? task.errorCode;
     await commit(async () => { task.attempts++; task.searchAttempts ??= []; await save(); });
+    if (localDiscovery) {
+      const [first, ...rest] = localDiscoveryQueries(state, task, ordered);
+      if (first) await attempt(task, first, true, rest);
+      notifyReadySection(task.sectionId);
+      return false; // The confirmed questions have already replaced model-driven recovery.
+    }
     let errorCode = previousError;
     if (task.searchAttempts!.length < C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT && !(task.searchAttempts!.length && isRecoverableSearchFailure(previousError))) {
       const evidence = task.searchAttempts!.length || !canAdaptResearchQuery(task.query) ? [] : evidenceFor(task);
@@ -442,7 +500,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
     await fairTaskWork(ordered, TASK_WORKERS, work, recover, check, stop, task => {
       const remaining = pending.get(task.sectionId)! - 1;
       pending.set(task.sectionId, remaining);
-      if (remaining || !search.read) return;
+      if (remaining || !search.read || localDiscovery) return;
       const section = state.outline.find(item => item.id === task.sectionId && item.enabled);
       if (section) return () => supplement(section);
     });

@@ -24,3 +24,18 @@ export function diversifyResearchHits<T extends { url: string }>(
     return { hit, rank: count(site), preferred: preferred.some(domain => site === domain || site.endsWith(`.${domain}`)) };
   }).sort((a, b) => Number(b.preferred) - Number(a.preferred) || a.rank - b.rank).map(item => item.hit);
 }
+
+/** Execution history is for the retry cursor and diagnostics, not evidence. */
+export function researchTaskPrompt({ searchAttempts: _attempts, ...task }: ResearchRuntime["tasks"][number]) {
+  return task;
+}
+
+/** Give every derived question a turn at each provider rank before site diversification. */
+export function interleaveSearchPages<T>(pages: readonly (readonly T[])[]): T[] {
+  const output: T[] = [];
+  const ranks = Math.max(0, ...pages.map(page => page.length));
+  for (let rank = 0; rank < ranks; rank++) {
+    for (const page of pages) if (rank < page.length) output.push(page[rank]!);
+  }
+  return output;
+}

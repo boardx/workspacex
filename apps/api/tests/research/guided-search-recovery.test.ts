@@ -22,7 +22,7 @@ function seed() {
   state.tasks = [{ id: "task", sectionId: "market", title: "东南亚本地化", objective: "查明王者荣耀在东南亚的本地化", query: original, status: "pending", attempts: 0, errorCode: null }];
   return state;
 }
-function fixture(initial = seed(), read?: GuidedSearchPort["read"]) {
+function fixture(initial = seed(), read?: GuidedSearchPort["read"], localDiscovery = false) {
   let state = structuredClone(initial);
   const writes: ResearchRuntime[] = [];
   const write = vi.fn(async (_actor: unknown, _request: string, next: ResearchRuntime): Promise<ResearchRuntime | void> => { state = structuredClone(next); writes.push(state); });
@@ -35,7 +35,7 @@ function fixture(initial = seed(), read?: GuidedSearchPort["read"]) {
   }) };
   const search = vi.fn(async (query: string) => query === original ? [] : [hit]);
   const actor = { orgId: toOrgId("recovery-org"), userId: "owner", sessionId: session.sessionId };
-  const service = new GuidedRuntimeService(store, model, { search, read }, { provider: "test", id: "test" });
+  const service = new GuidedRuntimeService(store, model, { search, read, localDiscovery }, { provider: "test", id: "test" });
   return { model, search, writes, write, setQueries: (next: string[]) => { queries = next; },
     saveBrief: (value: ResearchRuntime["brief"]) => service.execute(actor, session, { node: "brief", action: "save", draft: { node: "brief", value }, sessionId: session.sessionId, requestId: String(state.version), expectedVersion: state.version }),
     run: (action: "start" | "retry" | "complete" = "start", allowPartialResearch = false) => service.execute(actor, session, { node: "research", action, sessionId: session.sessionId, requestId: String(state.version), expectedVersion: state.version, ...(allowPartialResearch ? { allowPartialResearch: true } : {}) }) };
@@ -888,4 +888,68 @@ it("does not rebuild existing per-question tasks on retry after chapter-shared i
   const state = seed(); state.tasks[0] = { ...state.tasks[0]!, questionId: "chapter:0/question:0", status: "succeeded", attempts: 3, searchAttempts: [{ query: original, status: "succeeded", errorCode: null }] };
   const prior = structuredClone(state.tasks); const f = fixture(state); const result = await f.run("retry");
   expect(result.tasks).toEqual(prior); expect(f.search).not.toHaveBeenCalled(); expect(f.model.complete).not.toHaveBeenCalled();
+});
+
+describe("opt-in local discovery", () => {
+  const body = { text: "Verified market entry and localization evidence from the original document.", contentKind: "text" as const, truncated: false };
+  it("discovers hundreds of unique URLs without enlarging the screened window or prompting for search terms", async () => {
+    const state = seed();
+    state.tasks = [];
+    state.outline = Array.from({ length: 5 }, (_, index) => ({
+      id: "market-" + index, title: "Market " + index, order: index, enabled: true,
+      questions: ["Launch", "Users", "Pricing"].map(name => name + " in market " + index + "?"),
+    }));
+    const run = async (local: boolean) => {
+      const read = vi.fn(async () => body);
+      const f = fixture(state, read, local);
+      f.search.mockImplementation(async query => Array.from({ length: 10 }, (_, index) => ({
+        ...hit, url: "https://example.org/" + encodeURIComponent(query) + "/" + index, content: "Search-only teaser",
+      })));
+      const result = await f.run();
+      expect(result.errorCode).toBeNull();
+      const expectedReads = state.outline.length * 3;
+      expect(read).toHaveBeenCalledTimes(expectedReads);
+      expect(result.sources).toHaveLength(expectedReads);
+      for (const [input] of f.model.complete.mock.calls) {
+        expect(JSON.parse(input.user).researchStage).toBe("source_relevance");
+        expect(input.user).not.toContain("searchAttempts");
+        expect(input.user).not.toContain("Search-only teaser");
+      }
+      expect(f.writes.some(write => write.progress?.sourceCounts?.discovered === (local ? 350 : 50))).toBe(true);
+      expect(f.search).toHaveBeenCalledTimes(local ? 35 : 5);
+      expect(result.tasks.every(task => task.searchAttempts?.every(item => item.status === "succeeded"))).toBe(true);
+      return f.model.complete.mock.calls.length;
+    };
+    expect(await run(true)).toBe(await run(false));
+  });
+  it("can retry a transient document failure even at the query limit", async () => {
+    const state = seed();
+    const task = state.tasks[0]!;
+    task.searchAttempts = Array.from({ length: C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT - 1 },
+      () => ({ query: original, status: "failed" as const, errorCode: "RESEARCH_SEARCH_EMPTY" }));
+    const read = vi.fn(async () => body).mockRejectedValueOnce(new ResearchRuntimeError("RESEARCH_DOCUMENT_UNAVAILABLE"));
+    const f = fixture(state, read, true);
+    f.search.mockResolvedValue([hit]);
+    expect((await f.run()).tasks[0]?.errorCode).toBe("RESEARCH_SEARCH_UNAVAILABLE");
+    expect(f.model.complete).not.toHaveBeenCalled();
+    const recovered = await f.run("retry");
+    expect(recovered.tasks[0]?.status).toBe("succeeded");
+    expect(recovered.tasks[0]?.searchAttempts).toHaveLength(C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+  it("respects restricted sites across queries and never screens an unreadable discovery snippet", async () => {
+    const state = seed(); state.tasks = [];
+    state.sourcePolicy = { mode: "restrict", domains: ["example.org"], internalSourceIds: [], revision: 1 };
+    const read = vi.fn(async () => { throw new ResearchRuntimeError("RESEARCH_DOCUMENT_BLOCKED"); });
+    const f = fixture(state, read, true);
+    f.search.mockImplementation(async query => [{ ...hit, url: "https://unrelated.example/out" }, { ...hit, url: hit.url + "#" + encodeURIComponent(query) }]);
+    const result = await f.run();
+    expect(f.search.mock.calls.length).toBeGreaterThan(1);
+    expect(f.search.mock.calls.every(([query]) => query.includes("site:example.org"))).toBe(true);
+    expect(read).toHaveBeenCalledOnce();
+    expect(f.model.complete).not.toHaveBeenCalled();
+    expect(result.sources).toEqual([]);
+    expect(result.tasks[0]?.status).toBe("failed");
+    expect(f.writes.some(write => write.progress?.sourceCounts?.discovered === 1)).toBe(true);
+  });
 });

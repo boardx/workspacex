@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import type { ResearchRuntime } from "../../src/application/research/guided-runtime-ports";
 import { SearchBudget } from "../../src/application/research/guided-search-budget";
@@ -8,7 +8,7 @@ const { screen } = vi.hoisted(() => ({ screen: vi.fn() }));
 vi.mock("../../src/application/research/guided-source-relevance", async importOriginal => ({
   ...await importOriginal<object>(), screenResearchSources: screen,
 }));
-function fixture(parent?: AbortSignal) {
+function fixture(parent?: AbortSignal, localDiscovery = false) {
   const state: ResearchRuntime = { sessionId: "progressive", version: 1, revision: 0, currentNode: "research", availableNodes: ["research"],
     brief: { topic: "Policy", goal: "Compare", focus: "Evidence", region: "EU", timeRange: "2026" }, directions: [],
     outline: [{ id: "a", title: "Policy", order: 0, enabled: true, questions: ["What applies?"] }],
@@ -17,11 +17,11 @@ function fixture(parent?: AbortSignal) {
   const snapshots: ResearchRuntime[] = [];
   const persist: RuntimePersistence = Object.assign(async () => { snapshots.push(structuredClone(state)); }, { requestId: "progressive", observe: vi.fn() });
   const hits = Array.from({ length: 10 }, (_, i) => ({ title: `Policy ${i}`, url: `https://example.org/${i}`, content: "Policy evidence" }));
-  const read = vi.fn(async () => ({ text: "Policy evidence from the document", contentKind: "text" as const, truncated: false }));
-  const search = { search: vi.fn(async (_query: string) => hits), read };
+  const read = vi.fn(async (_url: string) => ({ text: "Policy evidence from the document", contentKind: "text" as const, truncated: false }));
+  const search = { search: vi.fn(async (_query: string) => hits), read, localDiscovery };
   const budget = SearchBudget.perCall(90_000, "RESEARCH_SOURCE_MODEL_TIMEOUT", parent);
   const run = () => executeTaskPipeline(state, persist, search, budget, async () => { throw new Error("Unexpected model recovery"); });
-  return { state, snapshots, read, search, budget, run, observe: vi.mocked(persist.observe) };
+  return { state, snapshots, read, search, budget, run, hits, observe: vi.mocked(persist.observe) };
 }
 it("stops reading additional search hits after three approved document sources", async () => {
   screen.mockImplementation(async (_state, candidates) => candidates);
@@ -341,4 +341,65 @@ it("reserves evidence capacity across large plans before admitting optional extr
   expect(f.search.search).toHaveBeenCalledTimes(9);
   expect(f.state.sources).toHaveLength(45);
   for (const task of f.state.tasks) expect(f.state.sources.filter(source => source.taskId === task.id)).toHaveLength(5);
+});
+
+describe("local discovery", () => {
+  it("retains the first local search page on a failed optional query and logs the failure", async () => {
+    screen.mockImplementation(async (_state, candidates) => candidates);
+    const f = fixture(undefined, true);
+    f.search.search.mockResolvedValueOnce(f.hits).mockRejectedValueOnce(new Error("offline"));
+    try { await f.run(); } finally { f.budget.dispose(); }
+    expect(f.search.search).toHaveBeenCalledTimes(2);
+    expect(f.state.tasks[0]).toMatchObject({ status: "succeeded", searchAttempts: [
+      { status: "succeeded" }, { status: "failed", errorCode: "RESEARCH_SEARCH_UNAVAILABLE" },
+    ] });
+    expect(f.read).toHaveBeenCalledTimes(3);
+  });
+  it("stops local discovery on cancellation without reads or screening", async () => {
+    const parent = new AbortController();
+    const f = fixture(parent.signal, true);
+    f.search.search.mockResolvedValueOnce([]).mockImplementationOnce(async () => { parent.abort(new Error("cancelled")); return []; });
+    try { await expect(f.run()).rejects.toThrow("cancelled"); } finally { f.budget.dispose(); }
+    expect(f.search.search).toHaveBeenCalledTimes(2);
+    expect(f.read).not.toHaveBeenCalled();
+    expect(f.state.tasks[0]!.searchAttempts?.some(item => item.status === "running")).toBe(false);
+  });
+  it.each(["policy site:example.org/docs", "policy -site:example.org"])("does not broaden explicit constraints %s", async query => {
+    screen.mockImplementation(async (_state, candidates) => candidates);
+    const f = fixture(undefined, true);
+    f.state.tasks[0]!.query = query;
+    try { await f.run(); } finally { f.budget.dispose(); }
+    expect(f.search.search).toHaveBeenCalledTimes(1);
+    expect(f.search.search.mock.calls[0]![0]).toBe(query);
+  });
+  it("rebuilds transient results on retry, prioritizing a failed expansion with one attempt left", async () => {
+    screen.mockImplementation(async (_state, candidates) => candidates);
+    const f = fixture(undefined, true);
+    f.search.search.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("offline"));
+    try {
+      await expect(f.run()).rejects.toThrow("RESEARCH_SEARCH_PARTIAL_FAILURE");
+      const interrupted = f.search.search.mock.calls[1]![0];
+      const attempts = f.state.tasks[0]!.searchAttempts!;
+      while (attempts.length < 11) attempts.unshift({ query: "unrelated", status: "succeeded", errorCode: null });
+      await f.run();
+      expect(f.search.search.mock.calls.map(call => call[0])).toEqual(["policy", interrupted, interrupted]);
+      expect(attempts).toHaveLength(12);
+      expect(f.state.tasks[0]!.status).toBe("succeeded");
+    } finally { f.budget.dispose(); }
+  });
+  it("interleaves distinct queries, excludes removed URLs and caps even an entirely rejected window", async () => {
+    const f = fixture(undefined, true);
+    const removed = "https://example.org/removed";
+    f.state.sources.push({ ...f.hits[0]!, id: "removed", url: removed, taskId: "task-a", decision: "excluded", retrievedAt: "now" });
+    f.search.search.mockImplementation(async query => f.hits.map((hit, i) => ({
+      ...hit, url: i === 0 ? removed : hit.url + "/" + encodeURIComponent(query),
+    })));
+    screen.mockImplementation(async () => []);
+    try { await expect(f.run()).rejects.toThrow("RESEARCH_SEARCH_PARTIAL_FAILURE"); } finally { f.budget.dispose(); }
+    expect(f.read).toHaveBeenCalledTimes(10);
+    expect(f.state.progress?.sourceCounts).toMatchObject({ discovered: 45, read: 10, screened: 10 });
+    expect(f.state.sources.map(source => source.decision)).toEqual(["excluded"]);
+    const firstRead = f.read.mock.calls.slice(0, 5).map(([url]) => url);
+    expect(firstRead).toEqual(f.search.search.mock.calls.map(([query]) => f.hits[1]!.url + "/" + encodeURIComponent(query)));
+  });
 });

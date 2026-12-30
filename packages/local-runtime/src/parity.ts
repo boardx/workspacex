@@ -49,6 +49,7 @@ export interface ParityGroup {
  *
  * ⚠ Order does not matter, grouping does; each name may appear in at most one group (enforced by tests).
  */
+export const WEB_SEARCH_ENV_KEYS = ["KERNEL_GUIDED_SEARCH_URL", "KERNEL_GUIDED_LOCAL_DISCOVERY"] as const;
 export const BILLING_PAYMENT_ENV_KEYS: readonly string[] = [
   "BILLING_DEPLOYMENT",
   "BILLING_CATALOG_MARKET",
@@ -73,6 +74,11 @@ export const BILLING_PAYMENT_ENV_KEYS: readonly string[] = [
 ];
 
 export const LOCAL_ENV_PARITY: readonly ParityGroup[] = [
+  {
+    status: "cloud-only",
+    reason: "Local transcript synthesis uses the configured Ollama model. Inherited DashScope credentials or model overrides could select a remote model or forward a cloud key to a local endpoint.",
+    names: ["DASHSCOPE_API_KEY", "DASHSCOPE_BASE_URL", "DASHSCOPE_MODEL", "KERNEL_TRANSCRIPT_SYNTHESIS_MODEL_ID"],
+  },
   {
     status: "default-ok",
     reason: "The thumbnail renderer discovers local Chromium when the override is unset. If Chromium is unavailable, the optional thumbnail worker stays idle and the whiteboard remains usable.",
@@ -205,7 +211,7 @@ export const LOCAL_ENV_PARITY: readonly ParityGroup[] = [
       "缺失 = 这条能力在本地版明确关闭（PROP §1.3 最后一行）。这些必须在用户看得见的地方如实标注" +
       "「本地版不可用 / 连接云端后可用」，不许静默失败——判据见 capabilities.ts。",
     names: [
-      "KERNEL_GUIDED_SEARCH_URL",              // web_search
+      ...WEB_SEARCH_ENV_KEYS,
       "WORKSPACEX_BROWSER_MCP_ENDPOINT",       // browser tools
       "MCP_EXECUTOR_DB_USER", "MCP_EXECUTOR_DB_PASSWORD", // remote MCP credential execution
       "KERNEL_IMAGE_PROVIDER",                 // image generation (vendor parameters below)

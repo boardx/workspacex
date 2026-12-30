@@ -13,6 +13,8 @@ import { reportBasis } from "./guided-report-checkpoint";
 import { GUIDED_PLAN_BUDGET_MS, GUIDED_REPORT_MODEL_BUDGET_MS, GUIDED_SEARCH_CALL_BUDGET_MS, GUIDED_READ_CALL_BUDGET_MS, SearchBudget } from "./guided-search-budget";
 import type { DebugTracePort } from "../ports/debug-trace.port";
 import { recordResearchFailure, recordSourceRelevanceFailure, type ResearchExecutionDiagnostic } from "./guided-runtime-diagnostics";
+import { interruptedSearch } from "./guided-supplement-task-scope";
+import { researchTaskPrompt } from "./guided-source-discovery";
 import { sourceAllowedByPolicy, sourcePolicyDomains, internalSourceReference } from "./guided-source-policy";
 import { parseSourceRelevanceJson, screenResearchSources, sourceRelevanceBasis, sourceTaskIds, sourceRelevanceResponseSchema, sourceTaskContentRejected } from "./guided-source-relevance";
 import { generateResearchPlan } from "./guided-research-plan";
@@ -349,7 +351,7 @@ export class GuidedRuntimeService {
   }
   private context(state: ResearchRuntime) {
     return { brief: state.brief, directions: state.directions.filter((item) => item.enabled), outline: state.outline.filter((item) => item.enabled),
-      tasks: state.tasks, sources: state.sources.filter((item) => state.currentNode !== "report" || item.decision === "accepted").map((item) => ({ ...item, content: item.content.slice(0, 4000) })), report: state.report,
+      tasks: state.tasks.map(researchTaskPrompt), sources: state.sources.filter((item) => state.currentNode !== "report" || item.decision === "accepted").map((item) => ({ ...item, content: item.content.slice(0, 4000) })), report: state.report,
       evidenceGaps: state.reportPartial ? state.tasks.filter((task) => task.status === "failed").map(({ sectionId, query, errorCode }) => ({ sectionId, query, errorCode })) : [],
       reportPartial: state.reportPartial ?? false,
       messages: C.groupReportFollowUps(state.messages.slice(-20)).map(group => group.at(-1)!) };
@@ -545,6 +547,7 @@ export class GuidedRuntimeService {
       }
     }
     await executeTaskPipeline(state, persist, {
+      localDiscovery: this.search.localDiscovery,
       search: (query, options) => searchWithSourcePolicy({ search: value => search.search(value, options) }, query, state.sourcePolicy),
       ...(search.read ? { read: (url: string, options?: { signal?: AbortSignal }) => search.read!(url, options) } : {}),
     }, budget, (system, context, validate, admit, check, signal, relevance) =>
@@ -742,7 +745,7 @@ Only for an explicit request to edit the existing text, return {"assistantMessag
       // A human retry starts a fresh transport attempt, not an unbounded automatic
       // loop. Keep the bounded recent history and the lifetime attempts counter.
       if (action === "retry") for (const task of state.tasks) {
-        if (task.status === "failed" && ["RESEARCH_SEARCH_UNAVAILABLE", "RESEARCH_EXECUTION_INTERRUPTED", "RESEARCH_SEARCH_REQUEST_TIMEOUT"].includes(task.errorCode ?? "")
+        if (task.status === "failed" && interruptedSearch(task.errorCode)
           && (task.searchAttempts?.length ?? 0) >= C.GUIDED_RESEARCH_SEARCH_ATTEMPT_LIMIT) task.searchAttempts!.shift();
       }
       // Explicit refresh retries missing reading metadata without resetting successful searches.
