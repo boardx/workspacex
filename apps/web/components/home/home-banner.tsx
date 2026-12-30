@@ -1,59 +1,64 @@
 "use client";
 import { useI18n } from "@/lib/i18n/provider";
+import { navigationLabel } from "@/lib/i18n/navigation";
 import * as React from "react";
-import { useRouter } from "next/navigation";
-import { ArrowRight, Brain, Compass, FileSearch, Layers, Sparkles, Wand2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, BookOpenCheck, Building2 } from "lucide-react";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { useOrgAvatarUrl } from "@/components/shell/org-menu";
+import { Button } from "@/components/ui/button";
 import { apiUrl } from "@/lib/api-client";
+import { formatRelativeTime } from "@/lib/home-format";
 import { useAuthedImageSrc } from "@/lib/use-authed-image-src";
 import { BANNER_PRESET_CATALOG, isValidBannerColor, readableTextOn } from "@/lib/home-config-catalog";
 import type { BannerPreset } from "@/lib/live-home-config";
-import { CONSULTING_ENTRY } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
+import type { PrimaryHomeAction } from "./home-primary-work";
 
 /**
- * 首页横幅（Apple HIG 10 轮视觉与后台配置全适配升级）：
- * - 首页与后台配置屏（`/org-admin/home-config`）的实时预览共用同一组件，预览即所见；
- * - 完全适配组织后台配置：自定义横幅图（imageUrl）、8 套主题预设（preset）、自定义十六进制色（color）及主题 token（themeColors）；
- * - 当组织上传品牌横幅图或使用默认 ocean 预设时，采用通透的 Apple 浅色磨砂画廊质感，彻底消除黑底白框割裂感；
- * - 当组织后台选择深色预设或自定义深/浅底色时，文字、Spotlight 命令栏与快捷胶囊均按 WCAG 对比度自动适配。
+ * 组织首页首屏横幅（Refs #8867 / #8871，ANTIGRAVITY-HANDOFF.md §2.1–2.3、§3）：
+ * - 首页（`HomeScreen`）与后台配置屏（`/org-admin/home-config`）实时预览共用同一组件；
+ * - 背景严格沿用「上传图片 > 有效自定义色 > 预设背景」优先级，图片加载失败自动回落配色；
+ * - 仅在默认浅暖预设（无上传图、无自定义色、`ocean`）右侧独立留白栏放置装饰性交汇图形（`brand-crossing.svg`），
+ *   与左侧文字分栏排布、永不压字，并通过 `alt=""` + `aria-hidden="true"` 从读屏顺序排除；
+ * - 首屏只突出一个有真实去处的主行动点：优先最近更新的进行中研究，否则回退首个已启用快捷入口；
+ *   未自定义主题时采用 `action` 玫粉，自定义 `themeColors` 时由 `homeThemeStyle` 局部覆盖，同屏有错误告警时退回深墨中性 `primary`。
  */
 export interface HomeBannerProps {
   readonly orgId?: string | null;
   readonly title: string;
+  readonly orgTagline?: string | null;
   readonly greeting: string;
   readonly headline: string;
   readonly tagline: string;
   readonly preset: BannerPreset;
   readonly color: string | null;
   readonly imageUrl: string | null;
+  readonly primaryAction?: PrimaryHomeAction;
+  readonly suppressBrandAction?: boolean;
+  readonly hideGreeting?: boolean;
   readonly className?: string;
 }
 
 const TEXT_ON_DARK = "rgb(255 255 255)";
 const TEXT_ON_LIGHT = "rgb(23 23 26)";
 
-const ROTATING_PROMPTS_ZH = [
-  "帮我调研 2026 年 AI 教育行业趋势并生成带引用的深度报告…",
-  "启动一次 AIDT 设计思维工作坊，生成用户画像卡与原型草图…",
-  "整理当前项目的现场痛点与红线，输出可打印的 A3 咨询画布…",
-  "调用数字专家团队，为我的新产品制定 90 天落地路线图…",
-];
-
-const ROTATING_PROMPTS_EN = [
-  "Research 2026 AI education trends and generate a cited deep report…",
-  "Launch an AIDT 7-Step Studio to craft user personas and prototypes…",
-  "Synthesize field evidence and redlines into an A3 consulting canvas…",
-  "Summon digital experts to build a 90-day product launch roadmap…",
-];
-
-export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, color, imageUrl, className }: HomeBannerProps) {
+export function HomeBanner({
+  orgId,
+  title,
+  orgTagline,
+  greeting,
+  headline,
+  tagline,
+  preset,
+  color,
+  imageUrl,
+  primaryAction,
+  suppressBrandAction = false,
+  hideGreeting = false,
+  className,
+}: HomeBannerProps) {
   const { t, locale } = useI18n();
-  const router = useRouter();
-  const isZh = locale === "zh-CN";
-  const [prompt, setPrompt] = React.useState("");
-  const [promptIdx, setPromptIdx] = React.useState(0);
   const session = useOptionalSession();
   const logoUrl = useOrgAvatarUrl(
     orgId ?? session?.identity?.org.id ?? "",
@@ -62,62 +67,37 @@ export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, 
   );
   const { src: logo } = useAuthedImageSrc(logoUrl ? apiUrl(logoUrl) : null);
   const { src } = useAuthedImageSrc(imageUrl === null ? null : apiUrl(imageUrl));
+
   const customColor = preset === "custom" && color !== null && isValidBannerColor(color) ? color : null;
   const effectivePreset = preset === "custom" ? "ocean" : preset;
   const presetMeta = BANNER_PRESET_CATALOG[effectivePreset];
   const hasImage = src !== null;
-  const isDefaultLightPreset = !hasImage && customColor === null && effectivePreset === "ocean";
+  const isDefaultBrandSurface = !hasImage && customColor === null && effectivePreset === "ocean";
   const isCustomLight = !hasImage && customColor !== null && readableTextOn(customColor) === "dark";
-  const isLightSurface = hasImage || isDefaultLightPreset || isCustomLight;
-
-  React.useEffect(() => {
-    const timer = window.setInterval(() => {
-      setPromptIdx((prev) => (prev + 1) % ROTATING_PROMPTS_ZH.length);
-    }, 4500);
-    return () => window.clearInterval(timer);
-  }, []);
+  const isLightSurface = hasImage || isDefaultBrandSurface || isCustomLight;
 
   let style: React.CSSProperties | undefined;
-  let surfaceClass = "bg-gradient-to-br from-card via-background to-muted/70 text-card-foreground border-border/80";
+  let surfaceClass = "bg-brand-surface text-brand-surface-foreground border-border-subtle";
 
-  if (!hasImage && customColor !== null) {
+  if (hasImage) {
+    surfaceClass = "bg-card text-card-foreground border-border";
+  } else if (customColor !== null) {
     style = {
       backgroundColor: customColor,
       color: readableTextOn(customColor) === "light" ? TEXT_ON_DARK : TEXT_ON_LIGHT,
     };
-    surfaceClass = isCustomLight ? "border-border/60" : "border-inverse-foreground/15";
-  } else if (!hasImage && !isDefaultLightPreset) {
+    surfaceClass = isCustomLight ? "border-border" : "border-inverse-foreground/20";
+  } else if (!isDefaultBrandSurface) {
     surfaceClass = cn(presetMeta.className, "text-inverse-foreground border-inverse-foreground/15");
   }
 
-  const activePlaceholder = isZh ? ROTATING_PROMPTS_ZH[promptIdx] : ROTATING_PROMPTS_EN[promptIdx];
-
-  const handleLaunchChat = (event: React.FormEvent) => {
-    event.preventDefault();
-    const trimmed = prompt.trim();
-    const seed = trimmed.length > 0 ? trimmed : (activePlaceholder ?? "").replace(/…$/, "");
-    if (seed.length > 0) {
-      router.push(`/chat?prefill=${encodeURIComponent(seed)}`);
-    } else {
-      router.push("/chat");
-    }
-  };
-
-  const quickChips = isZh
-    ? [
-        { label: "深度调研行业趋势", href: "/research/new", icon: FileSearch },
-        { label: "启动 AIDT 工作坊", href: "/aidt/studio", icon: Compass },
-        { label: "AI 转型咨询工作台", href: CONSULTING_ENTRY.href, icon: Layers },
-        { label: "知识图谱与组织大脑", href: "/brain", icon: Brain },
-        { label: "自由 AI 对话", href: "/chat", icon: Wand2 },
-      ]
-    : [
-        { label: "Deep Research", href: "/research/new", icon: FileSearch },
-        { label: "AIDT 7-Step Studio", href: "/aidt/studio", icon: Compass },
-        { label: "AI Consulting Board", href: CONSULTING_ENTRY.href, icon: Layers },
-        { label: "Knowledge & Brain", href: "/brain", icon: Brain },
-        { label: "Start AI Chat", href: "/chat", icon: Wand2 },
-      ];
+  const ctaVariant = suppressBrandAction ? "primary" : "action";
+  const ctaRingClass = !isDefaultBrandSurface && !hasImage ? "ring-2 ring-background/85" : undefined;
+  const activeResearch = primaryAction?.kind === "research" ? primaryAction : null;
+  const activeQuick = primaryAction?.kind === "quick-action" ? primaryAction : null;
+  const researchUpdatedLabel = activeResearch
+    ? formatRelativeTime(activeResearch.item.updatedAt, Date.now(), locale)
+    : null;
 
   return (
     <section
@@ -127,15 +107,14 @@ export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, 
       data-banner-surface={isLightSurface ? "light" : "dark"}
       style={style}
       className={cn(
-        "wx-home-fade-up relative overflow-hidden rounded-container border px-6 py-7 shadow-sm transition-all duration-base sm:px-9 sm:py-9",
+        "relative flex min-w-0 overflow-hidden rounded-container border px-6 py-6 shadow-sm transition-colors duration-base sm:px-8 sm:py-8",
         surfaceClass,
         className,
       )}
     >
-      {/* Full-bleed custom org background image with Apple frosted light readability scrim */}
       {hasImage ? (
         <>
-          {/* eslint-disable-next-line @next/next/no-img-element -- 组织后台上传的自定义首页背景图，铺满整个横幅并配浅色磨砂可读遮罩 */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- 组织后台上传的自定义横幅背景图，配浅色可读遮罩 */}
           <img
             src={src}
             alt=""
@@ -143,77 +122,95 @@ export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, 
             className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
           />
           <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-background/95 via-background/80 to-background/30 backdrop-blur-[1px]"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-background/95 via-background/85 to-background/35"
           />
         </>
-      ) : (
-        <>
-          {/* Subtle Apple studio ambient glow (adapts gracefully to light vs colored surfaces) */}
-          <div
-            aria-hidden
-            className={cn(
-              "pointer-events-none absolute -left-24 -top-28 h-72 w-72 rounded-full blur-3xl",
-              isLightSurface ? "bg-primary/10" : "bg-primary/25",
-            )}
-          />
-          <div
-            aria-hidden
-            className={cn(
-              "pointer-events-none absolute -bottom-28 right-8 h-72 w-72 rounded-full blur-3xl",
-              isLightSurface ? "bg-info/10" : "bg-info/20",
-            )}
-          />
-        </>
-      )}
+      ) : null}
 
-      <div className="relative z-10 grid items-center gap-7 lg:grid-cols-12">
-        {/* Left: Refined org identity + Spotlight AI command dock */}
-        <div className={cn("flex min-w-0 flex-col gap-5", hasImage ? "lg:col-span-7" : "lg:col-span-8")}>
-          <div className="flex items-start gap-4">
-            {logo ? (
-              /* eslint-disable-next-line @next/next/no-img-element -- authenticated organization logo */
-              <img
-                src={logo}
-                alt={t("ui.organizationLogo")}
-                className={cn(
-                  "size-12 shrink-0 rounded-2xl bg-card p-1.5 object-contain shadow-sm sm:size-14",
-                  isLightSurface ? "border border-border/80" : "ring-1 ring-inverse-foreground/20",
-                )}
-              />
-            ) : null}
-            <div className="min-w-0">
-              <div
-                className={cn(
-                  "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-11 font-medium",
-                  isLightSurface
-                    ? "border-border/80 bg-background/85 text-muted-foreground shadow-sm"
-                    : "border-inverse-foreground/20 bg-inverse-foreground/10 text-inverse-foreground backdrop-blur-md",
-                )}
-              >
-                <span className="relative flex h-2 w-2" aria-hidden>
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
+      <div className="relative z-10 flex w-full min-w-0 items-stretch justify-between gap-6">
+        <div className="flex min-w-0 flex-1 flex-col justify-between gap-5">
+          <div className="flex min-w-0 flex-col gap-3">
+            {/* 组织身份行（Logo + 组织名 + 一句话简介；独立渲染时一并承载问候语） */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {logo ? (
+                /* eslint-disable-next-line @next/next/no-img-element -- 鉴权读取的组织头像 */
+                <img
+                  src={logo}
+                  alt={t("ui.organizationLogo")}
+                  className={cn(
+                    "size-9 shrink-0 rounded-control bg-card p-1 object-contain shadow-sm",
+                    isLightSurface ? "border border-border" : "ring-1 ring-inverse-foreground/25",
+                  )}
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "flex size-7 shrink-0 items-center justify-center rounded-control",
+                    isDefaultBrandSurface
+                      ? "bg-warning-tint text-warning-tint-foreground"
+                      : isLightSurface
+                        ? "bg-muted text-muted-foreground"
+                        : "bg-inverse-foreground/15 text-inverse-foreground",
+                  )}
+                >
+                  <Building2 className="h-3.5 w-3.5" />
                 </span>
-                <Sparkles aria-hidden className="h-3 w-3 text-primary" />
-                <span data-testid="home-greeting">{greeting}</span>
+              )}
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span
+                  data-testid="home-org-title"
+                  className={cn(
+                    "break-words text-13 font-semibold",
+                    isDefaultBrandSurface
+                      ? "text-warning-tint-foreground"
+                      : isLightSurface
+                        ? "text-card-foreground"
+                        : "text-inverse-foreground",
+                  )}
+                >
+                  {title}
+                </span>
+                {orgTagline && orgTagline.trim().length > 0 ? (
+                  <span
+                    className={cn(
+                      "break-words text-12",
+                      isLightSurface ? "text-muted-foreground" : "text-inverse-foreground/80",
+                    )}
+                  >
+                    · {orgTagline}
+                  </span>
+                ) : null}
+                {!hideGreeting ? (
+                  <span
+                    data-testid="home-greeting"
+                    className={cn(
+                      "text-12 font-medium",
+                      isLightSurface ? "text-muted-foreground" : "text-inverse-foreground/85",
+                    )}
+                  >
+                    · {greeting}
+                  </span>
+                ) : null}
               </div>
-              <h1 className="mt-3 break-words text-24 font-semibold leading-tight tracking-tight sm:text-30">
-                {title}
-              </h1>
-              <p
+            </div>
+
+            {/* 组织横幅主标题与副标题（始终来自后台配置或默认多语言文案，保障实时预览所见即所得） */}
+            <div className="min-w-0 space-y-1.5">
+              <h2
                 className={cn(
-                  "mt-2 break-words text-14 font-medium leading-snug",
-                  isLightSurface ? "text-card-foreground/85" : "text-inverse-foreground/95",
+                  "break-words font-semibold tracking-tight",
+                  activeResearch ? "text-18 sm:text-20" : "text-24 sm:text-30",
                 )}
               >
                 {headline}
-              </p>
+              </h2>
               {tagline.length > 0 ? (
                 <p
                   className={cn(
-                    "mt-1 max-w-xl text-13 leading-relaxed",
-                    isLightSurface ? "text-muted-foreground" : "text-inverse-foreground/75",
+                    "max-w-xl break-words text-14 leading-relaxed",
+                    isLightSurface ? "text-muted-foreground" : "text-inverse-foreground/80",
                   )}
                 >
                   {tagline}
@@ -222,92 +219,100 @@ export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, 
             </div>
           </div>
 
-          {/* Apple Spotlight-style AI Command Bar */}
-          <form
-            onSubmit={handleLaunchChat}
-            data-testid="home-ai-command-bar"
-            className={cn(
-              "group flex flex-col gap-2 rounded-2xl border p-1.5 transition-all duration-base sm:flex-row sm:items-center",
-              isLightSurface
-                ? "border-border bg-background/95 shadow-sm focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/15"
-                : "border-inverse-foreground/25 bg-inverse/65 shadow-lg backdrop-blur-xl focus-within:border-inverse-foreground/50",
-            )}
-          >
-            <input
-              type="text"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder={activePlaceholder}
-              aria-label={isZh ? "向 AI 下达指令" : "Ask WorkspaceX AI"}
+          {/* 首屏可继续工作主卡 / 加载态 / 回退主行动点 */}
+          {primaryAction?.kind === "loading" ? (
+            <div
+              data-testid="home-primary-loading"
+              aria-label={t("ui.loading")}
               className={cn(
-                "min-w-0 flex-1 rounded-xl bg-transparent px-3.5 py-2.5 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                isLightSurface
-                  ? "text-card-foreground placeholder:text-muted-foreground/80"
-                  : "text-inverse-foreground placeholder:text-inverse-foreground/60",
+                "flex max-w-xl flex-col gap-3 rounded-card border p-4 animate-pulse motion-reduce:animate-none",
+                isLightSurface ? "border-border bg-card/85" : "border-inverse-foreground/20 bg-inverse/35",
               )}
-            />
-            <button
-              type="submit"
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-12 font-semibold text-primary-foreground shadow-sm transition-all duration-fast hover:bg-primary/90 hover:shadow-md active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span>{isZh ? "开始 AI 协作" : "Launch AI"}</span>
-              <ArrowRight aria-hidden className="h-3.5 w-3.5 transition-transform duration-fast group-hover:translate-x-0.5" />
-            </button>
-          </form>
-
-          {/* Compact adaptive quick-launch pills */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {quickChips.map(({ label, href, icon: ChipIcon }) => (
-              <button
-                key={href}
-                type="button"
-                onClick={() => router.push(href)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-11 font-medium transition-all duration-fast hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  isLightSurface
-                    ? "border-border/80 bg-background/85 text-card-foreground hover:border-primary/50 hover:bg-muted/70"
-                    : "border-inverse-foreground/20 bg-inverse-foreground/10 text-inverse-foreground/95 backdrop-blur-sm hover:bg-inverse-foreground/20",
-                )}
-              >
-                <ChipIcon aria-hidden className="h-3.5 w-3.5 text-primary" />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Right: Serene default visual when no custom background image is uploaded */}
-        {!hasImage ? (
-          <div className="hidden lg:col-span-4 lg:flex lg:items-center lg:justify-end">
-            <div className="relative flex h-48 w-48 items-center justify-center" aria-hidden>
-              <div
-                className={cn(
-                  "wx-home-orbit absolute inset-0 rounded-full border border-dashed",
-                  isLightSurface ? "border-primary/35" : "border-inverse-foreground/35",
-                )}
-              >
-                <span className="absolute -top-1.5 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-primary shadow-sm" />
+              <div className="h-3.5 w-36 rounded-control bg-muted" />
+              <div className="h-5 w-3/4 rounded-control bg-muted" />
+              <div className="h-9 w-32 rounded-control bg-muted" />
+            </div>
+          ) : activeResearch !== null ? (
+            <div
+              data-testid="home-primary-research"
+              className={cn(
+                "flex max-w-xl min-w-0 flex-col gap-3 rounded-card border p-4 shadow-sm",
+                isLightSurface
+                  ? "border-border bg-card/95 text-card-foreground"
+                  : "border-inverse-foreground/25 bg-card text-card-foreground",
+              )}
+            >
+              <div className="flex flex-wrap items-center gap-2 text-12 text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5 font-medium text-card-foreground">
+                  <BookOpenCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
+                  <span>{t("ui.deepResearch")}</span>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{t(`home.researchStage.${activeResearch.item.stage}`)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{t("home.progress", { progress: activeResearch.item.progress })}</span>
+                {researchUpdatedLabel !== null ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{researchUpdatedLabel}</span>
+                  </>
+                ) : null}
               </div>
+
+              <h3 className="break-words text-18 font-semibold leading-snug tracking-tight text-card-foreground sm:text-20">
+                {activeResearch.item.title}
+              </h3>
+
               <div
-                className={cn(
-                  "wx-home-orbit-rev absolute inset-5 rounded-full border",
-                  isLightSurface ? "border-info/30" : "border-inverse-foreground/25",
-                )}
+                className="h-1.5 w-full overflow-hidden rounded-pill bg-muted"
+                role="progressbar"
+                aria-label={activeResearch.item.title}
+                aria-valuenow={activeResearch.item.progress}
+                aria-valuemin={0}
+                aria-valuemax={100}
               >
-                <span className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rounded-full bg-info shadow-sm" />
+                <div
+                  className="h-full rounded-pill bg-action transition-all duration-base motion-reduce:transition-none"
+                  style={{ width: `${String(activeResearch.item.progress)}%` }}
+                />
               </div>
-              <div
-                className={cn(
-                  "relative flex h-24 w-24 flex-col items-center justify-center rounded-2xl border shadow-sm backdrop-blur-md",
-                  isLightSurface
-                    ? "border-border/80 bg-card/90 text-card-foreground"
-                    : "border-inverse-foreground/20 bg-inverse/70 text-inverse-foreground",
-                )}
-              >
-                <Brain className="h-8 w-8 text-primary" />
-                <span className="mt-1 text-10 font-semibold tracking-wider opacity-80">AI STUDIO</span>
+
+              <div className="pt-0.5">
+                <Button asChild variant={ctaVariant} size="lg" className={ctaRingClass}>
+                  <Link href={activeResearch.href} data-testid="home-primary-cta">
+                    <span>{t("home.continueResearch")}</span>
+                    <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                  </Link>
+                </Button>
               </div>
             </div>
+          ) : activeQuick !== null ? (
+            <div className="pt-1">
+              <Button asChild variant={ctaVariant} size="lg" className={ctaRingClass}>
+                <Link href={activeQuick.href} data-testid="home-primary-cta">
+                  <activeQuick.item.icon aria-hidden="true" className="h-4 w-4" />
+                  <span>{navigationLabel(activeQuick.item.key, activeQuick.item.label, t)}</span>
+                  <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                </Link>
+              </Button>
+            </div>
+          ) : null}
+        </div>
+
+        {/* 右侧独立留白栏：仅在默认浅暖背景展示交汇装饰图形，放大裁切让交点可见，物理分栏确保永不覆盖文字 */}
+        {isDefaultBrandSurface ? (
+          <div
+            aria-hidden="true"
+            data-testid="home-banner-crossing"
+            className="pointer-events-none relative -my-6 -mr-6 hidden shrink-0 select-none items-center justify-end self-stretch sm:-my-8 sm:-mr-8 md:flex md:w-44 lg:w-48 xl:w-64"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- 品牌交汇装饰图形（ANTIGRAVITY-HANDOFF.md §2.1 & 提案第 15 页放大裁切规范），从读屏顺序排除 */}
+            <img
+              src="/images/home/brand-crossing.svg"
+              alt=""
+              className="h-72 w-72 max-w-none translate-x-8 -rotate-6 object-contain dark:opacity-90 lg:h-80 lg:w-80 xl:h-96 xl:w-96"
+            />
           </div>
         ) : null}
       </div>

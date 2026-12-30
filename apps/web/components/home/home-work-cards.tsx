@@ -1,6 +1,7 @@
 "use client";
 import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
+import { AlertTriangle, CheckCircle2, Clock, Sparkles } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { ResourceCard, ResourceCardTags } from "@/components/ui/resource-card";
@@ -13,9 +14,26 @@ import type { HomeInterview, HomeProject, HomeResearch, HomeSurvey, HomeThread }
 
 /**
  * 「继续你的工作」的卡片。卡片只展示真实字段：没有的字段（如协作者没取到）整块省略，
- * 不填占位。所有卡片是一个整体可点的链接（键盘可达、有焦点环）。
+ * 不填占位。状态徽标同时具备图标与文字（ANTIGRAVITY-HANDOFF.md §3），不单靠颜色传递语义。
  */
 type Tone = "neutral" | "primary" | "success" | "warning";
+
+function StatusBadge({ tone, label }: { tone: Tone; label: string }) {
+  const Icon =
+    tone === "success"
+      ? CheckCircle2
+      : tone === "warning"
+        ? AlertTriangle
+        : tone === "primary"
+          ? Sparkles
+          : Clock;
+  return (
+    <Badge tone={tone}>
+      <Icon aria-hidden="true" className="h-3 w-3 shrink-0" />
+      <span>{label}</span>
+    </Badge>
+  );
+}
 
 /** 卡片元信息行左侧内容 + 右侧「多久以前」。 */
 function WorkMeta({ left, iso }: { left: React.ReactNode; iso: string | null }): React.ReactNode {
@@ -45,7 +63,7 @@ export function ChatCard({ thread }: { thread: HomeThread }) {
       testId={`home-recent-thread-${thread.id}`}
       title={thread.title}
       subtitle={t("ui.chats")}
-      badges={st !== undefined ? <Badge tone={st.tone}>{st.label}</Badge> : undefined}
+      badges={st !== undefined ? <StatusBadge tone={st.tone} label={st.label} /> : undefined}
       description={thread.subtitle || undefined}
       meta={<WorkMeta left={thread.artifactCount > 0 ? <span>{t("home.artifacts", { count: thread.artifactCount })}</span> : null} iso={thread.lastActivityAt} />}
     />
@@ -86,16 +104,17 @@ export function ResearchCard({ item }: { item: HomeResearch }) {
   const { t } = useI18n();
   const RESEARCH_STATUS = { active: t("ui.inProgress"), completed: t("ui.completed"), failed: t("ui.failed") } as const;
   const label = RESEARCH_STATUS[item.status as keyof typeof RESEARCH_STATUS] ?? t("ui.inProgress");
+  const tone: Tone = item.status === "completed" ? "success" : item.status === "failed" ? "warning" : "primary";
   return (
     <ResourceCard
       href={guidedResearchRoute(item.sessionId, item.stage)}
       testId={`home-recent-research-${item.sessionId}`}
       title={item.title}
       subtitle={t("ui.deepResearch")}
-      badges={<Badge tone={item.status === "completed" ? "success" : item.status === "failed" ? "warning" : "primary"}>{label}</Badge>}
+      badges={<StatusBadge tone={tone} label={label} />}
       meta={<WorkMeta left={<span>{t("home.progress", { progress: item.progress })}</span>} iso={item.updatedAt} />}
     >
-      <div className="h-1 overflow-hidden rounded-pill bg-muted" role="progressbar" aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}>
+      <div className="h-1 overflow-hidden rounded-pill bg-muted" role="progressbar" aria-label={item.title} aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full rounded-pill bg-primary" style={{ width: `${String(item.progress)}%` }} />
       </div>
     </ResourceCard>
@@ -108,17 +127,14 @@ export function InterviewCard({ item }: { item: HomeInterview }) {
     draft: t("ui.draft"), topic_pending: t("ui.awaitingTopicApproval"), experts_pending: t("ui.awaitingExpertApproval"), questions_pending: t("ui.awaitingQuestionApproval"),
     running: t("ui.interviewInProgress"), report_pending: t("ui.awaitingReport"), completed: t("ui.completed"), failed: t("ui.failed"),
   };
+  const tone: Tone = item.status === "completed" ? "success" : item.status === "failed" ? "warning" : "primary";
   return (
     <ResourceCard
       href={item.href}
       testId={`home-recent-interview-${item.interviewId}`}
       title={item.name}
       subtitle={item.kind === "quick" ? t("ui.quickInterview") : t("ui.userInterviews")}
-      badges={
-        <Badge tone={item.status === "completed" ? "success" : item.status === "failed" ? "warning" : "primary"}>
-          {INTERVIEW_STATUS[item.status] ?? t("ui.inProgress")}
-        </Badge>
-      }
+      badges={<StatusBadge tone={tone} label={INTERVIEW_STATUS[item.status] ?? t("ui.inProgress")} />}
       meta={<WorkMeta left={item.kind === "batch" && item.expertCount > 0 ? <span>{t("home.experts", { completed: item.completedExpertCount, total: item.expertCount })}</span> : null} iso={item.updatedAt} />}
     />
   );
@@ -133,7 +149,7 @@ export function SurveyCard({ item }: { item: HomeSurvey }) {
       testId={`home-recent-survey-${item.id}`}
       title={item.title}
       subtitle={t("ui.surveys")}
-      badges={<Badge tone={item.collecting ? "primary" : "neutral"}>{label}</Badge>}
+      badges={<StatusBadge tone={item.collecting ? "primary" : "neutral"} label={label} />}
       meta={<WorkMeta left={null} iso={item.updatedAt} />}
     />
   );

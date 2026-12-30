@@ -1,0 +1,26 @@
+<svg width="1000" height="1000" viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="melt" x1="0%" y1="0%" x2="70%" y2="85%">
+      <stop stop-color="#FFB359"/>
+      <stop offset="0.4" stop-color="#FF774F"/>
+      <stop offset="0.79" stop-color="#FF0A7C"/>
+      <stop offset="1" stop-color="#F61D94"/>
+    </linearGradient>
+    <linearGradient id="kiss" x1="0%" y1="85%" x2="100%" y2="0%">
+      <stop stop-color="#FF407B"/>
+      <stop offset="0.38" stop-color="#FA0068"/>
+      <stop offset="0.74" stop-color="#FF474A"/>
+      <stop offset="1" stop-color="#FFA54D"/>
+    </linearGradient>
+    <clipPath id="clip0">
+      <path d="M73 228 C-27 28 185 -66 301 79 C385 185 329 308 425 395 C523 485 656 402 780 529 C919 670 750 878 595 758 C463 655 510 524 393 445 C280 369 151 386 73 228 Z"/>
+    </clipPath>
+  </defs>
+  <g transform="translate(139,96) scale(0.94)">
+    <path d="M73 228 C-27 28 185 -66 301 79 C385 185 329 308 425 395 C523 485 656 402 780 529 C919 670 750 878 595 758 C463 655 510 524 393 445 C280 369 151 386 73 228 Z" fill="url(#melt)"/>
+    <path d="M-84 746 C-74 562 157 583 305 483 C447 388 472 272 505 103 C551 -131 843 -39 772 175 C721 328 530 300 397 453 C293 573 345 709 207 834 C79 951 -92 870 -84 746 Z" fill="url(#kiss)"/>
+    <g clip-path="url(#clip0)">
+      <path d="M-84 746 C-74 562 157 583 305 483 C447 388 472 272 505 103 C551 -131 843 -39 772 175 C721 328 530 300 397 453 C293 573 345 709 207 834 C79 951 -92 870 -84 746 Z" fill="#D80051" opacity="0.63"/>
+    </g>
+  </g>
+</svg>
