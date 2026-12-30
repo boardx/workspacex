@@ -58,6 +58,13 @@ it.each([
   expect(sidebar().queryByRole("alert")).toBeNull();
   expect(sidebar().getByText(/正在提交研究/)).toBeVisible();
   expect(screen.queryByText(/生成中断 ·/)).toBeNull();
+  // The next execution can publish its lease before replacing the failed stream.
+  await act(async () => emit!({ type: "snapshot", state: {
+    ...run, progress: null, reportTimeline: [], reportStream: { requestId: "old", status: "failed", sequence: 3, text: "" },
+  } }));
+  expect(screen.getByTestId("research-report-preview")).toHaveAttribute("aria-busy", "true");
+  expect(screen.getByTestId("research-report-preview")).toHaveTextContent("已保存的正文");
+  expect(screen.queryByText(/生成中断 ·/)).toBeNull();
   await act(async () => emit!({ type: "snapshot", state: run }));
   expect(sidebar().getByText("综合研究结论")).toBeVisible();
   expect(screen.queryByTestId("research-report-primary-action")).toBeNull();

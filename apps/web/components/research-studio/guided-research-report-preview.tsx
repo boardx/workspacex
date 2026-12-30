@@ -12,13 +12,14 @@ export function GuidedResearchReportPreview({ state, submitting = false, interru
   const savedCount = savedChapterCount(state);
   const sections = [...saved, ...preview.sections.filter((section) => section.body.trim() && !saved.some((chapter) => chapter.sectionId === section.sectionId))];
   const document = researchReportDocument({ ...preview, title: preview.title || state.brief.topic, sections }, state.sources, state.outline, { provisional: true, aliases: state.reportSourceAliases });
-  const failed = state.reportStream?.status === "failed" || interrupted || Boolean(state.errorCode && !state.busy);
+  // The first busy snapshot can still contain the previous attempt's failed stream.
+  const failed = interrupted || (!state.busy && (state.reportStream?.status === "failed" || Boolean(state.errorCode)));
   const paused = state.controlStatus === "paused";
   const validating = !paused && !failed && activeReportStep(state)?.stage === "validation";
   const hasCheckpoint = state.reportCheckpoint || (savedCount ?? 0) > 0;
   if (!preview.summary && !preview.introduction && !preview.conclusion && !sections.some(section => section.body)) {
     const status = submitting ? "research.preview.submitting" : paused ? "research.preview.paused"
-      : failed || state.errorCode ? (state.reportStream?.status === "failed" && !hasCheckpoint ? "research.preview.failedEmpty" : "research.preview.empty")
+      : failed ? (state.reportStream?.status === "failed" && !hasCheckpoint ? "research.preview.failedEmpty" : "research.preview.empty")
       : "research.preview.organizing";
     return <div className="rounded-xl border border-border bg-card p-5 text-12 text-muted-foreground" data-testid="research-report-preview-empty">
       {preview.title && <h2 className="mb-2 break-words text-base font-semibold text-foreground">{preview.title}</h2>}
