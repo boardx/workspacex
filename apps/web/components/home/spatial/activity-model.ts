@@ -1,13 +1,12 @@
 import { formatRelativeTime } from "@/lib/home-format";
 import { taskFocusHref } from "@/lib/task-focus-href";
-import { gateDisplayTitle, runTitleDisplay, workflowDisplayName } from "@/lib/workflow-display-copy";
 import type { HomeTasks, HomeThread, Load } from "../use-home-work";
 import { workLinks } from "../home-work-cards";
 import type { SpaceActivity } from "./use-space-activity";
 
 export type Lane = "team" | "ai" | "mine";
 export type Activity = {
-  kind: "meeting" | "message" | "run" | "approval" | "thread" | "task";
+  kind: "meeting" | "message" | "thread" | "task" | "notification";
   title: string;
   status: string;
   detail: string;
@@ -15,6 +14,8 @@ export type Activity = {
   href: string;
   people?: string[];
   participantCount?: number;
+  unreadCount?: number;
+  signal?: "unread" | "pending" | "needs-access" | "waiting";
   running?: boolean;
 };
 export type ActivityGroup = {
@@ -42,16 +43,17 @@ function rows<T>(source: Load<T[]>) {
   return source.status === "ready" ? source.items : [];
 }
 
-function runHref(id: string) {
-  return "/workflows/runs/" + encodeURIComponent(id);
-}
-
 function roomHref(id: string) {
   return "/workspace/messages?room=" + encodeURIComponent(id);
 }
 
-// The three views share this projection. Membership does not establish presence,
-// and only the approval service can say who may make a decision.
+function memberName(displayName: string | undefined, id: string) {
+  const name = displayName?.trim();
+  if (!name || name === id || /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(name)) return;
+  return name;
+}
+
+// The three views share this projection. Membership alone does not establish presence.
 export function projectActivity({
   source,
   userId,
@@ -62,33 +64,12 @@ export function projectActivity({
   personal,
   zh,
 }: Input): ActivityGroup[] {
-  const { channels, huddles, runs, approvals } = source;
+  const { channels, direct, huddles } = source;
   const team: Activity[] = [],
     ai: Activity[] = [],
     mine: Activity[] = [];
   const locale = zh ? "zh-CN" : "en";
   const now = Date.now();
-  const pending = new Set<string>();
-  if (showTasks) {
-    for (const item of rows(approvals)) {
-      const { gate, instanceId } = item;
-      if (!gate.viewerCanDecide || gate.decision !== null || pending.has(instanceId)) continue;
-      pending.add(instanceId);
-      const { stage } = gateDisplayTitle(
-        { stageId: gate.stageId, summary: gate.effectPreview.summary },
-        item.workflowKey,
-      );
-      mine.push({
-        kind: "approval",
-        title: workflowDisplayName(item.workflowKey, zh ? "工作流审批" : "Workflow approval", locale),
-        detail: zh ? stage : "Workflow decision",
-        status: zh ? "待我审批" : "Approval",
-        action: zh ? "审阅" : "Review",
-        href: runHref(instanceId),
-      });
-    }
-  }
-
   if (recent) {
     for (const session of rows(huddles)) {
       if (!session.active || !session.participants.length) continue;
@@ -107,75 +88,59 @@ export function projectActivity({
         action: zh ? "进入会议" : "Open call",
       });
     }
-    const ordered = rows(channels)
-      .filter(
-        (c) => c.isMember && !c.archived && c.notificationMode !== "muted" && c.lastMessage && !c.lastMessage.deletedAt,
-      )
+    const ordered = [
+      ...rows(channels).filter((c) => c.isMember && !c.archived),
+      ...rows(direct).filter((r) => r.unreadCount > 0 && r.lastMessage?.authorUserId !== userId),
+    ]
+      .filter((r) => r.notificationMode !== "muted" && r.lastMessage && !r.lastMessage.deletedAt)
       .sort((a, b) => Date.parse(b.lastMessage!.createdAt) - Date.parse(a.lastMessage!.createdAt));
-    for (const channel of ordered) {
-      const msg = channel.lastMessage!;
+    for (const room of ordered) {
+      const msg = room.lastMessage!;
       // Keep unread work available, but do not present an old, read message as today's activity.
-      if (!channel.unreadCount && (personal || now - Date.parse(msg.createdAt) > 86400000)) continue;
-      const mention = channel.unreadCount > 0 && msg.authorUserId !== userId && msg.mentionedUserIds?.includes(userId);
-      if (!mention && channel.notificationMode === "mentions") continue;
-      const author =
-        msg.authorUserId === userId
-          ? zh
-            ? "我"
-            : "You"
-          : msg.authorDisplayName !== msg.authorUserId
-            ? msg.authorDisplayName
-            : undefined;
+      if (!room.unreadCount && (personal || now - Date.parse(msg.createdAt) > 86400000)) continue;
+      const self = msg.authorUserId === userId;
+      const mention = room.unreadCount > 0 && !self && msg.mentionedUserIds?.includes(userId);
+      if (!mention && room.notificationMode === "mentions") continue;
       const when = formatRelativeTime(msg.createdAt, now, locale);
+      let title: string;
+      let prefix: string | undefined;
+      if ("peer" in room) {
+        const dm = zh ? "私信" : "Direct message";
+        const peer = memberName(room.peer.displayName, room.peer.userId);
+        title = peer || dm;
+        prefix = peer ? dm : undefined;
+      } else {
+        title = room.name;
+        prefix = self ? (zh ? "我" : "You") : memberName(msg.authorDisplayName, msg.authorUserId);
+      }
       const entry: Activity = {
         kind: "message",
-        title: channel.name,
-        action: msg.authorUserId === userId ? (zh ? "查看" : "View") : zh ? "回复" : "Reply",
-        href: roomHref(channel.roomId),
+        title,
+        action: self ? (zh ? "查看" : "View") : zh ? "回复" : "Reply",
+        href: roomHref(room.roomId),
         status: mention
           ? zh
             ? "提到了我"
             : "Mention"
-          : channel.unreadCount
+          : room.unreadCount
             ? zh
-              ? channel.unreadCount + " 条未读"
-              : channel.unreadCount + " unread"
+              ? room.unreadCount + " 条未读"
+              : room.unreadCount + " unread"
             : zh
               ? "频道消息"
               : "Channel",
-        detail: [author, when].filter(Boolean).join(" · "),
+        detail: [prefix, when].filter(Boolean).join(" · "),
       };
-      if (mention) mine.push(entry);
-      else team.push(entry);
-    }
-    for (const run of rows(runs)) {
-      if (pending.has(run.instanceId) || (personal && run.initiatorUserId !== userId)) continue;
-      const status = {
-        running: zh ? "运行中" : "Running",
-        awaiting_gate_decision: zh ? "等待确认" : "Waiting",
-        blocked_permission: zh ? "等待授权" : "Permission needed",
-        cancelling: zh ? "取消中" : "Cancelling",
-        needs_attention: zh ? "需要查看" : "Needs attention",
-        failed: zh ? "运行失败" : "Failed",
-        succeeded: zh ? "已完成" : "Completed",
-        rejected: "",
-        cancelled: "",
-      }[run.instanceStatus];
-      if (!status) continue;
-      const agent = run.agents
-        .map((a) => a.displayName)
-        .filter(Boolean)
-        .slice(-2)
-        .join(" → ");
-      ai.push({
-        kind: "run",
-        href: runHref(run.instanceId),
-        title: (zh ? runTitleDisplay(run.title) : run.title) || (zh ? "工作流" : "Workflow"),
-        status,
-        running: run.instanceStatus === "running",
-        detail: agent || (zh ? "工作流" : "Workflow"),
-        action: run.instanceStatus === "succeeded" ? (zh ? "看结果" : "Results") : zh ? "查看" : "View",
-      });
+      if (mention) {
+        entry.signal = "pending";
+        mine.push(entry);
+      } else {
+        if (room.unreadCount > 0) {
+          entry.signal = "unread";
+          entry.unreadCount = room.unreadCount;
+        }
+        team.push(entry);
+      }
     }
     // Only my own private conversations, always labelled as personal.
     for (const thread of rows(threads)) {
@@ -188,6 +153,7 @@ export function projectActivity({
         detail: zh ? "我的 AI 对话" : "My AI chat",
         status: waiting ? (zh ? "等待许可" : "Permission") : zh ? "处理中" : "Working",
         running: !waiting,
+        ...(waiting && { signal: "needs-access" as const }),
         action: waiting ? (zh ? "审阅" : "Review") : zh ? "查看" : "View",
       });
     }
@@ -212,6 +178,7 @@ export function projectActivity({
         title: task.title,
         action: zh ? "查看任务" : "View task",
         detail: due || (zh ? "我的任务" : "My tasks"),
+        ...(review.has(task.id) && { signal: "pending" as const }),
         status: delegated
           ? zh
             ? "AI 任务"
@@ -224,6 +191,21 @@ export function projectActivity({
               ? "待办"
               : "To do",
       });
+    }
+    if (!personal && sections) {
+      for (const task of sections.waiting_on_others) {
+        if (!task.waitingOn?.trim() || task.status === "done" || seen.has(task.id)) continue;
+        seen.add(task.id);
+        team.push({
+          kind: "task",
+          href: taskFocusHref(task.id),
+          title: task.title,
+          action: zh ? "查看任务" : "View task",
+          signal: "waiting",
+          detail: zh ? "等待协作" : "Awaiting collaboration",
+          status: zh ? "等他人处理" : "Waiting on others",
+        });
+      }
     }
   }
   ai.sort((a, b) => Number(!!b.running) - Number(!!a.running));
@@ -238,15 +220,15 @@ export function projectActivity({
       lane: "team",
       label: zh ? "团队协作" : "Team",
       entries: team,
-      ...state(recent ? [channels, huddles] : []),
-      empty: zh ? "暂无会议或频道动态" : "No calls or channel activity",
+      ...state([...(recent ? [channels, direct, huddles] : []), ...(showTasks && !personal ? [tasks] : [])]),
+      empty: zh ? "暂无团队协作动态" : "No team activity",
       shortcut: { label: zh ? "打开团队消息" : "Open messages", href: "/workspace/messages" },
     },
     {
       lane: "ai",
       label: zh ? "AI 工作台" : "AI work",
       entries: ai,
-      ...state([...(recent ? [runs, threads] : []), ...(showTasks ? [tasks] : [])]),
+      ...state([...(recent ? [threads] : []), ...(showTasks ? [tasks] : [])]),
       empty: zh ? "暂无 AI 进展" : "No AI activity",
       shortcut: { label: zh ? "开始 AI 对话" : "Start AI chat", href: "/chat" },
     },
@@ -254,7 +236,7 @@ export function projectActivity({
       lane: "mine",
       label: zh ? "等我参与" : "For me",
       entries: mine,
-      ...state([...(showTasks ? [approvals, tasks] : []), ...(recent ? [channels, threads] : [])]),
+      ...state([...(showTasks ? [tasks] : []), ...(recent ? [channels, direct, threads] : [])]),
       empty:
         showTasks && tasks.status === "ready" && !tasks.items
           ? zh

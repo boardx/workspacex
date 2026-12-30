@@ -50,7 +50,8 @@ describe("home links to the live task board", () => {
     expect([...href.searchParams]).toEqual([["task", id]]);
     render(<TasksPage searchParams={Object.fromEntries(href.searchParams)} />);
     const target = await screen.findByRole("article", { name: card.title });
-    expect(target).toHaveFocus();
+    // Focus is applied by the board effect after the card has mounted.
+    await waitFor(() => expect(target).toHaveFocus());
     expect(scroll).toHaveBeenCalledWith({ block: "center" });
     expect(api.changeTaskStatus).not.toHaveBeenCalled();
     expect(api.createTask).not.toHaveBeenCalled();
@@ -68,7 +69,7 @@ describe("home links to the live task board", () => {
     expect(screen.queryByText(/找不到这项任务/)).toBeNull();
     expect(scroll).not.toHaveBeenCalled();
     await act(async () => resolve({ cards: [{ ...card, id: "later", title: "更新合同" }] }));
-    expect(screen.getByRole("article", { name: "更新合同" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("article", { name: "更新合同" })).toHaveFocus());
     expect(scroll).toHaveBeenCalledTimes(1);
   });
 
@@ -100,12 +101,12 @@ describe("home links to the live task board", () => {
   it("restores focus when navigating back from an unavailable task in the same board", async () => {
     const view = render(<TasksPage searchParams={{ task: id }} />);
     const target = await screen.findByRole("article", { name: card.title });
-    expect(target).toHaveFocus();
+    await waitFor(() => expect(target).toHaveFocus());
     view.rerender(<TasksPage searchParams={{ task: "missing" }} />);
     expect(await screen.findByText(/找不到这项任务/)).toBeVisible();
     screen.getByTestId("tasks-new-task-live").focus();
     view.rerender(<TasksPage searchParams={{ task: id }} />);
-    expect(target).toHaveFocus();
+    await waitFor(() => expect(target).toHaveFocus());
     expect(scroll).toHaveBeenCalledTimes(2);
     expect(api.getMyToday).toHaveBeenCalledTimes(1);
   });

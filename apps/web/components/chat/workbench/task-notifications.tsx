@@ -33,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useIntervalFocusRefresh } from "@/lib/chat-workbench/use-interval-focus-refresh";
 import { useNotificationCenter } from "@/lib/notifications/use-notification-center";
+import { useHomeNotificationRail, useReportHomeNotifications } from "@/lib/notifications/home-notifications";
 import { useScheduleNotifications } from "@/lib/chat-workbench/use-schedule-notifications";
 import {
   classifyClientNotificationPriority,
@@ -118,7 +119,13 @@ function renderKindIcon(item: Pick<Notification, "kind" | "title" | "actionable"
   }
 }
 
-export function TaskNotifications({
+export function TaskNotifications(props: TaskNotificationsProps) {
+  const home = useHomeNotificationRail();
+  if (home && !home.accepts(props.sessionToken)) return null;
+  return <TaskNotificationsPanel key={home?.key} {...props} />;
+}
+
+function TaskNotificationsPanel({
   sessionToken,
   onOpenThread,
   onOpenMessage,
@@ -128,6 +135,7 @@ export function TaskNotifications({
 }: TaskNotificationsProps) {
   const { t, locale } = useI18n();
   const center = useNotificationCenter(sessionToken);
+  useReportHomeNotifications(center, sessionToken);
   const scheduled = useScheduleNotifications("global", sessionToken);
   const [open, setOpen] = React.useState(false);
   const [tab, setTab] = React.useState<FilterTab>("all");

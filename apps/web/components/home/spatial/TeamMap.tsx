@@ -19,7 +19,10 @@ import { level, type Layout, type Mode } from "./mission";
 import type { TeamSession } from "./use-collaboration";
 import type { renderCampus } from "./render";
 
+import type { RoomSignal } from "./room-signals";
+
 type SceneProps = {
+  signals?: readonly RoomSignal[] | undefined;
   liveSeats?: number;
   areas: readonly {
     beacon?: ReactNode;
@@ -37,14 +40,26 @@ type SceneProps = {
   select: (x: number) => void;
 };
 
-function Campus({ zone, select, fail, config, mode, stage, zh, areas, liveSeats }: SceneProps & { fail: () => void }) {
+function Campus({
+  zone,
+  select,
+  fail,
+  config,
+  mode,
+  stage,
+  zh,
+  areas,
+  liveSeats,
+  signals,
+}: SceneProps & { fail: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { preset, lowPower } = config;
   const personal = mode === "personal";
   const handle = useRef<ReturnType<typeof renderCampus>>();
-  const latest = useRef({ zone, select, fail });
+  const latest = useRef({ zone, select, fail, signals });
   useEffect(() => {
-    latest.current = { zone, select, fail };
+    latest.current = { zone, select, fail, signals };
+    if (signals) handle.current?.update?.(signals);
   });
   useEffect(() => {
     handle.current?.focus(zone);
@@ -64,6 +79,7 @@ function Campus({ zone, select, fail, config, mode, stage, zh, areas, liveSeats 
           personal,
           stage,
           liveSeats,
+          signals: latest.current.signals,
         });
         handle.current.focus(latest.current.zone);
       })
