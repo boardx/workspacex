@@ -36,7 +36,7 @@ import { MiniMeeting } from "./mini-meeting";
 import { BackgroundDialog } from "./background-options";
 import { MeetingVideo } from "./meeting-video";
 import { meetingCode } from "./meeting-code";
-import { instantAccess, meetingLink } from "./meeting-link";
+import { liveInvitation, meetingAccess } from "./meeting-link";
 import { RenameButton, RenameMeeting } from "./rename-meeting";
 import { Panels, type Tab } from "./panels";
 
@@ -196,11 +196,9 @@ function Tool({
     </div>
   );
 }
-function Invite({ id, code, title, roomName, standalone, close }: {
-  id: string; code: string; title: string; roomName: string; standalone?: boolean; close: () => void;
+function Invite({ link, code, title, standalone, close }: {
+  link: string; code: string; title: string; standalone?: boolean; close: () => void;
 }) {
-  const link = meetingLink(id, standalone);
-  const access = standalone ? instantAccess : roomName + " · 仅原会话成员可加入";
   type CopyKind = "link" | "text" | "code";
   const [copied, setCopied] = React.useState<CopyKind>();
   const [failed, setFailed] = React.useState(false);
@@ -210,7 +208,7 @@ function Invite({ id, code, title, roomName, standalone, close }: {
     try {
       await navigator.clipboard.writeText(
         kind === "code" ? code.replaceAll(" ", "") : kind === "link" ? link : [
-          title.replace(/[\r\n]+/g, " "), "会议号 " + code, access, link,
+          title.replace(/[\r\n]+/g, " "), "会议号 " + code, meetingAccess, link,
         ].join("\n"),
       );
       setCopied(kind);
@@ -222,7 +220,7 @@ function Invite({ id, code, title, roomName, standalone, close }: {
     <Modal title="邀请成员" close={close}>
       <div className="mp-copy">
         <strong>{title}</strong>
-        <p>{standalone ? access + "。" : roomName + " · 仅原会话成员可凭会议号或链接加入会议。"}</p>
+        <p>{meetingAccess}。{!standalone && "仅原会话成员可以查看会话消息。"}</p>
         <div className="mt-code">
           <span>会议号 <b>{code}</b></span>
           <button className="mp-secondary" data-testid="meeting-copy-code" onClick={() => void copy("code")}>
@@ -288,6 +286,9 @@ export function Stage({
   const [tab, select] = React.useState<Tab | undefined>(() =>
     window.innerWidth >= 960 ? "转录" : undefined,
   );
+  React.useEffect(() => {
+    if (session.standalone && tab === "聊天") select("转录");
+  }, [session.standalone, tab]);
   const [dialog, setDialog] = React.useState<
     "end" | "invite" | "consent" | "audioinput" | "videoinput" | "devices" | "rename" | "background"
   >();
@@ -708,8 +709,8 @@ export function Stage({
             </Modal>
           )}
           {dialog === "invite" && (
-            <Invite id={session.huddleId} code={meetingCode(session.planId ?? session.huddleId)}
-              roomName={session.roomName} standalone={session.standalone} title={session.title} close={close} />
+            <Invite link={liveInvitation(session)} code={meetingCode(session.planId ?? session.huddleId)}
+              standalone={session.standalone} title={session.title} close={close} />
           )}
           {dialog === "rename" && (
             <RenameMeeting title={session.title} save={(title) => call.rename(title)} close={close} />

@@ -20,7 +20,7 @@ import { cameraConstraints, captureMeetingTrack, type CameraQuality } from "@/li
 import type { HuddleSession } from "@/lib/workspace-messaging/meeting-api";
 import { RoomSelect } from "./center/room-select";
 import { clock, dateKey, type Room } from "./center/schedule";
-import { instantAccess } from "./meeting-link";
+import { meetingAccess } from "./meeting-link";
 import { meetingCode } from "./meeting-code";
 import { DeviceChooser, Modal } from "./common";
 import { MeetingCamera } from "@/lib/workspace-messaging/meeting-camera";
@@ -86,7 +86,8 @@ export function Lobby({
     const now = new Date();
     return dateKey(now) + " " + clock(now) + ":" + String(now.getSeconds()).padStart(2, "0");
   });
-  const defaultTitle = quick ? mode + " " + stamp : (intent.name + " · " + mode).slice(0, 160);
+  // Meeting invitations can leave a private channel or DM. Keep its name out of the default title.
+  const defaultTitle = mode + " " + stamp;
   const [draft, setTitle] = React.useState<string>();
   const title = readOnly ? intent.name : draft ?? defaultTitle;
   const resolvedTitle = title.trim() || (quick && !readOnly ? defaultTitle : "");
@@ -372,7 +373,7 @@ export function Lobby({
               </button>
             </div>
           )}
-          {quick && !room && <p>{instantAccess}，不会自动发送邀请。</p>}
+          {quick && !room && <p>{meetingAccess}，不会自动发送邀请。</p>}
           {quick && (rooms.length > 0 || invite) && (
             <div className="mp-quick-invite">
               <button

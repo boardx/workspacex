@@ -400,6 +400,8 @@ describe("R11 & R12 Bilingual Spine and 100% Bilingual AppShell Verification", (
     expect(screen.getByTestId("onboarding-stage-label")).toHaveTextContent("免登录体验");
     fireEvent.click(screen.getByTestId("onboarding-checklist-toggle"));
     expect(screen.getByTestId("guest-core-quick-links")).toBeInTheDocument();
+    expect(screen.getByTestId("guest-register-claim-cta")).toHaveTextContent(/^免费注册$/);
+    expect(screen.getByTestId("onboarding-step-register-and-claim")).toHaveTextContent("注册不会自动上传本地内容");
     guestView.unmount();
 
     const enGuestView = render(
@@ -409,9 +411,9 @@ describe("R11 & R12 Bilingual Spine and 100% Bilingual AppShell Verification", (
     );
     fireEvent.click(screen.getByTestId("onboarding-checklist-toggle"));
     expect(screen.getByTestId("onboarding-stage-label")).toHaveTextContent("Guest Trial");
-    expect(screen.getByTestId("guest-register-claim-cta")).toHaveTextContent(
-      "Sign Up Free & Sync to Cloud",
-    );
+    expect(screen.getByTestId("guest-register-claim-cta")).toHaveTextContent(/^Register for free$/);
+    expect(screen.getByTestId("guest-register-claim-cta")).toHaveAttribute("href", "/register?claim=1");
+    expect(screen.getByTestId("onboarding-step-register-and-claim")).toHaveTextContent("Registering won’t upload your local work");
     assertZeroEnglishCjkLeak(enGuestView.container);
     enGuestView.unmount();
 
@@ -421,7 +423,7 @@ describe("R11 & R12 Bilingual Spine and 100% Bilingual AppShell Verification", (
       </I18nProvider>,
     );
     fireEvent.click(screen.getByTestId("onboarding-checklist-toggle"));
-    expect(screen.getByTestId("claim-local-bundle-btn")).toHaveTextContent("Claim to cloud");
+    expect(screen.getByTestId("claim-local-bundle-btn")).toHaveTextContent("Upload to this organization (1)");
     assertZeroEnglishCjkLeak(regView.container);
   });
 

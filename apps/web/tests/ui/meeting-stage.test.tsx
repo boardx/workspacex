@@ -6,6 +6,10 @@ import { meetingCode } from "@/components/workspace-messaging/meeting/meeting-co
 import { type MeetingCall, type CallState } from "@/lib/workspace-messaging/meeting-call";
 import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 
+vi.mock("@/lib/workspace-messaging/api", () => ({
+  listRoomMessages: vi.fn(async () => ({ items: [] })),
+}));
+
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
   HTMLDialogElement.prototype.close ??= function () { this.open = false; };
@@ -49,6 +53,18 @@ function setup() {
   return { state, rename, container, update: (mini = false) => rerender(view(mini)) };
 }
 
+it("频道成员权限变化会立即隐藏原聊天内容并切回转录", () => {
+  const { state, update } = setup();
+  fireEvent.click(screen.getByTestId("meeting-chat"));
+  expect(screen.getByRole("region", { name: "会话消息" })).toBeVisible();
+  state.session = { ...state.session, roomName: "会议", roomId: state.session.huddleId, standalone: true };
+  update();
+  expect(screen.queryByRole("region", { name: "会话消息" })).toBeNull();
+  expect(screen.queryByTestId("meeting-chat")).toBeNull();
+  expect(screen.queryByText(/项目组/)).toBeNull();
+  expect(screen.getByTestId("meeting-transcript")).toBeVisible();
+});
+
 it("独立会议在标题栏和邀请里展示可复制会议号与绑定场次的短链接", async () => {
   const copy = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText: copy } });
@@ -70,7 +86,7 @@ it("独立会议在标题栏和邀请里展示可复制会议号与绑定场次�
   expect(copy).toHaveBeenCalledWith(code.replaceAll(" ", ""));
   fireEvent.click(screen.getByText("复制邀请文字"));
   await screen.findByText("邀请已复制");
-  expect(copy).toHaveBeenCalledWith("例会\n会议号 " + code + "\n同一组织成员可凭会议号或链接加入\n" + link);
+  expect(copy).toHaveBeenCalledWith("例会\n会议号 " + code + "\n登录 WorkspaceX 后可凭会议号或链接加入\n" + link);
 });
 
 it("主持人可以稍后改名，保留保存失败的草稿，移交主持权后撤去入口", async () => {
@@ -136,6 +152,10 @@ it("keeps the scheduled meeting number while the invitation URL targets the acti
   expect(await screen.findByText("已复制")).toBeVisible();
   expect(copy).toHaveBeenCalledWith(meetingCode("original").replaceAll(" ", ""));
   expect(copy).not.toHaveBeenCalledWith(meetingCode("meeting"));
+  fireEvent.click(screen.getByText("复制邀请文字"));
+  await screen.findByText("邀请已复制");
+  expect(copy).toHaveBeenLastCalledWith(expect.stringContaining("会议号 " + meetingCode("original")));
+  expect(copy).not.toHaveBeenCalledWith(expect.stringContaining("项目组"));
 });
 
 it("keeps peers mounted while sharing and warns before camera resumes", () => {

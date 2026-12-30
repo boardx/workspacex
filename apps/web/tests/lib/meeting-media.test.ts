@@ -33,6 +33,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("切组只切换信令连接，麦克风、摄像头和对端握手密钥不变", async () => {
+  vi.stubGlobal("window", { clearTimeout, setTimeout });
+  const mic = track();
+  const camera = track("video");
+  const offEvent = vi.fn();
+  const offState = vi.fn();
+  const client = () => ({
+    onEvent: vi.fn(() => offEvent), onState: vi.fn(() => offState),
+    connectionState: "connected" as const, sendHuddleSignal: vi.fn(),
+  });
+  const first = client();
+  const second = client();
+  media.bindSignaling(first, "room");
+  await media.start(new MediaStream([mic, camera]), ["peer"]);
+  const stream = state.local;
+  const key = first.sendHuddleSignal.mock.calls[0]![2].key;
+  expect(key).toBeTruthy();
+  offEvent.mockClear();
+  offState.mockClear();
+  media.bindSignaling(second, "call");
+  expect(offEvent).toHaveBeenCalledTimes(1);
+  expect(offState).toHaveBeenCalledTimes(1);
+  expect(second.sendHuddleSignal).toHaveBeenCalledWith(
+    "call", "media", expect.objectContaining({ meetingId: "call", key, action: "ready" }), "peer",
+  );
+  expect(state.local).toBe(stream);
+  expect(stream.getTracks()).toEqual(expect.arrayContaining([mic, camera]));
+  expect(mic.stop).not.toHaveBeenCalled();
+  expect(camera.stop).not.toHaveBeenCalled();
+  expect(capture).not.toHaveBeenCalled();
+});
+
 it("预览与会中共用通话采集参数，换麦也保留语音编码提示", async () => {
   const first = track();
   const second = track("audio", "earbuds");

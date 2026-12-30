@@ -1,9 +1,9 @@
-import { instantAccess, readTicket } from "../meeting-link";
+import { isMeetingId, meetingAccess, readTicket } from "../meeting-link";
 import { meetingCode } from "../meeting-code";
 import { clock, dateKey, endLabel, searchKey, type Entry } from "./schedule";
 
 export function planInvitation(entry: Entry) {
-  const { title, code, roomName, plan, start } = entry;
+  const { title, code, plan, start } = entry;
   if (!plan) return "";
   return [
     title.replace(/[\r\n]+/g, " "),
@@ -16,16 +16,17 @@ export function planInvitation(entry: Entry) {
       "（" +
       Intl.DateTimeFormat().resolvedOptions().timeZone +
       "）",
-    roomName.replace(/[\r\n]+/g, " ") + " · 仅原会话成员可加入",
+    "会议开始后，登录 WorkspaceX 即可加入。",
   ].join("\n");
 }
 
-type Result = { entry: Entry } | { previewId: string } | { digits: string } | { error: string };
+type Result = { entry: Entry } | { previewId: string; digits?: string } | { digits: string; local?: Entry } | { error: string };
+export const ambiguous = "有多场会议使用此号码，请使用发起人的会议链接。";
 export const unavailable = "会议不存在、已结束或你没有访问权限。";
-const invalid = "请输入 9 位数字会议号，或粘贴本工作区的会议链接或邀请。";
+const invalid = "请输入 9 位数字会议号，或粘贴本站的会议链接或邀请。";
 
-// Never navigate to pasted content. Resolve it against the current viewer's
-// agenda, requiring both identifiers when a live session link was provided.
+// Never navigate to pasted content. A meeting can be absent from the guest's
+// agenda. Resolve its exact ID on submit without opening the sender's room.
 export function resolveInvitation(raw: string, entries: Entry[], origin: string): Result {
   // Older links copied out of Markdown may still contain an escaped ampersand.
   raw = raw.replace(/\\&(?=meeting=)/g, "&");
@@ -35,7 +36,7 @@ export function resolveInvitation(raw: string, entries: Entry[], origin: string)
   const lines = raw.trim().split(/\r?\n/);
   const instantText = lines.length === 3 && lines[1] === "仅本组织成员可凭邀请链接加入" && lines[2] === links[0];
   const fullText = lines.length === 4 && lines[3] === links[0] &&
-    (lines[2] === instantAccess || lines[2]?.endsWith(" · 仅原会话成员可加入")) && lines[1]?.startsWith("会议号 ");
+    (lines[2] === meetingAccess || lines[2] === "同一组织成员可凭会议号或链接加入" || lines[2]?.endsWith(" · 仅原会话成员可加入")) && lines[1]?.startsWith("会议号 ");
   const body = (instantText ? "" : fullText ? lines[1]! : raw.replace(links[0] ?? "", "")).normalize("NFKC").trim();
   // A labeled number can sit between a title and a time on the same line.
   // Ignore dates and times, but never choose between two possible numbers.
@@ -59,15 +60,16 @@ export function resolveInvitation(raw: string, entries: Entry[], origin: string)
     const path = /^\/m\/([^/]+)\/?$/.exec(url.pathname);
     const compact = path?.[1] ?? (url.pathname === "/workspace/meetings" ? url.searchParams.get("invite") : null);
     let id: string;
-    let standalone: boolean;
+    let linked: boolean;
     let entry: Entry | undefined;
     if (compact) {
       if (url.searchParams.has("room") || url.searchParams.has("meeting") ||
           url.searchParams.getAll("invite").length !== (path ? 0 : 1)) return { error: invalid };
       const ticket = readTicket(compact);
       if (!ticket) return { error: invalid };
-      ({ id, standalone } = ticket);
-      entry = entries.find((e) => e.live?.huddleId === id && !!e.live.standalone === standalone);
+      id = ticket.id;
+      linked = !ticket.standalone;
+      entry = entries.find((e) => e.live?.huddleId === id);
     } else {
       if (!["/workspace/messages", "/workspace/meetings"].includes(url.pathname) ||
         url.searchParams.getAll("room").length !== 1 || url.searchParams.getAll("meeting").length !== 1) {
@@ -76,17 +78,22 @@ export function resolveInvitation(raw: string, entries: Entry[], origin: string)
       const roomId = url.searchParams.get("room");
       id = url.searchParams.get("meeting") ?? "";
       if (!id || !roomId) return { error: invalid };
-      entry = entries.find((e) => e.roomId === roomId && e.live?.huddleId === id);
-      standalone = roomId === id && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
+      linked = roomId !== id;
+      entry = entries.find((e) => e.live?.huddleId === id);
+      if (entry && entry.roomId !== roomId && !entry.live?.standalone && linked) return { error: unavailable };
+      if (!entry && (!isMeetingId(id) || !isMeetingId(roomId))) return { error: unavailable };
     }
-    if ((!entry || instantText) && !standalone) return { error: unavailable };
-    if (candidates.length && searchKey(entry?.code ?? meetingCode(id)) !== digits) {
+    if (instantText && linked) return { error: invalid };
+    if (candidates.length && (entry || !linked) && searchKey(entry?.code ?? meetingCode(id)) !== digits) {
       return { error: "邀请中的会议号与链接不一致。" };
     }
-    return entry ? { entry } : { previewId: id };
+    // A linked reservation may use its original plan ID as the number source.
+    // Only the server can confirm that binding for an external attendee.
+    return entry ? { entry } : { previewId: id, digits: candidates.length ? digits : undefined };
   }
   if (!/^\d{9}$/.test(digits)) return { error: invalid };
   const matches = entries.filter((e) => searchKey(e.code) === digits);
-  if (matches.length > 1) return { error: "有多场会议使用此号码，请从日程中选择对应的会议。" };
-  return matches[0] ? { entry: matches[0] } : { digits };
+  if (matches.length > 1) return { error: ambiguous };
+  // Never assume a number unique to this agenda is globally unique.
+  return { digits, local: matches[0] };
 }

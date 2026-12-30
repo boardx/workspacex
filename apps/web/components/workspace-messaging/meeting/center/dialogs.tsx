@@ -14,9 +14,9 @@ import {
 } from "@/lib/workspace-messaging/meeting-api";
 import { Modal } from "../common";
 import { meetingCode } from "../meeting-code";
-import { meetingLink } from "../meeting-link";
+import { isMeetingPreview, liveInvitation } from "../meeting-link";
 import { RoomSelect } from "./room-select";
-import { planInvitation, resolveInvitation, unavailable } from "./invitation";
+import { ambiguous, planInvitation, resolveInvitation, unavailable } from "./invitation";
 import {
   clock,
   dateKey,
@@ -99,8 +99,7 @@ export function Join({
   useEffect(() => () => pending.current?.abort(), []);
   const result = resolveInvitation(code, entries, window.location.origin);
   // A signed-in recipient may have the full link before the meeting is in their agenda.
-  const canResolve = "previewId" in result || (failed && !loading && "digits" in result);
-  const blocked = checking || ((loading || failed) && !canResolve);
+  const blocked = checking || ((loading || failed) && "error" in result && !code.trim());
   async function next(e: FormEvent) {
     e.preventDefault();
     if (blocked) return;
@@ -111,26 +110,38 @@ export function Join({
     setChecking(true);
     fail("");
     try {
-      const meeting = "digits" in result
-        ? await resolveInstantMeeting(token, result.digits, request.signal)
-        : await previewInstantMeeting(token, result.previewId, request.signal);
+      const meeting = "previewId" in result
+        ? await previewInstantMeeting(token, result.previewId, request.signal)
+        : await resolveInstantMeeting(token, result.digits, request.signal);
       if (request.signal.aborted) return;
-      const matches = "digits" in result
-        ? meetingCode(meeting.huddleId).replaceAll(" ", "") === result.digits
-        : meeting.huddleId === result.previewId;
-      if (!matches || !meeting.standalone || meeting.roomId !== meeting.huddleId) {
+      if (!isMeetingPreview(meeting) || ("previewId" in result && meeting.huddleId !== result.previewId)) {
         return fail(unavailable);
+      }
+      if (result.digits && meetingCode(meeting.planId ?? meeting.huddleId).replaceAll(" ", "") !== result.digits) {
+        return fail("previewId" in result ? "邀请中的会议号与链接不一致。" : unavailable);
+      }
+      if ("local" in result && result.local) {
+        const local = result.local;
+        if (local.live) {
+          // Only a room on this user's agenda may supply chat access.
+          return local.live.huddleId === meeting.huddleId ? visit(local) : fail(ambiguous);
+        }
+        if (local.plan.planId !== meeting.planId) return fail(ambiguous);
       }
       const [entry] = scheduleEntries([meeting], [], []);
       if (entry) visit(entry);
       else fail(unavailable);
     } catch (reason) {
       if (request.signal.aborted) return;
-      if (reason instanceof ApiError && reason.status === 429) fail("查找次数过多，请稍后再试或使用邀请链接。");
+      if (reason instanceof ApiError && reason.status === 404 && "local" in result && result.local?.plan) {
+        // Unstarted reservations are only visible on the original room's agenda.
+        visit(result.local);
+      } else if (reason instanceof ApiError && reason.status === 409) fail(ambiguous);
+      else if (reason instanceof ApiError && reason.status === 429) fail("查找次数过多，请稍后再试或使用邀请链接。");
       else if (reason instanceof ApiError && reason.status === 401) fail("登录已失效，请重新登录后再加入会议。");
       else if (reason instanceof TypeError || (reason instanceof ApiError && reason.status >= 500)) {
         fail("暂时无法连接会议服务，请重试。");
-      } else fail(unavailable + "请确认当前组织与发起人一致。");
+      } else fail(unavailable);
     } finally {
       if (!request.signal.aborted) setChecking(false);
     }
@@ -160,13 +171,13 @@ export function Join({
             aria-invalid={!!error}
           />
         </label>
-        <p className="mc-hint">输入 9 位会议号或粘贴邀请即可预览。请使用与发起人相同的组织。</p>
-        {!("previewId" in result) && (loading ? (
+        <p className="mc-hint">输入 9 位会议号或粘贴邀请，预览后确认加入。</p>
+        {!error && !("previewId" in result) && (loading ? (
           <p role="status">正在加载日程…</p>
         ) : (
           failed && (
             <p role="alert">
-              日程暂不可用。独立会议仍可凭会议号或链接加入。
+              日程暂不可用。进行中的会议仍可凭会议号或链接加入。
               <button type="button" className="mc-secondary" onClick={refresh}>
                 重新加载
               </button>
@@ -419,8 +430,8 @@ export function Reservation({
 
 export function CopyInvitation({ entry }: { entry: Entry }) {
   const [result, setResult] = useState("");
-  const isLink = entry.live?.standalone;
-  const text = isLink ? meetingLink(entry.id, true) : planInvitation(entry);
+  const isLink = !!entry.live;
+  const text = entry.live ? liveInvitation(entry.live) : planInvitation(entry);
   return (
     <div>
       <button
@@ -502,9 +513,8 @@ export function Details({
             <p>
               会议号　{entry.code} <CopyCode code={entry.code} id="detail" />
             </p>
-            {live?.standalone && <CopyInvitation entry={entry} />}
+            <CopyInvitation entry={entry} />
             {live && <p>参会人　{live.participants.map((p) => p.displayName).join("、")}</p>}
-            {plan && <CopyInvitation entry={entry} />}
             {plan?.note && <p className="mc-hint">{plan.note}</p>}
             {plan && (
               <p>{owner ? "开始会议后会通知该会话的其他成员。" : "会议尚未开始，请等待发起人开会。"}</p>

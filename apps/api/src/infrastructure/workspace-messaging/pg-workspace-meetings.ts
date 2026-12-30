@@ -7,11 +7,12 @@ import type { z } from "zod";
 import type { NotificationPublisher } from "../../application/notifications/notification-center";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import { WorkspaceMessagingError } from "../../application/workspace-messaging/messaging";
-import type { WorkspacePresenceRegistry } from "../../application/workspace-messaging/presence-registry";
+import { projectMeeting, type WorkspacePresenceRegistry } from "../../application/workspace-messaging/presence-registry";
 import { toOrgId } from "../../domain/org-id";
-import type { Principal } from "../../domain/principal";
+import { assertPrincipal, type Principal } from "../../domain/principal";
 
 interface MeetingRow {
+  linked: boolean;
   plan_id: string | null;
   huddle_id: string;
   room_id: string | null;
@@ -23,16 +24,16 @@ interface MeetingRow {
   participants: C.MeetingSummary["participants"];
 }
 
-// All reports require actual attendance. A linked room additionally requires
-// current room membership. An instant meeting never has a workspace_rooms row.
+// Attendance belongs to the account. Room membership only controls whether
+// the response may include a link back to the original conversation.
 const meetingScope = `
   FROM workspace_meetings m
   JOIN workspace_meeting_participants me ON me.org_id = m.org_id AND me.huddle_id = m.huddle_id AND me.user_id = $2
   LEFT JOIN workspace_room_members rm ON rm.org_id = m.org_id AND rm.room_id = m.room_id AND rm.user_id = me.user_id
- WHERE m.org_id = $1 AND (m.room_id IS NULL OR rm.user_id IS NOT NULL)`;
+ WHERE m.org_id = $1`;
 
 const selectMeeting = `
-  SELECT m.huddle_id, m.room_id, m.title, m.plan_id, m.started_by_user_id, m.started_at, m.ended_at, me.left_at,
+  SELECT rm.user_id IS NOT NULL AS linked, m.huddle_id, m.room_id, m.title, m.plan_id, m.started_by_user_id, m.started_at, m.ended_at, me.left_at,
          (SELECT jsonb_agg(jsonb_build_object('userId', p.user_id, 'displayName', p.display_name)
                   ORDER BY p.joined_at, p.user_id)
             FROM workspace_meeting_participants p
@@ -59,8 +60,8 @@ function leftInstantCall(row: MeetingRow, report: C.MeetingSummary) {
 }
 
 async function roomAudience(tx: TenantSession, orgId: string, roomId: string, live?: C.HuddleSession | null) {
-  // Organization departures cascade to participant rows even before an open
-  // socket disconnects. Never grant access based on a stale live seat alone.
+  // Only the original room audience can receive chat context. The registry
+  // separately projects the live call to each meeting-only attendee.
   const { rows } = await tx.query<{ user_id: string }>(
     live?.standalone
       ? "SELECT user_id FROM workspace_meeting_participants WHERE org_id = $1 AND huddle_id = $2 AND left_at IS NULL"
@@ -74,14 +75,11 @@ function missing(): never {
   throw new WorkspaceMessagingError("ROOM_NOT_FOUND");
 }
 
-async function instantMember(tx: TenantSession, actor: Principal) {
-  const { rows } = await tx.query<{ display_name: string | null; avatar_url: string | null }>(
-    `SELECT c.display_name, c.avatar_url FROM org_memberships member
-       LEFT JOIN credentials c ON c.user_id = member.user_id
-      WHERE member.org_id = $1 AND member.user_id = $2`,
-    [actor.orgId, actor.userId],
+async function meetingIdentity(tx: TenantSession, userId: string) {
+  const { rows } = await tx.query<{ display_name: string; avatar_url: string | null }>(
+    "SELECT display_name, avatar_url FROM credentials WHERE user_id = $1", [userId],
   );
-  return rows[0] ?? missing();
+  return rows[0];
 }
 
 type PlanRow = Omit<C.MeetingPlan, "startsAt"> & { startsAt: Date };
@@ -226,24 +224,35 @@ export class PgWorkspaceMeetings {
   }
 
   async resolveInstantMeeting(actor: Principal, code: string) {
-    // Check membership before searching, even for an unknown number. Only active
-    // standalone calls accept number invites. Linked calls retain their room ACL.
-    const budget = await this.numberLookups.hit(JSON.stringify([actor.orgId, actor.userId]));
+    assertPrincipal(actor);
+    const budget = await this.numberLookups.hit(actor.userId);
     if (!budget.allowed) throw new WorkspaceMessagingError("MEETING_LOOKUP_LIMIT");
-    await this.db.withTenant(actor.orgId, (tx) => instantMember(tx, actor));
-    const matches = this.presence.listActiveHuddles(actor.orgId).filter(
-      (s) => s.active && s.meeting && s.standalone && meetingDigits(s.huddleId) === code,
+    const matches = this.presence.listLiveMeetings().filter(({ session: s }) =>
+      s.active && s.meeting && meetingDigits(s.planId ?? s.huddleId) === code,
     );
-    if (matches.length !== 1 || !matches[0]) missing();
-    return { ...matches[0], participants: [] };
+    if (matches.length > 1) throw new WorkspaceMessagingError("MEETING_PLAN_CONFLICT");
+    const live = matches[0]?.session;
+    if (!live) missing();
+    return { ...projectMeeting(live), participants: [] };
   }
 
   async previewInstantMeeting(actor: Principal, huddleId: string) {
-    await this.db.withTenant(actor.orgId, (tx) => instantMember(tx, actor));
-    const live = this.presence.getHuddle(actor.orgId, huddleId);
-    if (!live?.standalone || live.huddleId !== huddleId) missing();
-    // The invitation allows a preview; it does not grant roster or report access.
-    return { ...live, participants: [] };
+    assertPrincipal(actor);
+    const live = this.presence.findMeeting(huddleId)?.session;
+    if (!live?.active || !live.meeting || live.huddleId !== huddleId) missing();
+    return { ...projectMeeting(live), participants: [] };
+  }
+
+  // The alias is always the exact live meeting UUID. It never names a chat
+  // room. Resolve only on the server and recheck the UUID inside the queue.
+  private routeMeeting(actor: Principal, roomId: string, expectedId?: string) {
+    assertPrincipal(actor);
+    if (expectedId && expectedId === roomId) {
+      const route = this.presence.findMeeting(expectedId);
+      if (!route?.session.meeting || !route.session.active) missing();
+      return { owner: { ...actor, orgId: toOrgId(route.orgId) }, roomId: route.session.roomId, invited: true };
+    }
+    return { owner: actor, roomId, invited: false };
   }
 
   startOrJoinHuddle(actor: Principal, input: z.infer<typeof C.operations.startOrJoinHuddle.in>) {
@@ -251,10 +260,12 @@ export class PgWorkspaceMeetings {
   }
 
   private async join(actor: Principal, input: z.infer<typeof C.operations.startOrJoinHuddle.in>, createInstant: boolean) {
-    const { orgId, userId } = actor;
-    const { roomId, expectedId, record, planId, createOnly } = input;
+    const { expectedId, record, planId, createOnly } = input;
+    const { owner, roomId, invited } = this.routeMeeting(actor, input.roomId, expectedId);
+    const { orgId, userId } = owner;
     const meeting = record !== undefined;
-    const result = await this.mutate(actor, roomId, async () => {
+    if (invited && (!meeting || planId || createOnly)) missing();
+    const result = await this.mutate(owner, roomId, async () => {
       const current = this.presence.getHuddle(orgId, roomId);
       if ((planId || createOnly) && !meeting) missing();
       if (expectedId && current?.huddleId !== expectedId) missing();
@@ -264,8 +275,8 @@ export class PgWorkspaceMeetings {
 
       const joined = await this.db.withTenant(orgId, async (tx) => {
         const standalone = createInstant || current?.standalone;
-        const room = standalone
-          ? { name: "快速会议", kind: "instant", ...await instantMember(tx, actor) }
+        const room = standalone || invited
+          ? { name: "会议", kind: "instant", ...await meetingIdentity(tx, userId) }
           : (await tx.query<{ name: string; kind: string; display_name: string; avatar_url: string | null }>(
               `SELECT r.name, r.kind, c.display_name, c.avatar_url
                  FROM workspace_rooms r
@@ -274,7 +285,7 @@ export class PgWorkspaceMeetings {
             )).rows[0];
         if (!room) missing();
         const audience = createInstant ? [userId] : await roomAudience(tx, orgId, roomId, current);
-        if (!audience.includes(userId)) {
+        if (!audience.includes(userId) && !(invited && !standalone)) {
           if (!standalone && (meeting || room.kind !== "public_channel")) missing();
           audience.push(userId);
         }
@@ -318,7 +329,7 @@ export class PgWorkspaceMeetings {
         }
         return { next, user, audience };
       });
-      this.presence.publishHuddleJoin(orgId, joined.next, joined.user, joined.audience);
+      this.presence.publishHuddleJoin(orgId, joined.next, joined.user, joined.audience, invited);
       return { ...joined, started: !current };
     });
 
@@ -335,19 +346,33 @@ export class PgWorkspaceMeetings {
         }).catch(() => {});
       }
     }
-    return next;
+    return invited ? projectMeeting(next) : next;
+  }
+
+  // The bearer changes organization before the browser receives its new
+  // identity. Accept the old channel address for an existing seat only.
+  // Joining still requires the invitation alias or normal room membership.
+  private routeSeat(actor: Principal, roomId: string, expectedId?: string) {
+    if (expectedId && expectedId !== roomId) {
+      const live = this.presence.findMeeting(expectedId);
+      if (live && live.orgId !== actor.orgId && live.session.roomId === roomId &&
+          live.session.participants.some((p) => p.userId === actor.userId)) {
+        return this.routeMeeting(actor, expectedId, expectedId);
+      }
+    }
+    return this.routeMeeting(actor, roomId, expectedId);
   }
 
   async updateHuddleParticipant(actor: Principal, input: z.infer<typeof C.operations.updateHuddleParticipant.in>) {
-    const { orgId, userId } = actor;
-    const { roomId, expectedId, record } = input;
-    return this.mutate(actor, roomId, async () => {
+    const { expectedId, record } = input;
+    const { owner, roomId, invited } = this.routeSeat(actor, input.roomId, expectedId);
+    const { orgId, userId } = owner;
+    return this.mutate(owner, roomId, async () => {
       const current = this.presence.getHuddle(orgId, roomId);
       if (!current?.participants.some((p) => p.userId === userId)) missing();
       if (current.meeting ? expectedId !== current.huddleId || input.mode || input.theme : expectedId || record !== undefined) missing();
       const audience = await this.db.withTenant(orgId, async (tx) => {
         const members = await roomAudience(tx, orgId, roomId, current);
-        if (current.meeting && !members.includes(userId)) missing();
         if (record !== undefined) {
           await tx.query(
             `UPDATE workspace_meeting_participants SET recording_allowed = $4
@@ -357,12 +382,18 @@ export class PgWorkspaceMeetings {
         }
         return members;
       });
-      return this.presence.updateHuddleParticipant(orgId, roomId, userId, input, audience) ?? missing();
+      if (current.meeting && !audience.includes(userId)) this.presence.detachMeetingRoom(current.huddleId, userId);
+      const next = this.presence.updateHuddleParticipant(orgId, roomId, userId, input, audience) ?? missing();
+      return invited || this.presence.isMeetingGuest(current.huddleId, userId) ? projectMeeting(next) : next;
     });
   }
 
   leaveHuddle(actor: Principal, roomId: string, expectedId?: string, expectedJoinedAt?: string) {
-    return this.depart(actor, roomId, expectedId, expectedJoinedAt);
+    // A retry after a successful final departure has no live route.
+    if (expectedId === roomId && !this.presence.findMeeting(roomId)) return Promise.resolve({ roomId, huddle: null });
+    const route = this.routeSeat(actor, roomId, expectedId);
+    return this.depart(route.owner, route.roomId, expectedId, expectedJoinedAt)
+      .then((result) => route.invited ? { roomId, huddle: null } : result);
   }
 
   private depart(actor: Principal, roomId: string, expectedId?: string, expectedJoinedAt?: string, stillAbsent?: () => boolean) {
@@ -393,44 +424,82 @@ export class PgWorkspaceMeetings {
   }
 
   async listActiveHuddles(actor: Principal) {
-    return this.db.withTenant(actor.orgId, async (tx) => {
-      const active = this.presence.listActiveHuddles(actor.orgId);
-      const instantIds = active.filter((s) => s.standalone).map((s) => s.huddleId);
+    const rooms = await this.db.withTenant(actor.orgId, async (tx) => {
       const { rows } = await tx.query<{ room_id: string }>(
-        `SELECT room_id FROM workspace_room_members WHERE org_id = $1 AND user_id = $2
-         UNION ALL SELECT huddle_id FROM workspace_meeting_participants
-          WHERE org_id = $1 AND user_id = $2 AND huddle_id = ANY($3::uuid[]) AND left_at IS NULL`,
-        [actor.orgId, actor.userId, instantIds],
+        "SELECT room_id FROM workspace_room_members WHERE org_id = $1 AND user_id = $2",
+        [actor.orgId, actor.userId],
       );
-      const rooms = new Set(rows.map((m) => m.room_id));
-      return { items: active.filter((s) => rooms.has(s.roomId)) };
+      return new Set(rows.map((m) => m.room_id));
     });
+    const items = this.presence.listActiveHuddles(actor.orgId).filter((s) =>
+      !s.standalone && rooms.has(s.roomId) && !this.presence.isMeetingGuest(s.huddleId, actor.userId),
+    );
+    for (const { orgId, session } of this.presence.listLiveMeetings()) {
+      if (!session.participants.some((p) => p.userId === actor.userId)) continue;
+      if (session.standalone || orgId !== actor.orgId || !rooms.has(session.roomId) ||
+          this.presence.isMeetingGuest(session.huddleId, actor.userId)) items.push(projectMeeting(session));
+    }
+    return { items };
+  }
+
+  // The original storage partition is discovered from this user's own seats,
+  // never from a client-supplied organization. Read the report under normal
+  // tenant RLS and recheck the same attendee, including for ended calls.
+  private attendancePartitions(actor: Principal, huddleId?: string) {
+    assertPrincipal(actor);
+    return this.db.withTenant(actor.orgId, async (tx) => {
+      await tx.query("SELECT set_config('app.meeting_user_id', $1, true)", [actor.userId]);
+      const { rows } = await tx.query<{ org_id: string }>(
+        `SELECT org_id FROM workspace_meeting_participants
+          WHERE user_id = $1 AND ($2::uuid IS NULL OR huddle_id = $2)
+          GROUP BY org_id ORDER BY max(joined_at) DESC LIMIT 100`, [actor.userId, huddleId ?? null],
+      );
+      await tx.query("SELECT set_config('app.meeting_user_id', '', true)");
+      return rows.map((r) => toOrgId(r.org_id));
+    });
+  }
+
+  private async attendancePartition(actor: Principal, huddleId: string) {
+    const partitions = await this.attendancePartitions(actor, huddleId);
+    if (partitions.length !== 1 || !partitions[0]) missing();
+    return partitions[0];
+  }
+
+  private reportFor(actor: Principal, orgId: string, row: MeetingRow) {
+    const route = this.presence.findMeeting(row.huddle_id);
+    const live = route?.orgId === orgId ? route.session : null;
+    if (live && !row.linked) this.presence.detachMeetingRoom(row.huddle_id, actor.userId);
+    const personal = !row.linked || orgId !== actor.orgId || this.presence.isMeetingGuest(row.huddle_id, actor.userId);
+    const report = summary(personal ? { ...row, room_id: null } : row, this.registryStartedAt, live);
+    const session = !row.ended_at && live?.huddleId === row.huddle_id ? (personal ? projectMeeting(live) : live) : null;
+    return { report, session };
   }
 
   async listMeetings(actor: Principal, roomId?: string) {
-    return this.db.withTenant(actor.orgId, async (tx) => {
-      const { rows } = await tx.query<MeetingRow>(
-        `${selectMeeting} AND ($3::uuid IS NULL OR COALESCE(m.room_id, m.huddle_id) = $3) ORDER BY m.started_at DESC LIMIT 100`,
-        [actor.orgId, actor.userId, roomId ?? null],
-      );
-      const items = rows.flatMap((row) => {
-        const report = summary(row, this.registryStartedAt, this.presence.getHuddle(actor.orgId, row.room_id ?? row.huddle_id));
-        return leftInstantCall(row, report) ? [] : [report];
-      });
-      return { items };
-    });
+    const items: C.MeetingSummary[] = [];
+    for (const orgId of await this.attendancePartitions(actor)) {
+      const rows = await this.db.withTenant(orgId, async (tx) => (await tx.query<MeetingRow>(
+        `${selectMeeting} AND ($3::uuid IS NULL OR m.room_id = $3 OR m.huddle_id = $3) ORDER BY m.started_at DESC LIMIT 100`,
+        [orgId, actor.userId, roomId ?? null],
+      )).rows);
+      for (const row of rows) {
+        const { report } = this.reportFor(actor, orgId, row);
+        if ((!roomId || report.roomId === roomId) && !leftInstantCall(row, report)) items.push(report);
+      }
+    }
+    return { items: items.sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 100) };
   }
 
   async getMeeting(actor: Principal, huddleId: string, after = 0): Promise<C.MeetingDetail> {
-    return this.db.withTenant(actor.orgId, async (tx) => {
+    const orgId = await this.attendancePartition(actor, huddleId);
+    return this.db.withTenant(orgId, async (tx) => {
       // Serialize the two reads with this attendee's departure. Do not return
       // segments committed after a leave that raced an in-flight poll.
       const { rows } = await tx.query<MeetingRow>(`${selectMeeting} AND m.huddle_id = $3 FOR SHARE OF me`,
-        [actor.orgId, actor.userId, huddleId]);
+        [orgId, actor.userId, huddleId]);
       const meeting = rows[0];
       if (!meeting) missing();
-      const live = this.presence.getHuddle(actor.orgId, meeting.room_id ?? huddleId);
-      const report = summary(meeting, this.registryStartedAt, live);
+      const { report, session } = this.reportFor(actor, orgId, meeting);
       if (leftInstantCall(meeting, report)) {
         // The caller may be confirming an exit after a lost HTTP response.
         // Only explicit rejoin or finalization restores access to the report.
@@ -442,16 +511,16 @@ export class PgWorkspaceMeetings {
            FROM workspace_meeting_segments s
            JOIN workspace_meeting_participants p USING (org_id, huddle_id, user_id)
           WHERE s.org_id = $1 AND s.huddle_id = $2 AND s.sequence > $3
-          ORDER BY s.start_ms, s.sequence`, [actor.orgId, huddleId, after],
+          ORDER BY s.start_ms, s.sequence`, [orgId, huddleId, after],
       );
-      const session = !meeting.ended_at && live?.huddleId === huddleId ? live : null;
       return { ...report, session, segments };
     });
   }
 
   async appendMeetingSegment(actor: Principal, input: z.infer<typeof C.operations.appendMeetingSegment.in>): Promise<C.MeetingSegment> {
-    const { orgId, userId } = actor;
+    const { userId } = actor;
     const { huddleId, segmentId, startMs, endMs, text } = input;
+    const orgId = await this.attendancePartition(actor, huddleId);
     return this.db.withTenant(orgId, async (tx) => {
       // Serialize appends on the meeting row. A cursor can never skip an earlier
       // uncommitted phrase, even if two speakers finish at the same moment.
@@ -476,7 +545,7 @@ export class PgWorkspaceMeetings {
         }
         return { ...phrase, sequence: saved.sequence };
       }
-      const live = this.presence.getHuddle(orgId, member.room_id);
+      const live = this.presence.findMeeting(huddleId)?.session;
       if (!member.allowed || (!member.ended_at && (live?.huddleId !== huddleId || !live.participants.some((p) => p.userId === userId)))) {
         throw new WorkspaceMessagingError("FORBIDDEN");
       }
@@ -497,14 +566,17 @@ export class PgWorkspaceMeetings {
         `SELECT COALESCE(m.room_id, m.huddle_id) AS room_id ${meetingScope} AND m.huddle_id = $3`, [orgId, userId, huddleId],
       );
       if (!rows[0]) missing();
-      return rows[0].room_id;
+      const route = this.presence.findMeeting(huddleId);
+      return route?.orgId === orgId ? route.session.roomId : rows[0].room_id;
     });
   }
 
   async renameMeeting(actor: Principal, { huddleId, title }: z.infer<typeof C.operations.renameMeeting.in>) {
-    const { orgId, userId } = actor;
-    const roomId = await this.meetingRoom(actor, huddleId);
-    return this.mutate(actor, roomId, async () => {
+    const orgId = await this.attendancePartition(actor, huddleId);
+    const owner = { orgId, userId: actor.userId };
+    const { userId } = actor;
+    const roomId = await this.meetingRoom(owner, huddleId);
+    return this.mutate(owner, roomId, async () => {
       // Check the host after queued departures and only publish to this exact
       // meeting. The same room may already be hosting another discussion.
       const current = this.presence.getHuddle(orgId, roomId);
@@ -526,9 +598,11 @@ export class PgWorkspaceMeetings {
   }
 
   async endMeeting(actor: Principal, huddleId: string) {
-    const { orgId, userId } = actor;
-    const roomId = await this.meetingRoom(actor, huddleId);
-    await this.mutate(actor, roomId, async () => {
+    const orgId = await this.attendancePartition(actor, huddleId);
+    const owner = { orgId, userId: actor.userId };
+    const { userId } = actor;
+    const roomId = await this.meetingRoom(owner, huddleId);
+    await this.mutate(owner, roomId, async () => {
       const live = this.presence.getHuddle(orgId, roomId);
       if (live?.huddleId !== huddleId) return;
       // A concurrent leave can transfer host control while this request is queued.

@@ -4,6 +4,7 @@ import { LanguageSwitcher } from "@/components/shell/language-switcher";
 import { AppShell } from "@/components/shell/app-shell";
 import { resolvePreviewRole } from "@/lib/identity";
 import { HomeScreen } from "@/components/home/home-screen";
+import { personalPricingEnabled } from "@/lib/personal-pricing-enabled";
 
 const SpatialHome = dynamic(() => import("@/components/home/spatial/SpatialHome").then((m) => m.SpatialHome));
 
@@ -24,7 +25,7 @@ export default function HomePage({ searchParams }: { searchParams: { as?: string
   }
   return (
     <AppShell previewRole={previewRole} hideTopBar>
-      <HomeScreen experience={searchParams.experience} language={<LanguageSwitcher />} />
+      <HomeScreen personalPricingEnabled={personalPricingEnabled()} experience={searchParams.experience} language={<LanguageSwitcher />} />
     </AppShell>
   );
 }

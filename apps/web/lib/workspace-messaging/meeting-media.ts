@@ -52,6 +52,7 @@ export class MeetingMedia {
   private readonly peers = new Map<string, Peer>();
   private readonly remote = new Map<string, MediaStream>();
   private readonly unsubscribe: (() => void)[] = [];
+  private disconnectSignaling?: () => void;
   private readonly devices: Partial<Record<Device, MediaStreamTrack>> = {};
   private readonly deviceErrors: { mic?: string } = {};
   private readonly requests = { mic: 0, screen: 0 };
@@ -90,8 +91,19 @@ export class MeetingMedia {
       this.emit();
       return;
     }
-    const { client, roomId, meetingId } = this.options;
-    this.unsubscribe.push(client.onEvent((event) => {
+    this.bindSignaling(this.options.client, this.options.roomId);
+    this.syncPeers(peerIds);
+  }
+
+  // A session/organization change replaces signaling only. Keep both local
+  // capture tracks and existing RTCPeerConnections (including their SDP keys).
+  bindSignaling(client: MeetingMediaOptions["client"], roomId: string) {
+    if (this.disposed) return;
+    this.disconnectSignaling?.();
+    this.options.client = client;
+    this.options.roomId = roomId;
+    const { meetingId } = this.options;
+    const offEvent = client.onEvent((event) => {
       if (event.type !== "huddle-signal" || event.signalType !== "media" || event.payload.action === "caption" ||
           event.roomId !== roomId || event.payload.meetingId !== meetingId) return;
       const peer = this.peers.get(event.fromUserId);
@@ -99,10 +111,11 @@ export class MeetingMedia {
       // Serialize SDP/ICE handling: applying a remote description is asynchronous.
       peer.pending = peer.pending.then(() => this.receive(peer, event.payload))
         .catch(() => this.retry(peer, 2000));
-    }), client.onState((state) => {
-      if (state === "connected") for (const peer of this.peers.values()) this.send(peer, "ready");
-    }));
-    this.syncPeers(peerIds);
+    });
+    const ready = () => { for (const peer of this.peers.values()) this.send(peer, "ready"); };
+    const offState = client.onState((state) => { if (state === "connected") ready(); });
+    this.disconnectSignaling = () => { offEvent(); offState(); };
+    if (client.connectionState === "connected") ready();
   }
 
   syncPeers(ids: readonly string[]): void {
@@ -158,6 +171,7 @@ export class MeetingMedia {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.disconnectSignaling?.();
     this.unsubscribe.forEach((unsubscribe) => unsubscribe());
     for (const peer of this.peers.values()) this.close(peer);
     this.peers.clear();

@@ -467,17 +467,18 @@ export class PgWorkspaceMessaging extends PgWorkspaceMeetings implements Workspa
 
   async leaveChannel(actor: Principal, roomId: string): Promise<{ ok: true }> {
     const active = this.presence.getHuddle(actor.orgId, roomId);
-    if (active?.participants.some((p) => p.userId === actor.userId)) {
-      await this.leaveHuddle(actor, roomId, active.meeting ? active.huddleId : undefined);
+    if (active && !active.meeting && active.participants.some((p) => p.userId === actor.userId)) {
+      await this.leaveHuddle(actor, roomId);
     }
-    return this.db.withTenant(actor.orgId, async (session) => {
+    await this.db.withTenant(actor.orgId, async (session) => {
       await this.requireRoomAccess(session, actor, roomId);
       await session.query(
         "DELETE FROM workspace_room_members WHERE org_id = $1 AND room_id = $2 AND user_id = $3",
         [actor.orgId, roomId, actor.userId],
       );
-      return { ok: true };
     });
+    if (active?.meeting) this.presence.detachMeetingRoom(active.huddleId, actor.userId);
+    return { ok: true };
   }
 
   async listChannelMembers(actor: Principal, roomId: string) {

@@ -165,6 +165,18 @@ function readSession(): SessionRead {
   }
 }
 
+// During an organization change the public session is temporarily null.
+// This check may only preserve a call belonging to the same signed-in user.
+// Never use storage to grant access or authenticate a new request.
+export function isStoredSessionOwner(userId: string): boolean {
+  try {
+    const saved = readSession();
+    return saved.kind === "ready" && saved.session.userId === userId;
+  } catch {
+    return false;
+  }
+}
+
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const generationRef = React.useRef(0);
   const guestPreview = useGuestPreview();
