@@ -47,6 +47,15 @@ function WorkMeta({ left, iso }: { left: React.ReactNode; iso: string | null }):
   );
 }
 
+// Room shortcuts must open the same destination as the corresponding home card.
+export const workLinks = {
+  thread: (thread: HomeThread) => `/chat?thread=${encodeURIComponent(thread.id)}`,
+  project: (project: HomeProject) => projectWorkspaceHref(project),
+  research: (item: HomeResearch) => guidedResearchRoute(item.sessionId, item.stage),
+  interview: (item: HomeInterview) => item.href,
+  survey: (item: HomeSurvey) => surveyPath(item.id, "design"),
+};
+
 export function ChatCard({ thread }: { thread: HomeThread }) {
   const { t } = useI18n();
   const THREAD_STATUS: Record<string, { label: string; tone: Tone } | undefined> = {
@@ -59,7 +68,7 @@ export function ChatCard({ thread }: { thread: HomeThread }) {
   const st = THREAD_STATUS[thread.status];
   return (
     <ResourceCard
-      href={`/chat?thread=${encodeURIComponent(thread.id)}`}
+      href={workLinks.thread(thread)}
       testId={`home-recent-thread-${thread.id}`}
       title={thread.title}
       subtitle={t("ui.chats")}
@@ -77,7 +86,7 @@ export function ProjectCard({ project }: { project: HomeProject }) {
   const people = project.collaborators;
   return (
     <ResourceCard
-      href={projectWorkspaceHref(project)}
+      href={workLinks.project(project)}
       testId={`home-recent-project-${project.id}`}
       title={project.name}
       subtitle={isAidtModuleEnabled() && isAidtProject(project) ? "AIDT" : project.kind === "workshop" ? t("ui.workshop") : t("ui.projects")}
@@ -107,7 +116,7 @@ export function ResearchCard({ item }: { item: HomeResearch }) {
   const tone: Tone = item.status === "completed" ? "success" : item.status === "failed" ? "warning" : "primary";
   return (
     <ResourceCard
-      href={guidedResearchRoute(item.sessionId, item.stage)}
+      href={workLinks.research(item)}
       testId={`home-recent-research-${item.sessionId}`}
       title={item.title}
       subtitle={t("ui.deepResearch")}
@@ -130,7 +139,7 @@ export function InterviewCard({ item }: { item: HomeInterview }) {
   const tone: Tone = item.status === "completed" ? "success" : item.status === "failed" ? "warning" : "primary";
   return (
     <ResourceCard
-      href={item.href}
+      href={workLinks.interview(item)}
       testId={`home-recent-interview-${item.interviewId}`}
       title={item.name}
       subtitle={item.kind === "quick" ? t("ui.quickInterview") : t("ui.userInterviews")}
@@ -145,7 +154,7 @@ export function SurveyCard({ item }: { item: HomeSurvey }) {
   const label = item.collecting ? t("ui.collectingResponses") : item.status === "draft" ? t("ui.draft") : t("ui.published");
   return (
     <ResourceCard
-      href={surveyPath(item.id, "design")}
+      href={workLinks.survey(item)}
       testId={`home-recent-survey-${item.id}`}
       title={item.title}
       subtitle={t("ui.surveys")}
