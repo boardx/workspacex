@@ -175,6 +175,26 @@ describe("cloud deployment configuration", () => {
     ]) {
       expect(validateDeploymentConfig({ ...input, provision: { ...input.provision, mailProfile: invalid } }).ok).toBe(false);
     }
+
+    const aliyunMailProfile = {
+      provider: "aliyun" as const,
+      accessKeyIdSecretRef: "env:WORKSPACEX_ALIYUN_DM_AK",
+      accessKeySecretRef: "env:WORKSPACEX_ALIYUN_DM_SK",
+      accountName: "no-reply@mail.boardx.com.cn",
+      sendingDomain: "mail.boardx.com.cn",
+      fromAlias: "WorkspaceX",
+      regionId: "cn-hangzhou",
+      tagName: "wsx-notify",
+    };
+    expect(validateDeploymentConfig({ ...input, provision: { ...input.provision, mailProfile: aliyunMailProfile } }).ok).toBe(true);
+    const aliyunMismatch = validateDeploymentConfig({
+      ...input,
+      provision: { ...input.provision, mailProfile: { ...aliyunMailProfile, accountName: "no-reply@boardx.com.cn" } },
+    });
+    expect(aliyunMismatch.ok).toBe(false);
+    if (!aliyunMismatch.ok) {
+      expect(aliyunMismatch.errors).toContainEqual({ path: "provision.mailProfile.accountName", code: "MAIL_FROM_NOT_ON_SENDING_DOMAIN" });
+    }
   });
   it("does not expose connection references or email in the plan", () => {
     const value = deploymentExample("production");

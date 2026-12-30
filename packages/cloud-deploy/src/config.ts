@@ -82,15 +82,28 @@ export const deploymentInputSchema = z.object({
       repoName: githubRepositoryPart,
       attachmentsBranch: identifier,
     }).strict().optional(),
-    // Cloudflare Email Sending for verification, password-reset, feedback and test emails.
+    // Transactional & verification email delivery (Cloudflare Email Service or Aliyun DirectMail).
     // Omitted = the API starts but every send is refused as MAIL_NOT_CONFIGURED.
-    mailProfile: z.object({
-      cloudflareAccountId: identifier,
-      apiTokenSecretRef: secretRef,
-      mailFrom: email,
-      // The domain onboarded in Cloudflare Email Sending; mailFrom must be on it.
-      sendingDomain: hostname,
-    }).strict().optional(),
+    mailProfile: z.union([
+      z.object({
+        provider: z.literal("cloudflare").optional(),
+        cloudflareAccountId: identifier,
+        apiTokenSecretRef: secretRef,
+        mailFrom: email,
+        // The domain onboarded in Cloudflare Email Sending; mailFrom must be on it.
+        sendingDomain: hostname,
+      }).strict(),
+      z.object({
+        provider: z.literal("aliyun"),
+        accessKeyIdSecretRef: secretRef,
+        accessKeySecretRef: secretRef,
+        accountName: email,
+        sendingDomain: hostname,
+        fromAlias: text.max(64).optional(),
+        regionId: region.optional(),
+        tagName: identifier.optional(),
+      }).strict(),
+    ]).optional(),
   }).strict(),
 }).strict();
 
@@ -108,8 +121,12 @@ export const deploymentConfigSchema = deploymentInputSchema.superRefine((config,
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["environment", "migrationSecretRef"], message: "SEPARATE_ROLES_REQUIRED" });
   }
   const mail = config.provision.mailProfile;
-  if (mail && mail.mailFrom.slice(mail.mailFrom.lastIndexOf("@") + 1).toLowerCase() !== mail.sendingDomain) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["provision", "mailProfile", "mailFrom"], message: "MAIL_FROM_NOT_ON_SENDING_DOMAIN" });
+  if (mail) {
+    const sender = mail.provider === "aliyun" ? mail.accountName : mail.mailFrom;
+    const senderField = mail.provider === "aliyun" ? "accountName" : "mailFrom";
+    if (sender.slice(sender.lastIndexOf("@") + 1).toLowerCase() !== mail.sendingDomain) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["provision", "mailProfile", senderField], message: "MAIL_FROM_NOT_ON_SENDING_DOMAIN" });
+    }
   }
   const superusers = config.provision.platformSuperuserEmails;
   if (superusers && new Set(superusers.map(value => value.trim().toLowerCase())).size !== superusers.length) {

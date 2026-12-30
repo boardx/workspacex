@@ -145,6 +145,37 @@ it("projects the mail profile only to the API, attests preview disabled, and alw
   expect(Object.keys(unconfigured.api).some((key) => key.startsWith("CLOUDFLARE_") || key === "MAIL_FROM")).toBe(false);
   expect(unconfigured.api.APP_PUBLIC_URL).toBe("https://workspace.example.com");
   await expect(runtimeEnvironment(configured, await directory(), { WORKSPACEX_MODEL_KEY: "model-key" })).rejects.toThrow(/^SECRET_UNAVAILABLE$/);
+
+  const aliyunConfigured = deploymentExample("starter");
+  aliyunConfigured.provision.mailProfile = {
+    provider: "aliyun",
+    accessKeyIdSecretRef: "env:WORKSPACEX_ALIYUN_DM_AK",
+    accessKeySecretRef: "env:WORKSPACEX_ALIYUN_DM_SK",
+    accountName: "no-reply@mail.boardx.com.cn",
+    sendingDomain: "mail.boardx.com.cn",
+    fromAlias: "WorkspaceX",
+    regionId: "cn-hangzhou",
+    tagName: "wsx-notify",
+  };
+  const aliyunMaps = await runtimeEnvironment(aliyunConfigured, await directory(), {
+    WORKSPACEX_MODEL_KEY: "model-key",
+    WORKSPACEX_ALIYUN_DM_AK: "ltai-ak-123",
+    WORKSPACEX_ALIYUN_DM_SK: "sk-secret-456",
+  });
+  expect(aliyunMaps.api).toMatchObject({
+    MAIL_PROVIDER: "aliyun",
+    ALIYUN_DM_ACCESS_KEY_ID: "ltai-ak-123",
+    ALIYUN_DM_ACCESS_KEY_SECRET: "sk-secret-456",
+    ALIYUN_DM_ACCOUNT_NAME: "no-reply@mail.boardx.com.cn",
+    MAIL_FROM: "no-reply@mail.boardx.com.cn",
+    ALIYUN_DM_FROM_ALIAS: "WorkspaceX",
+    ALIYUN_DM_REGION_ID: "cn-hangzhou",
+    ALIYUN_DM_TAG_NAME: "wsx-notify",
+  });
+  for (const target of [aliyunMaps.agent, aliyunMaps.web, aliyunMaps.migration, aliyunMaps.bootstrap]) {
+    expect(JSON.stringify(target)).not.toContain("sk-secret-456");
+    expect(Object.keys(target).some((key) => key.startsWith("ALIYUN_DM_") || key === "MAIL_PROVIDER")).toBe(false);
+  }
 });
 it("propagates the configured Serverless TLS exception to every API database process", async () => {
   const config=deploymentExample("production"); config.environment.rdsTlsException={kind:"aliyun-postgresql-serverless-no-tls",allowedCidrs:["10.0.1.7/32"]};
