@@ -1,0 +1,608 @@
+.wx-home .wx-quick {
+  font-size: 13px;
+  font-weight: 500;
+  color: #53535b;
+  background: white;
+  min-height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 12px;
+}
+.wx-home .wx-quick:hover {
+  background: #faf9fb;
+  border-color: #d9d8df;
+}
+.wx-quick:first-child svg {
+  color: #e46e2e;
+}
+.wx-quick:nth-child(2) svg {
+  color: var(--violet);
+}
+.wx-quick:nth-child(3) svg {
+  color: #099580;
+}
+.wx-composer {
+  padding: 0 16px 16px;
+}
+.wx-composer form {
+  border-radius: 15px;
+  padding: 9px 11px 9px 16px;
+  border: 1px solid #e7e3e6;
+  box-shadow:
+    0 4px 9px #48241c08,
+    0 1px 2px #48241c05;
+  background: #fff;
+  display: flex;
+  gap: 11px;
+  align-items: center;
+}
+.wx-composer form > svg {
+  color: var(--pink);
+}
+.wx-composer form:focus-within {
+  border-color: #f683af;
+  box-shadow: 0 0 0 3px #ff397712;
+}
+.wx-composer input {
+  flex: 1;
+  width: 0;
+  line-height: 2;
+  min-width: 0;
+}
+.wx-composer input::placeholder {
+  color: #89858b;
+}
+.wx-composer input[aria-invalid="true"]::placeholder,
+.wx-composer [role="alert"] {
+  color: #bf1046;
+}
+.wx-composer input:focus-visible {
+  outline: 0;
+}
+.wx-composer [role] {
+  font-size: 13px;
+  padding: 4px 0 0 4px;
+}
+.wx-home .wx-send {
+  border-radius: 11px;
+  color: white;
+  background: var(--pink);
+  height: 34px;
+  width: 34px;
+  flex: none;
+}
+.wx-home .wx-send:hover {
+  background: #c6004d;
+  color: white;
+}
+.wx-home .wx-context {
+  font-size: 12px;
+  gap: 5px;
+  color: #69666e;
+  border-radius: 8px;
+  min-height: 30px;
+  padding: 0 7px;
+}
+.wx-home .wx-context:hover {
+  background: #f5f4f6;
+}
+.wx-tasks {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 clamp(16px, 1.55vw, 26px);
+  background: white;
+}
+.wx-tasks header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 19px 0 7px;
+}
+.wx-tasks h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.wx-tasks header b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pink);
+  background: var(--rose);
+  border-radius: 8px;
+  min-width: 23px;
+  height: 23px;
+  font-size: 13px;
+}
+.wx-tasks .wx-text {
+  gap: 5px;
+}
+.wx-tasks .wx-task {
+  flex: 1;
+  display: flex;
+  text-align: left;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 18px 0;
+  min-height: 96px;
+  position: relative;
+}
+.wx-task + .wx-task {
+  border-top: 1px solid #eeedf0;
+}
+.wx-task > .wx-face {
+  width: 33px;
+  height: 33px;
+  align-self: center;
+  transform: translateY(-18px);
+}
+.wx-tasks .wx-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+.wx-tasks .wx-who {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 550;
+  color: #53525a;
+}
+.wx-tasks .wx-who small {
+  margin-right: -23px;
+}
+.wx-tasks .wx-task strong {
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+}
+.wx-task small,
+.wx-sheet small {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.wx-tasks .wx-task > svg {
+  color: #aaa8b2;
+  margin-left: -5px;
+}
+.wx-task:last-of-type .wx-bot {
+  color: #11847d;
+  background: #e0f5ee;
+}
+.wx-tasks .wx-all {
+  margin-bottom: 18px;
+}
+.wx-home .wx-sheet {
+  width: min(460px, calc(100% - 30px));
+  padding: 0;
+  border: 0;
+  border-radius: 21px;
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 15px 90px #1a193230;
+  margin: auto;
+  max-height: 90dvh;
+}
+.wx-home .wx-sheet::backdrop {
+  background: #27242c45;
+  backdrop-filter: blur(3px);
+}
+.wx-sheet > div {
+  padding: 22px 25px 25px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.wx-sheet header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.wx-sheet .wx-preview {
+  height: 157px;
+  overflow: hidden;
+  border-radius: 13px;
+}
+.wx-home .wx-sheet p {
+  color: #50505d;
+  white-space: pre-line;
+  line-height: 1.8;
+  gap: 12px;
+}
+.wx-sheet h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.wx-home .wx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wx-home .wx-list button {
+  border: 1px solid var(--border);
+}
+.wx-home .wx-list button:is(:hover, [aria-pressed="true"]) {
+  border-color: #fcc3d7;
+  background: #fff6f9;
+  color: #c80f51;
+}
+.wx-sheet .wx-insight,
+.wx-home .wx-confirmed {
+  border-radius: 11px;
+  background: #f4f1ff;
+  padding: 13px 15px;
+  color: #5a42a6;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 14px;
+}
+.wx-home .wx-confirmed {
+  background: #e7faf0;
+  color: #0e695a;
+}
+.wx-sheet .wx-insight svg,
+.wx-sheet .wx-confirmed svg {
+  margin-top: 2px;
+}
+.wx-home .wx-sheet :is(textarea, input) {
+  resize: vertical;
+  padding: 12px 15px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fafafa;
+  width: 100%;
+}
+.wx-home .wx-sheet textarea {
+  min-height: 127px;
+}
+.wx-home .wx-sheet button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.wx-empty,
+.wx-placeholder {
+  width: 100%;
+  padding: 36px 20px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex: 1;
+  justify-content: center;
+  flex-direction: column;
+  color: var(--muted);
+}
+.wx-placeholder {
+  min-height: 350px;
+  background: #faf9f8;
+  border-radius: var(--radius);
+}
+@media (min-width: 1750px) {
+  .wx-home .wx-canvas {
+    min-height: 411px;
+  }
+}
+@media (max-width: 1220px) {
+  .wx-home .wx-pair {
+    grid-template-columns: minmax(0, 1fr) 285px;
+  }
+  .wx-tasks .wx-task {
+    padding: 14px 0;
+    gap: 9px;
+  }
+  .wx-tasks .wx-task strong {
+    font-size: 14px;
+  }
+  .wx-home .wx-card .wx-name {
+    font-size: 14px;
+    padding: 0 11px;
+    gap: 5px;
+  }
+  .wx-card .wx-out {
+    display: none;
+  }
+  .wx-map header {
+    gap: 6px;
+  }
+  .wx-people .wx-stack .wx-face:nth-child(n + 4) {
+    display: none;
+  }
+}
+@media (max-width: 1050px) {
+  .wx-home .wx-pair {
+    display: flex;
+    flex-direction: column;
+  }
+  .wx-home .wx-canvas {
+    min-height: 32vw;
+  }
+  .wx-home .wx-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wx-head .wx-hint {
+    display: none;
+  }
+  .wx-home .wx-tasks {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    padding-bottom: 12px;
+  }
+  .wx-tasks header {
+    grid-column: 1/-1;
+  }
+  .wx-tasks .wx-task {
+    border: 0;
+    align-items: flex-start;
+    padding: 0;
+    min-height: 82px;
+  }
+  .wx-tasks .wx-task > svg {
+    display: none;
+  }
+  .wx-task > .wx-face {
+    align-self: flex-start;
+    transform: none;
+    width: 25px;
+    height: 25px;
+  }
+  .wx-tasks .wx-who small {
+    margin: 0;
+  }
+  .wx-tasks .wx-task strong {
+    font-size: 13px;
+  }
+  .wx-tasks :is(.wx-empty, .wx-all) {
+    grid-column: 1/-1;
+  }
+  .wx-home .wx-actions {
+    gap: 7px;
+  }
+  .wx-tasks .wx-all {
+    margin-bottom: 6px;
+  }
+  .wx-home .wx-quick {
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  .wx-home .wx-cover {
+    height: 125px;
+  }
+}
+@media (max-width: 820px) {
+  .wx-home .wx-head {
+    height: 59px;
+    padding: 0 17px;
+  }
+  .wx-home .wx-head > div {
+    gap: 8px;
+  }
+  .wx-home .wx-head .wx-search {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    background: transparent;
+    justify-content: center;
+  }
+  .wx-head .wx-search :is(span, kbd) {
+    display: none;
+  }
+  .wx-home .wx-main {
+    padding: 0 17px 54px;
+  }
+  .wx-head .wx-logo {
+    width: 100px;
+  }
+  .wx-home .wx-welcome {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 13px;
+  }
+  .wx-home .wx-welcome .wx-actions {
+    width: 100%;
+  }
+  .wx-home .wx-welcome .wx-quick {
+    flex: 1;
+    padding: 0 3px;
+  }
+  .wx-home .wx-map header {
+    padding: 12px 12px 0;
+  }
+  .wx-home .wx-people .wx-stack {
+    display: none;
+  }
+  .wx-home .wx-grid {
+    gap: 12px;
+  }
+}
+@media (max-width: 650px) {
+  .wx-home .wx-tasks {
+    display: flex;
+    padding: 0 15px;
+    gap: 0;
+  }
+  .wx-tasks header {
+    padding: 13px 0 4px;
+  }
+  .wx-tasks .wx-task {
+    min-height: 0;
+    padding: 11px 0;
+  }
+  .wx-tasks .wx-task + .wx-task {
+    border-top: 1px solid var(--border);
+  }
+  .wx-tasks .wx-body {
+    gap: 3px;
+  }
+  .wx-tasks .wx-task > svg {
+    display: block;
+    align-self: center;
+  }
+  .wx-tasks .wx-who small {
+    margin-right: -18px;
+  }
+  .wx-head .wx-org,
+  .wx-head .wx-sep,
+  .wx-home .wx-view span,
+  .wx-composer .wx-context span {
+    display: none;
+  }
+  .wx-head .wx-hint {
+    display: block;
+  }
+  .wx-home .wx-tasks .wx-task strong {
+    font-size: 14px;
+  }
+  .wx-home .wx-quick {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .wx-home .wx-head .wx-btn {
+    min-height: 32px;
+    font-size: 13px;
+    padding: 0 10px;
+  }
+  .wx-home .wx-canvas {
+    min-height: clamp(185px, 53vw, 300px);
+  }
+  .wx-home .wx-pin {
+    font-size: 11px;
+    padding: 0 6px;
+    border-radius: 8px;
+    height: 26px;
+    gap: 3px;
+  }
+  .wx-home .wx-pin svg {
+    width: 12px;
+  }
+  .wx-home .wx-map h2,
+  .wx-home .wx-tasks h2,
+  .wx-home .wx-recent h2 {
+    font-size: 16px;
+  }
+  .wx-home .wx-people {
+    font-size: 10px;
+    gap: 4px;
+  }
+  .wx-home .wx-view button {
+    padding: 4px 7px;
+  }
+  .wx-composer {
+    padding: 0 9px 9px;
+  }
+  .wx-composer form {
+    padding: 7px;
+    gap: 6px;
+  }
+  .wx-composer input {
+    font-size: 13px;
+  }
+  .wx-home .wx-reset {
+    right: 6px;
+    bottom: 1px;
+    width: 25px;
+    height: 25px;
+  }
+  .wx-home .wx-focus {
+    gap: 8px;
+    white-space: normal;
+    bottom: 0;
+    width: 95%;
+    padding: 7px;
+    font-size: 12px;
+    justify-content: space-between;
+  }
+  .wx-home .wx-roomlist + .wx-focus {
+    margin: 0 auto 8px;
+  }
+  .wx-home .wx-focus small {
+    font-size: 11px;
+  }
+  .wx-home .wx-focus .wx-btn {
+    padding: 0 9px;
+    min-height: 32px;
+  }
+  .wx-home .wx-recent header {
+    gap: 8px;
+  }
+  .wx-home .wx-tabs button {
+    font-size: 12px;
+    padding: 5px 7px;
+  }
+  .wx-home .wx-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wx-home .wx-sheet > div {
+    padding: 18px;
+  }
+  .wx-map .wx-roomlist {
+    padding: 10px;
+  }
+  .wx-home .wx-wide .wx-canvas {
+    max-height: 58vw;
+    margin: auto;
+  }
+  .wx-home .wx-wide {
+    padding: 0;
+  }
+  .wx-home .wx-map.wx-wide header {
+    margin-bottom: auto;
+  }
+  .wx-home .wx-wide .wx-focus {
+    bottom: 15vh;
+  }
+  .wx-home .wx-wide .wx-roomlist {
+    flex: none;
+    margin-block: auto;
+  }
+}
+
+.wx-brief {
+  padding: 15px;
+  background: #f8f8fa;
+  border-radius: 13px;
+  font-size: 13px;
+  margin: 0 0 14px;
+}
+.wx-home .wx-brief p {
+  color: #62616a;
+  margin: 5px 0 9px;
+  line-height: 1.65;
+}
+.wx-home .wx-tasks:has(.wx-brief) .wx-task {
+  max-height: 139px;
+}
+.wx-home .wx-tasks:has(.wx-brief) .wx-all {
+  margin-top: auto;
+}
+.wx-home .wx-tasks:has(.wx-brief) .wx-brief {
+  grid-column: 1/-1;
+}
+@media (max-width: 340px) {
+  .wx-home .wx-pin {
+    padding: 0 3px;
+    font-size: 10px;
+  }
+  .wx-home .wx-pin svg {
+    width: 10px;
+  }
+  .wx-home .wx-quick svg {
+    width: 12px;
+  }
+  .wx-home .wx-quick {
+    font-size: 10px;
+  }
+  .wx-home .wx-people {
+    font-size: 0;
+    gap: 0;
+  }
+}

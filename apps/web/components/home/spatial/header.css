@@ -1,0 +1,354 @@
+.wx-home {
+  --ink: #23232b;
+  --muted: #70717a;
+  --border: #e7e6ea;
+  --pink: #ed125f;
+  --rose: #fff0f5;
+  --violet: #7656d6;
+  --radius: 19px;
+  box-sizing: border-box;
+  background: #fff;
+  color: var(--ink);
+  min-height: 100%;
+  width: 100%;
+  font:
+    14px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    "Inter",
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Noto Sans CJK SC",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-align: left;
+}
+.wx-home * {
+  box-sizing: border-box;
+}
+.wx-home :is(h1, h2, h3, p, ul, li) {
+  margin: 0;
+  padding: 0;
+  line-height: 1.45;
+}
+.wx-home :is(input, button, textarea) {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  outline-offset: 3px;
+  min-width: 0;
+}
+.wx-home button,
+.wx-home a {
+  cursor: pointer;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+  transition:
+    background-color 0.18s,
+    color 0.18s,
+    box-shadow 0.18s,
+    transform 0.18s;
+}
+.wx-home button:hover {
+  color: var(--pink);
+}
+.wx-home :focus-visible {
+  outline: 2px solid var(--pink);
+  outline-offset: 2px;
+}
+.wx-home button:active {
+  transform: translateY(1px);
+}
+.wx-home svg {
+  flex: none;
+  stroke-width: 1.85;
+}
+.wx-home h2 {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.55px;
+}
+.wx-home .wx-icon {
+  height: 34px;
+  width: 34px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  color: #53545d;
+}
+.wx-home .wx-icon:hover {
+  background: #efeff1;
+  color: var(--ink);
+}
+.wx-home .wx-btn {
+  padding: 0 16px;
+  min-height: 37px;
+  border-radius: 11px;
+  color: white;
+  background: var(--pink);
+  font-weight: 550;
+  white-space: nowrap;
+}
+.wx-home .wx-btn:hover {
+  background: #cd124f;
+  color: #fff;
+  box-shadow: 0 4px 12px #bc0a3c25;
+}
+.wx-home .wx-btn.soft {
+  background: var(--rose);
+  color: #c91453;
+}
+.wx-home .wx-btn.soft:hover {
+  background: #ffdfeb;
+}
+.wx-home .wx-text,
+.wx-home .wx-link {
+  font-size: 13px;
+  font-weight: 500;
+  gap: 3px;
+  color: var(--muted);
+}
+.wx-home .wx-link {
+  color: #d70b54;
+}
+.wx-home .wx-link:hover {
+  text-decoration: underline;
+}
+.wx-home .wx-head,
+.wx-home .wx-welcome,
+.wx-recent header,
+.wx-home .wx-head > div,
+.wx-home .wx-head > button,
+.wx-home .wx-actions,
+.wx-home .wx-stack,
+.wx-home .wx-row,
+.wx-home .wx-tabs,
+.wx-home .wx-line {
+  display: flex;
+  align-items: center;
+}
+.wx-home .wx-head {
+  height: 68px;
+  border-bottom: 1px solid #edecf0;
+  justify-content: space-between;
+  padding: 0 clamp(22px, 3.25vw, 68px);
+  gap: 12px;
+}
+.wx-home .wx-head > div {
+  gap: 14px;
+  min-width: 0;
+}
+.wx-head .wx-logo {
+  width: 119px;
+  height: 34px;
+  object-fit: cover;
+  display: block;
+}
+.wx-head .wx-sep {
+  width: 1px;
+  height: 18px;
+  background: #dfdfe3;
+}
+.wx-head .wx-org {
+  font-weight: 550;
+  white-space: nowrap;
+}
+.wx-head .wx-hint {
+  font-size: 11px;
+  font-weight: 500;
+  color: #797983;
+  background: #f5f5f7;
+  border-radius: 6px;
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+.wx-head .wx-search {
+  background: #f6f6f8;
+  width: clamp(170px, 17vw, 275px);
+  color: #73747e;
+  padding: 0 10px;
+  height: 36px;
+  font-size: 13px;
+  border-radius: 11px;
+  font-weight: 400;
+  justify-content: flex-start;
+}
+.wx-head .wx-search:hover {
+  background: #f1f0f4;
+  color: var(--ink);
+}
+.wx-search kbd {
+  font-size: 12px;
+  line-height: 1.6;
+  font-family: inherit;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.wx-home .wx-main {
+  width: 100%;
+  max-width: 1540px;
+  padding: 0 clamp(22px, 3.25vw, 68px) 56px;
+  margin: auto;
+}
+.wx-home .wx-welcome {
+  padding: clamp(19px, 2.2vw, 37px) 0 clamp(17px, 1.6vw, 28px);
+  justify-content: space-between;
+  gap: 10px;
+}
+.wx-home h1 {
+  font-size: clamp(24px, 2.15vw, 36px);
+  letter-spacing: -1.15px;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.wx-welcome .wx-sun {
+  color: #f29730;
+  fill: #ffc860;
+}
+.wx-home .wx-actions {
+  gap: 10px;
+}
+.wx-home .wx-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 31px;
+  height: 31px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: top center;
+  background: #efedf7;
+  color: #6e53cc;
+  overflow: hidden;
+}
+.wx-home .wx-stack {
+  padding-left: 7px;
+}
+.wx-home .wx-stack .wx-face {
+  margin-left: -7px;
+  border: 2px solid #fff;
+  box-sizing: content-box;
+  width: 24px;
+  height: 24px;
+}
+.wx-home .wx-recent {
+  margin-top: clamp(23px, 2vw, 38px);
+}
+.wx-recent header {
+  gap: 22px;
+  margin-bottom: 15px;
+}
+.wx-recent header .wx-text {
+  margin-left: auto;
+}
+.wx-home .wx-tabs {
+  gap: 4px;
+}
+.wx-home .wx-tabs button {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 5px 11px;
+  border-radius: 8px;
+}
+.wx-home .wx-tabs button[aria-pressed="true"],
+.wx-home .wx-tabs button:hover {
+  color: var(--ink);
+  background: #f2f2f4;
+  font-weight: 550;
+}
+.wx-home .wx-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(13px, 1.3vw, 22px);
+}
+.wx-grid article {
+  position: relative;
+  min-width: 0;
+}
+.wx-home .wx-card {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  overflow: hidden;
+  text-align: left;
+  background: #fff;
+  box-shadow: 0 2px 4px #11142c03;
+  padding: 0;
+}
+.wx-home .wx-card:hover {
+  box-shadow: 0 6px 19px #2b1c3512;
+  transform: translateY(-2px);
+  color: var(--ink);
+}
+.wx-card .wx-cover {
+  height: clamp(96px, 8.3vw, 145px);
+  overflow: hidden;
+  position: relative;
+  isolation: isolate;
+}
+.wx-card .wx-name,
+.wx-card .wx-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 15px;
+}
+.wx-card .wx-name {
+  font-size: 15px;
+  margin: 13px 0 7px;
+}
+.wx-card .wx-name strong {
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: 600;
+}
+.wx-name > svg:first-child {
+  color: var(--muted);
+}
+.wx-card .wx-meta {
+  color: var(--muted);
+  font-size: 12px;
+  padding-bottom: 14px;
+  gap: 6px;
+}
+.wx-card .wx-meta .wx-face {
+  width: 19px;
+  height: 19px;
+  margin-right: 2px;
+}
+.wx-card .wx-out {
+  opacity: 0;
+}
+.wx-home .wx-fav {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 27px;
+  height: 27px;
+  color: #3a3840;
+  background: #ffffffef;
+  border-radius: 8px;
+  box-shadow: 0 1px 5px #1e163015;
+  opacity: 0;
+}
+.wx-home .wx-fav[aria-pressed="true"] {
+  color: #ea960b;
+  opacity: 1;
+}
+.wx-grid article:is(:hover, :focus-within) :is(.wx-fav, .wx-out) {
+  opacity: 1;
+}
+@media (hover: none) {
+  .wx-home .wx-fav {
+    opacity: 1;
+  }
+}

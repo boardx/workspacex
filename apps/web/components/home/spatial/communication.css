@@ -1,0 +1,316 @@
+.wx-comms {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.wx-comms .wc-context {
+  display: grid;
+  gap: 3px;
+}
+.wx-comms .wc-context strong {
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.wx-comms .wc-thread {
+  padding: 14px;
+  border: 1px solid #eeedf1;
+  border-radius: 15px;
+  background: linear-gradient(124deg, #f6f5fa, #faf9fa);
+  max-height: clamp(145px, 31dvh, 266px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.wx-comms .wc-bubble {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.wx-comms .wc-bubble > div {
+  min-width: 0;
+  max-width: 85%;
+}
+.wx-comms .wc-bubble small {
+  display: block;
+  margin-bottom: 5px;
+  color: #62616c;
+}
+.wx-comms .wc-bubble > div > div,
+.wx-comms .wc-own {
+  background: white;
+  padding: 10px 12px;
+  border-radius: 3px 14px 14px;
+  line-height: 1.6;
+  box-shadow: 0 1px 3px #2e193005;
+}
+.wx-comms .wc-own {
+  margin: 14px 0 14px auto;
+  width: fit-content;
+  max-width: 83%;
+  background: #ffe6ef;
+  color: #682139;
+  border-radius: 14px 3px 14px 14px;
+}
+.wx-comms .wc-prompts,
+.wx-comms .wc-routes,
+.wx-comms .wc-devices {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.wx-comms .wc-prompts button {
+  border: 1px solid #ddd8f2;
+  color: #6141b2;
+  border-radius: 18px;
+  padding: 6px 12px;
+  font-size: 13px;
+  background: #f9f8ff;
+}
+.wx-comms .wc-prompts button:hover {
+  background: #ede9ff;
+  color: #47289b;
+}
+.wx-comms .wc-input {
+  position: relative;
+}
+.wx-home .wx-sheet .wx-comms .wc-input input {
+  background: white;
+  height: 46px;
+  padding: 0 50px 0 14px;
+  border-radius: 13px;
+}
+.wx-comms .wc-input button {
+  position: absolute;
+  right: 7px;
+  top: 7px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: white;
+  background: var(--pink);
+}
+.wx-comms .wc-input button:hover {
+  color: white;
+  background: #cb124f;
+}
+.wx-comms .wc-evidence {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: #ecf8f5;
+  color: #195d53;
+  font-size: 13px;
+}
+.wx-comms .wc-evidence strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.wx-comms .wc-evidence .wx-btn {
+  background: #17685e;
+  flex-shrink: 0;
+  padding: 0 12px;
+}
+.wx-comms .wc-evidence .wx-btn:hover {
+  background: #104d45;
+  box-shadow: none;
+}
+.wx-comms .wc-routes {
+  justify-content: center;
+  gap: 20px;
+}
+.wx-comms .wc-routes button {
+  color: #62616c;
+  font-size: 13px;
+  gap: 4px;
+  min-height: 30px;
+}
+.wx-comms .wc-stage {
+  background: linear-gradient(140deg, #272736, #181825);
+  color: white;
+  padding: 14px;
+  border-radius: 17px;
+  display: grid;
+  gap: 12px;
+}
+.wx-comms .wc-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #ceced8;
+  font-size: 12px;
+}
+.wx-comms .wc-strip span {
+  color: white;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.wx-comms .wc-strip i {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #898799;
+}
+.wx-comms .wc-strip .wc-live {
+  background: #62e3bd;
+  box-shadow: 0 0 0 3px #62e3bd20;
+}
+.wx-comms .wc-grid {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.wx-comms .wc-grid > div {
+  position: relative;
+  aspect-ratio: 1.03;
+  border-radius: 11px;
+  overflow: hidden;
+}
+.wx-comms .wc-grid .wx-face {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  display: block;
+}
+.wx-comms .wc-grid span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  position: absolute;
+  inset: auto 0 0;
+  padding: 22px 10px 7px;
+  font-size: 12px;
+  color: white;
+  font-weight: 500;
+  background: linear-gradient(transparent, #111022c9);
+}
+.wx-comms .wc-grid .wc-speaker {
+  outline: 2px solid #62e3bd;
+  outline-offset: 1px;
+}
+.wx-comms .wc-speaker svg {
+  color: #62e3bd;
+}
+.wx-comms .wc-devices {
+  justify-content: center;
+}
+.wx-comms .wc-devices button {
+  min-height: 35px;
+  font-size: 12px;
+  border-radius: 18px;
+  background: #ffffff1a;
+  color: white;
+  padding: 0 13px;
+}
+.wx-comms .wc-devices button:hover {
+  background: #ffffff2b;
+  color: white;
+}
+.wx-comms .wc-devices button:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: #f7f6ff;
+  color: #292538;
+}
+.wx-comms .wc-record {
+  background: #f6f6f9;
+  border-radius: 12px;
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  padding: 12px 14px;
+  color: #525260;
+}
+.wx-comms .wc-record > div {
+  display: grid;
+  grid-template-columns: 42px 1fr;
+  gap: 7px;
+}
+.wx-comms .wc-record b {
+  color: #302c44;
+}
+.wx-comms .wc-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.wx-comms .wc-options button {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  padding: 11px 13px;
+  gap: 4px;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.wx-comms .wc-options strong {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+}
+.wx-comms .wc-options button:hover {
+  border-color: #f09dbc;
+}
+.wx-comms .wc-options button[aria-pressed="true"] {
+  border-color: var(--pink);
+  background: var(--rose);
+  color: #b10a47;
+}
+.wx-comms > .wx-btn {
+  min-height: 41px;
+}
+@media (max-width: 500px) {
+  .wx-comms .wc-stage {
+    padding: 10px;
+    gap: 10px;
+  }
+  .wx-comms .wc-grid {
+    gap: 6px;
+  }
+  .wx-comms .wc-grid span {
+    padding: 16px 5px 4px;
+  }
+  .wx-comms .wc-devices {
+    gap: 5px;
+  }
+  .wx-comms .wc-devices button {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .wx-comms .wc-evidence {
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+  .wx-comms .wc-evidence .wx-btn {
+    width: 100%;
+  }
+  .wx-comms .wc-prompts {
+    gap: 6px;
+  }
+  .wx-comms .wc-prompts button {
+    font-size: 12px;
+    padding: 7px 8px;
+  }
+  .wx-comms .wc-options button {
+    padding: 10px 8px;
+    font-size: 13px;
+  }
+  .wx-comms .wc-thread {
+    padding: 10px;
+  }
+  .wx-home .wx-sheet .wx-comms .wc-input input {
+    font-size: 16px;
+  }
+}
