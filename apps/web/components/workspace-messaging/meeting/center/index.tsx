@@ -140,14 +140,9 @@ function AgendaEvent({
             )}
           </div>
           <div className="mc-event-code">
-            {live?.standalone ? (
-              <CopyInvitation entry={entry} />
-            ) : (
-              <>
-                <span>会议号</span> {entry.code}
-                <CopyCode id={entry.id} code={entry.code} />
-              </>
-            )}
+            <span>会议号</span> {entry.code}
+            <CopyCode id={entry.id} code={entry.code} />
+            {live?.standalone && <CopyInvitation entry={entry} />}
           </div>
           <div className="mc-event-team">
             {live ? (

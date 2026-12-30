@@ -2,7 +2,9 @@
 
 import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
 import { mediaCaptureError } from "./meeting-device-error";
-import { cameraQuality, captureMeetingTrack, type CameraQuality } from "./meeting-capture";
+import { captureMeetingTrack } from "./meeting-capture";
+import { MeetingCamera } from "./meeting-camera";
+import type { VideoBackground } from "./video-background";
 import type { WorkspaceYjsClient } from "./yjs-client";
 
 export interface MeetingMediaState {
@@ -12,10 +14,13 @@ export interface MeetingMediaState {
   cam: boolean;
   sharing: boolean;
   error: string | null;
+  background?: VideoBackground["kind"];
+  cameraPending?: boolean;
   deviceErrors?: Partial<Record<"mic" | "cam", string>>;
 }
 
 interface MeetingMediaOptions {
+  camera?: MeetingCamera;
   client: Pick<WorkspaceYjsClient, "onEvent" | "onState" | "sendHuddleSignal" | "connectionState">;
   roomId: string;
   meetingId: string;
@@ -35,7 +40,7 @@ interface Peer {
   video: boolean;
 }
 
-type Device = "mic" | "cam" | "screen";
+type Device = "mic" | "screen";
 const connectionError = "部分参会者的音视频连接中断，正在重连";
 
 function sameTracks(stream: MediaStream | undefined, tracks: MediaStreamTrack[]) {
@@ -48,25 +53,37 @@ export class MeetingMedia {
   private readonly remote = new Map<string, MediaStream>();
   private readonly unsubscribe: (() => void)[] = [];
   private readonly devices: Partial<Record<Device, MediaStreamTrack>> = {};
-  private readonly deviceErrors: Partial<Record<"mic" | "cam", string>> = {};
-  private readonly requests = { mic: 0, cam: 0, screen: 0 };
-  private cameraQuality: CameraQuality = "hd";
+  private readonly deviceErrors: { mic?: string } = {};
+  private readonly requests = { mic: 0, screen: 0 };
+  readonly camera: MeetingCamera;
   private local = new MediaStream();
   private error: string | null = null;
   private disposed = false;
 
-  constructor(private readonly options: MeetingMediaOptions) {}
+  constructor(private readonly options: MeetingMediaOptions) {
+    this.camera = options.camera ?? new MeetingCamera();
+  }
 
   async start(stream: MediaStream, peerIds: readonly string[]): Promise<void> {
     if (this.disposed) {
       stream.getTracks().forEach((track) => track.stop());
       return;
     }
+    let initialCamera: MediaStreamTrack | undefined;
     for (const track of stream.getTracks()) {
-      const kind = track.kind === "audio" ? "mic" : "cam";
-      if (track.enabled && track.readyState === "live" && !this.devices[kind]) this.adopt(kind, track);
+      if (!track.enabled || track.readyState !== "live") track.stop();
+      else if (track.kind === "audio" && !this.devices.mic) this.adopt("mic", track);
+      else if (track.kind === "video" && !initialCamera) initialCamera = track;
       else track.stop();
     }
+    this.camera.takeOver(initialCamera);
+    let current = this.camera.snapshot().track;
+    this.unsubscribe.push(this.camera.subscribe(() => {
+      const next = this.camera.snapshot().track;
+      if (current === next) return this.emit();
+      current = next;
+      void this.publishDevices();
+    }));
     this.updateLocal();
     if (typeof RTCPeerConnection === "undefined") {
       this.error = "当前环境不支持多人音视频，请使用支持 WebRTC 的浏览器";
@@ -89,7 +106,7 @@ export class MeetingMedia {
   }
 
   syncPeers(ids: readonly string[]): void {
-    if (this.disposed || !this.unsubscribe.length) return;
+    if (this.disposed || !this.unsubscribe.length || typeof RTCPeerConnection === "undefined") return;
     const participants = new Set(ids);
     participants.delete(this.options.selfId);
     for (const peer of this.peers.values()) {
@@ -108,7 +125,8 @@ export class MeetingMedia {
   }
 
   setCamera(enabled: boolean, deviceId?: string): Promise<void> {
-    return this.capture("cam", enabled, deviceId);
+    if (this.disposed) return Promise.resolve();
+    return this.camera.setCamera(enabled, deviceId);
   }
 
   setShare(enabled: boolean): Promise<void> {
@@ -116,7 +134,8 @@ export class MeetingMedia {
   }
 
   deviceId(kind: "mic" | "cam") {
-    return this.devices[kind]?.getSettings().deviceId;
+    const track = kind === "cam" ? this.camera.snapshot().source : this.devices.mic;
+    return track?.getSettings().deviceId;
   }
 
   // Presence and media signaling can arrive in either order. Request the
@@ -142,6 +161,7 @@ export class MeetingMedia {
     this.unsubscribe.forEach((unsubscribe) => unsubscribe());
     for (const peer of this.peers.values()) this.close(peer);
     this.peers.clear();
+    this.camera.close();
     Object.values(this.devices).forEach((track) => track.stop());
   }
 
@@ -150,16 +170,17 @@ export class MeetingMedia {
     if (this.error === connectionError && [...this.peers.values()].every((peer) => peer.pc?.connectionState === "connected")) {
       this.error = null;
     }
+    const { track, background, error, pending } = this.camera.snapshot();
     this.options.onChange({
       local: this.local, remote: new Map(this.remote), mic: !!this.devices.mic,
-      cam: !!this.devices.cam, sharing: !!this.devices.screen, error: this.error,
-      deviceErrors: { ...this.deviceErrors },
+      cam: !!track, background: background.kind, cameraPending: !!pending,
+      sharing: !!this.devices.screen, error: this.error,
+      deviceErrors: { ...this.deviceErrors, cam: error },
     });
   }
 
   private adopt(kind: Device, track: MediaStreamTrack) {
     this.devices[kind] = track;
-    if (kind === "cam") this.cameraQuality = cameraQuality(track);
     if (kind === "mic") {
       if ("contentHint" in track) track.contentHint = "speech";
       const updateMute = () => {
@@ -185,7 +206,7 @@ export class MeetingMedia {
       // A USB device may disappear while another one is opening. Don't
       // invalidate the user's pending replacement request in that case.
       delete this.devices[kind];
-      this.deviceErrors[kind] = (kind === "mic" ? "麦克风" : "摄像头") + "已断开，请重新连接或选择其他设备。";
+      this.deviceErrors.mic = "麦克风已断开，请重新连接或选择其他设备。";
       void this.publishDevices();
     }, { once: true });
   }
@@ -199,7 +220,7 @@ export class MeetingMedia {
       try {
         const track = kind === "screen"
           ? (await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })).getTracks()[0]
-          : await captureMeetingTrack(kind === "mic" ? "audio" : "video", deviceId, this.cameraQuality);
+          : await captureMeetingTrack("audio", deviceId);
         if (!track) throw new Error("No capture track");
         if (this.disposed || request !== this.requests[kind]) {
           track.stop();
@@ -220,7 +241,7 @@ export class MeetingMedia {
             // An explicit switch is handled by the device chooser. Keep the
             // original track and the dialog open so the user can try again.
             if (deviceId) throw error;
-            this.deviceErrors[kind] = mediaCaptureError(kind === "mic" ? "audio" : "video", error);
+            this.deviceErrors[kind] = mediaCaptureError("audio", error);
           }
           this.emit();
         }
@@ -250,7 +271,9 @@ export class MeetingMedia {
   }
 
   private updateLocal() {
-    const { mic, cam, screen } = this.devices;
+    const { mic, screen } = this.devices;
+    const { source, track: cam } = this.camera.snapshot();
+    if (source) source.enabled = !screen;
     if (cam) cam.enabled = !screen;
     const tracks = [mic, screen ?? cam].filter((t): t is MediaStreamTrack => !!t);
     if (!sameTracks(this.local, tracks)) this.local = new MediaStream(tracks);
@@ -259,7 +282,7 @@ export class MeetingMedia {
 
   private replaceTracks(pc: RTCPeerConnection) {
     return Promise.all(pc.getTransceivers().map(({ sender, receiver }) => {
-      const track = receiver.track.kind === "audio" ? this.devices.mic : this.devices.screen ?? this.devices.cam;
+      const track = receiver.track.kind === "audio" ? this.devices.mic : this.devices.screen ?? this.camera.snapshot().track;
       return sender.replaceTrack(track ?? null);
     }));
   }
@@ -297,7 +320,7 @@ export class MeetingMedia {
     if (this.peers.get(peer.id) !== peer || client.connectionState !== "connected") return;
     client.sendHuddleSignal(roomId, "media", {
       meetingId, action, key: peer.key, toKey: peer.remoteKey,
-      audio: !!this.devices.mic, video: !!(this.devices.cam || this.devices.screen), ...fields,
+      audio: !!this.devices.mic, video: !!(this.camera.snapshot().track || this.devices.screen), ...fields,
     }, peer.id);
   }
 

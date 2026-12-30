@@ -211,6 +211,13 @@ export const MeetingDetail = MeetingSummary.extend({
   segments: z.array(MeetingSegment),
 });
 export type MeetingDetail = z.infer<typeof MeetingDetail>;
+/** Stable nine-digit number. A linked session inherits the original plan number. */
+export function meetingDigits(id: string): string {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = (Math.imul(31, hash) + id.charCodeAt(i)) >>> 0;
+  return String(100_000_000 + (hash % 900_000_000));
+}
+
 const meetingQuery = z.object({ huddleId: resourceId }).strict();
 
 const historyQuery = z.union([
@@ -519,6 +526,12 @@ export const operations = {
     }).strict(),
     out: HuddleSession,
     err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS"] as const,
+  },
+  resolveInstantMeeting: {
+    method: "POST", path: "/messaging/meetings/resolve",
+    in: z.object({ code: z.string().regex(/^[1-9][0-9]{8}$/) }).strict(),
+    out: HuddleSession,
+    err: [...roomReadErrors, "MEETING_LOOKUP_LIMIT"] as const,
   },
   previewInstantMeeting: {
     method: "GET", path: "/messaging/meetings/:huddleId/preview",

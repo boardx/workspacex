@@ -3,7 +3,6 @@
 import * as React from "react";
 import { RefreshCw, X } from "lucide-react";
 import { mediaCaptureError } from "@/lib/workspace-messaging/meeting-device-error";
-import { MeetingVideo } from "./meeting-video";
 
 export function initials(displayName: string) {
   const parts = displayName.trim().split(/\s+/);
@@ -63,10 +62,6 @@ export function Modal({
       )}
     </dialog>
   );
-}
-
-export function Video({ stream, mirror }: { stream: MediaStream; mirror: boolean }) {
-  return <MeetingVideo track={stream.getVideoTracks()[0]} mirror={mirror} mine share={false} />;
 }
 
 export function DeviceChooser({

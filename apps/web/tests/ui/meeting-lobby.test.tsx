@@ -1,10 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Lobby, type QuickDirectory } from "@/components/workspace-messaging/meeting/lobby";
+import { ApiError } from "@/lib/api-client";
 import { Meetings } from "@/components/workspace-messaging/meeting/meetings";
 
 const mocks = vi.hoisted(() => ({
   history: vi.fn(),
+  preview: vi.fn(),
   active: vi.fn(),
   getUserMedia: vi.fn(),
   enumerateDevices: vi.fn(),
@@ -15,7 +17,7 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(l
 vi.mock("@/components/shell/edition-switch", () => ({ EditionSwitch: () => null }));
 vi.mock("@/lib/workspace-messaging/api", () => ({ listActiveHuddles: mocks.active }));
 vi.mock("@/lib/workspace-messaging/audio-cues", () => ({ playNotificationChime: mocks.chime }));
-vi.mock("@/lib/workspace-messaging/meeting-api", () => ({ listMeetings: mocks.history, joinMeeting: mocks.join }));
+vi.mock("@/lib/workspace-messaging/meeting-api", () => ({ listMeetings: mocks.history, previewInstantMeeting: mocks.preview, joinMeeting: mocks.join }));
 vi.mock("@/lib/workspace-messaging/meeting-call", () => ({ MeetingCall: vi.fn() }));
 vi.mock("@/components/workspace-messaging/meeting/stage", () => ({ Stage: () => null }));
 vi.mock("@/components/workspace-messaging/meeting/report", () => ({
@@ -360,6 +362,24 @@ describe("meeting lobby", () => {
 describe("expired invitation", () => {
   beforeEach(() => window.history.replaceState(null, "", "/workspace/messages?room=room&meeting=first"));
 
+  it("keeps a legacy invitation through a stripped 404 and retries without asking to paste again", async () => {
+    const id = "53775e6a-f4b7-4024-a07e-2fd09ce04058";
+    const url = "/workspace/meetings?room=" + id + "&meeting=" + id;
+    window.history.replaceState(null, "", url);
+    mocks.preview.mockRejectedValueOnce(new ApiError(404, null, { error: "not_found" }))
+      .mockResolvedValueOnce({ roomId: id, huddleId: id, title: "独立会议", mode: "video", active: true,
+        meeting: true, standalone: true, participants: [] });
+    mocks.history.mockResolvedValueOnce([]);
+    render(<Meetings {...props} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("与发起人在同一组织");
+    expect(location.href).toContain(url);
+    fireEvent.click(screen.getByText("重新加载邀请"));
+    await screen.findByTestId("join-meeting");
+    expect(mocks.preview).toHaveBeenCalledTimes(2);
+    expect(location.search).toBe("");
+    expect(mocks.join).not.toHaveBeenCalled();
+  });
+
   it("requires a click to open the attendee's matching report and never joins a replacement", async () => {
     mocks.active.mockResolvedValue({ items: [{ roomId: "room", huddleId: "second", active: true }] });
     mocks.history.mockResolvedValue([{ roomId: "room", huddleId: "first", endedAt: "2026-12-29" }]);
@@ -379,7 +399,7 @@ describe("expired invitation", () => {
   ].map((items) => ({ items })))("keeps the generic prompt without a matching ended meeting ($items)", async ({ items }) => {
     mocks.history.mockResolvedValue(items);
     render(<Meetings {...props} />);
-    expect(await screen.findByText("会议已结束或你没有此会话的访问权限。")).toBeVisible();
+    expect(await screen.findByText(/会议已结束，或当前组织的账号没有访问权限/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "查看会议报告" })).toBeNull();
     expect(screen.queryByTestId("join-meeting")).toBeNull();
   });

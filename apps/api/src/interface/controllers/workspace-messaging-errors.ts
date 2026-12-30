@@ -5,6 +5,7 @@ export const statusByError: Record<WorkspaceMessagingErrorCode, number> = {
   COLLEAGUE_NOT_FOUND: 404,
   SELF_TARGET: 400,
   ROOM_NOT_FOUND: 404,
+  MEETING_LOOKUP_LIMIT: 429,
   MEETING_ALREADY_JOINED: 409,
   MEETING_PLAN_PAST: 400,
   MEETING_PLAN_CONFLICT: 409,
