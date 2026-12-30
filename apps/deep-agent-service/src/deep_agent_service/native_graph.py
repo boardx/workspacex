@@ -322,13 +322,14 @@ def _never_retry():
     from .standard_skill_draft import SkillDraftError
     from .standard_sql_database import StandardSqlError
     from .standard_subtask_tools import StandardSubtaskError
+    from .standard_aidt_tools import StandardAidtError
     from .mcp_snapshot_tools import McpExecutionError
     # 这三个是本模块顶层就导入的（第 29/33/34 行），不重复惰性导入。
     return (SandboxTransportError, SkillActivityError, ToolAuthorityError, NativeArtifactPublishError,
             StandardBrowserError, StandardArtifactDownloadError, StandardRunStatusError,
             StandardRunCancelError, StandardMemoryError, StandardRememberError, StandardContextError, StandardCanvasError,
             StandardDocumentError, StandardSqlError, StandardScheduleError, StandardImageError,
-            StandardAudioError, SkillDraftError, StandardSubtaskError, McpExecutionError)
+            StandardAudioError, SkillDraftError, StandardSubtaskError, StandardAidtError, McpExecutionError)
 
 
 def _platform_invariant_errors():
@@ -341,21 +342,31 @@ def _platform_invariant_errors():
 
 
 def _tool_outcome_errors():
-    """「这个工具这次没做成」类失败：`_never_retry()` 去掉平台不变量之后的那一批。
+    """「这个工具这次没做成」类失败：`_never_retry()` 去掉平台不变量之后的那一批，
+    外加按实例声明 `retryable` 的 `StandardWebError`（#8935：`retryable=True` 已由内层
+    `ToolRetryMiddleware` 重试并在耗尽后走 `on_failure="continue"` 转为 ToolMessage；
+    `retryable=False` 则被 `ToolRetryMiddleware` 直接 re-raise 跳过 `on_failure`，若最外层
+    不兜住会直接掀翻整张图导致 `tool_call_unresolved`）。
 
-    ⚠ 从 `_never_retry()` 派生，不另抄一份清单——那份清单已经有两个副本由测试
-    机械核对，再抄第三份就是本仓头号病（同一事实声明在两处）。
+    ⚠ 仍从 `_never_retry()` 派生，不另抄第二份副作用工具清单。
     """
+    from .standard_web_tools import StandardWebError
     invariants = _platform_invariant_errors()
-    return tuple(error for error in _never_retry() if error not in invariants)
+    return (*tuple(error for error in _never_retry() if error not in invariants), StandardWebError)
 
 
 def _tool_failure_message(request, error: Exception) -> ToolMessage:
+    from .standard_web_tools import StandardWebError
     call = request.tool_call
     name = call.get("name", "tool")
+    reason = (
+        "(non-retryable web tool failure)"
+        if isinstance(error, StandardWebError)
+        else "(it may have side effects)"
+    )
     return ToolMessage(
         content=(f"Tool '{name}' failed and was not retried automatically "
-                 f"(it may have side effects): {error}"),
+                 f"{reason}: {error}"),
         tool_call_id=call.get("id"),
         name=name,
         status="error",

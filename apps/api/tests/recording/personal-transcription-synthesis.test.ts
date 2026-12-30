@@ -350,4 +350,35 @@ describe("synthesizePersonalTranscription (Realtime Pulse + Post-Session + Canva
     expect(res.meetingDynamics.estimatedMinutesSaved).toBeGreaterThanOrEqual(8);
     expect(res.meetingDynamics.estimatedMinutesSaved).toBeLessThanOrEqual(120);
   });
+
+  it("caps segment timestamps when multi-day wall-clock durationMs or [157:59:20] prefixes exist (#8935)", async () => {
+    const corruptedMultiDayText = [
+      "[157:59:20] Speaker: 嗯，我就很佩服这种无聊的时候喜欢考证。",
+      "[165:17:27] Speaker: 你会慢慢发现现在越来越规范了，这个证其实蛮吃香的。",
+      "[205:07:12] Speaker: 还在干嘛嘞？",
+    ].join("\n");
+    const record = {
+      ...sampleRecord,
+      sessionId: "00000000-0000-4000-8000-000000008935",
+      content: corruptedMultiDayText,
+      durationMs: 738_432_000, // ~205 hours wall-clock
+    };
+    const deps = createFakeDeps({
+      records: [record],
+      memberships: new Set([`${USER_1}:${ORG_A}`]),
+    });
+
+    const res = await synthesizePersonalTranscription(
+      deps,
+      { userId: USER_1, orgId: ORG_A },
+      C.operations.synthesizePersonalTranscription.in.parse({
+        sessionId: record.sessionId,
+      }),
+    );
+
+    expect(res.segments).toHaveLength(3);
+    expect(res.segments[0]!.speaker).toBe("Speaker");
+    expect(res.segments[0]!.text).not.toContain("[157:59:20]");
+    expect(res.segments.every((s) => s.startMs < 3_600_000)).toBe(true);
+  });
 });

@@ -55,6 +55,7 @@ MCP 接线、模型路由、context-pack、provenance；不含对话 UI 本身�
 3. 交付：`verify --sprint` 门控；PR 描述里写清对上述契约的影响面。
 
 ## 踩坑与经验（append-only，最新在上）
+- 2026-12-31（#8935）：原生图 `_ReportToolOutcomeFailures` 的捕获列表若只从 `_never_retry()` 派生，会漏掉按实例声明 `retryable` 的 `StandardWebError`——当 `retryable=False`（模型传 `domains: null`/非法参数、401/403 出站拒绝、400 或响应超限）时，`ToolRetryMiddleware` 直接 re-raise 跳过 `on_failure="continue"`，外层未兜住就会直接掀翻整张图、留下未闭合工具调用（`tool_call_unresolved`）。同时裸 JSON Schema `StructuredTool` 需在 `_invoke` 前剥离可选参数 `None` 并对入参校验报错单独归因，且 `self_hosted_runtime` 异常退出前需尽力写入 `NATIVE_SNAPSHOT_EVENT` 以避免终态读重挂载沙箱。
 - 2026-12-06：Windows 桌面预装 Python 使用系统默认编码时，带中文的生成契约应显式以 UTF-8 读取。`UnicodeDecodeError` 继承自 `ValueError`，运行入口应让解码错误走服务端故障处理，并用实际模块导入和 HTTP 测试覆盖（issue #7901）。
 - 2026-11-20：阶段 Skill 的“学生先做”原则需补可操作的空白开场、按已有材料续接、单项修订及显式成果确认；固定包升级必须保留旧字节与旧线程 pin，并追加可信上下文坐标。指令检查、独立 agent 作答与真实原生模型验收分别留证，不能相互替代（[六步交互修订](../../../docs/evidence/aidt-native/skill-ux-20261120/README.md)；关联 PR #6767）。
 - 2026-11-18（#6715）：AIDT 已改为全环境默认可见并自动引导技能包；旧 Web/API 模块开关不再隐藏它，发布工作流不再提供 opt-in 或历史配置激活选项。入口可见性不替代原有组织/项目鉴权，复用旧 immutable tag 也不会更新旧镜像代码。

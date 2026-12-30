@@ -24,7 +24,7 @@ const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const PHONE_RE = /(?:\+?\d{1,3}[-\s]?)?\d{3,4}[-\s]?\d{3,4}[-\s]?\d{3,4}/g;
 const SECRET_RE = /\b(?:sk-[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,})\b/g;
 const ID_CARD_RE = /\b(?:\d{17}[\dXx]|\d{16,19})\b/g;
-const TS_PREFIX_RE = /^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*(.*)$/;
+const TS_PREFIX_RE = /^\[(\d{1,4}:\d{2}(?::\d{2})?)\]\s*(.*)$/;
 const NON_SPEAKER_LABEL_RE =
   /^(?:https?|decision|decided|agreed|action|action item|todo|next step|risk|blocker|concern|pain point|issue|dependency|assumption|question|结论|决策|决议|待办|行动项|风险|风险提示|阻塞|当前阻塞问题|外部依赖|前提假设|痛点|问题)(?:\s*[（(][^）)]*[）)])?$/i;
 const SPEAKER_RE = /^([A-Za-z0-9\u4e00-\u9fa5][A-Za-z0-9\u4e00-\u9fa5 .·_'()（）/-]{0,36}?)[:：]\s*(.+)$/;
@@ -170,7 +170,8 @@ export function buildTimelineSegmentsFromFinalized(params: {
   if (!raw) return [];
 
   const rawLines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const maxPlausibleSpokenMs = Math.max(14_400_000, raw.length * 2_500);
+  // Plausible spoken duration bound (#8935): 5 min floor for short paused clips, ~40 chars/min spoken allowance, 4h ceiling
+  const maxPlausibleSpokenMs = Math.min(14_400_000, Math.max(300_000, raw.length * 1_500));
   const totalDuration =
     params.durationMs && params.durationMs > 0 && params.durationMs <= maxPlausibleSpokenMs
       ? params.durationMs
@@ -216,14 +217,18 @@ export function buildTimelineSegmentsFromFinalized(params: {
     })
     .filter((item) => item.text.length > 0);
 
-  const allZeroTs = parsed.every((p) => !p.hasExplicitTs) && parsed.length > 1;
-  const stepMs = allZeroTs
+  const maxExplicitTs = parsed.reduce((max, p) => (p.hasExplicitTs ? Math.max(max, p.startMs) : max), 0);
+  const implausibleExplicitTs = maxExplicitTs > maxPlausibleSpokenMs;
+  const useFallbackPacing = (parsed.every((p) => !p.hasExplicitTs) || implausibleExplicitTs) && parsed.length > 1;
+  const stepMs = useFallbackPacing
     ? Math.max(5_000, Math.floor((totalDuration > 0 ? totalDuration : parsed.length * 15_000) / parsed.length))
     : 0;
 
   return parsed.map((p, idx) => {
-    const startMs = p.hasExplicitTs ? p.startMs : idx * stepMs;
-    const nextStart = parsed[idx + 1]?.hasExplicitTs ? parsed[idx + 1]?.startMs : undefined;
+    const hasValidExplicitTs = p.hasExplicitTs && !implausibleExplicitTs;
+    const startMs = hasValidExplicitTs ? p.startMs : idx * stepMs;
+    const nextStart =
+      !implausibleExplicitTs && parsed[idx + 1]?.hasExplicitTs ? parsed[idx + 1]?.startMs : undefined;
     const endMs =
       nextStart && nextStart > startMs
         ? nextStart

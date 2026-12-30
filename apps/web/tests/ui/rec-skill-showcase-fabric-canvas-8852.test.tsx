@@ -46,6 +46,7 @@ vi.mock("@/lib/chat-board-targets", () => ({
 import { RealtimeTranscriptionWorkspace } from "@/components/rec/realtime-transcription-workspace";
 import { buildTranscriptFabricMarkdown } from "@/lib/transcript-fabric-markdown";
 import { synthesizeLocalTranscriptFallback } from "@/lib/transcript-local-synthesis";
+import { buildChatSkillTranscriptPrompt } from "@/lib/transcript-skill-runner";
 
 const FILE_MAINTENANCE_BOILERPLATE =
   "这个 skill 的内容是文件形式（导入 / 由文件浏览器维护），不是声明式契约表单——查看/编辑源码请点卡片上的「编辑源码」。";
@@ -360,5 +361,34 @@ describe("Recording Skill Showcase Preview, Embedded fabric-markdown Canvas & Bo
     });
     expect(flow.fenceLang).toBe("mermaid");
     expect(flow.markdown).toContain("flowchart LR");
+  });
+
+  it("prevents [157:59:20]~[205:07:12] multi-day timestamps when launching Chat with 免费多引擎搜索 (#8935)", () => {
+    const multiDayLines = [
+      "[157:59:20] Speaker: 嗯，我就很能，我就很佩服这种闲的无聊的时候，就是喜欢考证。",
+      "[165:17:27] Speaker: 你会慢慢发现现在越来越规范了，这个证其实蛮吃香的。",
+      "[205:07:12] Speaker: 还在还在干嘛嘞？",
+    ].join("\n");
+
+    const synthesis = synthesizeLocalTranscriptFallback({
+      sessionId: "rec-2026-12-04",
+      title: "语音转录 2026-12-04 20:15",
+      finalizedText: multiDayLines,
+      durationMs: 738_432_000,
+    });
+
+    const prompt = buildChatSkillTranscriptPrompt({
+      skillName: "免费多引擎搜索",
+      title: "语音转录 2026-12-04 20:15",
+      finalizedText: multiDayLines,
+      synthesis,
+      redactPii: false,
+      locale: "zh-CN",
+    });
+
+    expect(prompt).not.toContain("[157:59:20]");
+    expect(prompt).not.toContain("[205:07:12]");
+    expect(prompt).toContain("[00:00] Speaker:");
+    expect(prompt).toContain("[00:15] Speaker:");
   });
 });

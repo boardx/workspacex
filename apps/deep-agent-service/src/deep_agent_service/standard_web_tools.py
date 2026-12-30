@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import quote,urlsplit
 import httpx
 from jsonschema import Draft7Validator,FormatChecker
+from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
 from langchain.tools import ToolRuntime
 from langchain_core.tools import StructuredTool
 from langchain_core.messages import ToolMessage
@@ -58,12 +59,51 @@ async def _failure_text(response):
         reason='unknown'
     return _GUIDANCE[reason].replace('{status}',str(upstream) if upstream is not None else 'an error status')
 
+_OPTIONAL_TOOL_ARGS={
+    'web_search':frozenset({'domains','limit','timeRange','mode'}),
+    'fetch_url':frozenset(),
+}
+
+def _normalize_tool_args(name,args):
+    """Strip explicit None on optional schema fields and normalize domain hostnames (#8935).
+
+    StructuredTool receives a raw JSON Schema dict rather than a Pydantic model, so
+    LLM tool calls carrying `{"domains": null, "limit": null, "timeRange": null}` or
+    URL-shaped domain filters (`["https://Example.com/"]`) reach `_invoke` verbatim.
+    """
+    if not isinstance(args,dict):return args
+    optional=_OPTIONAL_TOOL_ARGS.get(name,frozenset())
+    cleaned={k:v for k,v in args.items() if not (v is None and k in optional)}
+    if name=='web_search' and isinstance(cleaned.get('domains'),list):
+        if len(cleaned['domains'])==0:
+            cleaned.pop('domains',None)
+        elif all(isinstance(item,str) for item in cleaned['domains']):
+            domains=[]
+            for item in cleaned['domains']:
+                raw=item.strip().lower()
+                if raw.startswith(('http://','https://')):
+                    host=(urlsplit(raw).hostname or '').strip().lower().rstrip('.')
+                    domains.append(host or raw)
+                else:
+                    domains.append(raw.rstrip('/.'))
+            cleaned['domains']=domains
+    return cleaned
+
 async def _invoke(name,args,runtime):
     try:
+        normalized_args=_normalize_tool_args(name,args)
+        try:
+            Draft7Validator(_SCHEMA['tools'][name]['input'],format_checker=FormatChecker()).validate(normalized_args)
+        except JsonSchemaValidationError as exc:
+            field='.'.join(str(part) for part in exc.path) or 'arguments'
+            raise StandardWebError(
+                f"Invalid arguments for {name} ({field}: {exc.message}). "
+                "Adjust the tool arguments to match the schema and call again.",
+                retryable=False) from None
         callback=runtime.config['configurable']['run_control_callback']
         base=callback['base_url'].rstrip('/');parsed=urlsplit(base)
         if parsed.scheme not in ('https','http') or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:raise ValueError()
-        body={'orgId':callback['org_id'],'attemptId':callback['attempt_id'],'leaseEpoch':callback['lease_epoch'],'toolCallId':runtime.tool_call_id,'toolName':name,'toolArgs':args}
+        body={'orgId':callback['org_id'],'attemptId':callback['attempt_id'],'leaseEpoch':callback['lease_epoch'],'toolCallId':runtime.tool_call_id,'toolName':name,'toolArgs':normalized_args}
         if callback.get('permission_request_id') is not None:body['permissionRequestId']=callback['permission_request_id']
         Draft7Validator(_SCHEMA['input'],format_checker=FormatChecker()).validate(body)
         url=f"{base}/internal/agent-runs/{quote(callback['run_id'],safe='')}/standard-web/invoke"
