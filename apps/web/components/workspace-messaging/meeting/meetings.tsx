@@ -17,9 +17,12 @@ import { ApiError } from "@/lib/api-client";
 import { acquireWorkspaceYjsClient, type WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 import { listActiveHuddles } from "@/lib/workspace-messaging/api";
 import { joinMeeting, leaveMeeting, listMeetings, previewInstantMeeting, type HuddleSession } from "@/lib/workspace-messaging/meeting-api";
+import type { MeetingCamera } from "@/lib/workspace-messaging/meeting-camera";
 import { MeetingCall } from "@/lib/workspace-messaging/meeting-call";
 import { useMeetingSession, type MeetingWindowProps } from "./meeting-session";
 import { MeetingTaskProvider } from "./meeting-task-provider";
+import { readTicket } from "./meeting-link";
+import { InvitationProblem, type InviteFailure } from "./invitation-problem";
 import { Modal } from "./common";
 import { Lobby, type Intent, type QuickDirectory } from "./lobby";
 import { History, Report } from "./report";
@@ -135,6 +138,8 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
   ref,
 ) {
   const [intent, setIntent] = React.useState<Intent>();
+  const [problem, setProblem] = React.useState<InviteFailure>();
+  const [attempt, retry] = React.useReducer((n: number) => n + 1, 0);
   const [query, setQuery] = React.useState("");
   const [spatial, setSpatial] = React.useState<HuddleSession>();
   const [joiningSpatial, setJoiningSpatial] = React.useState(false);
@@ -176,17 +181,35 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       else setHistory(room);
     },
   }));
+  const consume = React.useCallback(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.toString() !== query) return;
+    if (url.searchParams.get("room")?.replace(/\\$/, "") === url.searchParams.get("meeting")) {
+      url.searchParams.delete("room");
+    }
+    url.searchParams.delete("meeting");
+    url.searchParams.delete("invite");
+    window.history.replaceState(null, "", url);
+  }, [query]);
   const link = new URLSearchParams(query);
-  const linkedRoom = link.get("room") === link.get("meeting") ? null : link.get("room");
+  const linkedRoom = link.has("invite") || link.get("room")?.replace(/\\$/, "") === link.get("meeting")
+    ? null : link.get("room");
   React.useEffect(() => {
     if (linkedRoom) selectLinkedRoom?.(linkedRoom);
   }, [linkedRoom, selectLinkedRoom]);
   React.useEffect(() => {
     const params = new URLSearchParams(query);
-    const roomId = params.get("room"),
-      expectedId = params.get("meeting"),
-      reportId = params.get("report");
-    if (!roomId || (!expectedId && !reportId)) return;
+    const ticket = readTicket(params.get("invite") ?? "");
+    const reportId = params.get("report");
+    const expectedId = ticket?.id ?? params.get("meeting");
+    const roomId = ticket ? (ticket.standalone ? ticket.id : null) : params.get("room")?.replace(/\\$/, "");
+    if (!params.has("invite") && !expectedId && !reportId) return;
+    if ((params.has("invite") && (!ticket || params.has("meeting") || params.has("room") || reportId)) ||
+        ["invite", "meeting", "room"].some((key) => params.getAll(key).length > 1)) {
+      setProblem("invalid");
+      return;
+    }
+    if (!ticket && (!roomId || (!expectedId && !reportId))) return;
     if (local) {
       setNeedsCloud(true);
       return;
@@ -207,43 +230,49 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
     setMessage("");
     setSpatial(undefined);
     setIntent(undefined);
-    // Standalone invitations carry the full meeting UUID, never just its
-    // short display number. They do not require a conversation directory.
-    const lookup = roomId === expectedId
+    setProblem(undefined);
+    const standalone = !!expectedId && roomId === expectedId;
+    const lookup = standalone
       ? previewInstantMeeting(token, expectedId, request.signal)
           .then((item) => ({ items: [item] }))
           .catch((error: unknown) => {
-            if (error instanceof ApiError && error.reasonCode === "ROOM_NOT_FOUND") return { items: [] };
+            // Some deployments omit the optional reason code on a 404.
+            if (error instanceof ApiError && (error.status === 404 || error.reasonCode === "ROOM_NOT_FOUND")) {
+              return { items: [] };
+            }
             throw error;
           })
       : listActiveHuddles(token, request.signal);
     void lookup
       .then(async ({ items }) => {
         if (request.signal.aborted || host?.roomId) return;
-        const meeting = items.find((m) => m.active && m.roomId === roomId && m.huddleId === expectedId);
+        const meeting = items.find((m) => m.active && m.huddleId === expectedId &&
+          (!roomId || m.roomId === roomId) && !!m.standalone === standalone && (!ticket || m.meeting));
         if (!meeting) {
-          // Only the server's attendee-scoped history can confirm that this invitation ended.
+          // Only an attendee's own history can confirm that a meeting ended.
           let ended = false;
           try {
-            const past = await listMeetings(token, roomId, request.signal);
+            const past = await listMeetings(token, roomId ?? undefined, request.signal);
             ended = past.some((m) =>
-              m.roomId === roomId && m.huddleId === expectedId && !!(m.endedAt || m.interrupted),
+              (!roomId || m.roomId === roomId) && m.huddleId === expectedId && !!(m.endedAt || m.interrupted),
             );
           } catch {
             // Missing access and inaccessible history must not disclose meeting details.
           }
           if (request.signal.aborted || host?.roomId) return;
-          setMessage(ended && expectedId
-            ? { endedMeeting: expectedId }
-            : "会议已结束或你没有此会话的访问权限。");
+          if (ended && expectedId) {
+            consume();
+            setMessage({ endedMeeting: expectedId });
+          } else setProblem("access");
           return;
         }
+        consume();
         if (!meeting.meeting) {
           setSpatial(meeting);
           return;
         }
         setIntent({
-          roomId,
+          roomId: meeting.roomId,
           expectedId: meeting.huddleId,
           codeId: meeting.planId ?? meeting.huddleId,
           roomName: meeting.roomName,
@@ -252,20 +281,15 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
           count: meeting.participants.length || undefined,
         });
       })
-      .catch(() => {
-        if (!request.signal.aborted) setMessage("无法读取邀请，请检查网络并重新打开链接。");
-      })
-      .finally(() => {
-        // Consume just this invitation so clicking the same notification again reopens its preview.
-        const url = new URL(window.location.href);
-        if (request.signal.aborted || url.searchParams.toString() !== query) return;
-        url.searchParams.delete("meeting");
-        if (roomId === expectedId) url.searchParams.delete("room");
-        window.history.replaceState(null, "", url);
+      .catch((error: unknown) => {
+        if (request.signal.aborted) return;
+        const status = error instanceof ApiError ? error.status : 0;
+        setProblem(status === 401 ? "login" : status === 403 || status === 404 ? "access" :
+          status === 400 ? "invalid" : "network");
       });
     return () => request.abort();
-  }, [local, token, query, blocked, host]);
-  async function enter(stream: MediaStream, title: string, record: boolean, mirrorPreview: boolean, intent: Intent) {
+  }, [local, token, query, blocked, host, attempt, consume]);
+  async function enter(stream: MediaStream, title: string, record: boolean, mirrorPreview: boolean, intent: Intent, camera?: MeetingCamera) {
     if (!client || !connected || host?.roomId)
       throw new Error("会议服务尚未连接，请稍后重试。");
     beforeJoin?.();
@@ -296,7 +320,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
         const unsubscribe = lease.client.subscribeRoom(meeting.roomId);
         const release = () => { unsubscribe(); lease.release(); };
         try {
-          const call = new MeetingCall(token, selfId, lease.client, meeting, stream, record, finished);
+          const call = new MeetingCall(token, selfId, lease.client, meeting, stream, record, finished, camera);
           return { call, client: lease.client, release, mirror: mirrorPreview };
         } catch (error) {
           release();
@@ -346,6 +370,12 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
             <EditionSwitch />
           </DialogContent>
         </Dialog>
+      )}
+      {problem && (
+        <InvitationProblem problem={problem} retry={retry} close={() => {
+          setProblem(undefined);
+          consume();
+        }} />
       )}
       {message && (
         <Modal title="会议提示" close={() => setMessage("")}>

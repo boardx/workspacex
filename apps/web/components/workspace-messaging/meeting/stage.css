@@ -123,6 +123,24 @@
   display: flex;
   gap: 12px;
 }
+.mt-bar .mt-number {
+  flex: none;
+  min-height: 30px;
+  font-variant-numeric: tabular-nums;
+  background: #ffffff0d;
+  color: var(--light);
+  padding: 4px 9px;
+}
+.mt-bar .mt-number span,
+.mt-bar .mt-number svg {
+  color: var(--sub);
+}
+@media (max-width: 900px) {
+  .mt-bar .mt-number span { display: none; }
+}
+@media (max-width: 660px) {
+  .mt-bar .mt-number { display: none; }
+}
 .mt-code {
   display: flex;
   gap: 8px;
@@ -132,6 +150,9 @@
   margin: 15px 0;
 }
 .mt-code b {
+  font-size: 21px;
+  margin-left: 6px;
+  letter-spacing: .03em;
   font-variant-numeric: tabular-nums;
   user-select: all;
 }

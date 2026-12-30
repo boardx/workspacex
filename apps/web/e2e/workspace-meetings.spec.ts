@@ -655,7 +655,7 @@ test("独立快速会议可直接确认，改名后跨模块保持同一双向�
     await expect(p.getByTestId("lobby-mic")).toHaveAttribute("aria-pressed", "true");
   };
   try {
-    await Promise.all([signIn(page, users.email, users.password), signIn(peer, users.memberEmail, users.memberPassword)]);
+    await signIn(page, users.email, users.password);
     await id("rail-workspace-meetings").click();
     await id("open-quick").click();
     await expect(id("quick-room")).toHaveCount(0);
@@ -670,12 +670,20 @@ test("独立快速会议可直接确认，改名后跨模块保持同一双向�
     await expect(id("meeting-chat")).toHaveCount(0);
     await id("meeting-invite").click();
     const link = await page.getByLabel("会议链接").inputValue();
-    const query = new URL(link).searchParams;
-    expect(query.get("room")).toBeTruthy();
-    expect(query.get("room")).toEqual(query.get("meeting"));
+    expect(new URL(link).pathname).toMatch(/^\/m\/[\w-]{22}$/);
+    const number = (await id("stage-meeting-code").innerText()).replace(/\D/g, "");
+    expect(number).toMatch(/^[1-9]\d{8}$/);
+    await expect(page.locator(".mt-code b")).toHaveText(number.match(/.../g)!.join(" "));
+    await shot("invitation");
     await page.getByRole("button", { name: "关闭", exact: true }).last().click();
+    // A fresh context first has to authenticate. The invitation must survive the redirect.
     await peer.goto(link);
+    await peer.getByTestId("login-email").fill(users.memberEmail);
+    await peer.getByTestId("login-password").fill(users.memberPassword);
+    await peer.getByTestId("login-submit").click();
     await expect(peer.getByLabel("会议主题")).toHaveValue(title, { timeout: 60000 });
+    await expect(peer.getByTestId("lobby-meeting-code")).toContainText(number.match(/.../g)!.join(" "));
+    await peer.screenshot({ path: info.outputPath("invite-after-login.png") });
     await cameraAndMic(peer);
     await peer.getByTestId("join-meeting").click();
     await expect(peer.getByTestId("meeting-tile")).toHaveCount(2);
@@ -732,6 +740,83 @@ test("独立快速会议可直接确认，改名后跨模块保持同一双向�
     await expect(history).toBeVisible({ timeout: 60000 });
   } catch (error) {
     await Promise.allSettled([shot("host-error"), peer.screenshot({ path: info.outputPath("peer-error.png") })]);
+    throw error;
+  } finally {
+    await peer.close();
+  }
+});
+
+test("9 位号与旧邀请可加入同一场，虚化及自定义背景随视频发送", async ({ page, browser, baseURL }, info) => {
+  const peer = await browser.newPage({ baseURL, locale: "zh-CN" });
+  const id = (key: string) => page.getByTestId(key);
+  const shot = (key: string) => page.screenshot({ path: info.outputPath(key + ".png") });
+  try {
+    await Promise.all([signIn(page, users.email, users.password), signIn(peer, users.memberEmail, users.memberPassword)]);
+    await page.goto("/workspace/meetings");
+    await id("open-quick").click();
+    const title = await page.getByLabel("会议主题").inputValue();
+    await id("lobby-cam").click();
+    await expect(id("lobby-camera-size")).toContainText("×");
+    await id("background-blur").click();
+    await expect(id("background-blur")).toHaveAttribute("aria-pressed", "true");
+    await shot("blur-preview");
+    const started = page.waitForResponse((response) => response.url().endsWith("/messaging/meetings/instant"));
+    await id("join-meeting").click();
+    const { huddleId } = await (await started).json() as { huddleId: string };
+    await expect(id("stage-meeting-code")).toBeVisible();
+    const code = (await id("stage-meeting-code").innerText()).replace(/\D/g, "");
+    expect(code).toHaveLength(9);
+
+    // Previously issued links still work and do not open a different call.
+    await peer.goto("/workspace/meetings?room=" + huddleId + "&meeting=" + huddleId);
+    await expect(peer.getByLabel("会议主题")).toHaveValue(title);
+    await peer.getByRole("button", { name: "取消", exact: true }).click();
+    await peer.getByTestId("open-join").click();
+    await peer.getByTestId("join-id").fill(code);
+    await peer.getByTestId("join-next").click();
+    await expect(peer.getByLabel("会议主题")).toHaveValue(title);
+    await peer.getByTestId("join-meeting").click();
+    await expect(id("meeting-tile")).toHaveCount(2);
+    const remote = peer.locator(".mt-tile video:not(.mirror)");
+    const frames = () => remote.evaluate((v: HTMLVideoElement) => v.getVideoPlaybackQuality().totalVideoFrames);
+    await expect.poll(frames).toBeGreaterThan(2);
+    await id("meeting-background").click();
+    await expect(id("background-blur")).toHaveAttribute("aria-pressed", "true");
+    // A solid custom background lets us check actual decoded WebRTC pixels. A
+    // local preview-only effect, black video or raw fake-camera stream must fail.
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 640;
+      canvas.height = 360;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#a12be3";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL().split(",")[1]!;
+    });
+    const receivedColor = () => remote.evaluate((video: HTMLVideoElement) => {
+      if (video.readyState < 2) return false;
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(video, 0, 0, 20, 12);
+      const [r, g, b] = ctx.getImageData(1, 1, 1, 1).data;
+      return Math.abs(r! - 161) < 25 && Math.abs(g! - 43) < 25 && Math.abs(b! - 227) < 25;
+    });
+    await id("background-file").setInputFiles({ name: "violet.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+    await expect(id("background-image")).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(receivedColor).toBe(true);
+    await shot("custom-camera");
+    await peer.screenshot({ path: info.outputPath("received-background.png") });
+    await id("background-none").click();
+    await expect(id("background-none")).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(receivedColor).toBe(false);
+    const before = await frames();
+    await expect.poll(frames).toBeGreaterThan(before);
+    await page.getByRole("button", { name: "完成", exact: true }).click();
+    await id("meeting-end").click();
+    await id("end-for-all").click();
+    await expect(id("meeting-report")).toBeVisible();
+  } catch (error) {
+    await Promise.allSettled([shot("fx-error"), peer.screenshot({ path: info.outputPath("fx-peer.png") })]);
     throw error;
   } finally {
     await peer.close();

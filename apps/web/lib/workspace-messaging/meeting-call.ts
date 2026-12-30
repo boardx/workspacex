@@ -1,4 +1,5 @@
 "use client";
+import type { MeetingCamera } from "./meeting-camera";
 import { MeetingAsr } from "./meeting-asr";
 import { MeetingMedia, type MeetingMediaState } from "./meeting-media";
 import type { WorkspaceYjsClient } from "./yjs-client";
@@ -74,6 +75,7 @@ export class MeetingCall {
     stream: MediaStream,
     record: boolean,
     private finished: (id?: string, reason?: string) => void,
+    camera?: MeetingCamera,
   ) {
     const { huddleId, roomId } = session;
     const self = session.participants.find((p) => p.userId === selfId);
@@ -97,6 +99,7 @@ export class MeetingCall {
       ended: false,
     };
     this.media = new MeetingMedia({
+      camera,
       client,
       roomId,
       meetingId: huddleId,

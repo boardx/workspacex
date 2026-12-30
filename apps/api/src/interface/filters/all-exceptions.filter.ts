@@ -473,6 +473,8 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; mi
   const friendError = [listColleagues, listFriends, requestFriend, resolveFriendRequest]
     .flatMap((operation) => operation.err).find((code) => code === raw);
   if (friendError) return { reasonCode: friendError };
+  const inviteError = workspaceMessaging.operations.resolveInstantMeeting.err.find((code) => code === raw);
+  if (inviteError) return { reasonCode: inviteError };
   if (raw === workspaceMessaging.MEETING_ALREADY_JOINED) return { reasonCode: raw };
 
   /**

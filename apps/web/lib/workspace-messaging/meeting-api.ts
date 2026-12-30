@@ -36,6 +36,12 @@ export async function joinMeeting(sessionToken: string, roomId: string, options:
   return op.out.parse(res);
 }
 
+export async function resolveInstantMeeting(sessionToken: string, code: string, signal?: AbortSignal): Promise<HuddleSession> {
+  const op = ops.resolveInstantMeeting;
+  const res = await apiRequest<unknown>(op.path, { sessionToken, signal, method: op.method, body: { code } });
+  return op.out.parse(res);
+}
+
 export async function previewInstantMeeting(sessionToken: string, huddleId: string, signal?: AbortSignal): Promise<HuddleSession> {
   const op = ops.previewInstantMeeting;
   const res = await apiRequest<unknown>(meetingPath(op.path, huddleId), { sessionToken, signal });

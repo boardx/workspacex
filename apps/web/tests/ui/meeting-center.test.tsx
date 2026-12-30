@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MeetingCenter } from "@/components/workspace-messaging/meeting/center";
 import { dateKey, offsetDate } from "@/components/workspace-messaging/meeting/center/schedule";
+import { instantAccess, meetingLink } from "@/components/workspace-messaging/meeting/meeting-link";
 import { meetingCode } from "@/components/workspace-messaging/meeting/meeting-code";
 import { ApiError } from "@/lib/api-client";
 import type { HuddleSession, MeetingPlan } from "@/lib/workspace-messaging/meeting-api";
@@ -10,6 +11,7 @@ const api = vi.hoisted(() => ({
   listMeetingPlans: vi.fn(),
   listMeetings: vi.fn(),
   previewInstantMeeting: vi.fn(),
+  resolveInstantMeeting: vi.fn(),
   createMeetingPlan: vi.fn(),
   updateMeetingPlan: vi.fn(),
   cancelMeetingPlan: vi.fn(),
@@ -89,6 +91,7 @@ describe("独立会议中心", () => {
     expect(screen.getByTestId("join-next")).toBeDisabled();
     ui.rerender(<MeetingCenter {...props} liveStatus="failed" />);
     expect(screen.getByRole("alert")).toHaveTextContent("日程暂不可用");
+    expect(screen.getByTestId("join-next")).toBeEnabled();
     ui.rerender(<MeetingCenter {...props} active={[live]} />);
     click("join-next");
     expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ expectedId: "live" }));
@@ -451,19 +454,19 @@ describe("快速入会与预约管理", () => {
   const link = window.location.origin + "/workspace/meetings?room=" + id + "&meeting=" + id;
   const instant: HuddleSession = { ...live, huddleId: id, roomId: id, standalone: true, planId: undefined };
 
-  it("copies an actionable private invitation link in place of the agenda code", async () => {
+  it("shows the number and compact link together on the agenda and detail", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
     try {
       render(<MeetingCenter {...props} active={[instant]} />);
       const event = await screen.findByTestId("event-" + id);
-      expect(event).not.toHaveTextContent(meetingCode(id));
+      expect(event).toHaveTextContent(meetingCode(id));
       click("copy-link-" + id);
       await screen.findByText("邀请已复制");
-      expect(writeText).toHaveBeenCalledWith(link);
+      expect(writeText).toHaveBeenCalledWith(meetingLink(id, true));
       click("detail-" + id);
       const detail = screen.getByRole("dialog", { name: "会议详情" });
-      expect(detail).not.toHaveTextContent("会议号");
+      expect(detail).toHaveTextContent(meetingCode(id));
       expect(within(detail).getByText("复制邀请链接")).toBeVisible();
     } finally {
       vi.unstubAllGlobals();
@@ -478,12 +481,40 @@ describe("快速入会与预约管理", () => {
     await waitFor(() => expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ expectedId: id })));
   });
 
-  it("checks a private invitation only after submitting its full link, never via a short code", async () => {
+  it("accepts a standalone number after explicit submit and checks the returned number", async () => {
+    api.resolveInstantMeeting.mockResolvedValueOnce({ ...instant, huddleId: "wrong", roomId: "wrong" })
+      .mockResolvedValueOnce(instant);
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("empty");
+    click("open-join");
+    fill("join-id", meetingCode(id));
+    expect(api.resolveInstantMeeting).not.toHaveBeenCalled();
+    click("join-next");
+    expect(await screen.findByRole("alert")).toHaveTextContent("没有访问权限");
+    expect(props.open).not.toHaveBeenCalled();
+    click("join-next");
+    await waitFor(() => expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ expectedId: id })));
+    expect(api.resolveInstantMeeting).toHaveBeenCalledWith("one", meetingCode(id).replaceAll(" ", ""), expect.any(AbortSignal));
+  });
+
+  it("accepts compact links with a numeric title and rejects a conflicting meeting number", async () => {
+    api.previewInstantMeeting.mockResolvedValueOnce(instant);
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("empty");
+    const text = "订单 123456789 复盘\n会议号 " + meetingCode(id) + "\n" + instantAccess + "\n" + meetingLink(id, true);
+    byCode(text.replace(meetingCode(id), "999 999 999"));
+    expect(screen.getByRole("alert")).toHaveTextContent("不一致");
+    expect(api.previewInstantMeeting).not.toHaveBeenCalled();
+    fill("join-id", text);
+    click("join-next");
+    await waitFor(() => expect(props.open).toHaveBeenCalledWith(expect.objectContaining({ expectedId: id })));
+  });
+
+  it("checks a legacy private invitation only after submitting its full link", async () => {
     api.previewInstantMeeting.mockResolvedValue(instant);
     render(<MeetingCenter {...props} />);
     await screen.findByTestId("empty");
-    byCode(meetingCode(id));
-    expect(screen.getByRole("alert")).toHaveTextContent("没有访问权限");
+    click("open-join");
     for (const bad of [
       link.replace("room=" + id, "room=other"), link + "&meeting=" + id,
       link.replace(window.location.origin, "https://external.invalid"), "会议号 123 456 789\n" + link,
