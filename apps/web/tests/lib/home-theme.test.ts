@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { homeConfig } from "@repo/contracts";
 import { homeThemeStyle, paletteFromPixels } from "@/lib/home-theme";
-import { toFormState, toUpdateInput, validateForm } from "@/components/org-admin/home-config-form-model";
+import { formToPreviewConfig, toFormState, toUpdateInput, validateForm } from "@/components/org-admin/home-config-form-model";
 import type { HomeConfig } from "@/lib/live-home-config";
 
 const config: HomeConfig = {
@@ -38,6 +38,18 @@ describe("organization homepage brand palette", () => {
     expect(style["--primary-foreground"]).toBe("240 6% 8.4%");
     expect(style["--secondary-foreground"]).toBe("0 0% 100%");
     expect(style["--destructive-hover"]).toBe(style["--destructive"]);
+    expect(style["--action"]).toBe(style["--primary"]);
+    expect(style["--action-foreground"]).toBe("240 6% 8.4%");
+    expect(style["--action-hover"]).toBe(style["--primary-hover"]);
     expect(homeThemeStyle(null)).toEqual({});
+    expect(homeThemeStyle(undefined)).toEqual({});
+  });
+  it("preserves null themeColors in admin preview and payload until an organization explicitly customizes colors", () => {
+    const uncustomized = toFormState({ ...config, themeColors: null });
+    expect(toUpdateInput(uncustomized).themeColors).toBeNull();
+    expect(formToPreviewConfig(uncustomized, "o1").themeColors).toBeNull();
+    uncustomized.themeColors.primary = "#1B5E7A";
+    expect(toUpdateInput(uncustomized).themeColors?.primary).toBe("#1B5E7A");
+    expect(formToPreviewConfig(uncustomized, "o1").themeColors?.primary).toBe("#1B5E7A");
   });
 });

@@ -45,7 +45,7 @@ export function HomeThemeSection({ orgId, form, onChange, assetBusy, onBusyChang
 
   async function generate(source: string) {
     const colors = await paletteFromImage(source);
-    onChange({ ...latest.current, themeColors: colors });
+    onChange({ ...latest.current, themeColors: colors, hasCustomTheme: true });
     setMessage(() => (locale: Locale) => translate(locale, "homeConfig.themeGenerated"));
   }
   async function pick(event: React.ChangeEvent<HTMLInputElement>) {
@@ -67,7 +67,7 @@ export function HomeThemeSection({ orgId, form, onChange, assetBusy, onBusyChang
       if (!active.current) return;
       await updateOrganization({ orgId, avatarArtifactId: uploaded.orgAvatarArtifactId });
       invalidateOrgAvatar(orgId);
-      onChange({ ...latest.current, themeColors: colors });
+      onChange({ ...latest.current, themeColors: colors, hasCustomTheme: true });
       setMessage(() => (locale: Locale) => translate(locale, "homeConfig.logoUpdated"));
     } catch (err) { setError(() => (locale: Locale) => describeHomeConfigFailure(err, locale)); }
     finally { if (local) URL.revokeObjectURL(local); setBusy(false); }
@@ -118,7 +118,7 @@ export function HomeThemeSection({ orgId, form, onChange, assetBusy, onBusyChang
           const valid = isValidBannerColor(value);
           const update = (next: string) => {
             setMessage(null);
-            onChange({ ...form, themeColors: { ...form.themeColors, [key]: next } });
+            onChange({ ...form, themeColors: { ...form.themeColors, [key]: next }, hasCustomTheme: true });
           };
           return (
             <div key={key} className="flex min-w-0 flex-col gap-2 text-center text-11 text-muted-foreground">
@@ -149,19 +149,21 @@ export function HomeThemeSection({ orgId, form, onChange, assetBusy, onBusyChang
       {Object.values(form.themeColors).some((value) => !isValidBannerColor(value)) && (
         <p role="alert" id="home-theme-invalid" data-testid="err-theme-colors" className="text-12 text-destructive">{t("homeConfig.themeInvalid")}</p>
       )}
-      <div style={homeThemeStyle(form.themeColors)} className="rounded-xl bg-muted/50 p-4" data-testid="home-theme-preview">
-        <p className="mb-3 text-12 font-semibold">{t("homeConfig.colorPreview")}</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-24 font-semibold">Aa</span>
-          <span className="rounded-control bg-primary px-4 py-2 text-primary-foreground">{t("homeConfig.primaryButton")}</span>
-          <span className="rounded-lg bg-secondary px-4 py-2 text-12 text-secondary-foreground">{t("homeConfig.theme.secondary")}</span>
-          <span className="rounded-lg bg-accent px-4 py-2 text-12 text-accent-foreground">{t("homeConfig.theme.accent")}</span>
+      {form.hasCustomTheme !== false ? (
+        <div style={homeThemeStyle(form.themeColors)} className="rounded-xl bg-muted/50 p-4" data-testid="home-theme-preview">
+          <p className="mb-3 text-12 font-semibold">{t("homeConfig.colorPreview")}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-24 font-semibold">Aa</span>
+            <span className="rounded-control bg-primary px-4 py-2 text-primary-foreground">{t("homeConfig.primaryButton")}</span>
+            <span className="rounded-lg bg-secondary px-4 py-2 text-12 text-secondary-foreground">{t("homeConfig.theme.secondary")}</span>
+            <span className="rounded-lg bg-accent px-4 py-2 text-12 text-accent-foreground">{t("homeConfig.theme.accent")}</span>
+          </div>
         </div>
-      </div>
-      <Button type="button" variant="ghost" size="sm" className="self-start" disabled={busy || defaultTheme}
+      ) : null}
+      <Button type="button" variant="ghost" size="sm" className="self-start" disabled={busy || (form.hasCustomTheme === false && defaultTheme) || (form.hasCustomTheme !== false && defaultTheme)}
         data-testid="home-theme-restore" onClick={() => {
           setMessage(null);
-          onChange({ ...form, themeColors: { ...homeConfig.DEFAULT_HOME_THEME } });
+          onChange({ ...form, themeColors: { ...homeConfig.DEFAULT_HOME_THEME }, hasCustomTheme: false });
         }}>{t("homeConfig.restoreTheme")}</Button>
       {message ? <p role="status" className="text-12 text-muted-foreground">{message(locale)}</p> : null}
       {error ? <p role="alert" className="text-12 text-destructive">{error(locale)}</p> : null}

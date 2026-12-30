@@ -51,6 +51,7 @@ description: >
 
 ## 踩坑与经验（append-only，最新在上）
 
+- 2026-12-30：组织首页未配置自定义主题（`themeColors: null`）时，后台配置表单与实时预览不得用 `DEFAULT_HOME_THEME` 蓝色静默覆盖 `null`，须保留 `hasCustomTheme` 区分默认品牌 `action` 玫粉与显式组织配色；同时 `orgId === null` 的后台紧凑预览不触发 `useLoad` 请求，首屏主行动点须按 `orgId !== null` 判定加载态并直接回退至首个启用快捷入口（[issue #8871](https://github.com/boardx/workspacex/issues/8871)）。
 - 2026-12-02：多组织登录回执首项须与 bearer 的当前组织一致。显式组织的项目列表成功、同一项目的成员接口返回 403 时，先核对会话组织。恢复已有选择走已鉴权的切组接口；Redis 心跳只更新活跃时间。（[issue #7244](https://github.com/boardx/workspacex/issues/7244)）
 - 2026-11-09：成员表的 overflow-x-auto 同时形成纵向裁切边界；绝对定位菜单提高 z-index 无效，应复用带 portal 与碰撞定位的共享浮层。保留 busy 时 aria-disabled 的焦点能力，并验证表格末行、窄屏、Esc 焦点及角色更新权限/409 不变（#6462；docs/testing/org-role-menu-6462）。
 - 2026-11-07: Guided research runtime public reason codes live in operation.err, not the older ResearchError enum. Match the canonical operation list and verify real HTTP 409 plus unknown/detail rejection (issue #6361 / PR #6372).

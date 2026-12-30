@@ -239,9 +239,25 @@
     /* @contrast neutral — PAPER brand text, separate from decorative logo and status colors */
     --brand-ink: 346 34% 36%;
     --brand-ink-foreground: 0 0% 100%;
+
+    /*
+     * 品牌低风险创作主操作与组织首页默认暖纸底（Refs #8867 / #8871，WorkspaceX-Brand.pdf 第 12–13、17 页）：
+     * 仅用于未配置组织自定义主题时的单一低风险创作入口，不替换全局 `--primary`（审批/权限/管理仍走深墨）。
+     */
+    /* @contrast neutral */
+    --action: 337.1 93.8% 44.3%;         /* #DB0758 玫粉主操作（配白字 5.02:1） */
+    --action-foreground: 0 0% 100%;      /* #FFFFFF */
+    --action-hover: 333.9 100% 36.1%;    /* #B80050 悬停（6.65:1） */
+
+    /* @contrast neutral */
+    --brand-surface: 30 100% 95.7%;      /* #FFF4E9 组织首页默认暖纸底 */
+    --brand-surface-foreground: 30 6% 12%; /* #201F1D（15.19:1） */
+
     /* @contrast none */
     --destructive-hover: 9 75% 34%;
     --ai-tint-hover: 247 60% 92%;
+    --action-active: 335.7 96% 29.2%;    /* #92033D 按下（9.13:1） */
+    --control-outline: 16 4.5% 52%;      /* #8A827F 关键控件边界（白底 3.76:1 / 暖纸底 3.47:1） */
 
   }
 
@@ -347,9 +363,21 @@
     /* @contrast neutral — PAPER brand text, separate from decorative logo and status colors */
     --brand-ink: 346 45% 80%;
     --brand-ink-foreground: 30 6% 12%;
+
+    /* @contrast neutral */
+    --action: 339.8 100% 75.5%;          /* #FF82AC 深色主题创作主操作（7.57:1） */
+    --action-foreground: 330 37.9% 11.4%; /* #28121D */
+    --action-hover: 340 100% 80.6%;      /* #FF9CBD 悬停提亮（8.99:1） */
+
+    /* @contrast neutral */
+    --brand-surface: 338 12% 13.3%;      /* #261E21 深色主题首页暖墨底 */
+    --brand-surface-foreground: 36 16% 94%; /* #F2F0ED（14.33:1） */
+
     /* @contrast none */
     --destructive-hover: 11 72% 67%;
     --ai-tint-hover: 246 40% 24%;
+    --action-active: 338.9 90.4% 69%;    /* #F7699B 按下（6.23:1） */
+    --control-outline: 273 4.8% 59.8%;   /* #99949D 深色关键控件边界（5.71:1） */
 
   }
 
@@ -495,9 +523,25 @@
     /* @contrast neutral — PAPER brand text, separate from decorative logo and status colors */
     --brand-ink: 346 34% 36%;
     --brand-ink-foreground: 0 0% 100%;
+
+    /*
+     * 品牌低风险创作主操作与组织首页默认暖纸底（Refs #8867 / #8871，WorkspaceX-Brand.pdf 第 12–13、17 页）：
+     * 仅用于未配置组织自定义主题时的单一低风险创作入口，不替换全局 `--primary`（审批/权限/管理仍走深墨）。
+     */
+    /* @contrast neutral */
+    --action: 337.1 93.8% 44.3%;         /* #DB0758 玫粉主操作（配白字 5.02:1） */
+    --action-foreground: 0 0% 100%;      /* #FFFFFF */
+    --action-hover: 333.9 100% 36.1%;    /* #B80050 悬停（6.65:1） */
+
+    /* @contrast neutral */
+    --brand-surface: 30 100% 95.7%;      /* #FFF4E9 组织首页默认暖纸底 */
+    --brand-surface-foreground: 30 6% 12%; /* #201F1D（15.19:1） */
+
     /* @contrast none */
     --destructive-hover: 9 75% 34%;
     --ai-tint-hover: 247 60% 92%;
+    --action-active: 335.7 96% 29.2%;    /* #92033D 按下（9.13:1） */
+    --control-outline: 16 4.5% 52%;      /* #8A827F 关键控件边界（白底 3.76:1 / 暖纸底 3.47:1） */
 
   }
   /* END GENERATED wx-light */
