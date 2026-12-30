@@ -31,6 +31,7 @@ import {
   changeOwnPassword, fetchAvatarObjectUrl, listOwnActivity, updateOwnProfile, uploadOwnAvatar,
   type ListOwnActivityOut,
 } from "@/lib/live-identity";
+import { ProfileAvatar3dSection } from "./profile-avatar-3d-section";
 
 const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 const AVATAR_ALLOWED_TYPES = ["image/png", "image/jpeg", "image/webp"];
@@ -53,7 +54,7 @@ export function ProfileScreen() {
 
   return (
     <AppShell previewRole={null}>
-      <div className="mx-auto flex max-w-lg flex-col gap-6 p-6" data-testid="profile-screen">
+      <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6" data-testid="profile-screen">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <User aria-hidden className="h-5 w-5 text-muted-foreground" />
@@ -132,6 +133,12 @@ export function ProfileScreen() {
                 updateAvatarUrl(avatarUrl);
                 bumpActivityRefresh();
               }}
+            />
+            <ProfileAvatar3dSection
+              sessionToken={session.sessionToken}
+              userId={session.userId}
+              displayName={identity.displayName}
+              onSaved={() => bumpActivityRefresh()}
             />
             <PasswordSection onChanged={bumpActivityRefresh} />
             <ActivitySection refreshKey={activityRefreshKey} />

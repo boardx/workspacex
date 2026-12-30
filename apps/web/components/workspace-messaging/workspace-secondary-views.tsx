@@ -381,6 +381,7 @@ export function WorkspaceMessagingDrawersAndDialogs({
   avatarDialogOpen,
   onAvatarDialogOpenChange,
   myAvatar,
+  selfDisplayName,
   onSaveAvatar,
 }: {
   readonly aiPanelTab: AiPanelTab | null;
@@ -430,7 +431,8 @@ export function WorkspaceMessagingDrawersAndDialogs({
   readonly avatarDialogOpen: boolean;
   readonly onAvatarDialogOpenChange: (open: boolean) => void;
   readonly myAvatar: AvatarConfig;
-  readonly onSaveAvatar: (next: AvatarConfig) => Promise<void>;
+  readonly selfDisplayName?: string;
+  readonly onSaveAvatar: (next: Omit<AvatarConfig, "userId" | "updatedAt">) => Promise<void>;
 }) {
   return (
     <>
@@ -498,6 +500,7 @@ export function WorkspaceMessagingDrawersAndDialogs({
         open={avatarDialogOpen}
         onOpenChange={onAvatarDialogOpenChange}
         avatar={myAvatar}
+        displayName={selfDisplayName}
         onSave={onSaveAvatar}
       />
     </>
