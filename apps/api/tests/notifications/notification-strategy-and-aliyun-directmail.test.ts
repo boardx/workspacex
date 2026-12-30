@@ -42,6 +42,9 @@ describe("Notification Strategy Engine (Slack Activity x Zoom Workplace)", () =>
     expect(classifyNotificationPriority({ kind: "mention", title: "Alice 在 #研发 提及了你", actionable: false })).toBe("high");
     expect(classifyNotificationPriority({ kind: "friend_request", title: "Bob 申请添加协作联系人", actionable: false })).toBe("high");
     expect(classifyNotificationPriority({ kind: "task", title: "免费多引擎搜索 · 语音转录 · 执行失败", actionable: false })).toBe("high");
+    // Regression: completed tasks whose conversation topic contains "失败" MUST NOT be misclassified as failed!
+    expect(classifyNotificationPriority({ kind: "task", title: "重试失败任务 · 已完成", actionable: false })).toBe("passive");
+    expect(classifyNotificationPriority({ kind: "task", title: "排查登录失败 · 已暂停", actionable: false })).toBe("passive");
     expect(classifyNotificationPriority({ kind: "message", title: "新消息", actionable: false })).toBe("standard");
     expect(classifyNotificationPriority({ kind: "task", title: "新对话 · 已完成", actionable: false })).toBe("passive");
   });

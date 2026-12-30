@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { orgAdmin } from "@repo/contracts";
 import {
   AlertTriangle,
+  ArrowUpRight,
   AtSign,
   Bell,
   BellOff,
@@ -37,6 +38,7 @@ import { useScheduleNotifications } from "@/lib/chat-workbench/use-schedule-noti
 import {
   classifyClientNotificationPriority,
   formatRelativeNotificationTime,
+  getCompactNotificationBody,
   getSnoozedUntil,
   isFailedTaskNotification,
   isFocusNotification,
@@ -96,25 +98,25 @@ export function mergeNotifications(items: readonly Notification[]): MergedNotice
   return order;
 }
 
-type FilterTab = "all" | "unread" | "actionable" | "messaging" | "huddle" | "task" | "saved";
+type FilterTab = "all" | "actionable" | "messaging" | "task" | "saved";
 
 function renderKindIcon(item: Pick<Notification, "kind" | "title" | "actionable">) {
-  if (item.kind === "huddle") return <Video className="h-3.5 w-3.5 text-primary" aria-hidden="true" />;
-  if (item.actionable) return <ShieldAlert className="h-3.5 w-3.5 text-primary" aria-hidden="true" />;
-  if (isFailedTaskNotification(item)) return <AlertTriangle className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />;
+  if (item.kind === "huddle") return <Video className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />;
+  if (item.actionable) return <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />;
+  if (isFailedTaskNotification(item)) return <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-destructive" aria-hidden="true" />;
   switch (item.kind) {
     case "mention":
-      return <AtSign className="h-3.5 w-3.5 text-primary" aria-hidden="true" />;
+      return <AtSign className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />;
     case "friend_request":
-      return <UserPlus className="h-3.5 w-3.5 text-primary" aria-hidden="true" />;
+      return <UserPlus className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />;
     case "message":
-      return <MessageSquare className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />;
+      return <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
     case "email":
-      return <Mail className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />;
+      return <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
     case "system":
-      return <Info className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />;
+      return <Info className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
     case "task":
-      return <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />;
+      return <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
   }
 }
 
@@ -141,16 +143,22 @@ export function TaskNotifications({
   React.useEffect(() => {
     setDetail(null);
     setQuery("");
+    setShowSearch(false);
     setSnoozeMenuId(null);
   }, [sessionToken]);
 
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
   const popoverRef = React.useRef<HTMLDivElement | null>(null);
+  const searchInputRef = React.useRef<HTMLInputElement | null>(null);
   useIntervalFocusRefresh(onRefresh);
 
   React.useEffect(() => {
     if (open) popoverRef.current?.focus();
   }, [open]);
+
+  React.useEffect(() => {
+    if (showSearch) searchInputRef.current?.focus();
+  }, [showSearch]);
 
   const close = React.useCallback(() => {
     setOpen(false);
@@ -189,13 +197,16 @@ export function TaskNotifications({
   const matchesTab = React.useCallback(
     (item: Notification) => {
       if (tab === "all") return true;
-      if (tab === "unread") return item.readAt === null;
       if (tab === "actionable") return isFocusNotification(item);
       if (tab === "saved") return center.preferences.savedIds.includes(item.id);
       if (tab === "messaging") {
-        return item.kind === "message" || item.kind === "mention" || item.kind === "friend_request";
+        return (
+          item.kind === "message" ||
+          item.kind === "mention" ||
+          item.kind === "friend_request" ||
+          item.kind === "huddle"
+        );
       }
-      if (tab === "huddle") return item.kind === "huddle";
       return item.kind === "task" || item.kind === "email" || item.kind === "system";
     },
     [center.preferences.savedIds, tab],
@@ -211,7 +222,7 @@ export function TaskNotifications({
     [allUnreadMerged],
   );
 
-  const { activeUnread, snoozedGroups } = React.useMemo(() => {
+  const { activeUnread, focusUnread, routineUnread, snoozedGroups } = React.useMemo(() => {
     const matching = mergeNotifications(
       center.items.filter((item) => item.readAt === null && matchesTab(item) && matchesSearch(item)),
     );
@@ -222,14 +233,17 @@ export function TaskNotifications({
       if (until) snoozed.push({ group, until });
       else active.push(group);
     }
-    // Sort Focus lane (P0 critical -> P1 high -> P2 standard -> P3 passive), keeping original chronological order per tier
+    // Sort Focus lane (P0 critical -> P1 high -> P2 standard -> P3 passive), newest-first within each tier
     active.sort((a, b) => {
       const diff =
         priorityRank(classifyClientNotificationPriority(a.head)) -
         priorityRank(classifyClientNotificationPriority(b.head));
-      return diff;
+      if (diff !== 0) return diff;
+      return b.head.createdAt.localeCompare(a.head.createdAt);
     });
-    return { activeUnread: active, snoozedGroups: snoozed };
+    const focus = active.filter((g) => isFocusNotification(g.head));
+    const routine = active.filter((g) => !isFocusNotification(g.head));
+    return { activeUnread: active, focusUnread: focus, routineUnread: routine, snoozedGroups: snoozed };
   }, [center.items, center.nowMs, center.preferences.snoozedUntilById, matchesSearch, matchesTab]);
 
   const readGroups = React.useMemo(
@@ -254,7 +268,8 @@ export function TaskNotifications({
 
   const total = center.unreadCount + scheduled.notices.length;
   const rail = variant === "rail";
-  const searchVisible = showSearch || center.items.length >= 4 || normalizedQuery.length > 0;
+  const searchVisible = showSearch || normalizedQuery.length > 0;
+  const showTwoSections = tab === "all" && !normalizedQuery && focusUnread.length > 0 && routineUnread.length > 0;
 
   const trigger = (
     <Button
@@ -315,6 +330,182 @@ export function TaskNotifications({
   const applySnooze = (ids: readonly string[], preset: SnoozePreset) => {
     setSnoozeMenuId(null);
     void center.snooze(ids, preset);
+  };
+
+  const renderNoticeCard = ({ head, ids }: MergedNotice) => {
+    const copy = taskNoticeCopy(head, locale);
+    const compactBody = getCompactNotificationBody(head, copy.body);
+    const priority = classifyClientNotificationPriority(head);
+    const failed = isFailedTaskNotification(head);
+    const saved = isSavedGroup(ids, center.preferences.savedIds);
+    const relTime = formatRelativeNotificationTime(head.createdAt, locale, t, new Date(center.nowMs));
+    const pinActionsVisible = saved || snoozeMenuId === head.id;
+    const isWorkspaceNotice =
+      head.kind === "message" ||
+      head.kind === "mention" ||
+      head.kind === "friend_request" ||
+      head.kind === "huddle";
+    const destination = isWorkspaceNotice
+      ? "workspace"
+      : head.threadId
+        ? "thread"
+        : onOpenMessage
+          ? "inbox"
+          : "detail";
+
+    return (
+      <div
+        key={head.id}
+        data-testid="notification-item"
+        data-kind={head.kind}
+        data-priority={priority}
+        data-occurrences={ids.length}
+        data-actionable={head.actionable ? "true" : "false"}
+        data-destination={destination}
+        onClick={() => openNotice(head, ids)}
+        className={cn(
+          "group relative flex w-full cursor-pointer flex-col gap-1 rounded-card border border-border/70 bg-card px-2.5 py-2 text-left transition-colors duration-base hover:bg-muted/60",
+          priority === "critical" && "border-l-2 border-l-primary",
+          failed && !head.actionable && "border-l-2 border-l-destructive",
+        )}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-auto min-w-0 flex-1 flex-col items-start justify-start gap-1 whitespace-normal p-0 text-left transition-colors duration-base hover:bg-transparent"
+            onClick={(event) => {
+              event.stopPropagation();
+              openNotice(head, ids);
+            }}
+          >
+            {/* Quiet Metadata Line: Icon + Category + Single Semantic Status + Timestamp */}
+            <span className="flex w-full flex-wrap items-center gap-1.5">
+              {renderKindIcon(head)}
+              <span className="shrink-0 whitespace-nowrap text-10 font-medium text-muted-foreground">
+                [{t(`notifications.kind.${head.kind}`)}]
+              </span>
+              {head.actionable && (
+                <Badge tone="attention">{t("notifications.priority.critical")}</Badge>
+              )}
+              {failed && !head.actionable && (
+                <Badge tone="danger">{t("notifications.priority.failed")}</Badge>
+              )}
+              {ids.length > 1 && (
+                <Badge tone="neutral">×{ids.length}</Badge>
+              )}
+              {saved && (
+                <Badge tone="ai">{t("notifications.savedBadge")}</Badge>
+              )}
+              {relTime && !pinActionsVisible && (
+                <time
+                  dateTime={head.createdAt}
+                  className="ml-auto shrink-0 whitespace-nowrap text-10 text-muted-foreground transition-colors duration-base group-focus-within:hidden group-hover:hidden"
+                >
+                  {relTime}
+                </time>
+              )}
+            </span>
+
+            {/* Crisp Subject Title */}
+            <span className="block w-full break-words text-13 font-medium leading-snug text-popover-foreground">
+              {copy.title}
+            </span>
+
+            {/* Body Preview — only shown when carrying distinct information (no boilerplate repetition) */}
+            {compactBody.length > 0 && (
+              <span className="line-clamp-1 block w-full break-words text-11 text-muted-foreground">
+                {compactBody}
+              </span>
+            )}
+          </Button>
+
+          {/* Hover / Focus Revealed Quick Triage Toolbar (zero visual noise at rest) */}
+          <div
+            className={cn(
+              "flex shrink-0 items-center gap-0.5 transition-colors duration-base",
+              !pinActionsVisible && "sr-only group-focus-within:not-sr-only group-hover:not-sr-only",
+            )}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              data-testid="notification-item-mark-read"
+              aria-label={t("notifications.markItemReadAria")}
+              title={t("notifications.markRead")}
+              className="h-6 w-6 text-muted-foreground"
+              disabled={center.busy}
+              onClick={() => void center.markRead([...ids])}
+            >
+              <Check className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant={snoozeMenuId === head.id ? "secondary" : "ghost"}
+              size="icon"
+              data-testid="notification-item-snooze"
+              aria-label={t("notifications.snoozeAria")}
+              title={t("notifications.snoozeAria")}
+              className="h-6 w-6 text-muted-foreground"
+              onClick={() =>
+                setSnoozeMenuId((prev) => (prev === head.id ? null : head.id))
+              }
+            >
+              <Clock className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant={saved ? "secondary" : "ghost"}
+              size="icon"
+              data-testid="notification-item-save"
+              aria-label={
+                saved ? t("notifications.unsaveAria") : t("notifications.saveAria")
+              }
+              title={saved ? t("notifications.unsaveAria") : t("notifications.saveAria")}
+              className={cn("h-6 w-6", saved ? "text-primary" : "text-muted-foreground")}
+              onClick={() => void center.toggleSaved(ids)}
+            >
+              <Bookmark className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+
+        {/* Inline Snooze Duration Picker */}
+        {snoozeMenuId === head.id && (
+          <div
+            data-testid="notification-snooze-options"
+            className="flex flex-wrap items-center gap-1 border-t border-border/60 pt-1.5"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <span className="mr-1 text-10 text-muted-foreground">
+              {t("notifications.snoozeAria")}:
+            </span>
+            {(["30m", "2h", "tomorrow9"] as const).map((preset) => (
+              <Button
+                key={preset}
+                type="button"
+                size="sm"
+                variant="outline"
+                data-testid={`notification-snooze-${preset}`}
+                className="h-6 px-2 text-10"
+                onClick={() => applySnooze(ids, preset)}
+              >
+                {t(
+                  preset === "30m"
+                    ? "notifications.snooze30m"
+                    : preset === "2h"
+                      ? "notifications.snooze2h"
+                      : "notifications.snoozeTomorrow",
+                )}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -395,24 +586,18 @@ export function TaskNotifications({
           }}
           className={cn(NOTIFICATIONS_POPOVER_BASE_CLASS, NOTIFICATIONS_POPOVER_CLASS[variant])}
         >
-          {/* Header Row: Inbox link + Quick Search + Mark All Read + AI Triage + Strategy Gear */}
+          {/* Clear Dialog Identity Header: "通知" noun title on left, utility controls on right */}
           <div className="flex items-center justify-between gap-1 border-b border-border/60 pb-2">
-            {rail ? (
-              <Link
-                href="/inbox"
-                className="flex items-center gap-1.5 rounded-control px-2 py-1 text-13 font-semibold text-popover-foreground transition-colors duration-base hover:bg-muted"
-                onClick={close}
-              >
-                <span>{t("notifications.openInbox")}</span>
-                {total > 0 && (
-                  <Badge tone="neutral" className="px-1.5 py-0">
-                    {total > 99 ? "99+" : total}
-                  </Badge>
-                )}
-              </Link>
-            ) : (
-              <span className="px-1 text-13 font-semibold text-popover-foreground">{t("notifications.title")}</span>
-            )}
+            <div className="flex items-center gap-1.5 px-1">
+              <span className="text-14 font-semibold text-popover-foreground">
+                {t("notifications.title")}
+              </span>
+              {total > 0 && (
+                <Badge tone="neutral" className="px-1.5 py-0">
+                  {total > 99 ? "99+" : total}
+                </Badge>
+              )}
+            </div>
 
             <div className="flex items-center gap-0.5">
               {(center.unreadCount > 0 || activeUnread.length > 0) && (
@@ -433,12 +618,15 @@ export function TaskNotifications({
               <Button
                 type="button"
                 size="icon"
-                variant={searchVisible && showSearch ? "secondary" : "ghost"}
+                variant={searchVisible ? "secondary" : "ghost"}
                 className="h-7 w-7"
                 data-testid="notifications-search-toggle"
                 aria-label={t("notifications.searchToggleAria")}
                 title={t("notifications.searchToggleAria")}
-                onClick={() => setShowSearch((v) => !v)}
+                onClick={() => {
+                  if (showSearch && query.length > 0) setQuery("");
+                  setShowSearch((v) => !v);
+                }}
               >
                 <Search className="h-3.5 w-3.5" />
               </Button>
@@ -471,11 +659,12 @@ export function TaskNotifications({
             </div>
           </div>
 
-          {/* Instant Search Bar */}
+          {/* On-Demand Instant Search Bar (only shown when toggled or actively searching) */}
           {searchVisible && (
             <div className="relative flex items-center">
               <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground" />
               <Input
+                ref={searchInputRef}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t("notifications.searchPlaceholder")}
@@ -521,16 +710,14 @@ export function TaskNotifications({
             />
           )}
 
-          {/* Category & Triage Filter Pills */}
+          {/* Clean 4-Tab Non-Overlapping Filter Bar (+ Saved when non-empty) */}
           <div className="flex flex-wrap gap-1" data-testid="notifications-filter-pills">
             {(
               [
                 { id: "all", label: t("bilingualR13R14.notifications.filterAll"), count: 0 },
-                { id: "unread", label: t("bilingualR13R14.notifications.filterUnread"), count: 0 },
                 { id: "actionable", label: t("notifications.filter.actionable"), count: actionableCount },
-                { id: "messaging", label: t("bilingualR13R14.notifications.filterMessaging"), count: 0 },
-                { id: "huddle", label: t("bilingualR13R14.notifications.filterHuddle"), count: 0 },
-                { id: "task", label: t("bilingualR13R14.notifications.filterTask"), count: 0 },
+                { id: "messaging", label: t("notifications.filter.comms"), count: 0 },
+                { id: "task", label: t("notifications.filter.tasks"), count: 0 },
                 ...(center.preferences.savedIds.length > 0 || tab === "saved"
                   ? [{ id: "saved" as const, label: t("notifications.filter.saved"), count: center.preferences.savedIds.length }]
                   : []),
@@ -665,216 +852,67 @@ export function TaskNotifications({
               </div>
             )}
 
-          {/* Quick Sweep bar when routine passive receipts pile up */}
-          {triageSummary.passiveReceiptIds.length >= 2 && tab === "all" && !normalizedQuery && (
-            <div className="flex items-center justify-between gap-2 rounded-control bg-muted/50 px-2.5 py-1 text-11">
-              <span className="text-muted-foreground">
-                {t("notifications.ai.receiptCount", { count: triageSummary.passiveReceiptCount })}
-              </span>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                data-testid="notifications-inline-sweep-receipts"
-                disabled={center.busy}
-                className="h-6 px-2 text-11 text-primary"
-                onClick={() => void center.markRead(triageSummary.passiveReceiptIds)}
-              >
-                {t("notifications.sweepReceipts")}
-              </Button>
-            </div>
-          )}
+          {/* Structured Notification Feed: Two Explicit Sections when both Focus & Updates exist */}
+          {showTwoSections ? (
+            <div className="space-y-3">
+              <div className="space-y-1.5" data-testid="notifications-focus-group">
+                <div className="flex items-center justify-between px-1 text-11 font-medium text-muted-foreground">
+                  <span>
+                    {t("notifications.focusSection")} · {focusUnread.length}
+                  </span>
+                </div>
+                <div className="space-y-1.5">{focusUnread.map(renderNoticeCard)}</div>
+              </div>
 
-          {/* Active Unread Notification Cards (Focus sorted: P0 critical -> P1 high -> P2 standard -> P3 passive) */}
-          <div className="space-y-1.5">
-            {activeUnread.map(({ head, ids }) => {
-              const copy = taskNoticeCopy(head, locale);
-              const priority = classifyClientNotificationPriority(head);
-              const failed = isFailedTaskNotification(head);
-              const saved = isSavedGroup(ids, center.preferences.savedIds);
-              const relTime = formatRelativeNotificationTime(head.createdAt, locale, t, new Date(center.nowMs));
-              const isWorkspaceNotice =
-                head.kind === "message" ||
-                head.kind === "mention" ||
-                head.kind === "friend_request" ||
-                head.kind === "huddle";
-              const destination = isWorkspaceNotice
-                ? "workspace"
-                : head.threadId
-                  ? "thread"
-                  : onOpenMessage
-                    ? "inbox"
-                    : "detail";
-
-              return (
-                <div
-                  key={head.id}
-                  data-testid="notification-item"
-                  data-kind={head.kind}
-                  data-priority={priority}
-                  data-occurrences={ids.length}
-                  data-actionable={head.actionable ? "true" : "false"}
-                  data-destination={destination}
-                  onClick={() => openNotice(head, ids)}
-                  className={cn(
-                    "group relative flex w-full cursor-pointer flex-col gap-1 rounded-card border p-2 text-left transition-colors duration-base",
-                    priority === "critical"
-                      ? "border-primary/40 bg-accent/40 hover:bg-accent/70"
-                      : failed
-                        ? "border-destructive/40 bg-destructive/5 hover:bg-destructive/10"
-                        : "border-border/70 bg-card hover:bg-muted/70",
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-2">
+              <div className="space-y-1.5" data-testid="notifications-updates-group">
+                <div className="flex items-center justify-between px-1 text-11 font-medium text-muted-foreground">
+                  <span>
+                    {t("notifications.updatesSection")} · {routineUnread.length}
+                  </span>
+                  {triageSummary.passiveReceiptIds.length > 0 && (
                     <Button
                       type="button"
-                      variant="ghost"
                       size="sm"
-                      className="h-auto min-w-0 flex-1 flex-col items-start justify-start gap-1 whitespace-normal p-0 text-left transition-colors duration-base hover:bg-transparent"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        openNotice(head, ids);
-                      }}
+                      variant="ghost"
+                      data-testid="notifications-inline-sweep-receipts"
+                      disabled={center.busy}
+                      title={t("notifications.sweepReceiptsHint")}
+                      className="h-5 px-1.5 text-11 text-primary"
+                      onClick={() => void center.markRead(triageSummary.passiveReceiptIds)}
                     >
-                      {/* Top Meta Line: Icon + Non-Wrapping [Category] + Status Chips + Time */}
-                      <span className="flex w-full flex-wrap items-center gap-1.5">
-                        {renderKindIcon(head)}
-                        <span className="shrink-0 whitespace-nowrap rounded-sm bg-muted px-1.5 py-0.5 text-10 font-medium text-muted-foreground">
-                          [{t(`notifications.kind.${head.kind}`)}]
-                        </span>
-                        {head.actionable && (
-                          <Badge tone="attention">{t("notifications.priority.critical")}</Badge>
-                        )}
-                        {failed && !head.actionable && (
-                          <Badge tone="danger">{t("notifications.priority.failed")}</Badge>
-                        )}
-                        {ids.length > 1 && (
-                          <Badge tone="neutral">×{ids.length}</Badge>
-                        )}
-                        {saved && (
-                          <Badge tone="ai">{t("notifications.savedBadge")}</Badge>
-                        )}
-                        {relTime && (
-                          <time
-                            dateTime={head.createdAt}
-                            className="ml-auto shrink-0 whitespace-nowrap text-10 text-muted-foreground"
-                          >
-                            {relTime}
-                          </time>
-                        )}
-                      </span>
-
-                      {/* Title */}
-                      <span className="block w-full break-words text-13 font-medium leading-snug text-popover-foreground">
-                        {copy.title}
-                      </span>
-
-                      {/* Optional Body Preview */}
-                      {copy.body && copy.body.trim().length > 0 && (
-                        <span className="line-clamp-1 block w-full break-words text-11 text-muted-foreground">
-                          {copy.body}
-                        </span>
-                      )}
+                      {t("notifications.sweepReceipts")}
                     </Button>
-
-                    {/* Quick Triage Actions (Mark Read on EVERY item + Snooze + Save) */}
-                    <div
-                      className="flex shrink-0 items-center gap-0.5"
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      {!head.threadId ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          data-testid="notification-item-mark-read"
-                          className="h-6 shrink-0 px-1.5 text-11 text-muted-foreground"
-                          disabled={center.busy}
-                          onClick={() => void center.markRead([...ids])}
-                        >
-                          {t("notifications.markRead")}
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          data-testid="notification-item-mark-read"
-                          aria-label={t("notifications.markItemReadAria")}
-                          title={t("notifications.markRead")}
-                          className="h-6 w-6 text-muted-foreground"
-                          disabled={center.busy}
-                          onClick={() => void center.markRead([...ids])}
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                      <Button
-                        type="button"
-                        variant={snoozeMenuId === head.id ? "secondary" : "ghost"}
-                        size="icon"
-                        data-testid="notification-item-snooze"
-                        aria-label={t("notifications.snoozeAria")}
-                        title={t("notifications.snoozeAria")}
-                        className="h-6 w-6 text-muted-foreground"
-                        onClick={() =>
-                          setSnoozeMenuId((prev) => (prev === head.id ? null : head.id))
-                        }
-                      >
-                        <Clock className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant={saved ? "secondary" : "ghost"}
-                        size="icon"
-                        data-testid="notification-item-save"
-                        aria-label={
-                          saved ? t("notifications.unsaveAria") : t("notifications.saveAria")
-                        }
-                        title={saved ? t("notifications.unsaveAria") : t("notifications.saveAria")}
-                        className={cn("h-6 w-6", saved ? "text-primary" : "text-muted-foreground")}
-                        onClick={() => void center.toggleSaved(ids)}
-                      >
-                        <Bookmark className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* Inline Snooze Duration Picker */}
-                  {snoozeMenuId === head.id && (
-                    <div
-                      data-testid="notification-snooze-options"
-                      className="flex flex-wrap items-center gap-1 border-t border-border/60 pt-1.5"
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      <span className="mr-1 text-10 text-muted-foreground">
-                        {t("notifications.snoozeAria")}:
-                      </span>
-                      {(["30m", "2h", "tomorrow9"] as const).map((preset) => (
-                        <Button
-                          key={preset}
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          data-testid={`notification-snooze-${preset}`}
-                          className="h-6 px-2 text-10"
-                          onClick={() => applySnooze(ids, preset)}
-                        >
-                          {t(
-                            preset === "30m"
-                              ? "notifications.snooze30m"
-                              : preset === "2h"
-                                ? "notifications.snooze2h"
-                                : "notifications.snoozeTomorrow",
-                          )}
-                        </Button>
-                      ))}
-                    </div>
                   )}
                 </div>
-              );
-            })}
-          </div>
+                <div className="space-y-1.5">{routineUnread.map(renderNoticeCard)}</div>
+              </div>
+            </div>
+          ) : (
+            activeUnread.length > 0 && (
+              <div className="space-y-1.5">
+                {triageSummary.passiveReceiptIds.length >= 2 && tab === "all" && !normalizedQuery && (
+                  <div className="flex items-center justify-between px-1 text-11 text-muted-foreground">
+                    <span>
+                      {t("notifications.updatesSection")} · {routineUnread.length}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      data-testid="notifications-inline-sweep-receipts"
+                      disabled={center.busy}
+                      title={t("notifications.sweepReceiptsHint")}
+                      className="h-5 px-1.5 text-11 text-primary"
+                      onClick={() => void center.markRead(triageSummary.passiveReceiptIds)}
+                    >
+                      {t("notifications.sweepReceipts")}
+                    </Button>
+                  </div>
+                )}
+                {activeUnread.map(renderNoticeCard)}
+              </div>
+            )
+          )}
 
           {/* Snoozed Notifications Drawer */}
           {snoozedGroups.length > 0 && (
@@ -936,6 +974,21 @@ export function TaskNotifications({
                 ))}
               </div>
             </details>
+          )}
+
+          {/* Dedicated Footer Navigation to Full-Page Inbox (clean separation from dialog heading) */}
+          {rail && (
+            <div className="border-t border-border/60 pt-2">
+              <Link
+                href="/inbox"
+                data-testid="notifications-open-inbox-footer"
+                className="flex w-full items-center justify-between rounded-control px-2 py-1.5 text-12 font-medium text-muted-foreground transition-colors duration-base hover:bg-muted hover:text-popover-foreground"
+                onClick={close}
+              >
+                <span>{t("notifications.viewAllInbox")}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
           )}
         </div>
       )}
