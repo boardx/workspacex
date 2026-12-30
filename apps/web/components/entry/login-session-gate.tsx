@@ -31,9 +31,9 @@ export function LoginSessionGate({ children, next }: { children: React.ReactNode
         className="flex min-h-screen items-center justify-center bg-background p-6 text-13 text-muted-foreground"
         data-testid="login-session-loading"
       >
-        <div className="flex w-full max-w-sm flex-col items-center gap-4 rounded-container border border-border-subtle bg-card/85 px-8 py-8 shadow-md backdrop-blur">
-          <WorkspaceXButterflyLoader variant="loading" size="lg" showProgressTrack />
-          <p className="text-14 font-medium text-card-foreground">{t("ui.checkingYourSession")}</p>
+        <div className="flex w-full max-w-xs flex-col items-center gap-3.5 rounded-container border border-border-subtle/80 bg-card/85 px-8 py-9 shadow-sm backdrop-blur-md">
+          <WorkspaceXButterflyLoader variant="loading" size="lg" />
+          <p className="text-14 font-medium tracking-tight text-card-foreground">{t("ui.checkingYourSession")}</p>
         </div>
       </div>
     );
