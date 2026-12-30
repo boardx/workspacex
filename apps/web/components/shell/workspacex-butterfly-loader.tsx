@@ -4,63 +4,80 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * WorkspaceX 官方 X Logo「化蝶振翅」品牌加载动效（issue #8465）。
+ * WorkspaceX 抽象 X 化蝶液态丝绸三维动效（issue #8895，10 轮 Apple 工业与动效设计迭代）。
  *
- * 设计溯源：
- *   1. 图形严格取自官方四瓣有机水滴 X 图形标（`public/apple-icon.png` 亚像素轮廓拟合成
- *      C1 连续三次贝塞尔曲线），在完全展翅（或 `prefers-reduced-motion: reduce` 静态）时，
- *      轮廓与官方 X 徽标一致。
- *   2. 官方 X 图形标的四瓣水滴本身即是一只侧身展翅飞行的蝴蝶：上下腰点连线天然构成
- *      -9.85° 的蝶身中轴。组件在标准正坐标 `viewBox="0 0 192 192"` 中将蝶身中轴中心置于
- *      `(96, 96)`，通过 `transformBox: "view-box"` + `transformOrigin: "96px 96px"` 让左右双翼
- *      严格锚定在 `x = 96` 蝶身中轴做 3D 透视非对称扇翅，配合轻盈升力滑翔、呼吸柔光、
- *      破茧航迹细环与蝶翼微光星尘，直观呈现「WorkspaceX 的 X 就是一只正在展翅的蝴蝶」。
- *   3. 语义双态：
- *      · `loading`（默认）：灵动双拍翅 + 悬浮滑翔 + 破茧流光环 + 蝶翼星尘（用于会话检查、
- *        组织切换、登录态门禁等正在加载场景）。
- *      · `resting`：蝴蝶静栖微呼吸（用于 `session-dependency-failed` 等「服务暂不可用、
- *        登录态已保留」场景，替代原先灰暗空方块，传达「安稳停驻、随时可重试复飞」）。
+ * 设计核心：
+ *   1. 双重意象合一（Abstract X ⇄ Gossamer Butterfly）：
+ *      四片宽幅半透明丝绸翼帆严格沿共线交叉对角轴（`\` 左上前翅 ⟷ 右下后翅，`/` 右上前翅 ⟷ 左下后翅）
+ *      舒展，中心交汇处如双色玻璃丝带叠合折射出深红宝石光核（呼应品牌提案「人的暖橙意图与 AI 的玫粉探索
+ *      交汇于同一点」）；同时保持 1.28:1 前后翅展比例与流线腰线切口，一眼即是 X，动起来即是蝴蝶。
+ *   2. 真正三维透视与生物相位波（True 3D Dihedral & Phase-Lagged Wave）：
+ *      采用 GPU 合成的 CSS 3D 透视舞台（`perspective` + `preserve-3d`）与 3/4 空间微侧倾机位，
+ *      前翅领拍、后翅带 10% 周期空气动力学相位差柔顺跟随，配合「双拍升力 + 悬停舒展滑翔」物理节奏，
+ *      全周期世界视角控制在无锯齿区间内，彻底告别平面 2D 挤压或剪刀式重叠。
+ *   3. 极致克制（Chanel Subtraction）：
+ *      剥离仪表盘虚线圆环、追逐旋转圆弧、散落噪点与粗灰底进度槽；仅以底部随升力呼吸的柔和椭球焦散投影
+ *      锚定空间感，并在 `resting`（静栖微呼吸）与 `prefers-reduced-motion: reduce`（静态三维展翅）下优雅降级。
  */
 
-export const WORKSPACEX_X_RIGHT_WINGS_PATH =
-  "M96 78.4C100.8 78.4 106.7 75.2 110.4 71.6C114.1 68 115.5 61.7 118.1 56.8C120.7 51.9 122.3 45.9 126 42.2C129.7 38.4 135.3 35 140.3 34.2C145.4 33.4 152.4 34.4 156.4 37.2C160.4 40.1 163.9 46.3 164.2 51.2C164.5 56 161.5 62.3 158.2 66.4C154.9 70.4 149.4 73.4 144.4 75.5C139.3 77.5 133.3 77.1 128 78.7C122.7 80.2 115.8 81.3 112.6 84.7C109.3 88.1 106.8 95.4 108.3 99.3C109.9 103.3 117 106.1 121.9 108.4C126.8 110.7 133.4 110.2 137.8 113.1C142.1 116.1 146 121.2 147.8 126.1C149.6 131.1 149.4 137.4 148.6 142.7C147.7 148 146 154.3 142.6 158C139.2 161.7 132.7 165 128 164.7C123.3 164.3 117.3 160.3 114.5 156.1C111.7 152 112.1 145.3 111 139.9C109.9 134.4 110.6 127.8 108.1 123.4C105.6 119.1 100 113.6 96 113.6C91.5 113.6 91.5 78.4 96 78.4Z";
+export const WORKSPACEX_X_FOREWING_LEFT_PATH =
+  "M 96 83 C 86 67, 61 36, 35 28 C 17 23, 10 39, 21 60 C 32 80, 61 94, 86 98.5 C 91 99.4, 94.5 99.5, 96 98 Z";
 
-export const WORKSPACEX_X_LEFT_WINGS_PATH =
-  "M96 113.6C92.1 113.6 88 117.7 84.4 120.5C80.9 123.3 78.5 127.9 74.8 130.6C71.1 133.2 66.5 136 62.2 136.2C58 136.4 51.6 134.7 49.5 131.8C47.4 128.8 47.7 122.2 49.4 118.5C51.2 114.8 55.9 111.7 59.9 109.8C64 107.9 69.2 108.4 73.6 107C77.9 105.6 84.1 104.3 85.9 101.3C87.7 98.4 86.8 92.1 84.3 89.3C81.9 86.5 75.7 86 71.4 84.5C67 82.9 61.9 82.5 58.3 80C54.7 77.5 50.7 73.5 49.7 69.5C48.7 65.5 50 58.9 52.6 56C55.1 53.1 61.1 51.9 65.2 52.3C69.3 52.7 73.9 55.6 77.2 58.5C80.6 61.4 82.3 66.4 85.4 69.7C88.5 73 92.5 78.4 96 78.4C100.5 78.4 100.5 113.6 96 113.6Z";
+export const WORKSPACEX_X_FOREWING_RIGHT_PATH =
+  "M 96 82 C 107 64, 133 31, 159 23 C 177 18, 184 35, 172 57 C 160 79, 131 94, 106 98.5 C 101 99.4, 97.5 99.5, 96 98 Z";
 
-export const WORKSPACEX_X_THORAX_PATH =
-  "M96 78.4C99.4 78.4 100.2 87 100.2 96C100.2 105 99.4 113.6 96 113.6C92.6 113.6 91.8 105 91.8 96C91.8 87 92.6 78.4 96 78.4Z";
+export const WORKSPACEX_X_HINDWING_LEFT_PATH =
+  "M 96 94 C 82 96, 51 106, 34 125 C 21 139, 31 157, 51 152 C 71 147, 87 127, 94.2 109 C 95.5 105, 96 100, 96 94 Z";
 
-/** 在标准正坐标 `viewBox="0 0 192 192"` 下，`96px 96px` 恒等于蝶身铰链中心 `(96, 96)`。 */
-const SPINE_ORIGIN: React.CSSProperties = {
-  transformBox: "view-box",
-  transformOrigin: "96px 96px",
-};
+export const WORKSPACEX_X_HINDWING_RIGHT_PATH =
+  "M 96 94 C 110 96, 141 107, 158 127 C 170 142, 159 160, 139 154 C 119 148, 103 128, 97.6 109 C 96.4 105, 96 100, 96 94 Z";
 
-const WING_SPORES: ReadonlyArray<{
-  cx: number;
-  cy: number;
-  r: number;
-  sx: string;
-  sy: string;
-  delay: string;
-  warm?: boolean;
-}> = [
-  { cx: 148, cy: 46, r: 2.3, sx: "10px", sy: "-12px", delay: "0s" },
-  { cx: 50, cy: 60, r: 2, sx: "-10px", sy: "-10px", delay: "0.6s", warm: true },
-  { cx: 140, cy: 148, r: 2, sx: "9px", sy: "9px", delay: "1.2s" },
-  { cx: 50, cy: 130, r: 1.8, sx: "-9px", sy: "8px", delay: "1.8s", warm: true },
-];
+export const WORKSPACEX_X_NEXUS_CORE_PATH =
+  "M 96 82 C 98.8 87, 101.5 92, 101.5 96 C 101.5 100, 98.8 105, 96 110 C 93.2 105, 90.5 100, 90.5 96 C 90.5 92, 93.2 87, 96 82 Z";
+
+const FORE_LEFT_SHEEN_PATH =
+  "M 93 86 C 83 72, 61 45, 39 38 C 25 34, 21 46, 30 61 C 39 76, 64 89, 89 95.5 Z";
+const FORE_RIGHT_SHEEN_PATH =
+  "M 99 85 C 110 70, 132 41, 155 34 C 169 30, 173 43, 163 59 C 153 75, 128 89, 103 95.5 Z";
+
+const FORE_LEFT_SPECULAR_PATH =
+  "M 92 83 C 82 67, 59 37, 35 29.5 C 20 25, 14 37, 21 54";
+const FORE_RIGHT_SPECULAR_PATH =
+  "M 100 82 C 111 64, 135 32, 159 24.5 C 174 20, 180 33, 173 51";
 
 export type WorkspaceXButterflyLoaderVariant = "loading" | "resting";
 export type WorkspaceXButterflyLoaderSize = "sm" | "md" | "lg" | "xl";
 
-const SIZE_CLASS: Record<WorkspaceXButterflyLoaderSize, string> = {
-  sm: "h-8 w-8",
-  md: "h-14 w-14",
-  lg: "h-24 w-24",
-  xl: "h-28 w-28",
+const SIZE_CONFIG: Record<
+  WorkspaceXButterflyLoaderSize,
+  { box: string; perspective: string; showCaustic: boolean }
+> = {
+  sm: { box: "h-8 w-8", perspective: "110px", showCaustic: false },
+  md: { box: "h-14 w-14", perspective: "180px", showCaustic: false },
+  lg: { box: "h-24 w-24", perspective: "296px", showCaustic: true },
+  xl: { box: "h-28 w-28", perspective: "348px", showCaustic: true },
 };
+
+const RIG_BASE_POSE: React.CSSProperties = {
+  transformStyle: "preserve-3d",
+  transform: "translateY(0px) rotateX(17deg) rotateY(-11deg) rotateZ(-6deg)",
+};
+
+const PLANE_ORIGIN: React.CSSProperties = {
+  transformOrigin: "50% 50%",
+};
+
+const CAUSTIC_ORIGIN: React.CSSProperties = {
+  transformBox: "fill-box",
+  transformOrigin: "50% 50%",
+};
+
+const COLOR_WARM = "hsl(var(--brand-warm))";
+const COLOR_CORAL = "color-mix(in srgb, hsl(var(--brand-warm)) 52%, hsl(var(--brand)))";
+const COLOR_BRAND = "hsl(var(--brand))";
+const COLOR_RUBY = "color-mix(in srgb, hsl(var(--brand)) 72%, black)";
+const COLOR_CHAMPAIGNE = "color-mix(in srgb, hsl(var(--brand-warm)) 34%, white)";
+const COLOR_FROST = "color-mix(in srgb, hsl(var(--brand-warm)) 14%, white)";
 
 export interface WorkspaceXButterflyLoaderProps {
   readonly variant?: WorkspaceXButterflyLoaderVariant;
@@ -78,174 +95,205 @@ export function WorkspaceXButterflyLoader({
   testId = "workspacex-butterfly-loader",
 }: WorkspaceXButterflyLoaderProps): JSX.Element {
   const uid = React.useId().replace(/:/g, "");
-  const wingGradId = `wsx-bf-wing-${uid}`;
-  const sheenGradId = `wsx-bf-sheen-${uid}`;
-  const auraGradId = `wsx-bf-aura-${uid}`;
-  const orbitGradId = `wsx-bf-orbit-${uid}`;
   const isResting = variant === "resting";
+  const cfg = SIZE_CONFIG[size];
+
+  const causticGradId = `wsx-xbf-caustic-${uid}`;
+  const lrGradId = `wsx-xbf-lr-${uid}`;
+  const llGradId = `wsx-xbf-ll-${uid}`;
+  const urGradId = `wsx-xbf-ur-${uid}`;
+  const urSheenId = `wsx-xbf-urs-${uid}`;
+  const urRimId = `wsx-xbf-urr-${uid}`;
+  const ulGradId = `wsx-xbf-ul-${uid}`;
+  const ulSheenId = `wsx-xbf-uls-${uid}`;
+  const ulRimId = `wsx-xbf-ulr-${uid}`;
+  const nexusGradId = `wsx-xbf-nx-${uid}`;
 
   return (
     <div
       aria-hidden="true"
       data-testid={testId}
       data-variant={variant}
-      className={cn("inline-flex flex-col items-center justify-center gap-3 select-none", className)}
+      className={cn("inline-flex flex-col items-center justify-center gap-2.5 select-none", className)}
     >
-      <svg
-        viewBox="0 0 192 192"
-        className={cn("shrink-0 overflow-visible", SIZE_CLASS[size])}
+      <div
+        style={{ perspective: cfg.perspective }}
+        className={cn("relative flex shrink-0 items-center justify-center", cfg.box)}
       >
-        <defs>
-          {/* 连续贯穿四瓣蝶翼与蝶身的官方品牌暖橙 → 洋红品红渐变（展翅时零接缝） */}
-          <linearGradient
-            id={wingGradId}
-            gradientUnits="userSpaceOnUse"
-            x1="48"
-            y1="54"
-            x2="148"
-            y2="154"
+        {/* 底部柔和椭球焦散反射：随升力呼吸凝聚与舒展，无边框无圆环束缚 */}
+        {cfg.showCaustic && (
+          <svg
+            viewBox="0 0 192 192"
+            className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
           >
-            <stop offset="0%" style={{ stopColor: "hsl(var(--brand-warm))" }} />
-            <stop offset="100%" style={{ stopColor: "hsl(var(--brand))" }} />
-          </linearGradient>
-
-          {/* 蝶翼表层丝绸柔光高光层，还原官方图形标的温润立体感而无生硬描边 */}
-          <radialGradient
-            id={sheenGradId}
-            gradientUnits="userSpaceOnUse"
-            cx="76"
-            cy="64"
-            r="92"
-          >
-            <stop offset="0%" style={{ stopColor: "hsl(var(--brand-foreground))", stopOpacity: 0.24 }} />
-            <stop offset="55%" style={{ stopColor: "hsl(var(--brand-foreground))", stopOpacity: 0.06 }} />
-            <stop offset="100%" style={{ stopColor: "hsl(var(--brand-foreground))", stopOpacity: 0 }} />
-          </radialGradient>
-
-          {/* 呼吸背景柔光 */}
-          <radialGradient id={auraGradId} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" style={{ stopColor: "hsl(var(--brand-warm))", stopOpacity: 0.3 }} />
-            <stop offset="52%" style={{ stopColor: "hsl(var(--brand))", stopOpacity: 0.16 }} />
-            <stop offset="100%" style={{ stopColor: "hsl(var(--brand))", stopOpacity: 0 }} />
-          </radialGradient>
-
-          {/* 破茧流光航迹环渐变 */}
-          <linearGradient id={orbitGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" style={{ stopColor: "hsl(var(--brand-warm))", stopOpacity: 0.9 }} />
-            <stop offset="65%" style={{ stopColor: "hsl(var(--brand))", stopOpacity: 0.75 }} />
-            <stop offset="100%" style={{ stopColor: "hsl(var(--brand))", stopOpacity: 0 }} />
-          </linearGradient>
-        </defs>
-
-        {/* 1. 品牌双色呼吸光晕 */}
-        <circle
-          cx="96"
-          cy="96"
-          r="86"
-          fill={`url(#${auraGradId})`}
-          style={SPINE_ORIGIN}
-          className={cn(
-            "motion-reduce:animate-none",
-            isResting ? "animate-wsx-butterfly-aura-rest" : "animate-wsx-butterfly-aura",
-          )}
-        />
-
-        {/* 2. 破茧航迹外环（极细同心虚线环 + 流光弧段） */}
-        <circle
-          cx="96"
-          cy="96"
-          r="80"
-          fill="none"
-          strokeWidth="1"
-          strokeDasharray="2 7"
-          strokeLinecap="round"
-          className="stroke-border opacity-70"
-        />
-        {!isResting && (
-          <circle
-            cx="96"
-            cy="96"
-            r="80"
-            fill="none"
-            stroke={`url(#${orbitGradId})`}
-            strokeWidth="1.75"
-            strokeDasharray="92 410"
-            strokeLinecap="round"
-            style={SPINE_ORIGIN}
-            className="animate-wsx-butterfly-orbit motion-reduce:animate-none"
-          />
+            <defs>
+              <radialGradient id={causticGradId} cx="50%" cy="50%" r="50%">
+                <stop offset="0%" style={{ stopColor: COLOR_BRAND, stopOpacity: 0.18 }} />
+                <stop offset="55%" style={{ stopColor: COLOR_WARM, stopOpacity: 0.08 }} />
+                <stop offset="100%" style={{ stopColor: COLOR_WARM, stopOpacity: 0 }} />
+              </radialGradient>
+            </defs>
+            <ellipse
+              cx="96"
+              cy="170"
+              rx="45"
+              ry="9.5"
+              fill={`url(#${causticGradId})`}
+              style={CAUSTIC_ORIGIN}
+              className={cn(
+                "motion-reduce:animate-none",
+                isResting ? "animate-wsx-butterfly-caustic-rest" : "animate-wsx-butterfly-caustic",
+              )}
+            />
+          </svg>
         )}
 
-        {/* 3. 蝶翼微光星尘（仅活跃飞行加载态浮现） */}
-        {!isResting &&
-          WING_SPORES.map((spore, idx) => (
-            <circle
-              key={idx}
-              cx={spore.cx}
-              cy={spore.cy}
-              r={spore.r}
-              style={
-                {
-                  ...SPINE_ORIGIN,
-                  "--sx": spore.sx,
-                  "--sy": spore.sy,
-                  animationDelay: spore.delay,
-                  fill: spore.warm ? "hsl(var(--brand-warm))" : "hsl(var(--brand))",
-                } as React.CSSProperties
-              }
-              className="opacity-0 animate-wsx-butterfly-spore motion-reduce:hidden"
-            />
-          ))}
-
-        {/* 4. 官方 X 化蝶主体：整体悬浮升力 + 沿 (96, 96) -9.85° 天然蝶身胸轴铰接的双翼 */}
-        <g
-          style={SPINE_ORIGIN}
+        {/* 三维微侧倾悬浮舞台：前翅领拍、后翅 10% 相位差柔顺跟随 */}
+        <div
+          style={RIG_BASE_POSE}
           className={cn(
-            "motion-reduce:animate-none",
-            !isResting && "animate-wsx-butterfly-glide",
+            "relative h-full w-full motion-reduce:animate-none",
+            isResting ? "animate-wsx-butterfly-rig-rest" : "animate-wsx-butterfly-glide",
           )}
         >
-          {/* 视觉重心微调 (-6, -2) 并还原官方 -9.85° 蝶身倾角；内部铰链严格固定在 (96, 96) */}
-          <g transform="translate(-6 -2) rotate(-9.85 96 96)">
-            {/* 左翼对（暖橙主调前翅 + 珊瑚后翅，绕 x=96 蝶身轴扇动） */}
-            <g
-              style={SPINE_ORIGIN}
-              className={cn(
-                "motion-reduce:animate-none",
-                isResting ? "animate-wsx-wing-rest" : "animate-wsx-wing-left",
-              )}
-            >
-              <path d={WORKSPACEX_X_LEFT_WINGS_PATH} fill={`url(#${wingGradId})`} />
-              <path d={WORKSPACEX_X_LEFT_WINGS_PATH} fill={`url(#${sheenGradId})`} />
-            </g>
+          {/* 1. 右下后翅（\ 对角线尾翼） */}
+          <svg
+            viewBox="0 0 192 192"
+            style={PLANE_ORIGIN}
+            className={cn(
+              "absolute inset-0 h-full w-full overflow-visible motion-reduce:animate-none",
+              isResting ? "animate-wsx-wing-rest-right" : "animate-wsx-wing-hind-right",
+            )}
+          >
+            <defs>
+              <linearGradient id={lrGradId} x1="6%" y1="6%" x2="92%" y2="92%">
+                <stop offset="0%" style={{ stopColor: COLOR_RUBY }} />
+                <stop offset="46%" style={{ stopColor: COLOR_BRAND }} />
+                <stop offset="100%" style={{ stopColor: COLOR_CORAL }} />
+              </linearGradient>
+            </defs>
+            <path d={WORKSPACEX_X_HINDWING_RIGHT_PATH} fill={`url(#${lrGradId})`} fillOpacity={0.84} />
+          </svg>
 
-            {/* 右翼对（大展幅珊瑚粉前翅 + 亮品红后翅，绕 x=96 蝶身轴做 3D 视差扇动） */}
-            <g
-              style={SPINE_ORIGIN}
-              className={cn(
-                "motion-reduce:animate-none",
-                isResting ? "animate-wsx-wing-rest" : "animate-wsx-wing-right",
-              )}
-            >
-              <path d={WORKSPACEX_X_RIGHT_WINGS_PATH} fill={`url(#${wingGradId})`} />
-              <path d={WORKSPACEX_X_RIGHT_WINGS_PATH} fill={`url(#${sheenGradId})`} />
-            </g>
+          {/* 2. 左下后翅（/ 对角线尾翼） */}
+          <svg
+            viewBox="0 0 192 192"
+            style={PLANE_ORIGIN}
+            className={cn(
+              "absolute inset-0 h-full w-full overflow-visible motion-reduce:animate-none",
+              isResting ? "animate-wsx-wing-rest-left" : "animate-wsx-wing-hind-left",
+            )}
+          >
+            <defs>
+              <linearGradient id={llGradId} x1="94%" y1="6%" x2="10%" y2="92%">
+                <stop offset="0%" style={{ stopColor: COLOR_RUBY }} />
+                <stop offset="46%" style={{ stopColor: COLOR_BRAND }} />
+                <stop offset="100%" style={{ stopColor: COLOR_WARM }} />
+              </linearGradient>
+            </defs>
+            <path d={WORKSPACEX_X_HINDWING_LEFT_PATH} fill={`url(#${llGradId})`} fillOpacity={0.86} />
+          </svg>
 
-            {/* 蝶身中轴（共用同一坐标系渐变与柔光层，展翅时零接缝，收翅时随双翼透光自然凸显蝶身） */}
-            <path d={WORKSPACEX_X_THORAX_PATH} fill={`url(#${wingGradId})`} />
-            <path d={WORKSPACEX_X_THORAX_PATH} fill={`url(#${sheenGradId})`} />
-          </g>
-        </g>
-      </svg>
+          {/* 3. 右上前翅（/ 对角线昂扬主翼 + 内部薄纱折射层 + 渐变收尖前缘高光） */}
+          <svg
+            viewBox="0 0 192 192"
+            style={PLANE_ORIGIN}
+            className={cn(
+              "absolute inset-0 h-full w-full overflow-visible motion-reduce:animate-none",
+              isResting ? "animate-wsx-wing-rest-right" : "animate-wsx-wing-fore-right",
+            )}
+          >
+            <defs>
+              <linearGradient id={urGradId} x1="6%" y1="90%" x2="94%" y2="10%">
+                <stop offset="0%" style={{ stopColor: COLOR_RUBY }} />
+                <stop offset="38%" style={{ stopColor: COLOR_BRAND }} />
+                <stop offset="78%" style={{ stopColor: COLOR_CORAL }} />
+                <stop offset="100%" style={{ stopColor: COLOR_WARM }} />
+              </linearGradient>
+              <linearGradient id={urSheenId} x1="15%" y1="85%" x2="88%" y2="18%">
+                <stop offset="0%" style={{ stopColor: COLOR_BRAND, stopOpacity: 0 }} />
+                <stop offset="55%" style={{ stopColor: COLOR_CHAMPAIGNE, stopOpacity: 0.26 }} />
+                <stop offset="100%" style={{ stopColor: COLOR_FROST, stopOpacity: 0.38 }} />
+              </linearGradient>
+              <linearGradient id={urRimId} x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" style={{ stopColor: COLOR_FROST, stopOpacity: 0 }} />
+                <stop offset="55%" style={{ stopColor: COLOR_FROST, stopOpacity: 0.6 }} />
+                <stop offset="100%" style={{ stopColor: COLOR_FROST, stopOpacity: 0.1 }} />
+              </linearGradient>
+            </defs>
+            <path d={WORKSPACEX_X_FOREWING_RIGHT_PATH} fill={`url(#${urGradId})`} fillOpacity={0.91} />
+            <path d={FORE_RIGHT_SHEEN_PATH} fill={`url(#${urSheenId})`} />
+            <path
+              d={FORE_RIGHT_SPECULAR_PATH}
+              fill="none"
+              stroke={`url(#${urRimId})`}
+              strokeWidth="1.3"
+              strokeLinecap="round"
+            />
+          </svg>
 
-      {showProgressTrack && (
-        <span className="relative block h-1 w-24 overflow-hidden rounded-pill bg-muted">
+          {/* 4. 左上前翅（\ 对角线暖橙主翼 + 内部薄纱折射层 + 渐变收尖前缘高光） */}
+          <svg
+            viewBox="0 0 192 192"
+            style={PLANE_ORIGIN}
+            className={cn(
+              "absolute inset-0 h-full w-full overflow-visible motion-reduce:animate-none",
+              isResting ? "animate-wsx-wing-rest-left" : "animate-wsx-wing-fore-left",
+            )}
+          >
+            <defs>
+              <linearGradient id={ulGradId} x1="10%" y1="14%" x2="94%" y2="90%">
+                <stop offset="0%" style={{ stopColor: COLOR_WARM }} />
+                <stop offset="38%" style={{ stopColor: COLOR_CORAL }} />
+                <stop offset="80%" style={{ stopColor: COLOR_BRAND }} />
+                <stop offset="100%" style={{ stopColor: COLOR_RUBY }} />
+              </linearGradient>
+              <linearGradient id={ulSheenId} x1="88%" y1="86%" x2="16%" y2="20%">
+                <stop offset="0%" style={{ stopColor: COLOR_BRAND, stopOpacity: 0 }} />
+                <stop offset="50%" style={{ stopColor: COLOR_CHAMPAIGNE, stopOpacity: 0.28 }} />
+                <stop offset="100%" style={{ stopColor: COLOR_FROST, stopOpacity: 0.42 }} />
+              </linearGradient>
+              <linearGradient id={ulRimId} x1="100%" y1="100%" x2="0%" y2="0%">
+                <stop offset="0%" style={{ stopColor: COLOR_FROST, stopOpacity: 0 }} />
+                <stop offset="55%" style={{ stopColor: COLOR_FROST, stopOpacity: 0.65 }} />
+                <stop offset="100%" style={{ stopColor: COLOR_FROST, stopOpacity: 0.12 }} />
+              </linearGradient>
+            </defs>
+            <path d={WORKSPACEX_X_FOREWING_LEFT_PATH} fill={`url(#${ulGradId})`} fillOpacity={0.93} />
+            <path d={FORE_LEFT_SHEEN_PATH} fill={`url(#${ulSheenId})`} />
+            <path
+              d={FORE_LEFT_SPECULAR_PATH}
+              fill="none"
+              stroke={`url(#${ulRimId})`}
+              strokeWidth="1.3"
+              strokeLinecap="round"
+            />
+          </svg>
+
+          {/* 5. X 丝带交汇折光核心（无生硬白线钉脚，模拟双层彩色玻璃叠合色深） */}
+          <svg
+            viewBox="0 0 192 192"
+            style={{ transform: "translateZ(1.5px)" }}
+            className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+          >
+            <defs>
+              <radialGradient id={nexusGradId} cx="50%" cy="50%" r="50%">
+                <stop offset="0%" style={{ stopColor: COLOR_RUBY, stopOpacity: 0.48 }} />
+                <stop offset="100%" style={{ stopColor: COLOR_RUBY, stopOpacity: 0 }} />
+              </radialGradient>
+            </defs>
+            <path d={WORKSPACEX_X_NEXUS_CORE_PATH} fill={`url(#${nexusGradId})`} />
+          </svg>
+        </div>
+      </div>
+
+      {showProgressTrack && !isResting && (
+        <span className="relative block h-0.5 w-10 overflow-hidden rounded-pill bg-border-subtle/50">
           <span
             style={{
-              backgroundImage:
-                "linear-gradient(90deg, transparent, hsl(var(--brand-warm)), hsl(var(--brand)), transparent)",
+              backgroundImage: `linear-gradient(90deg, transparent, ${COLOR_WARM}, ${COLOR_BRAND}, transparent)`,
             }}
-            className="block h-full w-12 rounded-pill animate-wsx-shimmer-bar motion-reduce:hidden"
+            className="block h-full w-5 rounded-pill animate-wsx-shimmer-bar motion-reduce:hidden"
           />
         </span>
       )}

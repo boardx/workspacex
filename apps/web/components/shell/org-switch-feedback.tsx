@@ -90,9 +90,9 @@ export function OrgSwitchProgress({ toLabel }: { toLabel: string }) {
       aria-live="polite"
       className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-background/85 p-6 backdrop-blur-sm"
     >
-      <div className="flex flex-col items-center gap-4 rounded-container border border-border-subtle bg-card/90 px-8 py-7 shadow-md backdrop-blur">
-        <WorkspaceXButterflyLoader variant="loading" size="lg" showProgressTrack />
-        <p className="text-14 font-medium text-card-foreground">
+      <div className="flex w-full max-w-xs flex-col items-center gap-3.5 rounded-container border border-border-subtle/80 bg-card/90 px-8 py-9 shadow-sm backdrop-blur-md">
+        <WorkspaceXButterflyLoader variant="loading" size="lg" />
+        <p className="text-center text-14 font-medium tracking-tight text-card-foreground">
           {t("shell.orgSwitch.switching", { name: toLabel })}
         </p>
       </div>

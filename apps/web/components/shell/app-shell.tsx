@@ -184,7 +184,7 @@ function SessionAppShell({
 
   if (session.status === "loading" || session.status === "anonymous") {
     return (
-      <SessionState testId="session-loading" variant="loading" showProgressTrack>
+      <SessionState testId="session-loading" variant="loading">
         <p className="text-14 font-medium text-card-foreground">{t("ui.checkingYourSession")}</p>
       </SessionState>
     );
@@ -250,13 +250,18 @@ export function SessionState({
       data-testid={testId}
       className="flex h-dvh items-center justify-center bg-background p-6 text-13 text-muted-foreground"
     >
-      <div className="flex w-full max-w-sm flex-col items-center gap-4 rounded-container border border-border-subtle bg-card/85 px-8 py-8 shadow-md backdrop-blur">
+      <div
+        className={cn(
+          "flex w-full flex-col items-center gap-3.5 rounded-container border border-border-subtle/80 bg-card/85 px-8 py-9 shadow-sm backdrop-blur-md",
+          variant === "resting" ? "max-w-sm" : "max-w-xs",
+        )}
+      >
         <WorkspaceXButterflyLoader
           variant={variant}
           size="lg"
           showProgressTrack={showProgressTrack}
         />
-        <div className="flex flex-col items-center gap-2 text-center">{children}</div>
+        <div className="flex flex-col items-center gap-2 text-center tracking-tight">{children}</div>
       </div>
     </div>
   );
