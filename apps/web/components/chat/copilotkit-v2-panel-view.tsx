@@ -2,6 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { NativeChatComposer } from "./native-chat-composer";
+import { ChatCreditRecovery } from "./chat-credit-recovery";
 import { ChatNetworkNotice } from "./chat-network-notice";
 import { OrganizationSwitchContext } from "@/components/shell/organization-switch-context";
 import { isCloudWebRuntime, readCachedModelRoutingPolicy, subscribeModelPolicyChange, type ModelRoutingPolicy } from "@/lib/model-routing-policy";
@@ -200,6 +201,11 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
     );
   }
   const restoredWorkshop = Boolean(props.workshopGuide) && !lastSentRef.current && !agent.isRunning;
+  const credit = error && typeof error === "object" && "kind" in error && error.kind === "owned-run-error"
+    ? props.creditAttempt : undefined;
+  // Only the text submitted on this attempt can be restored. History and plan retries may belong to someone else.
+  const sent = lastSentRef.current;
+  const task = credit && sent?.creditAttempt === credit.id ? { text: sent.text, hasAttachments: sent.attachments.length > 0 } : null;
   const showComposerError = !(restoredWorkshop && typeof error === "object" && error && "kind" in error && error.kind === "owned-run-error") && error !== null && !(planStepRecoveryOffered &&
     typeof error === "object" && "kind" in error && error.kind === "owned-run-error");
   return (
@@ -399,7 +405,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
                       <LivePlanContext.Provider value={livePlan}>
                       <TaskTimeline
                         failureScope={orgId && resolvedChatThreadId ? JSON.stringify([orgId, resolvedChatThreadId]) : undefined}
-                        retryFailureRunId={error && !sendIsBlocked && !planStepRecoveryOffered ? bannerRunRef.current : null}
+                        retryFailureRunId={error && !credit && !sendIsBlocked && !planStepRecoveryOffered ? bannerRunRef.current : null}
                         onRetryFailure={lastSentRef.current ? () => {
                           const last = lastSentRef.current;
                           if (last && !sendIsBlocked) void send(last.text, { clientMessageId: last.clientMessageId, attachments: last.attachments, hostContext: last.hostContext, retry: true });
@@ -522,7 +528,20 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             <span className="min-w-0 flex-1">{renderChatDisplayText(notice, locale)}</span>
           </div>
         ) : null}
-        {showComposerError && error !== null ? (
+        {credit ? (
+          <ChatCreditRecovery
+            key={credit.id}
+            notice={credit.notice}
+            planRecovery={planStepRecoveryOffered}
+            task={task}
+            draft={props.inputDraft && props.inputDraft === task?.text ? "restored" :
+              props.inputDraft || attach.attachments.length ? "occupied" : "empty"}
+            onRestore={task && !sendIsBlocked && !agent.isRunning && !historyLoading && historyError === null ? () => {
+              setInputDraft(current => current || task.text);
+              requestAnimationFrame(() => props.composerInputRef.current?.focus());
+            } : undefined}
+          />
+        ) : showComposerError && error !== null ? (
           <div
             role="alert"
             data-testid="copilotkit-v2-error"
@@ -571,7 +590,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             这条门也覆盖下面 `templateSuggestions`——取推荐的那个 effect 已经
             单独判过 `!archived`（归档线程直接清空推荐列表），这里不是重复的第二道
             门，只是两处共用同一次渲染判断。 */}
-        {archived || historyLoading || historyError !== null || planStepRecoveryOffered ? null : (
+        {archived || historyLoading || historyError !== null || planStepRecoveryOffered || credit ? null : (
           <FollowUpSuggestions
             prompt={[...projectedMessages].reverse().find(message => message.role === "user")}
             suggestions={followUpSuggestions.texts}

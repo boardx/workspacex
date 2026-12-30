@@ -1,4 +1,5 @@
 "use client";
+import { listMessages } from "@/lib/live-chat";
 import {readChatAgentRun as getAgentRun} from "@/lib/chat-workbench/read-chat-agent-run";
 /**
  * issue #3261 —— 「这一轮 run 为什么失败」在产品面上的**唯一**一处算法。
@@ -140,21 +141,41 @@ export async function resolveLiveRunErrorOutcome(params: {
   readonly bearer?: string;
   readonly locale?: Locale;
   readonly fetchRun?: typeof getAgentRun;
+  readonly firstMessage?: {
+    threadId: string; clientMessageId: string; actorId: string; text: string; current: () => boolean;
+  };
 }): Promise<LiveRunErrorOutcome> {
   const { runId, code, bearer, locale = "zh-CN" } = params;
   const banner = (text: string): LiveRunErrorOutcome => ({ kind: "banner", text });
   const codeOnly = describeCopilotkitV2RunError(code, null, locale);
   const disposition = aguiRunError.dispositionOf(code);
   const wantsApprovalCheck = disposition === "approval_pending";
-  if (runId === null) return banner(codeOnly);
   try {
-    const view = await (params.fetchRun ?? getAgentRun)(runId, bearer);
+    let confirmedId = runId;
+    let inputMessageId: string | undefined;
+    const sent = params.firstMessage;
+    // A newly created thread may emit RUN_ERROR before any journal event. RUN_STARTED carries
+    // only the SDK correlation id. One page suffices for the first turn. Never guess the last run.
+    if (!confirmedId && sent && bearer && creditGuidance({ code })?.code === "credit_required" && sent.current()) {
+      const { messages } = await listMessages(sent.threadId, { limit: 100 }, bearer);
+      const matches = messages.filter(message => message.authorKind === "human" &&
+        message.authorId === sent.actorId && message.clientMessageId === sent.clientMessageId);
+      const match = matches[0];
+      if (!sent.current() || matches.length !== 1 || !match?.id || match.text !== sent.text || !match.agentRunId)
+        return banner(codeOnly);
+      confirmedId = match.agentRunId;
+      inputMessageId = match.id;
+    }
+    if (!confirmedId) return banner(codeOnly);
+    const view = await (params.fetchRun ?? getAgentRun)(confirmedId, bearer);
+    if (inputMessageId && (!sent?.current() || view.runId !== confirmedId || view.threadId !== sent.threadId ||
+      view.inputMessageId !== inputMessageId)) return banner(codeOnly);
     if (isRunSucceededWithOutput(view)) {
       return { kind: "recovered", text: getRunRecoveredNotice(locale) };
     }
     if (wantsApprovalCheck) {
       return view.status === "awaiting_tool_permission" && view.pendingApproval
-        ? { kind: "reattach_approval", runId }
+        ? { kind: "reattach_approval", runId: confirmedId }
         : banner(codeOnly);
     }
     if (view.status !== "failed") return banner(codeOnly);
