@@ -89,6 +89,17 @@ describe("first assistant setup", () => {
     page.rerender(view({ empty: false }));
     expect(target).toBeEmptyDOMElement();
   });
+  it("rechecks a still-empty catalog after a conflict without repeating the import", async () => {
+    render(view());
+    fireEvent.click(await screen.findByTestId("first-ai-setup"));
+    fireEvent.click(screen.getByTestId("first-ai-confirm"));
+    await waitFor(() => expect(mocks.offer).toHaveBeenCalledTimes(2));
+    expect(target).toHaveTextContent("等待助手出现在列表中");
+    fireEvent.click(screen.getByTestId("first-ai-refresh"));
+    expect(await screen.findByTestId("first-ai-setup")).toBeEnabled();
+    expect(mocks.offer).toHaveBeenCalledTimes(3);
+    expect(mocks.enable).toHaveBeenCalledTimes(1);
+  });
   it("does not offer activation without the permission returned by the service", async () => {
     mocks.offer.mockResolvedValue({ ...offer, canEnable: false });
     await act(async () => {

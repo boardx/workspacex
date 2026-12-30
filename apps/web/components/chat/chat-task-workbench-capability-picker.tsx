@@ -195,7 +195,15 @@ export function useOfficialRoleOffer(
         if (isCurrent()) { setEnabling(false); setProgress(null); operation.current = null; }
       });
   }, [visible, offer, scope, session, onEnabled]);
-  return { offerFailed: visible && offerFailed, retryOffer: () => setTick((n) => n + 1), offer: visible ? offer : null, enabling: visible && enabling, error: visible && error ? translate(DEFAULT_LOCALE, "chatPicker.enableFailed") : null, errorKey: visible && error ? "chatPicker.enableFailed" : null, enable,
+  const retryOffer = () => {
+    if (!visible || operation.current) return;
+    // A conflict can leave the catalog empty. Only a fresh offer may allow a new activation.
+    setResult(null);
+    setError(null);
+    setOffer(null);
+    setTick((n) => n + 1);
+  };
+  return { offerFailed: visible && offerFailed, retryOffer, offer: visible ? offer : null, enabling: visible && enabling, error: visible && error ? translate(DEFAULT_LOCALE, "chatPicker.enableFailed") : null, errorKey: visible && error ? "chatPicker.enableFailed" : null, enable,
     progress: visible ? progress : null, result: visible && resultCards ? enableResultText(resultCards) : null, resultCards: visible ? resultCards : null };
 }
 
