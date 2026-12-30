@@ -38,6 +38,10 @@ import "./map.css";
 import "./home.css";
 import "./dashboard.css";
 import "./missions.css";
+import { ActivityPanel } from "./Activity";
+import { projectActivity } from "./activity-model";
+import { useSpaceActivity } from "./use-space-activity";
+import { taskFocusHref } from "@/lib/task-focus-href";
 import { LiveMap } from "./LiveMap";
 import { useRoomHistory } from "./use-room-history";
 import { useLiveLayout } from "./use-live-layout";
@@ -269,7 +273,7 @@ function SidePanel({
             </p>
           )}
           {rows.map((task) => (
-            <Link className="wx-task" key={task.id} href="/tasks" prefetch={false}>
+            <Link className="wx-task" key={task.id} href={taskFocusHref(task.id)} prefetch={false}>
               <span className="wx-face">
                 <CircleCheckBig size={18} />
               </span>
@@ -332,6 +336,31 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
   const tasks = useHomeTasks(work.projects, currentTasks);
   const layout = useLiveLayout(orgId, userId);
   const { mode, config: preferences } = layout;
+  const source = useSpaceActivity({
+    orgId,
+    userId,
+    team: recentWork,
+    ai: recentWork,
+    attention: currentTasks,
+    onRefresh: () => {
+      if (recentWork) work.threads.refresh?.();
+      if (currentTasks) tasks.refresh?.();
+    },
+  });
+  const groups = projectActivity({
+    source,
+    userId,
+    threads: work.threads,
+    tasks,
+    recent: recentWork,
+    showTasks: currentTasks,
+    personal: mode === "personal",
+    zh,
+  });
+  const active =
+    !!source.updatedAt ||
+    source.refreshing ||
+    [source.huddles, source.channels, source.runs, source.approvals].some((s) => s.status !== "ready");
   const [zone, setZone] = useState(-1);
   const [settings, configure] = useState(false);
   const [search, filter] = useState("");
@@ -415,7 +444,9 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
           </div>
           {layout.saveFailed && (
             <p className="wx-live-status" role="status">
-              {zh ? "已应用布局。浏览器未能保存全部更改，下次打开时可能需要重新设置。" : "Layout applied. Your browser couldn't save all changes for next time."}
+              {zh
+                ? "已应用布局。浏览器未能保存全部更改，下次打开时可能需要重新设置。"
+                : "Layout applied. Your browser couldn't save all changes for next time."}
             </p>
           )}
           <div className="wx-pair">
@@ -426,6 +457,7 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
                 mode={mode}
                 config={preferences}
                 areas={areas}
+                groups={active ? groups : null}
                 history={history}
                 onDraft={(prompt) => openDraft(value.trim() ? prompt + "\n\n" + value : prompt)}
                 viewKey={"wsx.home.list.v1:" + JSON.stringify([orgId, userId])}
@@ -451,8 +483,12 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
               />
             </div>
             <div className="nx-side">
+              {active && zone === -1 ? (
+                <ActivityPanel groups={groups} source={source} zh={zh} showTasks={currentTasks} />
+              ) : (
+                <SidePanel tasks={tasks} showTasks={currentTasks} zone={zone} zh={zh} areas={areas} />
+              )}
               {practice && <MissionStrip session={training} practice={zh ? "zh" : "en"} />}
-              <SidePanel tasks={tasks} showTasks={currentTasks} zone={zone} zh={zh} areas={areas} />
             </div>
           </div>
         </div>

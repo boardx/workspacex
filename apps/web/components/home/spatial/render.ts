@@ -7,7 +7,13 @@ export function renderCampus(
   canvas: HTMLCanvasElement,
   tags: HTMLElement[],
   select: (i: number) => void,
-  { preset, lowPower, personal, stage }: { preset: number; lowPower: boolean; personal: boolean; stage: number },
+  {
+    preset,
+    lowPower,
+    personal,
+    stage,
+    liveSeats,
+  }: { liveSeats?: number | undefined; preset: number; lowPower: boolean; personal: boolean; stage: number },
 ) {
   const context = canvas.getContext("webgl2", { alpha: true, antialias: !lowPower, powerPreference: "low-power" });
   if (!context) throw new Error("WebGL 2 unavailable");
@@ -20,7 +26,7 @@ export function renderCampus(
   });
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-11, 11, 5, -5, 0.1, 90);
-  const model = makeCampus(preset, stage, personal);
+  const model = makeCampus(preset, stage, personal, liveSeats);
   const key = new T.DirectionalLight(0xfff4e7, 1.78);
   key.position.set(-5, 12, 6);
   key.castShadow = !lowPower;
@@ -65,7 +71,7 @@ export function renderCampus(
     const ratio = width / height;
     const w = Math.max(22.3, ratio * (8.1 + Math.abs(yaw) * 6)) / scale,
       h = w / ratio;
-    const y = 1.42 + h * 0.034;
+    const y = 1.42 + h * (tags[0]?.classList.contains("wx-beacon") ? 0.086 : 0.034);
     camera.position.set(
       cx + 35 * Math.sin(yaw) * Math.cos(angle),
       y + 35 * Math.sin(angle),
@@ -98,7 +104,7 @@ export function renderCampus(
     for (const { tag, x, y } of pins) {
       if (tag.hidden) continue;
       tag.style.left = x + "px";
-      tag.style.top = clamp(y, 36, height - 40) + "px";
+      tag.style.top = clamp(y, Math.max(36, tag.offsetHeight + 4), height - 40) + "px";
     }
     engine.render(scene, camera);
     if (!canvas.dataset.painted) canvas.dataset.painted = "true";

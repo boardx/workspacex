@@ -20,7 +20,15 @@ import type { TeamSession } from "./use-collaboration";
 import type { renderCampus } from "./render";
 
 type SceneProps = {
-  areas: readonly { name: string; title?: string; task?: string; purpose?: string; signal?: ReactNode }[];
+  liveSeats?: number;
+  areas: readonly {
+    beacon?: ReactNode;
+    name: string;
+    title?: string;
+    task?: string;
+    purpose?: string;
+    signal?: ReactNode;
+  }[];
   config: Layout;
   mode: Mode;
   stage: number;
@@ -29,7 +37,7 @@ type SceneProps = {
   select: (x: number) => void;
 };
 
-function Campus({ zone, select, fail, config, mode, stage, zh, areas }: SceneProps & { fail: () => void }) {
+function Campus({ zone, select, fail, config, mode, stage, zh, areas, liveSeats }: SceneProps & { fail: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { preset, lowPower } = config;
   const personal = mode === "personal";
@@ -55,6 +63,7 @@ function Campus({ zone, select, fail, config, mode, stage, zh, areas }: ScenePro
           lowPower,
           personal,
           stage,
+          liveSeats,
         });
         handle.current.focus(latest.current.zone);
       })
@@ -67,7 +76,7 @@ function Campus({ zone, select, fail, config, mode, stage, zh, areas }: ScenePro
       handle.current?.dispose();
       handle.current = undefined;
     };
-  }, [preset, lowPower, personal, stage]);
+  }, [preset, lowPower, personal, stage, liveSeats]);
   return (
     <div className="wx-canvas" data-testid="team-map">
       <canvas
@@ -78,6 +87,12 @@ function Campus({ zone, select, fail, config, mode, stage, zh, areas }: ScenePro
         }
       />
       {areas.map((room, i) => {
+        if (room.beacon)
+          return (
+            <div key={i} className={"wx-pin wx-beacon wx-tone-" + i} style={{ left: i * 30 + 20 + "%" }}>
+              {room.beacon}
+            </div>
+          );
         const Icon = roomIcons[i]!;
         return (
           <button
@@ -151,7 +166,15 @@ export function MapSurface({
       '.wx-pin[aria-pressed="true"], .wx-roomlist button[aria-pressed="true"]',
     );
     select(-1);
-    target?.focus({ preventScroll: true });
+    const pin = root.current?.querySelectorAll<HTMLButtonElement>(".wx-pulse button")[zone];
+    (target ?? pin)?.focus({ preventScroll: true });
+    // Returning from a tool replaces its old pin with the activity layer.
+    if (target)
+      requestAnimationFrame(() => {
+        if (!target.isConnected && document.activeElement === document.body) {
+          root.current?.querySelectorAll<HTMLButtonElement>(".wx-places button")[zone]?.focus({ preventScroll: true });
+        }
+      });
   }
   useEffect(() => {
     if (!big) return;
@@ -253,6 +276,7 @@ export function MapSurface({
       {shown ? (
         <div className="wx-roomlist" data-testid="room-list">
           {areas.map((r, i) => {
+            if (r.beacon) return <div key={i}>{r.beacon}</div>;
             const Icon = roomIcons[i]!;
             return (
               <button
@@ -274,7 +298,7 @@ export function MapSurface({
           })}
         </div>
       ) : (
-        <Campus key={String(scene.config.lowPower)} {...scene} fail={() => fail(true)} />
+        <Campus key={String(scene.config.lowPower) + Boolean(areas[0]?.beacon)} {...scene} fail={() => fail(true)} />
       )}
       {room ? focus(() => expand(false)) : overview}
     </section>

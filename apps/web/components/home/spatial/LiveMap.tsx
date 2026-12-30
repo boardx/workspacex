@@ -1,6 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import { ActivityDetail, ActivityPin } from "./Activity";
+import type { ActivityGroup } from "./activity-model";
+import { roomIcons } from "./shared";
 import {
   ArrowRight,
   ChevronDown,
@@ -31,6 +35,7 @@ type LiveMapProps = {
     assist: string;
     prompt: string;
   }[];
+  groups: ActivityGroup[] | null;
   history: ReturnType<typeof useRoomHistory>;
   viewKey: string;
   onDraft: (prompt: string) => void;
@@ -51,6 +56,7 @@ export function LiveMap({
   onMode,
   stage,
   history,
+  groups,
   onDraft,
   viewKey,
 }: LiveMapProps) {
@@ -69,6 +75,15 @@ export function LiveMap({
       ),
     };
   });
+  const [spot, setSpot] = useState(-1);
+  const live = groups && zone === -1;
+  const focused = live ? groups[spot] : undefined;
+  const signals = live
+    ? groups.map((group, index) => ({
+        name: group.label,
+        beacon: <ActivityPin group={group} zh={zh} open={() => setSpot(index)} />,
+      }))
+    : null;
   const place = areas[zone];
   const { item, returning, remember } = history;
   const resume = item && (
@@ -92,24 +107,61 @@ export function LiveMap({
       className="wx-live-map"
       viewKey={viewKey}
       overview={
-        resume ?? (
-          <div className="wx-map-hint">
-            <MousePointerClick size={16} />
-            {zh ? "点选房间，查看工具和最近工作" : "Choose a room to see tools and recent work"}
-          </div>
+        live ? (
+          <>
+            <nav className="wx-places" aria-label={zh ? "工作空间" : "Workspaces"}>
+              {places.map((room, i) => {
+                const Icon = roomIcons[i]!;
+                return (
+                  <button
+                    key={i}
+                    data-testid={"tool-room-" + i}
+                    className={"wx-tone-" + i}
+                    type="button"
+                    onClick={() => {
+                      setSpot(-1);
+                      select(i);
+                    }}
+                    title={room.purpose}
+                  >
+                    <Icon size={15} />
+                    {room.name}
+                    {room.signal}
+                  </button>
+                );
+              })}
+            </nav>
+            {resume}
+          </>
+        ) : (
+          (resume ?? (
+            <div className="wx-map-hint">
+              <MousePointerClick size={16} />
+              {zh ? "点选房间，查看工具和最近工作" : "Choose a room to see tools and recent work"}
+            </div>
+          ))
         )
       }
-      zone={zone}
-      select={select}
+      zone={live ? spot : zone}
+      select={live ? setSpot : select}
+      liveSeats={Math.min(3, groups?.[0]?.entries[0]?.participantCount ?? 0)}
       mode={mode}
       config={config}
       stage={config.showGame ? stage : 0}
-      areas={places}
+      areas={signals ?? places}
       zh={zh}
       toolbar={
         <div className="nx-top">
           <div className="nx-segment" role="group" aria-label={zh ? "工作空间视图" : "Workspace view"}>
-            <button type="button" data-testid="mode-team" aria-pressed={mode === "team"} onClick={() => onMode("team")}>
+            <button
+              type="button"
+              data-testid="mode-team"
+              aria-pressed={mode === "team"}
+              onClick={() => {
+                setSpot(-1);
+                onMode("team");
+              }}
+            >
               <UsersRound size={16} />
               {zh ? "团队" : "Team"}
             </button>
@@ -117,7 +169,10 @@ export function LiveMap({
               type="button"
               data-testid="mode-personal"
               aria-pressed={mode === "personal"}
-              onClick={() => onMode("personal")}
+              onClick={() => {
+                setSpot(-1);
+                onMode("personal");
+              }}
             >
               <UserRound size={15} />
               {zh ? "个人" : "Personal"}
@@ -137,31 +192,35 @@ export function LiveMap({
         </div>
       }
       focus={(collapse) =>
-        place && (
-          <div className={"wx-room-dock wx-tone-" + zone} data-testid="room-actions">
-            <div className="wx-room-info" role="status">
-              <strong>{place.name}</strong>
-              <small>{place.purpose}</small>
+        focused ? (
+          <ActivityDetail group={focused} zh={zh} />
+        ) : (
+          place && (
+            <div className={"wx-room-dock wx-tone-" + zone} data-testid="room-actions">
+              <div className="wx-room-info" role="status">
+                <strong>{place.name}</strong>
+                <small>{place.purpose}</small>
+              </div>
+              <div className="wx-room-actions">
+                <Link className="wx-btn" href={place.href} prefetch={false} data-testid="open-room" onClick={collapse}>
+                  {place.action} <ArrowRight size={15} />
+                </Link>
+                <button
+                  type="button"
+                  className="wx-assist"
+                  data-testid="room-ai"
+                  title={zh ? "在个人对话中打开可编辑的草稿" : "Open an editable draft in personal chat"}
+                  onClick={() => {
+                    collapse();
+                    onDraft(place.prompt);
+                  }}
+                >
+                  <Sparkles size={15} /> {place.assist}
+                </button>
+              </div>
+              {resume}
             </div>
-            <div className="wx-room-actions">
-              <Link className="wx-btn" href={place.href} prefetch={false} data-testid="open-room" onClick={collapse}>
-                {place.action} <ArrowRight size={15} />
-              </Link>
-              <button
-                type="button"
-                className="wx-assist"
-                data-testid="room-ai"
-                title={zh ? "在个人对话中打开可编辑的草稿" : "Open an editable draft in personal chat"}
-                onClick={() => {
-                  collapse();
-                  onDraft(place.prompt);
-                }}
-              >
-                <Sparkles size={15} /> {place.assist}
-              </button>
-            </div>
-            {resume}
-          </div>
+          )
         )
       }
     />
