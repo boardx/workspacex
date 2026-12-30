@@ -3,6 +3,8 @@
 import * as React from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { workspaceSpatial3d as S } from "@repo/contracts";
+import type { AvatarConfig } from "@repo/contracts/workspace-spatial-3d";
 import { Armchair, Camera, Presentation, RotateCcw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +13,15 @@ import {
 } from "@/components/whiteboard/fabric-preview/board-fabric-surface";
 import type { HuddleParticipant, HuddleTheme } from "@/lib/workspace-messaging/api";
 import { SEAT_COORDINATES } from "@/lib/workspace-messaging/audio-cues";
+import {
+  isAvatarDraftDirty,
+  loadMyAvatarProfile,
+  subscribeAvatar3dUpdated,
+} from "@/lib/workspace-messaging/avatar-3d-catalog";
+import {
+  applyAvatarStudioPose,
+  buildCustomizableAvatar,
+} from "@/lib/workspace-messaging/spatial-office-builder";
 
 export interface SpatialReactionBurst {
   id: string;
@@ -135,7 +146,7 @@ function makeEmojiSprite(emoji: string): THREE.Sprite {
 function disposeObject3D(root: THREE.Object3D): void {
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (mesh.geometry) mesh.geometry.dispose();
+    if (mesh.geometry && !mesh.geometry.userData?.sharedCached) mesh.geometry.dispose();
     const mat = mesh.material;
     if (Array.isArray(mat)) {
       mat.forEach((m) => {
@@ -186,6 +197,24 @@ export const SpatialMeetingScene = React.memo(function SpatialMeetingScene({
   const [failed, setFailed] = React.useState(false);
   const [webglRetryNonce, setWebglRetryNonce] = React.useState(0);
   const [preset, setPreset] = React.useState<keyof typeof CAMERA_PRESETS>("overview");
+  const [selfAvatar, setSelfAvatar] = React.useState<AvatarConfig>(() => S.AvatarConfig.parse({}));
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void loadMyAvatarProfile({ userId: selfUserId }).then((loaded) => {
+      if (cancelled) return;
+      setSelfAvatar((prev) =>
+        isAvatarDraftDirty(prev, loaded) || prev.updatedAt !== loaded.updatedAt ? loaded : prev,
+      );
+    });
+    const unsubscribe = subscribeAvatar3dUpdated((updated) => {
+      if (!cancelled) setSelfAvatar(updated);
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [selfUserId]);
 
   const retryWebgl = React.useCallback(() => {
     setFailed(false);
@@ -364,8 +393,14 @@ export const SpatialMeetingScene = React.memo(function SpatialMeetingScene({
       const elapsed = (now - startTime) / 1000;
       if (!reducedMotion) {
         for (const child of avatarsGroup.children) {
+          const seatedMesh = child.getObjectByName("huddle-seated-avatar");
+          if (seatedMesh) {
+            applyAvatarStudioPose(seatedMesh, "seated", elapsed, {
+              handRaised: Boolean(child.userData.handRaised),
+            });
+          }
           if (child.userData.speaking) {
-            child.position.y = Math.sin(elapsed * 8) * 0.04;
+            child.position.y = Math.sin(elapsed * 8) * 0.035;
           } else {
             child.position.y = 0;
           }
@@ -470,37 +505,37 @@ export const SpatialMeetingScene = React.memo(function SpatialMeetingScene({
 
       const occupant = seatOccupants.get(seatIdx);
       if (occupant) {
-        chair.userData.speaking = occupant.speaking && !occupant.muted;
-        // Avatar torso + head + hair cap
-        addPart(new THREE.CapsuleGeometry(0.23, 0.29, 5, 12), occupant.color || "#387768", 0, 0.96, 0.02);
-        addPart(new THREE.SphereGeometry(0.185, 20, 12), 0xd8ab8e, 0, 1.45, 0.04);
-        addPart(new THREE.SphereGeometry(0.182, 20, 12, 0, Math.PI * 2, 0, 1.17), 0x313339, 0, 1.47, 0.035);
+        const isSelf = occupant.userId === selfUserId;
+        const isSpeaking = occupant.speaking && !occupant.muted;
+        chair.userData.speaking = isSpeaking;
+        chair.userData.handRaised = occupant.handRaised;
 
-        // Speaking glow ring around floor
-        if (occupant.speaking && !occupant.muted) {
-          const ring = new THREE.Mesh(
-            new THREE.RingGeometry(0.42, 0.52, 32),
-            new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide }),
-          );
-          ring.rotation.x = -Math.PI / 2;
-          ring.position.set(0, 0.05, 0);
-          chair.add(ring);
-        }
+        const validHex = /^#[0-9a-fA-F]{6}$/.test(occupant.color ?? "") ? occupant.color : "#3b6e66";
+        const peerFallbackAvatar = S.AvatarConfig.parse({
+          outfitColor: validHex,
+          hairStyle: (["short", "bob", "bun", "spiky", "wave"] as const)[seatIdx % 5],
+          outfitStyle: (["blazer", "hoodie", "sweater", "tshirt"] as const)[seatIdx % 4],
+        });
+        const avatarMesh = buildCustomizableAvatar(isSelf ? selfAvatar : peerFallbackAvatar, {
+          name: occupant.displayName,
+          speaking: isSpeaking,
+          handRaised: occupant.handRaised,
+          hideNameplate: true,
+        });
+        avatarMesh.name = "huddle-seated-avatar";
+        avatarMesh.position.set(0, 0.14, 0.03);
+        applyAvatarStudioPose(avatarMesh, "seated", 0, { handRaised: occupant.handRaised });
+        chair.add(avatarMesh);
 
-        // Raised hand indicator sphere
-        if (occupant.handRaised) {
-          addPart(new THREE.SphereGeometry(0.1, 14, 10), 0xfbbf24, 0.34, 1.62, 0.12);
-        }
-
-        const label = occupant.userId === selfUserId ? `${occupant.displayName} (我)` : occupant.displayName;
-        const nameplate = makeNameplateSprite(label, occupant.speaking && !occupant.muted, occupant.handRaised);
+        const label = isSelf ? `${occupant.displayName} (我)` : occupant.displayName;
+        const nameplate = makeNameplateSprite(label, isSpeaking, occupant.handRaised);
         nameplate.position.set(0, 1.92, 0);
         chair.add(nameplate);
       }
 
       group.add(chair);
     });
-  }, [participants, selfUserId, theme]);
+  }, [participants, selfUserId, theme, selfAvatar]);
 
   // Sync floating 3D emoji reactions above sender seats
   React.useEffect(() => {

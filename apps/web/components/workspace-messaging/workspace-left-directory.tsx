@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   Bookmark,
   Building2,
@@ -43,7 +44,7 @@ export const WorkspaceLeftDirectory = React.memo(function WorkspaceLeftDirectory
   onReconnectYjs,
   selfUserId,
   selfDisplayName,
-  onOpenAvatarDialog,
+  onOpenAvatarDialog: _onOpenAvatarDialog,
   query,
   onQueryChange,
   activeHuddles,
@@ -129,6 +130,7 @@ export const WorkspaceLeftDirectory = React.memo(function WorkspaceLeftDirectory
   }) => void;
 }) {
   const { t, locale } = useI18n();
+  void _onOpenAvatarDialog;
   const isZh = locale === "zh-CN";
 
   const digitalExperts = React.useMemo(
@@ -216,14 +218,15 @@ export const WorkspaceLeftDirectory = React.memo(function WorkspaceLeftDirectory
             {isZh ? "我的 3D 空间" : "My 3D Space"}
           </Button>
           <Button
-            type="button"
+            asChild
             size="sm"
             variant="outline"
-            className="h-7 gap-1 px-2 text-[11px]"
-            onClick={onOpenAvatarDialog}
+            className="h-7 gap-1 px-2 text-11"
           >
-            <UserCheck className="h-3.5 w-3.5" aria-hidden />
-            {isZh ? "定制 Avatar" : "Avatar Studio"}
+            <Link href="/profile#avatar-3d" data-testid="open-profile-avatar-3d-link">
+              <UserCheck className="h-3.5 w-3.5" aria-hidden />
+              {isZh ? "个人资料 · 化身" : "Profile · Avatar"}
+            </Link>
           </Button>
         </div>
 

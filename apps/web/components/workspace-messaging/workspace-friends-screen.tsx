@@ -84,12 +84,10 @@ import {
 import {
   appendLocalMessage,
   buildFallbackLocalSpaceConfig,
-  readLocalAvatar,
   readLocalBoard,
   readLocalChannels,
   readLocalMessages,
   readLocalSpaceConfig,
-  writeLocalAvatar,
   writeLocalBoard,
   writeLocalChannels,
   writeLocalMessages,
@@ -99,13 +97,16 @@ import {
 import { WebRtcVoiceMesh, type VoiceMeshState } from "@/lib/workspace-messaging/webrtc-voice-mesh";
 import {
   aiDesignSpatialOffice,
-  readMyAvatar,
   readSpaceConfig,
-  saveMyAvatar,
   saveSpaceConfig,
   type AvatarConfig,
   type SpatialOfficeConfig,
 } from "@/lib/workspace-messaging/spatial-3d-api";
+import {
+  loadMyAvatarProfile,
+  saveMyAvatarProfile,
+  subscribeAvatar3dUpdated,
+} from "@/lib/workspace-messaging/avatar-3d-catalog";
 import { workspaceSpatial3d as S } from "@repo/contracts";
 import { useYjsHuddleWhiteboard } from "@/lib/workspace-messaging/use-workspace-yjs";
 import {
@@ -340,15 +341,20 @@ function WorkspaceMessagingHub({
   }, [activeRoomId, spatialScopeId, selfUserId, yjsClient]);
 
   React.useEffect(() => {
-    void readLocalAvatar(selfUserId).then((localAv) => {
-      if (localAv) setMyAvatar(localAv);
+    let cancelled = false;
+    void loadMyAvatarProfile({
+      sessionToken: localOnly ? null : sessionToken,
+      userId: selfUserId,
+    }).then((loaded) => {
+      if (!cancelled) setMyAvatar(loaded);
     });
-    if (!localOnly) {
-      void readMyAvatar(sessionToken).then((remoteAv) => {
-        setMyAvatar(remoteAv);
-        void writeLocalAvatar(selfUserId, remoteAv);
-      }).catch(() => {});
-    }
+    const unsubscribe = subscribeAvatar3dUpdated((updated) => {
+      if (!cancelled) setMyAvatar(updated);
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [sessionToken, selfUserId, localOnly]);
 
   React.useEffect(() => {
@@ -1622,8 +1628,12 @@ function WorkspaceMessagingHub({
         avatarDialogOpen={avatarDialogOpen}
         onAvatarDialogOpenChange={setAvatarDialogOpen}
         myAvatar={myAvatar}
+        selfDisplayName={selfDisplayName}
         onSaveAvatar={async (next) => {
-          const saved = await saveMyAvatar(sessionToken, next);
+          const saved = await saveMyAvatarProfile(
+            { sessionToken: localOnly ? null : sessionToken, userId: selfUserId },
+            next,
+          );
           setMyAvatar(saved);
         }}
       />
