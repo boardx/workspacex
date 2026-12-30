@@ -4,7 +4,9 @@ import Image from "next/image";
 import { encodePcm16Wav16k, transcribeLocalAudioWav } from "@/lib/guest-chat-store";
 import { isCloudWebRuntime } from "@/lib/model-routing-policy";
 import * as React from "react";
-import { Loader2, Mic, Play, RotateCcw, Send, Sparkles, Square, Upload, Volume2 } from "lucide-react";
+import { useI18n } from "@/lib/i18n/provider";
+import { localModelProbe } from "@/lib/local-model-probe";
+import { CheckCircle2, Loader2, Mic, Play, RotateCcw, Send, Sparkles, Square, Upload, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { LocalModelLabSpec } from "@/lib/local-model-lab-specs";
 
@@ -35,55 +37,24 @@ const EMBEDDING_CORPUS = [
   },
 ];
 
-async function postLocal(path: string, body: object) {
-  if (isCloudWebRuntime()) throw new Error("仅可在本地客户端运行模型测试。");
-  const response = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = await response.json() as {
-    ok?: boolean;
-    errorMessage?: string;
-    error?: string;
-    output?: { text?: string; embedding?: number[] };
-    imageUrl?: string;
-    audioBase64?: string;
-  };
-  if (!response.ok || data.ok !== true) {
-    throw new Error(data.errorMessage || data.error || "本地调用失败，请检查模型和运行环境。");
-  }
-  return data;
-}
-
-async function invokeLocal(modelId: string, capability: string, input: object) {
-  const { output } = await postLocal("/v1/capabilities/invoke", {
-    capability,
-    executionMode: "local-only",
-    preferredModelId: modelId,
-    cloudAuthorized: false,
-    input,
-  });
-  if (!output) throw new Error("未返回模型输出。");
-  return output;
-}
-
-async function encodeText(modelId: string, text: string) {
-  const { embedding } = await invokeLocal(modelId, "embedding.encode", { text });
-  if (!embedding?.length || !embedding.every(Number.isFinite)) throw new Error("未收到有效向量。");
-  const norm = Math.sqrt(embedding.reduce((sum, v) => sum + v * v, 0));
-  if (!norm) throw new Error("未收到有效向量。");
-  return embedding.map((v) => v / norm);
-}
-
 export function ModelInteractivePlayground({
   spec,
   installed,
+  onTrialBusy,
 }: {
   readonly spec: LocalModelLabSpec;
   readonly installed: boolean;
+  readonly onTrialBusy?: (busy: boolean) => void;
 }) {
-  const [inputText, setInputText] = React.useState(spec.samplePrompts[0]?.input ?? "");
+  const { t, locale } = useI18n();
+  const trial = !!onTrialBusy;
+  const kind = spec.visualKind;
+  const [inputText, setInputText] = React.useState(() =>
+    trial && kind !== "depth" && kind !== "u2netp" && kind !== "ocr"
+      ? t(`shell.modelTrial.${kind}`)
+      : spec.samplePrompts[0]?.input ?? "");
+  const request = React.useRef<AbortController | null>(null);
+  const resultRef = React.useRef<HTMLDivElement>(null);
   const [running, setRunning] = React.useState(false);
   const [latencyMs, setLatencyMs] = React.useState<number | null>(null);
   const [sourceTag, setSourceTag] = React.useState<string>("");
@@ -103,11 +74,18 @@ export function ModelInteractivePlayground({
   const active = React.useRef(false);
   const preview = spec.visualKind === "u2netp" || spec.visualKind === "depth";
   const isOcr = spec.visualKind === "ocr";
+  const busy = running || recording;
+  const RunIcon = trial ? Play : Send;
+  React.useEffect(() => { onTrialBusy?.(busy); }, [busy, onTrialBusy]);
+  React.useEffect(() => {
+    if (trial && (outputText || errorText)) resultRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [trial, outputText, errorText]);
 
   React.useEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
+      request.current?.abort();
       const recorder = mediaRecRef.current;
       if (!recorder) return;
       recorder.onstop = null;
@@ -119,18 +97,30 @@ export function ModelInteractivePlayground({
     if (audioUrl?.startsWith("blob:")) URL.revokeObjectURL(audioUrl);
   }, [audioUrl]);
 
+  const clearResult = () => {
+    setOutputText("");
+    setErrorText(null);
+    setAudioUrl(null);
+    setImageUrl(null);
+  };
+
   const handleUploadFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = "";
-    setImageUrl(null);
-    setOutputText("");
+    clearResult();
+    // OCR travels as base64 JSON through Core's 2 MiB request limit.
+    if (isOcr && file.size > 1_500_000) {
+      setErrorText(t("shell.modelTrial.ocrLimit"));
+      return;
+    }
     if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 8 * 1024 * 1024) {
       setErrorText("请选择不超过 8 MB 的 PNG、JPEG 或 WebP 图片。");
       return;
     }
-    setErrorText(null);
+    setRunning(true);
     const reader = new FileReader();
+    reader.onloadend = () => setRunning(false);
     reader.onload = () => {
       if (typeof reader.result === "string") setImageUrl(reader.result);
     };
@@ -147,20 +137,27 @@ export function ModelInteractivePlayground({
     if (spec.visualKind === "flux2") setImageUrl(null);
     const t0 = performance.now();
 
+    const controller = new AbortController();
+    request.current = controller;
+    const timeout = setTimeout(() => controller.abort(), kind === "flux2" ? 600_000 : 150_000);
+    const probe = localModelProbe(spec.id, controller.signal, t, trial);
     try {
       setSourceTag(preview ? "交互示意，仅在浏览器内预览" : `本机 · ${spec.name}`);
       if (spec.visualKind === "llm") {
-        const { text } = await invokeLocal(spec.id, "text.generate", {
+        const text = await probe.text("text.generate", {
           messages: [{ role: "user", content: inputText }],
         });
-        if (!text?.trim()) throw new Error("模型未返回回答。");
         setOutputText(text);
       } else if (spec.visualKind === "embedding") {
-        const query = await encodeText(spec.id, inputText.trim());
+        const query = await probe.encode(inputText.trim());
+        if (trial) {
+          setOutputText(t("shell.modelTrial.vector", { count: query.length }));
+          return;
+        }
         const ranked = [];
         for (const doc of EMBEDDING_CORPUS) {
           if (!active.current) return;
-          const vector = await encodeText(spec.id, `${doc.title} ${doc.text}`);
+          const vector = await probe.encode(`${doc.title} ${doc.text}`);
           if (vector.length !== query.length) throw new Error("向量维度不一致。");
           const score = query.reduce((sum, v, i) => sum + v * vector[i]!, 0);
           ranked.push({ ...doc, score });
@@ -170,30 +167,26 @@ export function ModelInteractivePlayground({
         ).join("\n\n"));
       } else if (isOcr) {
         if (!imageUrl) throw new Error("请先选择图片。");
-        const { text } = await invokeLocal(spec.id, "document.ocr", { imageBase64: imageUrl.split(",")[1] });
-        if (!text?.trim()) throw new Error("未识别到文字，请检查图片和本地 OCR 服务。");
+        const text = await probe.text("document.ocr", { imageBase64: imageUrl.split(",")[1] });
         setOutputText(text);
       } else if (spec.visualKind === "u2netp") {
         setMaskUndone(false);
         setOutputText("拖动滑杆预览掩膜操作，可随时撤销。此示例使用固定形状，不会识别实际主体。");
       } else if (spec.visualKind === "flux2") {
-        const result = await postLocal("/_core/models/image/generate", { policyPreset: "local-only", prompt: inputText });
-        if (!result.imageUrl?.startsWith("/_core/generated-images/")) throw new Error("未返回本地生成图片。");
-        setImageUrl(result.imageUrl);
-        setOutputText("已生成原型图。");
+        setImageUrl(await probe.image(inputText));
+        setOutputText(locale === "en" ? "Image generated." : "已生成原型图。");
       } else if (spec.visualKind === "tts") {
-        const { audioBase64 } = await postLocal("/_core/audio/tts", {
-          text: inputText, speaker: voiceName.toLowerCase(),
-        });
-        if (!audioBase64) throw new Error("未返回本地合成音频。");
-        setAudioUrl(`data:audio/wav;base64,${audioBase64}`);
-        setOutputText(`音色 ${voiceName}，点击播放器试听。`);
+        setAudioUrl(await probe.speech(inputText, voiceName.toLowerCase()));
+        setOutputText(locale === "en" ? `Play the ${voiceName} sample.` : `音色 ${voiceName}，点击播放器试听。`);
       } else if (spec.visualKind === "depth") {
         setOutputText(`分层设置示例：前景 0–${depthNearCutoff}% · 中景 ${depthNearCutoff}–${depthMidCutoff}% · 背景 ${depthMidCutoff}–100%。`);
       }
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : "本地测试失败");
+      setErrorText(controller.signal.aborted ? t("shell.modelTrial.timeout")
+        : err instanceof Error && !(err instanceof TypeError || err instanceof SyntaxError) ? err.message : t("shell.modelTrial.failed"));
     } finally {
+      clearTimeout(timeout);
+      request.current = null;
       setLatencyMs(Math.round(performance.now() - t0));
       setRunning(false);
     }
@@ -209,9 +202,7 @@ export function ModelInteractivePlayground({
     }
     let stream: MediaStream | undefined;
     setRunning(true);
-    setAudioUrl(null);
-    setOutputText("");
-    setErrorText(null);
+    clearResult();
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!active.current) {
@@ -236,8 +227,18 @@ export function ModelInteractivePlayground({
           const decoded = await audio.decodeAudioData(await blob.arrayBuffer()).finally(() => audio.close());
           if (!active.current || isCloudWebRuntime()) return;
           const wav = encodePcm16Wav16k(decoded.getChannelData(0), decoded.sampleRate);
-          const result = await transcribeLocalAudioWav(wav, { dictationLanguage: "auto" });
-          if (!result.ok || !result.text) throw new Error(result.error || "未识别到语音，请重试。");
+          if (!active.current) return;
+          const controller = new AbortController();
+          request.current = controller;
+          const timeout = setTimeout(() => controller.abort(), 120_000);
+          const result = await transcribeLocalAudioWav(wav, {
+            dictationLanguage: "auto", signal: controller.signal,
+            fetchImpl: trial ? (url, init) => fetch(url, { ...init, redirect: "error" }) : undefined,
+          })
+            .finally(() => clearTimeout(timeout));
+          if (controller.signal.aborted) throw new Error(t("shell.modelTrial.timeout"));
+          if (!result.ok || !result.text?.trim()) throw new Error(result.error || "未识别到语音，请重试。");
+          if (trial && result.engine !== spec.id) throw new Error(t("shell.modelTrial.wrongSource"));
           setOutputText(result.text);
           setSourceTag(`本机 · ${result.engine || spec.name}`);
         } catch (error) {
@@ -259,8 +260,8 @@ export function ModelInteractivePlayground({
   };
 
   return (
-    <div className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm" data-testid="model-interactive-playground">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className={trial ? "space-y-4" : "space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm"} data-testid="model-interactive-playground">
+      {!trial && <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-16 font-semibold text-foreground">
             <Sparkles className="h-4 w-4 text-primary" aria-hidden />
@@ -272,17 +273,18 @@ export function ModelInteractivePlayground({
               : installed ? "测试内容仅发送到本地模型服务。" : "请在桌面客户端安装模型后运行测试。"}
           </p>
         </div>
-      </div>
+      </div>}
 
       {/* Preset Sample Chips */}
-      {!isOcr && !preview && spec.samplePrompts.length > 0 && (
+      {!trial && !isOcr && !preview && spec.samplePrompts.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-12 text-muted-foreground">快捷测试样本：</span>
           {spec.samplePrompts.map((p) => (
             <button
               key={p.label}
               type="button"
-              onClick={() => setInputText(p.input)}
+              disabled={running}
+              onClick={() => { setInputText(p.input); clearResult(); }}
               className="rounded-full border border-border bg-muted/40 px-3 py-1 text-12 font-medium text-foreground transition-colors hover:bg-muted"
             >
               {p.label}
@@ -296,10 +298,10 @@ export function ModelInteractivePlayground({
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
           <Button type="button" size="sm" disabled={!installed || running} variant={recording ? "destructive" : "primary"} onClick={() => void toggleRecording()}>
             {recording ? <Square className="mr-1.5 h-3.5 w-3.5" /> : <Mic className="mr-1.5 h-3.5 w-3.5" />}
-            {recording ? "停止录音并复转" : "开始录音实测"}
+            {t(recording ? "shell.modelTrial.stop" : "shell.modelTrial.record")}
           </Button>
           <span className="text-12 text-muted-foreground">
-            建议朗读：{inputText}
+            {t("shell.modelTrial.read", { text: inputText })}
           </span>
         </div>
       ) : spec.visualKind === "u2netp" ? (
@@ -362,37 +364,47 @@ export function ModelInteractivePlayground({
           {spec.visualKind === "tts" && (
             <div className="flex items-center gap-2 text-12">
               <Volume2 className="h-3.5 w-3.5 text-primary" />
-              <span className="text-muted-foreground">选择 CustomVoice 音色：</span>
+              <span className="text-muted-foreground">{t("shell.modelTrial.voice")}</span>
               <select
+                aria-label={t("shell.modelTrial.voice")}
                 value={voiceName}
-                onChange={(e) => setVoiceName(e.target.value)}
+                disabled={running}
+                onChange={(e) => { setVoiceName(e.target.value); clearResult(); }}
                 className="rounded-md border border-border bg-background px-2.5 py-1 text-12"
               >
-                <option value="Vivian">Vivian（自然知性女声）</option>
-                <option value="Serena">Serena（温暖演示旁白）</option>
-                <option value="Ryan">Ryan（清朗男声）</option>
-                <option value="Uncle_Fu">Uncle_Fu（沉稳解说男声）</option>
+                <option value="Vivian">Vivian{locale === "zh-CN" && "（自然知性女声）"}</option>
+                <option value="Serena">Serena{locale === "zh-CN" && "（温暖演示旁白）"}</option>
+                <option value="Ryan">Ryan{locale === "zh-CN" && "（清朗男声）"}</option>
+                <option value="Uncle_Fu">Uncle_Fu{locale === "zh-CN" && "（沉稳解说男声）"}</option>
               </select>
             </div>
           )}
           {spec.visualKind === "ocr" && (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-12 font-medium transition-colors hover:bg-muted">
-              <Upload className="h-3.5 w-3.5" />上传扫描件或便利贴照片
-              <input type="file" accept="image/*" className="hidden" onChange={handleUploadFile} />
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-12 font-medium transition-colors hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
+              <Upload className="h-3.5 w-3.5" />{t("shell.modelTrial.upload")}
+              <input disabled={running} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={handleUploadFile} />
             </label>
           )}
-          {!isOcr && <textarea
-            aria-label="模型测试内容"
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            rows={3}
-            className="w-full rounded-lg border border-border bg-background p-3 text-14 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            placeholder="输入测试内容或点击上方快捷测试样本…"
-          />}
+          {!isOcr && (
+            <label className="block space-y-2 text-13 font-medium">
+              {trial && <span>{t("shell.modelTrial.sample")}</span>}
+              <textarea
+                aria-label={trial ? t("shell.modelTrial.sample") : "模型测试内容"}
+                disabled={running}
+                value={inputText}
+                onChange={(e) => { setInputText(e.target.value); clearResult(); }}
+                rows={trial ? 2 : 3}
+                className="block w-full rounded-lg border border-border bg-background p-3 text-14 font-normal [@media(max-height:500px)]:h-12 [@media(max-height:500px)]:py-2 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                placeholder={trial ? t("shell.modelTrial.sample") : "输入测试内容或点击上方快捷测试样本…"}
+              />
+            </label>
+          )}
           <div className="flex items-center justify-end">
-            <Button type="button" size="sm" disabled={!installed || running || (isOcr ? !imageUrl : !inputText.trim())} onClick={() => void runTest()} data-testid="run-model-lab-test-btn">
-              {running ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
-              {running ? "执行测试中…" : "运行实时测试"}
+            <Button type="button" variant={trial ? "primary" : "secondary"} size={trial ? "md" : "sm"}
+              disabled={!installed || running || (isOcr ? !imageUrl : !inputText.trim())}
+              onClick={() => void runTest()} data-testid="run-model-lab-test-btn">
+              {running ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RunIcon aria-hidden className="size-3.5" />}
+              {trial ? t(running ? "shell.modelTrial.busy" : "shell.modelTrial.run") : running ? "执行测试中…" : "运行实时测试"}
             </Button>
           </div>
         </div>
@@ -417,24 +429,26 @@ export function ModelInteractivePlayground({
 
       {audioUrl && (
         <div className="rounded-lg border border-border bg-muted/30 p-3">
-          <div className="mb-1 text-12 font-medium text-muted-foreground">音频回放对照：</div>
+          <div className="mb-1 text-12 font-medium text-muted-foreground">{t("shell.modelTrial.playback")}</div>
           <audio controls src={audioUrl} className="w-full" />
         </div>
       )}
 
       {errorText && (
-        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-12 text-destructive">
+        <div ref={resultRef} role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-12 text-destructive">
           {errorText}
         </div>
       )}
 
       {outputText && (
-        <div className="space-y-2 rounded-lg border border-border bg-muted/40 p-3.5" data-testid="model-lab-output">
+        <div ref={resultRef} role="status" className="space-y-2 rounded-lg border border-border bg-muted/40 p-3.5" data-testid="model-lab-output">
           <div className="flex flex-wrap items-center justify-between gap-2 text-12 text-muted-foreground">
-            <span>{sourceTag || spec.runtimeEngine}</span>
-            {latencyMs !== null && <span className="font-mono">耗时 {latencyMs} ms</span>}
+            {trial ? <span className="inline-flex items-center gap-1.5 font-medium text-success">
+              <CheckCircle2 aria-hidden className="size-4" />{t("shell.modelTrial.passed")}
+            </span> : <span>{sourceTag || spec.runtimeEngine}</span>}
+            {latencyMs !== null && <span className="font-mono">{t("shell.modelTrial.time", { ms: latencyMs })}</span>}
           </div>
-          <pre className="whitespace-pre-wrap font-sans text-14 leading-relaxed text-foreground">{outputText}</pre>
+          <pre className="whitespace-pre-wrap break-words font-sans text-14 leading-relaxed text-foreground">{outputText}</pre>
         </div>
       )}
     </div>
