@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { MeetingGuest, MeetingPlan, operations, WorkspaceMessagingEvent } from "../src/workspace-messaging";
 
@@ -64,6 +65,7 @@ describe("workspace messaging contract", () => {
 
   it("allows personal reservations and keeps admission secrets out of meeting responses", () => {
     const plan = { title: "例会", startsAt: "2027-01-01T14:30:00+08:00", durationMinutes: 45, note: "" };
+    const valid = "例会" + randomUUID().slice(0, 6);
     const start = { title: plan.title, mode: "video", record: false };
     const join = { ...start, roomId, expectedId: requestId };
     for (const [schema, input] of [
@@ -72,7 +74,7 @@ describe("workspace messaging contract", () => {
       [operations.startOrJoinHuddle.in, join],
     ] as const) {
       expect(schema.parse(input)).not.toHaveProperty("password");
-      expect(schema.parse({ ...input, password: "  例会25  " }).password).toBe("例会25");
+      expect(schema.parse({ ...input, password: `  ${valid}  ` }).password).toBe(valid);
       for (const password of ["", "123", "a".repeat(33), "123\u200b4", "12\n34"]) {
         expect(schema.safeParse({ ...input, password }).success).toBe(false);
       }

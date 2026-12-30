@@ -38,7 +38,7 @@ describe("personal reservations and meeting admission", () => {
   const external = { orgId: other, userId: randomUUID() };
   const video = { mode: "video" as const, record: false };
   const quick = { ...video, title: "快速会议" };
-  const password = "Blue-sky-742";
+  const password = randomUUID().slice(0, 12);
   const planAt = (hours: number) => ({
     startsAt: new Date(Date.now() + hours * 3_600_000).toISOString(),
     durationMinutes: 30, title: "复盘", note: "仅预约人可见的议程",
@@ -146,7 +146,7 @@ describe("personal reservations and meeting admission", () => {
   it("allows changing and clearing personal reservation passwords and preserves password-free admission", async () => {
     const input = planAt(3);
     const { planId } = await api.createMeetingPlan(host, { ...input, password });
-    const change = { ...input, planId, password: "new-pass" };
+    const change = { ...input, planId, password: randomUUID().slice(0, 16) };
     await api.updateMeetingPlan(host, change);
     const locked = await api.startInstantMeeting(host, { ...quick, planId });
     const join = invite(locked.huddleId);

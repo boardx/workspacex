@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { hashMeetingPassword, requireMeetingPassword } from "../../src/infrastructure/workspace-messaging/meeting-password";
 
@@ -9,7 +10,7 @@ describe("meeting admission password", () => {
     await expect(requireMeetingPassword("", "abcd", "bad", "member")).rejects.toMatchObject({
       reasonCode: "MEETING_PASSWORD_INVALID",
     });
-    const password = "春季评审 2027";
+    const password = "春季评审 " + randomUUID().slice(0, 8);
     const hash = await hashMeetingPassword(password);
     expect(hash).toBeTruthy();
     expect(hash).not.toContain(password);
@@ -21,8 +22,9 @@ describe("meeting admission password", () => {
   });
 
   it("limits failed entries per meeting and principal, including simultaneous requests", async () => {
-    const hash = await hashMeetingPassword("demo-420");
-    const join = (id = "private", user = "guest-ip:test", password = "demo-420") =>
+    const valid = randomUUID().slice(0, 16);
+    const hash = await hashMeetingPassword(valid);
+    const join = (id = "private", user = "guest-ip:test", password = valid) =>
       requireMeetingPassword(hash, password, id, user);
     for (let i = 0; i < 6; i++) await join();
     const results = await Promise.allSettled(Array.from({ length: 6 }, () => join("private", "guest-ip:test", "wrong")));
