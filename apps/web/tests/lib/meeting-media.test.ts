@@ -140,6 +140,27 @@ it.each(["关麦", "换麦", "并发更新", "硬件静音"])("处理中发生%s
   expect(state.mic).toBe(action !== "关麦");
 });
 
+it.each([false, true])("硬件恢复时重试发送，但不能绕过主持人静音 %s", async (stopped) => {
+  let reject!: (error: Error) => void;
+  let initial = true;
+  const { first, mic, filtered, closed } = await voicePeers(async (value) => {
+    if (value?.getSettings().deviceId !== "processed") return;
+    if (!initial) throw new Error("unsupported");
+    initial = false;
+    await new Promise<void>((_, fail) => { reject = fail; });
+  });
+  Object.assign(mic, { muted: true });
+  reject(new Error("unsupported"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(first.mock.calls).toEqual([[filtered]]);
+  if (stopped) await media.setMic(false);
+  Object.assign(mic, { muted: false });
+  mic.dispatchEvent(new Event("unmute"));
+  await vi.advanceTimersByTimeAsync(2200);
+  expect(first.mock.calls).toEqual(stopped ? [[filtered], [null]] : [[filtered], [filtered], [mic]]);
+  expect(closed).not.toHaveBeenCalled();
+});
+
 it("原生麦回退未完成时主持人关麦，不继续发送或重建连接", async () => {
   let reject!: (error: Error) => void;
   const { first, mic, filtered, closed } = await voicePeers(async (value) => {

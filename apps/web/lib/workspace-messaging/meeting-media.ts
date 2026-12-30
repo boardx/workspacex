@@ -58,6 +58,7 @@ export class MeetingMedia {
   private voice?: MediaStreamTrack;
   private closeVoice?: () => void;
   private readonly nativeVoicePeers = new Set<string>();
+  private retryVoiceOnUnmute = false;
   private readonly audioChanges = new WeakMap<RTCRtpSender, number>();
   private readonly deviceErrors: { mic?: string } = {};
   private readonly requests = { mic: 0, screen: 0 };
@@ -188,6 +189,7 @@ export class MeetingMedia {
 
   private stopVoice() {
     this.nativeVoicePeers.clear();
+    this.retryVoiceOnUnmute = false;
     this.closeVoice?.();
     this.closeVoice = undefined;
     this.voice = undefined;
@@ -234,9 +236,13 @@ export class MeetingMedia {
       };
       updateMute();
       const refresh = () => {
-        if (this.devices.mic !== track) return;
+        if (this.disposed || this.devices.mic !== track) return;
         updateMute();
         this.emit();
+        if (this.retryVoiceOnUnmute && !track.muted && track.enabled && track.readyState === "live") {
+          this.retryVoiceOnUnmute = false;
+          void this.publishDevices();
+        }
       };
       track.addEventListener("mute", refresh);
       track.addEventListener("unmute", refresh);
@@ -342,7 +348,13 @@ export class MeetingMedia {
       // reconnect a sender whose newer update has already succeeded.
       if (!current()) return;
       if (track === mic) throw error;
-      if (!mic || !mic.enabled || mic.muted || mic.readyState !== "live") return;
+      if (!mic || !mic.enabled || mic.readyState !== "live") return;
+      if (mic.muted) {
+        // The input is temporarily unavailable. Re-evaluate current peers
+        // on hardware recovery, never revive a disconnected sender.
+        this.retryVoiceOnUnmute = true;
+        return;
+      }
       // Only this peer rejected the processed format. Preserve the working
       // path for all other peers and remember the fallback across reconnects.
       this.nativeVoicePeers.add(peer.id);
