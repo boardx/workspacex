@@ -17,7 +17,14 @@
   box-shadow: 0 20px 75px #25496a14, 0 3px 12px #27385705;
 }
 .mg-brand { position: relative; }
-.mg-brand .mc-lake { display: block; width: 100%; height: auto; }
+/* The calendar uses this SVG as a positioned background. Here it sizes the header. */
+.mg-brand .mc-lake {
+  display: block;
+  position: static;
+  z-index: auto;
+  width: 100%;
+  height: auto;
+}
 .mg-brand strong {
   display: flex;
   position: absolute;
@@ -27,6 +34,9 @@
   gap: 8px;
   color: #142d50;
   font-size: 18px;
+}
+@media (max-width: 480px) {
+  .mg-brand strong { top: 8%; left: 6%; font-size: clamp(14px, 4vw, 18px); }
 }
 .mg-form { padding: 28px clamp(18px, 5vw, 34px) 30px; }
 .mg-form h1 { margin: 0; font-size: 24px; font-weight: 650; overflow-wrap: anywhere; }
