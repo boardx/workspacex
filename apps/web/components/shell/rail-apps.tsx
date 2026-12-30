@@ -14,9 +14,10 @@ interface RailPreferences {
   pins: string[];
 }
 
+const FORMERLY_FIXED_APPS = ["workspace-messaging", "workspace-meetings"];
 const DEFAULTS: RailPreferences = {
   mode: "favorites",
-  pins: ["whiteboard", "research", "interview", "recording"],
+  pins: [...FORMERLY_FIXED_APPS, "whiteboard", "research", "interview", "recording"],
 };
 
 function readPreferences(key: string | null): RailPreferences {
@@ -25,7 +26,12 @@ function readPreferences(key: string | null): RailPreferences {
     const saved = JSON.parse(localStorage.getItem(key) ?? "null");
     if ((saved?.mode === "favorites" || saved?.mode === "all")
       && Array.isArray(saved.pins) && saved.pins.every((id: unknown) => typeof id === "string")) {
-      return { mode: saved.mode, pins: saved.pins };
+      // Old pin lists excluded the always-visible messages and meetings.
+      // After the first edit their absence means an explicit unpin.
+      const pins = saved.pinsVersion == null
+        ? [...new Set([...FORMERLY_FIXED_APPS, ...saved.pins])]
+        : saved.pins;
+      return { mode: saved.mode, pins };
     }
   } catch {
     // Private browsing or malformed data: keep the default set of shortcuts.
@@ -44,7 +50,7 @@ export function useRailPreferences(userId: string | undefined, orgId: string) {
     setState({ key, preferences });
     if (key) {
       try {
-        localStorage.setItem(key, JSON.stringify(preferences));
+        localStorage.setItem(key, JSON.stringify({ ...preferences, pinsVersion: 2 }));
       } catch {
         // Continue with an in-memory preference when storage is unavailable.
       }
@@ -54,6 +60,8 @@ export function useRailPreferences(userId: string | undefined, orgId: string) {
 }
 
 const iconTone: Record<string, string> = {
+  "workspace-messaging": "bg-success/10 text-success",
+  "workspace-meetings": "bg-accent text-accent-foreground",
   aidt: "bg-ai-tint text-ai-tint-foreground",
   consulting: "bg-success/10 text-success",
   whiteboard: "bg-warning-tint text-warning",

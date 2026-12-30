@@ -1,6 +1,44 @@
 import { expect, test } from "@playwright/test";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 
+test("消息和会议可从全部应用固定、取消并在刷新后保留选择", async ({ page }, info) => {
+  const id = (key: string) => page.getByTestId(key);
+  const apps = ["workspace-messaging", "workspace-meetings"];
+  await page.goto("/login");
+  await id("login-email").fill(FULLSTACK_E2E.email);
+  await id("login-password").fill(FULLSTACK_E2E.password);
+  await id("login-submit").click();
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(id("rail-scroll").locator('[data-segment="top"] a')).toHaveText(["首页", "对话"]);
+  await id("rail-workspace-meetings").click();
+  await expect(id("meeting-home")).toBeVisible();
+  await id("rail-apps").click();
+  for (const key of apps) {
+    await expect(id("rail-pin-" + key)).toBeChecked();
+    await expect(id("rail-catalog-" + key)).toBeVisible();
+  }
+  await page.screenshot({ path: info.outputPath("meeting-apps.png") });
+  for (const key of apps) await id("rail-pin-" + key).click();
+  await page.keyboard.press("Escape");
+  await expect(id("rail-workspace-meetings")).toBeVisible();
+  await id("rail-home").click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.reload();
+  await expect(id("rail-home")).toBeVisible();
+  for (const key of apps) await expect(id("rail-" + key)).toHaveCount(0);
+  await id("rail-apps").click();
+  await id("rail-mode-all").click();
+  for (const key of apps) await expect(id("rail-" + key)).toBeVisible();
+  await id("rail-apps").click();
+  for (const key of apps) await id("rail-pin-" + key).click();
+  await id("rail-mode-favorites").click();
+  await page.reload();
+  await id("rail-workspace-messaging").click();
+  await expect(page).toHaveURL(/\/workspace\/messages/);
+  await id("rail-workspace-meetings").click();
+  await expect(id("meeting-home")).toBeVisible();
+});
+
 test("anonymous root fails closed in production HTML, RSC, and no-JS navigation", async ({ page, request, browser }) => {
   const htmlResponse = await request.get("/", { maxRedirects: 0 });
   const htmlBody = await htmlResponse.text();
