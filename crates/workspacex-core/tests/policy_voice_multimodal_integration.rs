@@ -598,7 +598,7 @@ async fn voice_status_stt_sensevoice_and_tts_endpoints_work_end_to_end() {
         let gguf = fs::File::create(tts_dir.join("model.gguf")).unwrap();
         gguf.set_len(100 * 1024 * 1024).unwrap();
         let sample_wav = wrap_pcm16_16k_mono(&vec![0x02u8; 3200]);
-        let template_wav = tts_dir.join("sample.wav");
+        let template_wav = base_dir.join("sample.wav");
         fs::write(&template_wav, &sample_wav).unwrap();
         let speech_bin = tts_dir.join("speech");
         fs::write(
@@ -715,6 +715,33 @@ async fn voice_status_stt_sensevoice_and_tts_endpoints_work_end_to_end() {
             .unwrap();
         assert_eq!(tts_alias_res["ok"], true, "TTS voice alias failed: {tts_alias_res}");
         assert_eq!(tts_alias_res["engine"], "qwen3-tts-q5-k");
+
+        // The same text is cached for normal playback. A trial must use the
+        // current engine, leave that cache alone and fail if the engine goes away.
+        assert!(tts_res.get("trial").is_none());
+        let current = models_dir.join("qwen3-tts-0.6b-customvoice");
+        fs::rename(&tts_dir, &current).unwrap();
+        fs::write(&template_wav, wrap_pcm16_16k_mono(&[0x04u8; 1600])).unwrap();
+        let trial_request = |trial| {
+            client
+                .post(format!("{}/_core/audio/tts", gw_ready.url))
+                .json(&json!({ "text": "测试本地语音播报", "trial": trial }))
+                .send()
+        };
+        let trial: Value = trial_request(true).await.unwrap().json().await.unwrap();
+        assert_eq!(trial["ok"], true);
+        assert_eq!(trial["trial"], true);
+        assert_eq!(trial["engine"], "qwen3-tts-0.6b-customvoice");
+        assert!(!trial["audioBase64"].as_str().unwrap().is_empty());
+        assert_ne!(trial["audioBase64"], tts_res["audioBase64"]);
+        fs::write(&template_wav, b"broken audio").unwrap();
+        let invalid: Value = trial_request(true).await.unwrap().json().await.unwrap();
+        assert_eq!(invalid["code"], "QWEN_TTS_INVALID_AUDIO");
+        fs::remove_file(current.join("speech")).unwrap();
+        let unavailable = trial_request(true).await.unwrap();
+        assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let cached: Value = trial_request(false).await.unwrap().json().await.unwrap();
+        assert_eq!(cached, tts_res);
 
         gw_ready.shutdown().await;
     }

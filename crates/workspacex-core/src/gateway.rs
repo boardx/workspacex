@@ -53,7 +53,9 @@ use crate::voice;
 use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
 
 mod aidt_legacy;
+mod audio_tts;
 mod chat_dictation;
+mod local_trial;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_ollama;
 pub(crate) mod ollama_chat;
@@ -474,13 +476,6 @@ struct LocalTranscribeRequest {
     language: Option<String>,
 }
 
-#[derive(serde::Deserialize)]
-struct LocalTtsRequest {
-    text: String,
-    #[serde(default, alias = "voice")]
-    speaker: Option<String>,
-}
-
 fn ollama_base_url() -> String {
     std::env::var("OLLAMA_HOST")
         .ok()
@@ -553,6 +548,9 @@ async fn core_models_status(
     let is_en = request_prefers_english(&uri, &headers);
     let isolated = state.is_isolated();
     let resolved_base = state.resolve_ollama_base_url();
+    if let Some(error) = local_trial::rejection(&headers, &resolved_base, None) {
+        return error;
+    }
     let hardware = detect_hardware_json();
     let mut pulls = state
         .model_pulls
@@ -635,7 +633,7 @@ async fn core_models_status(
         "sd_cli_ready": sd_cli_path.is_some(),
         "sdCliReady": sd_cli_path.is_some(),
         "sdCliPath": sd_cli_path.as_ref().map(|p| p.to_string_lossy().to_string()),
-    }))
+    })).into_response()
 }
 
 async fn core_models_install_sd_cli(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
@@ -2688,59 +2686,6 @@ async fn core_serve_generated_image(
     }
 }
 
-async fn core_audio_tts(
-    State(state): State<Arc<GatewayState>>,
-    Json(body): Json<LocalTtsRequest>,
-) -> impl IntoResponse {
-    let text = body.text;
-    let speaker = body.speaker.unwrap_or_else(|| "vivian".to_string());
-    let root_dir = state.data_root_dir.clone();
-    let models_dir = state.models_dir.clone();
-
-    let res = tokio::task::spawn_blocking(move || {
-        voice::synthesize_local_speech(&root_dir, &models_dir, &text, &speaker)
-    })
-    .await;
-
-    match res {
-        Ok(Ok(audio_b64)) => Json(json!({
-            "ok": true,
-            "engine": voice::TTS_ENGINE_ID,
-            "audioBase64": audio_b64,
-            "mimeType": "audio/wav",
-        }))
-        .into_response(),
-        Ok(Err(err)) => {
-            let status = if err.is_unavailable {
-                StatusCode::SERVICE_UNAVAILABLE
-            } else if err.code == "EMPTY_TEXT" {
-                StatusCode::BAD_REQUEST
-            } else {
-                StatusCode::INTERNAL_SERVER_ERROR
-            };
-            (
-                status,
-                Json(json!({
-                    "ok": false,
-                    "code": err.code,
-                    "engine": voice::TTS_ENGINE_ID,
-                    "error": err.message,
-                })),
-            )
-                .into_response()
-        }
-        Err(e) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({
-                "ok": false,
-                "code": "TTS_JOIN_ERROR",
-                "error": format!("TTS 任务执行异常: {e}"),
-            })),
-        )
-            .into_response(),
-    }
-}
-
 async fn core_voice_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
     Json(voice::voice_status(&state.data_root_dir, &state.models_dir))
 }
@@ -2954,7 +2899,12 @@ async fn v1_capabilities_invoke(
     headers: axum::http::HeaderMap,
     Json(mut payload): Json<crate::runtime_v2::CapabilityInvokePayload>,
 ) -> impl IntoResponse {
-    if state.is_isolated() {
+    let isolated = state.is_isolated();
+    let resolved_base = state.resolve_ollama_base_url();
+    if let Some(error) = local_trial::rejection(&headers, &resolved_base, Some(&mut payload)) {
+        return error;
+    }
+    if isolated {
         if matches!(
             payload.execution_mode.as_str(),
             "cloud-only" | "private-ai"
@@ -2970,7 +2920,7 @@ async fn v1_capabilities_invoke(
             )
                 .into_response();
         }
-        let ollama_base = match state.resolve_ollama_base_url() {
+        let ollama_base = match resolved_base {
             Ok(base) => base,
             Err(reason) => {
                 return (
@@ -3006,7 +2956,7 @@ async fn v1_capabilities_invoke(
         return Json(res).into_response();
     }
 
-    let ollama_base = state.resolve_ollama_base_url().unwrap_or_default();
+    let ollama_base = resolved_base.unwrap_or_default();
     let res = crate::runtime_v2::invoke_capability_with_session(
         &state.client,
         &ollama_base,
@@ -4080,7 +4030,7 @@ pub async fn start_gateway_with_template_store(
             "/api/recording/realtime-asr/sessions/{session_id}/captures/{capture_id}/stream",
             get(speech_route::stream),
         )
-        .route("/_core/audio/tts", axum::routing::post(core_audio_tts))
+        .route("/_core/audio/tts", axum::routing::post(audio_tts::synthesize))
         .route("/_core/voice/route", get(speech_route::status))
         .route("/chat/asr-draft", get(speech_route::draft))
         .route("/api/chat/asr-draft", get(speech_route::draft))
