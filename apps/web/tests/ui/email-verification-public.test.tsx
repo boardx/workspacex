@@ -2,6 +2,8 @@ import * as React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api-client";
+import { I18nProvider } from "@/lib/i18n/provider";
+import { enqueueLocalSyncOp, readPendingOutbox } from "@/lib/workspace-messaging/local-sync-outbox";
 
 const { apiRequest, startSession, sessionState } = vi.hoisted(() => ({ apiRequest: vi.fn(), startSession: vi.fn(), sessionState: { status: "anonymous" } }));
 // Registration 顶层调用 useSession（两条路径共用），因此依赖会话上下文，即使本文件只
@@ -28,6 +30,42 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("guest registration", () => {
+  afterEach(() => {
+    window.history.replaceState({}, "", "/auth/register");
+  });
+
+  it("keeps a normal registration without pending changes free of sync prompts", () => {
+    window.history.replaceState({}, "", "/auth/register");
+    render(<Registration />);
+    expect(screen.queryByTestId("registration-guest-claim-banner")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["zh-CN", "注册不会自动上传本地内容", "此浏览器未检测到待同步记录", "2 条待同步记录", "核对当前组织"],
+    ["en", "Registering won’t upload your local work", "No pending changes were detected", "this browser (2)", "check the current organization"],
+  ] as const)("distinguishes a claim link from pending changes in %s", (locale, title, empty, count, organization) => {
+    window.history.replaceState({}, "", "/auth/register?claim=1");
+    const view = <I18nProvider initialLocale={locale}><Registration /></I18nProvider>;
+    const first = render(view);
+    const banner = screen.getByTestId("registration-guest-claim-banner");
+    expect(banner).toHaveTextContent(title);
+    expect(banner).toHaveTextContent(empty);
+    first.unmount();
+
+    window.history.replaceState({}, "", "/auth/register");
+    for (const clientOpId of ["op-1", "op-2"]) {
+      enqueueLocalSyncOp({ clientOpId, entityKind: "whiteboard_snapshot", entityId: "board-1", operation: "upsert", payload: {} });
+    }
+    render(view);
+    const pending = screen.getByTestId("registration-guest-claim-banner");
+    expect(pending).toHaveTextContent(title);
+    expect(pending).toHaveTextContent(count);
+    expect(pending).toHaveTextContent(organization);
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+});
+
 describe("registration verification queue", () => {
   function fillRegistration() {
     // open-self-serve-registration delta（issue #1929）：没有邀请码输入框了——默认路径
@@ -40,6 +78,7 @@ describe("registration verification queue", () => {
 
   it("submits the signed registration API, then exposes queued and rate-limited resend states", async () => {
     vi.useFakeTimers();
+    const pending = enqueueLocalSyncOp({ entityKind: "whiteboard_snapshot", entityId: "board-1", operation: "upsert", payload: {} });
     apiRequest
       .mockResolvedValueOnce({ userId: "user-1", orgId: "org-1", verificationDelivery: "queued" })
       .mockResolvedValueOnce({ verificationDelivery: "queued" });
@@ -50,6 +89,8 @@ describe("registration verification queue", () => {
       await Promise.resolve();
     });
     expect(screen.getByTestId("registration-verification-queued")).toBeInTheDocument();
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    expect(readPendingOutbox()).toEqual([pending]);
     expect(apiRequest).toHaveBeenNthCalledWith(1, "/auth/register-open", expect.objectContaining({
       method: "POST", sessionToken: null, body: expect.objectContaining({ email: "lin@example.test" }),
     }));

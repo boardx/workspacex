@@ -4,6 +4,7 @@
  */
 import type { Identity } from "@/lib/identity";
 import { getStoredSessionToken } from "@/lib/api-client";
+import { shellRuntimeBilingualZhCN } from "@/lib/i18n/namespaces/shell-runtime-bilingual";
 
 export type UserLifecycleStage = "guest" | "registered" | "pro";
 
@@ -58,10 +59,10 @@ export const ONBOARDING_MILESTONES: readonly OnboardingMilestone[] = [
     id: "register-and-claim",
     stage: "registered",
     category: "offline",
-    title: "注册账号并一键认领本地创作",
-    description: "将访客期间创作的对话、白板与项目草稿幂等同步到云端账号。",
+    title: shellRuntimeBilingualZhCN["shell.onboarding.milestone.register-and-claim.title"],
+    description: shellRuntimeBilingualZhCN["shell.onboarding.milestone.register-and-claim.desc"],
     href: "/register?claim=1",
-    ctaLabel: "免费注册并上云",
+    ctaLabel: shellRuntimeBilingualZhCN["shell.onboarding.milestone.register-and-claim.cta"],
   },
   {
     id: "h2h-message-or-voice",
@@ -94,10 +95,10 @@ export const ONBOARDING_MILESTONES: readonly OnboardingMilestone[] = [
     id: "explore-pro-plan",
     stage: "pro",
     category: "growth",
-    title: "解锁专业版 / 团队版高阶算力",
-    description: "按需查看云端旗舰大模型额度、多人权限治理与企业级数据合规权益。",
+    title: shellRuntimeBilingualZhCN["shell.onboarding.milestone.explore-pro-plan.title"],
+    description: shellRuntimeBilingualZhCN["shell.onboarding.milestone.explore-pro-plan.desc"],
     href: "/billing",
-    ctaLabel: "查看方案对比",
+    ctaLabel: shellRuntimeBilingualZhCN["shell.onboarding.milestone.explore-pro-plan.cta"],
   },
   {
     id: "pro-shortcuts",
@@ -171,7 +172,7 @@ export const GUEST_LOCAL_IDENTITY: Identity = {
 
 export const STAGE_LABEL: Record<UserLifecycleStage, string> = {
   guest: "未注册访客 · 免登录本地体验",
-  registered: "注册用户 · 云端与本地双栖",
+  registered: shellRuntimeBilingualZhCN["shell.onboarding.stage.registered"],
   pro: "专业 / 团队用户",
 };
 

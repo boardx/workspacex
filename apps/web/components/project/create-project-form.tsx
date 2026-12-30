@@ -22,7 +22,7 @@ export const PROJECT_NAME_MAX_LENGTH = 60;
 
 export function CreateProjectForm({
   cancel, className, autoFocus = true, createProjectAction = createProject, createdHref,
-  nameLabel, namePlaceholder, intro, renderFields, footerClassName, additionalBusy = false, nameLocked = false, submitLabel, failurePrefix,
+  nameLabel, namePlaceholder, intro, renderFields, footerClassName, additionalBusy = false, nameLocked = false, submitLabel, failurePrefix, errorMessage,
 }: {
   /** Presentation and creation extension points; the default is always an ordinary project. */
   cancel: React.ReactNode; className?: string; autoFocus?: boolean;
@@ -30,6 +30,7 @@ export function CreateProjectForm({
   createdHref?: (projectId: string) => string;
   nameLabel?: string; namePlaceholder?: string; intro?: React.ReactNode; footerClassName?: string;
   renderFields?: (nameField: React.ReactNode, busy: boolean, name: string) => React.ReactNode; additionalBusy?: boolean;
+  errorMessage?: (error: unknown) => string | undefined;
   nameLocked?: boolean; submitLabel?: string; failurePrefix?: React.ReactNode;
 }) {
   const { t, locale } = useI18n();
@@ -66,7 +67,7 @@ export function CreateProjectForm({
   return <form className={className ?? "flex flex-col gap-3"} data-testid="project-new-details" onSubmit={(e) => { e.preventDefault(); void handleCreate(); }}>
     {intro}
     {renderFields ? renderFields(nameField, busy || nameLocked, trimmed) : nameField}
-    {error !== null && <p role="alert" data-testid="project-new-error" data-reason={error.code ?? undefined} className="text-12 text-destructive">{failurePrefix}{t("projects.createFailed", { error: describeCreateProjectError(error.failure, locale) })}</p>}
+    {error !== null && <p role="alert" data-testid="project-new-error" data-reason={error.code ?? undefined} className="text-12 text-destructive">{failurePrefix}{errorMessage?.(error.failure) ?? t("projects.createFailed", { error: describeCreateProjectError(error.failure, locale) })}</p>}
     <footer className={footerClassName ?? "flex items-center justify-end gap-2"}>{cancel}<Button type="submit" size="sm" variant="primary" disabled={!canSubmit} data-testid="project-new-create">{busy ? t("projects.creating") : submitLabel ?? t("projects.create")}</Button></footer>
   </form>;
 }
