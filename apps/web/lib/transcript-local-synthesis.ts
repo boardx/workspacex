@@ -170,7 +170,11 @@ export function buildTimelineSegmentsFromFinalized(params: {
   if (!raw) return [];
 
   const rawLines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const totalDuration = Math.max(0, params.durationMs ?? 0);
+  const maxPlausibleSpokenMs = Math.max(14_400_000, raw.length * 2_500);
+  const totalDuration =
+    params.durationMs && params.durationMs > 0 && params.durationMs <= maxPlausibleSpokenMs
+      ? params.durationMs
+      : 0;
 
   if (rawLines.length === 1 && !TS_PREFIX_RE.test(rawLines[0]!) && rawLines[0]!.length > 72) {
     const parsedSingle = extractSpeakerAndBody(rawLines[0]!);
@@ -738,7 +742,9 @@ export function synthesizeLocalTranscriptFallback(params: {
       };
 
   const totalChars = segments.reduce((acc, s) => acc + s.text.length, 0);
-  const minutes = Math.max(0.5, totalDurationMs / 60_000);
+  const rawMinutes = Math.max(0.5, totalDurationMs / 60_000);
+  const spokenMinutesCeiling = Math.max(5, (totalChars / 140) * 2.2, segments.length * 0.85);
+  const effectiveMinutes = Math.min(rawMinutes, spokenMinutesCeiling, 180);
   let participationBalanceScore = 100;
   let balanceLabel: TranscriptMeetingDynamics["balanceLabel"] = "solo";
   if (speakers.length > 1) {
@@ -760,10 +766,18 @@ export function synthesizeLocalTranscriptFallback(params: {
     participationBalanceScore,
     balanceLabel,
     dominantSpeaker: speakers[0]?.speaker ?? null,
-    charsPerMinute: Math.round(totalChars / minutes),
-    estimatedMinutesSaved: Math.max(
-      8,
-      Math.round(minutes * 0.45 + decisions.length * 3 + actionItems.length * 2.5 + risks.length * 2),
+    charsPerMinute: Math.round(totalChars / Math.max(0.5, effectiveMinutes)),
+    estimatedMinutesSaved: Math.min(
+      120,
+      Math.max(
+        8,
+        Math.round(
+          effectiveMinutes * 0.45 +
+            decisions.length * 3 +
+            actionItems.length * 2.5 +
+            risks.length * 2,
+        ),
+      ),
     ),
   };
 

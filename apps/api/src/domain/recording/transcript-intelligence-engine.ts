@@ -157,7 +157,13 @@ export function normalizeFinalizedSegments(input: {
   }
 
   const parsedLines = parseTranscriptSegments(trimmed);
-  const totalDuration = Math.max(0, input.durationMs ?? 0);
+  const rawTotalChars = parsedLines.reduce((acc, s) => acc + s.charCount, 0);
+  // Guard against multi-day wall-clock `durationMs` on resumed sessions (e.g. 25 days = 2.2e9 ms)
+  const maxPlausibleSpokenMs = Math.max(14_400_000, rawTotalChars * 2_500);
+  const totalDuration =
+    input.durationMs && input.durationMs > 0 && input.durationMs <= maxPlausibleSpokenMs
+      ? input.durationMs
+      : 0;
 
   if (parsedLines.length === 1 && parsedLines[0]!.timestampMs === 0 && parsedLines[0]!.text.length > 72) {
     const single = parsedLines[0]!;
@@ -569,11 +575,23 @@ export function buildMeetingDynamics(params: {
   }
 
   const totalChars = params.segments.reduce((acc, s) => acc + s.text.length, 0);
-  const minutes = Math.max(0.5, params.totalDurationMs / 60_000);
-  const charsPerMinute = Math.round(totalChars / minutes);
-  const estimatedMinutesSaved = Math.max(
-    8,
-    Math.round(minutes * 0.45 + params.decisionsCount * 3 + params.actionsCount * 2.5 + params.risksCount * 2),
+  const rawMinutes = Math.max(0.5, params.totalDurationMs / 60_000);
+  // Bound effective spoken minutes against actual transcript volume so multi-day resumed sessions
+  // (where wall-clock durationMs spans days) never produce ~16515 min saved anomalies.
+  const spokenMinutesCeiling = Math.max(5, (totalChars / 140) * 2.2, params.segments.length * 0.85);
+  const effectiveMinutes = Math.min(rawMinutes, spokenMinutesCeiling, 180);
+  const charsPerMinute = Math.round(totalChars / Math.max(0.5, effectiveMinutes));
+  const estimatedMinutesSaved = Math.min(
+    120,
+    Math.max(
+      8,
+      Math.round(
+        effectiveMinutes * 0.45 +
+          params.decisionsCount * 3 +
+          params.actionsCount * 2.5 +
+          params.risksCount * 2,
+      ),
+    ),
   );
 
   if (params.speakers.length <= 1) {
