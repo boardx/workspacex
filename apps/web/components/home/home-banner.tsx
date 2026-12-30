@@ -29,6 +29,7 @@ export interface HomeBannerProps {
   readonly color: string | null;
   readonly imageUrl: string | null;
   readonly className?: string;
+  readonly showComposer?: boolean;
 }
 
 const TEXT_ON_DARK = "rgb(255 255 255)";
@@ -48,7 +49,7 @@ const ROTATING_PROMPTS_EN = [
   "Summon digital experts to build a 90-day product launch roadmap…",
 ];
 
-export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, color, imageUrl, className }: HomeBannerProps) {
+export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, color, imageUrl, className, showComposer = true }: HomeBannerProps) {
   const { t, locale } = useI18n();
   const router = useRouter();
   const isZh = locale === "zh-CN";
@@ -71,11 +72,12 @@ export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, 
   const isLightSurface = hasImage || isDefaultLightPreset || isCustomLight;
 
   React.useEffect(() => {
+    if (!showComposer) return;
     const timer = window.setInterval(() => {
       setPromptIdx((prev) => (prev + 1) % ROTATING_PROMPTS_ZH.length);
     }, 4500);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [showComposer]);
 
   let style: React.CSSProperties | undefined;
   let surfaceClass = "bg-gradient-to-br from-card via-background to-muted/70 text-card-foreground border-border/80";
@@ -223,7 +225,7 @@ export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, 
           </div>
 
           {/* Apple Spotlight-style AI Command Bar */}
-          <form
+          {showComposer && <form
             onSubmit={handleLaunchChat}
             data-testid="home-ai-command-bar"
             className={cn(
@@ -253,7 +255,7 @@ export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, 
               <span>{isZh ? "开始 AI 协作" : "Launch AI"}</span>
               <ArrowRight aria-hidden className="h-3.5 w-3.5 transition-transform duration-fast group-hover:translate-x-0.5" />
             </button>
-          </form>
+          </form>}
 
           {/* Compact adaptive quick-launch pills */}
           <div className="flex flex-wrap items-center gap-1.5">

@@ -1,0 +1,116 @@
+.wx-live.wx-home {
+  min-height: auto;
+}
+.wx-live.wx-home .wx-main {
+  padding-bottom: 26px;
+}
+.wx-live-below {
+  max-width: 1540px;
+  padding: 0 clamp(22px, 3.25vw, 68px) 56px;
+  margin: auto;
+}
+.wx-live .nx-greeting {
+  min-width: 0;
+}
+.wx-live .nx-greeting p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+.wx-live .nx-greeting p,
+.wx-live h1 span,
+.wx-live .wx-task small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wx-live .nx-actions {
+  flex-wrap: wrap;
+}
+.wx-live .wx-task .wx-face {
+  transform: none;
+}
+.wx-live .wx-task:hover strong {
+  color: var(--pink);
+}
+.wx-live .wx-task:nth-of-type(2) .wx-face {
+  color: #277966;
+  background: #e2f6ee;
+}
+.wx-live .wx-task:nth-of-type(3) .wx-face {
+  color: #a5551b;
+  background: #fcf0df;
+}
+.wx-live .wx-live-status {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 6px 0 15px;
+  border-bottom: 1px solid var(--border);
+}
+.wx-live .wx-composer .wx-context {
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .wx-live.wx-home .wx-welcome {
+    flex-wrap: wrap;
+  }
+  .wx-live.wx-home .nx-side .wx-tasks {
+    display: flex;
+    flex-direction: column;
+  }
+  .wx-live.wx-home .nx-side .wx-task {
+    min-height: 52px;
+    padding: 8px 0;
+    border-left: 0;
+  }
+  .wx-live.wx-home .nx-side .wx-task .wx-face {
+    transform: none;
+  }
+  .wx-live.wx-home .nx-side .wx-task .wx-body > small {
+    display: block;
+  }
+}
+@media (max-width: 650px) {
+  .wx-live-below {
+    padding-inline: 16px;
+  }
+  .wx-live.wx-home .wx-welcome .wx-actions {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .wx-live.wx-home .wx-welcome .wx-actions .wx-quick {
+    padding: 0 8px;
+    font-size: 12px;
+    gap: 4px;
+    flex: auto;
+  }
+  .wx-live.wx-home .wx-welcome .wx-actions [data-testid="inbox"] {
+    flex: 0 0 34px;
+  }
+  .wx-live .wx-composer .wx-context {
+    display: none;
+  }
+}
+/* Keep the room visible until the first 3D frame, even when the renderer chunk is still downloading. */
+.wx-live .nx-look-0 {
+  --room-poster: url("/images/home/space-0.webp");
+}
+.wx-live .nx-look-1 {
+  --room-poster: url("/images/home/space-1.webp");
+}
+.wx-live .nx-look-2 {
+  --room-poster: url("/images/home/space-2.webp");
+}
+.wx-live .wx-canvas canvas:not([data-painted]) {
+  background: center 58% / 96% auto no-repeat var(--room-poster);
+}
+.wx-live .wx-live-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+.wx-live .wx-live-tools a:hover {
+  color: var(--pink);
+}
