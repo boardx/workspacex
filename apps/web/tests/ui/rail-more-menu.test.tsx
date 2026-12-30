@@ -38,11 +38,15 @@ describe("IconRail 带名称的应用导航", () => {
       "rail-whiteboard", "rail-research", "rail-interview", "rail-recording",
     ]);
     openApps();
+    const menu = screen.getByRole("menu", { name: "全部应用" });
+    expect(menu).toHaveTextContent("已固定 4 项");
     expect(screen.getByTestId("rail-catalog-survey")).toHaveAttribute("href", "/studio/survey");
     expect(screen.queryByTestId("rail-pin-home")).toBeNull();
     fireEvent.click(screen.getByTestId("rail-pin-survey"));
+    expect(menu).toHaveTextContent("已固定 5 项");
     expect(screen.getByTestId("rail-pin-survey")).toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByTestId("rail-pin-recording"));
+    expect(menu).toHaveTextContent("已固定 4 项");
     expect(screen.getByTestId("rail-survey")).toBeVisible();
     expect(screen.queryByTestId("rail-recording")).toBeNull();
     cleanup();
@@ -70,6 +74,18 @@ describe("IconRail 带名称的应用导航", () => {
     expect(screen.queryByTestId("rail-admin")).toBeNull();
     openApps();
     expect(screen.queryByTestId("rail-catalog-admin")).toBeNull();
+    expect(screen.getByTestId("rail-app-picker")).toHaveTextContent("已固定 4 项");
+  });
+
+  it("菜单标明当前应用，不把未固定的当前应用计入常用", () => {
+    mockPath = "/studio/survey";
+    renderRail();
+    openApps();
+    expect(screen.getByTestId("rail-catalog-survey")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("rail-pin-survey")).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("rail-app-picker")).toHaveTextContent("已固定 4 项");
+    expect(screen.getByTestId("rail-catalog-recording")).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("group", { name: "侧栏显示" })).toContainElement(screen.getByTestId("rail-mode-all"));
   });
 
   it("注册用户可在个人菜单查看聊天页收起的账号状态", () => {
@@ -126,6 +142,9 @@ describe("IconRail 带名称的应用导航", () => {
     expect(current).toHaveLength(1);
     expect(current[0]).toBe(screen.getByTestId("rail-platform-admin"));
     expect(screen.getByTestId("rail-admin")).toHaveAttribute("href", "/org-admin");
+    openApps();
+    expect(screen.getByTestId("rail-catalog-platform-admin")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("rail-catalog-admin")).not.toHaveAttribute("aria-current");
   });
 
   it("仅有平台权限时保留同一条工作区导航，不展示组织后台", () => {

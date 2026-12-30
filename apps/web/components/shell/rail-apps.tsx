@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
-import { LayoutGrid, ListChecks, Pin, X } from "lucide-react";
+import { Check, LayoutGrid, PanelLeft, Pin, X } from "lucide-react";
 import { CheckboxItem, RadioItem } from "@radix-ui/react-dropdown-menu";
 import { Menu, MenuContent, MenuGroup, MenuItem, MenuLabel, MenuRadioGroup, MenuTrigger } from "@/components/ui/menu";
-import type { NavSegment } from "@/lib/navigation";
+import type { NavItem, NavSegment } from "@/lib/navigation";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 
@@ -53,15 +53,32 @@ export function useRailPreferences(userId: string | undefined, orgId: string) {
   return { preferences: state.key === key ? state.preferences : DEFAULTS, update };
 }
 
+const iconTone: Record<string, string> = {
+  aidt: "bg-ai-tint text-ai-tint-foreground",
+  consulting: "bg-success/10 text-success",
+  whiteboard: "bg-warning-tint text-warning",
+  research: "bg-ai-tint text-ai-tint-foreground",
+  interview: "bg-success/10 text-success",
+  recording: "bg-accent text-accent-foreground",
+  survey: "bg-ai-tint text-ai-tint-foreground",
+  "design-workbench": "bg-warning-tint text-warning",
+  brain: "bg-ai-tint text-ai-tint-foreground",
+};
+
+const itemFocus = "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-0";
+
 export function RailApps({
-  segments, preferences, update, buttonClass, compact,
+  segments, preferences, update, buttonClass, compact, isCurrent,
 }: {
   segments: NavSegment[];
+  isCurrent: (item: NavItem) => boolean;
   buttonClass: string;
   compact: boolean;
 } & ReturnType<typeof useRailPreferences>) {
   const { t } = useI18n();
+  const headingId = useId();
   const { mode, pins } = preferences;
+  const pinnedCount = segments.flatMap(group => group.items).filter(item => pins.includes(item.key)).length;
 
   return (
     <Menu>
@@ -73,75 +90,125 @@ export function RailApps({
       </MenuTrigger>
       <MenuContent
         data-testid="rail-app-picker"
-        aria-label={t("shell.nav.allApps")}
-        side="right" align="center" sideOffset={14} collisionPadding={12}
-        className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-96 overflow-y-auto rounded-2xl p-4 shadow-lg"
+        aria-labelledby={headingId}
+        side="right" align="center" sideOffset={18} collisionPadding={12}
+        className={cn(
+          "flex max-h-[var(--radix-dropdown-menu-content-available-height)] w-[26rem] max-w-[var(--radix-dropdown-menu-content-available-width)] flex-col rounded-container p-0",
+          // Radix focuses the menu itself on pointer open. Only actionable items need a focus ring.
+          "focus-visible:ring-0 focus-visible:ring-offset-0",
+        )}
       >
-        <div className="flex items-center justify-between">
-          <MenuLabel className="px-1 py-0 text-16 font-semibold text-popover-foreground">{t("shell.nav.allApps")}</MenuLabel>
-          <MenuItem aria-label={t("shell.nav.closeApps")} className="size-7 justify-center p-0 text-muted-foreground">
+        <div className="flex shrink-0 items-center gap-3 border-b border-border-subtle py-3 pl-5 pr-3">
+          <MenuLabel id={headingId} className="p-0 text-16 font-semibold text-popover-foreground">{t("shell.nav.allApps")}</MenuLabel>
+          <span className="text-12 text-muted-foreground" title={t("shell.nav.pinHint")}>
+            {t("shell.nav.pinnedCount", { count: pinnedCount })}
+          </span>
+          <MenuItem aria-label={t("shell.nav.closeApps")} className={cn("ml-auto size-8 justify-center p-0 text-muted-foreground", itemFocus)}>
             <X aria-hidden className="size-4" />
           </MenuItem>
         </div>
-        <p className="mb-2 px-1 text-12 text-muted-foreground">{t("shell.nav.pinHint")}</p>
-        {segments.map((segment) => (
-          <MenuGroup key={segment.key} aria-label={segment.label ?? undefined} className="pt-2">
-            <MenuLabel className="px-1 py-1 text-12 font-medium text-muted-foreground">{segment.label}</MenuLabel>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1">
-              {segment.items.map((item) => {
-                const pinned = pins.includes(item.key);
-                const action = t(pinned ? "shell.nav.unpin" : "shell.nav.pin", { label: item.label });
-                return (
-                  <div key={item.key} className="flex items-center rounded-control transition-colors duration-base hover:bg-muted">
-                    <MenuItem asChild>
-                      <Link href={item.href} data-testid={`rail-catalog-${item.key}`} className="min-h-10 min-w-0 flex-1 px-1.5">
-                        <item.icon aria-hidden className="size-4 shrink-0" />
-                        <span className="leading-tight">{item.label}</span>
-                      </Link>
-                    </MenuItem>
-                    <CheckboxItem
-                      checked={pinned}
-                      aria-label={action}
-                      title={action}
-                      data-testid={`rail-pin-${item.key}`}
-                      onSelect={(event) => event.preventDefault()}
-                      onCheckedChange={(checked) => update({
-                        mode,
-                        pins: checked ? [...pins, item.key] : pins.filter((key) => key !== item.key),
-                      })}
-                      className={cn(
-                        "grid size-8 shrink-0 cursor-pointer place-items-center rounded-control outline-none data-[highlighted]:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-                        pinned ? "text-accent-foreground" : "text-muted-foreground",
-                      )}
-                    >
-                      <Pin aria-hidden className={cn("size-3.5", pinned && "fill-current")} />
-                    </CheckboxItem>
-                  </div>
-                );
-              })}
-            </div>
-          </MenuGroup>
-        ))}
-        <MenuRadioGroup value={mode} className="mt-3 grid grid-cols-2 gap-1 rounded-container bg-muted p-1">
-          {(["favorites", "all"] as const).map((value) => {
-            const Icon = value === "all" ? ListChecks : Pin;
-            return (
+
+        <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-3 py-4">
+          {segments.map((segment) => (
+            <MenuGroup key={segment.key} aria-label={segment.label ?? undefined}>
+              <MenuLabel className="mb-1 flex items-center gap-3 px-2 py-0 text-12 font-medium text-muted-foreground after:h-px after:flex-1 after:bg-border-subtle">
+                {segment.label}
+              </MenuLabel>
+              <div className="grid grid-cols-1 gap-x-4 gap-y-0.5 min-[520px]:grid-cols-2">
+                {segment.items.map((item) => (
+                  <RailAppRow
+                    key={item.key}
+                    item={item}
+                    current={isCurrent(item)}
+                    pinned={pins.includes(item.key)}
+                    onPin={(checked) => update({
+                      mode,
+                      pins: checked ? [...pins, item.key] : pins.filter((key) => key !== item.key),
+                    })}
+                  />
+                ))}
+              </div>
+            </MenuGroup>
+          ))}
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-panel px-5 py-3">
+          <span className="flex items-center gap-2 text-13 text-muted-foreground">
+            <PanelLeft aria-hidden className="size-4" />
+            {t("shell.nav.railDisplay")}
+          </span>
+          <MenuRadioGroup aria-label={t("shell.nav.railDisplay")} value={mode} className="grid w-48 max-w-full grid-cols-2 gap-1 rounded-card bg-muted p-1">
+            {(["favorites", "all"] as const).map((value) => (
               <RadioItem
                 value={value}
                 key={value}
                 data-testid={`rail-mode-${value}`}
                 onSelect={() => update({ mode: value, pins })}
-                className={cn("flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-control text-13 outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-base", mode === value
-                  ? "bg-card font-medium shadow-sm data-[highlighted]:bg-card"
-                  : "text-muted-foreground data-[highlighted]:bg-background")}
+                className={cn("flex min-h-8 cursor-pointer items-center justify-center gap-1 rounded-control px-2 text-13 transition-colors duration-base",
+                  itemFocus, mode === value
+                    ? "bg-card font-medium text-accent-foreground shadow-sm"
+                    : "text-muted-foreground data-[highlighted]:bg-background")}
               >
-                <Icon aria-hidden className="size-4" />
+                {mode === value && <Check aria-hidden className="size-3.5" />}
                 {t(value === "all" ? "shell.nav.showAll" : "shell.nav.favorites")}
               </RadioItem>
-            );
-          })}
-        </MenuRadioGroup>
+            ))}
+          </MenuRadioGroup>
+        </div>
       </MenuContent>
     </Menu>
+  );
+}
+
+function RailAppRow({ item, current, pinned, onPin }: {
+  item: NavItem;
+  current: boolean;
+  pinned: boolean;
+  onPin: (checked: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const action = t(pinned ? "shell.nav.unpin" : "shell.nav.pin", { label: item.label });
+  return (
+    <div className={cn(
+      "flex items-center rounded-card pr-1 transition-colors duration-base",
+      current ? "bg-accent" : "hover:bg-muted focus-within:bg-muted",
+    )}>
+      <MenuItem asChild>
+        <Link
+          href={item.href}
+          data-testid={`rail-catalog-${item.key}`}
+          aria-current={current ? "page" : undefined}
+          className={cn(
+            "min-h-12 min-w-0 flex-1 gap-2.5 rounded-card px-2 text-14 font-medium",
+            itemFocus,
+            current && "font-semibold text-accent-foreground data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground",
+          )}
+        >
+          <span className={cn(
+            "grid size-8 shrink-0 place-items-center rounded-control",
+            iconTone[item.key] ?? "bg-muted text-secondary-foreground",
+          )}>
+            <item.icon aria-hidden className="size-[18px]" />
+          </span>
+          <span className="min-w-0 break-words leading-tight">{item.label}</span>
+        </Link>
+      </MenuItem>
+      <CheckboxItem
+        checked={pinned}
+        aria-label={action}
+        title={action}
+        data-testid={`rail-pin-${item.key}`}
+        onSelect={(event) => event.preventDefault()}
+        onCheckedChange={onPin}
+        className={cn(
+          "grid size-8 shrink-0 cursor-pointer place-items-center rounded-control transition-colors duration-base",
+          "data-[highlighted]:bg-popover data-[highlighted]:text-accent-foreground",
+          itemFocus,
+          pinned ? "text-accent-foreground" : "text-muted-foreground/80",
+        )}
+      >
+        <Pin aria-hidden className={cn("size-3.5 rotate-45", pinned && "fill-current")} />
+      </CheckboxItem>
+    </div>
   );
 }

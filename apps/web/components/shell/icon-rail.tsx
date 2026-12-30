@@ -5,7 +5,7 @@ import Link from "next/link";
 import { openChatDraft } from "@/lib/chat-draft-navigation";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { isNavDestination, navSegmentsForViewer } from "@/lib/navigation";
+import { isNavDestination, navSegmentsForViewer, type NavItem } from "@/lib/navigation";
 import { usePlatformAccess } from "@/lib/live-platform-access";
 import { useOptionalSession } from "@/components/session/session-provider";
 import type { Identity } from "@/lib/identity";
@@ -83,6 +83,9 @@ export function IconRail({
     .filter((segment) => segment.items.length > 0);
   const { preferences, update } = useRailPreferences(session?.session?.userId, identity.org.id);
   const activeKey = management?.activeKey;
+  const isCurrent = (item: NavItem) => management
+    ? management.activeKey === item.key
+    : isNavDestination(pathname, item.href);
   const compact = preferences.mode === "all" || !!previewNavigation;
   const buttonClass = cn(
     "relative flex w-14 shrink-0 flex-col items-center justify-center rounded-container px-1 py-1 transition-colors duration-base",
@@ -182,9 +185,7 @@ export function IconRail({
               >
                 {items.map((item) => {
                   const destination = previewNavigation?.destinations?.[item.key];
-                  const active = destination?.active ?? (management
-                    ? management.activeKey === item.key
-                    : isNavDestination(pathname, item.href));
+                  const active = destination?.active ?? isCurrent(item);
                   const Icon = item.icon;
                   const previewUnread = previewNavigation?.item.key === item.key && previewNavigation.unread > 0
                     ? previewNavigation
@@ -225,6 +226,7 @@ export function IconRail({
         {!previewNavigation && (
           <RailApps
             segments={catalog}
+            isCurrent={isCurrent}
             preferences={preferences}
             update={update}
             compact={compact}
