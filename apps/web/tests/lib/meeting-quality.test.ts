@@ -257,3 +257,40 @@ it.each([600_000, 4_000_000])("可用带宽 %i bps 时，间隔上报的严重�
   await sample(8);
   expect(screen.encoding().maxBitrate).toBe(baseline);
 });
+
+it("多人通话画质稳定时跳过重复的发送器配置读取，设备或参会人数变化时立即更新", async () => {
+  const { link, camera, screen, stats } = setup();
+  const read = vi.spyOn(screen.sender.track!, "getSettings");
+  await sample(4);
+  expect(stats).toHaveBeenCalledTimes(4);
+  expect(read).not.toHaveBeenCalled();
+  await sample();
+  expect(read).toHaveBeenCalledOnce(); // A shared window can resize without replacing its track.
+  camera.sender.track = null;
+  link.update(6);
+  expect(read).toHaveBeenCalledTimes(2);
+  await sample(0);
+  expect(screen.encoding().maxBitrate).toBe(936_000);
+});
+
+it("高延迟解除后在 281 kbps 的低带宽估计下分步试探，保留语音余量", async () => {
+  const { stats, camera, screen } = setup();
+  const rate = (bps: number, rtt = 0.001) => report({ availableOutgoingBitrate: bps, currentRoundTripTime: rtt }, 0);
+  stats.mockImplementation(async () => rate(281_000, 0.735));
+  await sample(4);
+  expect(screen.encoding().maxBitrate).toBe(100_000);
+  stats.mockImplementation(async () => rate(281_000));
+  await sample(3);
+  expect(screen.encoding().maxBitrate).toBe(100_000);
+  await sample();
+  const ceiling = screen.encoding().maxBitrate!;
+  expect(ceiling).toBeGreaterThan(100_000);
+  expect(ceiling + camera.encoding().maxBitrate! + 64_000).toBeLessThan(281_000);
+  await sample(5);
+  expect(screen.encoding().maxBitrate).toBe(ceiling);
+  stats.mockImplementation(async () => rate(1_500_000));
+  await sample(4);
+  expect(screen.encoding().maxBitrate).toBe(480_000);
+  await sample(4);
+  expect(screen.encoding().maxBitrate).toBe(2_150_000);
+});

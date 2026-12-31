@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Stage } from "@/components/workspace-messaging/meeting/stage";
 import { readTicket } from "@/components/workspace-messaging/meeting/meeting-link";
@@ -18,6 +18,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 function setup() {
@@ -51,9 +52,148 @@ function setup() {
     <Stage call={call} client={client} connected token="token" abandon={vi.fn()}
       mirror mini={mini} minimize={vi.fn()} />
   );
-  const { rerender, container } = render(view());
-  return { state, rename, moderate, retryConnections, container, update: (mini = false) => rerender(view(mini)) };
+  const { rerender, container, unmount } = render(view());
+  return { state, rename, moderate, retryConnections, container, unmount, update: (mini = false) => rerender(view(mini)) };
 }
+
+function voiceStage() {
+  vi.useFakeTimers();
+  vi.stubGlobal("MediaStream", class {
+    constructor(private tracks: MediaStreamTrack[]) {}
+    getVideoTracks() { return []; }
+    getAudioTracks() { return this.tracks; }
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  const started = vi.fn();
+  const close = vi.fn().mockResolvedValue(undefined);
+  const resume = vi.fn().mockRejectedValue(new DOMException("", "NotAllowedError"));
+  const audio = { state: "running" };
+  const loud = new Set<MediaStreamTrack>();
+  const failed = new Set<MediaStreamTrack>();
+  const sources = new Map<MediaStreamTrack, ReturnType<typeof vi.fn>>();
+  const analysers = new Map<MediaStreamTrack, ReturnType<typeof vi.fn>>();
+  vi.stubGlobal("AudioContext", class {
+    constructor() { started(); }
+    get state() { return audio.state; }
+    close = close;
+    resume = resume;
+    createMediaStreamSource(stream: MediaStream) {
+      const track = stream.getAudioTracks()[0]!;
+      if (failed.has(track)) throw new Error("input unavailable");
+      const disconnect = vi.fn();
+      sources.set(track, disconnect);
+      return { disconnect, connect: (node: { track: MediaStreamTrack; disconnect: ReturnType<typeof vi.fn> }) => {
+        node.track = track;
+        analysers.set(track, node.disconnect);
+      } };
+    }
+    createAnalyser() {
+      return {
+        track: undefined as MediaStreamTrack | undefined,
+        disconnect: vi.fn(),
+        getByteTimeDomainData(samples: Uint8Array) {
+          samples.fill(this.track && loud.has(this.track) ? 150 : 128);
+        },
+      };
+    }
+  });
+  const mic = () => Object.assign(new EventTarget(), {
+    kind: "audio", muted: false, enabled: true, readyState: "live", stop: vi.fn(),
+  }) as unknown as MediaStreamTrack;
+  const stage = setup();
+  const local = mic();
+  const remote = mic();
+  stage.state.session.participants[1]!.muted = false;
+  Object.assign(stage.state.media, {
+    mic: true, local: new MediaStream([local]), remote: new Map([["b", new MediaStream([remote])]]),
+  });
+  const tick = (ms = 240) => act(() => { vi.advanceTimersByTime(ms); });
+  return { ...stage, mic, local, remote, started, close, resume, sources, analysers, audio, loud, failed, tick };
+}
+
+it("多人开麦共用一个采样循环，切换发言人、共享或换麦不重建其他成员的分析器", () => {
+  const { state, update, unmount, tick, local, remote, mic, loud, started, sources, analysers, close } = voiceStage();
+  const before = vi.getTimerCount();
+  const streams = new Map(state.media.remote);
+  for (let i = 2; i < 8; i++) {
+    const userId = "peer-" + i;
+    state.session.participants.push({ ...state.session.participants[1]!, userId, seatIndex: i, displayName: userId });
+    streams.set(userId, new MediaStream([mic()]));
+  }
+  state.media.remote = streams;
+  update();
+  expect(started).toHaveBeenCalledOnce();
+  expect(sources.size).toBe(8);
+  expect(vi.getTimerCount()).toBe(before + 1);
+  fireEvent.click(screen.getByLabelText("切换到演讲者视图"));
+  loud.add(remote);
+  tick();
+  const peer = screen.getByLabelText("固定 小陈").closest(".mt-tile");
+  expect(peer).toHaveClass("speaking");
+  expect(peer).toHaveAttribute("data-primary", "true");
+  loud.clear();
+  loud.add(local);
+  tick();
+  expect(peer).not.toHaveClass("speaking");
+  expect(peer).toHaveAttribute("data-primary", "true");
+  tick(1800);
+  expect(screen.getByLabelText("固定 小林").closest(".mt-tile")).toHaveAttribute("data-primary", "true");
+  const previous = sources.get(local);
+  Object.assign(state.media, { local: new MediaStream([local]), sharing: true, localScreen: new MediaStream([mic()]) });
+  update();
+  expect(sources.get(local)).toBe(previous);
+  expect(sources.size).toBe(8);
+  state.media.local = new MediaStream([mic()]);
+  state.session.participants[1]!.muted = true;
+  update();
+  expect(previous).toHaveBeenCalledOnce();
+  expect(sources.get(remote)).toHaveBeenCalledOnce();
+  expect(started).toHaveBeenCalledOnce();
+  expect(close).not.toHaveBeenCalled();
+  unmount();
+  for (const disconnect of [...sources.values(), ...analysers.values()]) expect(disconnect).toHaveBeenCalledOnce();
+  expect(close).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(0);
+  expect(local.stop).not.toHaveBeenCalled();
+});
+
+it("单路采样失败不影响播放，挂起后允许手势恢复，最后一路结束时释放资源", () => {
+  const { update, tick, audio, local, remote, failed, loud, resume, close, container, unmount } = voiceStage();
+  const before = vi.getTimerCount();
+  failed.add(remote);
+  loud.add(local);
+  audio.state = "suspended";
+  update();
+  tick();
+  expect(container.querySelector("audio")?.srcObject).toBeTruthy();
+  expect(container.querySelector(".speaking")).toBeNull();
+  expect(resume).toHaveBeenCalledOnce();
+  fireEvent.pointerUp(document);
+  expect(resume).toHaveBeenCalledTimes(2);
+  audio.state = "running";
+  tick();
+  expect(container.querySelector(".speaking")).toBeTruthy();
+  act(() => { local.dispatchEvent(new Event("ended")); });
+  expect(container.querySelector(".speaking")).toBeNull();
+  expect(vi.getTimerCount()).toBe(before);
+  audio.state = "suspended";
+  fireEvent.pointerUp(document);
+  expect(resume).toHaveBeenCalledTimes(2);
+  unmount();
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("浏览器禁止创建分析上下文时保留远端原生音频播放", () => {
+  const { update, container, unmount } = voiceStage();
+  const before = vi.getTimerCount();
+  vi.stubGlobal("AudioContext", class {
+    constructor() { throw new DOMException("blocked", "NotAllowedError"); }
+  });
+  update();
+  expect(container.querySelector("audio")?.srcObject).toBeTruthy();
+  expect(vi.getTimerCount()).toBe(before);
+  unmount();
+});
 
 it("媒体断开时可单独重连，恢复后移除按钮", () => {
   const { state, retryConnections, update } = setup();

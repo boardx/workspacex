@@ -4,7 +4,7 @@
 const upload = 6_000_000;
 const voiceAllowance = 64_000;
 const sampleMs = 2_000;
-type Pressure = 0 | 1 | 2;
+type Pressure = 0 | 1 | 2 | 3;
 type Source = "voice" | "camera" | "screen";
 
 interface Reception {
@@ -17,7 +17,8 @@ function videoBudget(destinations: number, pressure: Pressure) {
   const share = Math.floor(upload / Math.max(1, destinations)) - voiceAllowance;
   const normal = Math.min(2_500_000, Math.max(90_000, share));
   // Reduce even when fan-out has already put us below the absolute cap.
-  if (pressure === 2) return Math.min(125_000, Math.floor(normal * 0.4));
+  if (pressure === 3) return Math.min(125_000, Math.floor(normal * 0.4));
+  if (pressure === 2) return Math.min(180_000, Math.floor(normal * 0.55));
   if (pressure === 1) return Math.min(600_000, Math.floor(normal * 0.7));
   return normal;
 }
@@ -57,7 +58,7 @@ type Feedback = {
 type ReceiverSample = { timestamp: number; pressure: Pressure; holdUntil: number };
 
 function networkPressure(loss = 0, rtt = 0): Pressure {
-  if (loss >= 0.12 || rtt >= 0.65) return 2;
+  if (loss >= 0.12 || rtt >= 0.65) return 3;
   if (loss >= 0.04 || rtt >= 0.32) return 1;
   return 0;
 }
@@ -88,7 +89,9 @@ function pressureOf(report: RTCStatsReport, receivers: Map<string, ReceiverSampl
   const pair = selected ?? nominated;
   const rate = pair?.availableOutgoingBitrate ?? Infinity;
   const rtt = pair?.currentRoundTripTime ?? 0;
-  const limits = rate < 300_000 ? 2 : cpu || rate < 850_000 ? 1 : 0;
+  // The browser's estimate can plateau just below 300 kbps after a severe
+  // backoff. Leave room for speech and probe with a small intermediate cap.
+  const limits = rate < 260_000 ? 3 : rate < 400_000 ? 2 : cpu || rate < 850_000 ? 1 : 0;
   const current = Math.max(pressure, networkPressure(0, rtt), limits);
   // RTCP feedback can be slower than polling. A weaker signal must not
   // reset a recent, stronger one, nor count it as a second bad sample.
@@ -110,7 +113,7 @@ class SenderLimit {
   private last?: Caps;
   private bitrateOnly = false;
 
-  constructor(private readonly sender: RTCRtpSender) {}
+  constructor(private readonly sender: RTCRtpSender, private readonly retry: () => void) {}
 
   set(next: Caps) {
     if (this.last && next.priority === this.last.priority && next.maxBitrate === this.last.maxBitrate &&
@@ -130,6 +133,7 @@ class SenderLimit {
         const first = params.encodings[0];
         if (!first) {
           this.last = undefined;
+          this.retry();
           break;
         }
         if (this.bitrateOnly || fallback) {
@@ -149,6 +153,7 @@ class SenderLimit {
           }
           // A transient failure should be retried on the next sample.
           this.last = undefined;
+          this.retry();
         }
       }
       fallback = false;
@@ -170,6 +175,7 @@ export class MeetingQuality {
   private disposed = false;
   private reading = false;
   private sendingVideo = false;
+  private refreshIn = 0;
   private lastPackets?: number;
   private dry = 0;
   private legacySharing = false;
@@ -180,6 +186,7 @@ export class MeetingQuality {
     if (this.disposed) return;
     this.destinations = destinations;
     this.legacySharing = legacySharing;
+    this.refreshIn = 5;
     const slots = this.pc.getTransceivers();
     const videos = slots.filter((slot) => slot.receiver.track.kind === "video");
     const [first, second] = videos;
@@ -192,7 +199,7 @@ export class MeetingQuality {
     const configure = (source: Source, sender?: RTCRtpSender) => {
       if (!sender?.track || !sender.getParameters || !sender.setParameters) return;
       let limit = this.limits.get(sender);
-      if (!limit) this.limits.set(sender, limit = new SenderLimit(sender));
+      if (!limit) this.limits.set(sender, limit = new SenderLimit(sender, () => { this.refreshIn = 0; }));
       limit.set(encoding(source, sender.track, budget, !!screen?.track, !!camera?.track));
     };
     configure("voice", voice);
@@ -223,7 +230,8 @@ export class MeetingQuality {
     }
     this.streak = next > this.level ? Math.max(0, this.streak) + 1 : Math.min(0, this.streak) - 1;
     if (this.streak >= 2 || this.streak <= -4) {
-      this.level = this.streak > 0 ? next : this.level === 2 ? 1 : 0;
+      // Skip the low-bandwidth probe if the estimate already supports more.
+      this.level = this.streak > 0 || next === 2 ? next : this.level >= 2 ? 1 : 0;
       this.streak = 0;
     }
   }
@@ -249,9 +257,12 @@ export class MeetingQuality {
         this.reception(supported ? packets : undefined);
       }
       if (!this.sendingVideo) return;
+      const previous = this.level;
       const next = pressureOf(report, this.receivers);
       if (next !== "hold") this.adjust(next);
-      this.update(this.destinations);
+      // Device and roster changes already call update directly. Re-read
+      // dimensions periodically for a shared window resized in place.
+      if (previous !== this.level || --this.refreshIn <= 0) this.update(this.destinations);
     } catch {
       // WebViews may omit statistics, or the peer may have just closed.
       this.streak = 0;

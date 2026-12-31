@@ -1,0 +1,60 @@
+name: meeting-load
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'One isolated scenario or the full comparison'
+        type: choice
+        default: all
+        options: [all, smoke, grid4, grid6, presenter8, twin3, weak3]
+      seconds:
+        description: 'Steady-state measurement per scenario (seconds)'
+        type: choice
+        default: '20'
+        options: ['20', '60', '120']
+
+permissions:
+  contents: read
+concurrency:
+  group: meeting-load-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        profile: ${{ fromJSON(inputs.profile == 'all' && '["smoke","grid4","grid6","presenter8","twin3","weak3"]' || format('[{0}]', toJSON(inputs.profile))) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4.4.0
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter web exec playwright install --with-deps chromium
+      - name: Install local TURN binary without starting the system service
+        if: matrix.profile == 'weak3'
+        run: |
+          sudo systemctl mask coturn.service
+          sudo apt-get install -y --no-install-recommends coturn
+      - name: Exercise browser meeting media
+        timeout-minutes: 7
+        env:
+          MEETING_PROFILE: ${{ matrix.profile }}
+          MEETING_SECONDS: ${{ inputs.seconds || '20' }}
+          MEETING_RESULTS_DIR: ${{ runner.temp }}/meeting-load
+        run: node --import tsx apps/web/scripts/meeting-load/run.ts
+      - name: Retain diagnostics even on a failed measurement
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: meeting-load-${{ matrix.profile }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/meeting-load/
+          retention-days: 14
+          if-no-files-found: error
