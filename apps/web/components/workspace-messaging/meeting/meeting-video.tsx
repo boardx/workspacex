@@ -89,7 +89,9 @@ export function MeetingVideo({ track, userId, mine, mirror = true, share, media 
       } else if (!mine && !recovered.current) {
         recovered.current = true;
         timer = window.setTimeout(check, 5000);
-        media.reconnectVideo(userId, track, share);
+        // Another track on this connection may still be carrying speech
+        // or a presentation. Only an explicit replay can restart it here.
+        media.requestVideoState(userId, share, track);
       } else {
         stalled();
       }

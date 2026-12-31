@@ -47,7 +47,7 @@ it("名册已开镜但未收到轨道时先同步状态，手动重连后收到�
   expect(props.media.requestVideoState).toHaveBeenCalledTimes(1);
 });
 
-it("没有首帧先重新绑定播放器，仍然无画面仅自动重连一次，允许手动再试", () => {
+it("没有首帧先重新绑定播放器再同步状态，保留语音，允许手动重连", () => {
   const { props, player, reconnectVideo, rerender } = setup();
   const first = player.srcObject;
   expect(screen.getByRole("status")).toHaveTextContent("正在连接视频");
@@ -55,12 +55,12 @@ it("没有首帧先重新绑定播放器，仍然无画面仅自动重连一次�
   expect(player.srcObject).not.toBe(first);
   expect(reconnectVideo).not.toHaveBeenCalled();
   act(() => vi.advanceTimersByTime(5000));
-  expect(reconnectVideo).toHaveBeenCalledWith("other", props.track, false);
+  expect(props.media.requestVideoState).toHaveBeenCalledWith("other", false, props.track);
   rerender(<MeetingVideo {...props} track={undefined} />);
   const next = camera();
   rerender(<MeetingVideo {...props} track={next} share />);
   act(() => vi.advanceTimersByTime(30000));
-  expect(reconnectVideo).toHaveBeenCalledTimes(1);
+  expect(reconnectVideo).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "重新播放共享画面" }));
   expect(reconnectVideo).toHaveBeenLastCalledWith("other", next, true);
 });
@@ -118,10 +118,11 @@ it("预览需收到可解码首帧，竖屏完整显示并随实际分辨率变�
   expect(player.srcObject).not.toBe(bound);
 });
 
-it("远端重连请求没有返回新轨道时，超时仍显示手动重播按钮", () => {
-  const { reconnectVideo } = setup();
+it("远端状态同步后仍无画面时，超时显示手动重播按钮，不自动重建连接", () => {
+  const { reconnectVideo, props } = setup();
   act(() => vi.advanceTimersByTime(13000));
-  expect(reconnectVideo).toHaveBeenCalledOnce();
+  expect(props.media.requestVideoState).toHaveBeenCalledOnce();
+  expect(reconnectVideo).not.toHaveBeenCalled();
   expect(screen.getByText("重新播放视频")).toBeVisible();
 });
 

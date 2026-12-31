@@ -24,8 +24,15 @@ test("三人会议按名单和会次互传真实音视频，支持晚入会、�
   await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: "<main />" }));
   await page.goto("http://127.0.0.1/");
   await page.addScriptTag({ content: result.outputFiles[0].text });
-  const observed = await page.evaluate(async () => {
+  const { quality, ...observed } = await page.evaluate(async () => {
     const { MeetingMedia } = (window as unknown as { meeting: typeof import("../lib/workspace-messaging/meeting-media") }).meeting;
+    // Accelerate only quality samples. Keep signaling, real RTP and the audio worklet on wall time.
+    const timers: Window = window;
+    const interval = timers.setInterval.bind(timers);
+    let sampling = false;
+    timers.setInterval = (fn, ms, ...args) => ms === 2000 && typeof fn === "function"
+      ? interval(() => { if (sampling) fn(...args); }, 120)
+      : interval(fn, ms, ...args);
     const pcs: RTCPeerConnection[] = [];
     window.RTCPeerConnection = class extends RTCPeerConnection {
       constructor(config?: RTCConfiguration) {
@@ -158,6 +165,62 @@ test("三人会议按名单和会次互传真实音视频，支持晚入会、�
         return share && cam && share !== cam && !cam.muted && !share.muted;
       });
     });
+    // Identify the two independent outbound links by the return camera track,
+    // not by construction order. Inject feedback only on the sharing side.
+    const receiving = (track: MediaStreamTrack) => pcs.find((pc) => pc.getReceivers().some((r) => r.track === track))!;
+    const sendingTo = (id: string) => receiving(states.get("carol")!.remote.get(id)!.getVideoTracks()[0]!);
+    const weak = sendingTo("alice");
+    const healthy = sendingTo("bob");
+    const originalCount = pcs.length;
+    const rates = (pc: RTCPeerConnection) => [camera, screen].map((track) =>
+      pc.getSenders().find((s) => s.track === track)!.getParameters().encodings[0]?.maxBitrate ?? 0);
+    let congested = false;
+    for (const pc of [weak, healthy]) {
+      const actual = pc.getStats.bind(pc);
+      pc.getStats = async () => {
+        const poor = pc === weak && congested;
+        const rtt = poor ? 0.85 : 0.05;
+        return new Map<string, object>([
+          ...Array.from(await actual()).filter(([, stat]) => stat.type === "inbound-rtp"),
+          ["transport", { type: "transport", selectedCandidatePairId: "pair" }],
+          ["pair", { type: "candidate-pair", id: "pair", state: "succeeded", nominated: true,
+            currentRoundTripTime: rtt, availableOutgoingBitrate: poor ? 220_000 : 5_000_000 }],
+          ["loss", { type: "remote-inbound-rtp", id: "loss", kind: "video", fractionLost: poor ? 0.22 : 0,
+            roundTripTime: rtt, timestamp: performance.now() }],
+        ]);
+      };
+    }
+    sampling = true;
+    await waitFor("共享者发送预算", () => [...rates(weak), ...rates(healthy)].every((rate) => rate > 0));
+    const baseline = { weak: rates(weak), healthy: rates(healthy) };
+    congested = true;
+    await waitFor("弱网端摄像头和共享限速", () => rates(weak).every((rate, i) => rate > 0 && rate < baseline.weak[i]!));
+    const reduced = { weak: rates(weak), healthy: rates(healthy) };
+    const media = () => Promise.all(viewers.map(async (view) => {
+      const share = view().remoteScreens!.get("carol")!.getVideoTracks()[0]!;
+      let bytes = 0, frames = 0;
+      (await receiving(share).getStats()).forEach((stat) => {
+        if (stat.type !== "inbound-rtp") return;
+        if (stat.kind === "audio") bytes = stat.bytesReceived;
+        if (stat.trackIdentifier === share.id) frames = stat.framesDecoded;
+      });
+      return { audioBytes: bytes, shareFrames: frames };
+    }));
+    const start = await media();
+    let finish = start;
+    await waitFor("降档后两端仍接收语音和共享", async () => {
+      finish = await media();
+      return finish.every(({ audioBytes, shareFrames }, i) =>
+        audioBytes > start[i]!.audioBytes && shareFrames >= start[i]!.shareFrames + 3);
+    });
+    congested = false;
+    await waitFor("网络恢复后回升", () => rates(weak).every((rate, i) => rate === baseline.weak[i]));
+    const quality = {
+      tracks: ["camera", "screen"], baseline, reduced, recovered: { weak: rates(weak), healthy: rates(healthy) },
+      receivers: ["weak", "healthy"], start, finish, connectionsAdded: pcs.length - originalCount,
+    };
+    sampling = false;
+    for (const pc of [weak, healthy]) Reflect.deleteProperty(pc, "getStats");
     await carol.setShare(false);
     await waitFor("停止共享保留摄像头", () => viewers.every((view) =>
       !view().remoteScreens?.has("carol") && view().remote.get("carol")?.getVideoTracks().length === 1));
@@ -181,8 +244,12 @@ test("三人会议按名单和会次互传真实音视频，支持晚入会、�
     for (const engine of [alice, bob, rejoined]) engine.dispose();
     const released = tracks.every((t) => t.readyState === "ended") &&
       pcs.every((pc) => pc.connectionState === "closed") && !sockets.size && !listeners.size;
-    return { ignored, traffic, isolated, switched, preserved, sharing, restored, stable, removed, released };
+    return { ignored, traffic, isolated, switched, preserved, sharing, quality, restored, stable, removed, released };
   });
+  await test.info().attach("meeting-quality.json", { body: JSON.stringify(quality), contentType: "application/json" });
+  expect(quality.connectionsAdded).toBe(0);
+  expect(quality.reduced.healthy).toEqual(quality.baseline.healthy);
+  expect(quality.recovered.healthy).toEqual(quality.baseline.healthy);
   expect(observed).toEqual({
     ignored: true, traffic: { audio: 6, video: 6 }, isolated: true, switched: true, preserved: true, sharing: true,
     restored: true, stable: true, removed: true, released: true,
