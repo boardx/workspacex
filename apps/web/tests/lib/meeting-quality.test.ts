@@ -7,7 +7,7 @@ function report(pair: Partial<RTCIceCandidatePairStats> = good, loss?: number, c
     ["transport", { type: "transport", selectedCandidatePairId: "active" }],
     ["old", { type: "candidate-pair", state: "succeeded", nominated: true, currentRoundTripTime: 1.8 }],
     ["active", { type: "candidate-pair", state: "succeeded", ...pair }],
-    ["remote", { type: "remote-inbound-rtp", fractionLost: loss, timestamp: Date.now() }],
+    ["remote", { type: "remote-inbound-rtp", id: "remote", fractionLost: loss, timestamp: Date.now() }],
     ["out", { type: "outbound-rtp", kind: "video", qualityLimitationReason: cpu ? "cpu" : "none" }],
   ] as [string, object][]) as RTCStatsReport;
 }
@@ -234,4 +234,26 @@ it("接收端每四秒才上报丢包时等待新报告，重复样本不计为�
   // If reports stop entirely, a single stale value must not lock the link.
   await sample(12);
   expect(screen.encoding().maxBitrate).toBe(normal);
+});
+
+it.each([600_000, 4_000_000])("可用带宽 %i bps 时，间隔上报的严重丢包不能被较轻的压力覆盖", async (rate) => {
+  const { stats, screen, camera } = setup();
+  const pair = { availableOutgoingBitrate: rate };
+  stats.mockImplementation(async () => report(pair, 0));
+  await sample(2);
+  const baseline = screen.encoding().maxBitrate;
+  await vi.advanceTimersByTimeAsync(1); // A new receiver report has a distinct timestamp.
+  for (let i = 0; i < 10; i++) {
+    const rows = report(pair, 0.25);
+    stats.mockResolvedValue(rows);
+    await sample(2);
+    if (i === 0) expect(screen.encoding().maxBitrate).toBe(baseline);
+    else {
+      expect(screen.encoding().maxBitrate).toBe(100_000);
+      expect(camera.encoding().maxBitrate).toBe(25_000);
+    }
+  }
+  stats.mockImplementation(async () => report(pair, 0));
+  await sample(8);
+  expect(screen.encoding().maxBitrate).toBe(baseline);
 });

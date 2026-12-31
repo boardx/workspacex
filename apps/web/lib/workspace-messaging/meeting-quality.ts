@@ -54,7 +54,7 @@ type Feedback = {
   selectedCandidatePairId?: string; qualityLimitationReason?: string;
 };
 
-type ReceiverSample = { timestamp: number; holdUntil: number };
+type ReceiverSample = { timestamp: number; pressure: Pressure; holdUntil: number };
 
 function networkPressure(loss = 0, rtt = 0): Pressure {
   if (loss >= 0.12 || rtt >= 0.65) return 2;
@@ -77,7 +77,7 @@ function pressureOf(report: RTCStatsReport, receivers: Map<string, ReceiverSampl
       const current = networkPressure(row.fractionLost, row.roundTripTime);
       if (row.timestamp !== undefined) {
         if (receivers.get(row.id)?.timestamp === row.timestamp) return;
-        receivers.set(row.id, { timestamp: row.timestamp, holdUntil: current ? now + 3 * sampleMs : 0 });
+        receivers.set(row.id, { timestamp: row.timestamp, pressure: current, holdUntil: now + 3 * sampleMs });
       }
       if (row.fractionLost !== undefined || row.roundTripTime !== undefined) measured = true;
       pressure = Math.max(pressure, current);
@@ -88,14 +88,15 @@ function pressureOf(report: RTCStatsReport, receivers: Map<string, ReceiverSampl
   const pair = selected ?? nominated;
   const rate = pair?.availableOutgoingBitrate ?? Infinity;
   const rtt = pair?.currentRoundTripTime ?? 0;
-  pressure = Math.max(pressure, networkPressure(0, rtt));
-  if (pressure === 2 || rate < 300_000) return 2;
-  if (cpu || pressure === 1 || rate < 850_000) return 1;
-  // RTCP feedback can be slower than polling. A healthy ICE path alone
-  // cannot clear a recent loss report. Never count the same report twice.
-  for (const row of receivers.values()) if (row.holdUntil > now) return "hold";
-  if (!measured && !rtt && !Number.isFinite(rate)) return;
-  return 0;
+  const limits = rate < 300_000 ? 2 : cpu || rate < 850_000 ? 1 : 0;
+  const current = Math.max(pressure, networkPressure(0, rtt), limits);
+  // RTCP feedback can be slower than polling. A weaker signal must not
+  // reset a recent, stronger one, nor count it as a second bad sample.
+  for (const row of receivers.values()) {
+    if (row.holdUntil > now && row.pressure > current) return "hold";
+  }
+  if (!current && !measured && !rtt && !Number.isFinite(rate)) return;
+  return current as Pressure;
 }
 
 type Caps = ReturnType<typeof encoding>;
