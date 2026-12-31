@@ -1021,6 +1021,8 @@ export interface ModelCallInput {
   }) => Promise<void>;
   /** Trusted task policy; adapter applies only to compatible hybrid models/endpoints. */
   readonly thinkingMode?: "off";
+  /** Optional sampling temperature override (e.g. 0 for deterministic structured extraction); omitted => request byte-identical. */
+  readonly temperature?: number;
   /** Local transport cancellation only; never serialized or a claim of remote cessation. */
   readonly signal?: AbortSignal;
   /**
