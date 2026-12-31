@@ -27,6 +27,11 @@ import { promoteToOrg } from "../../application/knowledge-graph/promote-to-org";
 import { promoteToProject } from "../../application/knowledge-graph/promote-to-project";
 import { getOrgKnowledge } from "../../application/knowledge-graph/read-org-knowledge";
 import { getProjectKnowledge } from "../../application/knowledge-graph/read-project-knowledge";
+import {
+  KG_PERSONAL_PROJECT_EVIDENCE_PORT,
+  comparePersonalProjectEvidence,
+  type PersonalProjectEvidencePort,
+} from "../../application/knowledge-graph/compare-personal-project-evidence";
 import { getProjectReasoning } from "../../application/knowledge-graph/read-project-reasoning";
 import { requestReindex } from "../../application/knowledge-graph/request-reindex";
 import {
@@ -91,6 +96,8 @@ export class KnowledgeGraphController {
     @Optional() @Inject(KG_PERSONAL_PROJECT_SCOPE_PORT) private readonly projectScope?: PersonalProjectScopePort,
     @Optional() @Inject(PROJECT_LIST_REPOSITORY) private readonly projectList?: ProjectListRepository,
     @Optional() @Inject(PROJECT_AI_SETTINGS_REPOSITORY) private readonly projectAiSettings?: ProjectAiSettingsRepository,
+    /** PB14（#8961）本人视图多项目证据对照。生产合成必定注入；只测别的接口的构造点不给时回 503。 */
+    @Optional() @Inject(KG_PERSONAL_PROJECT_EVIDENCE_PORT) private readonly projectEvidenceComparison?: PersonalProjectEvidencePort,
   ) {}
 
   private get deps(): KnowledgeReadDeps {
@@ -208,6 +215,30 @@ export class KnowledgeGraphController {
   @Get("/knowledge-graph/me/overview")
   brainOverview(@CurrentPrincipal() principal: Principal) {
     return this.run(principal, (v) => getBrainOverview(this.deps, v));
+  }
+
+  /** PB14（#8961）comparePersonalProjectEvidence —— 在本人视图中逐项目检索后合并对照多项目证据 */
+  @Post("/knowledge-graph/personal/project-evidence/compare")
+  @HttpCode(200)
+  comparePersonalEvidence(@CurrentPrincipal() principal: Principal, @Body() body: unknown) {
+    const parsed = KG.knowledgeGraph.comparePersonalProjectEvidence.in.safeParse(body ?? {});
+    if (!parsed.success) throw new BadRequestException({ reasonCode: "KG_INVALID_REQUEST" });
+    if (!this.projectEvidenceComparison || !this.projectList || !this.projectAiSettings) {
+      throw new ServiceUnavailableException("personal_project_evidence_unavailable");
+    }
+    const compareDeps = {
+      ...this.deps,
+      projectEvidenceComparison: this.projectEvidenceComparison,
+      projectList: this.projectList,
+      projectAiSettings: this.projectAiSettings,
+    };
+    return this.run(principal, (v) =>
+      comparePersonalProjectEvidence(compareDeps, {
+        ...v,
+        actorKind: "human",
+        input: parsed.data,
+      }),
+    );
   }
 
   /** UC-KG-3 applyHumanAction —— 人的动作（确认 / 改写 / 忘掉 / 标冲突 / 合并 / 拆分 / 改名） */

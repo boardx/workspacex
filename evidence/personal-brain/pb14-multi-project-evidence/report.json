@@ -1,0 +1,74 @@
+{
+  "pbItem": "PB14",
+  "issue": "#8961",
+  "verifiedAt": "2026-12-31T06:04:07.576Z",
+  "startedAt": "2026-12-31T06:03:20.747Z",
+  "environment": {
+    "platform": "darwin-arm64",
+    "cpuModel": "Apple M5",
+    "totalMemoryGb": 16,
+    "chatModel": "qwen3.5:4b-mlx",
+    "sandboxProfile": "macOS sandbox-exec (deny network-outbound remote ip; allow localhost:*)"
+  },
+  "preflightChecks": [
+    {
+      "target": "https://1.1.1.1",
+      "blocked": true,
+      "elapsedMs": 20,
+      "error": "[EPERM] fetch failed"
+    },
+    {
+      "target": "https://files.workspacex.cn",
+      "blocked": true,
+      "elapsedMs": 9,
+      "error": "[EPERM] fetch failed"
+    }
+  ],
+  "outboundNonLoopbackSocketCount": 0,
+  "checks": {
+    "perProjectRetrievalMergedCount": 7,
+    "coveredProjectsCount": 4,
+    "unprocessedProjectsCount": 1,
+    "truncationNoticePresent": true,
+    "excludedDisabledSourceCount": 1,
+    "historicalDisabledProjectLeakCount": 0,
+    "unauthorizedAndCrossOrgLeakCount": 0,
+    "homonymDisambiguatedEntities": [
+      {
+        "scopedEntityKey": "prj-6e64c9ae-20bc-44ee-9fbc-c53a202eb069:person:张伟",
+        "projectName": "星河客户交付项目",
+        "hasCrossProjectHomonym": true
+      },
+      {
+        "scopedEntityKey": "prj-2fe7aba2-c899-4dfe-b344-aab18e5687cd:person:张伟",
+        "projectName": "杉木战略工作坊",
+        "hasCrossProjectHomonym": true
+      }
+    ],
+    "counterEvidencePreserved": {
+      "contradictingAnchorsOnVerifiedClaim": 1,
+      "counterClaimsCoRetained": [
+        "clm_pb14_xh_contested"
+      ],
+      "saidAtPreserved": "2026-12-31T06:00:42.975Z"
+    },
+    "directQuoteBacklinkVerified": {
+      "xingheSourcesHttp200": true,
+      "shanmuSourcesHttp200": true
+    },
+    "explicitGapsReported": [
+      {
+        "projectName": "青岚空白项目",
+        "reason": "PROJECT_HAS_NO_EVIDENCE"
+      },
+      {
+        "projectName": "北岸无关采购项目",
+        "reason": "NO_MATCH_FOR_QUERY"
+      }
+    ],
+    "degradedChannels": [
+      "graph",
+      "vector"
+    ]
+  }
+}

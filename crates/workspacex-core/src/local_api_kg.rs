@@ -46,6 +46,470 @@ fn thread_project_id(state: &GatewayState, thread_id: &str) -> Option<String> {
         .filter(|pid| !pid.trim().is_empty())
 }
 
+fn normalize_local_entity_name(raw: &str) -> String {
+    raw.trim().to_lowercase().replace(char::is_whitespace, "")
+}
+
+fn local_cjk_bigrams_and_words(text: &str) -> std::collections::HashSet<String> {
+    let norm = normalize_local_entity_name(text);
+    let chars: Vec<char> = norm.chars().collect();
+    let mut set = std::collections::HashSet::new();
+    let mut word = String::new();
+    for ch in &chars {
+        if ch.is_ascii_alphanumeric() {
+            word.push(*ch);
+        } else if word.len() >= 2 {
+            set.insert(std::mem::take(&mut word));
+        } else {
+            word.clear();
+        }
+    }
+    if word.len() >= 2 {
+        set.insert(word);
+    }
+    for win in chars.windows(2) {
+        if win[0] >= '\u{3400}' && win[1] >= '\u{3400}' {
+            set.insert(format!("{}{}", win[0], win[1]));
+        }
+    }
+    set
+}
+
+fn build_local_personal_project_evidence_comparison(
+    state: &GatewayState,
+    org_id: &str,
+    body: &Value,
+) -> Result<Value, (StatusCode, &'static str, &'static str)> {
+    let Some(selected_arr) = body.get("selectedProjectIds").and_then(|v| v.as_array()) else {
+        return Err((StatusCode::BAD_REQUEST, "KG_INVALID_REQUEST", "selectedProjectIds is required"));
+    };
+    if selected_arr.len() > 50 {
+        return Err((StatusCode::BAD_REQUEST, "KG_INVALID_REQUEST", "selectedProjectIds exceeds limit"));
+    }
+    let max_projects = body
+        .get("maxProjectsPerCall")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(10) as usize;
+    if !(1..=50).contains(&max_projects) {
+        return Err((StatusCode::BAD_REQUEST, "KG_INVALID_REQUEST", "invalid maxProjectsPerCall"));
+    }
+
+    let raw_query = body
+        .get("query")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .unwrap_or("");
+    let query_val = if raw_query.is_empty() {
+        Value::Null
+    } else {
+        json!(raw_query)
+    };
+    let q_tokens = local_cjk_bigrams_and_words(raw_query);
+    let norm_query = normalize_local_entity_name(raw_query);
+
+    let mut requested_order = Vec::new();
+    let mut seen_req = std::collections::HashSet::new();
+    for item in selected_arr {
+        if let Some(pid) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+            if seen_req.insert(pid.to_string()) {
+                requested_order.push(pid.to_string());
+            }
+        }
+    }
+
+    let Ok(conn) = state.local_workspace.conn.lock() else {
+        return Err((StatusCode::INTERNAL_SERVER_ERROR, "DB_LOCK", "sqlite lock failed"));
+    };
+
+    let mut proj_map: std::collections::HashMap<String, (String, String, String)> =
+        std::collections::HashMap::new();
+    if let Ok(mut stmt) = conn.prepare(
+        "SELECT project_id, name, status, allowed_sources_json
+           FROM local_projects
+          WHERE org_id = ?1",
+    ) {
+        if let Ok(rows) = stmt.query_map(params![org_id], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        }) {
+            for (pid, name, status, allowed_raw) in rows.flatten() {
+                proj_map.insert(pid, (name, status, allowed_raw));
+            }
+        }
+    }
+
+    let mut eligible: Vec<(String, String)> = Vec::new();
+    let mut excluded_scopes: Vec<Value> = Vec::new();
+    for pid in requested_order {
+        let Some((pname, status, allowed_raw)) = proj_map.get(&pid) else {
+            continue;
+        };
+        if status != "active" {
+            excluded_scopes.push(json!({
+                "projectId": pid,
+                "projectName": pname,
+                "reason": "PROJECT_ARCHIVED",
+            }));
+            continue;
+        }
+        let allowed_sources: Vec<String> = serde_json::from_str(allowed_raw).unwrap_or_default();
+        if !allowed_sources.iter().any(|s| s == "chat") {
+            excluded_scopes.push(json!({
+                "projectId": pid,
+                "projectName": pname,
+                "reason": "AI_SOURCE_DISABLED",
+            }));
+            continue;
+        }
+        eligible.push((pid, pname.clone()));
+    }
+
+    let covered: Vec<(String, String)> = eligible.iter().take(max_projects).cloned().collect();
+    let unprocessed: Vec<(String, String)> = eligible.into_iter().skip(max_projects).collect();
+    let truncation_notice = if unprocessed.is_empty() {
+        Value::Null
+    } else {
+        json!(format!(
+            "还有 {} 个已授权项目超出本次检索预算未纳入比较，当前结果不能代表未处理项目没有冲突或相关证据。",
+            unprocessed.len()
+        ))
+    };
+
+    let mut raw_entities: Vec<(String, String, String, String, String, String, Vec<String>, String)> =
+        Vec::new();
+    let mut items: Vec<Value> = Vec::new();
+    let mut gaps: Vec<Value> = Vec::new();
+
+    for (pid, pname) in &covered {
+        // 读取该项目及属于该项目的会话实体（严格限定在当前 pid，绝不跨项目合并）
+        let mut obj_by_id: std::collections::HashMap<String, (String, String, Vec<String>, String)> =
+            std::collections::HashMap::new();
+        if let Ok(mut ostmt) = conn.prepare(
+            "SELECT id, object_kind, name, aliases_json
+               FROM local_kg_objects
+              WHERE (scope_kind = 'project' AND scope_id = ?1)
+                 OR (scope_kind = 'chat_session' AND scope_id IN (
+                     SELECT thread_id FROM local_chat_threads WHERE project_id = ?1
+                 ))
+              ORDER BY created_at ASC",
+        ) {
+            if let Ok(orows) = ostmt.query_map(params![pid], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            }) {
+                for (oid, okind, oname, aliases_raw) in orows.flatten() {
+                    let aliases: Vec<String> = serde_json::from_str(&aliases_raw).unwrap_or_default();
+                    let norm_name = normalize_local_entity_name(&oname);
+                    let scoped_key = format!("{pid}:{okind}:{norm_name}");
+                    obj_by_id.insert(oid, (okind, oname, aliases, scoped_key));
+                }
+            }
+        }
+
+        let mut proj_claims: Vec<(
+            String,
+            String,
+            Option<String>,
+            String,
+            String,
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Vec<String>,
+            i64,
+            String,
+            String,
+            String,
+        )> = Vec::new();
+
+        if let Ok(mut cstmt) = conn.prepare(
+            "SELECT id, scope_kind, scope_id, claim_kind, statement, status, created_at,
+                    due_at, valid_from, valid_until, todo_status, about_object_ids_json,
+                    contradicting_count, source_kind, source_ref, source_excerpt
+               FROM local_kg_claims
+              WHERE status != 'superseded'
+                AND ((scope_kind = 'project' AND scope_id = ?1)
+                  OR (scope_kind = 'chat_session' AND scope_id IN (
+                      SELECT thread_id FROM local_chat_threads WHERE project_id = ?1
+                  )))
+              ORDER BY created_at ASC",
+        ) {
+            if let Ok(crows) = cstmt.query_map(params![pid], |r| {
+                let scope_kind: String = r.get(1)?;
+                let scope_id: String = r.get(2)?;
+                let origin_tid = if scope_kind == "chat_session" {
+                    Some(scope_id)
+                } else {
+                    None
+                };
+                let about_raw: String = r.get(11)?;
+                let about_ids: Vec<String> = serde_json::from_str(&about_raw).unwrap_or_default();
+                Ok((
+                    r.get::<_, String>(0)?,
+                    scope_kind,
+                    origin_tid,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(5)?,
+                    r.get::<_, String>(6)?,
+                    r.get::<_, Option<String>>(7)?,
+                    r.get::<_, Option<String>>(8)?,
+                    r.get::<_, Option<String>>(9)?,
+                    r.get::<_, Option<String>>(10)?,
+                    about_ids,
+                    r.get::<_, i64>(12)?,
+                    r.get::<_, String>(13)?,
+                    r.get::<_, String>(14)?,
+                    r.get::<_, String>(15)?,
+                ))
+            }) {
+                proj_claims = crows.flatten().collect();
+            }
+        }
+
+        if proj_claims.is_empty() {
+            gaps.push(json!({
+                "projectId": pid,
+                "projectName": pname,
+                "reason": "PROJECT_HAS_NO_EVIDENCE",
+                "claimId": Value::Null,
+                "summary": format!("项目「{pname}」当前尚无可用的对话或纪要证据记录。"),
+            }));
+            continue;
+        }
+
+        let mut counter_pairs: std::collections::HashMap<String, std::collections::HashSet<String>> =
+            std::collections::HashMap::new();
+        for i in 0..proj_claims.len() {
+            for j in (i + 1)..proj_claims.len() {
+                let a = &proj_claims[i];
+                let b = &proj_claims[j];
+                let shared_obj = a.11.iter().any(|oid| b.11.contains(oid));
+                if shared_obj && (a.5 == "contested" || b.5 == "contested") {
+                    counter_pairs.entry(a.0.clone()).or_default().insert(b.0.clone());
+                    counter_pairs.entry(b.0.clone()).or_default().insert(a.0.clone());
+                }
+            }
+        }
+
+        let mut direct_scores: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
+        for c in &proj_claims {
+            if raw_query.is_empty() {
+                direct_scores.insert(c.0.clone(), 1.0);
+                continue;
+            }
+            let stmt_tokens = local_cjk_bigrams_and_words(&c.4);
+            let excerpt_tokens = local_cjk_bigrams_and_words(&c.15);
+            let hit_cnt = q_tokens
+                .iter()
+                .filter(|t| stmt_tokens.contains(*t) || excerpt_tokens.contains(*t))
+                .count();
+            let lex = if q_tokens.is_empty() {
+                0.0
+            } else {
+                hit_cnt as f64 / q_tokens.len() as f64
+            };
+            let entity_hit = c.11.iter().any(|oid| {
+                obj_by_id.get(oid).is_some_and(|(_, oname, aliases, _)| {
+                    std::iter::once(oname)
+                        .chain(aliases.iter())
+                        .any(|n| {
+                            let nk = normalize_local_entity_name(n);
+                            nk.chars().count() >= 2
+                                && (norm_query.contains(&nk) || nk.contains(&norm_query))
+                        })
+                })
+            });
+            let score = lex + if entity_hit { 0.15 } else { 0.0 };
+            if score >= 0.15 {
+                direct_scores.insert(c.0.clone(), (score * 10000.0).round() / 10000.0);
+            }
+        }
+
+        if !raw_query.is_empty() && direct_scores.is_empty() {
+            gaps.push(json!({
+                "projectId": pid,
+                "projectName": pname,
+                "reason": "NO_MATCH_FOR_QUERY",
+                "claimId": Value::Null,
+                "summary": format!("在项目「{pname}」已授权资料中未找到与「{raw_query}」匹配的证据，建议补充相关纪要或核实原始会话。"),
+            }));
+            continue;
+        }
+
+        let mut retained: std::collections::HashSet<String> = direct_scores.keys().cloned().collect();
+        for mid in direct_scores.keys() {
+            if let Some(cs) = counter_pairs.get(mid) {
+                retained.extend(cs.iter().cloned());
+            }
+        }
+
+        let mut used_scoped_keys: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for c in &proj_claims {
+            if !retained.contains(&c.0) {
+                continue;
+            }
+            let tri_state = match c.5.as_str() {
+                "accepted" => "confirmed",
+                "contested" => "conflict",
+                _ => "pending",
+            };
+            let norm_sk = match c.13.as_str() {
+                "chat_message" | "attachment" | "whiteboard" | "transcript" | "survey" | "interview" => c.13.as_str(),
+                _ => "chat_message",
+            };
+            let supporting_anchors = if c.14.trim().is_empty() && c.15.trim().is_empty() {
+                Vec::new()
+            } else {
+                vec![json!({
+                    "segmentId": format!("seg-{}", c.0),
+                    "stance": "supporting",
+                    "sourceKind": norm_sk,
+                    "sourceRef": if c.14.trim().is_empty() { c.0.clone() } else { c.14.clone() },
+                    "excerpt": if c.15.trim().is_empty() { c.4.chars().take(280).collect::<String>() } else { c.15.chars().take(280).collect::<String>() },
+                    "locator": Value::Null,
+                    "revoked": false,
+                })]
+            };
+            let contradicting_anchors = if c.12 > 0 {
+                vec![json!({
+                    "segmentId": format!("seg-contra-{}", c.0),
+                    "stance": "contradicting",
+                    "sourceKind": norm_sk,
+                    "sourceRef": if c.14.trim().is_empty() { c.0.clone() } else { c.14.clone() },
+                    "excerpt": format!("存在 {} 条关联反证记录", c.12),
+                    "locator": Value::Null,
+                    "revoked": false,
+                })]
+            } else {
+                Vec::new()
+            };
+
+            if matches!(c.3.as_str(), "decision" | "hypothesis" | "todo") && supporting_anchors.is_empty() {
+                gaps.push(json!({
+                    "projectId": pid,
+                    "projectName": pname,
+                    "reason": "CLAIM_MISSING_PRIMARY_ANCHOR",
+                    "claimId": c.0,
+                    "summary": format!("项目「{pname}」中的结论缺少未撤回的原话支持锚点，需补充原始依据。"),
+                }));
+            }
+
+            let mut scoped_keys = Vec::new();
+            for oid in &c.11 {
+                if let Some((_, _, _, skey)) = obj_by_id.get(oid) {
+                    if !scoped_keys.contains(skey) {
+                        scoped_keys.push(skey.clone());
+                        used_scoped_keys.insert(skey.clone());
+                    }
+                }
+            }
+
+            let mut counters: Vec<String> = counter_pairs
+                .get(&c.0)
+                .map(|s| s.iter().filter(|x| retained.contains(*x)).cloned().collect())
+                .unwrap_or_default();
+            counters.sort();
+
+            let score = direct_scores.get(&c.0).copied().unwrap_or(0.1);
+            let channels = if raw_query.is_empty() {
+                json!(["claim"])
+            } else if direct_scores.contains_key(&c.0) {
+                json!(["fts", "claim"])
+            } else {
+                json!(["claim"])
+            };
+
+            items.push(json!({
+                "claimId": c.0,
+                "projectId": pid,
+                "projectName": pname,
+                "originScope": if c.1 == "project" { "project" } else { "chat_session" },
+                "originThreadId": c.2,
+                "kind": c.3,
+                "statement": c.4,
+                "status": c.5,
+                "triState": tri_state,
+                "saidAt": c.6,
+                "createdAt": c.6,
+                "dueAt": c.7,
+                "validFrom": c.8,
+                "validUntil": c.9,
+                "todoStatus": c.10,
+                "scopedEntityKeys": scoped_keys,
+                "supportingAnchors": supporting_anchors,
+                "contradictingAnchors": contradicting_anchors,
+                "counterClaimIds": counters,
+                "channels": channels,
+                "score": score,
+            }));
+        }
+
+        let mut seen_ent_keys = std::collections::HashSet::new();
+        for (oid, (okind, oname, aliases, skey)) in obj_by_id {
+            if (raw_query.is_empty() || used_scoped_keys.contains(&skey)) && seen_ent_keys.insert(skey.clone()) {
+                let sig = format!("{okind}:{}", normalize_local_entity_name(&oname));
+                raw_entities.push((
+                    skey,
+                    oid,
+                    pid.clone(),
+                    pname.clone(),
+                    okind,
+                    oname,
+                    aliases,
+                    sig,
+                ));
+            }
+        }
+    }
+
+    let mut sig_projects: std::collections::HashMap<String, std::collections::HashSet<String>> =
+        std::collections::HashMap::new();
+    for (_, _, pid, _, _, _, _, sig) in &raw_entities {
+        sig_projects.entry(sig.clone()).or_default().insert(pid.clone());
+    }
+    let entities: Vec<Value> = raw_entities
+        .into_iter()
+        .map(|(skey, oid, pid, pname, okind, oname, aliases, sig)| {
+            let has_homonym = sig_projects.get(&sig).is_some_and(|ps| ps.len() >= 2);
+            json!({
+                "scopedEntityKey": skey,
+                "objectId": oid,
+                "projectId": pid,
+                "projectName": pname,
+                "kind": okind,
+                "name": oname,
+                "aliases": aliases,
+                "hasCrossProjectHomonym": has_homonym,
+            })
+        })
+        .collect();
+
+    Ok(json!({
+        "dataAsOf": now_iso8601(),
+        "query": query_val,
+        "coveredProjects": covered.into_iter().map(|(id, name)| json!({ "projectId": id, "projectName": name })).collect::<Vec<_>>(),
+        "unprocessedProjects": unprocessed.into_iter().map(|(id, name)| json!({ "projectId": id, "projectName": name })).collect::<Vec<_>>(),
+        "truncationNotice": truncation_notice,
+        "excludedScopes": excluded_scopes,
+        "degradedChannels": [],
+        "entities": entities,
+        "items": items,
+        "gaps": gaps,
+    }))
+}
+
 fn parse_claim_ids(body: &Value) -> Vec<String> {
     body.get("claimIds")
         .and_then(|v| v.as_array())
@@ -549,6 +1013,21 @@ pub(crate) async fn handle_knowledge_graph_routes(
             None
         }
         Some("personal") => {
+            if *method == Method::POST
+                && segs.len() == 4
+                && segs[2] == "project-evidence"
+                && segs[3] == "compare"
+            {
+                let active_org = active_local_org_id(req.headers());
+                let body = match read_json_body(req).await {
+                    Ok(b) => b,
+                    Err(r) => return Some(r),
+                };
+                return match build_local_personal_project_evidence_comparison(state, &active_org, &body) {
+                    Ok(out) => Some(Json(out).into_response()),
+                    Err((code, reason, msg)) => Some(json_err(code, reason, msg)),
+                };
+            }
             if *method == Method::GET && segs.len() == 2 {
                 let (rev, objects, claims, edges, replaced) = state
                     .local_workspace

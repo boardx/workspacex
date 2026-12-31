@@ -773,6 +773,115 @@ export const KgBriefingItem = z.object({
 }).strict();
 export type KgBriefingItem = z.infer<typeof KgBriefingItem>;
 
+/** PB14（issue #8961，D-PB-02 = Option A）：本人视图多项目证据对照。 */
+export const KG_PERSONAL_PROJECT_EVIDENCE_DEFAULT_PROJECT_BUDGET = 10;
+export const KG_PERSONAL_PROJECT_EVIDENCE_MAX_PROJECT_BUDGET = 50;
+
+export const ComparePersonalProjectEvidenceInput = z.object({
+  selectedProjectIds: z
+    .array(z.string().min(1))
+    .max(KG_PERSONAL_PROJECT_EVIDENCE_MAX_PROJECT_BUDGET),
+  query: z.string().max(2000).optional(),
+  /** 单次比较项目上下文预算；超出部分逐项列入 unprocessedProjects，严禁把截断结果表述为「没有其他冲突」。 */
+  maxProjectsPerCall: z
+    .number()
+    .int()
+    .min(1)
+    .max(KG_PERSONAL_PROJECT_EVIDENCE_MAX_PROJECT_BUDGET)
+    .default(KG_PERSONAL_PROJECT_EVIDENCE_DEFAULT_PROJECT_BUDGET),
+}).strict();
+export type ComparePersonalProjectEvidenceInput = z.infer<
+  typeof ComparePersonalProjectEvidenceInput
+>;
+
+export const KgComparedProjectRef = z.object({
+  projectId: z.string().min(1),
+  projectName: z.string().min(1),
+}).strict();
+export type KgComparedProjectRef = z.infer<typeof KgComparedProjectRef>;
+
+export const KgExcludedProjectScope = z.object({
+  projectId: z.string().min(1),
+  projectName: z.string().min(1),
+  reason: z.enum(["AI_SOURCE_DISABLED", "PROJECT_ARCHIVED"]),
+}).strict();
+export type KgExcludedProjectScope = z.infer<typeof KgExcludedProjectScope>;
+
+export const KgProjectScopedEntity = z.object({
+  /** 严格按 (projectId, kind, normalizedName) 作用域消歧，绝不跨项目自动合并同名人物（如两项目的「张伟」）。 */
+  scopedEntityKey: z.string().min(1),
+  objectId: z.string().min(1),
+  projectId: z.string().min(1),
+  projectName: z.string().min(1),
+  kind: KgObjectKind,
+  name: z.string().min(1),
+  aliases: z.array(z.string()),
+  /** 本次对照中是否存在另一项目的同名同类型实体（已保持独立不合并）。 */
+  hasCrossProjectHomonym: z.boolean(),
+}).strict();
+export type KgProjectScopedEntity = z.infer<typeof KgProjectScopedEntity>;
+
+export const KgComparedProjectEvidenceItem = z.object({
+  claimId: z.string().min(1),
+  projectId: z.string().min(1),
+  projectName: z.string().min(1),
+  originScope: z.enum(["project", "chat_session"]),
+  originThreadId: z.string().nullable(),
+  kind: KgClaimKind,
+  statement: z.string().min(1),
+  status: ClaimStatus,
+  triState: KgTriState,
+  /** 原话最早出现时间（ISO 8601）；无消息锚点时回退为结论记录时间。 */
+  saidAt: z.string(),
+  createdAt: z.string(),
+  dueAt: z.string().nullable(),
+  validFrom: z.string().nullable(),
+  validUntil: z.string().nullable(),
+  todoStatus: KgTodoStatus.nullable(),
+  /** 仅关联所属项目自身的消歧实体键，不跨项目串连同名人物。 */
+  scopedEntityKeys: z.array(z.string()),
+  /** 未撤回的支持证据锚点（点击直达原话或打开来源抽屉）。 */
+  supportingAnchors: z.array(KgEvidenceAnchor),
+  /** 未撤回的反证锚点（stance === "contradicting"，保留反证）。 */
+  contradictingAnchors: z.array(KgEvidenceAnchor),
+  /** 并列保留的反证 / 未决矛盾结论 ID（不替人消除矛盾）。 */
+  counterClaimIds: z.array(z.string()),
+  channels: z.array(RetrievalChannel),
+  score: z.number(),
+}).strict();
+export type KgComparedProjectEvidenceItem = z.infer<
+  typeof KgComparedProjectEvidenceItem
+>;
+
+export const KgProjectEvidenceGap = z.object({
+  projectId: z.string().min(1),
+  projectName: z.string().min(1),
+  reason: z.enum([
+    "PROJECT_HAS_NO_EVIDENCE",
+    "NO_MATCH_FOR_QUERY",
+    "CLAIM_MISSING_PRIMARY_ANCHOR",
+  ]),
+  claimId: z.string().nullable(),
+  summary: z.string().min(1),
+}).strict();
+export type KgProjectEvidenceGap = z.infer<typeof KgProjectEvidenceGap>;
+
+export const KgPersonalProjectEvidenceComparison = z.object({
+  dataAsOf: z.string().datetime({ offset: true }),
+  query: z.string().nullable(),
+  coveredProjects: z.array(KgComparedProjectRef),
+  unprocessedProjects: z.array(KgComparedProjectRef),
+  truncationNotice: z.string().nullable(),
+  excludedScopes: z.array(KgExcludedProjectScope),
+  degradedChannels: z.array(RetrievalChannel),
+  entities: z.array(KgProjectScopedEntity),
+  items: z.array(KgComparedProjectEvidenceItem),
+  gaps: z.array(KgProjectEvidenceGap),
+}).strict();
+export type KgPersonalProjectEvidenceComparison = z.infer<
+  typeof KgPersonalProjectEvidenceComparison
+>;
+
 export const KgSessionBriefing = z.object({
   /** 本人关掉了开场简报（偏好记在服务端）⇒ true，此时 items 恒为空 */
   dismissed: z.boolean(),
@@ -1710,6 +1819,16 @@ export const knowledgeGraph = {
     in: z.object({}).strict(),
     out: KgConsolidationPassResult,
     err: ["NOT_PLATFORM_SUPERUSER", "KG_CONSOLIDATION_DISABLED"] as const,
+  },
+  /**
+   * PB14（issue #8961，D-PB-02 = Option A）：在本人私有视图中逐项目检索后合并对照多项目证据。
+   * 保留反证与日期、直达原话锚点；同名人物按项目消歧不自动合并；无证据明示缺口，超预算明示未处理项目范围。
+   */
+  comparePersonalProjectEvidence: {
+    method: "POST", path: "/knowledge-graph/personal/project-evidence/compare",
+    in: ComparePersonalProjectEvidenceInput,
+    out: KgPersonalProjectEvidenceComparison,
+    err: ["KG_NOT_VISIBLE", "KG_ACTOR_NOT_HUMAN"] as const,
   },
   /** S8：本人的整合记录（只有本人；空不是错误）。 */
   listMyConsolidationRuns: {

@@ -32,6 +32,8 @@ import { PgKgConsolidation } from "../infrastructure/knowledge-graph/pg-kg-conso
 import { KgConsolidationWorker } from "../infrastructure/knowledge-graph/kg-consolidation-worker";
 import { ModelWorthinessCheck, readKgExtractionGateModelEnabled } from "../infrastructure/knowledge-graph/model-worthiness-check";
 import { PgKnowledgeRead } from "../infrastructure/knowledge-graph/pg-knowledge-read";
+import { PgPersonalProjectEvidence } from "../infrastructure/knowledge-graph/pg-personal-project-evidence";
+import { KG_PERSONAL_PROJECT_EVIDENCE_PORT } from "../application/knowledge-graph/compare-personal-project-evidence";
 import { PgKgOrgExtractionSettings } from "../infrastructure/knowledge-graph/pg-kg-org-extraction-settings";
 import { PgKgDeploymentExtractionSettings } from "../infrastructure/knowledge-graph/pg-kg-deployment-extraction-settings";
 import { KgExtractionWorker } from "../infrastructure/knowledge-graph/kg-extraction-worker";
@@ -106,6 +108,7 @@ export const kernelKnowledgeRetrievalProviders: Provider[] = [
   // B3-T2（#4496）：项目证据入图的留痕 / 项目实体 / 待处理项目读口；证据本身的仓储（PROJECT_EVIDENCE_REPOSITORY）由 T1 提供，
     // worker 对它 @Optional——没接上时项目入图这一轮静默不跑，消息抽取不受影响。
     { provide: KG_PROJECT_INGESTION_PORT, useFactory: (db: DatabasePort) => new PgKgProjectIngestion(db), inject: [DATABASE_PORT] },
+  { provide: KG_PERSONAL_PROJECT_EVIDENCE_PORT, useFactory: (db: DatabasePort) => new PgPersonalProjectEvidence(db), inject: [DATABASE_PORT] },
   // issue #4360 / #4362（S5）：「关于我」挂目标 / 改写（只调数据库函数）、模型提议挂哪个目标、开场简报（只读本人个人空间）。
     { provide: KG_GOAL_LINK_PORT, useFactory: (db: DatabasePort) => new PgKgProfile(db), inject: [DATABASE_PORT] },
   {
