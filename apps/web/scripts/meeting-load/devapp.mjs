@@ -28,6 +28,7 @@ function release() {
 function instrument() {
   const pcs = new Set();
   const screens = new WeakSet();
+  const appearance = new Set();
   let motion = 0, cameraPublished = false;
   window.RTCPeerConnection = class extends RTCPeerConnection {
     constructor(config) {
@@ -36,6 +37,10 @@ function instrument() {
     }
     createDataChannel(...args) {
       const dc = super.createDataChannel(...args);
+      if (dc.label === "avatar-preset") {
+        dc.addEventListener("message", () => appearance.add(dc));
+        dc.addEventListener("close", () => appearance.delete(dc));
+      }
       if (dc.label === "axmc-v1") dc.addEventListener("message", ({ data }) => {
         if (data?.byteLength === 58 && new Uint8Array(data)[0] === 0xa2) motion++;
       });
@@ -120,6 +125,22 @@ function instrument() {
     }
   };
   setInterval(checkVideo, 250);
+  window.portraitStats = (expected, index) => {
+    const root = document.querySelector('[data-testid="meeting-stage"]');
+    const portraits = [...(root?.querySelectorAll(".ax-portrait canvas") ?? [])]
+      .filter(canvas => canvas.clientWidth && canvas.clientHeight && getComputedStyle(canvas).visibility === "visible");
+    const self = portraits.find(canvas => canvas.closest('.mt-tile[data-self="true"]'));
+    return {
+      tiles: root?.querySelectorAll('.mt-tile[data-sharing="false"]').length ?? 0,
+      visible: portraits.length,
+      distinct: expected.filter(key => portraits.some(c => c.dataset.preset === key)).length,
+      self: self?.dataset.preset === expected[index],
+      peers: [...pcs].filter(pc => pc.connectionState === "connected").length,
+      attempts: pcs.size,
+      presets: [...appearance].filter(channel => channel.readyState === "open").length,
+      motion,
+    };
+  };
   window.measureMeeting = async () => {
     checkVideo();
     const audio = [];
@@ -170,6 +191,28 @@ async function preview(page, index) {
 
 async function measure(pages) {
   return Promise.all(pages.map(p => p.evaluate(() => window.measureMeeting())));
+}
+
+async function waitPortraits(pages) {
+  const start = Date.now();
+  const expected = presets.slice(0, pages.length);
+  const n = pages.length;
+  step = "simultaneous portraits " + n;
+  let sample = 0;
+  do {
+    // Inspect all tiles in the same snapshot. During the initial handshake
+    // several participants can still have the same default preset.
+    const stats = await Promise.all(pages.map((p, index) =>
+      p.evaluate(args => window.portraitStats(...args), [expected, index])));
+    const ready = stats.every(s => s.tiles === n && s.visible === n && s.self && s.distinct === n
+      && s.peers === n - 1 && s.presets === n - 1);
+    if (ready || sample++ % 5 === 0) {
+      console.log("portrait counters", JSON.stringify({ ms: Date.now() - start, stats }));
+    }
+    if (ready) return;
+    await sleep(1000);
+  } while (Date.now() - start < 35000);
+  throw new Error("portrait");
 }
 
 async function waitMedia(pages, shared) {
@@ -241,6 +284,7 @@ async function verify(browser) {
     if (room.avatarV2 !== true) throw new Error();
     step = "host stage";
     await stage(host).waitFor();
+    await waitPortraits([host]);
     step = "invite";
     await host.getByTestId("meeting-invite").click();
     const link = new URL(await host.getByLabel("会议链接").inputValue());
@@ -249,18 +293,18 @@ async function verify(browser) {
     await host.getByRole("button", { name: "关闭", exact: true }).last().click();
     step = "guest join by link and code";
     await first.goto(link.href, { waitUntil: "domcontentloaded" });
-    await second.goto(home, { waitUntil: "domcontentloaded" });
-    await second.getByTestId("guest-code").fill(code);
-    await second.getByTestId("guest-preview").click();
     for (const [index, guest] of [[1, first], [2, second]]) {
+      if (guest === second) {
+        step = "guest code";
+        await second.goto(home, { waitUntil: "domcontentloaded" });
+        await second.getByTestId("guest-code").fill(code);
+        await second.getByTestId("guest-preview").click();
+      }
       await preview(guest, index);
       step = "join guest " + index;
       await guest.getByTestId("join-meeting").click();
       await stage(guest).waitFor();
-    }
-    step = "three distinct avatars";
-    for (const p of pages) for (const preset of presets) {
-      await stage(p).locator('canvas[data-preset="' + preset + '"]').waitFor();
+      await waitPortraits(pages.slice(0, index + 1));
     }
     step = "audio and motion";
     await waitMedia(pages, false);
@@ -290,6 +334,15 @@ async function verify(browser) {
     step = "confirm release";
     release();
     console.log("PASS: devapp V2, 3 participants, 6 incoming audio paths, 2 avatar motion and screen receivers");
+  } catch (error) {
+    // Capture before teardown removes the participants. A stalled renderer
+    // must not keep the API cleanup from running.
+    const stats = await Promise.race([
+      measure(pages.filter(p => p.url() !== "about:blank")).catch(() => null),
+      sleep(3000, null, { ref: false }),
+    ]);
+    if (stats) console.log("media counters", stats);
+    throw error;
   } finally {
     // Clean up only this invocation's new, server-identified room after a failed step.
     if (meetingId) {
