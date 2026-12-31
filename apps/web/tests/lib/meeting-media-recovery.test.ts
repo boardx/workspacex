@@ -185,6 +185,40 @@ it("超时重建时丢弃上一次的中继响应，中继取值失败仍可直�
   expect(peers[1]!.config.iceServers).not.toContainEqual(iceServers[0]);
 });
 
+it("首次超时双方优先走中继，末次重新允许直连，不通过信令交换中继地址", async () => {
+  expect(peers[0]!.config.iceTransportPolicy).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(ready().at(-1)![2]).toMatchObject({ relayOnly: true });
+  expect(JSON.stringify(ready())).not.toContain("relay.example.test");
+  await signal("ack");
+  expect(peers.at(-1)!.config.iceTransportPolicy).toBe("relay");
+  await vi.advanceTimersByTimeAsync(18_000);
+  expect(ready().at(-1)![2]).toMatchObject({ relayOnly: false });
+  await signal("ack");
+  expect(peers.at(-1)!.config.iceTransportPolicy).toBeUndefined();
+});
+
+it("接收方的中继尝试只使用本地配置，缺少可用地址时保持直连", async () => {
+  await signal("ready", { key: "next", relayOnly: true });
+  expect(peers.at(-1)!.config.iceTransportPolicy).toBe("relay");
+  loadIce.mockResolvedValueOnce([]);
+  await signal("ready", { key: "other", relayOnly: true });
+  expect(peers.at(-1)!.config.iceTransportPolicy).toBeUndefined();
+});
+
+it("WebKit 丢弃唯一不可用的 TCP 中继时不强制空中继策略", async () => {
+  vi.stubGlobal("RTCPeerConnection", class extends Peer {
+    constructor(config: RTCConfiguration) {
+      if (config.iceServers?.some((s) => String(s.urls).includes("?"))) throw new DOMException("query", "SyntaxError");
+      super(config);
+    }
+  });
+  loadIce.mockResolvedValueOnce([{ urls: "turn:relay.test:80?transport=tcp" }]);
+  await signal("ready", { key: "second", relayOnly: true });
+  expect(peers).toHaveLength(2);
+  expect(peers[1]!.config.iceTransportPolicy).toBeUndefined();
+});
+
 it.each(["online", "visibilitychange", "manual"])("%s 只恢复异常对端，不影响正常的第三方，离会移除监听", async (type) => {
   media.syncPeers(["one", "two"]);
   await signal("ready", {}, "two");
@@ -211,4 +245,56 @@ it.each(["online", "visibilitychange", "manual"])("%s 只恢复异常对端，�
   target.dispatchEvent(new Event(type));
   await vi.advanceTimersByTimeAsync(120_000);
   expect(ready()).toHaveLength(2);
+});
+
+it("服务器名册与设备信令持续不一致时定向确认，避免因乱序或轮询重复请求", async () => {
+  vi.stubGlobal("performance", { now: () => Date.now() });
+  const pc = peers[0]!;
+  pc.connectionState = "connected";
+  pc.onconnectionstatechange?.();
+  const check = () => media.syncPeers(["one"], [], [{ userId: "one", muted: false, cameraOn: false, screenSharing: false }]);
+  check();
+  await vi.advanceTimersByTimeAsync(1000);
+  check();
+  expect(ready()).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(2000);
+  check();
+  expect(ready()).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(3000);
+  check();
+  expect(ready()).toHaveLength(2);
+  await signal("ack", { audio: true });
+  await vi.advanceTimersByTimeAsync(20000);
+  check();
+  expect(ready()).toHaveLength(2);
+  expect(pc.close).not.toHaveBeenCalled();
+  expect(state.mic).toBe(false);
+});
+
+it("已通但持续没有任何音视频包时先同步再提示，自然恢复清除，手动修复可走中继", async () => {
+  vi.stubGlobal("window", globalThis);
+  const pc = peers[0]!;
+  let packets = 10;
+  Object.assign(pc, { getStats: async () => new Map([["a", { type: "inbound-rtp", packetsReceived: packets }]]) });
+  await signal("state", { audio: true });
+  pc.connectionState = "connected";
+  pc.onconnectionstatechange?.();
+  await vi.advanceTimersByTimeAsync(8_000);
+  expect(ready()).toHaveLength(2);
+  expect(state.error).toBeNull();
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(state.error).toContain("未收到");
+  expect(state.reconnectNeeded).toBe(true);
+  expect(pc.close).not.toHaveBeenCalled();
+  packets++;
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(state.error).toBeNull();
+  await signal("state", { audio: false });
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(state.error).toBeNull();
+  await signal("state", { audio: true });
+  await vi.advanceTimersByTimeAsync(14_000);
+  media.retryConnections();
+  expect(pc.close).toHaveBeenCalledOnce();
+  expect(ready().at(-1)![2]).toMatchObject({ relayOnly: true });
 });

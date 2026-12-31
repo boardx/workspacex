@@ -388,6 +388,7 @@ export class MeetingCall {
     this.media.syncPeers(
       session.participants.map((p) => p.userId),
       session.participants.filter((p) => p.screenSharing).map((p) => p.userId),
+      session.participants,
     );
   }
 
