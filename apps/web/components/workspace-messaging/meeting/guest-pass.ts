@@ -34,6 +34,7 @@ export async function joinGuestMeeting(pass: GuestPass, options: { meetingDispla
   const { huddleId, mode } = pass.meeting;
   return joinMeeting(pass.token, huddleId, {
     expectedId: huddleId, mode: mode === "audio" ? "audio" : "video", record: false,
+    ...(pass.meeting.avatarV2 && { avatarV2: true }),
     meetingDisplayName: options.meetingDisplayName,
     ...(options.password && { password: options.password }),
   });

@@ -1,4 +1,4 @@
-// Inline artwork for the calendar and three meeting actions.
+// Inline artwork for the calendar and meeting actions.
 export function Landscape() {
   return (
     <svg className="mc-lake" viewBox="0 0 440 164" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -84,12 +84,13 @@ export function Landscape() {
     </svg>
   );
 }
-export function ActionIcon({ kind }: { kind: 0 | 1 | 2 }) {
+export function ActionIcon({ kind }: { kind: 0 | 1 | 2 | 3 }) {
   const [a, b] = (
     [
       ["#5ea6ff", "#2256f1"],
       ["#48d9c1", "#08a6a2"],
       ["#ffb353", "#ff7635"],
+      ["#a68aff", "#683ce8"],
     ] as const
   )[kind];
   return (
@@ -102,7 +103,12 @@ export function ActionIcon({ kind }: { kind: 0 | 1 | 2 }) {
       </defs>
       <rect x="4" y="4" width="52" height="52" rx="15" fill={"url(#mc-base" + kind + ")"} />
       <path d="M5 27V19Q5 5 19 5H41Q55 5 55 19V26Q33 38 5 27" fill="white" opacity=".08" />
-      {kind === 0 ? (
+      {kind === 3 ? (
+        <g stroke="white" fill="none" strokeWidth="3.2" strokeLinecap="round">
+          <rect x="15" y="18" width="30" height="26" rx="11" />
+          <path d="M24 27v2m12-2v2m-10 6q4 4 8 0M30 17v-4" />
+        </g>
+      ) : kind === 0 ? (
         <g fill="white">
           <rect x="14" y="19" width="22" height="22" rx="5.5" />
           <path d="M39 25l5.5 -4q3 -2 3 1.4V38q0 3 -3 1.3L39 35z" />

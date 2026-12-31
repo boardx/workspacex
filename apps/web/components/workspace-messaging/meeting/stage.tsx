@@ -46,6 +46,8 @@ import { StageVoiceMeter } from "./stage-voice-meter";
 import { CaptionBar, FullScreenButton, PresentationTools, useStageView } from "./stage-controls";
 import { useChatDraft } from "./meeting-chat";
 
+import { AvatarTile, useFaceCapture } from "./avatar-tile";
+
 function Tile({
   p,
   stream,
@@ -99,7 +101,9 @@ function Tile({
       data-primary={primary}
       data-sharing={share}
     >
-      {video || p.cameraOn || share ? (
+      {!share && media.avatar ? (
+        <AvatarTile motion={media.avatar} id={p.userId} name={p.displayName} speaking={voice} />
+      ) : video || p.cameraOn || share ? (
         <div className="mt-media" data-zoomed={zoom > 100}
           role={zoom > 100 ? "region" : undefined} aria-label={zoom > 100 ? "共享画面，使用方向键滚动查看" : undefined}
           tabIndex={zoom > 100 ? 0 : undefined} style={{ "--mt-zoom": zoom + "%" } as React.CSSProperties}>
@@ -285,8 +289,9 @@ export function Stage({
   const state = React.useSyncExternalStore(call.subscribe, call.snapshot, call.snapshot);
   const { session, media, segments } = state;
   const { selfId } = call;
+  const capture = useFaceCapture(call.media.avatar, media.cam ? call.media.camera : undefined);
   const [tab, select] = React.useState<Tab | undefined>(() =>
-    !guest && window.innerWidth >= 960 ? "转录" : undefined,
+    !session.avatarV2 && !guest && window.innerWidth >= 960 ? "转录" : undefined,
   );
   React.useEffect(() => {
     if (session.standalone && tab === "聊天") select(guest ? "成员" : "转录");
@@ -395,7 +400,9 @@ export function Stage({
   const audio = <MeetingPlayback selfId={selfId} people={people} media={media} controls={audioControls} />;
   const micAction = media.mic ? "静音" : media.deviceErrors?.mic ? "重试开麦" : "解除静音";
   const toggleCamera = () => void call.media.setCamera(!media.cam && !media.cameraPending);
-  const camAction = media.cameraPending ? "取消视频" : !media.cam && media.deviceErrors?.cam ? "重试开镜" : media.cam ? "关闭视频" : "开启视频";
+  const camAction = session.avatarV2
+    ? media.cameraPending ? "取消授权" : media.cam ? "关闭动捕" : "开启动捕"
+    : media.cameraPending ? "取消视频" : !media.cam && media.deviceErrors?.cam ? "重试开镜" : media.cam ? "关闭视频" : "开启视频";
   const error = [
     state.notice || (!connected ? "会议连接已中断，正在重连…" : media.error),
     media.deviceErrors?.mic, media.deviceErrors?.cam, state.asrError,
@@ -465,6 +472,7 @@ export function Stage({
             <header className="mt-bar">
               <div className="mt-bar-left">
                 <ShieldCheck size={19} />
+                {session.avatarV2 && <span className="ax-version" role="status" title={capture}>{capture || "数字人 V2"}</span>}
                 <b title={session.title}>{session.title}</b>
                 {host && <RenameButton open={() => setDialog("rename")} />}
                 <button
@@ -642,13 +650,13 @@ export function Stage({
                   off={!media.cam}
                   settings={media.cameraPending ? undefined : () => setDialog("videoinput")}
                 />
-                <Tool
+                {!session.avatarV2 && <Tool
                   id="meeting-background"
                   label="视频背景"
                   icon={<Images />}
                   click={() => setDialog("background")}
                   active={!!media.background && media.background !== "none"}
-                />
+                />}
               </div>
               <div>
                 <Tool
@@ -753,7 +761,7 @@ export function Stage({
               <div className="mp-copy mt-device-actions">
                 <button className="mp-secondary" onClick={() => setDialog("audioinput")}>切换麦克风</button>
                 <button className="mp-secondary" disabled={media.cameraPending} onClick={() => setDialog("videoinput")}>切换摄像头</button>
-                <button className="mp-secondary" onClick={() => setDialog("background")}>视频背景</button>
+                {!session.avatarV2 && <button className="mp-secondary" onClick={() => setDialog("background")}>视频背景</button>}
               </div>
             </Modal>
           )}

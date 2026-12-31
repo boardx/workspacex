@@ -236,7 +236,7 @@ const nextConfig = {
   },
   // Keep inference workers (including SDK metrics) strictly on-origin.
   async headers() {
-    return ["/meeting-background/segmenter.js", "/local-vision/infer.js"].map(source => ({
+    return ["/meeting-background/segmenter.js", "/meeting-background/face.js", "/local-vision/infer.js"].map(source => ({
       source,
       headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'" }],
     }));

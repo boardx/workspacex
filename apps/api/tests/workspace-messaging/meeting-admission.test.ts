@@ -48,6 +48,19 @@ describe("personal reservations and meeting admission", () => {
     name: randomUUID(), kind: "private_channel", memberUserIds: [member.userId],
   })).roomId;
 
+  it("keeps the V2 media policy on the live meeting across preview, guest pass and cross-org join", async () => {
+    const config = ops.startInstantMeeting.in.parse({ ...quick, avatarV2: true });
+    const session = HuddleSession.parse(await api.startInstantMeeting(host, config));
+    const id = session.huddleId;
+    expect(session.avatarV2).toBe(true);
+    expect((await api.resolveInstantMeeting(external, meetingDigits(id))).avatarV2).toBe(true);
+    const pass = MeetingGuest.parse(await api.createMeetingGuest("v2-peer", { huddleId: id }));
+    expect(pass.meeting.avatarV2).toBe(true);
+    await expect(api.startOrJoinHuddle(external, invite(id))).rejects.toThrow("ROOM_NOT_FOUND");
+    expect((await api.startOrJoinHuddle(external, { ...invite(id), avatarV2: true })).avatarV2).toBe(true);
+    expect(ops.startInstantMeeting.in.safeParse({ ...config, planId: randomUUID() }).success).toBe(false);
+  });
+
   beforeAll(async () => {
     await migrateOnce();
     for (const id of [orgId, other]) await seedOrg({ orgId: id, projectId: randomUUID() });

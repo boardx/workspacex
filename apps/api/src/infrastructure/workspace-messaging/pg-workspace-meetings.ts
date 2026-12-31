@@ -361,6 +361,8 @@ export class PgWorkspaceMeetings {
       if (meeting && input.mode !== "video" && input.mode !== "audio") missing();
       if (current && Boolean(current.meeting) !== meeting) missing();
       if (current?.standalone && (!expectedId || planId || createOnly)) missing();
+      // Require explicit support before admitting a client that might publish camera video.
+      if (!createInstant && !!current?.avatarV2 !== !!input.avatarV2) missing();
 
       const joined = await this.db.withTenant(orgId, async (tx) => {
         const standalone = createInstant || current?.standalone;
@@ -415,6 +417,7 @@ export class PgWorkspaceMeetings {
             if (createInstant) {
               next.huddleId = roomId;
               next.standalone = true;
+              if (input.avatarV2 && !planId) next.avatarV2 = true;
             }
             if (planId) {
               await planViewer(tx, actor);

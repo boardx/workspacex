@@ -84,6 +84,7 @@ export class MeetingCall {
     record: boolean,
     private finished: (id?: string, reason?: string) => void,
     camera?: MeetingCamera,
+    avatarPreset?: string,
   ) {
     const { huddleId, roomId } = session;
     const self = session.participants.find((p) => p.userId === selfId);
@@ -108,6 +109,8 @@ export class MeetingCall {
     };
     this.media = new MeetingMedia({
       camera,
+      avatarV2: session.avatarV2,
+      avatarPreset,
       iceServers: () => this.iceServers(),
       client,
       roomId,
