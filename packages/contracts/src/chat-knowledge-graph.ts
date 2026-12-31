@@ -1146,6 +1146,29 @@ export const KgExtractionSlo = z.object({
 }).strict();
 export type KgExtractionSlo = z.infer<typeof KgExtractionSlo>;
 
+export const KgMemoryPipelineStatus = z.object({
+  extraction: z.object({
+    providerConfigured: z.boolean(),
+    deploymentEnabled: z.boolean(),
+    orgEnabled: z.boolean(),
+    active: z.boolean(),
+    modelId: z.string().nullable(),
+  }).strict(),
+  vector: z.object({
+    configured: z.boolean(),
+    model: z.string().nullable(),
+    modelVersion: z.string().nullable(),
+    dims: z.number().int().positive().nullable(),
+    indexedClaims: z.number().int().nonnegative(),
+    pendingOutbox: z.number().int().nonnegative(),
+  }).strict(),
+  graph: z.object({
+    available: z.boolean(),
+  }).strict(),
+  cloudFallbackAllowed: z.boolean(),
+}).strict();
+export type KgMemoryPipelineStatus = z.infer<typeof KgMemoryPipelineStatus>;
+
 /* ────────────────────────────────────────────────────────────────────── *
  * 四、API 操作（usecases.md UC-KG-1 … UC-KG-7）
  * ────────────────────────────────────────────────────────────────────── */
@@ -1577,6 +1600,7 @@ export const knowledgeGraph = {
     out: z.object({
       threads: z.array(KgThreadKnowledgeSummary).max(KG_BRAIN_THREADS_LIMIT),
       personalOrigins: z.array(KgPersonalClaimOrigin),
+      pipelineStatus: KgMemoryPipelineStatus.optional(),
     }).strict(),
     err: [] as const,
   },

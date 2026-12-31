@@ -411,6 +411,21 @@ async fn try_ollama_embeddings(
     }
 }
 
+pub(crate) fn local_extraction_switches(state: &GatewayState) -> (bool, bool, bool) {
+    let deployment_enabled = state
+        .local_workspace
+        .get_kv("kg.platform_extraction_enabled")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let org_enabled = state
+        .local_workspace
+        .get_kv("kg.org_extraction_enabled")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let active = deployment_enabled && org_enabled;
+    (deployment_enabled, org_enabled, active)
+}
+
 /// Direct ingestion entrypoint (called from Chat turns, Right-Panel OCR uploads, and Edge API).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn ingest_text_into_local_kg(
@@ -424,6 +439,15 @@ pub(crate) async fn ingest_text_into_local_kg(
     privacy_lock: bool,
     use_llm: bool,
 ) -> Result<Value, String> {
+    let (_deploy_on, _org_on, active) = local_extraction_switches(state);
+    if !active {
+        return Ok(json!({
+            "ok": true,
+            "gated": true,
+            "reason": "extraction_disabled",
+            "claimsWritten": 0
+        }));
+    }
     if let Err(skip_reason) = worthiness_gate(text) {
         return Ok(json!({
             "ok": true,
@@ -437,8 +461,13 @@ pub(crate) async fn ingest_text_into_local_kg(
     hasher.update(text.as_bytes());
     let content_hash = format!("{:x}", hasher.finalize());
 
-    let (entities, claims, vectors, engine_used) =
+    let (entities, claims, mut vectors, engine_used) =
         extract_with_local_ai_or_rules(state, text, use_llm).await;
+    if vectors.is_none() && !claims.is_empty() && !state.is_isolated() {
+        if let Ok(ollama_base) = state.resolve_ollama_base_url() {
+            vectors = try_ollama_embeddings(state, &ollama_base, &claims).await;
+        }
+    }
 
     let outcome: IngestBatchOutcome = {
         let conn = state

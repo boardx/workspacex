@@ -152,6 +152,9 @@ export async function runOwnerSeeds(c: LocalConfig, log: Log): Promise<void> {
   }
   const after = readSeedState(c);
   await apiScript(c, "scripts/backfill-default-agents.ts", [], env, log);
+  // Register the local embedding model idempotently on every owner boot so both fresh installs
+  // and upgraded workspaces activate `kg_embedding_outbox` + HNSW (`kg_embedding_model_registered_trg`).
+  await apiScript(c, "scripts/register-local-embedding-model.ts", [], env, log);
   if (!after.modelsSeeded && after.provisioned) {
     await apiScript(c, "scripts/seed-local-models.ts", [], { ...env, SEED_MODEL_ORG_ID: after.provisioned.orgId }, log);
     writeSeedState(c, { ...after, modelsSeeded: true });

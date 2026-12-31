@@ -132,8 +132,9 @@ export const kernelKnowledgeRetrievalProviders: Provider[] = [
     // `KNOWLEDGE_READ_PORT` 是单例，构造时读一次会冻住平台管理员之后的任何切换）。
     {
       provide: KNOWLEDGE_READ_PORT,
-      useFactory: (db: DatabasePort, config: KgExtractionModelConfig) => new PgKnowledgeRead(db, config.enabled),
-      inject: [DATABASE_PORT, KG_EXTRACTION_MODEL_CONFIG],
+      useFactory: (db: DatabasePort, config: KgExtractionModelConfig, embeddings: EmbeddingPort | null) =>
+        new PgKnowledgeRead(db, config.enabled, config.enabled ? config.modelId : null, embeddings),
+      inject: [DATABASE_PORT, KG_EXTRACTION_MODEL_CONFIG, EMBEDDING_PORT],
     },
   // issue #4178：记忆抽取的组织开关（读任何成员，写仅组织 admin，判据在 controller）。
     { provide: KG_ORG_EXTRACTION_SETTINGS_PORT, useFactory: (db: DatabasePort) => new PgKgOrgExtractionSettings(db), inject: [DATABASE_PORT] },

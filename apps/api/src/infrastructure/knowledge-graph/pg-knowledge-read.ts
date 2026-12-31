@@ -120,6 +120,8 @@ export class PgKnowledgeRead implements KnowledgeReadPort {
   constructor(
     private readonly db: DatabasePort,
     private readonly providerConfigured: boolean,
+    private readonly extractionModelId: string | null = null,
+    private readonly embeddings: { readonly model: string; readonly modelVersion: string } | null = null,
   ) {}
 
   private inTenant<T>(orgId: OrgId, userId: string, fn: (s: TenantSession) => Promise<T>): Promise<T> {
@@ -615,6 +617,80 @@ export class PgKnowledgeRead implements KnowledgeReadPort {
         return { threadId: x.thread_id, origin: guard(threadRef({ threadId: x.thread_id, projectId: x.project_id }), row) };
       });
     });
+  }
+
+  async memoryPipelineStatus(orgId: OrgId, userId: string): Promise<Guarded<KG.KgMemoryPipelineStatus>> {
+    const payload = await this.inTenant(orgId, userId, async (s): Promise<KG.KgMemoryPipelineStatus> => {
+      const deployRow = await s.query<{ enabled: boolean }>("SELECT enabled FROM kg_extraction_state LIMIT 1");
+      const deploymentEnabled = deployRow.rows[0]?.enabled ?? false;
+      const orgRow = await s.query<{ enabled: boolean }>(
+        "SELECT enabled FROM kg_org_extraction_settings WHERE org_id = $1 LIMIT 1",
+        [orgId],
+      );
+      const orgEnabled = orgRow.rows[0]?.enabled ?? true;
+      const active = this.providerConfigured && deploymentEnabled && orgEnabled;
+
+      const embModel = this.embeddings?.model ?? null;
+      const embVer = this.embeddings?.modelVersion ?? null;
+      let registeredModel: string | null = embModel;
+      let registeredVersion: string | null = embVer;
+      let dims: number | null = null;
+      if (embModel !== null && embVer !== null) {
+        const em = await s.query<{ dims: number }>(
+          "SELECT dims FROM embedding_models WHERE model = $1 AND model_version = $2 LIMIT 1",
+          [embModel, embVer],
+        );
+        dims = em.rows[0]?.dims ?? null;
+      } else {
+        const em = await s.query<{ model: string; model_version: string; dims: number }>(
+          "SELECT model, model_version, dims FROM embedding_models ORDER BY registered_at DESC LIMIT 1",
+        );
+        if (em.rows[0] !== undefined) {
+          registeredModel = em.rows[0].model;
+          registeredVersion = em.rows[0].model_version;
+          dims = em.rows[0].dims;
+        }
+      }
+
+      const indexedRes = await s.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM object_embeddings oe
+           JOIN claims c ON c.org_id = oe.org_id AND c.id = oe.target_id
+          WHERE oe.org_id = $1 AND oe.target_kind = 'claim'
+            AND c.scope_kind = 'personal' AND c.scope_id = $2 AND ${LIVE_CLAIM}`,
+        [orgId, userId],
+      );
+      const outboxRes = await s.query<{ n: string }>(
+        "SELECT count(*)::text AS n FROM kg_embedding_outbox WHERE org_id = $1 AND attempts < kg_embedding_max_attempts()",
+        [orgId],
+      );
+      const ageRes = await s.query<{ ok: boolean }>(
+        "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'ag_catalog') AS ok",
+      );
+
+      const isLocal = process.env.WORKSPACEX_EDITION === "local";
+      return {
+        extraction: {
+          providerConfigured: this.providerConfigured,
+          deploymentEnabled,
+          orgEnabled,
+          active,
+          modelId: this.providerConfigured ? this.extractionModelId : null,
+        },
+        vector: {
+          configured: this.embeddings !== null && dims !== null,
+          model: registeredModel,
+          modelVersion: registeredVersion,
+          dims,
+          indexedClaims: Number(indexedRes.rows[0]?.n ?? "0"),
+          pendingOutbox: Number(outboxRes.rows[0]?.n ?? "0"),
+        },
+        graph: {
+          available: ageRes.rows[0]?.ok === true,
+        },
+        cloudFallbackAllowed: !isLocal,
+      };
+    });
+    return guard(personalSpaceRef(userId), payload);
   }
 }
 

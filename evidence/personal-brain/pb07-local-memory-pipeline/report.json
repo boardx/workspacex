@@ -1,0 +1,120 @@
+{
+  "pbItem": "PB07",
+  "issueRef": "#8937",
+  "startedAt": "2026-12-31T00:28:23.686Z",
+  "completedAt": "2026-12-31T00:29:43.875Z",
+  "offlineEnforcement": {
+    "mechanism": "macOS sandbox-exec (deny network-outbound (remote ip)) + allow localhost:*",
+    "preflightChecks": [
+      {
+        "target": "https://1.1.1.1",
+        "blocked": true,
+        "elapsedMs": 37,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://registry.ollama.ai",
+        "blocked": true,
+        "elapsedMs": 13,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://files.workspacex.cn",
+        "blocked": true,
+        "elapsedMs": 416,
+        "error": "[EPERM] fetch failed"
+      }
+    ],
+    "nonLoopbackSockets": []
+  },
+  "models": {
+    "chatModel": "qwen3.5:4b-mlx",
+    "embeddingModel": "qwen3-embedding:0.6b",
+    "embeddingVersion": "local-1",
+    "embeddingDims": 1024
+  },
+  "embeddingRegistration": {
+    "registeredModels": [
+      {
+        "model": "qwen3-embedding:0.6b",
+        "model_version": "local-1",
+        "dims": 1024
+      }
+    ],
+    "hnswIndexes": [
+      "object_embeddings_hnsw_ef030d6e0ff76dd6"
+    ],
+    "doubleOwnerSeedIdempotent": true
+  },
+  "pipelineStatusInitial": {
+    "extraction": {
+      "providerConfigured": true,
+      "deploymentEnabled": true,
+      "orgEnabled": true,
+      "active": true,
+      "modelId": "qwen3.5:4b-mlx"
+    },
+    "vector": {
+      "configured": true,
+      "model": "qwen3-embedding:0.6b",
+      "modelVersion": "local-1",
+      "dims": 1024,
+      "indexedClaims": 0,
+      "pendingOutbox": 0
+    },
+    "graph": {
+      "available": false
+    },
+    "cloudFallbackAllowed": false
+  },
+  "extractionVerification": {
+    "firstRunDurationMs": 16239,
+    "humanExtractedCount": 2,
+    "sampleExtractedStatements": [
+      {
+        "kind": "decision",
+        "status": "proposed",
+        "createdBy": "model",
+        "statement": "决定由我来主持星河项目的客户验收会议。",
+        "excerpt": "由我主持"
+      },
+      {
+        "kind": "decision",
+        "status": "proposed",
+        "createdBy": "model",
+        "statement": "决定将星河项目的客户验收会议时间改到周四 15:00 到 16:00。",
+        "excerpt": "我们决定把星河项目的客户验收改到周四15:00到16:00，由我主持，因为客户周四上午临时有内部评审。"
+      }
+    ],
+    "agentCommitmentClaimsCount": 0,
+    "threePassIdempotent": {
+      "claimsAfterPass1": 4,
+      "claimsAfterPass3": 4,
+      "objectsAfterPass1": 1,
+      "objectsAfterPass3": 1,
+      "edgesAfterPass1": 6,
+      "edgesAfterPass3": 6
+    }
+  },
+  "vectorRecallVerification": {
+    "personalClaimsEmbedded": 8,
+    "minDims": 1024,
+    "maxDims": 1024,
+    "pendingOutboxAfterDrain": 0,
+    "synonymQuery": "哪套后台软件的发版封板时刻安排在礼拜五夜间？",
+    "targetClaimId": "clm_pb07_vec_target",
+    "targetStatement": "沧澜系统的代码冻结窗口定在本周五晚八点整执行。",
+    "matchedChannels": [
+      "vector"
+    ],
+    "matchedScore": 0.01639364262295082,
+    "degradedChannels": [
+      "graph"
+    ]
+  },
+  "switchEnforcementVerification": {
+    "orgEnabledAfterDisable": false,
+    "activeAfterDisable": false,
+    "extractedClaimsWhileDisabled": 0
+  }
+}

@@ -185,10 +185,19 @@ function aboutTargets(
   return [...out.values()];
 }
 
+/** I-PB-5（PB07 #8937）：Agent 助手回复不得被重复抽取为用户本人的承诺、决定、目标或偏好。 */
+export const AGENT_EXCLUDED_CLAIM_KINDS: ReadonlySet<KG.KgClaimKind> = new Set([
+  "decision",
+  "goal",
+  "preference",
+  "todo",
+]);
+
 export interface BuildExtractionBatchInput {
   readonly threadId: string;
   readonly messageId: string;
   readonly messageBody: string;
+  readonly authorKind?: "human" | "agent";
   /** issue #4363（S6）：这条消息的时间（ISO）——「这周」「到年底」按它换算。缺省 ⇒ 不带有效期。 */
   readonly messageAt?: string;
   readonly result: ExtractionResult;
@@ -307,8 +316,14 @@ export function buildCandidateBatch(input: BuildCandidateBatchInput): OntologyBa
   };
 }
 
-/** chat 路径（F06）：会话作用域、消息证据。行为与抽出 `buildCandidateBatch` 之前逐字节相同。 */
+/** chat 路径（F06）：会话作用域、消息证据。行为与抽出 `buildCandidateBatch` 之前逐字节相同；I-PB-5 起过滤 Agent 回复中的用户承诺/意图。 */
 export function buildExtractionBatch(input: BuildExtractionBatchInput): OntologyBatch | null {
+  let effectiveResult = input.result;
+  if (input.authorKind === "agent") {
+    const allowedClaims = input.result.claims.filter((c) => !AGENT_EXCLUDED_CLAIM_KINDS.has(c.kind));
+    if (allowedClaims.length === 0) return null;
+    effectiveResult = { entities: input.result.entities, claims: allowedClaims };
+  }
   return buildCandidateBatch({
     scope: { kind: "chat_session", id: input.threadId },
     actionType: "extract",
@@ -316,7 +331,7 @@ export function buildExtractionBatch(input: BuildExtractionBatchInput): Ontology
     pipelineVersion: KG_EXTRACTION_PIPELINE_VERSION,
     sourceText: input.messageBody,
     evidenceFor: (excerpt) => ({ messageId: input.messageId, stance: "supporting", excerpt }),
-    result: input.result,
+    result: effectiveResult,
     known: input.known,
     newId: input.newId,
     ...(input.messageAt === undefined ? {} : { sourceAt: input.messageAt }),

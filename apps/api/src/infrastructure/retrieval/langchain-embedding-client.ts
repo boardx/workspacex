@@ -36,8 +36,52 @@ export class LangChainEmbeddingClient implements EmbeddingPort {
 
 }
 
-export function langChainEmbeddingClientFromEnv():LangChainEmbeddingClient|null{
+export class LocalOllamaEmbeddingClient implements EmbeddingPort {
+ readonly model:string;
+ readonly modelVersion:string;
+ #url:string;
+ constructor(config:{modelBaseUrl:string;model:string;modelVersion:string}){
+  let url:URL;try{url=new URL(config.modelBaseUrl);}catch{throw new Error('embedding_configuration_invalid');}
+  const host=url.hostname.toLowerCase().replace(/^\[|\]$/g,'');
+  const isLoopback=host==='127.0.0.1'||host==='localhost'||host==='::1';
+  if(url.protocol!=='http:'||!isLoopback||url.username||url.password||url.search||url.hash||!config.model||!config.modelVersion){
+   throw new Error('embedding_configuration_invalid');
+  }
+  const base=config.modelBaseUrl.replace(/\/+$/,'');
+  this.#url=base.endsWith('/v1')?`${base}/embeddings`:`${base}/v1/embeddings`;
+  this.model=config.model;
+  this.modelVersion=config.modelVersion;
+ }
+ async embed(text:string,_accounting?:EmbeddingAccountingContext):Promise<readonly number[]>{
+  if(Buffer.byteLength(text)>L.maxTextBytes)throw new Error('embedding_input_too_large');
+  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),L.deadlineMs);timer.unref();
+  try{
+   const response=await fetch(this.#url,{
+    method:'POST',
+    redirect:'error',
+    signal:abort.signal,
+    headers:{'content-type':'application/json'},
+    body:JSON.stringify({model:this.model,input:[text]}),
+   });
+   if(!response.ok||!response.body)throw new Error('embedding_unavailable');
+   const chunks:Uint8Array[]=[];let bytes=0;
+   for await(const chunk of response.body){bytes+=chunk.length;if(bytes>L.maxResponseBytes){abort.abort();throw new Error('embedding_unavailable');}chunks.push(chunk);}
+   const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8')) as {data?:Array<{embedding?:unknown}>};
+   const vector=parsed.data?.[0]?.embedding;
+   if(!Array.isArray(vector)||vector.length===0||vector.length>L.maxDimensions||vector.some(v=>typeof v!=='number'||!Number.isFinite(v))){
+    throw new Error('embedding_unavailable');
+   }
+   return vector as readonly number[];
+  }catch{throw new Error('embedding_unavailable');}finally{clearTimeout(timer);}
+ }
+}
+
+export function langChainEmbeddingClientFromEnv():EmbeddingPort|null{
  const model=process.env.KERNEL_EMBEDDING_MODEL_ID??'',modelVersion=process.env.KERNEL_EMBEDDING_MODEL_VERSION??'';
  if(!model&&!modelVersion)return null;
- return new LangChainEmbeddingClient({baseUrl:process.env.KERNEL_DEEP_AGENT_BASE_URL??'',internalKey:process.env.DEEP_AGENT_SERVICE_INTERNAL_KEY??'',model,modelVersion});
+ const deepAgentBase=(process.env.KERNEL_DEEP_AGENT_BASE_URL??'').trim();
+ if(!deepAgentBase&&process.env.WORKSPACEX_EDITION==='local'&&(process.env.KERNEL_MODEL_PROVIDER??'').trim()==='ollama'){
+  return new LocalOllamaEmbeddingClient({modelBaseUrl:process.env.KERNEL_MODEL_BASE_URL??'',model,modelVersion});
+ }
+ return new LangChainEmbeddingClient({baseUrl:deepAgentBase,internalKey:process.env.DEEP_AGENT_SERVICE_INTERNAL_KEY??'',model,modelVersion});
 }

@@ -1080,7 +1080,86 @@ pub(crate) async fn handle_knowledge_graph_routes(
                             (threads_vec, origins_vec)
                         })
                         .unwrap_or_default();
-                    Some(Json(json!({ "threads": threads, "personalOrigins": origins })).into_response())
+                    let (deployment_enabled, org_enabled, active) =
+                        crate::local_kg_governor::local_extraction_switches(state);
+                    let policy = state.policy.get_policy().await;
+                    let model_id = policy
+                        .slots
+                        .get("chat.fast")
+                        .map(|s| s.model_id.clone())
+                        .or_else(|| Some("qwen3.5:4b".to_string()));
+                    let emb_model = policy
+                        .slots
+                        .get("embedding")
+                        .map(|s| s.model_id.clone())
+                        .unwrap_or_else(|| "qwen3-embedding:0.6b".to_string());
+                    let (indexed_claims, pending_outbox, recorded_dims): (i64, i64, Option<i64>) = state
+                        .local_workspace
+                        .conn
+                        .lock()
+                        .ok()
+                        .map(|conn| {
+                            let idx: i64 = conn
+                                .query_row(
+                                    "SELECT count(*) FROM local_kg_embeddings e
+                                     JOIN local_kg_claims c ON c.id = e.target_id
+                                     WHERE e.target_kind = 'claim' AND c.scope_kind = 'personal' AND c.status != 'superseded'",
+                                    [],
+                                    |r| r.get(0),
+                                )
+                                .unwrap_or(0);
+                            let pend: i64 = conn
+                                .query_row(
+                                    "SELECT count(*) FROM local_kg_outbox WHERE status = 'queued'",
+                                    [],
+                                    |r| r.get(0),
+                                )
+                                .unwrap_or(0);
+                            let dims_opt: Option<i64> = conn
+                                .query_row(
+                                    "SELECT dims FROM local_kg_embeddings WHERE dims >= 512 ORDER BY updated_at DESC LIMIT 1",
+                                    [],
+                                    |r| r.get(0),
+                                )
+                                .optional()
+                                .ok()
+                                .flatten();
+                            (idx.max(0), pend.max(0), dims_opt)
+                        })
+                        .unwrap_or((0, 0, None));
+                    let dims = recorded_dims.unwrap_or(1024);
+                    let cloud_fallback_allowed = !state.is_isolated()
+                        && policy.preset != "local-only"
+                        && std::env::var("WORKSPACEX_STRICT_OFFLINE").ok().as_deref() != Some("1");
+                    let pipeline_status = json!({
+                        "extraction": {
+                            "providerConfigured": true,
+                            "deploymentEnabled": deployment_enabled,
+                            "orgEnabled": org_enabled,
+                            "active": active,
+                            "modelId": model_id,
+                        },
+                        "vector": {
+                            "configured": true,
+                            "model": emb_model,
+                            "modelVersion": "local-1",
+                            "dims": dims,
+                            "indexedClaims": indexed_claims,
+                            "pendingOutbox": pending_outbox,
+                        },
+                        "graph": {
+                            "available": false,
+                        },
+                        "cloudFallbackAllowed": cloud_fallback_allowed,
+                    });
+                    Some(
+                        Json(json!({
+                            "threads": threads,
+                            "personalOrigins": origins,
+                            "pipelineStatus": pipeline_status,
+                        }))
+                        .into_response(),
+                    )
                 }
                 "citation-metrics" => Some(
                     Json(json!({
