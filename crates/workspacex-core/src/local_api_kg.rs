@@ -57,6 +57,110 @@ fn parse_claim_ids(body: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn active_local_org_id(req_headers: &axum::http::HeaderMap) -> String {
+    req_headers
+        .get("x-wsx-org-id")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DEFAULT_LOCAL_ORG_ID)
+        .to_string()
+}
+
+fn build_local_personal_project_scope(state: &GatewayState, org_id: &str) -> Value {
+    let kv_key = format!("kg.personal_project_scope.{org_id}");
+    let saved_map = state
+        .local_workspace
+        .get_kv(&kv_key)
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default();
+
+    let rows: Vec<(String, String, String, String, String)> = state
+        .local_workspace
+        .conn
+        .lock()
+        .ok()
+        .and_then(|conn| {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT project_id, name, kind, status, allowed_sources_json
+                       FROM local_projects
+                      WHERE org_id = ?1
+                      ORDER BY project_id ASC",
+                )
+                .ok()?;
+            let iter = stmt
+                .query_map(params![org_id], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                    ))
+                })
+                .ok()?;
+            Some(iter.flatten().collect())
+        })
+        .unwrap_or_default();
+
+    let mut latest_updated_at: Option<String> = None;
+    let mut projects = Vec::with_capacity(rows.len());
+    let mut selected_ids = Vec::new();
+    let mut eligible_ids = Vec::new();
+    let mut excluded_ai_ids = Vec::new();
+
+    for (pid, name, kind, status, allowed_raw) in rows {
+        let allowed_sources: Vec<String> = serde_json::from_str(&allowed_raw).unwrap_or_default();
+        let chat_ai_enabled = allowed_sources.iter().any(|s| s == "chat");
+        let saved_entry = saved_map.get(&pid);
+        let selected = saved_entry
+            .and_then(|e| e.get("selected"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        if let Some(ts) = saved_entry
+            .and_then(|e| e.get("updatedAt"))
+            .and_then(|v| v.as_str())
+        {
+            if latest_updated_at.as_deref().map_or(true, |cur| ts > cur) {
+                latest_updated_at = Some(ts.to_string());
+            }
+        }
+        let needs_confirm = saved_entry.is_none();
+        let is_active = status == "active";
+        let eligible = selected && chat_ai_enabled && is_active;
+
+        if selected {
+            selected_ids.push(pid.clone());
+            if is_active && !chat_ai_enabled {
+                excluded_ai_ids.push(pid.clone());
+            }
+        }
+        if eligible {
+            eligible_ids.push(pid.clone());
+        }
+
+        projects.push(json!({
+            "projectId": pid,
+            "name": name,
+            "kind": if kind == "workshop" { "workshop" } else { "general" },
+            "status": if is_active { "active" } else { "archived" },
+            "selected": selected,
+            "needsAuthorizationConfirm": needs_confirm,
+            "chatAiSourceEnabled": chat_ai_enabled,
+            "eligibleForRetrieval": eligible,
+        }));
+    }
+
+    json!({
+        "projects": projects,
+        "selectedProjectIds": selected_ids,
+        "eligibleProjectIds": eligible_ids,
+        "excludedByAiSourceProjectIds": excluded_ai_ids,
+        "updatedAt": latest_updated_at,
+    })
+}
+
 pub(crate) async fn handle_knowledge_graph_routes(
     state: &Arc<GatewayState>,
     method: &Method,
@@ -483,6 +587,77 @@ pub(crate) async fn handle_knowledge_graph_routes(
                     }
                 }
                 return Some(json_err(StatusCode::INTERNAL_SERVER_ERROR, "DB_LOCK", "action failed"));
+            }
+            if segs.len() == 3 && segs[2] == "project-scope" {
+                let active_org = active_local_org_id(req.headers());
+                if *method == Method::GET {
+                    return Some(Json(build_local_personal_project_scope(state, &active_org)).into_response());
+                }
+                if *method == Method::PUT {
+                    let body = match read_json_body(req).await {
+                        Ok(b) => b,
+                        Err(r) => return Some(r),
+                    };
+                    let Some(mode) = body.get("mode").and_then(|v| v.as_str()) else {
+                        return Some(json_err(StatusCode::BAD_REQUEST, "KG_INVALID_REQUEST", "mode is required"));
+                    };
+                    if mode != "explicit" && mode != "select_all_current_readable" {
+                        return Some(json_err(StatusCode::BAD_REQUEST, "KG_INVALID_REQUEST", "invalid mode"));
+                    }
+                    let wanted: std::collections::HashSet<String> = body
+                        .get("selectedProjectIds")
+                        .and_then(|v| v.as_array())
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|x| x.as_str().map(str::to_string))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+
+                    let readable_projects: Vec<(String, String)> = state
+                        .local_workspace
+                        .conn
+                        .lock()
+                        .ok()
+                        .and_then(|conn| {
+                            let mut stmt = conn
+                                .prepare("SELECT project_id, status FROM local_projects WHERE org_id = ?1")
+                                .ok()?;
+                            let rows = stmt
+                                .query_map(params![&active_org], |r| {
+                                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                                })
+                                .ok()?;
+                            Some(rows.flatten().collect())
+                        })
+                        .unwrap_or_default();
+
+                    let kv_key = format!("kg.personal_project_scope.{active_org}");
+                    let mut saved_map = state
+                        .local_workspace
+                        .get_kv(&kv_key)
+                        .and_then(|v| v.as_object().cloned())
+                        .unwrap_or_default();
+                    let now = now_iso8601();
+
+                    for (pid, status) in readable_projects {
+                        let is_active = status == "active";
+                        let sel = if mode == "select_all_current_readable" {
+                            is_active
+                        } else {
+                            is_active && wanted.contains(&pid)
+                        };
+                        saved_map.insert(
+                            pid,
+                            json!({
+                                "selected": sel,
+                                "updatedAt": now,
+                            }),
+                        );
+                    }
+                    let _ = state.local_workspace.set_kv(&kv_key, &Value::Object(saved_map));
+                    return Some(Json(build_local_personal_project_scope(state, &active_org)).into_response());
+                }
             }
             if segs.len() == 5 && segs[2] == "claims" {
                 let claim_id = segs[3];

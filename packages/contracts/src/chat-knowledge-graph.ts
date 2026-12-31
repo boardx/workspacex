@@ -1725,4 +1725,25 @@ export const knowledgeGraph = {
     out: z.object({ run: KgConsolidationRun }).strict(),
     err: ["KG_NOT_VISIBLE", "KG_CONSOLIDATION_RUN_NOT_FOUND", "KG_ACTOR_NOT_HUMAN"] as const,
   },
+
+  /**
+   * PB13（issue #8958，D-PB-02 = Option A）：读取当前组织内本人持有效项目内容读权的项目集合及本人授权纳入状态。
+   * 仅人类会话可调用；管理列表可见但无项目内容读权（D-18）、异组织项目（I-PB-1）均不返回、不计数。
+   */
+  getPersonalProjectScope: {
+    method: "GET", path: "/knowledge-graph/personal/project-scope",
+    in: z.object({}).strict(),
+    out: KgPersonalProjectScope,
+    err: ["KG_NOT_VISIBLE", "KG_ACTOR_NOT_HUMAN"] as const,
+  },
+  /**
+   * PB13（issue #8958）：本人逐项勾选或「全选当前可读项目」。
+   * 无权/异组织/不存在的项目 ID 一律静默忽略（零存在性探测）；此后新建的项目默认未勾选（需再次授权纳入）。
+   */
+  setPersonalProjectScope: {
+    method: "PUT", path: "/knowledge-graph/personal/project-scope",
+    in: SetPersonalProjectScopeInput,
+    out: KgPersonalProjectScope,
+    err: ["KG_NOT_VISIBLE", "KG_ACTOR_NOT_HUMAN"] as const,
+  },
 } as const;
