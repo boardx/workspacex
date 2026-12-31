@@ -13,11 +13,17 @@ on:
     branches: [develop]
     paths:
       - .github/workflows/devapp-probe.yml
+      - .harness/scripts/vm/devapp-runtime-check.*
+      - .harness/scripts/vm/tests/test_devapp_runtime_check.py
       - .harness/scripts/vm/asr-accounting-probe.py
       - .harness/scripts/vm/repair-asr-credit-tariffs.py
       - .harness/scripts/vm/tests/test_asr*.py
   workflow_dispatch:
     inputs:
+      runtime_check:
+        description: Read-only Devapp image pricing and organization directory health
+        type: boolean
+        default: false
       asr_accounting:
         description: Safe aggregate ASR accounting diagnosis only
         type: boolean
@@ -39,8 +45,21 @@ on:
         default: ''
 
 jobs:
+  runtime-check:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.runtime_check && !inputs.asr_accounting && inputs.asr_repair_action == 'none' && inputs.target_environment == 'devapp' }}
+    runs-on: [self-hosted, linux, x64, workspacex]
+    environment: devapp
+    permissions:
+      contents: read
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 -I -B .harness/scripts/vm/devapp-runtime-check.py
+
   asr-credit-repair:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.asr_repair_action != 'none' && inputs.target_environment == 'devapp' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.runtime_check && inputs.asr_repair_action != 'none' && inputs.target_environment == 'devapp' }}
     runs-on: [self-hosted, linux, x64, workspacex]
     timeout-minutes: 3
     permissions:
@@ -62,10 +81,11 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v5
+      - run: python3 -I -B .harness/scripts/vm/tests/test_devapp_runtime_check.py
       - run: python3 -I -B -m unittest discover -s .harness/scripts/vm/tests -p 'test_asr*.py' -v
 
   asr-accounting:
-    if: ${{ inputs.asr_accounting && inputs.target_environment == 'devapp' }}
+    if: ${{ !inputs.runtime_check && inputs.asr_accounting && inputs.target_environment == 'devapp' }}
     runs-on: [self-hosted, linux, x64, workspacex]
     timeout-minutes: 3
     permissions:
@@ -79,7 +99,7 @@ jobs:
           git show "$GITHUB_SHA:.harness/scripts/vm/asr-accounting-probe.py" | python3 -I -B
 
   cn-asr-accounting:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.asr_accounting && inputs.target_environment == 'cn' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.runtime_check && inputs.asr_accounting && inputs.target_environment == 'cn' }}
     environment: production-cn-promotion
     runs-on: [self-hosted, linux, workspacex-cn-production]
     timeout-minutes: 3
@@ -96,7 +116,7 @@ jobs:
           git show "$GITHUB_SHA:.harness/scripts/vm/asr-accounting-probe.py" | python3 -I -B
 
   probe:
-    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.asr_accounting && inputs.asr_repair_action == 'none' && inputs.target_environment == 'devapp' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.runtime_check && !inputs.asr_accounting && inputs.asr_repair_action == 'none' && inputs.target_environment == 'devapp' }}
     runs-on: [self-hosted, linux, x64, workspacex]
     timeout-minutes: 5
     steps:
