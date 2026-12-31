@@ -12,6 +12,7 @@ import { useEdition } from "@/lib/edition";
 import { AboutMe } from "./about-me";
 import { ConsolidationHistory } from "./consolidation-history";
 import { EdgeBrainConsole } from "./edge-brain-console";
+import { MyProjectsQuickStart } from "./my-projects-quick-start";
 import { PersonalMemory } from "./personal-memory";
 import { SessionMemory } from "./session-memory";
 import { SharedLayers } from "./shared-layers";
@@ -30,7 +31,11 @@ import { isGuestWorkspaceSession, loadGuestPersonalBrain } from "@/lib/guest-wor
  * 数据来自 `GET /knowledge-graph/personal` 与 `GET /knowledge-graph/me/overview`，
  * 当前组织切换时重读。
  */
-export function BrainScreen({ initialTab = "personal" }: { initialTab?: "personal" | "sessions" | "shared" | "edge" } = {}) {
+export function BrainScreen({
+  initialTab = "personal",
+}: {
+  initialTab?: "personal" | "sessions" | "my-projects" | "shared" | "edge";
+} = {}) {
   const { session } = useSession();
   if (!session) throw new Error("BrainScreen requires an authenticated session");
   const isGuest = isGuestWorkspaceSession(session.sessionToken);
@@ -48,7 +53,15 @@ export function BrainScreen({ initialTab = "personal" }: { initialTab?: "persona
     }
     return refresh();
   }, [isGuest, refresh, state.status]);
-  return <BrainView state={effectiveState} reload={reload} refresh={effectiveRefresh} initialTab={initialTab} />;
+  return (
+    <BrainView
+      state={effectiveState}
+      reload={reload}
+      refresh={effectiveRefresh}
+      initialTab={initialTab}
+      orgId={session.currentOrgId}
+    />
+  );
 }
 
 /** 与取数分开，方便对每一种状态单独渲染（组件测试直接喂状态）。 */
@@ -57,11 +70,13 @@ export function BrainView({
   reload,
   refresh,
   initialTab = "personal",
+  orgId = "",
 }: {
   state: BrainData;
   reload: () => void;
   refresh: () => Promise<PersonalKnowledge>;
-  initialTab?: "personal" | "sessions" | "shared" | "edge";
+  initialTab?: "personal" | "sessions" | "my-projects" | "shared" | "edge";
+  orgId?: string;
 }) {
   const { t, locale } = useI18n();
   const edition = useEdition();
@@ -122,6 +137,9 @@ export function BrainView({
                 {sessionTotals(state.overview.threads).threads}
               </span>
             </TabsTrigger>
+            <TabsTrigger value="my-projects" data-testid="brain-tab-my-projects">
+              {t("brain.myProjects")}
+            </TabsTrigger>
             <TabsTrigger value="shared" data-testid="brain-tab-shared">{t("brain.shared")}</TabsTrigger>
             {isLocalDesktop ? (
               <TabsTrigger value="edge" data-testid="brain-tab-edge">
@@ -143,6 +161,17 @@ export function BrainView({
           </TabsContent>
           <TabsContent value="sessions">
             <SessionMemory threads={state.overview.threads} />
+          </TabsContent>
+          <TabsContent value="my-projects">
+            {tab === "my-projects" ? (
+              <MyProjectsQuickStart
+                orgId={orgId}
+                threads={state.overview.threads}
+                onSaved={() => {
+                  void refresh().catch(() => undefined);
+                }}
+              />
+            ) : null}
           </TabsContent>
           <TabsContent value="shared">
             <SharedLayers />

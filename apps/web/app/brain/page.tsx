@@ -6,7 +6,10 @@ import { resolvePreviewRole } from "@/lib/identity";
 export default function BrainPage({ searchParams }: { searchParams: { as?: string; tab?: string; claim?: string; setup?: string } }) {
   const previewRole = resolvePreviewRole(searchParams.as);
   const initialTab =
-    searchParams.tab === "sessions" || searchParams.tab === "shared" || searchParams.tab === "edge"
+    searchParams.tab === "sessions" ||
+    searchParams.tab === "my-projects" ||
+    searchParams.tab === "shared" ||
+    searchParams.tab === "edge"
       ? searchParams.tab
       : "personal";
   return (
