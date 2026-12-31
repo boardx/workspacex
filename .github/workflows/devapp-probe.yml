@@ -58,7 +58,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-    timeout-minutes: 3
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v5
         with:

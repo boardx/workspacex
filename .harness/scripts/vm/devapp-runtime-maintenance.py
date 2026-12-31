@@ -49,21 +49,36 @@ def receipt(data):
 
 
 def run():
+    global phase
+    phase = 'dispatch'
     args = inputs(os.environ)
+    phase = 'api-container'
     cid = probe.api_id()
+    phase = 'source-label'
     revision = probe.call(['docker', 'inspect', '--format',
                            '{{index .Config.Labels "org.opencontainers.image.revision"}}', cid])
+    phase = 'marker'
     url = 'https://devapp.boardx.us/.well-known/workspacex-deployment'
     with urllib.request.urlopen(url, timeout=10) as response:
         if (response.geturl() != url or not re.fullmatch('[0-9a-f]{40}', revision)
                 or json.loads(response.read(1024))['deploymentMarker'] != revision):
             raise ValueError('deployment_mismatch')
+    phase = 'checkout'
     args.update(source=revision, container=cid, sql=(API / 'provisioning/platform-org-catalog.sql').read_text())
     script = ('const maintenanceInput = ' + json.dumps(args) + ';\n' +
               (API / 'scripts/provision-platform-org-catalog.mjs').read_text() + '\n' +
               (HERE / 'devapp-runtime-maintenance.mjs').read_text())
     command = ['docker', 'exec', '-i', cid, 'node', '--import', 'tsx', '--input-type=module']
+    phase = 'run'
     result = probe.subprocess.run(command, input=script, text=True, capture_output=True, timeout=80)
+    phase = 'receipt'
+    if not result.stdout.strip():
+        phase = 'node'
+        for message in ('SyntaxError', 'ReferenceError', 'ERR_MODULE_NOT_FOUND', 'ERR_PACKAGE_PATH_NOT_EXPORTED',
+                        'TypeError', 'ERR_UNSUPPORTED', 'does not provide an export named', 'ERR_UNKNOWN_FILE_EXTENSION'):
+            if message in result.stderr:
+                phase = 'node-' + message
+                break
     data = receipt(json.loads(result.stdout))
     print('DEVAPP_RUNTIME_RECEIPT', json.dumps(data, sort_keys=True))
     if (result.returncode or data['status'] != 'ok' or cid != probe.api_id()
@@ -75,4 +90,4 @@ if __name__ == '__main__':
     try:
         run()
     except Exception:
-        raise SystemExit('Devapp maintenance unavailable')
+        raise SystemExit('Devapp maintenance unavailable at ' + phase)
