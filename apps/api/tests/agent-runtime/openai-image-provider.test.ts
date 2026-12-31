@@ -24,6 +24,26 @@ async function provider(handler:RequestListener,modelId='gpt-image-1',timeoutMs=
 }
 const json=(res:Parameters<RequestListener>[1],body:unknown,status=200)=>{res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify(body));};
 
+it.each([
+  ['/v1', '/v1/images/generations'],
+  ['/v1/', '/v1/images/generations'],
+  ['/proxy/team/v1/', '/proxy/team/v1/images/generations'],
+  ['/proxy/team/', '/proxy/team/v1/images/generations'],
+])('submits a single image request for OpenAI base path %s', async (basePath, expected) => {
+  const requests: string[] = [];
+  server = createServer((req, res) => {
+    requests.push(`${req.method} ${req.url}`);
+    json(res, { data: [{ b64_json: PNG_1X1.toString('base64') }] });
+  });
+  await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
+  const config = readOpenAiImageProviderConfig({
+    KERNEL_OPENAI_API_KEY: 'test-only-secret',
+    KERNEL_OPENAI_IMAGE_BASE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}${basePath}`,
+  });
+  await new OpenAiImageProvider(config).generateImage('project cover');
+  expect(requests).toEqual([`POST ${expected}`]);
+});
+
 it('delivers gpt-image base64 inline: the bytes come back in the response, with no second hop to download',async()=>{
  let hits=0,path='',auth='';
  const p=await provider((req,res)=>{hits++;path=req.url??'';auth=req.headers.authorization??'';json(res,{created:1730000000,data:[{b64_json:PNG_1X1.toString('base64')}]});});

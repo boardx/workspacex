@@ -164,19 +164,23 @@ export class AidtGroupsService {
   private async image(actor: Principal, prompt: string, format: ImageFormat) {
     if (!this.enabled()) fail("AIDT_GROUP_NOT_FOUND");
     const images = this.images;
-    if (!images) fail("AIDT_GROUP_MODEL_UNAVAILABLE");
-    if (this.managed?.productQuotaEnabled) fail("CREDIT_ACCOUNTING_UNAVAILABLE");
+    if (!images) fail("AIDT_IMAGE_NOT_CONFIGURED");
     const org = await images.identity.findOrganization(actor.orgId);
     if (!org || isLocalOrg(org.kind) || !await images.identity.findOrgMembership(actor.userId, actor.orgId)) {
       fail("AIDT_GROUP_FORBIDDEN");
     }
+    if (this.managed?.productQuotaEnabled) fail("AIDT_IMAGE_QUOTA_UNSUPPORTED");
     try {
       const dataUrl = await withCreditSubject(actor, () => images.generate(prompt, format));
       return operations.cover.out.parse({ dataUrl });
     } catch (error) {
       if (error instanceof CreditConsumptionError) {
-        fail(error.code === "credit_required" ? "CREDIT_REQUIRED" : "CREDIT_ACCOUNTING_UNAVAILABLE");
+        if (error.code === "credit_required") fail("CREDIT_REQUIRED");
+        // Only a known pre-dispatch refusal can be described as a missing price.
+        if (error.message === "credit_native_tariff_missing") fail("AIDT_IMAGE_TARIFF_MISSING");
+        fail("CREDIT_ACCOUNTING_UNAVAILABLE");
       }
+      if (error instanceof ModelCallError && error.code === "MODEL_PROVIDER_NOT_CONFIGURED") fail("AIDT_IMAGE_NOT_CONFIGURED");
       fail("AIDT_GROUP_MODEL_UNAVAILABLE");
     }
   }

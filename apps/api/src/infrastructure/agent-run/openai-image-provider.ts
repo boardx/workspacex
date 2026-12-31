@@ -133,7 +133,10 @@ export class OpenAiImageProvider implements ImageGenerator {
     let usage:ReportedUsage={},outcome:'succeeded'|'failed'='failed';
     try {
       signal.throwIfAborted();
-      const response = await fetch(`${baseUrl}/v1/images/generations`, {
+      const endpoint = new URL(baseUrl);
+      const prefix = endpoint.pathname.replace(/\/+$/, "").replace(/\/v1$/, "");
+      endpoint.pathname = `${prefix}/v1/images/generations`;
+      const response = await fetch(endpoint.href, {
         method: "POST", signal, redirect: "error", headers, body: JSON.stringify(payload),
       });
       if(!response.ok&&!receipt&&!nativeReceipt){await response.body?.cancel();throw new ModelCallError("MODEL_CALL_FAILED", `image generation failed with HTTP ${response.status}`);}

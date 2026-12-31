@@ -9,6 +9,7 @@ import { useIsLocalEdition } from "@/lib/edition";
 import { fileToImageSrc } from "@/lib/prototype-image-upload";
 import { cn } from "@/lib/utils";
 import { groupCoverArtwork, hashString, projectLandscape } from "../../../../aidt-studio/web/localProjectArtwork";
+import { createTitleCover } from "../../../../aidt-studio/web/localTitleCover";
 import formStyles from "./aidt-group-form.module.css";
 
 type Cover = { name: string; value: string; variant?: "project" | "group" };
@@ -85,6 +86,28 @@ async function generate(name: string, local: boolean, signal: AbortSignal, tags?
   throw new Error("COVER_UNAVAILABLE");
 }
 
+function serviceError(code: string | null, en: boolean) {
+  switch (code) {
+    case "AIDT_IMAGE_TARIFF_MISSING":
+      return en ? "Ask a platform administrator to activate pricing for this image model."
+        : "当前图片模型尚未定价，请联系平台管理员启用生图费率。";
+    case "AIDT_IMAGE_QUOTA_UNSUPPORTED":
+      return en ? "The current quota policy does not support AI covers."
+        : "当前额度策略暂不支持 AI 生成封面。";
+    case "CREDIT_ACCOUNTING_UNAVAILABLE":
+      return en ? "Image billing is unavailable. Ask an administrator to check image pricing and metering."
+        : "生图计费服务暂不可用，请联系管理员检查生图费率和计量服务。";
+    case "AIDT_IMAGE_NOT_CONFIGURED":
+      return en ? "Ask an administrator to configure an image model." : "尚未配置可用的图片模型，请联系管理员。";
+    case "AIDT_GROUP_MODEL_UNAVAILABLE":
+      return en ? "The image service could not deliver a cover." : "图片服务未能返回可用的封面。";
+    case "AIDT_GROUP_UNAVAILABLE":
+      return en ? "The project service is temporarily unavailable." : "项目服务暂不可用，请稍后再试。";
+    default:
+      return en ? "The cover service is temporarily unavailable." : "封面服务暂不可用，请稍后再试。";
+  }
+}
+
 export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, onBusy, tags }: Cover & {
   tags?: readonly string[];
   onChange: (dataUrl: string) => void; disabled: boolean; en: boolean; onBusy: (busy: boolean) => void;
@@ -95,10 +118,26 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
   const active = React.useRef<AbortController | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
+  const [offerTitle, setOfferTitle] = React.useState(false);
   React.useEffect(() => () => active.current?.abort(), []);
+
+  function useTitle() {
+    if (disabled || active.current || !name.trim()) return;
+    let cover: string;
+    try {
+      cover = createTitleCover(name.trim(), group ? "group" : "project");
+    } catch {
+      setError(en ? "Could not create a title cover. Try again or upload an image." : "文字封面制作失败，请重试或上传图片。");
+      return;
+    }
+    setError("");
+    setOfferTitle(false);
+    onChange(cover);
+  }
 
   async function prepare(file?: File) {
     if (disabled || active.current) return;
+    setOfferTitle(false);
     const title = name.trim();
     if (!file && !title) {
       setError(en ? "Enter a name first." : "请先填写名称。");
@@ -112,6 +151,7 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
     const timer = window.setTimeout(() => {
       if (controller.signal.aborted) return;
       controller.abort();
+      setOfferTitle(!file);
       setError(en ? "Cover preparation timed out. Try again or use the default cover." : "封面处理超时，请重试或使用默认封面。");
     }, 300_000);
     try {
@@ -127,9 +167,12 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
         if (cause.status === 402) return setError(en ? "Not enough credits to generate a cover." : "可用额度不足，暂时无法生成封面。");
         if (cause.status === 401) return setError(en ? "Sign in again to generate a cover." : "请重新登录后生成封面。");
         if (cause.status === 403) return setError(en ? "Image generation is not available in this workspace." : "当前工作区不允许生成图片。");
-        if (cause.status === 503) return setError(en ? "Image service unavailable. Check the model and billing settings."
-          : "图片服务暂不可用，请联系管理员检查图片模型和计费配置。");
+        if (cause.status >= 500) {
+          setOfferTitle(true);
+          return setError(serviceError(cause.reasonCode, en));
+        }
       }
+      setOfferTitle(!file && !(cause instanceof ApiError));
       setError(file
         ? en ? `Choose a valid JPG, PNG or WebP up to ${coverLimitMB} MB.` : `请选择不超过 ${coverLimitMB} MB 的有效 JPG、PNG 或 WebP 图片。`
         : local
@@ -160,7 +203,7 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
             event.target.value = "";
             if (file) void prepare(file);
           }} />
-        <Button type="button" size="sm" variant="ghost" disabled={disabled || busy || !value} onClick={() => { setError(""); onChange(""); }}>
+        <Button type="button" size="sm" variant="ghost" disabled={disabled || busy || !value} onClick={() => { setError(""); setOfferTitle(false); onChange(""); }}>
           {!group && <RotateCcw aria-hidden className="mr-1 h-3.5 w-3.5" />}{en ? "Default cover" : "默认封面"}
         </Button>
       </div>
@@ -178,6 +221,14 @@ export function AidtCoverPicker({ name, value, variant, onChange, disabled, en, 
         {en ? `Upload JPG, PNG or WebP up to ${coverLimitMB} MB.` : `支持上传 JPG、PNG 或 WebP 图片，最大 ${coverLimitMB} MB。`}
       </p>}
       {error && <p role="alert" className="text-12 text-destructive">{error}</p>}
+      {offerTitle && !busy && <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={disabled || !name.trim()} onClick={useTitle}>
+          {en ? "Create title cover" : "制作文字封面"}
+        </Button>
+        <span className="text-12 text-muted-foreground">
+          {en ? "Made on this device. No AI credits used." : "在本机制作，不消耗 AI 额度。"}
+        </span>
+      </div>}
     </div>
   </div>;
 }
