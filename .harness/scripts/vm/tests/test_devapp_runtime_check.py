@@ -82,14 +82,10 @@ class Maintenance(unittest.TestCase):
         subprocess.run(["node", "--input-type=module", "--check"], input=script, text=True, check=True)
 
     def test_wrong_deployment_never_calls_maintenance(self):
-        from unittest.mock import MagicMock
-        site = MagicMock()
-        site.__enter__.return_value.geturl.return_value = "https://devapp.boardx.us/.well-known/workspacex-deployment"
-        site.__enter__.return_value.read.return_value = '{"deploymentMarker":"' + 'c'*40 + '"}'
+        marker = '{"deploymentMarker":"' + 'c'*40 + '"}\n200'
         with patch.dict(maintenance.os.environ, self.env), patch.object(maintenance.probe, "api_id", return_value="d"*64), \
-                patch.object(maintenance.probe, "call", return_value="b"*40), \
-                patch.object(maintenance.urllib.request, "urlopen", return_value=site), \
-                patch.object(maintenance.probe.subprocess, "run") as execute, self.assertRaises(ValueError):
+                patch.object(maintenance.probe, "call", side_effect=["b"*40, marker]), \
+                patch.object(maintenance.probe.subprocess, "run") as execute, self.assertRaisesRegex(ValueError, "deployment_mismatch"):
             maintenance.run()
         execute.assert_not_called()
 

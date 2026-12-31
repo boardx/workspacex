@@ -3,7 +3,6 @@ import importlib.util
 import json
 import os
 import re
-import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -59,10 +58,12 @@ def run():
                            '{{index .Config.Labels "org.opencontainers.image.revision"}}', cid])
     phase = 'marker'
     url = 'https://devapp.boardx.us/.well-known/workspacex-deployment'
-    with urllib.request.urlopen(url, timeout=10) as response:
-        if (response.geturl() != url or not re.fullmatch('[0-9a-f]{40}', revision)
-                or json.loads(response.read(1024))['deploymentMarker'] != revision):
-            raise ValueError('deployment_mismatch')
+    # Follow the deployment host's canonical public marker check. No redirect or proxy.
+    marker = probe.call(['/usr/bin/curl', '--disable', '--noproxy', '*', '--fail', '--silent',
+                         '--max-time', '10', '--max-filesize', '65536', '--write-out', '\n%{http_code}', url])
+    body, _, status = marker.rpartition('\n')
+    if status != '200' or not re.fullmatch('[0-9a-f]{40}', revision) or json.loads(body).get('deploymentMarker') != revision:
+        raise ValueError('deployment_mismatch')
     phase = 'checkout'
     args.update(source=revision, container=cid, sql=(API / 'provisioning/platform-org-catalog.sql').read_text())
     script = ('const maintenanceInput = ' + json.dumps(args) + ';\n' +
