@@ -58,6 +58,7 @@ interface Props {
 type Dialog = "join" | "schedule" | "reports" | { entryId: string; edit?: MeetingPlan };
 const actions = [
   ["quick", "快速会议", "立即发起会议", 0],
+  ["quick-v2", "快速会议 V2", "用数字人开会", 3],
   ["join", "加入会议", "输入会议号或链接", 1],
   ["schedule", "预约会议", "安排未来会议", 2],
 ] as const;
@@ -262,9 +263,10 @@ function Center({
     refreshRooms();
     reload();
   }
-  function quickMeeting() {
+  function quickMeeting(avatarV2: boolean) {
     if (currentRoom) return resume();
-    open({ roomId: "", name: "快速会议", mode: "video" });
+    open(avatarV2 ? { roomId: "", name: "快速会议 V2", mode: "video", avatarV2: true }
+      : { roomId: "", name: "快速会议", mode: "video" });
   }
   function visit(entry: Entry) {
     const { live, plan, roomId, title } = entry;
@@ -287,6 +289,7 @@ function Center({
         codeId: live.planId,
         roomName: live.roomName,
         passwordRequired: live.passwordRequired,
+        ...(live.avatarV2 && { avatarV2: true }),
         mode: live.mode === "audio" ? "audio" : "video",
         count: live.participants.length,
       });
@@ -339,8 +342,8 @@ function Center({
                   key={mode}
                   className={"mc-service mc-svc" + kind}
                   data-testid={"open-" + mode}
-                  disabled={offline}
-                  onClick={() => (mode === "quick" ? quickMeeting() : show(mode))}
+                  disabled={offline || (mode === "quick-v2" && !!currentRoom)}
+                  onClick={() => (mode === "quick" || mode === "quick-v2" ? quickMeeting(mode === "quick-v2") : show(mode))}
                 >
                   <ActionIcon kind={kind} />
                   <span>

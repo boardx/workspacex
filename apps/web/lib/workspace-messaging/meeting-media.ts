@@ -4,6 +4,7 @@ import type { HuddleParticipant } from "@repo/contracts/workspace-messaging";
 import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
 import { mediaCaptureError } from "./meeting-device-error";
 import { captureMeetingTrack, meetingScreenCapture, takeCaptureTrack } from "./meeting-capture";
+import { AvatarMotion } from "./avatarx/motion";
 import { MeetingCamera } from "./meeting-camera";
 import { MeetingQuality } from "./meeting-quality";
 import { hasRecentSpeech, processMeetingSpeech } from "./meeting-speech";
@@ -29,6 +30,8 @@ export interface MeetingMediaState {
 
 interface MeetingMediaOptions {
   camera?: MeetingCamera;
+  avatarV2?: true;
+  avatarPreset?: string;
   iceServers?: () => Promise<RTCIceServer[] | undefined>;
   client: Pick<WorkspaceYjsClient, "onEvent" | "onState" | "sendHuddleSignal" | "connectionState"> &
     Partial<Pick<WorkspaceYjsClient, "reconnectNow">>;
@@ -152,6 +155,7 @@ export class MeetingMedia {
   private readonly deviceErrors: { mic?: string } = {};
   private readonly requests = { mic: 0, screen: 0 };
   readonly camera: MeetingCamera;
+  readonly avatar?: AvatarMotion;
   private local = new MediaStream();
   private localScreen?: MediaStream;
   private error: string | null = null;
@@ -159,6 +163,7 @@ export class MeetingMedia {
 
   constructor(private readonly options: MeetingMediaOptions) {
     this.camera = options.camera ?? new MeetingCamera();
+    if (options.avatarV2) this.avatar = new AvatarMotion(options.selfId, options.avatarPreset ?? "architect");
   }
 
   async start(stream: MediaStream, peerIds: readonly string[], sharingIds: readonly string[] = []): Promise<void> {
@@ -252,9 +257,10 @@ export class MeetingMedia {
     for (const member of roster ?? []) {
       const peer = this.peers.get(member.userId);
       if (!peer || !peer.remoteKey || connectionState(peer.pc) !== "connected") continue;
+      const camera = !this.avatar && member.cameraOn;
       const matches = peer.audio === !member.muted && (peer.screen === undefined
-        ? peer.video === (member.cameraOn || member.screenSharing)
-        : peer.video === member.cameraOn && peer.screen === member.screenSharing);
+        ? peer.video === (camera || member.screenSharing)
+        : peer.video === camera && peer.screen === member.screenSharing);
       if (matches) peer.confirmAfter = undefined;
       else {
         const now = performance.now();
@@ -275,7 +281,7 @@ export class MeetingMedia {
 
   setCamera(enabled: boolean, deviceId?: string): Promise<void> {
     if (this.disposed) return Promise.resolve();
-    return this.camera.setCamera(enabled, deviceId);
+    return this.camera.setCamera(enabled, deviceId, this.avatar ? "economy" : undefined);
   }
 
   setShare(enabled: boolean): Promise<void> {
@@ -495,9 +501,14 @@ export class MeetingMedia {
     }));
   }
 
+  // V2 camera input is local-only, even during track replacement or ICE recovery.
+  private get outboundCamera() {
+    return this.avatar ? undefined : this.camera.snapshot().track;
+  }
+
   private updateLocal() {
     const { mic, screen } = this.devices;
-    const tracks = [mic, this.camera.snapshot().track].filter((t): t is MediaStreamTrack => !!t);
+    const tracks = [mic, this.outboundCamera].filter((t): t is MediaStreamTrack => !!t);
     if (!sameTracks(this.local, tracks)) this.local = new MediaStream(tracks);
     if (!screen) this.localScreen = undefined;
     else if (!sameTracks(this.localScreen, [screen])) this.localScreen = new MediaStream([screen]);
@@ -554,7 +565,7 @@ export class MeetingMedia {
   private replaceTracks(peer: Peer, pc: RTCPeerConnection) {
     const voice = pc.getTransceivers().find((t) => t.receiver.track.kind === "audio");
     const [camera, screen] = videoSlots(pc);
-    const first = peer.screen === undefined && this.devices.screen ? this.devices.screen : this.camera.snapshot().track;
+    const first = !this.avatar && peer.screen === undefined && this.devices.screen ? this.devices.screen : this.outboundCamera;
     return Promise.all([
       voice && this.replaceAudio(peer, pc, voice.sender),
       camera && this.replaceVideo(camera.sender, first ?? null),
@@ -583,6 +594,7 @@ export class MeetingMedia {
     peer.quality = undefined;
     peer.stalled = false;
     peer.confirmAfter = undefined;
+    this.avatar?.disconnect(peer.id);
     peer.pc?.close();
     peer.pc = undefined;
     peer.ice = [];
@@ -647,7 +659,7 @@ export class MeetingMedia {
   private send(peer: Peer, action: string, fields: Record<string, unknown> = {}) {
     const { roomId, meetingId, client } = this.options;
     if (this.peers.get(peer.id) !== peer || client.connectionState !== "connected") return;
-    const camera = !!this.camera.snapshot().track;
+    const camera = !!this.outboundCamera;
     const screen = !!this.devices.screen;
     client.sendHuddleSignal(roomId, "media", {
       meetingId, action, key: peer.key, toKey: peer.remoteKey,
@@ -661,7 +673,7 @@ export class MeetingMedia {
     const [camera, screen] = videoSlots(peer.pc);
     const legacyShare = peer.screen === undefined && this.sharingIds.has(peer.id);
     const tracks = peer.audio ? peer.pc.getReceivers().map((r) => r.track).filter((t) => t.kind === "audio") : [];
-    if (peer.video && camera && !legacyShare) tracks.push(camera.receiver.track);
+    if (!this.avatar && peer.video && camera && !legacyShare) tracks.push(camera.receiver.track);
     const share = legacyShare && peer.video ? camera?.receiver.track : peer.screen ? screen?.receiver.track : undefined;
     const previous = this.remoteScreens.get(peer.id);
     const unchanged = sameTracks(this.remote.get(peer.id), tracks);
@@ -680,6 +692,7 @@ export class MeetingMedia {
     if (this.disposed || this.peers.get(peer.id) !== peer) return;
     const pc = openConnection(relay, peer.relayOnly);
     peer.pc = pc;
+    this.avatar?.connect(peer.id, pc);
     pc.ontrack = ({ track }) => {
       const refresh = () => {
         if (peer.pc === pc) this.updateRemote(peer);

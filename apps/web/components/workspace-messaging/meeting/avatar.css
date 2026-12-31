@@ -1,0 +1,63 @@
+.ax-portrait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 65%, #536593 0, #293951 60%, #1d253b 100%);
+}
+.ax-portrait canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ax-portrait canvas:focus-visible {
+  outline: 2px solid #a5cbff;
+  outline-offset: -3px;
+}
+.ax-chooser {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 500;
+  margin-top: 12px;
+}
+.ax-chooser select {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #d8dfe9;
+  border-radius: 8px;
+  background: white;
+  padding: 9px;
+  color: inherit;
+}
+.ax-version, .ax-capture {
+  background: #342f54;
+  color: #e1ddff;
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.ax-version {
+  max-width: 32vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-preview .ax-capture {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  pointer-events: none;
+  z-index: 1;
+  max-width: 58%;
+}
+.mp-preview:has(.ax-portrait) .mp-self {
+  max-width: 35%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

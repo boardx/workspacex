@@ -29,11 +29,14 @@ import { MeetingVideo } from "./meeting-video";
 import { BackgroundOptions } from "./background-options";
 import { MicrophoneMeter } from "./microphone-meter";
 
+const AvatarPreview = React.lazy(() => import("./avatar-preview"));
+
 export interface Intent {
   /** Empty for an independent meeting before the server assigns its live room. */
   roomId: string;
   name: string;
   mode: "video" | "audio";
+  avatarV2?: true;
   meetingDisplayName?: string;
   passwordRequired?: boolean;
   expectedId?: string;
@@ -45,7 +48,7 @@ export interface Intent {
   count?: number;
 }
 
-export type JoinIntent = Intent & { password?: string; asGuest?: true };
+export type JoinIntent = Intent & { password?: string; asGuest?: true; avatarPreset?: string };
 
 export function Lobby({
   intent: source,
@@ -74,7 +77,8 @@ export function Lobby({
     intent.expectedId ? "join" : intent.planId ? "launch" : "create",
     intent.passwordRequired,
   );
-  const mode = intent.mode === "video" ? "视频会议" : "语音会议";
+  const [preset, setPreset] = React.useState("architect");
+  const mode = intent.avatarV2 ? "数字人会议" : intent.mode === "video" ? "视频会议" : "语音会议";
   const readOnly = !!(intent.expectedId || intent.planId);
   const codeId = intent.codeId ?? intent.planId ?? intent.expectedId;
   const [stamp] = React.useState(() => {
@@ -93,7 +97,7 @@ export function Lobby({
   const previewName = parsedName?.success ? parsedName.data : name;
   const [record, setRecord] = React.useState(false);
   const [mirror, setMirror] = React.useState(true);
-  const [quality, setQuality] = React.useState<CameraQuality>("hd");
+  const [quality, setQuality] = React.useState<CameraQuality>(source.avatarV2 ? "economy" : "hd");
   const [adjusting, setAdjusting] = React.useState(false);
   const [copyStatus, setCopyStatus] = React.useState("");
   const [tested, setTested] = React.useState(false);
@@ -213,6 +217,7 @@ export function Lobby({
       copy = mic && !asGuest ? new MediaStream([mic]).clone() : new MediaStream();
       const entry = {
         ...intent,
+        ...(intent.avatarV2 && { avatarPreset: preset }),
         ...(parsedName?.success && { meetingDisplayName: parsedName.data }),
         ...(secret && { password: secret }),
       };
@@ -239,14 +244,18 @@ export function Lobby({
   };
   return (
     <Modal
-      title={intent.expectedId ? "入会预览" : intent.planId ? "开始预约会议" : quick ? "快速会议" : "发起" + mode}
+      title={intent.avatarV2 ? (intent.expectedId ? "加入数字人会议 · V2" : "快速会议 V2") : intent.expectedId ? "入会预览" : intent.planId ? "开始预约会议" : quick ? "快速会议" : "发起" + mode}
       close={() => !busy && close()}
       wide
     >
       <div className="mp-lobby-body" data-testid="meeting-lobby">
         <div>
           <div className="mp-preview">
-            {video.track ? (
+            {intent.avatarV2 ? (
+              <React.Suspense fallback={<span className="mp-initial">{initials(previewName)}</span>}>
+                <AvatarPreview camera={camera} preset={preset} name={previewName} />
+              </React.Suspense>
+            ) : video.track ? (
               <MeetingVideo track={video.track} mirror={mirror} mine share={false} />
             ) : (
               <div className="mp-off-preview">
@@ -255,7 +264,7 @@ export function Lobby({
               </div>
             )}
             <span className="mp-self">{previewName}（我）</span>
-            {cam && (
+            {!intent.avatarV2 && cam && (
               <button
                 type="button"
                 className="mp-mirror"
@@ -281,8 +290,8 @@ export function Lobby({
               <button
                 data-testid="lobby-cam"
                 disabled={busy || pending.video || adjusting}
-                aria-label="摄像头"
-                title={cam ? "关闭摄像头" : "打开摄像头"}
+                aria-label={intent.avatarV2 ? "本机表情捕捉" : "摄像头"}
+                title={intent.avatarV2 ? (cam ? "关闭表情捕捉" : "开启本机表情捕捉") : cam ? "关闭摄像头" : "打开摄像头"}
                 aria-pressed={!!cam}
                 aria-describedby={deviceErrors.video ? id + "-video" : undefined}
                 onClick={() => void toggle("video")}
@@ -331,9 +340,15 @@ export function Lobby({
               )}
             </p>
           ))}
-          <BackgroundOptions camera={camera} disabled={busy || adjusting} />
+          {intent.avatarV2 ? (
+            <React.Suspense fallback={null}>
+              <AvatarPreview preset={preset} select={setPreset} disabled={busy} />
+            </React.Suspense>
+          ) : <BackgroundOptions camera={camera} disabled={busy || adjusting} />}
           <div className="mp-privacy">
-            <p>入会前仅本机预览，不向其他人发送声音或画面。</p>
+            <p>{intent.avatarV2
+              ? "摄像头仅在本机捕捉表情，入会后只发送动作参数。关闭摄像头时，发言可驱动口型。"
+              : "入会前仅本机预览，不向其他人发送声音或画面。"}</p>
             <button disabled={busy} onClick={() => {
               playNotificationChime("system");
               setTested(true);
@@ -344,7 +359,7 @@ export function Lobby({
           {tested && <p className="mp-audio-help" role="status">听不到提示音？请检查系统声音输出和音量。</p>}
         </div>
         <div className="mp-settings">
-          {quick && !readOnly && (
+          {quick && !readOnly && !intent.avatarV2 && (
             <div className="mp-quick-mode" role="group" aria-label="会议形式">
               {(["video", "audio"] as const).map((kind) => (
                 <button
@@ -434,7 +449,7 @@ export function Lobby({
             </div>
           )}
           {!quick && intent.mode === "audio" && <p>关闭摄像头也可听会并观看他人视频，入会后可自行开镜。</p>}
-          {cam && (
+          {!intent.avatarV2 && cam && (
             <label className="mp-setting-line mp-quality">
               <Camera size={18} /> 摄像头画质
               <select data-testid="lobby-video-quality" value={quality}
@@ -479,7 +494,8 @@ export function Lobby({
           该账号已在会中。访客入会时麦克风和摄像头关闭，不开启转录，不影响原设备。
         </div> : <span aria-live="polite">
           <LockKeyhole size={14} />
-          {!mic && !cam ? "静音且关闭视频入会，会中可开启"
+          {intent.avatarV2 ? (mic ? "开麦" : "静音") + (cam ? " · 表情捕捉已开启" : " · 表情捕捉已关闭")
+            : !mic && !cam ? "静音且关闭视频入会，会中可开启"
             : (mic ? "开麦" : "静音") + " · " + (cam ? "开启视频" : "关闭视频") + "入会"}
           {record && (mic ? " · 转录已开启" : " · 开麦后转录")}
         </span>}

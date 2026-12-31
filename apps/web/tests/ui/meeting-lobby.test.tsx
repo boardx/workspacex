@@ -71,6 +71,19 @@ afterEach(() => {
 });
 
 describe("快速会议预览", () => {
+  it("V2 默认不开镜，支持切换数字人并把形象交给会议", async () => {
+    render(<Lobby name="我" intent={{ ...intent, roomId: "", avatarV2: true }}
+      ready join={mocks.join} close={vi.fn()} />);
+    expect(screen.getByRole("dialog", { name: "快速会议 V2" })).toBeTruthy();
+    const chooser = await screen.findByLabelText("数字人形象", {}, { timeout: 5000 });
+    fireEvent.change(chooser, { target: { value: "designer" } });
+    expect(screen.queryByTestId("quick-video")).toBeNull();
+    expect(screen.getByLabelText("本机表情捕捉").getAttribute("aria-pressed")).toBe("false");
+    expect(mocks.getUserMedia).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByTestId("join-meeting")); });
+    expect(mocks.join.mock.calls[0]?.[4]).toMatchObject({ avatarV2: true, avatarPreset: "designer" });
+  });
+
   function lobby() {
     return <Lobby name="我" intent={{ ...intent, roomId: "", name: "快速会议" }}
       ready join={mocks.join} close={vi.fn()} />;

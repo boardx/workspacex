@@ -45,6 +45,12 @@ export class MeetingCamera {
     if (this.state.source) this.quality = cameraQuality(this.state.source);
   }
 
+  failTracking(track: MediaStreamTrack) {
+    if (track === this.state.source) {
+      this.commit(this.state.background, undefined, undefined, "表情捕捉不可用，已关闭摄像头，发言时使用语音驱动。");
+    }
+  }
+
   releasePreview() {
     if (!this.taken) this.close();
   }

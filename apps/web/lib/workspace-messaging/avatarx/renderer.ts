@@ -1,0 +1,113 @@
+import * as THREE from "three";
+import { disposeViewxSafe } from "@/lib/avatar-3d/viewx-sculpt";
+import type { ViewxFaceUpdater } from "@/lib/avatar-3d/viewx-head-rig";
+import { AVATAR_PERSONA_PRESETS } from "../avatar-3d-catalog";
+import { buildCustomizableAvatar } from "../spatial-office-builder";
+import type { AvatarMotion } from "./motion";
+
+interface Portrait {
+  canvas: HTMLCanvasElement;
+  motion: AvatarMotion;
+  id: string;
+  speaking: () => boolean;
+  failed: () => void;
+}
+
+// A single WebGL context and at most one rig per catalogue entry. Draw sequentially
+// into visible tiles so layout changes never require a new peer connection.
+function studio() {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 8);
+  camera.position.set(0, 1.37, 1.58);
+  const key = new THREE.DirectionalLight(0xfff0db, 1.8);
+  key.position.set(3, 5, 4);
+  const rim = new THREE.DirectionalLight(0xbfcfff, 1.5);
+  rim.position.set(-3, 2, -2);
+  scene.add(new THREE.HemisphereLight(0xfffaff, 0xb7c9ff, 1.8), key, rim);
+  const rigs = new Map<string, THREE.Group>();
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const views = new Set<(now: number) => void>();
+  let loop = 0;
+  function tick(now: number) {
+    if (!document.hidden) for (const draw of views) draw(now);
+    if (views.size) loop = requestAnimationFrame(tick);
+  }
+
+  return ({ canvas, motion, id, speaking, failed }: Portrait) => {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
+    let visible = true;
+    const observer = typeof IntersectionObserver === "function"
+      ? new IntersectionObserver(([entry]) => { visible = !!entry?.isIntersecting; }) : undefined;
+    observer?.observe(canvas);
+    let last = 0;
+    let yaw = 0, pitch = 0, roll = 0;
+    const offset = id.length * 123;
+    const draw = (now: number) => {
+      if (!visible || !canvas.clientHeight) return;
+      const talking = speaking();
+      const small = views.size > 6 || canvas.clientHeight < 200;
+      const fps = reduced.matches ? 5 : small && !talking ? 8 : views.size > 2 ? 15 : 30;
+      if (now - last < 1000 / fps - 1) return;
+      const dt = now - last;
+      last = now;
+      const { preset, pose } = motion.read(id, now);
+      const persona = AVATAR_PERSONA_PRESETS.find((p) => p.id === preset) ?? AVATAR_PERSONA_PRESETS[0]!;
+      let rig = rigs.get(persona.id);
+      try {
+        if (!rig) {
+          rig = buildCustomizableAvatar({ ...persona.config, badgeTitle: "" }, {
+            name: "", hideNameplate: true, omitGroundRings: true,
+          });
+          rigs.set(persona.id, rig);
+        }
+        const head = rig.getObjectByName("headGroup")!;
+        const t = reduced.matches ? 0 : (now + offset) / 1000;
+        const smooth = 1 - Math.exp(-dt / 65);
+        yaw += ((pose?.yaw ?? Math.sin(t * 0.8) * 0.06) - yaw) * smooth;
+        pitch += ((pose?.pitch ?? Math.sin(t * 2) * 0.025) - pitch) * smooth;
+        roll += ((pose?.roll ?? 0) - roll) * smooth;
+        head.rotation.set(pitch, yaw + Number(canvas.dataset.turn ?? 0), roll, "YXZ");
+        const update = head.userData.updateViewxFace as ViewxFaceUpdater;
+        update({
+          blink: pose?.blink ?? Math.max(0, 1 - Math.abs(t % 4 - 2) * 12),
+          gazeX: pose?.gazeX ?? 0,
+          smile: pose?.smile ?? 0.28,
+          mouth: pose?.mouth ?? (talking ? 0.42 + 0.29 * Math.sin(t * 24) : 0),
+        });
+        const size = views.size > 6 ? 192 : 448;
+        if (renderer.domElement.width !== size) renderer.setSize(size, size, false);
+        if (canvas.width !== size) canvas.width = canvas.height = size;
+        scene.add(rig);
+        renderer.render(scene, camera);
+        ctx.clearRect(0, 0, size, size);
+        ctx.drawImage(renderer.domElement, 0, 0);
+        canvas.dataset.preset = persona.id;
+      } catch {
+        views.delete(draw);
+        failed();
+      } finally {
+        if (rig) scene.remove(rig);
+      }
+    };
+    views.add(draw);
+    if (views.size === 1) loop = requestAnimationFrame(tick);
+    return () => {
+      observer?.disconnect();
+      views.delete(draw);
+      if (views.size) return;
+      cancelAnimationFrame(loop);
+      for (const rig of rigs.values()) disposeViewxSafe(rig);
+      renderer.dispose();
+      renderer.forceContextLoss();
+      shared = undefined;
+    };
+  };
+}
+
+let shared: ReturnType<typeof studio> | undefined;
+export function mountPortrait(view: Portrait) {
+  shared ??= studio();
+  return shared(view);
+}

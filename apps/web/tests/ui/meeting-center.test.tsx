@@ -92,6 +92,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("独立会议中心", () => {
+  it("V2 是独立的数字人快速会议，保留原视频入口", async () => {
+    render(<MeetingCenter {...props} />);
+    await screen.findByTestId("empty");
+    click("open-quick-v2");
+    expect(props.open).toHaveBeenCalledWith({ roomId: "", name: "快速会议 V2", mode: "video", avatarV2: true });
+    click("open-quick");
+    expect(props.open).toHaveBeenLastCalledWith({ roomId: "", name: "快速会议", mode: "video" });
+  });
   it("allows a global lookup while the local agenda loads, retaining matching chat access", async () => {
     const ui = render(<MeetingCenter {...props} liveStatus="loading" />);
     await screen.findByTestId("empty");
