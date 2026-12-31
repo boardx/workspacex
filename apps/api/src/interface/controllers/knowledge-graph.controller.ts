@@ -19,6 +19,13 @@ import { applyHumanAction, setTodoStatus } from "../../application/knowledge-gra
 import {
   CITATION_CORRECTION_PORT, CLAIM_EXPIRY_PORT, type CitationCorrectionPort, type ClaimExpiryPort,
 } from "../../application/knowledge-graph/citation-ports";
+import {
+  KG_COMMITMENT_TASK_ALIGNMENT_PORT,
+  alignPersonalCommitmentsWithTasks,
+  setClaimEventInterval,
+  setPersonalCommitmentTaskLink,
+  type CommitmentTaskAlignmentPort,
+} from "../../application/knowledge-graph/align-personal-commitments";
 import { correctCitation, getCitationMetrics } from "../../application/knowledge-graph/correct-citation";
 import { undoAutoPersonalCopy } from "../../application/knowledge-graph/auto-copy-decisions";
 import { listPromotionNominations, promoteToPersonal } from "../../application/knowledge-graph/promote-to-personal";
@@ -63,6 +70,9 @@ import { CurrentPrincipal } from "../current-principal.decorator";
 
 @Controller()
 export class KnowledgeGraphController {
+  /** PB15（#8965）承诺与真实看板任务对齐。生产合成必定注入；只测别的接口的构造点不给时回 503。 */
+  @Optional() @Inject(KG_COMMITMENT_TASK_ALIGNMENT_PORT) private readonly commitmentAlignment?: CommitmentTaskAlignmentPort;
+
   constructor(
     @Inject(IDENTITY_REPOSITORY) private readonly repo: IdentityRepository,
     @Inject(DECISION_ID_FACTORY) private readonly ids: DecisionIdFactory,
@@ -220,6 +230,94 @@ export class KnowledgeGraphController {
       { ...this.deps, actions: this.actions, newId: newKgId },
       { ...v, threadId, basedOnRevision: parsed.data.basedOnRevision, action: parsed.data.action },
     ));
+  }
+
+  /** PB15（#8965）setClaimEventInterval —— 确认或改期承诺/决定持续时段（零看板任务副作用） */
+  @Put("/knowledge-graph/claims/:claimId/event-interval")
+  claimEventInterval(
+    @CurrentPrincipal() principal: Principal,
+    @Param("claimId") claimId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = KG.knowledgeGraph.setClaimEventInterval.in.safeParse({
+      ...((body ?? {}) as object),
+      claimId,
+    });
+    if (!parsed.success) throw new BadRequestException({ reasonCode: "KG_INVALID_REQUEST" });
+    if (!this.commitmentAlignment || !this.projectList || !this.projectAiSettings) {
+      throw new ServiceUnavailableException("commitment_alignment_unavailable");
+    }
+    const alignDeps = {
+      ...this.deps,
+      commitmentAlignment: this.commitmentAlignment,
+      projectList: this.projectList,
+      projectAiSettings: this.projectAiSettings,
+      newActionId: () => newKgId("act"),
+    };
+    return this.run(principal, (v) =>
+      setClaimEventInterval(alignDeps, {
+        ...v,
+        actorKind: "human",
+        input: parsed.data,
+      }),
+    );
+  }
+
+  /** PB15（#8965）setPersonalCommitmentTaskLink —— 关联（或解除关联）承诺到可见看板任务 ID */
+  @Put("/knowledge-graph/personal/claims/:claimId/task-link")
+  commitmentTaskLink(
+    @CurrentPrincipal() principal: Principal,
+    @Param("claimId") claimId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = KG.knowledgeGraph.setPersonalCommitmentTaskLink.in.safeParse({
+      ...((body ?? {}) as object),
+      claimId,
+    });
+    if (!parsed.success) throw new BadRequestException({ reasonCode: "KG_INVALID_REQUEST" });
+    if (!this.commitmentAlignment || !this.projectList || !this.projectAiSettings) {
+      throw new ServiceUnavailableException("commitment_alignment_unavailable");
+    }
+    const alignDeps = {
+      ...this.deps,
+      commitmentAlignment: this.commitmentAlignment,
+      projectList: this.projectList,
+      projectAiSettings: this.projectAiSettings,
+      newActionId: () => newKgId("act"),
+    };
+    return this.run(principal, (v) =>
+      setPersonalCommitmentTaskLink(alignDeps, {
+        ...v,
+        actorKind: "human",
+        claimId: parsed.data.claimId,
+        taskId: parsed.data.taskId,
+      }),
+    );
+  }
+
+  /** PB15（#8965）alignPersonalCommitmentsWithTasks —— 对齐承诺与「我的今天」实时看板任务 */
+  @Post("/knowledge-graph/personal/commitments/align")
+  @HttpCode(200)
+  alignPersonalCommitments(@CurrentPrincipal() principal: Principal, @Body() body: unknown) {
+    const parsed = KG.knowledgeGraph.alignPersonalCommitmentsWithTasks.in.safeParse(body ?? {});
+    if (!parsed.success) throw new BadRequestException({ reasonCode: "KG_INVALID_REQUEST" });
+    if (!this.commitmentAlignment || !this.projectList || !this.projectAiSettings) {
+      throw new ServiceUnavailableException("commitment_alignment_unavailable");
+    }
+    const alignDeps = {
+      ...this.deps,
+      commitmentAlignment: this.commitmentAlignment,
+      projectList: this.projectList,
+      projectAiSettings: this.projectAiSettings,
+      newActionId: () => newKgId("act"),
+    };
+    return this.run(principal, (v) =>
+      alignPersonalCommitmentsWithTasks(alignDeps, {
+        ...v,
+        actorKind: "human",
+        input: parsed.data,
+      }),
+    );
   }
 
   /** UC-KG-5 promoteToPersonal —— 「记到我的长期记忆」（逐条部分成功） */
