@@ -347,9 +347,10 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
         const { release } = lease;
         try {
           if (guest) {
+            const devices: [camera?: MeetingCamera, preset?: string] =
+              intent.avatarV2 ? [undefined, intent.avatarPreset] : [];
             const call = new MeetingCall(guest.token, guest.userId, lease.client, meeting, stream, false,
-              (report, reason) => finished(undefined, report ? "会议已结束。" : reason),
-              ...(intent.avatarV2 ? [undefined, intent.avatarPreset] as const : [] as const));
+              (report, reason) => finished(undefined, report ? "会议已结束。" : reason), ...devices);
             return { guestToken: guest.token, call, client: lease.client, release, mirror: mirrorPreview };
           }
           const call = new MeetingCall(token, selfId, lease.client, meeting, stream, record, finished, camera, intent.avatarPreset);
