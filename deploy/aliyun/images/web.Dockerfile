@@ -28,7 +28,8 @@ RUN --network=none --mount=type=cache,id=workspacex-contracts-tsc-v1,target=/var
  && printf typechecked > /contracts-typecheck.ok
 
 FROM build-dependencies AS builder
-# Build the embedded app before copying workspace sources.
+# AIDT imports @repo/contracts/aidt-cover. Keep unrelated workspace edits out of this layer.
+COPY packages/contracts/src/aidt-cover.ts ./packages/contracts/src/
 COPY apps/aidt-studio ./apps/aidt-studio
 RUN --network=none pnpm --filter @workspacex/aidt-studio build
 COPY packages ./packages
