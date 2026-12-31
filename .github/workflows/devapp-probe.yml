@@ -1,11 +1,4 @@
-# devapp 能力探针 —— **只读**，用来回答「coord-main 在那台机器上到底能做什么」。
-#
-# 背景：devapp 同时是 self-hosted runner `devapp-x64`。人类 2026-08-05 指示
-# 「跳过我，不要等我，你自己要有能力解决，我只是给你做配置好权限」。
-# 要自己解，先得知道边界在哪 —— 而边界只能实测，不能猜。
-#
-# ⚠ 本工作流**不写任何东西**：没有 install / rm / psql 写操作 / systemctl。
-#   它只回答四个问题，每个都附带正样本以证明探针本身有效。
+# Manual Devapp diagnostics. Write operations require explicit maintenance mode and a reviewed snapshot.
 name: devapp-probe
 
 on:
@@ -14,6 +7,8 @@ on:
     paths:
       - .github/workflows/devapp-probe.yml
       - .harness/scripts/vm/devapp-runtime-check.*
+      - .harness/scripts/vm/devapp-runtime-maintenance.*
+      - apps/api/scripts/provision-platform-org-catalog.mjs
       - .harness/scripts/vm/tests/test_devapp_runtime_check.py
       - .harness/scripts/vm/asr-accounting-probe.py
       - .harness/scripts/vm/repair-asr-credit-tariffs.py
@@ -21,9 +16,18 @@ on:
   workflow_dispatch:
     inputs:
       runtime_check:
-        description: Read-only Devapp image pricing and organization directory health
+        description: Select Devapp runtime tools (defaults to read-only)
         type: boolean
         default: false
+      runtime_action:
+        description: Devapp maintenance requires runtime_check and a separately reviewed snapshot for apply
+        type: choice
+        options: [check, catalog-dry-run, catalog-apply, prices-dry-run, prices-apply]
+        default: check
+      runtime_expected:
+        description: Reviewed dry-run snapshot for exactly one Devapp operation
+        type: string
+        default: ''
       asr_accounting:
         description: Safe aggregate ASR accounting diagnosis only
         type: boolean
@@ -49,6 +53,9 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.runtime_check && !inputs.asr_accounting && inputs.asr_repair_action == 'none' && inputs.target_environment == 'devapp' }}
     runs-on: [self-hosted, linux, x64, workspacex]
     environment: devapp
+    concurrency:
+      group: workspacex-devapp-deploy
+      cancel-in-progress: false
     permissions:
       contents: read
     timeout-minutes: 3
@@ -56,7 +63,13 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - run: python3 -I -B .harness/scripts/vm/devapp-runtime-check.py
+      - if: inputs.runtime_action == 'check'
+        run: python3 -I -B .harness/scripts/vm/devapp-runtime-check.py
+      - if: inputs.runtime_action != 'check'
+        env:
+          RUNTIME_ACTION: ${{ inputs.runtime_action }}
+          RUNTIME_EXPECTED: ${{ inputs.runtime_expected }}
+        run: python3 -I -B .harness/scripts/vm/devapp-runtime-maintenance.py
 
   asr-credit-repair:
     if: ${{ github.event_name == 'workflow_dispatch' && !inputs.runtime_check && inputs.asr_repair_action != 'none' && inputs.target_environment == 'devapp' }}
