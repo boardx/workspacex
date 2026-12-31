@@ -2,14 +2,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { X, Bug, Lightbulb, Check, Loader2, ThumbsUp, Paperclip, FileText, PencilRuler, Maximize2, Minimize2, AlertTriangle, Pause } from "lucide-react";
+import { X, Bug, Lightbulb, Check, Loader2, ThumbsUp, Paperclip, FileText, PencilRuler, Maximize2, Minimize2, AlertTriangle } from "lucide-react";
 import { ApiError, getStoredSessionToken } from "@/lib/api-client";
 import { describeFailure as describeGenericFailure } from "@/lib/design-failure";
 import { useAsrDraft } from "@/lib/use-asr-draft";
 import { useAudioInputDevices } from "@/lib/use-audio-input-devices";
 import { useComposerVoiceSession, SILENCE_AUTO_PAUSE_AFTER_SECONDS } from "@/lib/use-composer-voice-session";
-import { ComposerVoiceControl, formatElapsed } from "@/components/chat/chat-composer-voice-control";
-import { ComposerStatusBar, voiceErrorStatus, type ComposerStatusAction } from "@/components/chat/chat-composer-status-bar";
+import { ComposerVoiceControl } from "@/components/chat/chat-composer-voice-control";
+import { ComposerStatusBar, voiceErrorStatus } from "@/components/chat/chat-composer-status-bar";
 import {
   FEEDBACK_ATTACHMENT_ACCEPT,
   FEEDBACK_ATTACHMENT_LIMIT,
@@ -296,7 +296,7 @@ export function FeedbackDialog({
     sessionToken: getStoredSessionToken() ?? "",
     deviceId: micDevices.selectedDeviceId ?? undefined,
   });
-  /** 复用 chat composer 的分段胶囊按钮 + 底部状态栏组件与语音会话状态机，不维护第二套录音 UI。 */
+  /** 与聊天输入框共用录音控件和语音会话。 */
   const voice = useComposerVoiceSession(speech, {
     setDraft: (text) => updateDetail(text),
     getDraft: () => detailRef.current,
@@ -334,15 +334,8 @@ export function FeedbackDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在 `voice.phase` 落到 done 的边沿触发，正文只在触发那一刻读一次快照（ref）。
   }, [voice.phase]);
 
-  /**
-   * 录音状态栏——与 chat composer 同一份文案/操作模式（`copilotkit-v2-panel-body.tsx`
-   * 的 `composerStatusBar` 计算），只是砍掉本弹层用不到的两态（`stopping` 这里合并进
-   * "整理中" 展示、`agent.isRunning`/附件上传中那两条属于 chat 场景不适用）。
-   * `done` 态本弹层不需要单独一条状态栏——「已转录」之后紧接着就是 `structuring`
-   * 把它整理进 review 阶段的字段，用户看到的是字段本身，不是再多一条「已转录 N 字」。
-   */
+  // 录音和暂停时直接在输入框内操作，仅在连接、异常或整理时补充提示。
   const voiceStatusBar: React.ReactNode = (() => {
-    const chars = voice.transcribedChars;
     if (voice.phase === "connecting") {
       return (
         <ComposerStatusBar tone="neutral" testId="feedback-voice-connecting" icon={<Loader2 className="h-4 w-4 animate-spin" />}
@@ -352,25 +345,10 @@ export function FeedbackDialog({
     }
     if (voice.phase === "listening" && voice.silenceHint) {
       return (
-        <ComposerStatusBar tone="warning" testId="feedback-voice-listening" icon={<AlertTriangle className="h-4 w-4" />}
+        <ComposerStatusBar tone="warning" testId="feedback-voice-silence" icon={<AlertTriangle className="h-4 w-4" />}
           title={t("chatComposer.voiceSilent", { seconds: voice.silentSeconds })}
           description={t("chatComposer.voiceSilentHint") + (voice.autoPause ? t("chatComposer.voiceAutoPauseHint", { seconds: SILENCE_AUTO_PAUSE_AFTER_SECONDS }) : "")}
-          actions={[
-            { label: t("chatComposer.changeMicrophone"), onClick: voice.requestDeviceMenu, testId: "feedback-voice-switch-device" },
-            { label: t("chatComposer.stop"), onClick: voice.finish, variant: "solid-destructive", testId: "feedback-voice-stop" },
-          ]} />
-      );
-    }
-    if (voice.phase === "listening") {
-      return (
-        <ComposerStatusBar tone="destructive" testId="feedback-voice-listening"
-          icon={<span className="h-2 w-2 animate-pulse rounded-pill bg-destructive" />}
-          title={t("chatComposer.voiceListening", { elapsed: formatElapsed(voice.totalSeconds) })}
-          description={t("feedbackOverlay.voice.listeningHint", { count: chars })}
-          actions={[
-            { label: t("chatComposer.pause"), onClick: voice.pause, testId: "feedback-voice-pause" },
-            { label: t("chatComposer.stop"), onClick: voice.finish, variant: "solid-destructive", testId: "feedback-voice-stop" },
-          ]} />
+          actions={[{ label: t("chatComposer.changeMicrophone"), onClick: voice.requestDeviceMenu, testId: "feedback-voice-switch-device" }]} />
       );
     }
     if (voice.phase === "stopping" || structuring) {
@@ -378,18 +356,6 @@ export function FeedbackDialog({
         <ComposerStatusBar tone="neutral" testId="feedback-voice-stopping" icon={<Loader2 className="h-4 w-4 animate-spin" />}
           title={voice.phase === "stopping" ? t("chatComposer.voiceStopping") : t("feedbackOverlay.voice.structuring")}
           description={voice.phase === "stopping" ? t("chatComposer.voiceStoppingHint") : undefined} />
-      );
-    }
-    if (voice.phase === "paused") {
-      return (
-        <ComposerStatusBar tone="neutral" testId="feedback-voice-paused" icon={<Pause className="h-4 w-4" />}
-          title={t("chatComposer.voicePaused", { elapsed: formatElapsed(voice.totalSeconds) })}
-          description={t("chatComposer.voicePausedHint", { count: chars })}
-          actions={[
-            { label: t("chatComposer.discard"), onClick: voice.discard, testId: "feedback-voice-cancel" },
-            { label: t("chatComposer.continue"), onClick: voice.start, testId: "feedback-voice-resume" },
-            { label: t("chatComposer.done"), onClick: voice.finish, variant: "solid", testId: "feedback-voice-finish" },
-          ]} />
       );
     }
     if (voice.phase === "error") {
@@ -550,17 +516,19 @@ export function FeedbackDialog({
     onClose();
   }, [draftKey, kind, onClose, tagDraft, tags]);
 
-  // Esc 关闭挂在 window 上，焦点在遮罩或输入框内外都能命中，并走 handleClose 保留未发送草稿。
+  // 先退出截图或预览。录音中 Esc 与麦克风按钮的快捷键提示一致，停止录音并保留编辑窗口。
+  const stopRecording = voice.phase === "listening" ? voice.finish : null;
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.defaultPrevented || e.repeat) return;
       if (screenshotActive) cancelScreenshot();
       else if (preview) setPreview(null);
+      else if (stopRecording) stopRecording();
       else handleClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [handleClose, preview, screenshotActive, cancelScreenshot]);
+  }, [handleClose, preview, screenshotActive, cancelScreenshot, stopRecording]);
 
   const canSubmit = title.trim() !== "" && detail.trim() !== "" && detail.length <= DETAIL_MAX
     && !busy && !draftBusy && !screenshotActive && attachments.every(a => a.status === "done");
@@ -870,23 +838,53 @@ export function FeedbackDialog({
                   </Button>
                 )}
               </div>
-              <textarea
-                id="feedback-detail-input"
-                ref={detailInputRef}
-                value={detail}
-                maxLength={DETAIL_MAX}
-                onChange={(e) => { updateDetail(e.target.value); setTemplateNotice(null); }}
-                rows={stage === "compose" ? 8 : 6}
-                placeholder={
-                  stage === "compose"
-                    ? t("feedbackOverlay.compose.placeholder")
-                    : kind === "缺陷"
-                      ? t("feedbackOverlay.review.bugPlaceholder")
-                      : t("feedbackOverlay.review.requestPlaceholder")
-                }
-                data-testid="feedback-detail-input"
-                className="resize-y rounded-md border border-border-subtle bg-panel p-2 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
+              <div
+                data-testid="feedback-detail-composer"
+                className="flex flex-col rounded-md border border-border-subtle bg-panel focus-within:ring-2 focus-within:ring-ring"
+              >
+                <textarea
+                  id="feedback-detail-input"
+                  ref={detailInputRef}
+                  value={detail}
+                  maxLength={DETAIL_MAX}
+                  onChange={(e) => { updateDetail(e.target.value); setTemplateNotice(null); }}
+                  rows={stage === "compose" ? 6 : 4}
+                  placeholder={
+                    stage === "compose"
+                      ? t("feedbackOverlay.compose.placeholder")
+                      : kind === "缺陷"
+                        ? t("feedbackOverlay.review.bugPlaceholder")
+                        : t("feedbackOverlay.review.requestPlaceholder")
+                  }
+                  data-testid="feedback-detail-input"
+                  className="min-h-20 w-full resize-y bg-transparent p-2 text-13 focus-visible:outline-none focus-visible:ring-0"
+                />
+                <div className="flex items-center justify-end gap-2 px-2 pb-2 [container-type:inline-size]">
+                  <p className="min-w-0 flex-1 text-11 text-muted-foreground [@container(max-width:27rem)]:sr-only">
+                    {t("feedbackOverlay.voice.guidance")}
+                  </p>
+                  <ComposerVoiceControl
+                    status={speech.status}
+                    phase={voice.phase}
+                    elapsedSeconds={voice.totalSeconds}
+                    level={speech.level}
+                    inline={voice.phase === "listening" || voice.phase === "paused"
+                      ? { ...voice, error: speech.error, errorReason: speech.errorReason }
+                      : undefined}
+                    disabled={structuring}
+                    onStart={voice.start}
+                    onStop={voice.finish}
+                    onResume={voice.start}
+                    onRequireSession={() => true}
+                    devices={micDevices.devices}
+                    selectedDeviceId={micDevices.selectedDeviceId}
+                    onSelectDevice={micDevices.select}
+                    autoPause={voice.autoPause}
+                    onAutoPauseChange={voice.setAutoPause}
+                    deviceMenuRequest={voice.deviceMenuRequest}
+                  />
+                </div>
+              </div>
               {templateNotice !== null && (
                 <p className="text-11 text-destructive" data-testid="feedback-template-notice">{t("feedbackOverlay.template.full", {
                   count: templateNotice,
@@ -896,36 +894,6 @@ export function FeedbackDialog({
                     .map(field => feedbackStructuredFieldLabel(field, locale)).join("/"),
                 })}</p>
               )}
-            </div>
-
-            {/* FB-5——语音输入：**复用 chat composer 同一套组件**（分段胶囊按钮 + 底部状态栏），
-                不再是本文件自己攒的一份，见上方 `voice` hook 头注。 */}
-            <div className="flex flex-col gap-1.5">
-              <div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-center [&>div]:shrink-0">
-                <p className="text-11 text-muted-foreground">
-                  {t("feedbackOverlay.voice.guidance")}
-                </p>
-                <ComposerVoiceControl
-                  status={speech.status}
-                  phase={voice.phase}
-                  elapsedSeconds={voice.totalSeconds}
-                  level={speech.level}
-                  disabled={structuring}
-                  onStart={voice.start}
-                  onStop={voice.finish}
-                  onResume={voice.start}
-                  // 本弹层不像 chat composer 那样必须先有一条会话线程才谈得上"录音"——
-                  // 未登录时点开始，`useAsrDraft` 自然会在真正连接时报出鉴权失败
-                  // （同它此前的既有行为），这里不重复加一道前置拦截。
-                  onRequireSession={() => true}
-                  devices={micDevices.devices}
-                  selectedDeviceId={micDevices.selectedDeviceId}
-                  onSelectDevice={micDevices.select}
-                  autoPause={voice.autoPause}
-                  onAutoPauseChange={voice.setAutoPause}
-                  deviceMenuRequest={voice.deviceMenuRequest}
-                />
-              </div>
               {voiceStatusBar !== null && (
                 <div className="overflow-hidden rounded-md">{voiceStatusBar}</div>
               )}
@@ -1180,7 +1148,7 @@ export function FeedbackDialog({
           </>
         )}
       </div>
-      {screenshot.preview}
+      {screenshot.overlay}
       {/* issue #2679 ③——点开待提交附件的预览；本地 blob URL 已经在浏览器里，不需要再发请求。 */}
       {preview !== null && (
         <Modal

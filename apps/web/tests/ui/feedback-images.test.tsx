@@ -3,16 +3,17 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FeedbackProvider } from "@/components/feedback/feedback-provider";
 import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { FEEDBACK_ATTACHMENT_LIMIT } from "@/lib/live-feedback";
-import { captureFeedback, screenshotFile } from "@/components/feedback/capture-feedback";
+import { captureFeedback } from "@/components/feedback/capture-feedback";
 
 const ports = vi.hoisted(() => ({ api: vi.fn(), upload: vi.fn(), auth: vi.fn() }));
 vi.mock("@/lib/api-client", async load => ({ ...(await load<typeof import("@/lib/api-client")>()), apiRequest: ports.api }));
 vi.mock("@/lib/live-feedback", async load => ({ ...(await load<typeof import("@/lib/live-feedback")>()), uploadFeedbackAttachment: ports.upload }));
 vi.mock("@/components/session/session-provider", () => ({ useOptionalSession: ports.auth }));
-vi.mock("@/components/feedback/capture-feedback", () => ({ captureFeedback: vi.fn(), screenshotFile: vi.fn() }));
+vi.mock("@/components/feedback/capture-feedback", () => ({ captureFeedback: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/share/chat/private-token", useRouter: () => ({ push: vi.fn() }) }));
 
 const image = new File(["sample"], "paste.png", { type: "image/png" });
+const screenshot = new File(["png"], "screenshot.png", { type: "image/png" });
 const revoke = vi.fn();
 const app = () => (
   <FeedbackProvider floating>
@@ -22,6 +23,15 @@ const app = () => (
   </FeedbackProvider>
 );
 const byId = screen.getByTestId;
+
+function drag(target: string, x: number, y: number, endX: number, endY: number) {
+  const surface = byId("feedback-screenshot-area");
+  const pointer = { pointerId: 1, button: 0 };
+  fireEvent.pointerDown(byId(target), { ...pointer, clientX: x, clientY: y });
+  fireEvent.pointerMove(surface, { ...pointer, clientX: endX, clientY: endY });
+  fireEvent.pointerUp(surface, { ...pointer, clientX: endX, clientY: endY });
+}
+
 beforeEach(() => {
   ports.auth.mockReturnValue({ status: "authenticated", session: { userId: "one", currentOrgId: "org" } });
   ports.upload.mockImplementation(async () => ({ attachmentId: "id-" + ports.upload.mock.calls.length }));
@@ -73,13 +83,17 @@ it("keeps text paste intact, uploads one copy per pasted image, and submits all 
   expect(fireEvent.paste(input, { clipboardData: { files: [image], items } })).toBe(false);
   fireEvent.change(byId("feedback-attachment-input"), { target: { files: [image] } });
   expect(ports.upload).toHaveBeenCalledTimes(2);
-  vi.mocked(captureFeedback).mockResolvedValue(document.createElement("canvas"));
-  vi.mocked(screenshotFile).mockResolvedValue(new File(["png"], "screenshot.png", { type: "image/png" }));
+  vi.mocked(captureFeedback).mockResolvedValue(screenshot);
   fireEvent.click(byId("feedback-screenshot"));
-  await screen.findByTestId("feedback-screenshot-preview");
+  fireEvent.click(byId("feedback-screenshot-full"));
+  expect(captureFeedback).not.toHaveBeenCalled();
   expect(ports.upload).toHaveBeenCalledTimes(2);
   fireEvent.click(byId("feedback-screenshot-confirm"));
   await waitFor(() => expect(ports.upload).toHaveBeenCalledTimes(3));
+  expect(captureFeedback).toHaveBeenCalledWith({
+    x: 0, y: 0, width: window.innerWidth, height: window.innerHeight,
+  }, expect.any(AbortSignal));
+  expect(ports.upload).toHaveBeenLastCalledWith(screenshot, screenshot.type);
   expect(revoke).not.toHaveBeenCalled();
   fireEvent.click(byId("feedback-proceed-review"));
   fireEvent.click(await screen.findByTestId("feedback-submit"));
@@ -89,9 +103,29 @@ it("keeps text paste intact, uploads one copy per pasted image, and submits all 
   await waitFor(() => expect(revoke).toHaveBeenCalledTimes(3));
 });
 
-it("hides the whole backdrop by default, restores after cancellation, and allows including the dialog without losing the draft", async () => {
-  let finish!: (frame: HTMLCanvasElement) => void;
-  vi.mocked(captureFeedback).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+it("draws, moves and resizes on the page and renders only the final selection after confirmation", async () => {
+  vi.mocked(captureFeedback).mockResolvedValue(screenshot);
+  render(app());
+  fireEvent.click(byId("floating-feedback-button"));
+  fireEvent.click(byId("feedback-screenshot"));
+  expect(byId("feedback-screenshot-overlay")).toHaveAttribute("data-html2canvas-ignore");
+  expect(screen.queryByTestId("feedback-screenshot-confirm")).toBeNull();
+  drag("feedback-screenshot-area", 300, 250, 100, 50);
+  expect(byId("feedback-screenshot-selection")).toHaveStyle({ left: "100px", top: "50px", width: "200px", height: "200px" });
+  drag("feedback-screenshot-selection", 160, 120, 180, 150);
+  drag("feedback-screenshot-handle-se", 320, 280, 400, 310);
+  expect(byId("feedback-screenshot-selection")).toHaveStyle({ left: "120px", top: "80px", width: "280px", height: "230px" });
+  expect(captureFeedback).not.toHaveBeenCalled();
+  expect(ports.upload).not.toHaveBeenCalled();
+  fireEvent.click(byId("feedback-screenshot-confirm"));
+  await waitFor(() => expect(ports.upload).toHaveBeenCalledTimes(1));
+  expect(captureFeedback).toHaveBeenCalledTimes(1);
+  expect(captureFeedback).toHaveBeenCalledWith({ x: 120, y: 80, width: 280, height: 230 }, expect.any(AbortSignal));
+  expect(screen.queryByTestId("feedback-screenshot-overlay")).toBeNull();
+  expect(byId("feedback-dialog-backdrop")).toBeVisible();
+});
+
+it("hides the whole backdrop by default and restores the draft on cancel in either mode", () => {
   render(app());
   fireEvent.click(byId("floating-feedback-button"));
   const input = byId("feedback-detail-input");
@@ -99,16 +133,54 @@ it("hides the whole backdrop by default, restores after cancellation, and allows
   for (const hidden of [true, false]) {
     if (!hidden) fireEvent.click(byId("feedback-screenshot-hide"));
     fireEvent.click(byId("feedback-screenshot"));
-    expect(byId("feedback-dialog-backdrop").classList.contains("opacity-0")).toBe(hidden);
-    await act(async () => finish(document.createElement("canvas")));
-    fireEvent.click(byId("feedback-screenshot-cancel"));
+    const backdrop = byId("feedback-dialog-backdrop");
+    expect(backdrop.classList.contains("opacity-0")).toBe(hidden);
+    expect(backdrop.hasAttribute("data-html2canvas-ignore")).toBe(hidden);
+    drag("feedback-screenshot-area", 20, 10, 200, 120);
+    if (hidden) fireEvent.click(byId("feedback-screenshot-cancel"));
+    else fireEvent.keyDown(byId("feedback-screenshot-overlay"), { key: "Escape" });
+    expect(screen.queryByTestId("feedback-screenshot-overlay")).toBeNull();
     expect(byId("feedback-dialog-backdrop")).toBeVisible();
+    expect(byId("feedback-dialog-backdrop")).not.toHaveAttribute("data-html2canvas-ignore");
     expect(input).toHaveValue("Unsaved");
   }
-  vi.mocked(captureFeedback).mockRejectedValue(new DOMException("Denied", "NotAllowedError"));
-  fireEvent.click(byId("feedback-screenshot-hide"));
+  expect(captureFeedback).not.toHaveBeenCalled();
+  expect(ports.upload).not.toHaveBeenCalled();
+});
+
+it("does not capture an empty or reset selection and ignores late results after cancellation", async () => {
+  let finish!: (file: File) => void;
+  vi.mocked(captureFeedback).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  render(app());
+  fireEvent.click(byId("floating-feedback-button"));
   fireEvent.click(byId("feedback-screenshot"));
-  expect(await screen.findByText(/截图已取消/)).toBeVisible();
+  drag("feedback-screenshot-area", 12, 12, 12, 100);
+  expect(screen.queryByTestId("feedback-screenshot-confirm")).toBeNull();
+  fireEvent.click(byId("feedback-screenshot-full"));
+  fireEvent.click(byId("feedback-screenshot-reset"));
+  expect(screen.queryByTestId("feedback-screenshot-confirm")).toBeNull();
+  expect(captureFeedback).not.toHaveBeenCalled();
+  drag("feedback-screenshot-area", 100, 80, 220, 180);
+  fireEvent.click(byId("feedback-screenshot-confirm"));
+  expect(byId("feedback-screenshot-confirm")).toBeDisabled();
+  fireEvent.click(byId("feedback-screenshot-cancel"));
+  expect(vi.mocked(captureFeedback).mock.calls[0]?.[1].aborted).toBe(true);
+  await act(async () => finish(screenshot));
+  expect(ports.upload).not.toHaveBeenCalled();
+  expect(byId("feedback-dialog-backdrop")).toBeVisible();
+});
+
+it("restores the draft and offers retry after a failed capture without uploading anything", async () => {
+  vi.mocked(captureFeedback).mockRejectedValue(new Error("Could not encode screenshot"));
+  render(app());
+  fireEvent.click(byId("floating-feedback-button"));
+  fireEvent.change(byId("feedback-detail-input"), { target: { value: "Unsaved" } });
+  fireEvent.click(byId("feedback-screenshot"));
+  fireEvent.click(byId("feedback-screenshot-full"));
+  fireEvent.click(byId("feedback-screenshot-confirm"));
+  expect(await screen.findByText(/未能截图/)).toBeVisible();
+  expect(byId("feedback-detail-input")).toHaveValue("Unsaved");
+  expect(byId("feedback-screenshot")).toBeEnabled();
   expect(ports.upload).not.toHaveBeenCalled();
 });
 
