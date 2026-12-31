@@ -1,3 +1,5 @@
+import { paintMarks, type Mark } from "./snip-marks";
+
 /** Coordinates in CSS pixels relative to the visible viewport, before device scaling. */
 export type CaptureArea = { x: number; y: number; width: number; height: number };
 
@@ -35,19 +37,28 @@ function normalizeColors(doc: Document) {
   changes.forEach(apply => apply());
 }
 
-// The renderer draws a textarea as one line starting at its first character.
-// Let the cloned browser layout wrap and clip it to the actual visible lines.
-function preserveTextareas(doc: Document) {
+// html2canvas treats form controls as single-line native widgets. Let the
+// browser lay out their visible text so scrolling and placeholders survive.
+function preserveFields(doc: Document) {
   const view = doc.defaultView;
   if (!view) return;
-  doc.querySelectorAll("textarea").forEach(input => {
+  const fields = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="checkbox"]:not(:checked)';
+  doc.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(fields).forEach(input => {
     if (!input.offsetWidth || !input.offsetHeight) return;
     const text = doc.createElement("div");
     const style = view.getComputedStyle(input);
+    const checkbox = input.type === "checkbox";
+    if (checkbox && style.appearance !== "none") return;
     for (const name of Array.from(style)) text.style.setProperty(name, style.getPropertyValue(name));
     text.style.overflow = "hidden";
-    text.textContent = input.value || input.placeholder;
-    if (!input.value) text.style.color = view.getComputedStyle(input, "::placeholder").color;
+    if (!checkbox) {
+      text.textContent = input.value || input.placeholder;
+      if (!input.value) text.style.color = view.getComputedStyle(input, "::placeholder").color;
+      if (input.type !== "textarea") {
+        text.style.whiteSpace = "pre";
+        text.style.lineHeight = Math.max(0, input.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) + "px";
+      }
+    }
     const { scrollLeft, scrollTop } = input;
     input.replaceWith(text);
     text.scrollLeft = scrollLeft;
@@ -55,30 +66,74 @@ function preserveTextareas(doc: Document) {
   });
 }
 
-/** Render only the confirmed area. No screen-sharing session or intermediate full-screen image. */
-export async function captureFeedback(area: CaptureArea, signal: AbortSignal): Promise<File> {
+export type SnipFrame = { source: HTMLCanvasElement; scale: number };
+
+/** One local, viewport-sized surface. No sharing session and no intermediate file. */
+export async function freezeFeedback(signal: AbortSignal): Promise<SnipFrame> {
   signal.throwIfAborted();
-  if (area.width <= 0 || area.height <= 0) throw new Error("Empty selection");
   const { default: html2canvas } = await import("html2canvas");
   signal.throwIfAborted();
   let frame: Element | null = null;
-  const canvas = await html2canvas(document.documentElement, {
-    x: window.scrollX + area.x,
-    y: window.scrollY + area.y,
-    width: area.width,
-    height: area.height,
-    scale: Math.min(window.devicePixelRatio, 2),
+  const scale = Math.min(window.devicePixelRatio, 2);
+  const source = await html2canvas(document.documentElement, {
+    x: window.scrollX,
+    y: window.scrollY,
+    width: window.innerWidth,
+    height: window.innerHeight,
+    scale,
     logging: false,
     useCORS: true,
+    imageTimeout: 5000,
     onclone(doc) {
       frame = doc.defaultView?.frameElement ?? null;
       signal.throwIfAborted();
       doc.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach(input => { input.value = ""; });
       normalizeColors(doc);
-      preserveTextareas(doc);
+      preserveFields(doc);
     },
   }).finally(() => frame?.remove()); // The library only cleans up after successful renders.
   signal.throwIfAborted();
+  // An image redirected across origins can taint a seemingly successful render.
+  // Reject here so the lens and encoder never operate on an unreadable canvas.
+  const context = source.getContext("2d");
+  if (!context) throw new Error("Canvas unavailable");
+  context.getImageData(0, 0, 1, 1);
+  return { source, scale };
+}
+
+export function pixelBounds(area: CaptureArea, scale: number) {
+  const left = Math.floor(area.x * scale);
+  const top = Math.floor(area.y * scale);
+  const width = Math.max(1, Math.floor((area.x + area.width) * scale) - left);
+  const height = Math.max(1, Math.floor((area.y + area.height) * scale) - top);
+  return { left, top, width, height };
+}
+
+/** Preview and PNG share the exact same crop, pixel rounding and markup renderer. */
+export function drawSelection(canvas: HTMLCanvasElement, area: CaptureArea, frame: SnipFrame, marks: readonly Mark[]) {
+  const { source, scale } = frame;
+  const { left, top, width, height } = pixelBounds(area, scale);
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas unavailable");
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.drawImage(source, left, top, width, height, 0, 0, width, height);
+  ctx.setTransform(scale, 0, 0, scale, -left, -top);
+  paintMarks(ctx, marks, source, scale);
+}
+
+export async function captureFeedback(
+  area: CaptureArea, signal: AbortSignal, frame: SnipFrame, marks: readonly Mark[],
+  preview?: HTMLCanvasElement | null,
+): Promise<File> {
+  signal.throwIfAborted();
+  if (area.width <= 0 || area.height <= 0) throw new Error("Empty selection");
+  // Encode the visible canvas directly. Redrawing can switch GPU/CPU rasterizers
+  // and change antialiasing at the edges of text, strokes and mosaic blocks.
+  const canvas = preview ?? document.createElement("canvas");
+  if (!preview) drawSelection(canvas, area, frame, marks);
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
   signal.throwIfAborted();
   if (!blob?.size) throw new Error("Could not encode screenshot");

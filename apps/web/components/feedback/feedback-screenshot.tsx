@@ -4,41 +4,16 @@ import { Scissors } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useI18n } from "@/lib/i18n/provider";
-import { captureFeedback, type CaptureArea } from "./capture-feedback";
 import { FeedbackSnippingOverlay } from "./feedback-snipping-overlay";
 
 export function useFeedbackScreenshot(addAttachments: (files: File[]) => void, disabled: boolean) {
   const { t } = useI18n();
   const [hideWindow, setHideWindow] = React.useState(true);
   const [active, setActive] = React.useState(false);
-  const [saving, setSaving] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
-  const request = React.useRef<AbortController | null>(null);
   const trigger = React.useRef<HTMLButtonElement>(null);
-
-  React.useEffect(() => () => request.current?.abort(), []);
-
-  const cancel = React.useCallback(() => {
-    request.current?.abort();
-    request.current = null;
-    setSaving(false);
-    setActive(false);
-  }, []);
-
-  async function confirm(area: CaptureArea) {
-    if (request.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setSaving(true);
-    try {
-      const file = await captureFeedback(area, controller.signal);
-      if (!controller.signal.aborted) addAttachments([file]);
-    } catch {
-      if (!controller.signal.aborted) setFailed(true);
-    } finally {
-      if (!controller.signal.aborted) cancel();
-    }
-  }
+  const cancel = React.useCallback(() => setActive(false), []);
+  const fail = React.useCallback(() => { setFailed(true); setActive(false); }, []);
 
   return {
     active,
@@ -60,7 +35,8 @@ export function useFeedbackScreenshot(addAttachments: (files: File[]) => void, d
       </>
     ),
     overlay: active && (
-      <FeedbackSnippingOverlay onCancel={cancel} onConfirm={confirm} saving={saving}
+      <FeedbackSnippingOverlay onCancel={cancel} onError={fail}
+        onAttach={file => { addAttachments([file]); cancel(); }}
         onRestoreFocus={() => trigger.current?.focus({ preventScroll: true })} />
     ),
   };
