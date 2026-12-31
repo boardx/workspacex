@@ -146,18 +146,26 @@ function instrument() {
   };
 }
 
-async function enter(page, index) {
+async function preview(page, index) {
+  const started = Date.now();
   const lobby = page.getByTestId("meeting-lobby");
+  step = "select avatar " + index;
   await lobby.locator(".ax-chooser select").selectOption(presets[index]);
+  step = "render avatar " + index;
   await lobby.locator('canvas[data-preset="' + presets[index] + '"]').waitFor();
+  step = "display name " + index;
   await lobby.getByTestId("meeting-display-name").fill("QA V2 " + (index + 1));
+  step = "microphone " + index;
   await lobby.getByTestId("lobby-mic").click();
   await lobby.locator('[data-testid="lobby-mic"][aria-pressed="true"]').waitFor();
   if (!index) {
+    step = "synthetic camera";
     await lobby.getByTestId("lobby-cam").click();
+    await lobby.locator('[data-testid="lobby-cam"][aria-pressed="true"]').waitFor();
+    step = "local face inference";
     await lobby.getByText("本机动捕中", { exact: true }).waitFor();
   }
-  await page.getByTestId("join-meeting").click();
+  console.log("preview ready", { index, ms: Date.now() - started });
 }
 
 async function measure(pages) {
@@ -188,6 +196,9 @@ async function verify(browser) {
     const page = await browser.newPage({
       locale: "zh-CN", viewport: { width: 1100, height: 780 }, serviceWorkers: "block",
       permissions: ["camera", "microphone"],
+      // Freeze idle blinking and head turns before taking the synthetic camera
+      // reference. The input still moves, and we require real inference on it.
+      reducedMotion: "reduce",
     });
     page.setDefaultTimeout(35000);
     await page.route("**/*", route => new URL(route.request().url()).origin === ORIGIN
@@ -209,20 +220,26 @@ async function verify(browser) {
   await host.waitForFunction(() => !!localStorage.getItem("wsx.sessionToken"));
   await host.waitForURL(url => url.pathname !== "/login", { waitUntil: "domcontentloaded" });
   if (new URL(host.url()).pathname !== "/workspace/meetings") await host.goto(home);
-  step = "V2 preview and local face inference";
+  step = "meeting center";
   await host.getByTestId("open-quick").waitFor();
+  step = "open V2";
   await host.getByTestId("open-quick-v2").click();
+  await preview(host, 0);
   let meetingId;
   try {
+    step = "create V2";
+    // Arm after WebGL, model loading and camera permission have completed.
     const started = host.waitForResponse(r => r.url() === ORIGIN + "/api/messaging/meetings/instant" &&
       r.request().method() === "POST").catch(() => undefined);
-    await enter(host, 0);
-    step = "create V2";
+    await host.getByTestId("join-meeting").click();
     const created = await started;
+    console.log("create status", created?.status() ?? 0);
     if (!created?.ok()) throw new Error();
     const room = await created.json();
-    if (!room.standalone || room.avatarV2 !== true || !/^[a-f0-9-]{36}$/.test(room.huddleId)) throw new Error();
+    if (!room.standalone || !/^[a-f0-9-]{36}$/.test(room.huddleId)) throw new Error();
     meetingId = room.huddleId;
+    if (room.avatarV2 !== true) throw new Error();
+    step = "host stage";
     await stage(host).waitFor();
     step = "invite";
     await host.getByTestId("meeting-invite").click();
@@ -235,10 +252,12 @@ async function verify(browser) {
     await second.goto(home, { waitUntil: "domcontentloaded" });
     await second.getByTestId("guest-code").fill(code);
     await second.getByTestId("guest-preview").click();
-    await enter(first, 1);
-    await stage(first).waitFor();
-    await enter(second, 2);
-    await stage(second).waitFor();
+    for (const [index, guest] of [[1, first], [2, second]]) {
+      await preview(guest, index);
+      step = "join guest " + index;
+      await guest.getByTestId("join-meeting").click();
+      await stage(guest).waitFor();
+    }
     step = "three distinct avatars";
     for (const p of pages) for (const preset of presets) {
       await stage(p).locator('canvas[data-preset="' + preset + '"]').waitFor();
@@ -295,8 +314,21 @@ try {
     "--autoplay-policy=no-user-gesture-required",
   ] });
   await verify(browser);
-} catch {
+} catch (error) {
   console.error("V2 devapp failed at", step);
+  if (error?.name === "TimeoutError") console.error("step timed out");
+  // Static booleans only. Never emit text, URLs or page contents.
+  for (const context of browser?.contexts() ?? []) for (const page of context.pages()) {
+    const flags = await page.evaluate(() => ({
+      offline: !navigator.onLine, hidden: document.hidden,
+      lobby: !!document.querySelector('[data-testid="meeting-lobby"]'),
+      portrait: !!document.querySelector("canvas[data-preset]"),
+      fallback: !!document.querySelector(".ax-portrait .mp-initial"),
+      noFace: !!document.querySelector(".ax-capture")?.textContent?.includes("未检测到面部"),
+      warning: !!document.querySelector(".mp-warning, [role=alert]"),
+    })).catch(() => null);
+    if (flags) console.log("page flags", flags);
+  }
   process.exitCode = 1;
 } finally {
   await browser?.close();
