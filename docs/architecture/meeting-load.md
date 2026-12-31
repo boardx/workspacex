@@ -21,6 +21,7 @@ gh run download "$RUN_ID" --repo boardx/workspacex --dir "meeting-load-$RUN_ID"
 | smoke | 1 × 3 | 3 | 6 | 6 / 6 / 2 |
 | grid4 | 1 × 4 | 4 | 12 | 12 / 12 / 3 |
 | grid6 | 1 × 6 | 6 | 30 | 30 / 30 / 5 |
+| avatar6 | 1 × 6 | 6 路合成动作 | 30 | 30 / 0 / 5 |
 | presenter8 | 1 × 8 | 1 | 56 | 56 / 7 / 7 |
 | twin3 | 2 × 3 | 3 | 12 | 12 / 12 / 4 |
 | weak3 | 1 × 3 | 1 | 6 | 6 / 2 / 2 |
@@ -35,6 +36,12 @@ gh run download "$RUN_ID" --repo boardx/workspacex --dir "meeting-load-$RUN_ID"
 - `summary.json` 按接收者、发送者、轨道种类记录码率、帧率、冻结、丢包和无进展时间。音频要同时有有效样本和能量增量。每 2 秒左右采样一次，持续至少 6 秒无进展、缺轨、计数重置、连接重建、路径错误或停止共享后 4 秒仍无增量均会失败。短于采样周期的中断需要结合冻结计数分析。
 - `measurements.json` 保留逐次测量。outbound 的 camera 和 screen 单位为 bps，代表发送上限。availableKbps 是浏览器估计可用带宽，cpuLimited 表示编码器报告 CPU 受限。实际流量看接收轨字节差。所有成员共享 runner 资源，CPU 指标包括发送、接收、渲染和测量程序。
 - **边界。** 该测试覆盖单机浏览器媒体链路，不覆盖真实登录、数据库、在线成员服务、生产中继、跨运营商、手机微信或 UI 操作。不能将多台 runner 各自运行小会议的总人数当作一场会议的容量。验证大型会议需要受控测试环境、独立的媒体转发服务和跨机器客户端，见[媒体架构](meeting-media.md)。
+
+## 发布后验证快速会议 V2
+
+先用 `avatar6` 检查 30 个方向的动作序号持续变化、独立共享、语音和摄像头发送限制。该场景注入合成的 AXMC 动作，不加载六个识别模型。
+
+[三人 devapp 验证](https://github.com/boardx/workspacex/actions/workflows/meeting-v2-devapp.yml) 仅从 develop 手动运行。填写发布任务的完整提交 SHA 和实际镜像标签。Runner 在测试前后核对容器版本，使用现有 QA 账号从页面创建一场 V2 会议，两位未登录访客分别通过短链接和会议号入会。浏览器使用模拟麦克风、合成人脸和动态画布，动作识别、网页、API、信令及 WebRTC 走实际实现。检查六路远端语音播放、两个接收端的动作包和共享帧增长、停止共享与离会。失败时只输出步骤和计数，并尝试结束本次新建的会议。不会覆盖真实手机、跨运营商或物理回声。
 
 ## 在本机复现
 

@@ -8,6 +8,7 @@ function frame(ms: number, roster = plan) {
     const peers = roster.filter((s) => s.id !== p.id && s.room === p.room);
     return {
       id: p.id, connected: peers.length, created: peers.length, relay: 0, hidden: false, reconnect: false,
+      ...(p.avatar && { motion: Object.fromEntries(peers.map(peer => [peer.id, ms])) }),
       tracks: peers.flatMap((peer) => {
         const kinds: MemberSample["tracks"][number]["kind"][] = ["audio"];
         if (peer.camera) kinds.push("camera");
@@ -24,13 +25,24 @@ function frame(ms: number, roster = plan) {
 }
 
 it.each([
-  ["smoke", 6, 14], ["grid4", 12, 27], ["grid6", 30, 65], ["presenter8", 56, 70], ["twin3", 12, 28], ["weak3", 6, 10],
+  ["smoke", 6, 14], ["grid4", 12, 27], ["grid6", 30, 65], ["avatar6", 30, 35],
+  ["presenter8", 56, 70], ["twin3", 12, 28], ["weak3", 6, 10],
 ] as const)("checks all directed endpoints and tracks in %s", (profile, endpoints, count) => {
   const roster = seats(profile);
   const summary = summarize([1, 2, 3].map((n) => frame(n * 2000, roster)), roster, false);
   expect(summary.endpoints).toBe(endpoints);
   expect(summary.tracks).toHaveLength(count);
   expect(summary.failures).toEqual([]);
+});
+
+it("requires advancing poses on each V2 path and forbids camera senders", () => {
+  const roster = seats("avatar6");
+  const frames = [1, 2, 3].map(n => frame(n * 2000, roster));
+  const last = frames[2]!.members[0]!;
+  last.motion!["room0-1"] = 4000;
+  expect(summarize(frames, roster, false).failures).toContain("room0-1 → room0-0 avatar stalled");
+  last.cameraPublished = true;
+  expect(ready(frames[2]!.members, roster, false, true)).toBe(false);
 });
 
 it("rejects cross-room, duplicate and missing tracks even if the counts match", () => {
