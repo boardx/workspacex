@@ -19,6 +19,8 @@ pub const STT_ENGINE_ID: &str = "sensevoice-small-int8";
 pub const TTS_ENGINE_ID: &str = "qwen3-tts-q5-k";
 pub const QWEN3_ASR_ENGINE_ID: &str = "qwen3-asr-0.6b-int8";
 pub const QWEN3_TTS_CUSTOMVOICE_ID: &str = "qwen3-tts-0.6b-customvoice";
+pub(crate) const QWEN3_TTS_MODEL_FILE: &str = "Qwen3-TTS-12Hz-0.6B-CustomVoice-Q5_K.gguf";
+pub(crate) const QWEN3_TTS_MODEL_BYTES: u64 = 873_894_144;
 pub const MIN_QWEN_TTS_GGUF_BYTES: u64 = 100 * 1024 * 1024;
 pub const CHUNK_DURATION_SECS: usize = 25;
 pub const CHUNK_PCM16_16K_BYTES: usize = CHUNK_DURATION_SECS * 16_000 * 2; // 800,000 bytes
@@ -79,12 +81,43 @@ pub fn is_isolated_mode() -> bool {
 const TTS_CANDIDATE_IDS: &[&str] = &[QWEN3_TTS_CUSTOMVOICE_ID, TTS_ENGINE_ID];
 const STT_CANDIDATE_IDS: &[&str] = &[QWEN3_ASR_ENGINE_ID, STT_ENGINE_ID, "stt-runtime"];
 
+// AIDT installed these same weights under qwen3-tts-q5-k. Recognize the
+// published pack by size and GGUF metadata without renaming it or treating
+// every older speech.cpp runtime as CustomVoice.
+fn has_customvoice_weights(runtime_dir: &Path) -> bool {
+    use std::io::Read;
+
+    let Ok(mut file) = fs::File::open(runtime_dir.join("model.gguf")) else {
+        return false;
+    };
+    let mut header = [0; 512];
+    if !file
+        .metadata()
+        .is_ok_and(|m| m.len() == QWEN3_TTS_MODEL_BYTES)
+        || file.read_exact(&mut header).is_err()
+        || !header.starts_with(b"GGUF")
+    {
+        return false;
+    }
+    let Some(name) = QWEN3_TTS_MODEL_FILE.strip_suffix("-Q5_K.gguf") else {
+        return false;
+    };
+    // GGUF stores a string field as its key, type (8), byte count and value.
+    let field = [
+        b"general.name".as_slice(),
+        &8_u32.to_le_bytes(),
+        &(name.len() as u64).to_le_bytes(),
+        name.as_bytes(),
+    ]
+    .concat();
+    header.windows(field.len()).any(|entry| entry == field)
+}
+
 fn infer_tts_engine_id(runtime_dir: &Path) -> &'static str {
     if runtime_dir
         .file_name()
-        .and_then(|n| n.to_str())
-        .map(|n| n == QWEN3_TTS_CUSTOMVOICE_ID)
-        .unwrap_or(false)
+        .is_some_and(|n| n == QWEN3_TTS_CUSTOMVOICE_ID)
+        || has_customvoice_weights(runtime_dir)
     {
         QWEN3_TTS_CUSTOMVOICE_ID
     } else {
@@ -1355,6 +1388,52 @@ mod tests {
         assert_eq!(st["ttsEngine"], "qwen3-tts-0.6b-customvoice");
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn legacy_q5_k_directory_only_identifies_complete_customvoice_weights() {
+        let root = std::env::temp_dir().join(format!("wsx-tts-{}", Uuid::new_v4()));
+        let models = root.join("models");
+        let dir = models.join(TTS_ENGINE_ID);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join(if cfg!(windows) {
+                "speech.exe"
+            } else {
+                "speech"
+            }),
+            b"mock",
+        )
+        .unwrap();
+        let model = dir.join("model.gguf");
+        let install = |name: &str, bytes: u64| {
+            let mut header = b"GGUF\x03\0\0\0".to_vec();
+            header.extend_from_slice(&[0; 16]);
+            header.extend_from_slice(&12_u64.to_le_bytes());
+            header.extend_from_slice(b"general.name");
+            header.extend_from_slice(&8_u32.to_le_bytes());
+            header.extend_from_slice(&(name.len() as u64).to_le_bytes());
+            header.extend_from_slice(name.as_bytes());
+            fs::write(&model, header).unwrap();
+            fs::OpenOptions::new()
+                .write(true)
+                .open(&model)
+                .unwrap()
+                .set_len(bytes)
+                .unwrap();
+        };
+        let bytes = QWEN3_TTS_MODEL_BYTES;
+        let name = "Qwen3-TTS-12Hz-0.6B-CustomVoice";
+        install("Qwen3-TTS-12Hz-0.6B-Base", bytes);
+        assert_eq!(voice_status(&root, &models)["ttsEngine"], TTS_ENGINE_ID);
+        install(name, bytes - 1);
+        assert_eq!(voice_status(&root, &models)["ttsEngine"], TTS_ENGINE_ID);
+        install(name, bytes);
+        assert_eq!(
+            voice_status(&root, &models)["ttsEngine"],
+            QWEN3_TTS_CUSTOMVOICE_ID
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 
     fn mock_sherpa(path: PathBuf) {

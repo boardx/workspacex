@@ -23,6 +23,7 @@ interface LocalResponse {
   fallbackUsed?: boolean;
   audioBase64?: string;
   trial?: boolean;
+  trialPreview?: boolean;
   engine?: string;
 }
 
@@ -42,6 +43,7 @@ export function localModelProbe(modelId: string, signal: AbortSignal, t: (key: M
       signal,
     });
     const data = await response.json() as LocalResponse;
+    signal.throwIfAborted();
     if (!response.ok || data.ok !== true) throw new Error(data.errorMessage || data.error || failed);
     return data;
   }
@@ -72,15 +74,18 @@ export function localModelProbe(modelId: string, signal: AbortSignal, t: (key: M
       if (!norm || !Number.isFinite(norm)) throw new Error(noResult);
       return embedding.map(v => v / norm);
     },
-    async image(prompt: string) {
-      const result = await post("/_core/models/image/generate", { policyPreset: "local-only", prompt });
+    async image(prompt: string, fast = false) {
+      const result = await post("/_core/models/image/generate", {
+        policyPreset: "local-only", prompt, ...(trial && fast && { trialPreview: true }),
+      });
       if (!result.imageUrl?.startsWith("/_core/generated-images/")) throw new Error(noResult);
       if (!trial) return result.imageUrl;
-      if (result.target !== "local" || result.model !== modelId || result.fallbackUsed !== false) throw new Error(wrongSource);
+      if (fast !== (result.trialPreview === true) || result.target !== "local" || result.model !== modelId || result.fallbackUsed !== false) throw new Error(wrongSource);
       if (!/^\/_core\/generated-images\/[\w-]+\.png$/.test(result.imageUrl)) throw new Error(noResult);
       const image = new Image();
       image.src = result.imageUrl;
       await image.decode().catch(() => { throw new Error(noResult); });
+      signal.throwIfAborted();
       return result.imageUrl;
     },
     async speech(text: string, speaker: string) {
@@ -99,6 +104,7 @@ export function localModelProbe(modelId: string, signal: AbortSignal, t: (key: M
       } finally {
         await audio.close();
       }
+      signal.throwIfAborted();
       return url;
     },
   };

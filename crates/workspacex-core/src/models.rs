@@ -29,7 +29,7 @@ pub use crate::model_downloader::{
     ERR_TASK_STOP_TIMEOUT, ERR_UNKNOWN_MODEL,
 };
 
-use crate::voice;
+use crate::voice::{self, QWEN3_TTS_MODEL_BYTES, QWEN3_TTS_MODEL_FILE};
 use futures_util::StreamExt;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -2755,9 +2755,7 @@ pub async fn download_qwen3_tts_pack_resumable(
         }
     };
 
-    const MODEL_REMOTE_FILE: &str = "Qwen3-TTS-12Hz-0.6B-CustomVoice-Q5_K.gguf";
-    const MODEL_EXPECTED_SIZE: u64 = 873_894_144;
-    let total_all = runtime_expected_size + MODEL_EXPECTED_SIZE;
+    let total_all = runtime_expected_size + QWEN3_TTS_MODEL_BYTES;
 
     update_pull_progress(pulls_map, model_id, |st| {
         st.total_bytes = total_all;
@@ -2930,14 +2928,14 @@ pub async fn download_qwen3_tts_pack_resumable(
     let model_expected_opt = if loopback_mock {
         None
     } else {
-        Some(MODEL_EXPECTED_SIZE)
+        Some(QWEN3_TTS_MODEL_BYTES)
     };
-    let hf_model_url = format!("{mirror}/{}/resolve/main/{MODEL_REMOTE_FILE}", item.repo);
+    let hf_model_url = format!("{mirror}/{}/resolve/main/{QWEN3_TTS_MODEL_FILE}", item.repo);
     let verified = download_hardened_with_auto_hf_fallback(
         client,
         &hf_model_url,
         &model_path,
-        MODEL_REMOTE_FILE,
+        QWEN3_TTS_MODEL_FILE,
         model_id,
         completed_prefix,
         total_all,
@@ -2959,7 +2957,7 @@ pub async fn download_qwen3_tts_pack_resumable(
         "repo": item.repo,
         "engine": "speech.cpp",
         "version": "0.18.0",
-        "model": MODEL_REMOTE_FILE,
+        "model": QWEN3_TTS_MODEL_FILE,
         "completed": true,
         "sha256": {
             "model.gguf": verified.sha256

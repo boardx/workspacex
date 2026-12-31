@@ -45,6 +45,13 @@ if (existsSync(join(__dirname, "node_modules/next/package.json"))) {
     const target = join(__dirname, "public/meeting-background/vendor", file);
     if (!existsSync(target) || !readFileSync(source).equals(readFileSync(target))) cpSync(source, target);
   }
+
+  // Offline vision trials use only the single-thread WASM backend, never a CDN.
+  for (const file of ["ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]) {
+    const source = join(__dirname, "node_modules/onnxruntime-web/dist", file);
+    const target = join(__dirname, "public/local-vision/vendor", file);
+    if (!existsSync(target) || !readFileSync(source).equals(readFileSync(target))) cpSync(source, target);
+  }
 }
 
 /** @type {import('next').NextConfig} */
@@ -227,12 +234,12 @@ const nextConfig = {
       },
     ];
   },
-  // Keep the segmentation worker (including SDK metrics) strictly on-origin.
+  // Keep inference workers (including SDK metrics) strictly on-origin.
   async headers() {
-    return [{
-      source: "/meeting-background/segmenter.js",
+    return ["/meeting-background/segmenter.js", "/local-vision/infer.js"].map(source => ({
+      source,
       headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'" }],
-    }];
+    }));
   },
   async rewrites() {
     // Keep personal bookmarks canonical; project query links are handled by

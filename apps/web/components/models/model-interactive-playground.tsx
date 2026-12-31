@@ -6,9 +6,19 @@ import { isCloudWebRuntime } from "@/lib/model-routing-policy";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import { localModelProbe } from "@/lib/local-model-probe";
-import { CheckCircle2, Loader2, Mic, Play, RotateCcw, Send, Sparkles, Square, Upload, Volume2 } from "lucide-react";
+import { Loader2, Mic, Play, RotateCcw, Send, Sparkles, Square, Upload, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { LocalModelLabSpec } from "@/lib/local-model-lab-specs";
+import { TrialConsole } from "./local-trial-console";
+
+const visionErrors = {
+  VISION_INPUT: "shell.modelTrial.badImage",
+  VISION_FAILED: "shell.modelTrial.failed",
+  VISION_NO_TEXT: "shell.modelTrial.noText",
+  VISION_TIMEOUT: "shell.modelTrial.timeout",
+  VISION_NOT_INSTALLED: "shell.modelTrial.install",
+  VISION_OFFLINE: "shell.modelTrial.offline",
+} as const;
 
 const EMBEDDING_CORPUS = [
   {
@@ -41,20 +51,24 @@ export function ModelInteractivePlayground({
   spec,
   installed,
   onTrialBusy,
+  onTrialResult,
 }: {
-  readonly spec: LocalModelLabSpec;
+  readonly spec: Pick<LocalModelLabSpec, "id" | "name" | "visualKind" | "samplePrompts" | "runtimeEngine">;
+  readonly onTrialResult?: (id: string, passed: boolean) => void;
   readonly installed: boolean;
   readonly onTrialBusy?: (busy: boolean) => void;
 }) {
   const { t, locale } = useI18n();
   const trial = !!onTrialBusy;
   const kind = spec.visualKind;
-  const [inputText, setInputText] = React.useState(() =>
-    trial && kind !== "depth" && kind !== "u2netp" && kind !== "ocr"
+  const sample = trial && kind !== "depth" && kind !== "u2netp" && kind !== "ocr"
       ? t(`shell.modelTrial.${kind}`)
-      : spec.samplePrompts[0]?.input ?? "");
+      : spec.samplePrompts[0]?.input ?? "";
+  const [inputText, setInputText] = React.useState(sample);
+  const [fast, setFast] = React.useState(true);
+  const [visionOutput, setVisionOutput] = React.useState<string | null>(null);
   const request = React.useRef<AbortController | null>(null);
-  const resultRef = React.useRef<HTMLDivElement>(null);
+  const [reading, setReading] = React.useState(false);
   const [running, setRunning] = React.useState(false);
   const [latencyMs, setLatencyMs] = React.useState<number | null>(null);
   const [sourceTag, setSourceTag] = React.useState<string>("");
@@ -72,14 +86,23 @@ export function ModelInteractivePlayground({
   const [imageUrl, setImageUrl] = React.useState<string | null>(null);
   const mediaRecRef = React.useRef<MediaRecorder | null>(null);
   const active = React.useRef(false);
-  const preview = spec.visualKind === "u2netp" || spec.visualKind === "depth";
+  const preview = !trial && (kind === "u2netp" || kind === "depth");
   const isOcr = spec.visualKind === "ocr";
-  const busy = running || recording;
-  const RunIcon = trial ? Play : Send;
+  const busy = running || recording || reading;
   React.useEffect(() => { onTrialBusy?.(busy); }, [busy, onTrialBusy]);
   React.useEffect(() => {
-    if (trial && (outputText || errorText)) resultRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [trial, outputText, errorText]);
+    // Keep recordings below the single-segment limit of the local recognizer.
+    if (!trial || !recording) return;
+    const timer = setTimeout(() => {
+      const rec = mediaRecRef.current;
+      if (rec?.state === "recording") {
+        rec.stop();
+        setRunning(true);
+        setRecording(false);
+      }
+    }, 24_000);
+    return () => clearTimeout(timer);
+  }, [recording, trial]);
 
   React.useEffect(() => {
     active.current = true;
@@ -98,6 +121,8 @@ export function ModelInteractivePlayground({
   }, [audioUrl]);
 
   const clearResult = () => {
+    setLatencyMs(null);
+    setVisionOutput(null);
     setOutputText("");
     setErrorText(null);
     setAudioUrl(null);
@@ -110,47 +135,52 @@ export function ModelInteractivePlayground({
     e.target.value = "";
     clearResult();
     // OCR travels as base64 JSON through Core's 2 MiB request limit.
-    if (isOcr && file.size > 1_500_000) {
+    if (!trial && isOcr && file.size > 1_500_000) {
       setErrorText(t("shell.modelTrial.ocrLimit"));
       return;
     }
     if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 8 * 1024 * 1024) {
-      setErrorText("请选择不超过 8 MB 的 PNG、JPEG 或 WebP 图片。");
+      setErrorText(t("shell.modelTrial.badImage"));
       return;
     }
-    setRunning(true);
+    setReading(true);
     const reader = new FileReader();
-    reader.onloadend = () => setRunning(false);
+    reader.onloadend = () => setReading(false);
     reader.onload = () => {
       if (typeof reader.result === "string") setImageUrl(reader.result);
     };
-    reader.onerror = () => setErrorText("无法读取图片，请重新选择。");
+    reader.onerror = () => setErrorText(t("shell.modelTrial.badImage"));
     reader.readAsDataURL(file);
   };
 
   const runTest = async () => {
-    if (running || (!preview && !installed)) return;
+    if (running || reading || (!preview && !installed)) return;
     setRunning(true);
     setErrorText(null);
     setOutputText("");
     setAudioUrl(null);
+    setVisionOutput(null);
+    setLatencyMs(null);
     if (spec.visualKind === "flux2") setImageUrl(null);
     const t0 = performance.now();
 
     const controller = new AbortController();
     request.current = controller;
     const timeout = setTimeout(() => controller.abort(), kind === "flux2" ? 600_000 : 150_000);
+    let passed = false;
     const probe = localModelProbe(spec.id, controller.signal, t, trial);
     try {
       setSourceTag(preview ? "交互示意，仅在浏览器内预览" : `本机 · ${spec.name}`);
       if (spec.visualKind === "llm") {
         const text = await probe.text("text.generate", {
           messages: [{ role: "user", content: inputText }],
+          ...(trial && { think: false }),
         });
         setOutputText(text);
       } else if (spec.visualKind === "embedding") {
         const query = await probe.encode(inputText.trim());
         if (trial) {
+          passed = true;
           setOutputText(t("shell.modelTrial.vector", { count: query.length }));
           return;
         }
@@ -165,6 +195,12 @@ export function ModelInteractivePlayground({
         setOutputText(ranked.sort((a, b) => b.score - a.score).map((r, i) =>
           `#${i + 1} [相似度 ${r.score.toFixed(2)} · ${r.page}] ${r.title}\n   引文：${r.text}`
         ).join("\n\n"));
+      } else if (trial && (isOcr || kind === "u2netp" || kind === "depth")) {
+        if (!imageUrl) throw new Error("VISION_INPUT");
+        const { runLocalVisionTrial } = await import("@/lib/local-vision-trial");
+        const result = await runLocalVisionTrial(spec.id, imageUrl, controller.signal);
+        setVisionOutput(result.imageUrl ?? null);
+        setOutputText(result.text ?? "");
       } else if (isOcr) {
         if (!imageUrl) throw new Error("请先选择图片。");
         const text = await probe.text("document.ocr", { imageBase64: imageUrl.split(",")[1] });
@@ -173,20 +209,24 @@ export function ModelInteractivePlayground({
         setMaskUndone(false);
         setOutputText("拖动滑杆预览掩膜操作，可随时撤销。此示例使用固定形状，不会识别实际主体。");
       } else if (spec.visualKind === "flux2") {
-        setImageUrl(await probe.image(inputText));
-        setOutputText(locale === "en" ? "Image generated." : "已生成原型图。");
+        setImageUrl(await probe.image(inputText, trial && fast));
+        if (!trial) setOutputText(locale === "en" ? "Image generated." : "已生成原型图。");
       } else if (spec.visualKind === "tts") {
         setAudioUrl(await probe.speech(inputText, voiceName.toLowerCase()));
         setOutputText(locale === "en" ? `Play the ${voiceName} sample.` : `音色 ${voiceName}，点击播放器试听。`);
       } else if (spec.visualKind === "depth") {
         setOutputText(`分层设置示例：前景 0–${depthNearCutoff}% · 中景 ${depthNearCutoff}–${depthMidCutoff}% · 背景 ${depthMidCutoff}–100%。`);
       }
+      passed = true;
     } catch (err) {
-      setErrorText(controller.signal.aborted ? t("shell.modelTrial.timeout")
+      const code = err instanceof Error ? err.message : "";
+      setErrorText(controller.signal.aborted ? t(controller.signal.reason === "stop" ? "shell.modelTrial.stopped" : "shell.modelTrial.timeout")
+        : Object.hasOwn(visionErrors, code) ? t(visionErrors[code as keyof typeof visionErrors])
         : err instanceof Error && !(err instanceof TypeError || err instanceof SyntaxError) ? err.message : t("shell.modelTrial.failed"));
     } finally {
       clearTimeout(timeout);
       request.current = null;
+      if (active.current && controller.signal.reason !== "stop") onTrialResult?.(spec.id, passed && !controller.signal.aborted);
       setLatencyMs(Math.round(performance.now() - t0));
       setRunning(false);
     }
@@ -237,12 +277,14 @@ export function ModelInteractivePlayground({
           })
             .finally(() => clearTimeout(timeout));
           if (controller.signal.aborted) throw new Error(t("shell.modelTrial.timeout"));
-          if (!result.ok || !result.text?.trim()) throw new Error(result.error || "未识别到语音，请重试。");
+          if (!result.ok || !result.text?.trim()) throw new Error(result.error || t("shell.modelTrial.noSpeech"));
           if (trial && result.engine !== spec.id) throw new Error(t("shell.modelTrial.wrongSource"));
           setOutputText(result.text);
+          if (active.current) onTrialResult?.(spec.id, true);
           setSourceTag(`本机 · ${result.engine || spec.name}`);
         } catch (error) {
-          setErrorText(error instanceof Error ? error.message : "本地转写失败，已保留原音回放。");
+          if (active.current) onTrialResult?.(spec.id, false);
+          setErrorText(error instanceof Error ? error.message : t("shell.modelTrial.failed"));
         } finally {
           setLatencyMs(Math.round(performance.now() - t0));
           setRunning(false);
@@ -253,15 +295,26 @@ export function ModelInteractivePlayground({
       setRecording(true);
     } catch {
       stream?.getTracks().forEach((track) => track.stop());
-      setErrorText("无法访问麦克风，请检查系统录音权限。");
+      setErrorText(t("shell.modelTrial.audioError"));
     } finally {
       setRunning(false);
     }
   };
 
+  if (trial) {
+    return <TrialConsole kind={kind} input={inputText} sample={sample} voice={voiceName} fast={fast}
+      running={running} recording={recording} latency={latencyMs} inputImage={kind !== "flux2" ? imageUrl : null}
+      outputImage={kind === "flux2" ? imageUrl : visionOutput} audio={audioUrl} text={outputText} error={errorText}
+      onInput={value => { setInputText(value); clearResult(); }}
+      onVoice={value => { setVoiceName(value); clearResult(); }}
+      onQuality={quick => { if (fast !== quick) { setFast(quick); clearResult(); } }}
+      onFile={handleUploadFile} onRun={() => void (kind === "stt" ? toggleRecording() : runTest())}
+      onCancel={() => request.current?.abort("stop")} />;
+  }
+
   return (
-    <div className={trial ? "space-y-4" : "space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm"} data-testid="model-interactive-playground">
-      {!trial && <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm" data-testid="model-interactive-playground">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-16 font-semibold text-foreground">
             <Sparkles className="h-4 w-4 text-primary" aria-hidden />
@@ -273,10 +326,10 @@ export function ModelInteractivePlayground({
               : installed ? "测试内容仅发送到本地模型服务。" : "请在桌面客户端安装模型后运行测试。"}
           </p>
         </div>
-      </div>}
+      </div>
 
       {/* Preset Sample Chips */}
-      {!trial && !isOcr && !preview && spec.samplePrompts.length > 0 && (
+      {!isOcr && !preview && spec.samplePrompts.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-12 text-muted-foreground">快捷测试样本：</span>
           {spec.samplePrompts.map((p) => (
@@ -387,24 +440,23 @@ export function ModelInteractivePlayground({
           )}
           {!isOcr && (
             <label className="block space-y-2 text-13 font-medium">
-              {trial && <span>{t("shell.modelTrial.sample")}</span>}
               <textarea
-                aria-label={trial ? t("shell.modelTrial.sample") : "模型测试内容"}
+                aria-label="模型测试内容"
                 disabled={running}
                 value={inputText}
                 onChange={(e) => { setInputText(e.target.value); clearResult(); }}
-                rows={trial ? 2 : 3}
+                rows={3}
                 className="block w-full rounded-lg border border-border bg-background p-3 text-14 font-normal [@media(max-height:500px)]:h-12 [@media(max-height:500px)]:py-2 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                placeholder={trial ? t("shell.modelTrial.sample") : "输入测试内容或点击上方快捷测试样本…"}
+                placeholder="输入测试内容或点击上方快捷测试样本…"
               />
             </label>
           )}
           <div className="flex items-center justify-end">
-            <Button type="button" variant={trial ? "primary" : "secondary"} size={trial ? "md" : "sm"}
-              disabled={!installed || running || (isOcr ? !imageUrl : !inputText.trim())}
+            <Button type="button" variant="secondary" size="sm"
+              disabled={!installed || running || reading || (isOcr ? !imageUrl : !inputText.trim())}
               onClick={() => void runTest()} data-testid="run-model-lab-test-btn">
-              {running ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RunIcon aria-hidden className="size-3.5" />}
-              {trial ? t(running ? "shell.modelTrial.busy" : "shell.modelTrial.run") : running ? "执行测试中…" : "运行实时测试"}
+              {running ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send aria-hidden className="size-3.5" />}
+              {running ? "执行测试中…" : "运行实时测试"}
             </Button>
           </div>
         </div>
@@ -435,17 +487,15 @@ export function ModelInteractivePlayground({
       )}
 
       {errorText && (
-        <div ref={resultRef} role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-12 text-destructive">
+        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-12 text-destructive">
           {errorText}
         </div>
       )}
 
       {outputText && (
-        <div ref={resultRef} role="status" className="space-y-2 rounded-lg border border-border bg-muted/40 p-3.5" data-testid="model-lab-output">
+        <div role="status" className="space-y-2 rounded-lg border border-border bg-muted/40 p-3.5" data-testid="model-lab-output">
           <div className="flex flex-wrap items-center justify-between gap-2 text-12 text-muted-foreground">
-            {trial ? <span className="inline-flex items-center gap-1.5 font-medium text-success">
-              <CheckCircle2 aria-hidden className="size-4" />{t("shell.modelTrial.passed")}
-            </span> : <span>{sourceTag || spec.runtimeEngine}</span>}
+            <span>{sourceTag || spec.runtimeEngine}</span>
             {latencyMs !== null && <span className="font-mono">{t("shell.modelTrial.time", { ms: latencyMs })}</span>}
           </div>
           <pre className="whitespace-pre-wrap break-words font-sans text-14 leading-relaxed text-foreground">{outputText}</pre>
