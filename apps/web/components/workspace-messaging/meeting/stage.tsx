@@ -42,6 +42,7 @@ import { RenameButton, RenameMeeting } from "./rename-meeting";
 import { Panels, type Tab } from "./panels";
 
 import { MeetingPlayback } from "./meeting-audio";
+import { StageVoiceMeter } from "./stage-voice-meter";
 import { CaptionBar, FullScreenButton, PresentationTools, useStageView } from "./stage-controls";
 import { useChatDraft } from "./meeting-chat";
 
@@ -54,6 +55,7 @@ function Tile({
   focus,
   toggle,
   speaking,
+  meter,
   media,
   primary,
   zoom,
@@ -67,6 +69,7 @@ function Tile({
   focus: boolean;
   toggle: () => void;
   speaking: (id: string) => void;
+  meter: StageVoiceMeter;
   media: MeetingCall["media"];
   primary: boolean;
   zoom: number;
@@ -75,28 +78,19 @@ function Tile({
   const [voice, setVoice] = React.useState(false);
   const stopped = !mine && !share && !p.cameraOn && !!p.cameraVersion;
   const video = stopped ? undefined : stream?.getVideoTracks()[0];
+  const mic = share || p.muted ? undefined : stream?.getAudioTracks()[0];
   React.useEffect(() => {
     setVoice(false);
-    if (!stream?.getAudioTracks().length || p.muted || !window.AudioContext) return;
-    const context = new AudioContext();
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 512;
-    const samples = new Uint8Array(analyser.fftSize);
-    const source = context.createMediaStreamSource(stream);
-    source.connect(analyser);
-    void context.resume().catch(() => {});
-    const timer = setInterval(() => {
-      analyser.getByteTimeDomainData(samples);
-      const loud = samples.some((v) => Math.abs(128 - v) > 11);
-      setVoice(loud);
+    if (!mic) return;
+    let active = false;
+    return meter.watch(mic, (loud) => {
+      if (loud !== active) {
+        active = loud;
+        setVoice(loud);
+      }
       if (loud) speaking(p.userId);
-    }, 240);
-    return () => {
-      clearInterval(timer);
-      source.disconnect();
-      void context.close();
-    };
-  }, [p.muted, p.userId, stream, speaking]);
+    });
+  }, [meter, mic, p.userId, speaking]);
   return (
     <div
       className={"mt-tile" + (voice ? " speaking" : "")}
@@ -303,6 +297,7 @@ export function Stage({
   const [audioControls, setAudioControls] = React.useState<HTMLDivElement | null>(null);
   const draft = useChatDraft(token, session.roomId);
   const [speaker, setSpeaker] = React.useState<string>();
+  const [meter] = React.useState(() => new StageVoiceMeter());
   const [captions, setCaptions] = React.useState(state.record);
   const [autoHidden, setAutoHidden] = React.useState(false);
   const [now, setNow] = React.useState(Date.now);
@@ -385,6 +380,7 @@ export function Stage({
         toggle={() => togglePin(p.userId, share)}
         zoom={share && p.userId === layout.viewing ? layout.zoom : 100}
         speaking={speaking}
+        meter={meter}
       />
     );
   };
