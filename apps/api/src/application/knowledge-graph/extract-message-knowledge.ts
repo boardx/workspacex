@@ -98,6 +98,7 @@ async function extractLoadedJob(deps:ExtractionDeps,job:KgExtractionJob,loaded:N
   const batch = buildExtractionBatch({
     threadId: job.threadId, messageId: job.messageId, messageBody: loaded.message.body,
     authorKind: loaded.message.authorKind,
+    contextBodies: loaded.context.map((m) => m.body),
     // issue #4363（S6）：「这周」「到年底」按说这句话的时间换算（不是按抽取任务跑的时间）
     ...(loaded.message.createdAt === undefined ? {} : { messageAt: loaded.message.createdAt }),
     result, known, newId: deps.newId,

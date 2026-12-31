@@ -5,9 +5,11 @@ import { useI18n } from "@/lib/i18n/provider";
 import { graphClaimKindLabel } from "@/lib/knowledge-graph-copy";
 import { Sparkles } from "lucide-react";
 import {
-  applyHumanAction, fetchMessageExtraction, fetchThreadKnowledge, knowledgeGraphErrorCode, undoAutoPersonalCopy,
+  applyHumanAction, fetchMessageExtraction, fetchThreadKnowledge, knowledgeGraphErrorCode, revisePersonalClaim, undoAutoPersonalCopy,
   type MessageExtraction,
 } from "@/lib/knowledge-graph-api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { describeHumanActionFailure } from "@/lib/knowledge-graph-failure";
 import { truncateStatement } from "@/lib/knowledge-graph-recall";
 import { requestKnowledgeReload, requestRememberStatement, useKnowledgeSnapshot } from "@/lib/knowledge-graph-events";
@@ -90,9 +92,15 @@ export function ExtractionFeedbackChip({
   const [rememberRequested, setRememberRequested] = React.useState(false);
   const [handled, setHandled] = React.useState<ReadonlySet<string>>(() => new Set());
   const [undoingId, setUndoingId] = React.useState<string | null>(null);
+  const [busyMutationId, setBusyMutationId] = React.useState<string | null>(null);
+  const [confirmedIds, setConfirmedIds] = React.useState<ReadonlySet<string>>(() => new Set());
+  const [personalCopyOverride, setPersonalCopyOverride] = React.useState<Readonly<Record<string, string>>>({});
+  const [statementOverride, setStatementOverride] = React.useState<Readonly<Record<string, string>>>({});
+  const [editingClaim, setEditingClaim] = React.useState<{ readonly claimId: string; readonly text: string } | null>(null);
   const [errorFor, setErrorFor] = React.useState<Readonly<Record<string, { cause: unknown }>>>({});
   const snapshot = useKnowledgeSnapshot(threadId);
   const canUndo = snapshot?.canEdit === true;
+  const isZh = locale === "zh-CN";
 
   React.useEffect(() => {
     let cancelled = false;
@@ -101,6 +109,10 @@ export function ExtractionFeedbackChip({
     setClaims([]);
     setStatus(null);
     setRememberRequested(false);
+    setConfirmedIds(new Set());
+    setPersonalCopyOverride({});
+    setStatementOverride({});
+    setEditingClaim(null);
 
     const attempt = (index: number): void => {
       fetchMessageExtraction(threadId, messageId, controller.signal).then(
@@ -165,6 +177,73 @@ export function ExtractionFeedbackChip({
     }
   }, [threadId, canUndo]);
 
+  const confirmExtracted = React.useCallback(
+    async (claimId: string, currentStatement: string, personalCopyId: string | null): Promise<void> => {
+      if (busyMutationId !== null || undoingId !== null) return;
+      setBusyMutationId(claimId);
+      setErrorFor((cur) => {
+        if (!(claimId in cur)) return cur;
+        const next = { ...cur };
+        delete next[claimId];
+        return next;
+      });
+      try {
+        if (personalCopyId !== null) {
+          const revised = await revisePersonalClaim(personalCopyId, currentStatement);
+          setPersonalCopyOverride((cur) => ({ ...cur, [claimId]: revised.claimId }));
+        }
+        if (canUndo) {
+          const revision = (await fetchThreadKnowledge(threadId)).revision;
+          await applyHumanAction(threadId, revision, { type: "confirmClaim", claimId });
+        }
+        setConfirmedIds((cur) => new Set(cur).add(claimId));
+      } catch (e) {
+        setErrorFor((cur) => ({ ...cur, [claimId]: { cause: e } }));
+      } finally {
+        setBusyMutationId(null);
+        requestKnowledgeReload(threadId);
+      }
+    },
+    [busyMutationId, canUndo, threadId, undoingId],
+  );
+
+  const saveCorrection = React.useCallback(
+    async (claimId: string, nextRaw: string, personalCopyId: string | null): Promise<void> => {
+      const nextText = nextRaw.trim();
+      if (!nextText || busyMutationId !== null || undoingId !== null) return;
+      setBusyMutationId(claimId);
+      setErrorFor((cur) => {
+        if (!(claimId in cur)) return cur;
+        const next = { ...cur };
+        delete next[claimId];
+        return next;
+      });
+      try {
+        if (personalCopyId !== null) {
+          const revised = await revisePersonalClaim(personalCopyId, nextText);
+          setPersonalCopyOverride((cur) => ({ ...cur, [claimId]: revised.claimId }));
+        }
+        if (canUndo) {
+          const revision = (await fetchThreadKnowledge(threadId)).revision;
+          await applyHumanAction(threadId, revision, {
+            type: "reviseClaim",
+            claimId,
+            statement: nextText,
+          });
+        }
+        setStatementOverride((cur) => ({ ...cur, [claimId]: nextText }));
+        setConfirmedIds((cur) => new Set(cur).add(claimId));
+        setEditingClaim(null);
+      } catch (e) {
+        setErrorFor((cur) => ({ ...cur, [claimId]: { cause: e } }));
+      } finally {
+        setBusyMutationId(null);
+        requestKnowledgeReload(threadId);
+      }
+    },
+    [busyMutationId, canUndo, threadId, undoingId],
+  );
+
   const visible = claims.filter((c) => !handled.has(c.claimId));
   const rememberText = statement?.trim() ?? "";
   // UIUX r2 屏 4 #5：转交的控制消息（请求转交 / 转交草稿）不是陈述，不挂「没有记入记忆」这类说明。
@@ -213,42 +292,125 @@ export function ExtractionFeedbackChip({
 
   return (
     <div className="mt-1 flex flex-col gap-1" data-testid="kg-extraction-feedback">
-      {visible.map((c) => (
-        <div key={c.claimId} className="flex flex-col gap-0.5">
-          <p className="flex items-center gap-1 text-10 text-muted-foreground" data-testid={`kg-extraction-line-${c.claimId}`}>
-            <Sparkles aria-hidden className="h-3 w-3" />
-            {/* 一整段放进同一个 span：这一行是 flex + gap，分开的文字节点之间会被拉出空隙（「已记下 目标 ：」）。 */}
-            <span>
-              {t("chatKnowledge.extraction.savedPrefix")}<span data-testid={`kg-extraction-kind-${c.claimId}`}>{graphClaimKindLabel(c.kind, locale)}</span>{t("chatKnowledge.extraction.separator")}{truncateStatement(c.statement)}
-            </span>
-            {c.personalCopyClaimId !== null ? (
-              <>
-                <span aria-hidden>·</span>
-                <span data-testid={`kg-extraction-personal-${c.claimId}`}>{t("chatKnowledge.extraction.personal")}</span>
-              </>
-            ) : null}
-            {canUndo || c.personalCopyClaimId !== null ? (
-              <>
-                <span aria-hidden>·</span>
-                <button
-                  type="button"
-                  className="text-muted-foreground underline-offset-2 transition-colors duration-base hover:underline disabled:cursor-not-allowed disabled:text-disabled-foreground disabled:hover:no-underline"
-                  data-testid={`kg-extraction-undo-${c.claimId}`}
-                  disabled={undoingId === c.claimId}
-                  onClick={() => void undo(c.claimId, c.personalCopyClaimId)}
-                >
-                  {undoingId === c.claimId ? t("chatKnowledge.notice.undoing") : t("chatKnowledge.memory.undo")}
-                </button>
-              </>
-            ) : null}
-          </p>
-          {errorFor[c.claimId] !== undefined ? (
-            <p role="alert" className="text-10 text-destructive" data-testid={`kg-extraction-undo-error-${c.claimId}`}>
-              {describeHumanActionFailure(errorFor[c.claimId]?.cause, locale)}
+      {visible.map((c) => {
+        const displayStatement = statementOverride[c.claimId] ?? c.statement;
+        const effectivePersonalId = personalCopyOverride[c.claimId] ?? c.personalCopyClaimId;
+        const isConfirmed = confirmedIds.has(c.claimId) || c.triState === "confirmed";
+        const isEditing = editingClaim?.claimId === c.claimId;
+        const canManage = canUndo || effectivePersonalId !== null;
+        return (
+          <div key={c.claimId} className="flex flex-col gap-1">
+            <p className="flex flex-wrap items-center gap-1 text-10 text-muted-foreground" data-testid={`kg-extraction-line-${c.claimId}`}>
+              <Sparkles aria-hidden className="h-3 w-3" />
+              {/* 一整段放进同一个 span：这一行是 flex + gap，分开的文字节点之间会被拉出空隙 */}
+              <span>
+                {t("chatKnowledge.extraction.savedPrefix")}
+                <span data-testid={`kg-extraction-kind-${c.claimId}`}>{graphClaimKindLabel(c.kind, locale)}</span>
+                {t("chatKnowledge.extraction.separator")}
+                {truncateStatement(displayStatement)}
+              </span>
+              {effectivePersonalId !== null ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <span data-testid={`kg-extraction-personal-${c.claimId}`}>{t("chatKnowledge.extraction.personal")}</span>
+                </>
+              ) : null}
+              {isConfirmed ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="text-foreground" data-testid={`kg-extraction-confirmed-${c.claimId}`}>
+                    {isZh ? "你确认过" : "Confirmed by you"}
+                  </span>
+                </>
+              ) : null}
+              {canManage ? (
+                <>
+                  {!isConfirmed ? (
+                    <>
+                      <span aria-hidden>·</span>
+                      <button
+                        type="button"
+                        className="text-muted-foreground underline-offset-2 transition-colors duration-base hover:underline disabled:cursor-not-allowed disabled:text-disabled-foreground disabled:hover:no-underline"
+                        data-testid={`kg-extraction-confirm-${c.claimId}`}
+                        disabled={busyMutationId === c.claimId || undoingId === c.claimId}
+                        onClick={() => void confirmExtracted(c.claimId, displayStatement, effectivePersonalId)}
+                      >
+                        {isZh ? "确认" : "Confirm"}
+                      </button>
+                    </>
+                  ) : null}
+                  <span aria-hidden>·</span>
+                  <button
+                    type="button"
+                    className="text-muted-foreground underline-offset-2 transition-colors duration-base hover:underline disabled:cursor-not-allowed disabled:text-disabled-foreground disabled:hover:no-underline"
+                    data-testid={`kg-extraction-correct-${c.claimId}`}
+                    disabled={busyMutationId === c.claimId || undoingId === c.claimId}
+                    onClick={() => setEditingClaim({ claimId: c.claimId, text: displayStatement })}
+                  >
+                    {isZh ? "纠正" : "Correct"}
+                  </button>
+                  <span aria-hidden>·</span>
+                  <button
+                    type="button"
+                    className="text-muted-foreground underline-offset-2 transition-colors duration-base hover:underline disabled:cursor-not-allowed disabled:text-disabled-foreground disabled:hover:no-underline"
+                    data-testid={`kg-extraction-undo-${c.claimId}`}
+                    disabled={undoingId === c.claimId || busyMutationId === c.claimId}
+                    onClick={() => void undo(c.claimId, c.personalCopyClaimId)}
+                  >
+                    {undoingId === c.claimId ? t("chatKnowledge.notice.undoing") : t("chatKnowledge.memory.undo")}
+                  </button>
+                </>
+              ) : null}
             </p>
-          ) : null}
-        </div>
-      ))}
+            {c.excerpt ? (
+              <p className="text-10 text-muted-foreground" data-testid={`kg-extraction-excerpt-${c.claimId}`}>
+                {isZh ? `原话：「${truncateStatement(c.excerpt)}」` : `Original quote: "${truncateStatement(c.excerpt)}"`}
+              </p>
+            ) : null}
+            {isEditing ? (
+              <form
+                className="flex flex-wrap items-center gap-1.5"
+                onSubmit={(ev) => {
+                  ev.preventDefault();
+                  void saveCorrection(c.claimId, editingClaim.text, effectivePersonalId);
+                }}
+              >
+                <Input
+                  value={editingClaim.text}
+                  onChange={(ev) => setEditingClaim({ claimId: c.claimId, text: ev.target.value })}
+                  aria-label={isZh ? "用一句话纠正记忆" : "Correct memory in one sentence"}
+                  className="h-7 min-w-0 flex-1 text-12"
+                  data-testid={`kg-extraction-correct-input-${c.claimId}`}
+                />
+                <Button
+                  size="xs"
+                  variant="primary"
+                  type="submit"
+                  disabled={busyMutationId === c.claimId || editingClaim.text.trim() === ""}
+                  data-testid={`kg-extraction-correct-save-${c.claimId}`}
+                >
+                  {isZh ? "保存" : "Save"}
+                </Button>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  type="button"
+                  disabled={busyMutationId === c.claimId}
+                  onClick={() => setEditingClaim(null)}
+                  data-testid={`kg-extraction-correct-cancel-${c.claimId}`}
+                >
+                  {isZh ? "取消" : "Cancel"}
+                </Button>
+              </form>
+            ) : null}
+            {errorFor[c.claimId] !== undefined ? (
+              <p role="alert" className="text-10 text-destructive" data-testid={`kg-extraction-undo-error-${c.claimId}`}>
+                {describeHumanActionFailure(errorFor[c.claimId]?.cause, locale)}
+              </p>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }

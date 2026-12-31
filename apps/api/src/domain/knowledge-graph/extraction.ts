@@ -17,7 +17,7 @@ import type { OntologyBatch, OntologyClaimInput, OntologyEdgeInput, OntologyEvid
 /** 幂等键的一半（I-7）。抽取逻辑（prompt / 解析 / 实体解析）改了就升版本：同一消息会按新版本重跑一次。 */
 /** kg-extract@2（issue #4343）：prompt 与 schema 加了 goal / preference 两类。 */
 /** kg-extract@3（issue #4363 S6）：结论带时间说法（timeExpr）⇒ 有效期（待办则是截止日期）。 */
-/** kg-extract@4（PB12 #8953）：明确客观职责/合同/原因事实写入 fact claims，并建立同源 decision --supported_by--> fact 关联。 */
+/** kg-extract@4（PB09 #8942 / PB12 #8953）：转述/假设第一人称守卫 + 明确客观职责/合同/原因事实写入 fact claims，并建立同源 decision --supported_by--> fact 关联。 */
 export const KG_EXTRACTION_PIPELINE_VERSION = "kg-extract@4";
 
 export interface ExtractedEntity {
@@ -198,6 +198,8 @@ export interface BuildExtractionBatchInput {
   readonly messageId: string;
   readonly messageBody: string;
   readonly authorKind?: "human" | "agent";
+  /** 上文历史消息正文（仅用于指代消解；若小模型误从上文抽结论而非本条消息，批次层予以剔除）。 */
+  readonly contextBodies?: readonly string[];
   /** issue #4363（S6）：这条消息的时间（ISO）——「这周」「到年底」按它换算。缺省 ⇒ 不带有效期。 */
   readonly messageAt?: string;
   readonly result: ExtractionResult;
@@ -231,6 +233,8 @@ export interface BuildCandidateBatchInput {
   readonly pipelineVersion: string;
   /** 模型看到的原文：结论的摘录必须是它的一段，否则退回开头。 */
   readonly sourceText: string;
+  /** 上文历史消息正文列表。 */
+  readonly contextTexts?: readonly string[];
   /** 把一句摘录变成执行器认的证据项（消息证据 / 证据单元）。 */
   readonly evidenceFor: (excerpt: string) => OntologyEvidenceInput;
   readonly result: ExtractionResult;
@@ -240,10 +244,191 @@ export interface BuildCandidateBatchInput {
   readonly sourceAt?: string;
 }
 
+const FIRST_PERSON_SINGULAR_RE = /^我(?!们)/;
+const HYPOTHETICAL_CLAUSE_RE = /(?:如果|假如|假设|要是|倘若|假使|万一)/;
+const THIRD_PARTY_QUOTE_RANGES_RE =
+  /(?:他|她|对方|客户|受访者|同事|老板|负责人|别人|[^\s，。！？：:“"「『]{1,12}?)(?:说|说是|说过|表示|提到|反馈|声称|原话是?)[^。！？\n“"「『]{0,16}[“"「『]([^”"」』]+)[”"」』]/g;
+
+/**
+ * PB09（I-PB-5）：当原文在转述他人引号内的「我…」或处于「如果/假如/假设…」条件句中时，
+ * 模型若把引号内或假设从句抽成无主语归属的第一人称单数自述（「我的目标是…」「我每周…」），必须丢弃，
+ * 防止他人原话或假设语句污染本人画像与长期记忆。
+ */
+export function isQuotedThirdPartyOrHypotheticalSelf(
+  statement: string,
+  quote: string,
+  sourceText: string,
+): boolean {
+  const normStmt = statement.normalize("NFKC").trim();
+  if (!FIRST_PERSON_SINGULAR_RE.test(normStmt)) return false;
+  if (HYPOTHETICAL_CLAUSE_RE.test(normStmt)) return true;
+
+  const normSource = sourceText.normalize("NFKC");
+  const probe = (quote.normalize("NFKC").trim() || normStmt);
+
+  // 1. 检查 probe 是否落在「X说：“…”」他人直接引语区间内
+  for (const m of normSource.matchAll(THIRD_PARTY_QUOTE_RANGES_RE)) {
+    const quotedSpan = m[1] ?? "";
+    if (probe.length >= 2 && quotedSpan.includes(probe)) return true;
+    if (normStmt.length >= 4 && quotedSpan.includes(normStmt)) return true;
+  }
+
+  // 2. 检查支撑该自述的原话所在分句是否由假设连词引导（「假如我是财务负责人，我的目标是…」）
+  const sentences = normSource.split(/[。！？\n]+/).map((s) => s.trim()).filter(Boolean);
+  for (const sentence of sentences) {
+    if (probe.length >= 2 && sentence.includes(probe) && HYPOTHETICAL_CLAUSE_RE.test(sentence)) {
+      return true;
+    }
+  }
+
+  // 3. 若本条消息全文所有非空分句均为假设条件句，或消息里所有第一人称单数「我」均处于他人引号内，
+  //    则模型产出的任何第一人称单数自述均不成立（含小模型误从历史上下文复制或改写出的自述）。
+  if (normSource.trim().length >= 6 && sentences.length > 0) {
+    if (sentences.every((s) => HYPOTHETICAL_CLAUSE_RE.test(s))) {
+      return true;
+    }
+    const strippedQuotes = normSource.replace(THIRD_PARTY_QUOTE_RANGES_RE, "");
+    if (!/我(?!们)/.test(strippedQuotes)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * PB09：本地 4B 小模型在本条消息无可抽内容时，偶发违反「不要重复上文已经说过的内容」而直接照抄 context 历史消息。
+ * 当某条候选的 quote 或 statement 完全不在本条 sourceText 中、却逐字出现在 contextTexts 上文里时，予以丢弃。
+ */
+function isCopiedFromContextHistory(
+  claim: ExtractedClaim,
+  sourceText: string,
+  contextTexts: readonly string[] | undefined,
+): boolean {
+  if (!contextTexts || contextTexts.length === 0) return false;
+  const normSource = sourceText.normalize("NFKC");
+  const normContexts = contextTexts.map((t) => t.normalize("NFKC"));
+  const normQuote = claim.quote.normalize("NFKC").trim();
+  const normStmt = claim.statement.normalize("NFKC").trim();
+
+  if (normQuote.length >= 4 && !normSource.includes(normQuote) && normContexts.some((ctx) => ctx.includes(normQuote))) {
+    return true;
+  }
+  if (normStmt.length >= 4 && !normSource.includes(normStmt) && normContexts.some((ctx) => ctx.includes(normStmt))) {
+    return true;
+  }
+  if (
+    FIRST_PERSON_SINGULAR_RE.test(normStmt) &&
+    !normSource.includes(normStmt) &&
+    contextTexts.some((ctx) => isQuotedThirdPartyOrHypotheticalSelf(claim.statement, claim.quote, ctx))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+const FUSED_DECISION_REASON_RE =
+  /^(?<head>.{6,}?)[，,。；;]\s*(?:因为|原因是|理由是|由于)\s*(?<reason>[^。！？!\?\n]{6,160})[。.]?$/;
+const SOURCE_DECISION_REASON_RE =
+  /[，,。；;]\s*(?:因为|原因是|理由是|由于)\s*(?<reason>[^。！？!\?\n]{6,160})/;
+
+/**
+ * PB09（D-PB-04 / I-PB-6）：本地 4B 小模型偶发把「决定 + 客观原因」合并成单条 decision（未单独输出 fact）。
+ * 当本批已有 decision、尚无 fact，且陈述或原话含显式因果从句（「因为/原因是/理由是/由于…」）时，
+ * 确定性拆出支撑原因 fact，使 decision --supported_by--> fact 成对入库与跨会话联合召回稳定成立。
+ */
+function ensureSupportingFactSeparated(
+  items: readonly ExtractedClaim[],
+  sourceText: string,
+): readonly ExtractedClaim[] {
+  if (!items.some((c) => c.kind === "decision") || items.some((c) => c.kind === "fact")) {
+    return items;
+  }
+  const out: ExtractedClaim[] = [];
+  let addedFact = false;
+  for (const c of items) {
+    if (c.kind === "decision" && !addedFact) {
+      const fused = FUSED_DECISION_REASON_RE.exec(c.statement.trim());
+      if (fused?.groups?.head && fused?.groups?.reason) {
+        const head = fused.groups.head.trim();
+        const reason = fused.groups.reason.trim();
+        if (!isQuotedThirdPartyOrHypotheticalSelf(reason, reason, sourceText)) {
+          out.push({ ...c, statement: head });
+          const srcReasonMatch = SOURCE_DECISION_REASON_RE.exec(sourceText);
+          const factQuote = srcReasonMatch?.[0]
+            ? srcReasonMatch[0].replace(/^[，,。；;\s]+/, "")
+            : (sourceText.includes(reason) ? reason : c.quote);
+          out.push({
+            statement: reason,
+            kind: "fact",
+            confidence: c.confidence,
+            about: c.about,
+            decidedBy: null,
+            quote: factQuote,
+            timeExpr: null,
+          });
+          addedFact = true;
+          continue;
+        }
+      }
+      const srcMatch = SOURCE_DECISION_REASON_RE.exec(sourceText);
+      const srcReason = srcMatch?.groups?.reason?.trim() ?? "";
+      if (
+        srcReason.length >= 6 &&
+        !c.statement.includes(srcReason) &&
+        !isQuotedThirdPartyOrHypotheticalSelf(srcReason, srcReason, sourceText)
+      ) {
+        out.push(c);
+        out.push({
+          statement: srcReason,
+          kind: "fact",
+          confidence: c.confidence,
+          about: c.about,
+          decidedBy: null,
+          quote: srcMatch![0].replace(/^[，,。；;\s]+/, ""),
+          timeExpr: null,
+        });
+        addedFact = true;
+        continue;
+      }
+    }
+    out.push(c);
+  }
+  return out;
+}
+
+const SPEAKER_USER_LEAD_RE = /^用户(?:本人)?(?=的|更|喜欢|倾向|想|希望|不能|不许|不会|每周|每天|只|是|在|负责|拒绝|习惯|偏好)/;
+
+/**
+ * PB09：本地 4B 小模型看到 user 提示头「本条消息（用户说的）：」后，偶发把说话人自述开头的「我」改写成「用户」
+ * （如「用户的目标是…」「用户更喜欢…」「用户不能在客户周报里…」），导致第一人称画像与自动复制门控漏收。
+ * 仅当原文未谈及第三方「用户」、且原文确有说话人第一人称「我」时，将句首「用户（本人）」还原为「我」；
+ * 随后仍经过 `isQuotedThirdPartyOrHypotheticalSelf` 拦截他人引号与假设句。
+ */
+function normalizeSpeakerFirstPerson(statement: string, sourceText: string): string {
+  const normSource = sourceText.normalize("NFKC");
+  if (normSource.includes("用户")) return statement;
+  if (!/我(?!们)/.test(normSource)) return statement;
+  const trimmed = statement.trim();
+  if (!SPEAKER_USER_LEAD_RE.test(trimmed)) return statement;
+  return trimmed.replace(/^用户(?:本人)?/, "我");
+}
+
 /** 没有任何结论也没有实体 ⇒ null（寒暄消息：什么都不写，也不报错）。 */
 export function buildCandidateBatch(input: BuildCandidateBatchInput): OntologyBatch | null {
   const { result } = input;
-  if (result.entities.length === 0 && result.claims.length === 0) return null;
+  const normalizedInputClaims = result.claims.map((c) => ({
+    ...c,
+    statement: normalizeSpeakerFirstPerson(c.statement, input.sourceText),
+  }));
+  const filteredClaims = ensureSupportingFactSeparated(
+    normalizedInputClaims.filter(
+      (c) =>
+        !isQuotedThirdPartyOrHypotheticalSelf(c.statement, c.quote, input.sourceText) &&
+        !isCopiedFromContextHistory(c, input.sourceText, input.contextTexts),
+    ),
+    input.sourceText,
+  );
+  if (result.entities.length === 0 && filteredClaims.length === 0) return null;
 
   // 本批内的实体表：名字（含别名，归一后） → 实体 id。已知实体复用，新实体分配 id。
   const byName = new Map<string, { id: string; kind: KG.KgObjectKind }>();
@@ -268,7 +453,7 @@ export function buildCandidateBatch(input: BuildCandidateBatchInput): OntologyBa
   const supportingFactIds: string[] = [];
   // 模型给的原话不在原文里时，退回原文开头：它不一定就是支撑这条结论的那句，但一定是原话（执行器也会再核一遍）。
   const fallbackExcerpt = clip(input.sourceText, MAX_EXCERPT);
-  for (const c of result.claims) {
+  for (const c of filteredClaims) {
     const id = input.newId("clm");
     const quote = c.quote.length > 0 && input.sourceText.includes(c.quote) ? clip(c.quote, MAX_EXCERPT) : fallbackExcerpt;
     claims.push({
@@ -287,7 +472,7 @@ export function buildCandidateBatch(input: BuildCandidateBatchInput): OntologyBa
     }
   }
 
-  // D-PB-04 = Option A（GAP-PB04-02 / I-PB-6）：同一条原话共同抽出的 decision 与支撑原因 fact 建立 supported_by 关联
+  // D-PB-04 = Option A（I-PB-6 / GAP-PB04-02）：同一条原话共同抽出的 decision 与支撑原因 fact 建立 supported_by 关联
   if (decisionClaimIds.length > 0 && supportingFactIds.length > 0) {
     for (const decId of decisionClaimIds) {
       for (const factId of supportingFactIds) {
@@ -330,6 +515,7 @@ export function buildExtractionBatch(input: BuildExtractionBatchInput): Ontology
     sourceRef: input.messageId,
     pipelineVersion: KG_EXTRACTION_PIPELINE_VERSION,
     sourceText: input.messageBody,
+    ...(input.contextBodies === undefined ? {} : { contextTexts: input.contextBodies }),
     evidenceFor: (excerpt) => ({ messageId: input.messageId, stance: "supporting", excerpt }),
     result: effectiveResult,
     known: input.known,

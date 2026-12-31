@@ -15,9 +15,10 @@
  * 副本在个人空间里仍是「AI 记下的」（proposed），不冒充「你确认过的」。
  */
 import type { OrgId } from "../../domain/org-id";
-import { decisionLike } from "../../domain/knowledge-graph/decision-claim";
+import { decisionLike, QUESTION_TAIL } from "../../domain/knowledge-graph/decision-claim";
 import { dedupAgainstPersonal } from "../../domain/knowledge-graph/promotion";
-import { selfIntentLike } from "../../domain/knowledge-graph/self-intent-claim";
+import { INTERROGATIVE, QUESTION_END } from "../../domain/knowledge-graph/question-detection";
+import { selfConstraintLike, selfIntentLike } from "../../domain/knowledge-graph/self-intent-claim";
 import type { LoggerPort } from "../ports/logger.port";
 import { KgAutoCopyRejected, KgHumanActionError, type KgAutoCopyPort } from "./ports";
 import { visibleThread, type KnowledgeReadDeps } from "./read-thread-knowledge";
@@ -28,7 +29,31 @@ export interface AutoCopyDeps {
   readonly newId: (prefix: "act") => string;
 }
 
-/** 返回这条消息记进作者个人空间的决定 / 目标 / 偏好条数（新建 + 合并）。 */
+const CO_FACT_HYPOTHETICAL_RE = /如果|假如|假设|要是|倘若|假使|万一/;
+const CO_REPORTED_SPEECH_RE =
+  /(?:他|她|对方|客户|受访者|同事|别人)[^。！？\n]{0,6}(?:说|表示|提到|声称|原话)|[“"「『][^”"」』]*[”"」』]/;
+const NEGATED_DECISION_RE = /(?:没有?|不|未|尚未|还没|没能|无法)\s*(?:决定|选定|确定|定)|(?:决定|确定|选定|定)(?:不了|不下(?:来)?|不定)/;
+
+function coSupportingFactEligible(statement: string): boolean {
+  const text = statement.normalize("NFKC").trim();
+  if (text.length < 4) return false;
+  if (QUESTION_END.test(text) || QUESTION_TAIL.test(text)) return false;
+  if (CO_FACT_HYPOTHETICAL_RE.test(text)) return false;
+  return true;
+}
+
+function explicitDecisionClaimEligible(kind: string, statement: string): boolean {
+  if (kind !== "decision") return false;
+  const text = statement.normalize("NFKC").trim();
+  if (text.length < 4) return false;
+  if (QUESTION_END.test(text) || QUESTION_TAIL.test(text) || INTERROGATIVE.test(text)) return false;
+  if (CO_FACT_HYPOTHETICAL_RE.test(text) || CO_REPORTED_SPEECH_RE.test(text) || NEGATED_DECISION_RE.test(text)) {
+    return false;
+  }
+  return true;
+}
+
+/** 返回这条消息记进作者个人空间的决定 / 目标 / 偏好 / 本人约束及同源决定支撑原因条数（新建 + 合并）。 */
 export async function copyAuthorDecisions(
   deps: AutoCopyDeps,
   job: { readonly orgId: OrgId; readonly threadId: string; readonly messageId: string },
@@ -36,10 +61,20 @@ export async function copyAuthorDecisions(
   const c = await deps.autoCopy.candidates(job.orgId, job.threadId, job.messageId);
   if (c.author === null) return 0;
   const personal = [...c.personal];
+  const isDecisionClaim = (x: { readonly kind: string; readonly statement: string }) =>
+    decisionLike(x.statement) || explicitDecisionClaimEligible(x.kind, x.statement);
+  const hasDecisionInMessage = c.fresh.some(isDecisionClaim);
   let copied = 0;
   for (const claim of c.fresh) {
-    // issue #4343：本人说的目标 / 偏好（类型 + 保守句式门，self-intent-claim.ts）与决定走同一条复制路。
-    if (!decisionLike(claim.statement) && !selfIntentLike(claim.kind, claim.statement)) continue;
+    // issue #4343 + PB09（D-PB-04 = Option A / I-PB-6）：
+    // 1. 本人说的决定、目标、偏好、第一人称约束（fact/risk）自动记入个人空间（仍为 proposed「AI 记下的」）；
+    // 2. 同一条人类消息中伴随决定一同抽出的支撑原因 fact 一并记入个人空间，避免跨会话问起决定时丢失原因。
+    const eligible =
+      isDecisionClaim(claim) ||
+      selfIntentLike(claim.kind, claim.statement) ||
+      selfConstraintLike(claim.kind, claim.statement) ||
+      (hasDecisionInMessage && claim.kind === "fact" && coSupportingFactEligible(claim.statement));
+    if (!eligible) continue;
     // 每条都拿更新过的个人空间判：同一条消息里说了两遍同一个决定，也只落一份。
     const verdict = dedupAgainstPersonal(claim.statement, personal);
     const merge = verdict.kind === "duplicate";

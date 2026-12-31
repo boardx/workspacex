@@ -181,14 +181,25 @@ pub fn extract_deterministic_rules(text: &str) -> (Vec<ExtractedEntityInput>, Ve
             continue;
         }
         let lower = line.to_lowercase();
-        let kind = if ["我的目标", "目标是", "我希望", "致力", "our goal", "my goal", "aim to"]
+        let is_hypothetical = ["如果", "假如", "假设", "要是", "倘若", "假使", "万一"]
             .iter()
-            .any(|k| lower.contains(k))
+            .any(|k| line.contains(k));
+        let is_reported_quote = (line.contains('“') || line.contains('"') || line.contains('「') || line.contains('『'))
+            && ["说", "表示", "提到", "原话", "声称", "反馈"]
+                .iter()
+                .any(|v| line.contains(v));
+        let kind = if !is_hypothetical
+            && !is_reported_quote
+            && ["我的目标", "目标是", "我希望", "致力", "our goal", "my goal", "aim to"]
+                .iter()
+                .any(|k| lower.contains(k))
         {
             "goal"
-        } else if ["我偏好", "我更喜欢", "习惯用", "默认用", "i prefer", "prefer to"]
-            .iter()
-            .any(|k| lower.contains(k))
+        } else if !is_hypothetical
+            && !is_reported_quote
+            && ["我偏好", "我更喜欢", "习惯用", "默认用", "i prefer", "prefer to"]
+                .iter()
+                .any(|k| lower.contains(k))
         {
             "preference"
         } else if ["我们决定", "决定采用", "拍板", "定下来", "改成", "换成", "we decided", "decision:"]

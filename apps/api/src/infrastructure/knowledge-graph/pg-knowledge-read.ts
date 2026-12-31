@@ -347,13 +347,16 @@ export class PgKnowledgeRead implements KnowledgeReadPort {
       // issue #4283 `personal_copy`：**请求者本人**个人空间里、由这条结论自动记下（derived_from 边 created_by = model）、
       // 仍是「AI 记下的」（proposed）那一份——反馈条据此显示「已记入个人记忆」并给撤销。scope_id = 请求者本人，
       // RLS 也只放本人的个人空间（I-14）：别人看这条消息，读不到作者的个人空间，这一列恒为 null。
-      const r = await s.query<{ id: string; statement: string; claim_kind: KG.KgClaimKind | null; personal_copy: string | null }>(
+      const r = await s.query<{
+        id: string; statement: string; claim_kind: KG.KgClaimKind | null; status: KgClaim["status"];
+        excerpt: string | null; personal_copy: string | null;
+      }>(
         `WITH msg AS (
            SELECT cm.id FROM chat_messages cm
             WHERE cm.org_id = $1 AND cm.thread_id = $2
               AND (cm.id = $3 OR (cm.author_kind = 'human' AND cm.author_id = $4 AND cm.client_message_id::text = $3))
          )
-         SELECT c.id, c.statement, c.claim_kind,
+         SELECT c.id, c.statement, c.claim_kind, c.status, m.excerpt,
                 (SELECT p.id FROM ontology_edges d JOIN claims p ON p.id = d.src_id AND p.org_id = d.org_id
                   WHERE d.org_id = c.org_id AND d.relation = 'derived_from' AND d.src_kind = 'claim' AND d.dst_kind = 'claim'
                     AND d.dst_id = c.id AND d.status = 'active' AND d.created_by = 'model'
@@ -386,7 +389,17 @@ export class PgKnowledgeRead implements KnowledgeReadPort {
         [orgId, thread.threadId, messageId, userId, KG_EXTRACTION_MAX_ATTEMPTS, KG_EXTRACTION_LEASE_SECONDS],
       );
       return {
-        claims: r.rows.map((x) => ({ claimId: x.id, statement: x.statement, kind: x.claim_kind ?? "fact", personalCopyClaimId: x.personal_copy })),
+        claims: r.rows.map((x) => {
+          const tri = KG.claimTriState(x.status);
+          return {
+            claimId: x.id,
+            statement: x.statement,
+            kind: x.claim_kind ?? "fact",
+            personalCopyClaimId: x.personal_copy,
+            ...(x.excerpt !== null ? { excerpt: x.excerpt } : {}),
+            ...(tri !== null ? { triState: tri } : {}),
+          };
+        }),
         status: st.rows[0]?.status ?? "none",
       };
     });

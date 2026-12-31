@@ -491,13 +491,17 @@ export const KgMessageExtraction = z.object({
     statement: z.string(),
     /** issue #4343：反馈条上标类型（「已记下 · 目标：…」）；库里 claim_kind 为空的旧行按 fact。 */
     kind: KgClaimKind,
-    /**
-     * issue #4283（人类决定 2026-09-26）：这条是作者本人说的「决定」（#4343 起也含目标 / 偏好），已自动记进**请求者本人**的个人空间，
-     * 且那一份仍是「AI 记下的」（未确认）——反馈条显示「已记入个人记忆」、撤销走 `undoAutoPersonalCopy`。
-     * 其余情况（不是决定类、不是请求者本人说的、副本已撤销 / 已确认、看的人不是作者）⇒ null。
-     */
-    personalCopyClaimId: z.string().nullable(),
-  }).strict()),
+  /**
+   * issue #4283（人类决定 2026-09-26）：这条是作者本人说的「决定」（#4343 起也含目标 / 偏好，PB09 起含本人第一人称约束），已自动记进**请求者本人**的个人空间，
+   * 且那一份仍是「AI 记下的」（未确认）——反馈条显示「已记入个人记忆」、撤销走 `undoAutoPersonalCopy`。
+   * 其余情况（不是决定类、不是请求者本人说的、副本已撤销 / 已确认、看的人不是作者）⇒ null。
+   */
+  personalCopyClaimId: z.string().nullable(),
+  /** PB09：支撑该条记忆的原话摘录（供聊天内核对原话与一句话纠正）；旧响应可省略。 */
+  excerpt: z.string().nullable().optional(),
+  /** PB09：该条记忆当前三态（AI 记下的 / 你确认过 / 有矛盾）；旧响应可省略。 */
+  triState: KgTriState.optional(),
+}).strict()),
   /**
    * issue #4352（人类决定 2026-09-27；**契约字段先行实现、签核后补**，见 evidence/phase-18/r10/README.md §3.2）：
    * 这条消息的抽取走到哪了。发送下方「这句没有需要记的 · 记一条」只在 `empty` 且 `claims` 为空时出现。
@@ -724,12 +728,24 @@ export const KG_PROFILE_SECTION_LABEL_ZH: Record<KgProfileSection, string> = {
   doing: "在做的事",
 };
 
+const PROFILE_HYPOTHETICAL_RE = /如果|假如|假设|要是|倘若|假使|万一/;
+const PROFILE_QUESTION_RE = /[?？]\s*$|(?:\u5417|\u5462|\u4e48|是不是|对不对|是否)\s*[。.!！~～]*$/;
+const PROFILE_REPORTED_SPEECH_RE =
+  /(?:^我(?:转述|引用|听|看到|记得)[^。！？\n]{0,14}(?:说|表示|提到|声称|原话))|(?:(?:他|她|对方|客户|受访者|同事|别人)[^。！？\n]{0,6}(?:说|表示|提到|声称|原话))|(?:[“"「『][^”"」』]*我)/;
+
 /** 一条个人空间结论属于「关于我」的哪一组；不属于画像 ⇒ null。 */
 export function kgProfileSection(kind: KgClaimKind, statement: string): KgProfileSection | null {
+  const text = statement.normalize("NFKC").trim();
   if (kind === "goal") return "goals";
   if (kind === "preference") return "preferences";
   if (kind === "decision" || kind === "todo") return "doing";
-  if (kind === "fact" || kind === "risk") return /^我(?!们)/.test(statement.normalize("NFKC").trim()) ? "identity" : null;
+  if (kind === "fact" || kind === "risk") {
+    if (!/^我(?!们)/.test(text)) return null;
+    if (PROFILE_HYPOTHETICAL_RE.test(text) || PROFILE_QUESTION_RE.test(text) || PROFILE_REPORTED_SPEECH_RE.test(text)) {
+      return null;
+    }
+    return "identity";
+  }
   return null;
 }
 

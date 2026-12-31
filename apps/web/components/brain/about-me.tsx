@@ -13,7 +13,7 @@ import { aboutMe } from "@/lib/about-me-view";
 import { forgetFromBrain } from "@/lib/brain-memory-actions";
 import { forgetPlan, originsByClaim, type PersonalClaimOrigin } from "@/lib/brain-view";
 import {
-  fetchSessionBriefing, revisePersonalClaim, setGoalLink, setSessionBriefingDismissed, type PersonalKnowledge,
+  fetchClaimSources, fetchSessionBriefing, revisePersonalClaim, setGoalLink, setSessionBriefingDismissed, type PersonalKnowledge,
 } from "@/lib/knowledge-graph-api";
 import { describeBrainActionFailure } from "@/lib/knowledge-graph-failure";
 import { OriginLinks } from "./personal-memory";
@@ -62,7 +62,11 @@ export function AboutMe({
   const goals = view.groups.find((g) => g.section === "goals")?.claims ?? [];
   const [pending, setPending] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState<{ claimId: string; text: string } | null>(null);
+  const [quotes, setQuotes] = React.useState<Readonly<Record<string, string | null>>>({});
+  const [quoteOpen, setQuoteOpen] = React.useState<Readonly<Record<string, boolean>>>({});
+  const [quoteLoading, setQuoteLoading] = React.useState<string | null>(null);
   const [error, setError] = React.useState<ActionError | null>(null);
+  const isZh = locale === "zh-CN";
 
   const run = async (claimId: string, act: () => Promise<void>, check: (fresh: PersonalKnowledge) => "still-live" | null = () => null) => {
     if (pending !== null) return;
@@ -84,6 +88,28 @@ export function AboutMe({
     const next = text.trim();
     if (next === "" || next === c.statement) { setEditing(null); return; }
     void run(c.id, async () => { await revisePersonalClaim(c.id, next); setEditing(null); });
+  };
+  const confirmItem = (c: Claim) => {
+    void run(c.id, async () => { await revisePersonalClaim(c.id, c.statement); });
+  };
+  const toggleQuote = async (c: Claim) => {
+    const currentlyOpen = quoteOpen[c.id] === true;
+    if (currentlyOpen) {
+      setQuoteOpen((prev) => ({ ...prev, [c.id]: false }));
+      return;
+    }
+    setQuoteOpen((prev) => ({ ...prev, [c.id]: true }));
+    if (c.id in quotes || quoteLoading === c.id) return;
+    setQuoteLoading(c.id);
+    try {
+      const src = await fetchClaimSources(c.id);
+      const firstExcerpt = src.evidence.find((ev) => !ev.revoked && ev.excerpt && ev.excerpt.trim().length > 0)?.excerpt ?? null;
+      setQuotes((prev) => ({ ...prev, [c.id]: firstExcerpt }));
+    } catch {
+      setQuotes((prev) => ({ ...prev, [c.id]: null }));
+    } finally {
+      setQuoteLoading((cur) => (cur === c.id ? null : cur));
+    }
   };
   const forget = (c: Claim) => {
     const steps = forgetPlan(c, byClaim.get(c.id) ?? []);
@@ -133,6 +159,15 @@ export function AboutMe({
           </div>
         )}
         <OriginLinks origins={from} locale={locale} />
+        {quoteOpen[c.id] ? (
+          <p className="rounded bg-muted px-2 py-1 text-11 text-muted-foreground" data-testid="about-me-quote">
+            {quoteLoading === c.id
+              ? (isZh ? "正在读取原话…" : "Loading original quote…")
+              : quotes[c.id]
+                ? (isZh ? `原话：「${quotes[c.id]}」` : `Original quote: "${quotes[c.id]}"`)
+                : (isZh ? "未找到可用原话摘录。" : "No original quote excerpt available.")}
+          </p>
+        ) : null}
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {doing && goals.length > 0 ? (
             <label className="mr-auto inline-flex items-center gap-1.5 text-11 text-muted-foreground">
@@ -147,6 +182,28 @@ export function AboutMe({
                 data-testid="about-me-goal-select"
               />
             </label>
+          ) : null}
+          <Button
+            size="xs"
+            variant="ghost"
+            type="button"
+            disabled={quoteLoading === c.id}
+            onClick={() => void toggleQuote(c)}
+            data-testid="about-me-quote-toggle"
+          >
+            {quoteOpen[c.id] ? (isZh ? "收起原话" : "Hide quote") : (isZh ? "查看原话" : "View quote")}
+          </Button>
+          {!isEditing && (c.status === "proposed" || c.status === "reviewed") ? (
+            <Button
+              size="xs"
+              variant="ghost"
+              type="button"
+              disabled={pending !== null}
+              onClick={() => confirmItem(c)}
+              data-testid="about-me-confirm"
+            >
+              {isZh ? "确认" : "Confirm"}
+            </Button>
           ) : null}
           {!isEditing ? (
             <Button size="xs" variant="ghost" disabled={pending !== null} onClick={() => setEditing({ claimId: c.id, text: c.statement })} data-testid="about-me-edit">

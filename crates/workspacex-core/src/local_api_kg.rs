@@ -1108,17 +1108,86 @@ pub(crate) async fn handle_knowledge_graph_routes(
                             Ok(b) => b,
                             Err(r) => return Some(r),
                         };
+                        let mut resulting_id = claim_id.to_string();
                         if let Some(st) = body.get("statement").and_then(|v| v.as_str()) {
-                            if let Ok(conn) = state.local_workspace.conn.lock() {
-                                let _ = apply_human_action(
-                                    &conn,
-                                    "personal",
-                                    LOCAL_PERSONAL_SCOPE_ID,
-                                    &json!({ "type": "reviseClaim", "claimId": claim_id, "statement": st }),
-                                );
+                            let clean = st.trim();
+                            if !clean.is_empty() {
+                                if let Ok(conn) = state.local_workspace.conn.lock() {
+                                    let existing: Option<(String, String)> = conn
+                                        .query_row(
+                                            "SELECT statement, source_excerpt FROM local_kg_claims WHERE id = ?1 AND scope_kind = 'personal' AND status != 'superseded'",
+                                            params![claim_id],
+                                            |r| Ok((r.get(0)?, r.get(1)?)),
+                                        )
+                                        .ok();
+                                    if let Some((old_stmt, old_excerpt)) = existing {
+                                        if old_stmt.trim() == clean {
+                                            let _ = apply_human_action(
+                                                &conn,
+                                                "personal",
+                                                LOCAL_PERSONAL_SCOPE_ID,
+                                                &json!({ "type": "confirmClaim", "claimId": claim_id }),
+                                            );
+                                        } else {
+                                            let new_id = format!("clm-{}", Uuid::new_v4().simple());
+                                            let now = now_iso8601();
+                                            let new_vec = crate::local_kg_engine::encode_f32_blob(
+                                                &crate::local_kg_engine::compute_local_ngram_embedding(clean),
+                                            );
+                                            let inserted = conn.execute(
+                                                "INSERT INTO local_kg_claims (
+                                                    id, org_id, scope_kind, scope_id, claim_kind, statement, status,
+                                                    confidence, created_by, reviewed_by, supersedes_claim_id, derived_from_claim_id,
+                                                    about_object_ids_json, supporting_count, contradicting_count,
+                                                    source_kind, source_ref, source_title, source_excerpt, file_hash,
+                                                    privacy_lock, valid_from, valid_until, todo_status, due_at, goal_claim_id,
+                                                    vector_blob, vector_model, created_at, updated_at
+                                                 )
+                                                 SELECT ?1, org_id, scope_kind, scope_id, claim_kind, ?2, 'accepted',
+                                                        1.0, 'human', ?3, id, derived_from_claim_id,
+                                                        about_object_ids_json, supporting_count, 0,
+                                                        source_kind, source_ref, source_title, source_excerpt, file_hash,
+                                                        privacy_lock, valid_from, valid_until, todo_status, due_at, goal_claim_id,
+                                                        ?4, vector_model, ?5, ?5
+                                                   FROM local_kg_claims WHERE id = ?6",
+                                                params![new_id, clean, LOCAL_PERSONAL_SCOPE_ID, new_vec, now, claim_id],
+                                            );
+                                            if inserted.ok() == Some(1) {
+                                                let _ = conn.execute(
+                                                    "UPDATE local_kg_claims SET status = 'superseded', updated_at = ?1 WHERE id = ?2",
+                                                    params![now, claim_id],
+                                                );
+                                                let _ = conn.execute(
+                                                    "UPDATE local_kg_claims SET goal_claim_id = ?1 WHERE goal_claim_id = ?2",
+                                                    params![new_id, claim_id],
+                                                );
+                                                let _ = conn.execute(
+                                                    "DELETE FROM local_kg_claims_fts WHERE claim_id = ?1",
+                                                    params![claim_id],
+                                                );
+                                                let _ = conn.execute(
+                                                    "INSERT INTO local_kg_claims_fts (claim_id, statement, source_excerpt) VALUES (?1, ?2, ?3)",
+                                                    params![new_id, clean, old_excerpt],
+                                                );
+                                                let act_id = format!("act-{}", Uuid::new_v4().simple());
+                                                let _ = conn.execute(
+                                                    "INSERT INTO local_kg_actions (id, scope_kind, scope_id, actor, action_type, payload_json, created_at)
+                                                     VALUES (?1, 'personal', ?2, 'human', 'revisePersonalClaim', ?3, ?4)",
+                                                    params![
+                                                        act_id,
+                                                        LOCAL_PERSONAL_SCOPE_ID,
+                                                        json!({ "oldClaimId": claim_id, "newClaimId": new_id }).to_string(),
+                                                        now
+                                                    ],
+                                                );
+                                                resulting_id = new_id;
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
-                        return Some(Json(json!({ "claimId": claim_id })).into_response());
+                        return Some(Json(json!({ "claimId": resulting_id })).into_response());
                     }
                     _ => return None,
                 }
