@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { MemberSample } from "../../scripts/meeting-load/browser";
-import { baselineReady, checkRecovery, ready, seats, summarize } from "../../scripts/meeting-load/metrics";
+import { baselineReady, checkRecovery, phaseCpuP95, ready, seats, summarize } from "../../scripts/meeting-load/metrics";
 
 const plan = seats("smoke");
 function frame(ms: number, roster = plan) {
@@ -89,4 +89,10 @@ it("waits for three stable baseline samples on both paths before injecting delay
   expect(baselineReady(frames, plan)).toBe(true);
   frames.at(-1)!.members[0]!.outbound[0]!.cpuLimited = true;
   expect(baselineReady(frames, plan)).toBe(false);
+});
+
+it("reports CPU only across complete in-phase intervals with counters", () => {
+  expect(phaseCpuP95([{ cpuPct: 100 }, { cpuPct: 20 }, { cpuPct: 21 }])).toBe(21);
+  expect(phaseCpuP95([{ cpuPct: 100 }, { cpuPct: null }])).toBeNull();
+  expect(phaseCpuP95([{ cpuPct: null }, { cpuPct: 100 }])).toBe(100);
 });

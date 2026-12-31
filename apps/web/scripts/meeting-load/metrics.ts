@@ -46,6 +46,13 @@ export function percentile(values: number[], fraction: number) {
   return values.slice().sort((a, b) => a - b)[Math.ceil(values.length * fraction) - 1] ?? 0;
 }
 
+// The initial snapshot starts the first measurement interval. Its CPU
+// counters can cover just a few milliseconds since the previous phase.
+export function phaseCpuP95(frames: { cpuPct: number | null }[]) {
+  const intervals = frames.slice(1).flatMap((f) => f.cpuPct ?? []);
+  return intervals.length ? percentile(intervals, 0.95) : null;
+}
+
 // Check each directed track independently. A working camera cannot mask a
 // frozen share. Never subtract counters that belong to different SSRCs.
 export function summarize(frames: Frame[], plan: Seat[], relay: boolean, sharing = true) {

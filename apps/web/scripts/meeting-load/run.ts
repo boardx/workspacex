@@ -4,7 +4,7 @@ import { availableParallelism, cpus, freemem, totalmem } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium, type Browser, type Page } from "@playwright/test";
-import { baselineReady, checkRecovery, percentile, profiles, ready, seats, summarize, type Profile } from "./metrics";
+import { baselineReady, checkRecovery, percentile, phaseCpuP95, profiles, ready, seats, summarize, type Profile } from "./metrics";
 import { openRelay } from "./relay";
 import type { MemberSample } from "./browser";
 
@@ -27,7 +27,7 @@ function cpuTime() {
   };
 }
 
-type Frame = { ms: number; members: MemberSample[]; cpuPct: number; freeMiB: number; sampleMs: number };
+type Frame = { ms: number; members: MemberSample[]; cpuPct: number | null; freeMiB: number; sampleMs: number };
 const measurements: Record<string, Frame[]> = {};
 const results: Record<string, ReturnType<typeof summarize>> = {};
 const failures: string[] = [];
@@ -44,7 +44,7 @@ async function sample(): Promise<Frame> {
   const before = elapsed();
   const members = await Promise.all([...pages.values()].map((p) => p.evaluate(() => loadMember.sample())));
   const next = cpuTime();
-  const cpuPct = Math.round(100 * (1 - (next.idle - cpu.idle) / Math.max(1, next.total - cpu.total)));
+  const cpuPct = next.total > cpu.total ? Math.round(100 * (1 - (next.idle - cpu.idle) / (next.total - cpu.total))) : null;
   cpu = next;
   return { ms: elapsed(), members, cpuPct, freeMiB: Math.round(freemem() / 2 ** 20), sampleMs: elapsed() - before };
 }
@@ -139,8 +139,7 @@ async function execute(browser: Browser, relay?: Awaited<ReturnType<typeof openR
     const delayed = await measure("delayed", 20);
     relay.setDelay(0);
     const restored = await measure("restored", 60);
-    const errors = checkRecovery(baseline, delayed, restored, plan);
-    failures.push(...errors);
+    failures.push(...checkRecovery(baseline, delayed, restored, plan));
     const hostToDelayed = (f: Frame) => f.members.find((m) => m.id === plan[0]!.id)
       ?.outbound.find((o) => o.to === plan[1]!.id);
     const target = hostToDelayed(baseline.at(-1)!);
@@ -169,15 +168,15 @@ function report() {
     "### Meeting load · " + profile + " · " + summary.status,
     "Local Chromium · " + machine.cores + " CPUs · " + machine.memoryMiB + " MiB · " + plan.length + " pages",
     "All audio and cameras in " + joinedMs + " ms · all screen receivers in " + shareMs + " ms",
-    "", "| Phase | PC endpoints | Audio / camera / share | Min camera / share fps | RTT p95 ms | CPU p95 % | Min free MiB | Stats p95 ms |",
-    "|---|---:|---:|---:|---:|---:|---:|---:|",
+    "", "| Phase | Seconds | PC endpoints | Audio / camera / share | Min camera / share fps | RTT p95 ms | CPU p95 % | Min free MiB | Stats p95 ms |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
   ];
   for (const [name, result] of Object.entries(results)) {
     const frames = measurements[name]!;
     const groups = ["audio", "camera", "screen"].map((kind) => result.tracks.filter((t) => t.kind === kind));
     const counts = groups.map((g) => g.length).join(" / ");
     const fps = groups.slice(1).map((g) => g.length ? Math.min(...g.map((t) => t.fps!)) : "–").join(" / ");
-    lines.push("| " + [name, result.endpoints, counts, fps, result.rttP95, percentile(frames.map((f) => f.cpuPct), 0.95),
+    lines.push("| " + [name, result.seconds, result.endpoints, counts, fps, result.rttP95, phaseCpuP95(frames) ?? "–",
       Math.min(...frames.map((f) => f.freeMiB)), percentile(frames.map((f) => f.sampleMs), 0.95)].join(" | ") + " |");
   }
   if (profile === "weak3") {
