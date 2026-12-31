@@ -19,6 +19,7 @@ export interface MeetingMediaState {
   cam: boolean;
   sharing: boolean;
   error: string | null;
+  reconnectNeeded?: boolean;
   background?: VideoBackground["kind"];
   cameraPending?: boolean;
   deviceErrors?: Partial<Record<"mic" | "cam", string>>;
@@ -26,7 +27,9 @@ export interface MeetingMediaState {
 
 interface MeetingMediaOptions {
   camera?: MeetingCamera;
-  client: Pick<WorkspaceYjsClient, "onEvent" | "onState" | "sendHuddleSignal" | "connectionState">;
+  iceServers?: () => Promise<RTCIceServer[] | undefined>;
+  client: Pick<WorkspaceYjsClient, "onEvent" | "onState" | "sendHuddleSignal" | "connectionState"> &
+    Partial<Pick<WorkspaceYjsClient, "reconnectNow">>;
   roomId: string;
   meetingId: string;
   selfId: string;
@@ -39,6 +42,7 @@ interface Peer {
   remoteKey?: string;
   pc?: RTCPeerConnection;
   retry?: number;
+  retries: number;
   pending: Promise<void>;
   ice: RTCIceCandidateInit[];
   audio: boolean;
@@ -49,6 +53,62 @@ interface Peer {
 
 type Device = "mic" | "screen";
 const connectionError = "部分参会者的音视频连接中断，正在重连";
+const retryLimit = 2;
+const checkNetwork = "部分参会者的音视频未连接，请切换 Wi-Fi 或移动网络后重试。";
+
+// Some WebViews only expose ICE state. Prefer the aggregate state when
+// present, as ICE alone cannot confirm that DTLS has finished negotiating.
+function connectionState(pc?: RTCPeerConnection) {
+  if (!pc) return "new";
+  const ice = pc.iceConnectionState;
+  if (ice === "disconnected" || ice === "failed") return ice;
+  return pc.connectionState ?? (ice === "completed" ? "connected" : ice);
+}
+
+function interrupted(peer: Peer) {
+  const status = connectionState(peer.pc);
+  return status === "failed" || status === "disconnected" || peer.retries > retryLimit;
+}
+
+function openConnection(relay: RTCIceServer[] = []) {
+  const defaults = resolveDefaultIceServers();
+  if (relay.length) {
+    try {
+      return connectWithServers([...relay, ...defaults]);
+    } catch {
+      // An unsupported relay must not disable a working direct route.
+    }
+  }
+  return connectWithServers(defaults);
+}
+
+function connectWithServers(iceServers: RTCIceServer[]) {
+  try {
+    return new RTCPeerConnection({ iceServers });
+  } catch (error) {
+    // Some WebKit builds reject the entire configuration when even one
+    // TURN URL has a transport query. Only omit an implicit transport:
+    // turn: defaults to UDP, turns: to TLS over TCP. Never downgrade TLS.
+    if (!(error instanceof Error) || error.name !== "SyntaxError") throw error;
+    const compatible = iceServers.flatMap((server) => {
+      const urls = [server.urls].flat().flatMap((url) => {
+        if (/^turn:.*\?transport=tcp$/i.test(url)) return [];
+        return url.replace(/\?transport=(udp|tcp)$/i, "");
+      });
+      return urls.length ? [{ ...server, urls }] : [];
+    });
+    return new RTCPeerConnection({ iceServers: compatible });
+  }
+}
+
+async function addCandidate(pc: RTCPeerConnection, candidate: RTCIceCandidateInit) {
+  try {
+    await pc.addIceCandidate(candidate);
+  } catch {
+    // A browser can reject an individual candidate, e.g. an unsupported mDNS
+    // address. Keep processing other routes and let ICE decide connectivity.
+  }
+}
 
 function sameTracks(stream: MediaStream | undefined, tracks: MediaStreamTrack[]) {
   return stream && stream.getTracks().length === tracks.length && tracks.every((t) => stream.getTracks().includes(t));
@@ -114,6 +174,16 @@ export class MeetingMedia {
       this.emit();
       return;
     }
+    const online = () => this.retryConnections(false);
+    const foreground = () => { if (!document.hidden) online(); };
+    if (typeof window !== "undefined") {
+      window.addEventListener?.("online", online);
+      this.unsubscribe.push(() => window.removeEventListener?.("online", online));
+    }
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", foreground);
+      this.unsubscribe.push(() => document.removeEventListener("visibilitychange", foreground));
+    }
     this.bindSignaling(this.options.client, this.options.roomId);
     this.syncPeers(peerIds, sharingIds);
   }
@@ -135,7 +205,12 @@ export class MeetingMedia {
       peer.pending = peer.pending.then(() => this.receive(peer, event.payload))
         .catch(() => this.retry(peer, 2000));
     });
-    const ready = () => { for (const peer of this.peers.values()) this.send(peer, "ready"); };
+    const ready = () => {
+      for (const peer of this.peers.values()) {
+        if (interrupted(peer)) this.restart(peer);
+        else this.send(peer, "ready");
+      }
+    };
     const offState = client.onState((state) => { if (state === "connected") ready(); });
     this.disconnectSignaling = () => { offEvent(); offState(); };
     if (client.connectionState === "connected") ready();
@@ -193,9 +268,19 @@ export class MeetingMedia {
     const peer = this.peers.get(id);
     const streams = share ? this.remoteScreens : this.remote;
     if (!peer || this.disposed || streams.get(id)?.getVideoTracks()[0] !== track) return;
-    this.close(peer);
-    this.connect(id);
-    this.emit();
+    this.restart(peer);
+  }
+
+  retryConnections(manual = true): void {
+    if (this.disposed) return;
+    const stalled = [...this.peers.values()].filter((peer) =>
+      interrupted(peer) || (peer.retries && connectionState(peer.pc) !== "connected"));
+    // After a network change the socket can remain OPEN without delivering
+    // signals. Refresh it on explicit retry only when all peers are stalled.
+    if (manual && stalled.length && stalled.length === this.peers.size) {
+      this.options.client.reconnectNow?.();
+    }
+    for (const peer of stalled) this.restart(peer);
   }
 
   dispose(): void {
@@ -225,7 +310,7 @@ export class MeetingMedia {
   private remoteTalking() {
     const now = performance.now();
     for (const peer of this.peers.values()) {
-      if (!peer.audio || peer.pc?.connectionState !== "connected") continue;
+      if (!peer.audio || !peer.pc || connectionState(peer.pc) !== "connected") continue;
       const receiver = peer.pc.getReceivers().find((r) => r.track.kind === "audio");
       if (receiver?.getSynchronizationSources?.().some((s) => hasRecentSpeech(s, now))) return true;
     }
@@ -234,9 +319,8 @@ export class MeetingMedia {
 
   private emit() {
     if (this.disposed) return;
-    if (this.error === connectionError && [...this.peers.values()].every((peer) => peer.pc?.connectionState === "connected")) {
-      this.error = null;
-    }
+    const failures = [...this.peers.values()].filter((peer) => peer.retries > 0);
+    const warning = failures.some((peer) => peer.retries > retryLimit) ? checkNetwork : connectionError;
     const { track, background, error, pending } = this.camera.snapshot();
     const legacyScreenIds = new Set<string>();
     for (const id of this.sharingIds) {
@@ -247,7 +331,8 @@ export class MeetingMedia {
       local: this.local, remote: new Map(this.remote), mic: !!this.devices.mic,
       localScreen: this.localScreen, remoteScreens: new Map(this.remoteScreens), legacyScreenIds,
       cam: !!track, background: background.kind, cameraPending: !!pending,
-      sharing: !!this.devices.screen, error: this.error,
+      sharing: !!this.devices.screen, error: this.error ?? (failures.length ? warning : null),
+      reconnectNeeded: failures.length > 0,
       deviceErrors: { ...this.deviceErrors, cam: error },
     });
   }
@@ -440,13 +525,19 @@ export class MeetingMedia {
     ]);
   }
 
-  private connect(id: string) {
+  private connect(id: string, retries = 0) {
     const peer: Peer = {
-      id, key: crypto.randomUUID(), pending: Promise.resolve(), ice: [], audio: false, video: false,
+      id, key: crypto.randomUUID(), pending: Promise.resolve(), ice: [], audio: false, video: false, retries,
     };
     this.peers.set(id, peer);
-    this.retry(peer, 12000);
+    this.retry(peer, 12000, true);
     this.send(peer, "ready");
+  }
+
+  private restart(peer: Peer, retries = 0) {
+    this.close(peer);
+    this.connect(peer.id, retries);
+    this.emit();
   }
 
   private close(peer: Peer) {
@@ -458,15 +549,31 @@ export class MeetingMedia {
     this.remoteScreens.delete(peer.id);
   }
 
-  private retry(peer: Peer, delay: number) {
-    if (this.peers.get(peer.id) !== peer) return;
+  private retry(peer: Peer, delay: number, watchConnection = false) {
+    if (this.peers.get(peer.id) !== peer || peer.retries > retryLimit) return;
     window.clearTimeout(peer.retry);
     peer.retry = window.setTimeout(() => {
-      this.close(peer);
-      this.connect(peer.id);
-      this.error ??= connectionError;
-      this.emit();
-    }, delay);
+      if (this.peers.get(peer.id) !== peer) return;
+      if (watchConnection && connectionState(peer.pc) === "connected") {
+        this.connected(peer);
+        return;
+      }
+      // Only a successful connection or a local retry can reset the budget.
+      // A fresh remote handshake must not cause endless mutual restarts.
+      if (peer.retries === retryLimit) {
+        peer.retries++;
+        this.emit();
+        return;
+      }
+      this.restart(peer, peer.retries + 1);
+    }, delay * (1 + peer.retries / 2));
+  }
+
+  private connected(peer: Peer) {
+    window.clearTimeout(peer.retry);
+    const recovering = peer.retries > 0;
+    peer.retries = 0;
+    this.updateRemote(peer, recovering);
   }
 
   private send(peer: Peer, action: string, fields: Record<string, unknown> = {}) {
@@ -480,8 +587,8 @@ export class MeetingMedia {
     }, peer.id);
   }
 
-  private updateRemote(peer: Peer) {
-    if (peer.pc?.connectionState !== "connected") return;
+  private updateRemote(peer: Peer, recovering = false) {
+    if (!peer.pc || connectionState(peer.pc) !== "connected") return;
     const [camera, screen] = videoSlots(peer.pc);
     const legacyShare = peer.screen === undefined && this.sharingIds.has(peer.id);
     const tracks = peer.audio ? peer.pc.getReceivers().map((r) => r.track).filter((t) => t.kind === "audio") : [];
@@ -489,15 +596,20 @@ export class MeetingMedia {
     const share = legacyShare && peer.video ? camera?.receiver.track : peer.screen ? screen?.receiver.track : undefined;
     const previous = this.remoteScreens.get(peer.id);
     const unchanged = sameTracks(this.remote.get(peer.id), tracks);
-    if (unchanged && previous?.getVideoTracks()[0] === share) return;
+    if (unchanged && previous?.getVideoTracks()[0] === share) {
+      if (recovering) this.emit();
+      return;
+    }
     if (!unchanged) this.remote.set(peer.id, new MediaStream(tracks));
     if (!share) this.remoteScreens.delete(peer.id);
     else if (previous?.getVideoTracks()[0] !== share) this.remoteScreens.set(peer.id, new MediaStream([share]));
     this.emit();
   }
 
-  private createConnection(peer: Peer) {
-    const pc = new RTCPeerConnection({ iceServers: resolveDefaultIceServers() });
+  private async createConnection(peer: Peer) {
+    const relay = this.options.iceServers && await this.options.iceServers().catch(() => undefined);
+    if (this.disposed || this.peers.get(peer.id) !== peer) return;
+    const pc = openConnection(relay);
     peer.pc = pc;
     pc.ontrack = ({ track }) => {
       const refresh = () => {
@@ -507,16 +619,16 @@ export class MeetingMedia {
       refresh();
     };
     pc.onicecandidate = ({ candidate }) => {
-      if (peer.pc === pc && candidate) this.send(peer, "ice", { candidate: candidate.toJSON() });
+      if (peer.pc !== pc || !candidate) return;
+      // Read the fields directly for WebViews without RTCIceCandidate.toJSON.
+      const { candidate: value, sdpMid, sdpMLineIndex, usernameFragment } = candidate;
+      this.send(peer, "ice", { candidate: { candidate: value, sdpMid, sdpMLineIndex, usernameFragment } });
     };
-    pc.onconnectionstatechange = () => {
+    pc.onconnectionstatechange = pc.oniceconnectionstatechange = () => {
       if (peer.pc !== pc) return;
-      if (pc.connectionState === "connected") {
-        window.clearTimeout(peer.retry);
-        this.updateRemote(peer);
-      } else if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
-        this.retry(peer, 4000);
-      }
+      const status = connectionState(pc);
+      if (status === "connected") this.connected(peer);
+      else if (status === "failed" || status === "disconnected") this.retry(peer, 4000, true);
     };
     return pc;
   }
@@ -531,7 +643,7 @@ export class MeetingMedia {
     if (newAttempt) {
       this.close(peer);
       peer.remoteKey = key;
-      this.retry(peer, 12000);
+      this.retry(peer, 12000, true);
     }
     if (peer.remoteKey !== key) return;
     peer.audio = payload.audio === true;
@@ -543,7 +655,8 @@ export class MeetingMedia {
     if (handshake) {
       if (action === "ready") this.send(peer, "ack");
       if (peer.pc || !offerer) return;
-      const pc = this.createConnection(peer);
+      const pc = await this.createConnection(peer);
+      if (!pc || this.peers.get(peer.id) !== peer) return;
       // An old peer only understands the combined video flag and uses a
       // single video slot. Otherwise reserve a second slot from the start.
       pc.addTransceiver("audio", { direction: "sendrecv" });
@@ -555,13 +668,14 @@ export class MeetingMedia {
       return;
     }
     if (action === "ice" && candidate && typeof candidate === "object") {
-      if (peer.pc?.remoteDescription) await peer.pc.addIceCandidate(candidate);
+      if (peer.pc?.remoteDescription) await addCandidate(peer.pc, candidate);
       else if (peer.ice.length < 64) peer.ice.push(candidate);
       return;
     }
     if (typeof sdp !== "string") return;
     if (action === "offer" && !offerer && !peer.pc) {
-      const pc = this.createConnection(peer);
+      const pc = await this.createConnection(peer);
+      if (!pc || this.peers.get(peer.id) !== peer) return;
       await pc.setRemoteDescription({ type: "offer", sdp });
       for (const transceiver of pc.getTransceivers()) transceiver.direction = "sendrecv";
       await this.replaceTracks(peer, pc);
@@ -572,7 +686,7 @@ export class MeetingMedia {
     }
     const pc = peer.pc;
     if (pc?.remoteDescription) {
-      for (const ice of peer.ice.splice(0)) await pc.addIceCandidate(ice);
+      for (const ice of peer.ice.splice(0)) await addCandidate(pc, ice);
     }
   }
 }

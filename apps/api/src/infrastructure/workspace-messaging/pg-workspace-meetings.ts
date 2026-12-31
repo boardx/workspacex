@@ -11,6 +11,7 @@ import { guestSeat } from "../../application/workspace-messaging/meeting-guests"
 import { projectMeeting, type WorkspacePresenceRegistry } from "../../application/workspace-messaging/presence-registry";
 import { toOrgId } from "../../domain/org-id";
 import { assertPrincipal, type Principal } from "../../domain/principal";
+import { issueMeetingIceServers } from "./meeting-ice";
 import { hashMeetingPassword, requireMeetingPassword } from "./meeting-password";
 
 interface MeetingRow {
@@ -271,6 +272,15 @@ export class PgWorkspaceMeetings {
       return this.join(owner, { ...input, roomId: input.planId, createOnly: true }, true, actor.orgId);
     }
     return this.join(actor, { ...input, roomId: randomUUID(), createOnly: true }, true);
+  }
+
+  async meetingIceServers(actor: Principal, { huddleId, joinedAt }: z.infer<typeof C.operations.meetingIceServers.in>) {
+    assertPrincipal(actor);
+    const guest = guestSeat(actor);
+    if (guest && guest.guestMeetingId !== huddleId) missing();
+    const live = this.presence.findMeeting(huddleId);
+    if (!live?.session.participants.some(p => p.userId === actor.userId && p.joinedAt === joinedAt)) missing();
+    return issueMeetingIceServers(huddleId, actor.userId, joinedAt);
   }
 
   async resolveInstantMeeting(actor: Principal, code: string) {

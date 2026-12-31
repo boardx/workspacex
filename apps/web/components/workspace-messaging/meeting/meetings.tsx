@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MEETING_ALREADY_JOINED, MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST } from "@repo/contracts/workspace-messaging";
+import { MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST } from "@repo/contracts/workspace-messaging";
 import { ApiError } from "@/lib/api-client";
 import { acquireWorkspaceYjsClient, WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 import { listActiveHuddles } from "@/lib/workspace-messaging/api";
@@ -24,7 +24,8 @@ import { MeetingTaskProvider } from "./meeting-task-provider";
 import { isMeetingId, isMeetingPreview, readTicket } from "./meeting-link";
 import { InvitationProblem, type InviteFailure } from "./invitation-problem";
 import { Modal } from "./common";
-import { Lobby, type Intent } from "./lobby";
+import { Lobby, type Intent, type JoinIntent } from "./lobby";
+import { joinGuestMeeting, previewGuest } from "./guest-pass";
 import { History, Report } from "./report";
 import { Stage } from "./stage";
 import "./base.css";
@@ -172,7 +173,14 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
   const [needsCloud, setNeedsCloud] = React.useState(false);
   const host = useMeetingSession();
   const generation = React.useRef(0);
-  React.useEffect(() => () => { generation.current++; }, [local, token, client]);
+  React.useEffect(() => {
+    const invalidate = () => { generation.current++; };
+    window.addEventListener("pagehide", invalidate);
+    return () => {
+      invalidate();
+      window.removeEventListener("pagehide", invalidate);
+    };
+  }, [local, token, client]);
   React.useEffect(() => {
     if (!host) return;
     host.onShared.current = onShared;
@@ -298,12 +306,18 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
       });
     return () => request.abort();
   }, [local, token, query, blocked, host, attempt, consume, selectLinkedRoom]);
-  async function enter(stream: MediaStream, title: string, record: boolean, mirrorPreview: boolean, intent: Intent & { password?: string }, camera?: MeetingCamera) {
+  async function enter(stream: MediaStream, title: string, record: boolean, mirrorPreview: boolean, intent: JoinIntent, camera?: MeetingCamera) {
     if (!client || !connected || host?.roomId)
       throw new Error("会议服务尚未连接，请稍后重试。");
     beforeJoin?.();
     const gen = generation.current;
-    const meeting = await joinMeeting(token, intent.roomId, {
+    const preview = intent.asGuest && intent.expectedId ? await previewGuest({ previewId: intent.expectedId }) : undefined;
+    if (intent.asGuest && (!preview?.pass || gen !== generation.current))
+      throw new Error("会议已变化，请重新打开邀请。");
+    const guest = preview?.pass;
+    const seatToken = guest?.token ?? token;
+    const seatId = guest?.userId ?? selfId;
+    const meeting = guest ? await joinGuestMeeting(guest, intent) : await joinMeeting(token, intent.roomId, {
       mode: intent.mode,
       meetingDisplayName: intent.meetingDisplayName,
       ...(intent.password && { password: intent.password }),
@@ -317,19 +331,23 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
         throw new Error("会议状态已变化，请返回日程刷新后选择正在进行的会议。");
       if (e instanceof ApiError && intent.planId && (e.reasonCode === MEETING_PLAN_PAST || e.reasonCode === "ROOM_NOT_FOUND"))
         throw new Error("会议预约已过期、已取消或不可访问，请返回日程刷新。");
-      if (e instanceof ApiError && e.reasonCode === MEETING_ALREADY_JOINED)
-        throw new Error("会议中已有该账号，请从原设备离会后重试。");
       throw e;
     });
-    const attached = gen === generation.current && meeting.meeting && host?.attach({
+    const matches = !guest || (isMeetingPreview(meeting) && guest.meeting.huddleId === meeting.huddleId);
+    const attached = gen === generation.current && meeting.meeting && matches && host?.attach({
       token,
       Window: MeetingWindow,
       create(finished) {
         // The meeting has a seat-scoped connection independent of chat.
         // A room subscription belongs solely to the message timeline.
-        const lease = acquireWorkspaceYjsClient(token);
+        const lease = acquireWorkspaceYjsClient(seatToken);
         const { release } = lease;
         try {
+          if (guest) {
+            const call = new MeetingCall(guest.token, guest.userId, lease.client, meeting, stream, false,
+              (report, reason) => finished(undefined, report ? "会议已结束。" : reason));
+            return { guestToken: guest.token, call, client: lease.client, release, mirror: mirrorPreview };
+          }
           const call = new MeetingCall(token, selfId, lease.client, meeting, stream, record, finished, camera);
           const reconnect = (nextToken: string, linkedRoomId?: string) => {
             // The app can reuse a token across organizations. Never reattach
@@ -348,9 +366,9 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
     });
     if (!attached) {
       stream.getTracks().forEach((t) => t.stop());
-      const seat = meeting.participants.find((participant) => participant.userId === selfId);
+      const seat = meeting.participants.find((participant) => participant.userId === seatId);
       if (meeting.meeting && seat)
-        await leaveMeeting(token, meeting.roomId, meeting.huddleId, undefined, seat.joinedAt);
+        await leaveMeeting(seatToken, meeting.roomId, meeting.huddleId, undefined, seat.joinedAt);
       throw new Error("会议已变化，请重新选择会议。");
     }
     setIntent(undefined);
@@ -450,7 +468,7 @@ function MeetingWindow({ selfId, token, live, outcome, mini, minimize, close, sh
   const connected = React.useSyncExternalStore(subscribe, () => client?.connectionState === "connected");
   if (live) {
     return <Stage mirror={live.mirror} client={live.client} abandon={close} call={live.call}
-      token={token} connected={connected} mini={mini} minimize={minimize} />;
+      guest={!!live.guestToken} token={live.guestToken ?? token} connected={connected} mini={mini} minimize={minimize} />;
   }
   if (outcome?.report) {
     return <Report selfId={selfId} token={token} id={outcome.report} close={close} shared={shared} />;

@@ -527,9 +527,14 @@ export function Stage({
                     你已接任主持人，可以结束全体会议。 <button onClick={() => setHandoff(false)}>知道了</button>
                   </div>
                 )}
-                {error && (
+                {(error || (connected && media.reconnectNeeded)) && (
                   <div className="mp-status" role="alert">
                     {error}{" "}
+                    {connected && media.reconnectNeeded && (
+                      <button type="button" data-testid="retry-meeting-media" onClick={() => call.media.retryConnections()}>
+                        重新连接音视频
+                      </button>
+                    )}
                     {state.asrError && state.record && media.mic && (
                       <button onClick={() => call.retryAsr()}>重试转录</button>
                     )}

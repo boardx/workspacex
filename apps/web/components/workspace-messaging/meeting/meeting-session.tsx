@@ -11,8 +11,10 @@ type Live = {
   client: WorkspaceYjsClient;
   mirror: boolean;
   release: () => void;
+} & ({ guestToken: string; reconnect?: never } | {
+  guestToken?: never;
   reconnect: (token: string, linkedRoomId?: string) => { client: WorkspaceYjsClient; release: () => void };
-};
+});
 type Outcome = { report?: string; reason?: string };
 
 export type MeetingWindowProps = {
@@ -94,6 +96,12 @@ export function MeetingSessionProvider({ children }: { children: React.ReactNode
     if (token === overlay.token && orgId === overlay.orgId) return;
     const live = current.current;
     if (!live) return close();
+    // An explicit guest seat remains independent of account token rotation
+    // and workspace changes. Logout and owner replacement still close it.
+    if (!live.reconnect) {
+      show({ ...overlay, token, orgId });
+      return;
+    }
     const linked = overlay.linked?.orgId === orgId ? overlay.linked.roomId : undefined;
     const next = { ...live, ...live.reconnect(token, linked) };
     current.current = next;

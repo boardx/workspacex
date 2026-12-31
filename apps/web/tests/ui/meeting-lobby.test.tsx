@@ -78,6 +78,14 @@ describe("快速会议预览", () => {
   const click = (id: string) => fireEvent.click(screen.getByTestId(id));
   const fillPassword = (value: string) => fireEvent.change(screen.getByTestId("meeting-password"), { target: { value } });
 
+  it("内置浏览器没有 WebRTC 时给出邀请链接的打开方式，不占用会议席位", async () => {
+    vi.stubGlobal("RTCPeerConnection", undefined);
+    render(<Lobby name="我" intent={{ ...intent, expectedId: "active" }} ready join={mocks.join} close={vi.fn()} />);
+    click("join-meeting");
+    expect(await screen.findByText(/Safari 或 Chrome 打开邀请链接/)).toBeVisible();
+    expect(mocks.join).not.toHaveBeenCalled();
+  });
+
   it("previews a custom name for this meeting and preserves it when switching modes", () => {
     render(lobby());
     const name = screen.getByLabelText("会议称呼");
@@ -248,6 +256,29 @@ describe("快速会议预览", () => {
 });
 
 describe("meeting lobby", () => {
+  it("opens a second-device guest seat without forwarding the preview microphone, camera or transcription", async () => {
+    const mic = Object.assign(camera("麦克风 1"), { kind: "audio" });
+    const cam = camera("前置镜头");
+    mocks.getUserMedia.mockResolvedValueOnce(new Stream([mic])).mockResolvedValueOnce(new Stream([cam]));
+    mocks.join.mockRejectedValueOnce(new ApiError(409, "MEETING_ALREADY_JOINED", {}));
+    const view = render(<Lobby name="我" intent={{ ...intent, expectedId: "live" }} ready join={mocks.join} close={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("lobby-mic"));
+    await screen.findByTestId("lobby-input-level");
+    fireEvent.click(screen.getByTestId("lobby-cam"));
+    await screen.findByText(cam.label);
+    fireEvent.click(screen.getByTestId("lobby-record"));
+    fireEvent.click(screen.getByTestId("join-meeting"));
+    fireEvent.click(await screen.findByTestId("join-as-guest"));
+    const second = mocks.join.mock.calls[1]!;
+    expect(second).toHaveLength(5);
+    expect(second[0].getTracks()).toHaveLength(0);
+    expect(second[2]).toBe(false);
+    expect(second[4]).toMatchObject({ asGuest: true, expectedId: "live" });
+    view.unmount();
+    expect(cam.stop).toHaveBeenCalledOnce();
+    expect(mic.stop).toHaveBeenCalled();
+  });
+
   it("explains empty titles, keeps preview private and joins muted without device access", async () => {
     start();
     const title = screen.getByLabelText("会议主题");

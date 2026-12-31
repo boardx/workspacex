@@ -75,6 +75,7 @@ export interface WorkspaceMessaging {
   cancelMeetingPlan(actor: Principal, planId: string): Promise<{ ok: true }>;
   listMeetings(actor: Principal, roomId?: string): Promise<z.infer<typeof C.operations.listMeetings.out>>;
   getMeeting(actor: Principal, huddleId: string, after?: number): Promise<C.MeetingDetail>;
+  meetingIceServers(actor: Principal, input: z.infer<typeof C.operations.meetingIceServers.in>): Promise<C.MeetingIceServers>;
   appendMeetingSegment(actor: Principal, input: z.infer<typeof C.operations.appendMeetingSegment.in>): Promise<C.MeetingSegment>;
   endMeeting(actor: Principal, huddleId: string): Promise<C.MeetingDetail>;
   isRoomMember(actor: Principal, roomId: string): Promise<boolean>;

@@ -1,0 +1,214 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { MeetingMedia, type MeetingMediaState } from "@/lib/workspace-messaging/meeting-media";
+import type { WorkspaceMessagingEvent } from "@/lib/workspace-messaging/yjs-client";
+
+const iceServers = [{ urls: "turn:relay.example.test:3478" }];
+const loadIce = vi.fn<() => Promise<RTCIceServer[] | undefined>>();
+const peers: Peer[] = [];
+class Peer {
+  connectionState?: RTCPeerConnectionState;
+  iceConnectionState: RTCIceConnectionState = "new";
+  signalingState = "have-local-offer";
+  remoteDescription?: RTCSessionDescriptionInit;
+  onconnectionstatechange?: () => void;
+  oniceconnectionstatechange?: () => void;
+  onicecandidate?: (event: { candidate: RTCIceCandidateInit | null }) => void;
+  constructor(readonly config: RTCConfiguration) { peers.push(this); }
+  close = vi.fn();
+  getTransceivers = () => [];
+  getReceivers = () => [];
+  addTransceiver() {}
+  async createOffer() { return {}; }
+  async setLocalDescription() {}
+  async setRemoteDescription(description: RTCSessionDescriptionInit) {
+    this.remoteDescription = description;
+    this.signalingState = "stable";
+  }
+  addIceCandidate = vi.fn(async (entry: RTCIceCandidateInit) => {
+    if (entry.candidate === "unsupported") throw new DOMException("candidate", "OperationError");
+  });
+}
+
+let state: MeetingMediaState;
+let media: MeetingMedia;
+let receive: (event: WorkspaceMessagingEvent) => void;
+const send = vi.fn();
+const reconnectNow = vi.fn();
+const ready = (id = "one") => send.mock.calls.filter(([, , p, target]) => target === id && p.action === "ready");
+async function signal(action: string, fields = {}, id = "one") {
+  receive({
+    type: "huddle-signal", signalType: "media", roomId: "room", fromUserId: id,
+    payload: { meetingId: "call", action, key: "theirs", toKey: ready(id).at(-1)![2].key, ...fields },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { setTimeout, clearTimeout }));
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { hidden: false }));
+  vi.stubGlobal("MediaStream", class { getTracks() { return []; } });
+  vi.stubGlobal("RTCPeerConnection", Peer);
+  peers.length = 0;
+  send.mockClear();
+  reconnectNow.mockClear();
+  loadIce.mockReset().mockResolvedValue(iceServers);
+  media = new MeetingMedia({
+    iceServers: loadIce, roomId: "room", meetingId: "call", selfId: "me",
+    onChange: (next) => { state = next; },
+    client: {
+      connectionState: "connected", sendHuddleSignal: send, onState: () => vi.fn(), reconnectNow,
+      onEvent: (fn) => { receive = fn; return vi.fn(); },
+    },
+  });
+  await media.start(new MediaStream(), ["one"]);
+  await signal("ready");
+});
+afterEach(() => {
+  media.dispose();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it("注入会议中继配置，只有 ICE 事件的浏览器连接成功后持续接收并取消建连超时", async () => {
+  const pc = peers[0]!;
+  expect(pc.config.iceServers?.[0]).toEqual(iceServers[0]);
+  expect(pc.config.iceServers?.length).toBeGreaterThan(1);
+  const candidate = { candidate: "mobile", sdpMid: "0", sdpMLineIndex: 0 };
+  pc.onicecandidate?.({ candidate });
+  expect(send.mock.lastCall?.[2]).toMatchObject({ action: "ice", candidate });
+  pc.iceConnectionState = "completed";
+  pc.oniceconnectionstatechange?.();
+  expect(state.remote.has("one")).toBe(true);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(pc.close).not.toHaveBeenCalled();
+  expect(state.error).toBeNull();
+  pc.iceConnectionState = "disconnected";
+  pc.oniceconnectionstatechange?.();
+  await vi.advanceTimersByTimeAsync(3000);
+  pc.iceConnectionState = "connected";
+  pc.oniceconnectionstatechange?.();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(pc.close).not.toHaveBeenCalled();
+});
+
+it("WebKit 拒绝 TURN 查询参数时保留 UDP 和 TLS，避免将 TCP 地址误当成 UDP", async () => {
+  const custom = {
+    urls: ["turn:relay.test:3478?transport=udp", "turn:relay.test:80?transport=tcp", "turns:relay.test:443?transport=tcp"],
+    username: "seat",
+  };
+  loadIce.mockResolvedValueOnce([custom]);
+  vi.stubGlobal("RTCPeerConnection", class extends Peer {
+    constructor(config: RTCConfiguration) {
+      if (config.iceServers?.some((server) => String(server.urls).includes("?"))) {
+        throw new DOMException("Invalid TURN URL query string", "SyntaxError");
+      }
+      super(config);
+    }
+  });
+  media.syncPeers(["two"]);
+  await signal("ready", {}, "two");
+  expect(peers[1]?.config.iceServers?.[0]).toEqual({
+    urls: ["turn:relay.test:3478", "turns:relay.test:443"], username: custom.username,
+  });
+});
+
+it.each(["SyntaxError", "NotSupportedError"])("浏览器始终拒绝中继时仍可使用默认直连 (%s)", async (reason) => {
+  vi.stubGlobal("RTCPeerConnection", class extends Peer {
+    constructor(config: RTCConfiguration) {
+      if (config.iceServers?.some((server) => String(server.urls).includes("relay.example.test"))) {
+        throw new DOMException("Unsupported relay", reason);
+      }
+      super(config);
+    }
+  });
+  media.syncPeers(["two"]);
+  await signal("ready", {}, "two");
+  expect(peers[1]?.config.iceServers).toEqual(peers[0]!.config.iceServers?.slice(1));
+});
+
+it("单个 ICE 候选失败不中断队列，也不会重建正在传输的连接", async () => {
+  const pc = peers[0]!;
+  await signal("ice", { candidate: { candidate: "unsupported" } });
+  await signal("ice", { candidate: { candidate: "relay" } });
+  await signal("answer", { sdp: "answer" });
+  expect(pc.addIceCandidate).toHaveBeenLastCalledWith({ candidate: "relay" });
+  pc.connectionState = "connected";
+  pc.onconnectionstatechange?.();
+  await signal("ice", { candidate: { candidate: "unsupported" } });
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(pc.close).not.toHaveBeenCalled();
+  expect(ready()).toHaveLength(1);
+});
+
+it("退避重试有上限，对端更换握手密钥不会刷新预算，手动重连后清掉提示", async () => {
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(ready()).toHaveLength(2);
+  expect(state.reconnectNeeded).toBe(true);
+  expect(state.error).toContain("正在重连");
+  await signal("ready", { key: "second" });
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(ready()).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(10_000);
+  await signal("ready", { key: "third" });
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(ready()).toHaveLength(3);
+  expect(state.error).toContain("重试");
+  expect(state.reconnectNeeded).toBe(true);
+  expect(reconnectNow).not.toHaveBeenCalled();
+  media.retryConnections();
+  expect(reconnectNow).toHaveBeenCalledOnce();
+  expect(ready()).toHaveLength(4);
+  await signal("ready");
+  const pc = peers.at(-1)!;
+  pc.connectionState = "connected";
+  pc.onconnectionstatechange?.();
+  expect(state.error).toBeNull();
+  expect(state.reconnectNeeded).toBeFalsy();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(ready()).toHaveLength(4);
+});
+
+it("超时重建时丢弃上一次的中继响应，中继取值失败仍可直接连接", async () => {
+  let resolve!: (servers: RTCIceServer[]) => void;
+  loadIce.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  media.syncPeers(["two"]);
+  await signal("ready", {}, "two");
+  await vi.advanceTimersByTimeAsync(12_000);
+  resolve(iceServers);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(peers).toHaveLength(1);
+  loadIce.mockRejectedValueOnce(new Error("offline"));
+  await signal("ready", {}, "two");
+  expect(peers).toHaveLength(2);
+  expect(peers[1]!.config.iceServers?.length).toBeGreaterThan(0);
+  expect(peers[1]!.config.iceServers).not.toContainEqual(iceServers[0]);
+});
+
+it.each(["online", "visibilitychange", "manual"])("%s 只恢复异常对端，不影响正常的第三方，离会移除监听", async (type) => {
+  media.syncPeers(["one", "two"]);
+  await signal("ready", {}, "two");
+  for (const pc of peers) {
+    pc.connectionState = "connected";
+    pc.onconnectionstatechange?.();
+  }
+  const [one, two] = peers;
+  const healthy = state.remote.get("two");
+  one!.connectionState = "failed";
+  one!.onconnectionstatechange?.();
+  const target = type === "online" ? window : document;
+  if (type === "manual") media.retryConnections();
+  else target.dispatchEvent(new Event(type));
+  expect(reconnectNow).not.toHaveBeenCalled();
+  expect(one!.close).toHaveBeenCalledOnce();
+  expect(ready()).toHaveLength(2);
+  expect(ready("two")).toHaveLength(1);
+  expect(two!.close).not.toHaveBeenCalled();
+  expect(state.remote.get("two")).toBe(healthy);
+  const remove = vi.spyOn(target, "removeEventListener");
+  media.dispose();
+  if (type !== "manual") expect(remove).toHaveBeenCalledWith(type, expect.any(Function));
+  target.dispatchEvent(new Event(type));
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(ready()).toHaveLength(2);
+});

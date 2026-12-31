@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { MeetingDisplayName } from "@repo/contracts/workspace-messaging";
+import { MEETING_ALREADY_JOINED, MeetingDisplayName } from "@repo/contracts/workspace-messaging";
 import {
   ChevronDown,
   Copy,
@@ -16,6 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import { playNotificationChime } from "@/lib/workspace-messaging/audio-cues";
+import { ApiError } from "@/lib/api-client";
 import { mediaCaptureError } from "@/lib/workspace-messaging/meeting-device-error";
 import { cameraConstraints, captureMeetingTrack, type CameraQuality } from "@/lib/workspace-messaging/meeting-capture";
 import { clock, dateKey } from "./center/schedule";
@@ -44,6 +45,8 @@ export interface Intent {
   count?: number;
 }
 
+export type JoinIntent = Intent & { password?: string; asGuest?: true };
+
 export function Lobby({
   intent: source,
   guestLogin,
@@ -56,7 +59,7 @@ export function Lobby({
   guestLogin?: string;
   name: string;
   ready: boolean;
-  join: (stream: MediaStream, title: string, record: boolean, mirror: boolean, intent: Intent & { password?: string }, camera?: MeetingCamera) => Promise<void>;
+  join: (stream: MediaStream, title: string, record: boolean, mirror: boolean, intent: JoinIntent, camera?: MeetingCamera) => Promise<void>;
   close: () => void;
 }) {
   const id = React.useId();
@@ -100,8 +103,10 @@ export function Lobby({
   const [micError, setMicError] = React.useState("");
   const [qualityError, setQualityError] = React.useState("");
   const [error, setError] = React.useState("");
+  const [duplicate, setDuplicate] = React.useState(false);
   const deviceErrors = { audio: micError, video: video.error || qualityError };
-  const [busy, setBusy] = React.useState(false);
+  const [joining, setJoining] = React.useState<"account" | "guest">();
+  const busy = !!joining;
   const [device, setDevice] = React.useState<"audioinput" | "videoinput">();
   const microphone = React.useRef<MediaStreamTrack>();
   const [micPending, setMicPending] = React.useState(false);
@@ -189,31 +194,39 @@ export function Lobby({
     }
   };
   const blocked = busy || !ready || invalid || invalidName || requesting || adjusting || password.blocked;
-  const enter = async () => {
+  const enter = async (asGuest = false) => {
     if (blocked) return;
     if (typeof RTCPeerConnection === "undefined") {
-      setError("当前环境不支持音视频会议，请使用支持 WebRTC 的浏览器。");
+      setError(intent.expectedId
+        ? "当前浏览器不支持音视频会议，请用 Safari 或 Chrome 打开邀请链接。"
+        : "当前浏览器不支持音视频会议，请用 Safari 或 Chrome 打开会议页面。");
       return;
     }
     const secret = password.read();
     if (secret === false) return;
-    setBusy(true);
+    setJoining(asGuest ? "guest" : "account");
     setError("");
     let copy: MediaStream | undefined;
     try {
       // The live compositor owns its source, so cloning the canvas track alone
       // would freeze on unmount. Hand over the camera only after a successful join.
-      copy = mic ? new MediaStream([mic]).clone() : new MediaStream();
+      copy = mic && !asGuest ? new MediaStream([mic]).clone() : new MediaStream();
       const entry = {
         ...intent,
         ...(parsedName?.success && { meetingDisplayName: parsedName.data }),
         ...(secret && { password: secret }),
       };
-      if (cam || video.background.kind !== "none") await join(copy, resolvedTitle, record, mirror, entry, camera);
+      if (asGuest) await join(copy, resolvedTitle, false, mirror, { ...entry, asGuest: true });
+      else if (cam || video.background.kind !== "none") await join(copy, resolvedTitle, record, mirror, entry, camera);
       else await join(copy, resolvedTitle, record, mirror, entry);
     } catch (reason) {
       copy?.getTracks().forEach((t) => t.stop());
-      setBusy(false);
+      setJoining(undefined);
+      if (intent.expectedId && !guestLogin && !asGuest && reason instanceof ApiError && reason.reasonCode === MEETING_ALREADY_JOINED) {
+        setDuplicate(true);
+        return;
+      }
+      if (!asGuest) setDuplicate(false);
       if (password.reject(reason)) return;
       setError(
         reason instanceof Error && reason.message.startsWith("会议")
@@ -462,23 +475,30 @@ export function Lobby({
         </div>
       )}
       <footer>
-        <span aria-live="polite">
+        {duplicate ? <div className="mp-duplicate" role="alert">
+          该账号已在会中。访客入会时麦克风和摄像头关闭，不开启转录，不影响原设备。
+        </div> : <span aria-live="polite">
           <LockKeyhole size={14} />
           {!mic && !cam ? "静音且关闭视频入会，会中可开启"
             : (mic ? "开麦" : "静音") + " · " + (cam ? "开启视频" : "关闭视频") + "入会"}
           {record && (mic ? " · 转录已开启" : " · 开麦后转录")}
-        </span>
+        </span>}
         <button disabled={busy} onClick={close} className="mp-secondary">
           取消
         </button>
         <button
-          className="mp-primary"
+          className={duplicate ? "mp-secondary" : "mp-primary"}
           data-testid="join-meeting"
           disabled={blocked}
           onClick={() => void enter()}
         >
-          {busy ? "正在加入…" : video.pending === "background" ? "准备背景中…" : requesting ? "等待设备授权…" : adjusting ? "调整画质中…" : intent.expectedId ? "加入会议" : quick ? "确定开会" : "开始会议"}
+          {joining === "account" ? "正在加入…" : duplicate ? "账号重试" : video.pending === "background" ? "准备背景中…" : requesting ? "等待设备授权…" : adjusting ? "调整画质中…" : intent.expectedId ? "加入会议" : quick ? "确定开会" : "开始会议"}
         </button>
+        {duplicate && (
+          <button className="mp-primary" type="button" data-testid="join-as-guest" disabled={blocked} onClick={() => void enter(true)}>
+            {joining === "guest" ? "正在加入…" : "以访客身份加入"}
+          </button>
+        )}
       </footer>
       {device && (
         <DeviceChooser
