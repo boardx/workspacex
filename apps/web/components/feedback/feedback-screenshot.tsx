@@ -14,6 +14,7 @@ export function useFeedbackScreenshot(addAttachments: (files: File[]) => void, d
   const [saving, setSaving] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
   const request = React.useRef<AbortController | null>(null);
+  const trigger = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => () => request.current?.abort(), []);
 
@@ -45,7 +46,7 @@ export function useFeedbackScreenshot(addAttachments: (files: File[]) => void, d
     cancel,
     controls: (
       <>
-        <Button type="button" size="sm" variant="outline" disabled={disabled} data-testid="feedback-screenshot"
+        <Button ref={trigger} type="button" size="sm" variant="outline" disabled={disabled} data-testid="feedback-screenshot"
           onClick={() => { setFailed(false); setActive(true); }}>
           <Scissors aria-hidden className="h-3.5 w-3.5" />
           {t("feedbackOverlay.capture")}
@@ -58,6 +59,9 @@ export function useFeedbackScreenshot(addAttachments: (files: File[]) => void, d
         )}
       </>
     ),
-    overlay: active && <FeedbackSnippingOverlay onCancel={cancel} onConfirm={confirm} saving={saving} />,
+    overlay: active && (
+      <FeedbackSnippingOverlay onCancel={cancel} onConfirm={confirm} saving={saving}
+        onRestoreFocus={() => trigger.current?.focus({ preventScroll: true })} />
+    ),
   };
 }

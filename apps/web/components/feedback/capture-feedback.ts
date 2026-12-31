@@ -35,6 +35,26 @@ function normalizeColors(doc: Document) {
   changes.forEach(apply => apply());
 }
 
+// The renderer draws a textarea as one line starting at its first character.
+// Let the cloned browser layout wrap and clip it to the actual visible lines.
+function preserveTextareas(doc: Document) {
+  const view = doc.defaultView;
+  if (!view) return;
+  doc.querySelectorAll("textarea").forEach(input => {
+    if (!input.offsetWidth || !input.offsetHeight) return;
+    const text = doc.createElement("div");
+    const style = view.getComputedStyle(input);
+    for (const name of Array.from(style)) text.style.setProperty(name, style.getPropertyValue(name));
+    text.style.overflow = "hidden";
+    text.textContent = input.value || input.placeholder;
+    if (!input.value) text.style.color = view.getComputedStyle(input, "::placeholder").color;
+    const { scrollLeft, scrollTop } = input;
+    input.replaceWith(text);
+    text.scrollLeft = scrollLeft;
+    text.scrollTop = scrollTop;
+  });
+}
+
 /** Render only the confirmed area. No screen-sharing session or intermediate full-screen image. */
 export async function captureFeedback(area: CaptureArea, signal: AbortSignal): Promise<File> {
   signal.throwIfAborted();
@@ -55,6 +75,7 @@ export async function captureFeedback(area: CaptureArea, signal: AbortSignal): P
       signal.throwIfAborted();
       doc.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach(input => { input.value = ""; });
       normalizeColors(doc);
+      preserveTextareas(doc);
     },
   }).finally(() => frame?.remove()); // The library only cleans up after successful renders.
   signal.throwIfAborted();

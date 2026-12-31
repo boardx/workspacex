@@ -148,6 +148,24 @@ it("hides the whole backdrop by default and restores the draft on cancel in eith
   expect(ports.upload).not.toHaveBeenCalled();
 });
 
+it("keeps canvas shortcuts inside the overlay and returns focus after Escape", async () => {
+  render(app());
+  fireEvent.click(byId("floating-feedback-button"));
+  const trigger = byId("feedback-screenshot");
+  fireEvent.click(trigger);
+  const overlay = byId("feedback-screenshot-overlay");
+  const shortcut = vi.fn();
+  document.addEventListener("keydown", shortcut);
+  try {
+    for (const key of ["Delete", "Enter", "Tab", "Escape"]) fireEvent.keyDown(overlay, { key });
+    expect(shortcut).not.toHaveBeenCalled();
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(byId("feedback-dialog")).toBeVisible();
+  } finally {
+    document.removeEventListener("keydown", shortcut);
+  }
+});
+
 it("does not capture an empty or reset selection and ignores late results after cancellation", async () => {
   let finish!: (file: File) => void;
   vi.mocked(captureFeedback).mockImplementation(() => new Promise(resolve => { finish = resolve; }));

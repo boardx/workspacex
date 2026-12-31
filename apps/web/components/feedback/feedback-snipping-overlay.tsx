@@ -65,9 +65,10 @@ function point(event: React.PointerEvent): Point {
   return { x: Math.round(event.clientX), y: Math.round(event.clientY) };
 }
 
-export function FeedbackSnippingOverlay({ onCancel, onConfirm, saving }: {
+export function FeedbackSnippingOverlay({ onCancel, onConfirm, onRestoreFocus, saving }: {
   onCancel: () => void;
   onConfirm: (area: CaptureArea) => void;
+  onRestoreFocus: () => void;
   saving: boolean;
 }) {
   const { t } = useI18n();
@@ -111,6 +112,8 @@ export function FeedbackSnippingOverlay({ onCancel, onConfirm, saving }: {
   }
 
   function keyDown(event: React.KeyboardEvent) {
+    // Canvas editors listen on document for Enter, Tab and Delete.
+    event.stopPropagation();
     if (saving || drag) return;
     if (event.key === "a" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
@@ -142,6 +145,8 @@ export function FeedbackSnippingOverlay({ onCancel, onConfirm, saving }: {
           aria-busy={saving}
           className="fixed inset-0 z-50 touch-none select-none overflow-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           onOpenAutoFocus={event => { event.preventDefault(); surface.current?.focus({ preventScroll: true }); }}
+          onCloseAutoFocus={event => { event.preventDefault(); onRestoreFocus(); }}
+          onEscapeKeyDown={event => event.stopPropagation()}
           onKeyDown={keyDown}
           onContextMenu={event => { event.preventDefault(); onCancel(); }}
         >
