@@ -1,0 +1,54 @@
+{
+  "pbItem": "PB11",
+  "issueRef": "#8950",
+  "startedAt": "2026-12-31T03:40:10.725Z",
+  "completedAt": "2026-12-31T03:40:51.426Z",
+  "offlineEnforcement": {
+    "mechanism": "macOS sandbox-exec (deny network-outbound (remote ip)) + allow localhost:*",
+    "preflightChecks": [
+      {
+        "target": "https://1.1.1.1",
+        "blocked": true,
+        "elapsedMs": 29,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://registry.ollama.ai",
+        "blocked": true,
+        "elapsedMs": 346,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://files.workspacex.cn",
+        "blocked": true,
+        "elapsedMs": 3,
+        "error": "[EPERM] fetch failed"
+      }
+    ],
+    "nonLoopbackSockets": []
+  },
+  "models": {
+    "chatModel": "qwen3.5:4b-mlx"
+  },
+  "canaryControlInPersonalSession": {
+    "canaryTokenMaskedLength": 9,
+    "storedInPersonalMemory": true,
+    "recalledAcrossPersonalSessions": true
+  },
+  "sharedProjectSessionZeroHits": {
+    "projectId": "prj-68d1ad8b-fe4e-4de4-9dd2-0f421d62ecf6",
+    "sharedThreadId": "thr-3e8ab2b5-b84c-4fa5-9d1b-28ee91784e4d",
+    "visibilityScope": "plenary",
+    "promptHits": 0,
+    "replyHits": 0,
+    "citationAndPanelHits": 0,
+    "citationHitsAfterTurnRecallPoisonAttempt": 0,
+    "summaryHits": 0,
+    "exportSnapshotHits": 0,
+    "logHits": 0
+  },
+  "orgSwitchIsolation": {
+    "switchedToOrgId": "org-7fda985874761bf733bae6714b84c74d08e5db00223dcd62",
+    "crossOrgPersonalMemoryHits": 0
+  }
+}

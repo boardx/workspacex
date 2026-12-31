@@ -213,12 +213,13 @@ describe("F14 零越权：项目成员（共享项目会话 S）", () => {
     expect(mem.body.recalled.map((m) => m.statement)).toEqual([CONTRACT]);
   });
 
-  it("所有者本人在共享项目会话里问 ⇒ 带自己的个人空间 L1（issue #4284）；成员读那一轮的引用与来源 ⇒ 干净", async () => {
-    // 所有者自己的这一轮不过扫描（那是他本人的记忆）；扫描的是成员能读到的结构化读路径。
-    const t = await turn(e, api.owner, ORG, S_OWN, ASK_WHO_WHY, AGENT);
-    expect(t.memory).toContain(`${DECISION}（来自个人空间知识`);
+  it("所有者本人在共享项目会话里问（PB11 / #8950）⇒ 不带个人空间 L1，提示、回复、引用与知识面板对本人与成员全部零泄漏", async () => {
+    const t = await ask("owner@S_OWN", api.owner, ORG, S_OWN, ASK_WHO_WHY);
+    expect(t.memory ?? "").not.toContain(DECISION);
+    expect(t.answer).not.toContain(DECISION);
     const own = await api.owner.get<TurnMemoryBody>(memoryPath(S_OWN, t.answerId));
-    expect(own.body.recalled.map((m) => m.claimId)).toEqual(expect.arrayContaining([ids.pDecision]));
+    expect(own.body.recalled).toEqual([]);
+    scan("owner 读 owner@S_OWN 的回答引用", own.body);
     const mem = await api.member.get<TurnMemoryBody>(memoryPath(S_OWN, t.answerId));
     expect(mem.status).toBe(200);
     expect(mem.body.recalled).toEqual([]);

@@ -7,6 +7,7 @@ import { ApiError, getStoredSessionToken } from "@/lib/api-client";
 import type { ChatDisplayText } from "@/lib/chat-runtime-display";
 import type { useAguiFileEvents } from "@/lib/agui-file-events";
 import { chatPrivacyEpoch } from "@/lib/chat/history-privacy";
+import { registerSessionCacheClearer } from "@/lib/session-cache-purge";
 import type { useChatMessageIdentity } from "@/lib/copilotkit-v2-message-identity";
 import { lastRespondingAgentId, readAllPersistedMessages } from "@/lib/copilotkit-v2-persisted-messages";
 import { listThreadAttachments, type ChatAttachment, type ListThreadAttachmentsOut } from "@/lib/live-chat";
@@ -40,6 +41,13 @@ const historySnapshots = new Map<string, HistorySnapshot>();
 let activeHistorySnapshotScope: string | null = null;
 const HISTORY_SNAPSHOT_TTL = 30_000;
 const MAX_HISTORY_SNAPSHOTS = 8;
+
+export function clearChatHistorySnapshots(): void {
+  historySnapshots.clear();
+  activeHistorySnapshotScope = null;
+}
+
+registerSessionCacheClearer(clearChatHistorySnapshots);
 
 
 /**

@@ -1,8 +1,16 @@
+import { registerSessionCacheClearer } from "@/lib/session-cache-purge";
+
 // Only server-projected metadata advances a thread's privacy boundary. No message
 // body, SDK event or attachment is cached here.
 const epochs = new Map<string, number>();
 const listeners = new Set<() => void>();
 const key = (threadId: string, bearer?: string | null) => JSON.stringify([bearer ?? null, threadId]);
+
+export function clearChatPrivacyEpochs(): void {
+  epochs.clear();
+}
+
+registerSessionCacheClearer(clearChatPrivacyEpochs);
 
 export function chatPrivacyEpoch(threadId?: string | null, bearer?: string | null) {
   return threadId ? epochs.get(key(threadId, bearer)) : undefined;

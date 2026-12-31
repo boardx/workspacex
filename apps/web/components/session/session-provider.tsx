@@ -20,6 +20,7 @@ import {
   switchCurrentOrganization,
   type ResolvedIdentity,
 } from "@/lib/session-api";
+import { purgeSessionScopedClientCaches } from "@/lib/session-cache-purge";
 
 export const SESSION_STORAGE_KEY = "wsx.session";
 export const SESSION_COMMIT_STORAGE_KEY = "wsx.sessionCommit";
@@ -208,6 +209,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const becomeAnonymous = React.useCallback(() => {
     generationRef.current += 1;
+    purgeSessionScopedClientCaches();
     setSession(null);
     setIdentity(null);
     setError(null);
@@ -389,6 +391,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         throw new SessionReplacementSupersededError();
       }
       const generation = ++generationRef.current;
+      purgeSessionScopedClientCaches();
       persistSessionWhileLocked(next);
       setIdentity(null);
       setStatus("loading");
@@ -421,6 +424,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           }
           const orgIds = latest.session.orgIds.includes(orgId) ? latest.session.orgIds : [...latest.session.orgIds, orgId];
           const next = { ...latest.session, orgIds, currentOrgId: orgId };
+          purgeSessionScopedClientCaches();
           persistSessionWhileLocked(next);
           setSession(next);
           setIdentity(toIdentity(next.userId, resolved));

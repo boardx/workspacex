@@ -70,6 +70,7 @@ import {
   subscribeModelPolicyChange,
   type ModelRoutingPolicy,
 } from "@/lib/model-routing-policy";
+import { registerSessionCacheClearer } from "@/lib/session-cache-purge";
 
 /**
  * issue #2021 —— CopilotKit v2（#2044 起原生住在 `/chat`）消息持久化 + 多线程管理外壳。
@@ -184,6 +185,12 @@ let threadListRequestSeq = 0;
  *  用它拒绝任何序号更小（=更早发出）的迟到响应，保证缓存单调地跟着"最新一次
  *  发出的请求"走，不被跨组件实例的竞态覆盖回旧值。 */
 let threadListAppliedSeq = 0;
+
+export function clearThreadListCache(): void {
+  threadListCache = null;
+}
+
+registerSessionCacheClearer(clearThreadListCache);
 
 /** 唯一允许写 `threadListCache` 的地方——见上面头注「写路径必须唯一」。 */
 function applyThreadListResult(bearer: string, seq: number, value: ListPersonalThreadsOut): void {
@@ -331,7 +338,9 @@ export function CopilotKitV2Shell({
    * （否则清空搜索框会先闪一帧搜索结果）。它同时是下面那条 `useEffect` 的依赖，
    * 所以换搜索词天然重置回第一页——不需要另写一句"搜索时清空分页状态"。
    */
-  const sourceKey = bearer ? `${bearer}::${projectId ?? "personal"}::${appliedQuery}` : null;
+  const sourceKey = bearer
+    ? `${bearer}::${session?.currentOrgId ?? "default-org"}::${projectId ?? "personal"}::${appliedQuery}`
+    : null;
   const [observedRunId, setObservedRunId] = React.useState<string | null>(null);
   const handleExternalRunStarted = React.useCallback((runId: string) => setObservedRunId(runId), []);
   const [activeModelPolicy, setActiveModelPolicy] = React.useState<ModelRoutingPolicy>(() =>

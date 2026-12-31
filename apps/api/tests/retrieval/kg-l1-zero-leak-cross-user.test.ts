@@ -54,26 +54,24 @@ describe("F12: L1 零越权", () => {
     expect(c.objects).toEqual([]);
   });
 
-  it("项目会话：成员提问只得 L0（合同那条），看不到所有者的 L1；所有者本人在项目会话里提问得 L0 + 自己的 L1（issue #4284）", async () => {
+  it("项目会话（PB11 / #8950）：成员与所有者本人在共享项目会话里提问均只得 L0（合同那条），个人空间 L1 零混入共有会话", async () => {
     const member = await recall(ORG, fx.S, "u-member");
     expect(member.items.map((i) => i.claim.scope)).toEqual(["chat_session"]);
     expect(member.items[0]!.claim.statement).toBe("客户 A 的合同在法务那里");
     const owner = await recall(ORG, fx.S, "u-owner");
-    expect(owner.items.map((i) => i.claim.statement)).toContain("客户 A 的合同在法务那里");
-    expect(personalIds(owner)).toEqual([fx.personalClaimId]);
-    // 候选集：所有者在项目会话里有自己的个人空间（结论与实体），成员一条都没有
+    expect(owner.items.map((i) => i.claim.scope)).toEqual(["chat_session"]);
+    expect(owner.items[0]!.claim.statement).toBe("客户 A 的合同在法务那里");
+    expect(personalIds(owner)).toEqual([]);
+    // 候选集：所有者与成员在项目会话里都不加载任何 personal（L1）结论或实体；个人会话 fx.B 照常拿得到
     const c = await port.candidates(toOrgId(ORG), "u-owner", fx.S);
-    expect(c.claims.filter((x) => x.scope === "personal").map((x) => x.id)).toEqual([fx.personalClaimId]);
+    expect(c.claims.filter((x) => x.scope === "personal")).toEqual([]);
     const m = await port.candidates(toOrgId(ORG), "u-member", fx.S);
     expect(m.claims.filter((x) => x.scope === "personal")).toEqual([]);
     const own = await port.candidates(toOrgId(ORG), "u-owner", fx.B);
     expect(own.claims.filter((x) => x.scope === "personal").map((x) => x.id)).toEqual([fx.personalClaimId]);
-    // 会话 B 本身什么都没记：它的实体来自个人空间（L1）与本人其他个人对话（F15）——所有者在项目会话里拿得到
-    // L1 那部分（F15 仍只进个人对话，所以不是全部），成员一个都拿不到
     expect(own.objects.length).toBeGreaterThan(0);
     const ownIds = new Set(own.objects.map((o) => o.id));
-    expect(c.objects.filter((o) => ownIds.has(o.id)).length).toBeGreaterThan(0);
-    expect(c.objects.filter((o) => ownIds.has(o.id)).length).toBeLessThan(ownIds.size);
+    expect(c.objects.filter((o) => ownIds.has(o.id))).toEqual([]);
     expect(m.objects.filter((o) => ownIds.has(o.id))).toEqual([]);
   });
 
