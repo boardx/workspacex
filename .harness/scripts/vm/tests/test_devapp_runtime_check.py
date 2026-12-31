@@ -46,7 +46,7 @@ maintenance_spec.loader.exec_module(maintenance)
 
 class Maintenance(unittest.TestCase):
     def setUp(self):
-        self.env = dict(GITHUB_REPOSITORY="boardx/workspacex", GITHUB_EVENT_NAME="workflow_dispatch",
+        self.env = dict(RUNNER_NAME="devapp-x64", GITHUB_REPOSITORY="boardx/workspacex", GITHUB_EVENT_NAME="workflow_dispatch",
                         GITHUB_SHA="a"*40, GITHUB_ACTOR="operator", GITHUB_TRIGGERING_ACTOR="operator",
                         GITHUB_RUN_ID="1234", RUNTIME_ACTION="catalog-dry-run")
 
@@ -56,6 +56,7 @@ class Maintenance(unittest.TestCase):
             for change in [{}, {"RUNTIME_EXPECTED": "bad"}, {"RUNTIME_ACTION": "arbitrary"},
                            {"GITHUB_TRIGGERING_ACTOR": "someone", "RUNTIME_EXPECTED": "a"*64},
                            {"GITHUB_EVENT_NAME": "pull_request", "RUNTIME_EXPECTED": "a"*64},
+                           {"RUNNER_NAME": "another-host", "RUNTIME_EXPECTED": "a"*64},
                            {"GITHUB_REPOSITORY": "a/fork", "RUNTIME_EXPECTED": "a"*64}]:
                 with self.assertRaises(ValueError):
                     maintenance.inputs(dict(env, **change))

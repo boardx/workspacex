@@ -3,6 +3,8 @@
 import pg from "pg";
 import { createHash } from "node:crypto";
 import { migrationConfig, platformOrgCatalogConfig, appConfig } from "./src/infrastructure/db/pg-config.ts";
+import { readBailianImageProviderConfig } from "./src/infrastructure/agent-run/bailian-image-provider.ts";
+import { isDeepStrictEqual } from "node:util";
 import { selectImageProvider } from "./src/infrastructure/agent-run/select-image-provider.ts";
 import { readProductConfiguration } from "./src/infrastructure/billing/product-catalog-configuration.ts";
 import { PgGlobalImageTariffRepository } from "./src/infrastructure/billing/pg-global-image-tariff-repository.ts";
@@ -57,6 +59,9 @@ async function pricing(owner) {
   stage = "provider";
   const selection = selectImageProvider(process.env, undefined, {});
   requireState(selection?.choice === "bailian" && selection.provider.modelRef === "qwen-image-3.0");
+  const url = new URL(readBailianImageProviderConfig().baseUrl);
+  requireState(url.protocol === "https:" && !url.port && !url.username && !url.password &&
+    (url.hostname === "dashscope.aliyuncs.com" || /^[a-z0-9-]+[.]cn-beijing[.]maas[.]aliyuncs[.]com$/.test(url.hostname)));
   requireState(Object.keys(GLOBAL_IMAGE_CUSTOMER_FEN).length === 3 &&
     GLOBAL_IMAGE_CUSTOMER_FEN["z-image-turbo"] === "25" &&
     GLOBAL_IMAGE_CUSTOMER_FEN["qwen-image-3.0"] === "50" &&
@@ -92,7 +97,7 @@ async function pricing(owner) {
   report.committed = apply;
   stage = "verification";
   const current = await repository.list();
-  requireState(current.revision === (apply ? activated.revision : null));
+  requireState(apply ? isDeepStrictEqual(current, activated) : current.revision === null);
   report.auditVerified = true;
   report.priceVerified = apply;
 }
@@ -101,7 +106,7 @@ let owner;
 try {
   const env = process.env;
   requireState(env.MIGRATION_DB_USER && env.MIGRATION_DB_PASSWORD && env.MIGRATION_DB_USER !== appConfig().user);
-  if (env.APP_PUBLIC_URL) requireState(new URL(env.APP_PUBLIC_URL).hostname === "devapp.boardx.us");
+  if (env.APP_PUBLIC_URL) requireState(new URL(env.APP_PUBLIC_URL).origin === "https://devapp.boardx.us");
   owner = await connect(migrationConfig());
   if (action.startsWith("catalog-")) await catalog(owner);
   else if (action.startsWith("prices-")) await pricing(owner);

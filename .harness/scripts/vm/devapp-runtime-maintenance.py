@@ -21,7 +21,7 @@ CODES = ('INVALID_CATALOG_LOGIN', 'UNSAFE_CATALOG_ROLE', 'UNSAFE_CATALOG_POLICY'
 def inputs(env):
     action, expected = env['RUNTIME_ACTION'], env.get('RUNTIME_EXPECTED', '')
     actor, run, head = env['GITHUB_ACTOR'], env['GITHUB_RUN_ID'], env['GITHUB_SHA']
-    if (env['GITHUB_REPOSITORY'] != 'boardx/workspacex' or env['GITHUB_EVENT_NAME'] != 'workflow_dispatch'
+    if (env['RUNNER_NAME'] != 'devapp-x64' or env['GITHUB_REPOSITORY'] != 'boardx/workspacex' or env['GITHUB_EVENT_NAME'] != 'workflow_dispatch'
             or actor != env['GITHUB_TRIGGERING_ACTOR'] or not re.fullmatch('[a-zA-Z0-9-]{1,39}', actor)
             or not re.fullmatch('[0-9]+', run) or not re.fullmatch('[0-9a-f]{40}', head)
             or not re.fullmatch('(catalog|prices)-(dry-run|apply)', action)

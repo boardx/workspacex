@@ -62,6 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - if: inputs.runtime_action == 'check'
         run: python3 -I -B .harness/scripts/vm/devapp-runtime-check.py
@@ -69,7 +70,12 @@ jobs:
         env:
           RUNTIME_ACTION: ${{ inputs.runtime_action }}
           RUNTIME_EXPECTED: ${{ inputs.runtime_expected }}
-        run: python3 -I -B .harness/scripts/vm/devapp-runtime-maintenance.py
+        run: |
+          test "$GITHUB_REF" = "refs/heads/codex/devapp-runtime-8967"
+          test "$GITHUB_ACTOR_ID" = "147526627"
+          test "$GITHUB_RUN_ATTEMPT" = "1"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -I -B .harness/scripts/vm/devapp-runtime-maintenance.py
 
   asr-credit-repair:
     if: ${{ github.event_name == 'workflow_dispatch' && !inputs.runtime_check && inputs.asr_repair_action != 'none' && inputs.target_environment == 'devapp' }}
