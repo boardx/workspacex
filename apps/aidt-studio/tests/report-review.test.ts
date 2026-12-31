@@ -75,8 +75,8 @@ test('only changed testing evidence reopens a report, even when the team visited
   save(grid);
   store.generateReport(id);
   const original = report.markdown;
-  expect(original).toContain('操作卡点: 找不到入口');
-  expect(original).not.toContain('测试发现: 找不到入口');
+  expect(original?.split('\n').filter(line => line.includes('找不到入口')))
+    .toEqual(['- 操作卡点 · 找不到入口']);
   report.confirmed = true;
   delete report.archived;
   expect(workshop.steps[5].confirmed).toBe(false);

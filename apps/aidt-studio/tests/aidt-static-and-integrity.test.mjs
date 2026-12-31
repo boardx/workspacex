@@ -77,6 +77,23 @@ test('All /assets/... paths referenced in web/ source exist under apps/aidt-stud
 
 const interviewScenarios = 'public/assets/aidt-interview-scenarios.json';
 const interviewCommands = 'public/assets/aidt-interview-commands.json';
+const reportTemplates = 'public/assets/aidt-report-templates.json';
+const topicGuide = 'public/assets/aidt-step1-guide.json';
+
+test('The bilingual opening guide and report templates are shared data, separate from upstream media', () => {
+  const guide = JSON.parse(readStudioText(topicGuide));
+  const templates = JSON.parse(readStudioText(reportTemplates));
+  assert.equal(new Set(guide.rules.map(rule => rule.id)).size, guide.rules.length);
+  for (const id of ['greeting', 'capability', 'user', 'question']) {
+    assert.ok(guide.rules.some(rule => rule.id === id), `Missing guidance for ${id}`);
+  }
+  for (const lang of ['zh', 'en']) {
+    for (const item of [...guide.rules, ...Object.values(guide.follow)]) {
+      assert.ok(item[lang]?.trim(), `Missing ${lang} guidance`);
+    }
+    assert.ok(templates[lang].length && templates[lang].every(paragraph => paragraph.trim()));
+  }
+});
 
 test('Desktop and Studio can load the same public interview commands', () => {
   const commands = JSON.parse(readStudioText(interviewCommands));
@@ -108,7 +125,7 @@ test('All bundled public textbook/media assets exist and are non-empty', () => {
   assert.ok(fs.existsSync(publicDir), 'apps/aidt-studio/public directory should exist');
   const allPublicFiles = walkFiles(publicDir);
   const upstream = JSON.parse(readStudioText('UPSTREAM_SYNC.json')).publicAssetsSynced;
-  const localData = [interviewScenarios, interviewCommands].map(file => path.join(STUDIO_ROOT, file));
+  const localData = [interviewScenarios, interviewCommands, reportTemplates, topicGuide].map(file => path.join(STUDIO_ROOT, file));
   const media = allPublicFiles.filter(file => !localData.includes(file));
   assert.equal(media.length, upstream.totalFiles);
 

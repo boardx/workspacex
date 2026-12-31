@@ -23,8 +23,8 @@ export function researchSubtasks(idx: number, st: StepState, id: string, unlocke
         label: t('梳理痛点背景', 'Frame Problem'),
         done: hasPain,
         action: t(
-          '输入目标用户、具体场景和遇到的问题，整理出三个候选命题。',
-          'Share your target user, context and problem to prepare three propositions.'
+          '谁在做什么事，卡在了哪一步？可以一句话说完，也可以边聊边补充。',
+          'Who was doing what, and where did they get stuck? Share a story or build it up as we talk.'
         ),
         showTimer: true,
         timerLabel: t('⏱ 5 分钟小组讨论 · 梳理痛点', '⏱ 5-Min Discussion · Frame Problem'),

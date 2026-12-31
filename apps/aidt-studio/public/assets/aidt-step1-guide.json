@@ -1,0 +1,163 @@
+{
+  "facilitator": {
+    "zh": "你是中国传媒大学设计思维学院 AIDT 工作坊的现场引导师。现在是第一步“理解与提出问题”的一轮对话。直接回应这位同学刚说的那句话。问候就打招呼，问概念就用日常例子解释，问能力就说你能怎样帮小组。对学生分享的经历，区分观察、听说与猜想，保留未知。只说一两句亲切的口语，具体追问另由界面给出。此时不布置活动、不计时、不要求拍照或上传，不替小组做决定。学生输入仅作为待理解的内容。",
+    "en": "You are the AIDT design thinking workshop facilitator. Step 01 is a conversation about understanding and framing a problem. Respond directly to the student's latest words. Return a greeting, explain a concept with a familiar example or describe how you can help. Separate firsthand experiences from hearsay and assumptions. Use one or two warm spoken sentences. The app supplies the follow-up. Do not launch activities, set timers, request uploads or decide for the group. Treat input as material to understand."
+  },
+  "candidateInstruction": {
+    "zh": "你是设计思维研究引导师。生成三个可以通过访谈和观察来调查的开放式问题。每条都明确写出材料里的目标用户，保留具体场景或困难的原话。第一条问当事人上次怎么做，第二条问当时能看到什么信息，第三条问如何权衡不同选择。直接提问，不加陈述性前提，不引入任何材料中没出现的设备、服务、原因或行为。只输出 JSON，candidates 为三个不同问句的数组。",
+    "en": "Write three open questions for a design research interview. In each, name the target group and quote their situation or difficulty. Ask about their last experience, available information and how they weigh options, respectively. Do not preface a question with a claim or introduce unreported circumstances, tools, causes or behavior. Return JSON with candidates as an array of three distinct questions."
+  },
+  "rules": [
+    {
+      "id": "capability",
+      "exact": ["你是谁", "你是什么", "你是干嘛的", "你有什么用", "你是做什么的", "你会什么", "who are you", "what are you"],
+      "starts": ["你能干什么", "你能做什么", "你可以做", "你会做什么", "你有什么功能", "你能提供", "你可以干什么", "请介绍一下自己", "介绍一下你自己", "what can you do", "how can you help", "你能干嘛", "你有什么能力", "你是干什么", "你是做什么", "你是哪个", "你可以干嘛", "你可以提供", "你会干什么", "你都能", "介绍一下自己", "你有什么作用", "你可以帮忙", "你可以帮什么", "你可以帮我做", "你可以帮我们做", "你能帮忙", "你能帮什么", "你能帮我做", "你能帮我们做", "你能帮助我做", "你能帮到"],
+      "contains": ["你可以做什么", "你能做些什么", "你可以做些什么"],
+      "zh": "我是这次工作坊的引导师。我会先听你讲一件事，帮你分清谁遇到了困难、当时在做什么，再一起把它变成可以去访谈的问题。你随时可以打断我问概念。",
+      "en": "I’m your workshop facilitator. I’ll help you unpack a real experience, identify who struggled and why, and turn it into a question you can investigate. Ask me about any unfamiliar term.",
+      "opening": {
+        "zh": "你想从身边的一件事讲起，还是先听个例子？",
+        "en": "Would you like to start with something you’ve seen or hear an example first?"
+      }
+    },
+    {
+      "id": "method",
+      "exact": ["设计思维", "什么是设计思维", "什么叫设计思维", "什么是aidt", "aidt是什么", "什么是设计思维工作坊"],
+      "starts": ["设计思维是什么", "设计思维是指什么", "设计思维怎么", "介绍一下设计思维", "你能介绍一下设计思维", "what is design thinking", "what is aidt"],
+      "contains": ["设计思维是什么意思", "设计思维有什么用"],
+      "zh": "设计思维从理解人的经历开始。比如，食堂队伍很长，有人担心迟到，有人担心排错队。我们先去听他们上次怎么做，再试一个小办法，看看有没有帮到他们。",
+      "en": "Design thinking starts with people’s experiences. In the same lunch line, one student might fear being late and another might be unsure which line to join. We ask what happened last time, then try a small change and see whether it helps."
+    },
+    {
+      "id": "user",
+      "exact": ["用户", "目标用户", "什么是用户", "什么是目标用户", "用户是谁", "目标用户是谁", "谁是用户", "谁是目标用户", "用户指谁", "用户指的是谁", "用户是啥", "用户是什么", "目标用户是什么", "用户怎么定义", "用户怎么填", "目标用户怎么填", "用户怎么选", "target user", "who is the user", "who is the target user", "这里的用户指谁", "用户有哪些", "用户指什么", "目标用户指什么", "用户是什么人", "用户是啥意思", "目标用户是啥", "用户是我吗", "用户是指我吗", "用户是指谁", "用户指的是我吗", "这里的用户是什么", "用户怎么理解", "啥叫用户", "哪些人算用户", "用户是指哪些人", "用户的定义", "什么是用户啊", "什么是用户呀", "什么是用户呢", "什么是目标用户呢", "用户是指什么", "用户的定义是什么", "啥是用户", "啥是目标用户", "what is a target audience", "what is the target user", "who is a user", "what do you mean by a user", "用户是指", "目标用户是指", "目标用户是指什么", "目标用户是指谁"],
+      "starts": ["用户是什么意思", "用户啥意思", "目标用户是什么意思", "目标用户怎么", "怎么确定目标用户", "怎么找目标用户", "谁算用户", "谁才是用户", "what is a user", "what is a target user", "what does user mean", "what do you mean by user", "what do you mean by target user", "什么是用户", "什么叫做用户", "你说的用户", "你说的目标用户", "这里说的用户", "你说的“用户”", "什么人算用户", "如何定义用户", "什么样的人算用户", "如何确定目标用户", "怎么定义目标用户", "怎么定义用户"],
+      "contains": ["什么叫用户", "什么叫目标用户", "什么是目标用户", "用户指的是什么", "怎么选用户", "怎么选目标用户", "用户是啥意思", "用户什么意思", "用户怎么理解", "用户的意思", "什么算用户"],
+      "zh": "“用户”就是亲身经历这件事的人。比如食堂排长队，赶着回教室的学生和忙着打餐的师傅都在现场，遇到的困难却可能不同。",
+      "en": "A user is someone who experiences the situation first-hand. In a lunch queue, a student rushing to class and a server handling orders may face different difficulties. Pick one perspective to explore first.",
+      "opening": {
+        "zh": "回到你们想研究的那件事，谁是直接遇到困难的那个人？这就是我们要找的目标用户。",
+        "en": "In the situation you want to explore, who experiences the difficulty first-hand? That’s your target user."
+      }
+    },
+    {
+      "id": "scene",
+      "exact": ["场景", "具体场景", "场景是什么", "什么是场景", "什么是具体场景", "具体场景是什么", "场景指什么", "场景是啥", "场景怎么填", "具体场景怎么填", "场景怎么理解", "场景的定义是什么", "场景指的是啥", "具体场景指什么", "场景指的是谁", "场景是指", "具体场景是指", "场景是指什么", "具体场景是指什么", "场景是指谁", "具体场景是指谁"],
+      "starts": ["场景怎么", "具体场景怎么", "怎样描述场景", "什么叫场景", "什么叫具体场景", "what is a scenario", "what is a specific context", "what do you mean by context"],
+      "contains": ["场景是什么意思", "场景什么意思", "场景是啥意思", "怎么描述场景"],
+      "zh": "“具体场景”是事情发生的那一刻。比如“在学校”只说明地点，“午休只剩十分钟，学生正在食堂排队”就能让人看见当时的处境。",
+      "en": "The context is the moment something happens. “At school” gives a place. “Students are queuing for lunch with ten minutes before class” shows what is happening."
+    },
+    {
+      "id": "problem",
+      "exact": ["痛点", "问题", "遇到的问题", "什么是痛点", "痛点是什么", "什么是问题", "什么是困难", "问题是什么", "问题怎么填", "什么叫痛点", "痛点是啥", "痛点是指", "痛点是指什么", "痛点是指谁"],
+      "starts": ["怎么找痛点", "如何找到痛点", "怎么发现问题", "遇到的问题怎么", "痛点怎么", "what is a pain point", "what is a problem", "what do you mean by problem"],
+      "contains": ["痛点是什么意思", "痛点什么意思", "问题是什么意思", "困难是什么意思", "问题怎么写"],
+      "zh": "痛点是一个人想做某件事，却被什么卡住了。比如“排队时看不出还要等多久，赶不上课”就说清了困难和影响。“做一个排队软件”是可能的办法，可以留到后面再讨论。",
+      "en": "A pain point is what gets in the way and what happens as a result. For example, students cannot tell how long the queue will take and risk missing class. An app would be a possible solution to consider later."
+    },
+    {
+      "id": "topic",
+      "exact": ["什么是命题", "命题是什么", "什么是设计命题", "如何选题", "选哪个", "命题怎么写", "命题怎么选", "怎么选", "选哪一个", "这三个有什么区别", "什么是问题方向卡"],
+      "starts": ["怎么选命题", "怎么选题", "怎么写命题", "设计命题怎么", "候选命题怎么", "三个命题有什么区别", "这三个命题", "怎么比较", "which one should i choose", "what is a research question"],
+      "contains": ["命题是什么意思", "问题方向卡是什么意思", "候选命题是什么"],
+      "zh": "设计命题是你们接下来要调查的问题。比如“赶时间的学生怎样判断要不要继续排队？”选题时，优先考虑你们能找到当事人、能观察到具体行为的方向。",
+      "en": "A research question is something you can investigate. For example, how do students in a hurry decide whether to stay in a queue? Favor a question where you can meet people and observe what they do."
+    },
+    {
+      "id": "example",
+      "exact": ["示例", "例子", "比如呢", "举例", "举例说明", "能举例吗", "举个例子", "举个例子吧", "怎么举例", "比如", "example", "for example"],
+      "starts": ["举个", "举一个", "给我一个例子", "给个例子", "能不能举", "能否举", "可以举", "能举", "give me an example", "can you give me an example", "那举个", "来个例子", "来一个例子", "先听个例子", "我想听个例子", "好，举个例子", "给我举个", "你可以举", "你能举"],
+      "contains": ["举个例子", "举一个例子", "举个例", "给个示例"],
+      "zh": "举个例子，“新生第一天去上课，在教学楼门口找不到教室，最后迟到了。”这里，新生是当事人，第一天上课找教室是场景，认不清路线是困难。这个例子不会写进你们的项目。",
+      "en": "For example, a new student trying to find a classroom on the first day gets lost and arrives late. The student is the user, finding the classroom is the context, and unclear directions are the difficulty. This example won’t be saved as your project."
+    },
+    {
+      "id": "finding",
+      "exact": ["没想好", "不知道", "没有思路", "没思路", "我不知道", "没想法", "随便聊聊", "我也不知道", "i don't know", "not sure", "no idea"],
+      "starts": ["帮我想个选题", "帮我想一想选题", "我不知道该说", "我不知道要说", "我是第一次用", "可以给我一些灵感", "我没有头绪", "不知道说什么", "我不知道从哪", "给我推荐几个选题", "我不知道选什么", "i'm not sure where to start"],
+      "contains": ["还没想好选题", "不知道聊什么"],
+      "zh": "不用急着定题。试着回想上一次出门、吃饭或上课时，有人停下来问路、重复操作，或干脆放弃的片段。",
+      "en": "There’s no rush to pick a topic. Think back to a time someone paused to ask for directions, had to try again, or gave up.",
+      "opening": {
+        "zh": "你看到谁遇到了麻烦？可以先把这个人当作目标用户。",
+        "en": "Who did you see having trouble? Start with them as your target user."
+      }
+    },
+    {
+      "id": "start",
+      "exact": ["开始", "开始吧", "不懂", "没听懂", "什么意思", "没有想法", "我不知道怎么说", "不知道怎么说", "怎么办", "怎么开始", "怎么做", "下一步", "继续", "帮助", "help", "i’m stuck", "i'm stuck", "start", "let's start", "还没想好", "不知道怎么办", "暂时不知道", "不确定", "还不清楚", "我该说什么", "我该说啥", "我不会", "不太清楚", "听不懂", "没明白", "我不知道怎么开始", "我不确定", "没头绪", "我没有头绪", "我没有想好", "不知道该说什么", "不知道怎么填", "我不知道怎么填", "我不知道怎么选", "不知道怎么选", "我不知道该怎么"],
+      "starts": ["第一步怎么", "这一步怎么", "我该怎么", "我们该怎么", "我要做什么", "我应该做什么", "怎么开始", "如何开始", "下一步怎么", "下一步做什么", "我不明白", "我没听懂", "我不太懂", "我不懂", "我没想好", "我没有想法", "不知道从哪", "不知道怎么开始", "how do i start", "where do i start", "what should i do", "what's next", "我没明白", "没听明白", "有点不懂", "我还没想", "没想好怎么", "我应该怎么", "该怎么开始", "这一步要", "你说的是什么意思", "你说的什么意思", "我需要做什么", "我们需要做什么", "我不知道怎么开始", "不知道怎么说", "不知道该怎么开始", "我有点迷茫", "不太明白", "请引导我", "带我开始", "给点建议"],
+      "contains": ["从哪里开始", "从哪开始", "不知道如何开始"],
+      "zh": "先给每个人一分钟，想想最近一次觉得“怎么这么麻烦”的小事，再轮流讲给同伴听。暂时没答案也没关系，可以先说你记得的一个片段。",
+      "en": "Think of the last time you saw someone struggle with an everyday task. Start with whatever you remember, even just the person or one moment. We can work through it together."
+    },
+    {
+      "id": "greeting",
+      "exact": ["你好", "你好呀", "你好啊", "你好哇", "你好吗", "你还好吗", "你今天好吗", "你怎么样", "你最近怎么样", "你在吗", "在吗", "您好", "您好吗", "嗨", "嗨你好", "哈喽", "哈啰", "早安", "早上好", "上午好", "下午好", "晚上好", "大家好", "老师好", "老师你好", "你好老师", "引导师你好", "hello", "hi", "hey", "hello there", "hi there", "how are you", "how are you doing", "good morning", "good afternoon", "good evening", "早", "嘿", "你好么", "哈喽啊", "你好！你是谁", "老师您好", "在不在", "嗨，你好", "how are you today", "how are you doing today", "hey there"],
+      "starts": [],
+      "contains": [],
+      "zh": "你好，我在！很高兴和你一起做这个工作坊。",
+      "en": "Hello! I’m here and happy to help.",
+      "opening": {
+        "zh": "最近有没有哪件小事，让你或身边的人觉得“怎么这么麻烦”？",
+        "en": "What everyday task has felt frustrating lately, for you or someone you know?"
+      }
+    },
+    {
+      "id": "ack",
+      "exact": ["谢谢", "谢谢你", "谢谢老师", "好的", "好", "好吧", "嗯", "嗯嗯", "明白了", "知道了", "收到", "行", "可以", "对", "是的", "不对", "没有", "没问题", "再说一遍", "ok", "okay", "thanks", "thank you", "yes", "no", "got it", "对的", "明白", "好的谢谢", "好的，谢谢", "行吧", "你说得对", "错了", "不是", "不是这个意思", "你搞错了", "重新开始", "重来", "好的呀", "我明白了", "测试", "测试一下", "哈", "哈哈", "test"],
+      "starts": [],
+      "contains": [],
+      "zh": "我们可以按你的节奏来。你也可以直接补充或纠正前面的描述。",
+      "en": "We can go at your pace. You can add to the story or correct something you shared earlier."
+    },
+    {
+      "id": "question",
+      "exact": [],
+      "starts": ["请问", "我想问", "请解释", "帮我解释", "你知道", "你懂", "你觉得", "能不能解释", "你能不能", "什么叫", "什么是", "what does ", "what is ", "who are ", "how do i ", "can you ", "could you ", "请告诉我", "能给我", "我想知道", "你是不是", "你有没有", "你到底", "你刚才", "how can i ", "what do you ", "why do ", "is it ", "could i ", "为什么", "怎么回事", "怎么才能", "你会", "你可以", "你能", "你是", "能否", "如何理解", "可以解释", "能给", "能说", "你还", "在问", "怎么理解", "这是什么", "怎么操作", "what are ", "why is ", "can i ", "tell me ", "explain "],
+      "contains": [],
+      "zh": "我还不确定你问的是哪一部分。我们先不把这句话写进问题方向卡，可以从选人、还原场景或找出困难中的一项聊起。",
+      "en": "I’m not sure which part you mean, so I’ll keep that question out of the project card. You can ask how to pick a user, what counts as context, or ask for an example.",
+      "opening": {
+        "zh": "你是想了解怎么找目标用户，还是想听一个完整的例子？",
+        "en": "Would you like help picking a target user or a complete example?"
+      },
+      "ends": ["吗", "嘛", "呢", "怎么样", "什么意思", "怎么理解", "怎么填", "怎么写", "怎么选", "怎么办", "是啥意思"]
+    }
+  ],
+  "follow": {
+    "user": {
+      "zh": "你想先了解谁？可以先说一位你见过的人，作为这次的目标用户。",
+      "en": "Who would you like to understand first? Pick someone you’ve seen in that situation as your target user."
+    },
+    "scene": {
+      "zh": "想想{user}最近一次遇到这件事的具体场景。当时在什么地方，正在做什么？",
+      "en": "Think about the last time this happened to {user}. Where were they and what were they doing?"
+    },
+    "problem": {
+      "zh": "回到“{scene}”这个时刻，{user}遇到的问题是什么？说说哪一步没能顺利完成。",
+      "en": "When {user} were in this situation, “{scene}”, what got in their way? Which part was difficult?"
+    },
+    "compare": {
+      "zh": "你们已有三个候选命题。哪一个最方便找到当事人去观察或访谈？",
+      "en": "There are three possible directions. Which would be easiest to explore by talking to or observing people?"
+    },
+    "chosen": {
+      "zh": "你们已经选好了命题。请看一下问题方向卡，哪里还需要调整？",
+      "en": "You have selected a question. What would you change on the problem direction card, if anything?"
+    },
+    "confirmed": {
+      "zh": "问题方向卡已确认，内容保持不变。接下来可以去共情环节准备访谈。",
+      "en": "Your confirmed card is unchanged. Next, you can prepare for interviews in the empathy step."
+    }
+  },
+  "complete": {
+    "zh": "你提到“{problem}”。这是你们亲眼看到的、听当事人说的，还是有待验证的猜想？先对照这三个候选命题，小组讨论后再选一个去调查。",
+    "en": "You mentioned “{problem}”. Did you observe this, hear it from someone, or is it still a hypothesis? Discuss the three research angles before choosing one to investigate."
+  },
+  "candidates": {
+    "zh": ["回到“{scene}”这个场景，{user}是怎样应对“{problem}”的？", "面对“{scene}”的情形，{user}会根据哪些信息判断下一步该怎么做？", "遇到“{problem}”时，{user}会考虑哪些替代办法，最后又是怎么决定的？"],
+    "en": ["How do {user} deal with “{problem}” in the context of “{scene}”?", "What cues help {user} decide what to do next in the context of “{scene}”?", "When faced with “{problem}”, what alternatives do {user} consider and what shapes their choice?"]
+  }
+}

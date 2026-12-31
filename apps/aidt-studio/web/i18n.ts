@@ -107,6 +107,11 @@ export function t(zh: string, en: string): string {
   return currentLang === 'en' ? en : zh;
 }
 
+export const topicOpening = {
+  zh: '先聊一件身边的事吧。比如，新生在食堂排队时，快到窗口才发现排错了队。你最近见到谁遇到了什么麻烦？说不清也没关系，随时可以问我。',
+  en: 'Start with something you noticed. For example, a new student reached the cafeteria counter only to find they had joined the wrong line. Who have you seen struggling with something recently? Ask me any questions along the way.',
+};
+
 export const STEP_META_EN: Array<{
   title: string;
   subtitle: string;
@@ -115,8 +120,8 @@ export const STEP_META_EN: Array<{
 }> = [
   {
     title: 'Understand & Frame the Problem',
-    subtitle: 'Pick a real-world research direction from three candidate propositions.',
-    prompt: 'Share your team’s Target User, Specific Context, and Core Problem — or speak directly to the facilitator.',
+    subtitle: 'Turn an experience into a question you can investigate.',
+    prompt: topicOpening.en,
     tableAction: '📌 Tabletop Activity: Each member writes Target User, Context, and Problem on 3 sticky notes, clusters them on the whiteboard, then shares with the facilitator.',
   },
   {
