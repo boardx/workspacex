@@ -114,7 +114,13 @@ function instrument() {
     const stream = capture(400, 8, (ctx, n) => {
       ctx.fillStyle = "#dedede";
       ctx.fillRect(0, 0, 400, 400);
-      ctx.drawImage(still, 5 * Math.sin(n / 4), 0, 400, 400);
+      // Translation alone is normalised out by face tracking. Alternate
+      // between neutral and tilted poses with stationary intervals.
+      ctx.save();
+      ctx.translate(200, 200);
+      ctx.rotate(Math.floor(n / 24) % 2 ? 0.14 : 0);
+      ctx.drawImage(still, -200, -200, 400, 400);
+      ctx.restore();
     });
     stream.oninactive = () => still.close();
     return stream;
@@ -231,11 +237,18 @@ async function waitMedia(pages, shared) {
   throw new Error("media");
 }
 
-async function verify(browser) {
+async function verify(browsers) {
   step = "QA credentials";
   const credentials = readQaCredentials();
   const pages = [];
   for (let i = 0; i < presets.length; i++) {
+    // Separate graphics processes, as on three devices. A queued WebGL
+    // readback on one participant must not stall both remote browsers.
+    const browser = await chromium.launch({ args: [
+      "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+      "--autoplay-policy=no-user-gesture-required",
+    ] });
+    browsers.push(browser);
     const page = await browser.newPage({
       locale: "zh-CN", viewport: { width: 1100, height: 780 }, serviceWorkers: "block",
       permissions: ["camera", "microphone"],
@@ -358,20 +371,16 @@ async function verify(browser) {
   }
 }
 
-let browser;
+const browsers = [];
 try {
   release();
   step = "browser";
-  browser = await chromium.launch({ args: [
-    "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
-    "--autoplay-policy=no-user-gesture-required",
-  ] });
-  await verify(browser);
+  await verify(browsers);
 } catch (error) {
   console.error("V2 devapp failed at", step);
   if (error?.name === "TimeoutError") console.error("step timed out");
   // Static booleans only. Never emit text, URLs or page contents.
-  for (const context of browser?.contexts() ?? []) for (const page of context.pages()) {
+  for (const context of browsers.flatMap(browser => browser.contexts())) for (const page of context.pages()) {
     const flags = await page.evaluate(() => ({
       offline: !navigator.onLine, hidden: document.hidden,
       lobby: !!document.querySelector('[data-testid="meeting-lobby"]'),
@@ -384,5 +393,5 @@ try {
   }
   process.exitCode = 1;
 } finally {
-  await browser?.close();
+  await Promise.all(browsers.map(browser => browser.close()));
 }
