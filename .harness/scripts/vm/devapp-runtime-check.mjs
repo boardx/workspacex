@@ -34,7 +34,6 @@ result.ownerConfigured = Boolean(env.MIGRATION_DB_USER && env.MIGRATION_DB_PASSW
 await check('application', appConfig, async db => {
   const roles = (await db.query(`SELECT
     EXISTS(SELECT FROM pg_roles WHERE rolname='app_platform_org_catalog_ro') AS "catalogGroup",
-    EXISTS(SELECT FROM pg_roles WHERE rolname='app_platform_org_catalog_reader') AS "catalogLogin",
     EXISTS(SELECT FROM pg_roles WHERE rolname='app_billing_tariff_writer' AND rolcanlogin) AS "writerLogin",
     EXISTS(SELECT FROM pg_policies WHERE tablename='organizations' AND schemaname='public'
       AND policyname='platform_org_catalog_metadata') AS "catalogPolicy"`)).rows[0];
@@ -48,6 +47,7 @@ await check('pricingBasis', appConfig, async db => {
   imageFixedCnyPrice(1n, {market:'cn',version:cfg.version,enabledProviders:[],products:personalConfiguredProducts(cfg.rows)});
 });
 await check('catalog', platformOrgCatalogConfig, async db => {
+  result.catalogLogin = (await db.query("SELECT pg_has_role(current_user,'app_platform_org_catalog_ro','USAGE') AS ok")).rows[0].ok;
   result.ownerFunction = (await db.query("SELECT has_function_privilege(current_user,'kernel_is_table_owner_of(regclass)','EXECUTE') AS ok")).rows[0].ok;
   await db.query("SELECT EXISTS (SELECT id,name,kind FROM organizations WHERE kind='organization')");
 });

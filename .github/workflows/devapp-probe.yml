@@ -1,4 +1,4 @@
-# Manual Devapp diagnostics. Write operations require explicit maintenance mode and a reviewed snapshot.
+# Devapp diagnostics. The runtime check is read-only and mutually exclusive with ASR maintenance.
 name: devapp-probe
 
 on:
@@ -7,8 +7,6 @@ on:
     paths:
       - .github/workflows/devapp-probe.yml
       - .harness/scripts/vm/devapp-runtime-check.*
-      - .harness/scripts/vm/devapp-runtime-maintenance.*
-      - apps/api/scripts/provision-platform-org-catalog.mjs
       - .harness/scripts/vm/tests/test_devapp_runtime_check.py
       - .harness/scripts/vm/asr-accounting-probe.py
       - .harness/scripts/vm/repair-asr-credit-tariffs.py
@@ -16,18 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       runtime_check:
-        description: Select Devapp runtime tools (defaults to read-only)
+        description: Read-only Devapp image pricing and organization directory health
         type: boolean
         default: false
-      runtime_action:
-        description: Devapp maintenance requires runtime_check and a separately reviewed snapshot for apply
-        type: choice
-        options: [check, catalog-dry-run, catalog-apply, prices-dry-run, prices-apply]
-        default: check
-      runtime_expected:
-        description: Reviewed dry-run snapshot for exactly one Devapp operation
-        type: string
-        default: ''
       asr_accounting:
         description: Safe aggregate ASR accounting diagnosis only
         type: boolean
@@ -50,7 +39,6 @@ on:
 
 jobs:
   runtime-check:
-    needs: probe-contract
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.runtime_check && !inputs.asr_accounting && inputs.asr_repair_action == 'none' && inputs.target_environment == 'devapp' }}
     runs-on: [self-hosted, linux, x64, workspacex]
     environment: devapp
@@ -61,32 +49,10 @@ jobs:
       contents: read
     timeout-minutes: 9
     steps:
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      - uses: actions/checkout@v5
         with:
-          name: devapp-runtime-${{ github.sha }}
-          path: ${{ runner.temp }}/runtime-${{ github.run_id }}
-      - name: Verify the tested bundle before accessing Devapp
-        env:
-          DIGEST: ${{ needs.probe-contract.outputs.sha256 }}
-        run: |
-          set -eu
-          cd "$RUNNER_TEMP/runtime-$GITHUB_RUN_ID"
-          echo "$DIGEST  runtime.tgz" | sha256sum --check
-          tar xzf runtime.tgz
-          test "$(cat revision)" = "$GITHUB_SHA"
-      - if: inputs.runtime_action == 'check'
-        working-directory: ${{ runner.temp }}/runtime-${{ github.run_id }}
-        run: python3 -I -B .harness/scripts/vm/devapp-runtime-check.py
-      - if: inputs.runtime_action != 'check'
-        working-directory: ${{ runner.temp }}/runtime-${{ github.run_id }}
-        env:
-          RUNTIME_ACTION: ${{ inputs.runtime_action }}
-          RUNTIME_EXPECTED: ${{ inputs.runtime_expected }}
-        run: |
-          test "$GITHUB_REF" = "refs/heads/codex/devapp-runtime-8967"
-          test "$GITHUB_ACTOR_ID" = "147526627"
-          test "$GITHUB_RUN_ATTEMPT" = "1"
-          python3 -I -B .harness/scripts/vm/devapp-runtime-maintenance.py
+          persist-credentials: false
+      - run: python3 -I -B .harness/scripts/vm/devapp-runtime-check.py
 
   asr-credit-repair:
     if: ${{ github.event_name == 'workflow_dispatch' && !inputs.runtime_check && inputs.asr_repair_action != 'none' && inputs.target_environment == 'devapp' }}
@@ -106,8 +72,6 @@ jobs:
           git show "$GITHUB_SHA:.harness/scripts/vm/repair-asr-credit-tariffs.py" | python3 -I -B
 
   probe-contract:
-    outputs:
-      sha256: ${{ steps.bundle.outputs.sha256 }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -115,23 +79,6 @@ jobs:
       - uses: actions/checkout@v5
       - run: python3 -I -B .harness/scripts/vm/tests/test_devapp_runtime_check.py
       - run: python3 -I -B -m unittest discover -s .harness/scripts/vm/tests -p 'test_asr*.py' -v
-
-      - id: bundle
-        if: github.event_name == 'workflow_dispatch' && inputs.runtime_check && inputs.target_environment == 'devapp'
-        run: |
-          set -eu
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          echo "$GITHUB_SHA" > revision
-          tar czf runtime.tgz revision .harness/scripts/vm/devapp-runtime-{check,maintenance}.{mjs,py} \
-            apps/api/scripts/provision-platform-org-catalog.mjs apps/api/provisioning/platform-org-catalog.sql
-          echo "sha256=$(sha256sum runtime.tgz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v6
-        if: steps.bundle.outcome == 'success'
-        with:
-          name: devapp-runtime-${{ github.sha }}
-          path: runtime.tgz
-          retention-days: 1
-          if-no-files-found: error
 
   asr-accounting:
     if: ${{ !inputs.runtime_check && inputs.asr_accounting && inputs.target_environment == 'devapp' }}
