@@ -5,7 +5,9 @@ import { AidtCoverPicker, AidtCoverPreview } from "@/features/aidt/components/ai
 import { EditionProvider } from "@/lib/edition";
 import { fileToImageSrc } from "@/lib/prototype-image-upload";
 import { groupCoverArtwork, projectArtwork } from "../../../aidt-studio/web/localProjectArtwork";
+import { createTitleCover } from "../../../aidt-studio/web/localTitleCover";
 
+vi.mock("../../../aidt-studio/web/localTitleCover", () => ({ createTitleCover: vi.fn() }));
 vi.mock("@/lib/prototype-image-upload", () => ({ fileToImageSrc: vi.fn() }));
 const jpeg = "data:image/jpeg;base64," + btoa("\xff\xd8\xff\xe0\x00\xff\xd9");
 
@@ -186,6 +188,59 @@ it("keeps the previous image on a readiness response or insufficient credits", a
   expect(await screen.findByRole("alert")).toHaveTextContent("未能生成封面");
   fireEvent.click(generate);
   expect(await screen.findByRole("alert")).toHaveTextContent("额度不足");
+  expect(screen.queryByRole("button", { name: "制作文字封面" })).toBeNull();
   expect(onChange).not.toHaveBeenCalled();
   expect(container.querySelector("img")).toHaveAttribute("src", jpeg);
+});
+
+it.each([
+  ["CREDIT_ACCOUNTING_UNAVAILABLE", "生图计费服务暂不可用"],
+  ["AIDT_IMAGE_TARIFF_MISSING", "尚未定价"],
+  ["AIDT_IMAGE_QUOTA_UNSUPPORTED", "额度策略"],
+  ["AIDT_IMAGE_NOT_CONFIGURED", "尚未配置"],
+  ["AIDT_GROUP_MODEL_UNAVAILABLE", "未能返回可用的封面"],
+  ["AIDT_GROUP_UNAVAILABLE", "项目服务暂不可用"],
+  ["UNKNOWN_ERROR", "封面服务暂不可用"],
+])("explains %s without exposing upstream errors or submitting a second request", async (reasonCode, message) => {
+  const request = vi.fn(async () => Response.json({ reasonCode, error: "private detail" }, { status: 503 }));
+  vi.stubGlobal("fetch", request);
+  const onChange = vi.fn();
+  const { container } = render(<EditionProvider edition="cloud">
+    <AidtCoverPicker name=" 第一组 " variant="project" value={jpeg} disabled={false} en={false}
+      onChange={onChange} onBusy={vi.fn()} />
+  </EditionProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "AI 生成封面" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(message!);
+  expect(alert).not.toHaveTextContent("private detail");
+  expect(container.querySelector("img")).toHaveAttribute("src", jpeg);
+  expect(onChange).not.toHaveBeenCalled();
+  expect(createTitleCover).not.toHaveBeenCalled();
+  vi.mocked(createTitleCover).mockReturnValueOnce(jpeg);
+  fireEvent.click(screen.getByRole("button", { name: "制作文字封面" }));
+  expect(createTitleCover).toHaveBeenCalledWith("第一组", "project");
+  expect(onChange).toHaveBeenCalledWith(jpeg);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "制作文字封面" })).toBeNull();
+});
+
+it("preserves the group cover on canvas failure and supports an explicit AI retry", async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 502 }))
+    .mockResolvedValueOnce(Response.json({ dataUrl: jpeg }));
+  vi.stubGlobal("fetch", request);
+  const { onChange } = setup(false, jpeg);
+  const generate = screen.getByRole("button", { name: "AI 生成封面" });
+  fireEvent.click(generate);
+  vi.mocked(createTitleCover).mockImplementationOnce(() => { throw new Error("canvas unavailable"); });
+  fireEvent.click(await screen.findByRole("button", { name: "制作文字封面" }));
+  expect(createTitleCover).toHaveBeenCalledWith("第 23 组", "group");
+  expect(screen.getByRole("alert")).toHaveTextContent("文字封面制作失败");
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.click(generate);
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith(jpeg));
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "制作文字封面" })).toBeNull();
 });

@@ -1,6 +1,7 @@
 import { compressImageFileToDataUrl, escHtml } from './activity';
 import { t } from './i18n';
 import { icon as projectIcon } from './localProjectIcons';
+import { createTitleCover } from './localTitleCover';
 import { resolveApiUrl } from './runtimeConfig';
 import './localProjectEditor.css';
 
@@ -186,8 +187,10 @@ export function openLocalProjectEditor(options: EditorOptions) {
           <button type="button" class="${group ? 'ghost' : ''}" id="pm-upload">${icon('M12 3v12m-5-7 5-5 5 5M4 15v5h16v-5')}${t('上传图片', 'Upload image')}</button>
           <button type="button" class="ghost" id="pm-reset">${icon('M3 4v6h6M4 9a8.5 8.5 0 1 1 0 6')}${t('默认封面', 'Use default')}</button>
           <button type="button" class="ghost" id="pm-restore" hidden>${t('恢复原封面', 'Restore original')}</button>
+          <button type="button" id="pm-title-cover" aria-describedby="pm-title-cover-hint" hidden>${t('制作文字封面', 'Create title cover')}</button>
           <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="${t('封面图片', 'Cover image')}" id="pm-file" hidden />
         </div>
+        <p class="pm-hint" id="pm-title-cover-hint" hidden>${t('文字封面在本机制作，不消耗 AI 额度。', 'Title covers are made on this device and use no AI credits.')}</p>
         <p class="pm-hint">${group ? t('AI 将根据名称和标签生成封面。', 'AI uses the name and tags to create a cover.') : t('AI 根据项目名称生成封面。', 'AI uses the project name to create a cover.')}</p>
         <p class="pm-hint">${t('也可拖入 JPG、PNG 或 WebP 图片，最大 20 MB。', 'Or drop a JPG, PNG or WebP image up to 20 MB.')}</p>
       </div>
@@ -281,6 +284,10 @@ export function openLocalProjectEditor(options: EditorOptions) {
   const error = find('#pm-error');
   const submit = find<HTMLButtonElement>('#pm-submit');
   const cover = find<HTMLImageElement>('#pm-cover-img');
+  const titleCover = find<HTMLButtonElement>('#pm-title-cover');
+  const offerTitleCover = (show: boolean) => {
+    titleCover.hidden = find('#pm-title-cover-hint').hidden = !show;
+  };
   const file = find<HTMLInputElement>('#pm-file');
   const fields = find<HTMLFieldSetElement>('fieldset');
   let coverImage: string | undefined;
@@ -381,6 +388,7 @@ export function openLocalProjectEditor(options: EditorOptions) {
     title.setCustomValidity('');
     submit.disabled = !title.value.trim();
     find<HTMLButtonElement>('#pm-gen').disabled = submit.disabled;
+    titleCover.disabled = submit.disabled;
     find('#pm-name-count').textContent = title.value.length >= title.maxLength - 15 ? `${title.value.length} / ${title.maxLength}` : '';
     if (!(coverImage ?? existing?.coverUrl)) refreshCover();
   };
@@ -392,7 +400,7 @@ export function openLocalProjectEditor(options: EditorOptions) {
     return false;
   };
 
-  async function changeCover(message: string, run: () => Promise<string>) {
+  async function changeCover(source: 'ai' | 'upload' | 'title', message: string, run: () => Promise<string>) {
     error.textContent = '';
     submit.disabled = fields.disabled = true;
     find('#pm-cover-loading-text').textContent = message;
@@ -413,9 +421,13 @@ export function openLocalProjectEditor(options: EditorOptions) {
       }
       if (!dialog.isConnected) return;
       coverImage = result;
+      offerTitleCover(false);
       refreshCover();
     } catch (err) {
-      error.textContent = err instanceof Error ? err.message : String(err);
+      if (source === 'ai') offerTitleCover(true);
+      error.textContent = source === 'title'
+        ? t('文字封面制作失败，请重试或上传图片。', 'Could not create the title cover. Retry or upload an image.')
+        : err instanceof Error ? err.message : String(err);
     } finally {
       fields.disabled = false;
       submit.disabled = !title.value.trim();
@@ -429,7 +441,7 @@ export function openLocalProjectEditor(options: EditorOptions) {
       error.textContent = t('请选择不超过 20 MB 的有效 JPG、PNG 或 WebP 图片。', 'Choose a valid JPG, PNG or WebP up to 20 MB.');
       return;
     }
-    void changeCover(t('正在读取图片…', 'Reading image…'), () => compressImageFileToDataUrl(image, 1280));
+    void changeCover('upload', t('正在读取图片…', 'Reading image…'), () => compressImageFileToDataUrl(image, 1280));
   };
   file.onchange = () => {
     upload(file.files?.[0]);
@@ -447,18 +459,24 @@ export function openLocalProjectEditor(options: EditorOptions) {
     upload(e.dataTransfer?.files[0]);
   };
   find('#pm-restore').onclick = () => {
+    offerTitleCover(false);
     coverImage = undefined;
     error.textContent = '';
     refreshCover();
   };
   find('#pm-reset').onclick = () => {
+    offerTitleCover(false);
     coverImage = existing?.coverUrl ? '' : undefined;
     error.textContent = '';
     refreshCover();
   };
+  titleCover.onclick = () => {
+    if (titleCover.hidden || !requireName()) return;
+    void changeCover('title', t('正在制作文字封面…', 'Creating title cover…'), async () => createTitleCover(title.value, kind));
+  };
   find('#pm-gen').onclick = () => {
     if (!requireName() || (group && !tags?.commit())) return;
-    void changeCover(t('正在生成封面…', 'Generating cover…'), async () => {
+    void changeCover('ai', t('正在生成封面…', 'Generating cover…'), async () => {
       const name = title.value.trim();
       const result = await options.apiWithJobPoll<{ ok: boolean; isBlack?: boolean; dataUrl?: string; message?: string }>(
         '/api/image/test',

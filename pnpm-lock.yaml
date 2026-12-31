@@ -43,6 +43,9 @@ importers:
 
   apps/aidt-studio:
     dependencies:
+      '@repo/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       fabric:
         specifier: 7.4.0
         version: 7.4.0

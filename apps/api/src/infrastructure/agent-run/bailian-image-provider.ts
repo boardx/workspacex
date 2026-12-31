@@ -14,6 +14,15 @@ import type { GeneratedImage } from "../../application/agent-run/standard-image-
 
 export const BAILIAN_IMAGE_PROVIDER_NAME = "bailian-image";
 const DEFAULT_BASE_URL = "https://dashscope.aliyuncs.com";
+
+/** Only replace DashScope's terminal API path. A proxy may mount the account under a prefix. */
+function imageEndpoint(baseUrl: string, path: string): string {
+  const url = new URL(baseUrl);
+  const prefix = url.pathname.replace(/\/+$/, "").replace(/\/(?:compatible-mode|api)\/v1$/, "");
+  url.pathname = `${prefix}/api/v1/${path}`;
+  return url.href;
+}
+
 /** Reuse only recognized official DashScope account regions, never arbitrary text endpoints. */
 export function deriveBailianImageBaseUrl(textBaseUrl?:string):string {
  if(!textBaseUrl?.trim())return DEFAULT_BASE_URL;
@@ -119,7 +128,7 @@ export class BailianImageProvider implements ModelCallPort {
       signal.throwIfAborted();
       dispatchStarted=true;
       if(sync){
-        const response=await fetch(`${baseUrl}/api/v1/services/aigc/multimodal-generation/generation`,{method:'POST',signal,redirect:'error',headers:{'content-type':'application/json','accept-encoding':'identity',authorization:`Bearer ${apiKey}`},body});
+        const response=await fetch(imageEndpoint(baseUrl, 'services/aigc/multimodal-generation/generation'),{method:'POST',signal,redirect:'error',headers:{'content-type':'application/json','accept-encoding':'identity',authorization:`Bearer ${apiKey}`},body});
         const result=await readBoundedJson(response,signal) as any;
         quantity=readReportedImageQuantity(result.usage);
         const url=result.output?.choices?.[0]?.message?.content?.find((item:any)=>typeof item.image==='string')?.image;
@@ -152,7 +161,7 @@ export class BailianImageProvider implements ModelCallPort {
   private async submit(baseUrl: string, apiKey: string, body:string, modern:boolean, signal: AbortSignal): Promise<string> {
     let response: Response;
     try {
-      response = await fetch(`${baseUrl}/api/v1/services/aigc/${modern?'image-generation/generation':'text2image/image-synthesis'}`, {
+      response = await fetch(imageEndpoint(baseUrl, `services/aigc/${modern?'image-generation/generation':'text2image/image-synthesis'}`), {
         method: "POST", signal, redirect: "error",
         headers: {
           "content-type": "application/json",
@@ -175,7 +184,7 @@ export class BailianImageProvider implements ModelCallPort {
   private async readTask(baseUrl: string, apiKey: string, taskId: string, signal: AbortSignal,modern=false): Promise<{ status: string; url: string | null;usage:unknown }> {
     let response: Response;
     try {
-      response = await fetch(`${baseUrl}/api/v1/tasks/${taskId}`, {
+      response = await fetch(imageEndpoint(baseUrl, `tasks/${taskId}`), {
         signal, redirect: "error",
         headers: { authorization: `Bearer ${apiKey}`, "accept-encoding": "identity" },
       });

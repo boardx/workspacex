@@ -3,7 +3,7 @@ import { imageSize } from "image-size";
 import { AidtCover } from "@repo/contracts/aidt-groups";
 import { IMAGE_GENERATE_LIMITS } from "@repo/contracts/standard-image-tools";
 import type { AidtImageService } from "../../application/aidt-groups/service";
-import type { TokenUsageMeterPort } from "../../application/agent-run/ports";
+import { ModelCallError, type TokenUsageMeterPort } from "../../application/agent-run/ports";
 import { currentCreditSubject } from "../../application/billing/credit-execution-context";
 import { sniffKind } from "../../domain/files/mime-sniff";
 import { createGeneratedImageDownloader } from "../agent-run/generated-image-downloader";
@@ -36,7 +36,7 @@ export function aidtImages(
   return {
     identity,
     async generate(prompt, format) {
-      if (!selected) throw new Error("image_generation_unavailable");
+      if (!selected) throw new ModelCallError("MODEL_PROVIDER_NOT_CONFIGURED", "image_generation_unavailable");
       const signal = AbortSignal.timeout(IMAGE_GENERATE_LIMITS.deadlineMs);
       const result = await selected.provider.generateImage(prompt, signal);
       const bytes = result.delivery === "url" ? (await downloader.download(result.url, signal)).bytes : result.bytes;

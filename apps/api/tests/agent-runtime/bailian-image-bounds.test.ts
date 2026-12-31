@@ -1,13 +1,42 @@
 import {createServer,type Server,type RequestListener} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {afterEach,expect,it} from 'vitest';
-import {BailianImageProvider} from '../../src/infrastructure/agent-run/bailian-image-provider';
+import {BailianImageProvider, readBailianImageProviderConfig} from '../../src/infrastructure/agent-run/bailian-image-provider';
 let server:Server|undefined;
 afterEach(async()=>{if(server){server.closeAllConnections();await new Promise<void>(r=>server!.close(()=>r()));server=undefined;}});
 async function provider(handler:RequestListener,timeoutMs=1000){
  server=createServer(handler);await new Promise<void>(r=>server!.listen(0,'127.0.0.1',r));
  return new BailianImageProvider({apiKey:'test-only-secret',modelId:'fixed-image-model',baseUrl:`http://127.0.0.1:${(server.address() as AddressInfo).port}`,timeoutMs,pollIntervalMs:1});
 }
+it.each([
+  ['/', '/api/v1'],
+  ['/api/v1/', '/api/v1'],
+  ['/compatible-mode/v1/', '/api/v1'],
+  ['/proxy/team/compatible-mode/v1', '/proxy/team/api/v1'],
+  ['/proxy/team/api/v1/', '/proxy/team/api/v1'],
+  ['/proxy/team/', '/proxy/team/api/v1'],
+])('submits once and polls under the same DashScope prefix for %s', async (basePath, expected) => {
+  const requests: string[] = [];
+  server = createServer((req, res) => {
+    requests.push(`${req.method} ${req.url}`);
+    const output = req.method === 'POST' ? { task_id: 'one-task' } : {
+      task_status: 'SUCCEEDED',
+      choices: [{ message: { content: [{ image: 'https://example.com/image.png' }] } }],
+    };
+    res.end(JSON.stringify({ output }));
+  });
+  await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
+  const config = readBailianImageProviderConfig({
+    KERNEL_MODEL_API_KEY: 'test-only-secret',
+    KERNEL_BAILIAN_IMAGE_BASE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}${basePath}`,
+  });
+  await new BailianImageProvider(config).generateImage('project cover');
+  expect(requests).toEqual([
+    `POST ${expected}/services/aigc/image-generation/generation`,
+    `GET ${expected}/tasks/one-task`,
+  ]);
+});
+
 it('returns a structured existing-provider result without duplicate submission',async()=>{
  let submits=0,polls=0;
  const p=await provider((req,res)=>{res.setHeader('content-type','application/json');if(req.method==='POST'){submits++;res.end(JSON.stringify({output:{task_id:'one-task'}}));}else{polls++;res.end(JSON.stringify({output:polls===1?{task_status:'RUNNING'}:{task_status:'SUCCEEDED',results:[{url:'https://example.com/result.png'}]}}));}});

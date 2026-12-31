@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { AIDT_COVER_MAX_CHARS, AidtCover } from '@repo/contracts/aidt-cover';
 import { setLang } from '../web/i18n';
 import { openLocalProjectEditor, type EditorValues } from '../web/localProjectEditor';
+import { createTitleCover } from '../web/localTitleCover';
 
 const input = (id: string) => document.querySelector<HTMLInputElement>('#pm-' + id)!;
 const description = () => document.querySelector<HTMLTextAreaElement>('textarea[name=description]')!;
@@ -10,6 +12,21 @@ const press = (field: string, key = 'Enter') =>
 const cover = () => document.querySelector<HTMLImageElement>('#pm-cover-img')!.getAttribute('src');
 const message = () => document.querySelector('#pm-error')?.textContent;
 const image = 'data:image/png;base64,AAAA';
+const jpeg = 'data:image/jpeg;base64,' + btoa('\xff\xd8\xff\x00\xff\xd9');
+
+function mockCanvas() {
+  vi.stubGlobal('Path2D', class {});
+  const fillText = vi.fn();
+  const noop = () => {};
+  const context = {
+    fillText, measureText: (text: string) => ({ width: Array.from(text).length * 48 }),
+    fillRect: noop, save: noop, restore: noop, beginPath: noop, arc: noop, lineTo: noop, clip: noop,
+    fill: noop, stroke: noop, translate: noop, createLinearGradient: () => ({ addColorStop: noop }),
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  const encode = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(jpeg);
+  return { fillText, encode };
+}
 
 function open(opts: Partial<Parameters<typeof openLocalProjectEditor>[0]> = {}) {
   const onSave = vi.fn(async (_: EditorValues) => {});
@@ -25,6 +42,7 @@ beforeEach(() => setLang('zh'));
 afterEach(() => {
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 test('project creation offers the web name, optional course and cover, adding people only after creation', () => {
@@ -205,6 +223,7 @@ test('an unavailable model, a black image or a status-only response keeps the pr
     existing: { name: '玉米', members: ['李四'], tags: [], coverUrl: '/api/workshops/abc/cover?v=1' },
   });
   const original = cover();
+  expect(input('title-cover').hidden).toBe(true);
   apiWithJobPoll.mockRejectedValueOnce(new Error('图片模型未安装'))
     .mockResolvedValueOnce({ ok: true, isBlack: true, dataUrl: image })
     .mockResolvedValueOnce({ ok: true });
@@ -213,9 +232,68 @@ test('an unavailable model, a black image or a status-only response keeps the pr
     await vi.waitFor(() => expect(input('submit').disabled).toBe(false));
     expect(message()).toBeTruthy();
     expect(cover()).toBe(original);
+    expect(input('title-cover').hidden).toBe(false);
   }
   input('submit').click();
   expect(onSave).toHaveBeenCalledWith({ name: '玉米', members: ['李四'], tags: [] });
+});
+
+test.each(['project', 'group'] as const)('a %s title cover requires explicit local action after AI failure', async (kind) => {
+  const { encode, fillText } = mockCanvas();
+  const { onSave, apiWithJobPoll } = open({
+    kind, existing: { name: '第一组', members: [], tags: [], coverUrl: '/cover/original' },
+  });
+  const original = cover();
+  apiWithJobPoll.mockRejectedValueOnce(new Error('图片服务暂不可用'));
+  input('gen').click();
+  await vi.waitFor(() => expect(input('title-cover').hidden).toBe(false));
+  expect(input('title-cover-hint').hidden).toBe(false);
+  expect(encode).not.toHaveBeenCalled();
+  expect(cover()).toBe(original);
+  input('title').value = '校园服务设计';
+  input('title').dispatchEvent(new Event('input'));
+  input('title-cover').click();
+  await vi.waitFor(() => expect(cover()).toBe(jpeg));
+  expect(fillText.mock.calls.some(([text]) => text === '校园服务设计')).toBe(true);
+  expect(input('title-cover').hidden).toBe(true);
+  expect(message()).toBe('');
+  expect(apiWithJobPoll).toHaveBeenCalledTimes(1);
+  expect(onSave).not.toHaveBeenCalled();
+  input('submit').click();
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: '校园服务设计', coverImage: jpeg }));
+});
+
+test('a failed local export preserves the existing cover and does not prevent an AI retry or restore', async () => {
+  const { encode } = mockCanvas();
+  encode.mockReturnValue('data:,');
+  const { apiWithJobPoll } = open({ existing: { name: '设计', members: [], tags: [], coverUrl: '/cover/original' } });
+  const original = cover();
+  apiWithJobPoll.mockResolvedValueOnce({ ok: false });
+  input('gen').click();
+  await vi.waitFor(() => expect(input('title-cover').hidden).toBe(false));
+  input('title-cover').click();
+  await vi.waitFor(() => expect(message()).toContain('文字封面制作失败'));
+  expect(cover()).toBe(original);
+  expect(apiWithJobPoll).toHaveBeenCalledTimes(1);
+  input('gen').click();
+  await vi.waitFor(() => expect(cover()).toBe(image));
+  expect(input('title-cover').hidden).toBe(true);
+  input('restore').click();
+  expect(cover()).toBe(original);
+});
+
+test('title covers reject blank names, truncate long text, and retry oversized JPEGs at lower quality', () => {
+  const { encode, fillText } = mockCanvas();
+  expect(() => createTitleCover('  ', 'group')).toThrow();
+  expect(encode).not.toHaveBeenCalled();
+  encode.mockReturnValueOnce(jpeg + 'A'.repeat(AIDT_COVER_MAX_CHARS));
+  const url = createTitleCover('校园 Design Workshop '.repeat(6), 'project');
+  expect(AidtCover.safeParse(url).success).toBe(true);
+  expect(encode).toHaveBeenCalledTimes(2);
+  expect(encode.mock.calls[1][1]).toBeLessThan(encode.mock.calls[0][1]!);
+  const canvas = encode.mock.contexts[0] as HTMLCanvasElement;
+  expect(canvas.width / canvas.height).toBe(16 / 9);
+  expect(fillText.mock.calls.at(-1)?.[0]).toMatch(/…$/);
 });
 
 test('reset is explicit, save failures keep inputs, and retry is possible', async () => {
