@@ -42,17 +42,30 @@ function setup() {
   const client = { onEvent: () => vi.fn() } as unknown as WorkspaceYjsClient;
   const rename = vi.fn().mockResolvedValue(undefined);
   const moderate = vi.fn().mockResolvedValue(undefined);
+  const retryConnections = vi.fn();
   const call = {
     rename, moderate,
-    media: {}, selfId: "a", subscribe: () => vi.fn(), snapshot: () => state,
+    media: { retryConnections }, selfId: "a", subscribe: () => vi.fn(), snapshot: () => state,
   } as unknown as MeetingCall;
   const view = (mini = false) => (
     <Stage call={call} client={client} connected token="token" abandon={vi.fn()}
       mirror mini={mini} minimize={vi.fn()} />
   );
   const { rerender, container } = render(view());
-  return { state, rename, moderate, container, update: (mini = false) => rerender(view(mini)) };
+  return { state, rename, moderate, retryConnections, container, update: (mini = false) => rerender(view(mini)) };
 }
+
+it("媒体断开时可单独重连，恢复后移除按钮", () => {
+  const { state, retryConnections, update } = setup();
+  expect(screen.queryByTestId("retry-meeting-media")).toBeNull();
+  state.media = { ...state.media, error: "部分参会者的音视频未连接", reconnectNeeded: true };
+  update();
+  fireEvent.click(screen.getByRole("button", { name: "重新连接音视频" }));
+  expect(retryConnections).toHaveBeenCalledOnce();
+  state.media = { ...state.media, error: null, reconnectNeeded: false };
+  update();
+  expect(screen.queryByTestId("retry-meeting-media")).toBeNull();
+});
 
 it("主持人可关闭其他成员的麦克风和摄像头，不能远程开启，移交后立即撤去控制", async () => {
   const { state, moderate, update } = setup();

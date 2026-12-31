@@ -20,6 +20,7 @@ import { toOrgId } from "../../src/domain/org-id";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   while (cleanups.length) await cleanups.pop()?.();
 });
@@ -98,6 +99,46 @@ async function fixture() {
 }
 
 describe("meeting-only guest credentials", () => {
+  it("returns private ICE settings only to the current seat, including guests after admission", async () => {
+    const { id, preview, join, request, presence, orgId, roomId, principals } = await fixture();
+    const { token, userId } = await preview();
+    const op = ops.meetingIceServers;
+    const host = { joinedAt: presence.findMeeting(id)!.session.participants[0]!.joinedAt };
+    vi.stubEnv("MEETING_TURN_SECRET", undefined);
+    vi.stubEnv("MEETING_TURN_URLS", undefined);
+    expect((await request(op, undefined, host)).status).toBe(401);
+    expect((await request(op, token, host)).status).toBe(401);
+    expect((await request(op, "signed-in", {})).status).toBe(400);
+    expect((await request(op, "signed-in", host, randomUUID())).status).toBe(404);
+    principals.resolve.mockResolvedValueOnce({ orgId, userId: "not-in-this-call" });
+    expect((await request(op, "signed-in", host)).status).toBe(404);
+    expect(await (await request(op, "signed-in", host)).json()).toEqual({ iceServers: [], ttlSeconds: 0 });
+
+    const secret = randomUUID();
+    vi.stubEnv("MEETING_TURN_SECRET", secret);
+    vi.stubEnv("MEETING_TURN_URLS", "turn:relay.test:3478, turns:relay.test:443?transport=tcp");
+    const events: unknown[] = [];
+    const off = presence.onEvent((_org, event) => events.push(event));
+    const live = HuddleSession.parse(await (await join(token)).json());
+    const seat = { joinedAt: live.participants.find(p => p.userId === userId)!.joinedAt };
+    expect((await request(op, token, seat, randomUUID())).status).toBe(401);
+    expect((await request(op, token, { ...seat, joinedAt: new Date(0).toISOString() })).status).toBe(404);
+    const response = await request(op, token, seat);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const guestIce = op.out.parse(await response.json());
+    principals.resolve.mockResolvedValueOnce({ orgId: toOrgId("another-org"), userId: "host" });
+    const hostIce = op.out.parse(await (await request(op, "signed-in", host)).json());
+    expect(guestIce.iceServers[0]!.urls).toEqual(["turn:relay.test:3478", "turns:relay.test:443?transport=tcp"]);
+    expect(guestIce.iceServers[0]!.username).not.toEqual(hostIce.iceServers[0]!.username);
+    expect(JSON.stringify(guestIce)).not.toContain(secret);
+    expect(JSON.stringify({ events, live, detail: await (await request(ops.getMeeting, token)).json() })).not.toContain("credential");
+    off();
+    expect((await request(ops.leaveHuddle, token, { expectedId: id, expectedJoinedAt: seat.joinedAt })).ok).toBe(true);
+    expect((await request(op, token, seat)).status).toBe(401);
+    presence.endHuddle(orgId, roomId);
+    expect((await request(op, "signed-in", host)).status).toBe(404);
+  });
+
   it("publishes a custom guest name without changing the guest's seat or privileges", async () => {
     const { id, preview, request, presence, orgId, roomId } = await fixture();
     const { token, userId } = await preview();

@@ -276,6 +276,29 @@ export function meetingDigits(id: string): string {
 
 const meetingQuery = z.object({ huddleId: resourceId }).strict();
 
+// Reject malformed relay settings before constructing an RTCPeerConnection.
+// TURN URIs have no authority separator, embedded credentials or extra options.
+export const MeetingTurnUrls = z.array(z.string().max(512).refine((value) => {
+  const match = /^turns?:([\w.-]+|\[[\da-fA-F:.]+\])(?::(\d{1,5}))?(?:\?transport=(tcp|udp))?$/.exec(value);
+  if (!match || (value.startsWith("turns:") && match[3] === "udp")) return false;
+  if (match[2] && (Number(match[2]) < 1 || Number(match[2]) > 65535)) return false;
+  try {
+    return !!new URL(`https://${match[1]}`).hostname;
+  } catch {
+    return false;
+  }
+})).min(1).max(12);
+
+export const MeetingIceServers = z.object({
+  iceServers: z.array(z.object({
+    urls: MeetingTurnUrls,
+    username: z.string().min(1),
+    credential: z.string().min(1),
+  }).strict()),
+  ttlSeconds: z.number().int().nonnegative(),
+}).strict().refine(({ iceServers, ttlSeconds }) => (iceServers.length === 0) === (ttlSeconds === 0));
+export type MeetingIceServers = z.infer<typeof MeetingIceServers>;
+
 const historyQuery = z.union([
   z.object({
     roomId: resourceId,
@@ -654,6 +677,12 @@ export const operations = {
     method: "GET", path: "/messaging/meetings/:huddleId",
     in: meetingQuery.extend({ after: z.coerce.number().int().min(0).max(2147483647).optional() }),
     out: MeetingDetail,
+    err: roomReadErrors,
+  },
+  meetingIceServers: {
+    method: "POST", path: "/messaging/meetings/:huddleId/ice",
+    in: meetingQuery.extend({ joinedAt: timestamp }),
+    out: MeetingIceServers,
     err: roomReadErrors,
   },
   appendMeetingSegment: {

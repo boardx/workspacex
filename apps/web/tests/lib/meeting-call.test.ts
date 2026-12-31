@@ -7,6 +7,7 @@ import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 
 const api = vi.hoisted(() => ({
   getMeeting: vi.fn(),
+  getMeetingIceServers: vi.fn(),
   renameMeeting: vi.fn(),
   updateMeetingParticipant: vi.fn(),
   appendMeetingSegment: vi.fn(),
@@ -27,6 +28,7 @@ const setMic = vi.fn();
 const setCamera = vi.fn();
 const changeToken = vi.fn();
 let changeMedia: ConstructorParameters<typeof MeetingMedia>[0]["onChange"];
+let iceServers: NonNullable<ConstructorParameters<typeof MeetingMedia>[0]["iceServers"]>;
 vi.mock("@/lib/workspace-messaging/meeting-asr", () => ({
   MeetingAsr: class {
     constructor(options: AsrOptions) {
@@ -42,6 +44,7 @@ vi.mock("@/lib/workspace-messaging/meeting-media", () => ({
   MeetingMedia: class {
     constructor(private opts: ConstructorParameters<typeof MeetingMedia>[0]) {
       changeMedia = opts.onChange;
+      iceServers = opts.iceServers!;
     }
     start(local: MediaStream) {
       this.opts.onChange({
@@ -146,6 +149,34 @@ beforeEach(() => {
   api.appendMeetingSegment.mockImplementation(async (_token, _id, segment) => ({
     ...segment, userId: "a", displayName: "a", sequence: 1,
   }));
+});
+
+it("同一席位的并发连接共用临时中继凭据，过期前重新获取，离会后不再请求", async () => {
+  const { call } = setup(false);
+  const servers = [{ urls: ["turn:relay.test:3478"] }];
+  api.getMeetingIceServers.mockResolvedValue({ iceServers: servers, ttlSeconds: 10 });
+  expect(await Promise.all([iceServers(), iceServers()])).toEqual([servers, servers]);
+  expect(api.getMeetingIceServers).toHaveBeenCalledWith("token", "call-1", startedAt, expect.any(AbortSignal));
+  expect(await iceServers()).toEqual(servers);
+  expect(api.getMeetingIceServers).toHaveBeenCalledTimes(1);
+  vi.setSystemTime(Date.now() + 8500);
+  expect(await iceServers()).toEqual(servers);
+  expect(api.getMeetingIceServers).toHaveBeenCalledTimes(2);
+  call.dispose();
+  expect(await iceServers()).toBeUndefined();
+});
+
+it("中继请求超时或离会时中止请求，下一次连接可以重新获取", async () => {
+  const { call } = setup(false);
+  api.getMeetingIceServers.mockImplementation(() => pending());
+  const first = iceServers();
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(await first).toBeUndefined();
+  expect(api.getMeetingIceServers.mock.calls[0]![3].aborted).toBe(true);
+  const second = iceServers();
+  call.dispose();
+  expect(await second).toBeUndefined();
+  expect(api.getMeetingIceServers.mock.calls[1]![3].aborted).toBe(true);
 });
 
 it("从会议信令接收一次关闭指令并实际停采，旧轮询或重复事件不再覆盖本人选择", async () => {

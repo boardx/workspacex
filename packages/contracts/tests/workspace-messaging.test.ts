@@ -7,6 +7,26 @@ const boardId = "15b49333-e896-4793-bf6f-3afa4c6c658e";
 const requestId = "bea748fc-493b-44d5-86a9-2a055cf5d391";
 
 describe("workspace messaging contract", () => {
+  it("binds relay requests to a meeting seat and permits only temporary TURN endpoints", () => {
+    const op = operations.meetingIceServers;
+    const seat = { huddleId: requestId, joinedAt: new Date().toISOString() };
+    expect(op.in.parse(seat)).toEqual(seat);
+    for (const input of [{ huddleId: requestId }, { ...seat, userId: "host" }, { ...seat, joinedAt: "now" }]) {
+      expect(op.in.safeParse(input).success).toBe(false);
+    }
+    expect(op.out.parse({ iceServers: [], ttlSeconds: 0 }).iceServers).toEqual([]);
+    const response = (urls: string[]) => ({
+      iceServers: [{ urls, username: randomUUID(), credential: randomUUID() }], ttlSeconds: 3600,
+    });
+    const relay = response(["turn:relay.test:3478?transport=udp", "turn:[::1]:3478", "turns:relay.test:443?transport=tcp"]);
+    expect(op.out.parse(relay)).toEqual(relay);
+    for (const uri of ["turns:relay:0", "turn:example.org:70000", "turn:me@relay", "turn://relay", "turn:[]", "turn:host?a", "stun:host"]) {
+      expect(op.out.safeParse(response([uri])).success).toBe(false);
+    }
+    expect(op.out.safeParse({ ...relay, ttlSeconds: 0 }).success).toBe(false);
+    expect(op.out.safeParse({ ...relay, secret: randomUUID() }).success).toBe(false);
+  });
+
   it("accepts optional meeting names only at admission and keeps seat identity server-owned", () => {
     const start = { title: "例会", mode: "video", record: false };
     const join = { ...start, roomId, expectedId: requestId };

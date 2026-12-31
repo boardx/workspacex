@@ -8,6 +8,7 @@ import {
   appendMeetingSegment,
   endMeeting,
   getMeeting,
+  getMeetingIceServers,
   leaveMeeting,
   renameMeeting,
   setMeetingRecording,
@@ -70,6 +71,8 @@ export class MeetingCall {
   private pendingRevoke = false;
   private finishMode?: FinishMode;
   private readonly joinedAt: string;
+  private relay?: { refreshAt: number; servers: RTCIceServer[] };
+  private relayRequest?: Promise<RTCIceServer[] | undefined>;
   readonly media: MeetingMedia;
 
   constructor(
@@ -105,6 +108,7 @@ export class MeetingCall {
     };
     this.media = new MeetingMedia({
       camera,
+      iceServers: () => this.iceServers(),
       client,
       roomId,
       meetingId: huddleId,
@@ -186,12 +190,37 @@ export class MeetingCall {
     this.listeners.forEach((fn) => fn());
   }
 
+  // One in-memory grant per seat. New peers and retries share the lookup, even
+  // when joining a large call. Never put TURN credentials in shared room state.
+  private async iceServers(): Promise<RTCIceServer[] | undefined> {
+    if (this.disposed || this.finishMode) return;
+    const now = Date.now();
+    if (this.relay && now < this.relay.refreshAt) return this.relay.servers;
+    if (this.relayRequest) return this.relayRequest;
+    const { huddleId } = this.state.session;
+    const pending = this.request(
+      (signal) => getMeetingIceServers(this.token, huddleId, this.joinedAt, signal),
+      new AbortController(), 2500,
+    ).then(({ iceServers, ttlSeconds }) => {
+      if (this.disposed || this.finishMode) return;
+      const refreshAt = now + (ttlSeconds ? ttlSeconds * 1000 * 0.8 : 60_000);
+      this.relay = { refreshAt, servers: iceServers };
+      return iceServers;
+    }).catch(() => undefined); // Direct connections still work on older servers.
+    this.relayRequest = pending;
+    try {
+      return await pending;
+    } finally {
+      this.relayRequest = undefined;
+    }
+  }
+
   // Abort the actual fetch and bound even a transport that ignores cancellation.
-  private async request<T>(send: (signal: AbortSignal) => Promise<T>, ac = new AbortController()) {
+  private async request<T>(send: (signal: AbortSignal) => Promise<T>, ac = new AbortController(), timeoutMs = REQUEST_TIMEOUT_MS) {
     const { signal } = ac;
     signal.throwIfAborted();
     this.requests.add(ac);
-    const timeout = setTimeout(() => ac.abort(), REQUEST_TIMEOUT_MS);
+    const timeout = setTimeout(() => ac.abort(), timeoutMs);
     let abort!: () => void;
     const cancelled = new Promise<never>((_, reject) => {
       abort = () => reject(signal.reason);
@@ -665,6 +694,7 @@ export class MeetingCall {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.relay = undefined;
     clearTimeout(this.timer);
     clearTimeout(this.hostNoticeTimer);
     clearTimeout(this.reconnectTimer);

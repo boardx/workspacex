@@ -270,6 +270,61 @@ test("快速会议入会密码，访客凭链接预览、输错后原地重试",
   }
 });
 
+test("手机同账号改用访客入会，保留电脑端主持人席位并验证音视频", async ({ page, browser, baseURL }, info) => {
+  const { id, quick, join, end } = await openMeeting(page, info);
+  const mobile = await browser.newPage({
+    baseURL, storageState: await page.context().storageState(), locale: "zh-CN",
+    viewport: { width: 390, height: 765 }, isMobile: true, hasTouch: true,
+  });
+  const phone = (name: string) => mobile.getByTestId(name);
+  try {
+    await quick();
+    const secret = "Mobile-" + Date.now();
+    await id("meeting-password-toggle").click();
+    await id("meeting-password").fill(secret);
+    await id("lobby-cam").click();
+    await expect(id("lobby-cam")).toHaveAttribute("aria-pressed", "true");
+    await id("lobby-mic").click();
+    await expect(id("lobby-mic")).toHaveAttribute("aria-pressed", "true");
+    await join();
+    await mobile.goto(await liveInvite(page));
+    const owner = () => mobile.evaluate(() => localStorage.getItem("wsx.sessionToken"));
+    const original = await owner();
+    expect(!!original).toBe(true);
+    await phone("meeting-display-name").fill("手机旁听");
+    await phone("meeting-password").fill(secret);
+    await phone("join-meeting").click();
+    await expect(phone("join-as-guest")).toBeInViewport();
+    await mobile.screenshot({ path: info.outputPath("mobile-conflict.png") });
+    await phone("meeting-password").fill(secret + "x");
+    await phone("join-as-guest").click();
+    await expect(phone("meeting-password-error")).toContainText("入会密码错误");
+    await expect(id("meeting-tile")).toHaveCount(1);
+    await phone("meeting-password").fill(secret);
+    await phone("join-as-guest").click();
+    await expect(phone("meeting-stage")).toBeVisible();
+    await expect(phone("meeting-mic")).toHaveText("解除静音");
+    await expect(phone("meeting-camera")).toHaveText("开启视频");
+    await expect(phone("meeting-end")).toHaveText("离开会议");
+    await expect(phone("meeting-transcript")).toHaveCount(0);
+    await expect(id("meeting-end")).toHaveText("结束会议");
+    await expect(id("meeting-tile")).toHaveCount(2);
+    await expect(id("meeting-tile").filter({ hasText: "手机旁听" })).toBeVisible();
+    await expect.poll(() => mobile.locator(".mt-tile video").evaluateAll((els) =>
+      els.some((e) => e instanceof HTMLVideoElement && e.videoWidth > 0 && e.currentTime > 0 && !e.paused),
+    )).toBe(true);
+    await expect(phone("retry-meeting-media")).toHaveCount(0);
+    await mobile.screenshot({ path: info.outputPath("mobile-guest.png") });
+    await phone("meeting-end").click();
+    await phone("meeting-leave").click();
+    await expect(id("meeting-tile")).toHaveCount(1);
+    expect(await owner() === original).toBe(true);
+    await end();
+  } finally {
+    await mobile.close();
+  }
+});
+
 test("个人预约切换组织后可改为免密，访客用预约时的链接入会", async ({ page, browser, baseURL }, info) => {
   test.setTimeout(210000);
   const fixture = surveyAccountFixture();

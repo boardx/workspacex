@@ -25,6 +25,14 @@ function meetingPath(path: string, huddleId: string) {
   return path.replace(":huddleId", encodeURIComponent(huddleId));
 }
 
+export async function getMeetingIceServers(sessionToken: string, huddleId: string, joinedAt: string, signal: AbortSignal) {
+  const op = ops.meetingIceServers;
+  const res = await apiRequest<unknown>(meetingPath(op.path, huddleId), {
+    sessionToken, method: op.method, body: { joinedAt }, signal,
+  });
+  return op.out.parse(res);
+}
+
 export async function joinMeeting(sessionToken: string, roomId: string, options: JoinMeetingOptions): Promise<HuddleSession> {
   // Independent meetings and personal reservations need no channel.
   if (!roomId && !options.expectedId) {

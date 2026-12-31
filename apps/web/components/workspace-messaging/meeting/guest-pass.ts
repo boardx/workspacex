@@ -1,5 +1,6 @@
 import { operations, meetingDigits, type MeetingGuest } from "@repo/contracts/workspace-messaging";
 import { apiRequest } from "@/lib/api-client";
+import { joinMeeting } from "@/lib/workspace-messaging/meeting-api";
 import { resolveInvitation } from "./center/invitation";
 import { isMeetingPreview } from "./meeting-link";
 
@@ -10,6 +11,10 @@ export async function requestGuestPass(raw: string, signal: AbortSignal) {
   const input = resolveInvitation(raw, [], window.location.origin);
   if ("error" in input) return { error: input.error };
   if ("entry" in input) return { error: "请使用会议号或邀请链接。" };
+  return previewGuest(input, signal);
+}
+
+export async function previewGuest(input: { previewId: string; digits?: string } | { digits: string }, signal?: AbortSignal) {
   const body = "previewId" in input ? { huddleId: input.previewId } : { code: input.digits };
   // Always omit workspace credentials, even if another tab logs in.
   const pass = guest.out.parse(await apiRequest<unknown>(guest.path, {
@@ -21,4 +26,15 @@ export async function requestGuestPass(raw: string, signal: AbortSignal) {
     return { error: "邀请与会议不匹配，请向发起人确认。" };
   }
   return { pass };
+}
+
+// Both the public lobby and the second-device fallback enter by live ID.
+// Never carry over a conversation, membership or recording consent.
+export async function joinGuestMeeting(pass: GuestPass, options: { meetingDisplayName?: string; password?: string }) {
+  const { huddleId, mode } = pass.meeting;
+  return joinMeeting(pass.token, huddleId, {
+    expectedId: huddleId, mode: mode === "audio" ? "audio" : "video", record: false,
+    meetingDisplayName: options.meetingDisplayName,
+    ...(options.password && { password: options.password }),
+  });
 }

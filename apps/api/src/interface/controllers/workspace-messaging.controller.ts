@@ -263,6 +263,14 @@ export class WorkspaceMessagingController {
     return this.respond(() => this.messaging.getMeeting(principal, parsed.huddleId, parsed.after));
   }
 
+  @Post(ops.meetingIceServers.path)
+  @AcceptMeetingGuest("seat")
+  @Header("Cache-Control", "no-store")
+  meetingIceServers(@CurrentPrincipal() principal: Principal, @Param("huddleId") huddleId: string, @Body() body: Record<string, unknown>) {
+    const input = validated(ops.meetingIceServers.in, { ...body, huddleId });
+    return this.respond(() => this.messaging.meetingIceServers(principal, input));
+  }
+
   @Post(ops.appendMeetingSegment.path)
   appendMeetingSegment(@CurrentPrincipal() principal: Principal, @Param("huddleId") huddleId: string, @Body() body: Record<string, unknown>) {
     const input = validated(ops.appendMeetingSegment.in, { ...body, huddleId });

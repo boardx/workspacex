@@ -4,7 +4,7 @@ import * as React from "react";
 import { Video } from "lucide-react";
 import { ApiError } from "@/lib/api-client";
 import { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
-import { joinMeeting, leaveMeeting } from "@/lib/workspace-messaging/meeting-api";
+import { leaveMeeting } from "@/lib/workspace-messaging/meeting-api";
 import { MeetingCall } from "@/lib/workspace-messaging/meeting-call";
 import { Landscape } from "./center/artwork";
 import { Lobby } from "./lobby";
@@ -12,7 +12,7 @@ import { meetingPasswordProblem } from "./meeting-password";
 import { Stage } from "./stage";
 import { liveInvitation } from "./meeting-link";
 import { meetingCode } from "./meeting-code";
-import { requestGuestPass, type GuestPass } from "./guest-pass";
+import { joinGuestMeeting, requestGuestPass, type GuestPass } from "./guest-pass";
 import "./base.css";
 import "./stage.css";
 import "./guest.css";
@@ -109,11 +109,7 @@ export function GuestMeeting({ query }: { query: string }) {
     const { token, userId, meeting } = pass;
     const id = meeting.huddleId;
     try {
-      const joined = await joinMeeting(token, id, {
-        expectedId: id, mode: meeting.mode === "audio" ? "audio" : "video", record: false,
-        meetingDisplayName: intent.meetingDisplayName,
-        ...(intent.password && { password: intent.password }),
-      });
+      const joined = await joinGuestMeeting(pass, intent);
       const client = new WorkspaceYjsClient(token);
       try {
         if (!mounted.current || !joined.standalone || joined.huddleId !== id || joined.roomId !== id)

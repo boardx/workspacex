@@ -675,6 +675,16 @@
 .mp-lobby {
   scroll-padding-bottom: 100px;
 }
+.mp-duplicate {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--mp-subtle);
+}
+@media (max-width: 380px) {
+  .mp-duplicate ~ button {
+    padding-inline: 6px;
+  }
+}
 .mp-device-caption button {
   min-width: 0;
   justify-content: space-between;
@@ -774,6 +784,18 @@
   .mp-camera-size {
     top: 42px;
     bottom: auto;
+  }
+}
+/* Reserve the bottom controls even between 170px and the full desktop height. */
+@container (max-height: 220px) {
+  .mp-off-preview {
+    gap: 4px;
+    padding-bottom: 60px;
+  }
+  .mp-off-preview .mp-initial {
+    width: 52px;
+    height: 52px;
+    font-size: 19px;
   }
 }
 @container (max-height: 170px) {
