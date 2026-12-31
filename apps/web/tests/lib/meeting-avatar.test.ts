@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { AvatarMotion, decodeMotion } from "@/lib/workspace-messaging/avatarx/motion";
-import { PortraitBudget } from "@/lib/workspace-messaging/avatarx/portrait-budget";
+import { needsPortrait, PortraitBudget } from "@/lib/workspace-messaging/avatarx/portrait-budget";
 import { MeetingCamera } from "@/lib/workspace-messaging/meeting-camera";
 
 function encode(sequence: number) {
@@ -19,6 +19,22 @@ function encode(sequence: number) {
 }
 
 describe("AvatarX V2", () => {
+  it("skips tracking jitter without swallowing slow turns, speech or a new portrait", () => {
+    const idle = { preset: "designer", turn: 0, talking: false, pose: undefined };
+    const pose = decodeMotion(encode(4))!;
+    const last = { ...idle, pose };
+    expect(needsPortrait(undefined, idle)).toBe(true);
+    expect(needsPortrait(idle, idle)).toBe(false);
+    expect(needsPortrait(idle, { ...idle, talking: true })).toBe(true);
+    expect(needsPortrait(idle, { ...idle, preset: "host" })).toBe(true);
+    expect(needsPortrait(idle, { ...idle, turn: 0.2 })).toBe(true);
+    expect(needsPortrait(idle, last)).toBe(true);
+    expect(needsPortrait(last, idle)).toBe(true);
+    expect(needsPortrait(last, { ...last, pose: { ...pose, sequence: 5, yaw: pose.yaw + 0.03 } })).toBe(false);
+    expect(needsPortrait(last, { ...last, pose: { ...pose, sequence: 6, yaw: pose.yaw + 0.09 } })).toBe(true);
+    expect(needsPortrait(last, { ...last, pose: { ...pose, mouth: 0 } })).toBe(true);
+  });
+
   it("returns after expensive work and rotates the next visible portrait fairly", () => {
     const budget = new PortraitBudget();
     let clock = 0;

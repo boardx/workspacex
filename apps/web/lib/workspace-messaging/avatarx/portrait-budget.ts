@@ -1,3 +1,24 @@
+import type { AvatarMotion } from "./motion";
+
+export interface PortraitFrame {
+  preset: string;
+  turn: number;
+  talking: boolean;
+  pose: ReturnType<AvatarMotion["read"]>["pose"];
+}
+
+// Always compare to the last frame actually drawn. Small movements thus
+// accumulate, but tracking noise and packet sequence changes do not repaint.
+export function needsPortrait(previous: PortraitFrame | undefined, next: PortraitFrame) {
+  if (!previous || previous.preset !== next.preset || previous.turn !== next.turn) return true;
+  const a = previous.pose, b = next.pose;
+  if (!a || !b) return a !== b || previous.talking !== next.talking;
+  return Math.abs(a.yaw - b.yaw) > 0.06 || Math.abs(a.pitch - b.pitch) > 0.06 ||
+    Math.abs(a.roll - b.roll) > 0.06 || Math.abs(a.blink - b.blink) > 0.25 ||
+    Math.abs(a.mouth - b.mouth) > 0.12 || Math.abs(a.smile - b.smile) > 0.15 ||
+    Math.abs(a.gazeX - b.gazeX) > 0.15;
+}
+
 // Measure the cost of a batch, including a delayed animation callback after an
 // asynchronous GPU submission. Ignore periods when nothing was submitted.
 export class PortraitBudget {
@@ -7,6 +28,8 @@ export class PortraitBudget {
   private stableSince?: number;
   private constrained = false;
   private cursor = 0;
+
+  get overloaded() { return this.constrained; }
 
   render(now: number, views: ReadonlySet<(now: number) => boolean>, clock = () => performance.now()) {
     if (this.previous !== undefined) this.observe(now, now - this.previous);

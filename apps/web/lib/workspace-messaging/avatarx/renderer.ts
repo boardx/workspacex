@@ -4,7 +4,7 @@ import type { ViewxFaceUpdater } from "@/lib/avatar-3d/viewx-head-rig";
 import { AVATAR_PERSONA_PRESETS } from "../avatar-3d-catalog";
 import { buildCustomizableAvatar } from "../spatial-office-builder";
 import type { AvatarMotion } from "./motion";
-import { PortraitBudget } from "./portrait-budget";
+import { needsPortrait, PortraitBudget, type PortraitFrame } from "./portrait-budget";
 
 interface Portrait {
   canvas: HTMLCanvasElement;
@@ -46,6 +46,7 @@ function studio() {
       ? new IntersectionObserver(([entry]) => { visible = !!entry?.isIntersecting; }) : undefined;
     observer?.observe(canvas);
     let last = 0;
+    let previous: PortraitFrame | undefined;
     let yaw = 0, pitch = 0, roll = 0;
     const offset = id.length * 123;
     const draw = (now: number) => {
@@ -53,10 +54,17 @@ function studio() {
       const talking = speaking();
       const { fps, size } = budget.quality(views.size, canvas.clientHeight < 200, talking, reduced.matches);
       if (last && now - last < 1000 / fps - 1) return false;
-      const dt = now - last;
-      last = now;
       const { preset, pose } = motion.read(id, now);
       const persona = AVATAR_PERSONA_PRESETS.find((p) => p.id === preset) ?? AVATAR_PERSONA_PRESETS[0]!;
+      const turn = Number(canvas.dataset.turn ?? 0);
+      const quiet = reduced.matches || budget.overloaded;
+      const frame = { preset: persona.id, turn, talking, pose };
+      // A constrained device needs occasional samples to detect recovery.
+      const probe = !reduced.matches && now - last >= 1500;
+      if (quiet && !probe && canvas.width === size && !needsPortrait(previous, frame)) return false;
+      const dt = now - last;
+      last = now;
+      previous = quiet ? frame : undefined;
       let rig = rigs.get(persona.id);
       try {
         if (!rig) {
@@ -66,12 +74,12 @@ function studio() {
           rigs.set(persona.id, rig);
         }
         const head = rig.getObjectByName("headGroup")!;
-        const t = reduced.matches ? 0 : (now + offset) / 1000;
-        const smooth = 1 - Math.exp(-dt / 65);
+        const t = quiet ? 0 : (now + offset) / 1000;
+        const smooth = quiet ? 1 : 1 - Math.exp(-dt / 65);
         yaw += ((pose?.yaw ?? Math.sin(t * 0.8) * 0.06) - yaw) * smooth;
         pitch += ((pose?.pitch ?? Math.sin(t * 2) * 0.025) - pitch) * smooth;
         roll += ((pose?.roll ?? 0) - roll) * smooth;
-        head.rotation.set(pitch, yaw + Number(canvas.dataset.turn ?? 0), roll, "YXZ");
+        head.rotation.set(pitch, yaw + turn, roll, "YXZ");
         const update = head.userData.updateViewxFace as ViewxFaceUpdater;
         update({
           blink: pose?.blink ?? Math.max(0, 1 - Math.abs(t % 4 - 2) * 12),
