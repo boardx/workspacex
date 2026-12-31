@@ -5,6 +5,19 @@ import './topicChoices.css';
 
 export const topicFeedbackKey = (id: string) => 'step0-cand-' + id;
 
+// The choices below the chat can fill more than one screen. Keep the question
+// above its answer in view without moving the embedding WorkspaceX page.
+export function revealTopicAnswer(conversation: HTMLElement, turn: Element, firstChoice?: Element | null) {
+  const viewport = conversation.getBoundingClientRect();
+  const answer = turn.getBoundingClientRect();
+  const alignAnswer = answer.top - viewport.top - 12;
+  // On generation, show the answer followed by a usable first choice. On
+  // follow-up questions, leave the candidate list below the conversation.
+  conversation.scrollTop += firstChoice
+    ? Math.max(alignAnswer, firstChoice.getBoundingClientRect().bottom - viewport.bottom + 16)
+    : Math.min(alignAnswer, answer.bottom - viewport.bottom + 16);
+}
+
 type TopicPanel = {
   draftKey: string;
   title: string;
@@ -86,11 +99,11 @@ export function topicChoices(step: StepState, options: {
     const fields = ['目标用户', '具体场景', '遇到的问题'].filter(key => !step.fields[key]?.trim());
     if (!fields.length) return null;
     const labels = fields.map(tField);
+    box.append(text('strong', t('可以边聊边补充', 'Details to explore together')), text('p', labels.join(' · ')));
     if (options.offline) box.append(text('p', t(
-      '模型服务未连接。补齐以下信息后，按模板整理三个候选命题。',
-      'Model service offline. Complete the fields below to draft three options from a template.'
+      '离线也能提问。了解这些情况后，我会按模板整理三个候选命题。',
+      'You can ask questions offline. Once we have these details, I’ll draft three options from a template.'
     )));
-    box.append(text('strong', t('还需补充', 'Still needed')), text('p', labels.join(' · ')));
     box.append(button(t('将待填项放入讨论框', 'Insert missing fields'), () => {
       const lines = labels.map(label => label + t('：', ': '));
       insertDraft(lines.join('\n'), lines[0].length);
@@ -119,7 +132,8 @@ export function topicChoices(step: StepState, options: {
     const name = index === 3 ? t('小组自拟', 'Custom') : t('命题 ' + n, 'Option ' + n);
     const focus = ['目标用户', '具体场景', '遇到的问题'].reduce(
       (text, key) => step.fields[key] ? text.replaceAll(step.fields[key], '') : text, value);
-    const perspective = /协作|合作|配合|协同|协调|先后|collaborat|coordinat/i.test(focus) ? t('协作顺序', 'Coordination')
+    const perspective = /替代办法|替代方式|替代方案|alternatives?|workarounds?/i.test(focus) ? t('替代办法', 'Alternatives')
+      : /协作|合作|配合|协同|协调|先后|collaborat|coordinat/i.test(focus) ? t('协作顺序', 'Coordination')
       : /信息|判断|决定|线索|information|decide/i.test(focus) ? t('信息判断', 'Decisions')
         : /应对|解决|克服|deal with|overcome|navigate/i.test(focus) ? t('应对方式', 'Response') : '';
     const label = text('strong', perspective ? name + ' · ' + perspective : name);
@@ -190,7 +204,7 @@ export function topicChoices(step: StepState, options: {
   box.append(options.panel({
     draftKey: key,
     title: t('调整候选命题', 'Refine propositions'),
-    placeholder: t('补充限制条件或观察，留空则沿用最近的讨论。', 'Add constraints or observations, or leave blank to use the recent discussion.'),
+    placeholder: t('补充限制条件或观察。留空沿用讨论材料，不含引导问答。', 'Add constraints or observations. Leave blank to use discussion notes, excluding guidance questions.'),
     buttonLabel: t('🔄 重新生成三个候选命题', '🔄 Regenerate 3 Options'),
     disabled: options.busy,
     onSubmit: async (feedback) => {

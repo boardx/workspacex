@@ -1,7 +1,6 @@
 import type { CloudStepState } from "./cloud-aidt-store";
+import { nextPrompt, topicFields, topicOptions } from "./topic-guide";
 import { CloudActionError } from "./cloud-personas";
-
-const topicFields = ["目标用户", "具体场景", "遇到的问题"] as const;
 
 // A bare 时 can start the next clause without a comma (排队时找不到窗口).
 // Keep it inside time expressions such as 午休时间, 高峰时段 and 半小时.
@@ -53,26 +52,37 @@ export function captureTopic(step: CloudStepState, message: string, en: boolean)
     step.chosen = custom;
     return { prompt: "", brief: "" };
   }
-  const described = labelledBrief(message) ?? (!fields["具体场景"] ? spokenBrief(message, fields["目标用户"]) : null);
+  const labels = labelledBrief(message.replace(/^(目标用户|具体场景|遇到的问题)是指(?=.)/u, "$1："));
+  if (labels && Object.keys(labels).length === 0) return { prompt: nextPrompt(step, en), brief: "", unchanged: true };
+  const spoken = /^(?:我们|我)(?:想|希望)(?:先)?(?:帮助|了解|研究|关注|观察|服务)(?:一下)?(.+)$/u.exec(message)?.[1];
+  const description = (spoken || message.replace(/^(?:我们|我)?的?(?:目标)?用户是(?=.)/u, "")).replace(/[。！]+$/u, "").trim();
+  const described = labels ?? (!fields["具体场景"] ? spokenBrief(description, fields["目标用户"]) : null);
   if (described) Object.assign(fields, described);
   else {
     const missing = topicFields.find(key => !fields[key]);
+    if (!missing || step.chosen || step.candidates?.length) return { prompt: nextPrompt(step, en), brief: "", unchanged: true };
     const narrative = missing === "目标用户" && message.length >= 16 && /[，,。；;\n]|导致|because|\w+\s+\w+\s+\w+/i.test(message);
-    fields[narrative ? "遇到的问题" : missing ?? "遇到的问题"] = message;
+    const problemFirst = missing === "目标用户" && /排队太久|等太久|等很久|找不到|看不清|不方便|经常错过|总是|无法|很困难|难以|不容易/u.test(description);
+    // A topic or observed obstacle is not the person experiencing it.
+    fields[narrative || problemFirst ? "遇到的问题" : missing] = description;
   }
   step.chosen = null;
   const brief = topicFields.map(key => fields[key]).filter(Boolean).join(" · ");
   const next = topicFields.find(key => !fields[key]);
   // English free-form topic titles are also accepted by the standalone workshop API.
-  if (next && !(fields["遇到的问题"] === message && /^[\x20-\x7e]+$/.test(message))) {
-    return { prompt: en ? `Please describe the ${["target user", "scenario", "problem"][topicFields.indexOf(next)]}.`
-      : `已记录「${brief}」。请补充「${next}」。`, brief: "" };
+  if (next && !(fields["遇到的问题"] === message && /^[\x20-\x7e]+$/.test(message) && /\b(?:design|improv\w*|optimi[sz]\w*|redesign)\b/i.test(message))) {
+    const prompt = nextPrompt(step, en, topicFields.indexOf(next));
+    const issue = fields["遇到的问题"];
+    if (issue && next === "目标用户") return {
+      prompt: (en ? `You mentioned “${issue}”. ` : `你提到了“${issue}”。`) + prompt, brief: "",
+    };
+    return { prompt, brief: "" };
   }
   return { prompt: "", brief };
 }
 
 /** Keep revision instructions out of the propositions read to participants. */
-export function buildTailoredCandidates(fields: Record<string, string>, feedback = "", revise = false): string[] {
+export function buildTailoredCandidates(fields: Record<string, string>, feedback = "", revise = false, en = false): string[] {
   // A saved workshop may contain the original unsplit question in the problem field.
   const existing = spokenBrief(fields["遇到的问题"] || "");
   if (existing && !fields["目标用户"] && !fields["具体场景"]) Object.assign(fields, existing);
@@ -107,6 +117,7 @@ export function buildTailoredCandidates(fields: Record<string, string>, feedback
       `Which workarounds do people use for “${problem}”, and what do they cost?`,
     ];
   }
+  if (!revise && scene) return topicOptions(user, scene, subject, en);
   const anchor = `${context}${user}围绕「${subject}」`;
   return revise ? [
     `${anchor}最近做了哪些尝试，结果怎样？`,

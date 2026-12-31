@@ -10,6 +10,7 @@
 import { renderCloudReport } from "./cloud-report-template";
 import { legacyInterviewEvidence } from "../../../aidt-studio/web/legacyInterview";
 import { buildTailoredCandidates, captureTopic, saveGrid } from "./cloud-workshop-input";
+import { comparePrompt, nextPrompt, repairGuideDraft, topicGuidance, withoutSalutation } from "./topic-guide";
 import { draftInterview, regenerateInterviewGuide } from "./cloud-interview-guide";
 import { archiveDiscussion } from "./cloud-activity";
 import { applyIdeaAction, type CloudIdeaCard } from "./cloud-ideas";
@@ -17,6 +18,7 @@ import { CloudActionError, synthesizePersonas } from "./cloud-personas";
 import { applyPrototypeAction, type AidtPrototypeImage, type PrototypeModel, type StoryboardDeck, type StoryboardFrame } from "./cloud-prototype";
 
 export interface CloudStepNote {
+  guideOnly?: boolean;
   value: string;
   reply: string;
   aiPowered: boolean;
@@ -545,6 +547,7 @@ export class CloudAidtWorkshopStore {
     starter = createStarterWorkshop(),
     private readonly cleanArtifact: (html: string) => string = (html) => html,
   ) {
+    if (starter.steps[0]) repairGuideDraft(starter.steps[0]);
     this.workshops.set(starter.id, starter);
     this.activeId = starter.id;
   }
@@ -680,10 +683,23 @@ export class CloudAidtWorkshopStore {
     const checkReport = captureTestEvidence(ws, stepIndex);
 
     let prompt = "";
-    if (stepIndex === 0 && trimmed && !step.confirmed) {
-      const topic = captureTopic(step, trimmed, effectiveLang.startsWith("en"));
-      prompt = topic.prompt;
-      step.candidates = topic.brief ? buildTailoredCandidates(step.fields) : null;
+    let guideOnly = false;
+    if (stepIndex === 0) {
+      const en = effectiveLang.toLowerCase().startsWith("en");
+      const guidance = topicGuidance(step, trimmed, en);
+      if (guidance || !trimmed || step.confirmed) {
+        guideOnly = true;
+        prompt = guidance || nextPrompt(step, en);
+      } else {
+        const topic = captureTopic(step, withoutSalutation(trimmed), en);
+        prompt = topic.prompt;
+        if (topic.unchanged) guideOnly = true;
+        else step.candidates = topic.brief ? buildTailoredCandidates(step.fields, "", false, en) : null;
+        if (!prompt && step.chosen) prompt = nextPrompt(step, en);
+        if (!prompt && step.candidates?.length) {
+          prompt = comparePrompt(step.fields["遇到的问题"] ?? "", en);
+        }
+      }
     } else if (stepIndex === 1 && trimmed) {
       prompt = draftInterview(ws, trimmed, effectiveLang.startsWith("en")) ?? "";
     } else if (stepIndex === 2 && trimmed) {
@@ -725,7 +741,7 @@ export class CloudAidtWorkshopStore {
 
     checkReport();
     const reply = prompt || (effectiveLang.startsWith("en") ? buildStepGuidanceReply(stepIndex, message, effectiveLang) : [
-      step.chosen ? "已记录自拟命题，请核对右侧问题方向卡。" : `已收到「${trimmed}」。请比较三个方向，选择一个能在现场观察和验证的命题。`,
+      nextPrompt(step, false),
       step.ready ? "请在当前受访者的发现卡中核对原话和观察。" : "请核对访谈提纲，确认后上传录音或录入访谈记录。",
       step.personaConfirmed ? "请选择一个改写版本，或保留自己的问题原稿。" : "请用访谈证据检查画像中的假设。",
       "已记下点子。小组投票后，请按顺序填写三个候选方案。",
@@ -734,11 +750,12 @@ export class CloudAidtWorkshopStore {
     ][stepIndex] ?? buildStepGuidanceReply(stepIndex, message, effectiveLang));
     step.notes.push({
       value: message,
+      ...(guideOnly ? { guideOnly: true } : {}),
       reply,
       aiPowered: false,
       timestamp: new Date().toISOString(),
     });
-    recomputeCloudStepGate(stepIndex, step);
+    if (!guideOnly) recomputeCloudStepGate(stepIndex, step);
     ws.updatedAt = new Date().toISOString();
     return { workshop: ws, reply, aiPowered: false };
   }

@@ -2,7 +2,7 @@ import type { Workshop } from './types';
 import { displayAssignments, feedbackLabels, suggestedQuestions } from './testRecords';
 import { completedInterviews, savedDiscoveryPages } from './discoveryCards';
 import { personaPhoto } from './personaCards';
-import { isEn, t, tArtifactTitle, tField } from './i18n';
+import { isEn, t, tArtifactTitle, tField, topicOpening } from './i18n';
 
 export const LOGO_HORIZONTAL = './assets/logo-horizontal.png';
 export const LOGO_WORKSPACEX = './assets/logo-workspacex.png';
@@ -48,11 +48,11 @@ export const STEP_META: Array<{
 }> = [
   {
     title: '理解与提出问题',
-    subtitle: '从三个候选命题中选定可以实地研究的方向。',
-    prompt: '请依次分享小组讨论的「目标用户」「具体场景」和「遇到的问题」。你也可以直接对着电脑说出来，引导师会自动记录。',
+    subtitle: '把一段真实经历变成可以去现场探究的问题。',
+    prompt: topicOpening.zh,
     tableAction: '📌 桌面白板动作：每人拿 3 张便利贴，分别写下「目标用户」「具体场景」「遇到的问题」，贴到白板左侧归类讨论后，对着电脑说给引导师听！',
-    spokenIntro: '大家好，欢迎来到第一步，理解与提出问题。请每人拿起桌上的便利贴，先写下你们想研究的目标用户、具体场景和遇到的问题，贴到大白板上讨论一下。准备好了就直接告诉我目标用户是谁吧！',
-    spokenIntroEn: 'Welcome to Step 1: Understand and Frame the Problem. Grab three sticky notes each and write down the target user, the specific context, and the core problem. Cluster them on the board, discuss briefly, and tell me who your target user is!',
+    spokenIntro: topicOpening.zh,
+    spokenIntroEn: topicOpening.en,
     cardIndexes: [0],
     required: ['目标用户', '具体场景', '遇到的问题'],
   },

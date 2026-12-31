@@ -1,6 +1,7 @@
 export interface StepNote {
   value: string;
   reply: string;
+  guideOnly?: boolean;
   aiPowered?: boolean;
   timestamp?: string;
 }

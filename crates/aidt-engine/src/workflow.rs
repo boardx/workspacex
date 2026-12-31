@@ -4,6 +4,7 @@ use serde_json::{json, Map, Value};
 
 pub(crate) mod definition;
 mod explicit_fields;
+pub(crate) mod topic_guide;
 pub(crate) mod test_preparation;
 pub(crate) mod persona_evidence;
 use explicit_fields::parse_explicit_fields;
@@ -316,7 +317,9 @@ async fn understand_and_reply_with_llm(
         .and_then(|v| v.as_str())
         .map(is_english_lang)
         .unwrap_or(false);
-    let prompt = if is_en {
+    let prompt = if all_keys == STEP_REQUIRED[0] {
+        topic_guide::extraction_prompt(value, existing, is_en)
+    } else if is_en {
         let key_mapping: Vec<String> = all_keys
             .iter()
             .map(|k| format!("\"{k}\" ({})", field_label_en(k)))
@@ -353,7 +356,9 @@ Return strict JSON with two properties:\n\
     } else {
         prompt
     };
-    let sys_prompt = if is_en {
+    let sys_prompt = if all_keys == STEP_REQUIRED[0] {
+        topic_guide::facilitator(is_en).to_owned()
+    } else if is_en {
         system_prompt_for_lang("en")
     } else {
         AIDT_SYSTEM.to_string()
@@ -373,7 +378,7 @@ Return strict JSON with two properties:\n\
                         "无" | "未知" | "未提及" | "待补" | "待补充" | "暂无" | "空" | "TBD" | "N/A" | "None" | "Unknown"
                     )
                 {
-                    if all_keys == STEP_REQUIRED[5] && !test_preparation::evidence(value, v) {
+                    if (all_keys == STEP_REQUIRED[0] || all_keys == STEP_REQUIRED[5]) && !test_preparation::evidence(value, v) {
                         continue;
                     }
                     extracted.push((k.to_string(), v.to_string()));
@@ -398,7 +403,8 @@ fn parse_step1_candidates(response: &Value) -> Option<Vec<String>> {
         .take(3)
         .map(str::to_owned)
         .collect();
-    (questions.len() == 3).then_some(questions)
+    (questions.len() == 3 && questions.iter().collect::<std::collections::HashSet<_>>().len() == 3)
+        .then_some(questions)
 }
 
 pub async fn generate_step1_candidates(fields: &Value, model: &str, port: u16) -> (Vec<String>, bool) {
@@ -429,19 +435,7 @@ pub async fn generate_step1_candidates_with_context(
     let who = fields.get("目标用户").and_then(|v| v.as_str()).unwrap_or("");
     let scene = fields.get("具体场景").and_then(|v| v.as_str()).unwrap_or("");
     let prob = fields.get("遇到的问题").and_then(|v| v.as_str()).unwrap_or("");
-    let fallback = if is_en {
-        vec![
-            format!("How do {who} navigate \"{prob}\" during {scene}?"),
-            format!("In {scene}, what cues and information do {who} need to handle \"{prob}\"?"),
-            format!("When \"{prob}\" arises, how do {who} coordinate decisions and prioritize next actions?"),
-        ]
-    } else {
-        vec![
-            format!("回到「{scene}」这个场景，{who}如何应对「{prob}」？"),
-            format!("面对「{scene}」，{who}需要哪些信息来判断如何处理「{prob}」？"),
-            format!("当「{prob}」发生时，{who}如何协调各方并决定先处理什么？"),
-        ]
-    };
+    let fallback = topic_guide::candidates(is_en, who, scene, prob);
     if model.trim().is_empty() {
         return (fallback, false);
     }
@@ -453,38 +447,12 @@ pub async fn generate_step1_candidates_with_context(
             "candidates": { "type": "array", "items": { "type": "string" } }
         }
     });
-    let (sys, prompt) = if is_en {
-        let extra_block = if extra_context.trim().is_empty() {
-            String::new()
-        } else {
-            format!(
-                "\n- Additional team context & latest ideas (incorporate to craft 3 sharper angles):\n{}",
-                extra_context.trim()
-            )
-        };
-        (
-            system_prompt_for_lang("en"),
-            format!(
-                "Based on the team's problem framing notes below, generate 3 concise, field-researchable Design Thinking candidate propositions from distinct research angles in English (each 12-28 words). Keep the same target user, situation, and problem in all three questions. Explore current behavior, missing information, and decision constraints respectively. Do not invent circumstances or propose a product. Use a single question mark at the end only:\n- Target User: {who}\n- Specific Context: {scene}\n- Core Problem: {prob}{extra_block}"
-            ),
-        )
-    } else {
-        let extra_block = if extra_context.trim().is_empty() {
-            String::new()
-        } else {
-            format!(
-                "\n- 用户补充的最新想法与对话上下文（请务必充分吸收并迭代出更精准的 3 个全新角度）：\n{}",
-                extra_context.trim()
-            )
-        };
-        (
-            AIDT_SYSTEM.to_string(),
-            format!(
-                "请根据以下小组讨论材料，从三个不同的设计研究角度，生成 3 个简洁、可实地研究的设计思维候选命题（每个 18-45 字）。每条都要紧扣同一目标用户、具体场景和原始困难，分别探究当前做法、信息缺口和决策限制。不得添加未提及的情节或预设产品方案。每条只在句末使用一个问号：\n- 目标用户：{who}\n- 具体场景：{scene}\n- 遇到的问题：{prob}{extra_block}"
-            ),
-        )
-    };
-    if let Ok(res) = ollama::generate_json(model, port, &sys, &prompt, schema, 0.5, 450).await {
+    let sys = topic_guide::candidate_instruction(is_en);
+    let prompt = json!({
+        "targetUser": who, "situation": scene, "difficulty": prob,
+        "groupFeedback": extra_context.trim(), "startingQuestions": fallback,
+    }).to_string();
+    if let Ok(res) = ollama::generate_json(model, port, sys, &prompt, schema, 0.2, 450).await {
         if let Some(list) = parse_step1_candidates(&res) {
             return (list, true);
         }
@@ -1356,7 +1324,7 @@ pub async fn process_step_message(
                 .strip_prefix("自拟命题：")
                 .or_else(|| value.strip_prefix("自拟命题:"))
                 .or_else(|| {
-                    for en_pat in ["custom proposition:", "own proposition:"] {
+                    for en_pat in ["custom proposition:", "own proposition:", "custom topic:"] {
                         if lower_val.starts_with(en_pat) {
                             return Some(&value[en_pat.len()..]);
                         }
@@ -1439,6 +1407,11 @@ pub async fn process_step_message(
                 }
             }
         }
+    }
+
+    if step_index == 0 {
+        let step = ws.pointer_mut("/steps/0").ok_or("Step 01 not found")?;
+        return topic_guide::turn(step, value, is_en, model, port).await;
     }
 
     // Step 02 guide revision or post-interview discovery fields
@@ -1729,51 +1702,7 @@ pub async fn process_step_message(
     };
     let missing_en_labels: Vec<&str> = missing.iter().map(|k| field_label_en(k)).collect();
 
-    let reply = if step_index == 0 {
-        if !missing.is_empty() {
-            if is_en {
-                if !llm_reply.is_empty() {
-                    format!("{llm_reply}\n\n(Still needed: {})", missing_en_labels.join(", "))
-                } else {
-                    format!(
-                        "Great start! Still needed: {}. Please share \"{}\" next.",
-                        missing_en_labels.join(", "),
-                        missing_en_labels[0]
-                    )
-                }
-            } else if !llm_reply.is_empty() {
-                format!("{llm_reply}\n\n（还需补充：{}）", missing.join("、"))
-            } else {
-                format!("还需要补充：{}。请先告诉我「{}」。", missing.join("、"), missing[0])
-            }
-        } else {
-            let mut fields = ws.pointer("/steps/0/fields").cloned().unwrap_or_else(|| json!({}));
-            if is_en {
-                if let Some(obj) = fields.as_object_mut() {
-                    obj.insert("__lang".to_string(), json!("en"));
-                }
-            }
-            let (cands, gen_ai) = generate_step1_candidates(&fields, model, port).await;
-            ai = ai || gen_ai;
-            let st = ws.pointer_mut("/steps/0").unwrap();
-            st["candidates"] = json!(cands);
-            if is_en {
-                if !llm_reply.is_empty() {
-                    format!("{llm_reply}\n\n✓ All three core framing details are ready. I have generated 3 candidate research propositions from distinct angles — compare them below and pick one for this round.")
-                } else if gen_ai {
-                    "Generated 3 candidate research propositions from distinct angles based on your team's framing. Compare them below and select one as your chosen proposition.".to_string()
-                } else {
-                    "Here are three distinct research angles based on your inputs. Compare them below and select one as your chosen proposition.".to_string()
-                }
-            } else if !llm_reply.is_empty() {
-                format!("{llm_reply}\n\n✓ 三项核心信息已齐备，我已为你们生成 3 个不同研究角度的候选命题，请比较后点选一个作为本轮命题。")
-            } else if gen_ai {
-                "本地模型已结合小组材料给出 3 个不同研究角度的候选命题。请比较后点选一个作为本轮命题。".to_string()
-            } else {
-                "可以从三个角度研究。请比较后点选一个作为本轮命题。".to_string()
-            }
-        }
-    } else if step_index == 1 {
+    let reply = if step_index == 1 {
         let topic = ws.pointer("/steps/0/chosen").and_then(|v| v.as_str()).unwrap_or("").to_string();
         if topic.is_empty() {
             if is_en {
@@ -2286,7 +2215,7 @@ pub async fn backfill_fields_from_activity_transcript(
     model: &str,
     port: u16,
 ) -> Vec<String> {
-    if step_index >= 6 || transcript.trim().is_empty() {
+    if step_index >= 6 || transcript.trim().is_empty() || (step_index == 0 && topic_guide::is_question(transcript)) {
         return Vec::new();
     }
     let is_en = ws_is_en(ws);
@@ -2421,6 +2350,7 @@ mod tests {
 
     #[test]
     fn step_one_candidates_do_not_count_a_stray_question_mark_as_an_option() {
+        assert!(parse_step1_candidates(&json!({"candidates": ["A?", "A?", "B?"]})).is_none());
         assert!(parse_step1_candidates(&json!({"candidates": ["A?", " ？ ? ", "B?"]})).is_none());
         let raw = json!({"candidates": ["?", "A?", "B?", "C?"]});
         assert_eq!(parse_step1_candidates(&raw).unwrap(), ["A?", "B?", "C?"]);

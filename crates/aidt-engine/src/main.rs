@@ -1450,12 +1450,16 @@ async fn api_step_voice_duplex_inner(
             let user_text = duplex.get("transcript").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).unwrap_or("（现场语音发言）");
             let reply_text = duplex.get("replyText").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).unwrap_or("已收到小组发言，请继续讨论并把关键点贴到白板上。");
             if let Some(notes) = ws.pointer_mut(&format!("/steps/{idx}/notes")).and_then(|v| v.as_array_mut()) {
-                notes.push(json!({
+                let mut note = json!({
                     "value": format!("🎙️ {user_text}"),
                     "reply": reply_text,
                     "aiPowered": true,
                     "timestamp": chrono::Utc::now().to_rfc3339()
-                }));
+                });
+                if idx == 0 && workflow::topic_guide::is_question(user_text) {
+                    note["guideOnly"] = json!(true);
+                }
+                notes.push(note);
             }
             if let Err(resp) = persist_workshop(&state.store, &mut ws) {
                 return resp;
@@ -2598,6 +2602,7 @@ fn collect_step_iteration_context(ws: &Value, idx: usize, feedback: &str) -> Str
         let recent_user: Vec<String> = notes
             .iter()
             .rev()
+            .filter(|note| note["guideOnly"] != true)
             .filter_map(|n| n.get("value").and_then(|v| v.as_str()).map(|s| s.trim().to_string()))
             .filter(|s| {
                 !s.is_empty()
@@ -2616,7 +2621,7 @@ fn collect_step_iteration_context(ws: &Value, idx: usize, feedback: &str) -> Str
     }
     if let Some(tx) = ws.pointer(&format!("/steps/{idx}/liveTranscript")).and_then(|v| v.as_str()) {
         let trimmed = tx.trim();
-        if !trimmed.is_empty() {
+        if !trimmed.is_empty() && (idx != 0 || !workflow::topic_guide::is_question(trimmed)) {
             let snippet: String = trimmed.chars().rev().take(400).collect::<Vec<_>>().into_iter().rev().collect();
             parts.push(format!("【小组语音讨论摘录】{snippet}"));
         }

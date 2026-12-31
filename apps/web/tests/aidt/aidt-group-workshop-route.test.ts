@@ -520,6 +520,52 @@ describe("project group AIDT workshop bridge", () => {
     expect(fetchApi.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
   });
 
+  it("lets a managed facilitator interpret an unfamiliar response without pre-filling the next field", async () => {
+    const snapshot = { ...createStarterWorkshop(), id };
+    snapshot.steps[0]!.fields = { 目标用户: "学生" };
+    const message = "大脑一片空白，容我再琢磨琢磨";
+    const reply = "没关系，我们可以慢慢回想。";
+    fetchApi.mockResolvedValueOnce(Response.json({ ...initial, workshop: snapshot }))
+      .mockResolvedValueOnce(Response.json({ text: JSON.stringify({ fields: {}, reply, candidates: [] }), model: "org-model" }))
+      .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+    const res = await request("POST", path + "/steps/0/message", cloudHeaders, { cloud, message });
+    expect(res.status).toBe(200);
+    const generation = operations.generate.in.parse(JSON.parse(String(fetchApi.mock.calls[1]![1]?.body)));
+    expect(JSON.parse(generation.prompt)).toEqual({ message, requestedField: "具体场景", known: { 目标用户: "学生", 具体场景: "", 遇到的问题: "" } });
+    const saved = operations.save.in.parse(JSON.parse(String(fetchApi.mock.calls[2]![1]?.body)));
+    expect(saved.workshop.steps[0]).toMatchObject({
+      fields: { 目标用户: "学生" }, candidates: null, canConfirm: false,
+      notes: [{ guideOnly: true, aiPowered: true, reply: expect.stringContaining(reply) }],
+    });
+    expect(saved.workshop.steps[0]!.fields).not.toHaveProperty("具体场景");
+  });
+
+  it("answers a managed Step 01 question without regenerating or replacing the chosen proposition", async () => {
+    const snapshot = { ...createStarterWorkshop(), id };
+    const step = snapshot.steps[0]!;
+    step.fields = { 目标用户: "学生", 具体场景: "午休", 遇到的问题: "等候太久" };
+    step.candidates = ["观察排队", "查询等待时间", "比较替代方式"];
+    step.chosen = step.candidates[0]!;
+    step.ready = step.canConfirm = true;
+    snapshot.steps[1]!.fields = { 访谈对象: "其他环节的材料" };
+    const reply = "这里的用户指亲身经历这件事的人。比如你们观察到的排队学生。";
+    fetchApi.mockResolvedValueOnce(Response.json({ ...initial, workshop: snapshot }))
+      .mockResolvedValueOnce(Response.json({ text: reply, model: "org-model" }, { status: 201 }))
+      .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+    const res = await request("POST", path + "/steps/0/message", cloudHeaders, { cloud, message: "用户是什么意思？" });
+    const guided = reply + "\n\n你们已经选好了命题。请看一下问题方向卡，哪里还需要调整？";
+    expect(await res.json()).toMatchObject({ aiPowered: true, reply: guided });
+    const generation = operations.generate.in.parse(JSON.parse(String(fetchApi.mock.calls[1]![1]?.body)));
+    expect(generation.instruction).toContain("先直接回答");
+    expect(generation.prompt).toContain("用户是什么意思");
+    expect(generation.prompt).not.toContain("其他环节的材料");
+    const saved = operations.save.in.parse(JSON.parse(String(fetchApi.mock.calls[2]![1]?.body)));
+    expect(saved.workshop.steps[0]).toMatchObject({
+      fields: step.fields, chosen: step.chosen, candidates: step.candidates, canConfirm: true,
+      notes: [{ guideOnly: true, aiPowered: true, reply: guided }],
+    });
+  });
+
   it("uses the metered project model for web messages and persists only the validated answer", async () => {
     const snapshot = { ...createStarterWorkshop(), id };
     snapshot.artifacts.saved[0] = "<div>unrelated content</div>";

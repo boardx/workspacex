@@ -413,6 +413,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn first_step_answers_and_model_extraction_preserve_the_evidence_boundary() {
+        let mut ws = json!({"steps":[{"fields":{}, "notes":[], "candidates":null}]});
+        let answer = json!({"reply":"你提到学生。","fields":{
+            "目标用户":"学生","具体场景":"编造的场景","遇到的问题":"编造的困难"
+        }});
+        for (message, text, structured) in [
+            ("学生", answer.to_string(), true),
+            ("用户是什么意思？", "指亲历这件事的人。".to_owned(), false),
+            ("在现场如何避免诱导对方？", "可以从上次经历问起。".to_owned(), false),
+        ] {
+            let (url, hits, captured, task) = spawn_mock_gateway(
+                StatusCode::OK, json!({"ok": true, "output": {"text": text}}),
+            ).await;
+            let ctx = parse_cloud_context_with_env(
+                None, &gw_headers(&url), &cloud_req("hybrid-cn", "qwen4-max", "dashscope"),
+            ).unwrap().unwrap();
+            let reply = ACTIVE_CLOUD_LLM.scope(Some(ctx),
+                crate::workflow::process_step_message(&mut ws, 0, message, "", 0),
+            ).await.unwrap();
+            task.abort();
+            assert_eq!(hits.load(Ordering::SeqCst), 1);
+            let input = &captured.lock().unwrap()[0]["input"];
+            assert!(input["system"].as_str().unwrap().contains("现场引导师"));
+            assert!(!input["system"].as_str().unwrap().contains("限时线下白板"));
+            if message == "用户是什么意思？" {
+                assert!(input["prompt"].as_str().unwrap().contains("亲身经历"));
+            }
+            assert!(input["prompt"].as_str().unwrap().contains(message));
+            assert_eq!(input["jsonMode"], structured);
+            assert_eq!(reply["aiPowered"], true);
+            if !structured {
+                assert_eq!(reply["guideOnly"], true);
+                assert!(reply["reply"].as_str().unwrap().contains(&text));
+            }
+            assert_eq!(ws["steps"][0]["fields"], json!({"目标用户":"学生"}));
+            assert_eq!(ws["steps"][0]["candidates"], Value::Null);
+        }
+    }
+
+    #[tokio::test]
     async fn hmw_cloud_request_excludes_additional_local_scene() {
         let answer = json!({"rewrites": ["How might we plan?", "How might we adapt?", "How might we learn?"]});
         let (url, _, captured, task) = spawn_mock_gateway(

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { setLang } from '../web/i18n';
 import { showConfirmDialog, showToast } from '../web/ui';
 import type { StepState } from '../web/types';
-import { topicChoices } from '../web/topicChoices';
+import { revealTopicAnswer, topicChoices } from '../web/topicChoices';
 
 vi.mock('../web/ui', () => ({ showConfirmDialog: vi.fn(), showToast: vi.fn() }));
 
@@ -36,6 +36,13 @@ function render(candidates = ['甲', '乙', '丙'], extra = {}, group = false) {
   return { input, box, submit, feedback, act, buttons: () => Array.from(box.querySelectorAll('button')) };
 }
 
+test('distinguishes comparing alternatives from the information needed to decide', () => {
+  const { box } = render(['如何应对？', '判断时需要什么信息？', '会考虑哪些替代办法，最后又是怎么决定的？']);
+  expect(Array.from(box.querySelectorAll('section strong'), n => n.textContent)).toEqual([
+    '命题 1 · 应对方式', '命题 2 · 信息判断', '命题 3 · 替代办法',
+  ]);
+});
+
 test('only missing fields are inserted with the caret ready for input', () => {
   const { input, buttons } = render([], { fields: { 目标用户: '老师' } });
   const change = vi.fn();
@@ -47,6 +54,38 @@ test('only missing fields are inserted with the caret ready for input', () => {
   buttons()[0].click();
   expect(input.value).toBe('现有草稿');
   expect(change).toHaveBeenCalledOnce();
+});
+
+test('keep the latest answer above the composer even if the candidate list is taller than the conversation', () => {
+  const conversation = document.createElement('div');
+  const answer = document.createElement('div');
+  conversation.scrollTop = 200;
+  vi.spyOn(conversation, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 600, 400));
+  const rect = vi.spyOn(answer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 550, 600, 140));
+  revealTopicAnswer(conversation, answer);
+  expect(conversation.scrollTop).toBe(406);
+  // If the whole answer cannot fit, prioritize its beginning.
+  rect.mockReturnValue(new DOMRect(0, 300, 600, 650));
+  revealTopicAnswer(conversation, answer);
+  expect(conversation.scrollTop).toBe(594);
+});
+
+test('new propositions bring the first choose button into the conversation alongside the reply', () => {
+  const viewport = new DOMRect(0, 330, 640, 459);
+  const conversation = document.createElement('div');
+  const answer = document.createElement('div');
+  const firstChoice = document.createElement('button');
+  vi.spyOn(conversation, 'getBoundingClientRect').mockReturnValue(viewport);
+  vi.spyOn(answer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 690, 640, 98));
+  const choice = vi.spyOn(firstChoice, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 953, 104, 34));
+  revealTopicAnswer(conversation, answer, firstChoice);
+  expect(answer.getBoundingClientRect().top - conversation.scrollTop).toBeGreaterThan(viewport.top);
+  expect(firstChoice.getBoundingClientRect().bottom - conversation.scrollTop).toBeLessThan(viewport.bottom);
+  // Longer text can force a trade-off on a short screen. Keep the action reachable.
+  conversation.scrollTop = 0;
+  choice.mockReturnValue(new DOMRect(0, 1160, 104, 34));
+  revealTopicAnswer(conversation, answer, firstChoice);
+  expect(firstChoice.getBoundingClientRect().bottom - conversation.scrollTop).toBeLessThan(viewport.bottom);
 });
 
 test('unmarking a filtered option retains focus and original option indices', () => {

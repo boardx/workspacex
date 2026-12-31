@@ -1,7 +1,7 @@
 import { questionPanel } from './personaQuestion';
 import { appendQuestionPreview, collapsePersonaBlanks, personaSource, sharedPersonaContext } from './personaCards';
 import { workshopProgress } from './workshopProgress';
-import { topicChoices, topicFeedbackKey } from './topicChoices';
+import { revealTopicAnswer, topicChoices, topicFeedbackKey } from './topicChoices';
 import { researchSubtasks, researchIntro, discoveryUnlocked, researchHistory } from './researchGuidance';
 import { bindComposerDictation, pttState } from './composerDictation';
 import { appendSpeech, InlineTranscript } from './inlineTranscript';
@@ -1624,7 +1624,9 @@ function playStepOpeningVoice(stepTarget: number) {
   const stepNum = stepTarget === 7 ? 7 : stepTarget + 1;
   if (stepNum < 1 || stepNum > 7) return;
   const v = narratorVoice();
-  if (isEn() || isCloudVoiceId(v)) {
+  // The recorded Step 1 clip still asks for three sticky notes in order.
+  if (stepNum === 1 && !canNarrate()) return;
+  if (stepNum === 1 || isEn() || isCloudVoiceId(v)) {
     const intro = getStepOpeningText(stepNum - 1);
     if (intro) void voiceController.speakText(intro, facilitatorSpeechSpeed);
   } else {
@@ -1876,7 +1878,7 @@ function maybeAutoTriggerTimerFromReply(stepIdx: number, reply: string) {
     !st ||
     st.confirmed ||
     st.ready ||
-    (stepIdx === 0 && (st.candidates?.length || 0) > 0) ||
+    (stepIdx === 0 && (st.notes?.at(-1)?.guideOnly || st.candidates?.length)) ||
     (st.boardPhotos?.length || 0) > 0 ||
     (st.activityLogs?.length || 0) > 0
   ) {
@@ -2098,10 +2100,7 @@ async function startLocalOllama() {
 
 function getStepOpeningTexts(): string[] {
   return [
-    t(
-      '大家好，欢迎来到第一步：理解与提出问题。请每人拿起桌上的便利贴，先写下你们想研究的目标用户、具体场景和遇到的问题，贴到大白板上讨论一下。准备好了，就直接告诉我目标用户是谁吧。',
-      'Welcome to Step 1: Understand and Frame the Problem. Grab three sticky notes each and write down the target user, the specific context, and the core problem. Stick them on the board, discuss briefly, and tell me who your target user is.'
-    ),
+    t(STEP_META[0].spokenIntro, STEP_META[0].spokenIntroEn),
     t(
       '现在进入第二步：共情用户。我们先一起把访谈提纲定下来。请大家在白板上讨论一下，你们打算采访哪位对象，最想了解他哪方面的真实经历，直接说给我听就好。',
       'Welcome to Step 2: Empathize with Users. Let us craft your interview guide first. Discuss who you plan to interview and what real stories you want to uncover, then share them with me.'
@@ -4811,7 +4810,7 @@ function renderStage() {
     userP.className = 'bubble';
     userP.textContent = n.value;
     // If this bubble references an uploaded board photo, attach a clickable thumbnail to open full-screen!
-    const matchedPhoto = stepBoardPhotos.find((p) => p.name && n.value.includes(p.name));
+    const matchedPhoto = n.guideOnly ? undefined : stepBoardPhotos.find((p) => p.name && n.value.includes(p.name));
     if (matchedPhoto?.dataUrl) {
       const thumbWrap = document.createElement('div');
       thumbWrap.style.cssText = 'margin-top:6px;display:inline-flex;align-items:center;gap:8px;padding:4px 8px;background:rgba(255,255,255,0.85);border:1px solid var(--border);border-radius:8px;cursor:zoom-in';
@@ -4827,6 +4826,7 @@ function renderStage() {
     aiDiv.innerHTML = `
       <div class="turn-head">
         <strong>AIDT · ${escapeHtml(stepTitle)}</strong>
+        ${n.guideOnly ? `<span class="ai-badge" data-guide-only>${t('仅对话 · 未计入命题', 'Conversation only · Not used for the topic')}</span>` : ''}
         ${n.aiPowered ? `<span class="ai-badge">${t('模型生成', 'AI generated')}</span>` : ''}
       </div>
       <p>${escapeHtml(n.reply)}</p>
@@ -5259,7 +5259,10 @@ function renderStage() {
 
   const conv = appEl.querySelector('#conversation') as HTMLElement;
   const convSig = `${idx}:${st.notes?.length || 0}:${pendingUserMessage ? 1 : 0}`;
-  if (shouldScrollConvToBottom) {
+  if (idx === 0 && prevScroll?.sig !== convSig && notesSlot.lastElementChild) {
+    const choice = pendingUserMessage || st.notes.at(-1)?.guideOnly ? null : guideSlot.querySelector('[data-pick-candidate]');
+    revealTopicAnswer(conv, notesSlot.lastElementChild, choice);
+  } else if (shouldScrollConvToBottom) {
     conv.scrollTop = conv.scrollHeight;
   } else if (!prevScroll) {
     // On first entry to a step: stay at top for Prototype Studio or when there are no chat replies yet so headers are never clipped

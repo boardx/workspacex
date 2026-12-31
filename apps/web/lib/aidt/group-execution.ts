@@ -5,7 +5,7 @@ import { interviewGuideRequest } from "../../../aidt-studio/web/interviewGuideRe
 import { recomputeCloudStepGate, type CloudWorkshop } from "./cloud-aidt-store";
 import { CloudActionError } from "./cloud-personas";
 import { storyboardTarget } from "./cloud-prototype";
-import { managedTask, modelActions, revisionActions } from "./group-managed-task";
+import { managedTask, managedTopicTask, modelActions, revisionActions } from "./group-managed-task";
 import { prototypeTask, isPrototypeGeneration } from "./prototype-generation";
 
 type Operation = {
@@ -151,11 +151,12 @@ async function generate(op: Operation, action: string) {
       (Array.isArray(body.images) && body.images.length) || body.audioBase64 || body.dataUrl ||
       (action === "summarize_activity" && !String(body.transcript ?? "").trim())) return blocked("MANAGED_TEXT_ONLY");
 
-  // Apply the same field extraction, evidence checks and stage transitions
-  // to this private copy. No write happens unless the model result is valid.
+  // For free-form Step 01 input, let the model distinguish help from evidence
+  // before any positional template can supply an unverified premise.
+  const topic = segments[3] === "0" && segments[4] === "message" ? managedTopicTask(workshop, body) : null;
   const prototype = isPrototypeGeneration(segments, action);
   const previousGuide = workshop.steps[1]?.guideDraft;
-  if (!report && !prototype && !revisionActions.has(action)) {
+  if (!topic && !report && !prototype && !revisionActions.has(action)) {
     const draft = await op.edit();
     if (!draft.ok) return draft;
     // A locked or unchanged guide already has a reply. Don't send the
@@ -163,7 +164,7 @@ async function generate(op: Operation, action: string) {
     if (segments[3] === "1" && action === "message" && previousGuide === workshop.steps[1]?.guideDraft &&
         interviewGuideRequest(String(body.message ?? body.text ?? "")) !== undefined) return draft;
   }
-  const task = prototype ? prototypeTask(workshop, action, body) : managedTask(workshop, Number(segments[3]), action, body, previousGuide);
+  const task = topic ?? (prototype ? prototypeTask(workshop, action, body) : managedTask(workshop, Number(segments[3]), action, body, previousGuide));
   if (!task) return unavailable(422, "请检查当前步骤和输入内容后重试。");
   const request = operations.generate.in.parse({
     revision, cloud: binding.data, instruction: task.instruction, prompt: task.prompt,
