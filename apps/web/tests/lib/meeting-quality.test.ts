@@ -212,3 +212,26 @@ it("关闭后不会因为迟到的参数写入失败而重新排队", async () =
   await sample(2);
   expect(screen.sender.setParameters).toHaveBeenCalledTimes(2);
 });
+
+it("接收端每四秒才上报丢包时等待新报告，重复样本不计为恢复或再次拥塞", async () => {
+  const { stats, screen } = setup();
+  await sample(0);
+  const normal = screen.encoding().maxBitrate!;
+  const first = report(good, 0.25);
+  stats.mockResolvedValue(first);
+  await sample(2);
+  expect(screen.encoding().maxBitrate).toBe(normal);
+  stats.mockResolvedValue(report(good, 0.25));
+  await sample();
+  const reduced = screen.encoding().maxBitrate!;
+  expect(reduced).toBeLessThan(normal);
+  for (let i = 0; i < 5; i++) {
+    await sample();
+    stats.mockResolvedValue(report(good, 0.25));
+    await sample();
+    expect(screen.encoding().maxBitrate).toBe(reduced);
+  }
+  // If reports stop entirely, a single stale value must not lock the link.
+  await sample(12);
+  expect(screen.encoding().maxBitrate).toBe(normal);
+});

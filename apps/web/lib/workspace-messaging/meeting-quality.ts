@@ -54,12 +54,19 @@ type Feedback = {
   selectedCandidatePairId?: string; qualityLimitationReason?: string;
 };
 
-// Only remote receiver reports describe our outgoing loss. Ignore stale
-// reports and old nominated ICE pairs left behind after a network change.
-function pressureOf(report: RTCStatsReport, timestamps: Map<string, number>): Pressure | undefined {
+type ReceiverSample = { timestamp: number; holdUntil: number };
+
+function networkPressure(loss = 0, rtt = 0): Pressure {
+  if (loss >= 0.12 || rtt >= 0.65) return 2;
+  if (loss >= 0.04 || rtt >= 0.32) return 1;
+  return 0;
+}
+
+function pressureOf(report: RTCStatsReport, receivers: Map<string, ReceiverSample>): Pressure | "hold" | undefined {
   let nominated: RTCIceCandidatePairStats | null | undefined;
   let selected: RTCIceCandidatePairStats | undefined;
-  let loss = 0, rtt = 0, cpu = false, measured = false;
+  let pressure = 0, cpu = false, measured = false;
+  const now = Date.now();
   report.forEach((row: Feedback) => {
     if (row.type === "transport" && row.selectedCandidatePairId) {
       selected = report.get(row.selectedCandidatePairId);
@@ -67,22 +74,26 @@ function pressureOf(report: RTCStatsReport, timestamps: Map<string, number>): Pr
       const pair = row as RTCIceCandidatePairStats;
       if (pair.nominated && pair.state === "succeeded") nominated = nominated === undefined ? pair : null;
     } else if (row.type === "remote-inbound-rtp") {
+      const current = networkPressure(row.fractionLost, row.roundTripTime);
       if (row.timestamp !== undefined) {
-        if (timestamps.get(row.id) === row.timestamp) return;
-        timestamps.set(row.id, row.timestamp);
+        if (receivers.get(row.id)?.timestamp === row.timestamp) return;
+        receivers.set(row.id, { timestamp: row.timestamp, holdUntil: current ? now + 3 * sampleMs : 0 });
       }
       if (row.fractionLost !== undefined || row.roundTripTime !== undefined) measured = true;
-      loss = Math.max(loss, row.fractionLost ?? 0);
-      rtt = Math.max(rtt, row.roundTripTime ?? 0);
+      pressure = Math.max(pressure, current);
     } else if (row.type === "outbound-rtp" && row.qualityLimitationReason === "cpu") {
       cpu = true;
     }
   });
   const pair = selected ?? nominated;
   const rate = pair?.availableOutgoingBitrate ?? Infinity;
-  rtt = Math.max(rtt, pair?.currentRoundTripTime ?? 0);
-  if (loss >= 0.12 || rtt >= 0.65 || rate < 300_000) return 2;
-  if (cpu || loss >= 0.04 || rtt >= 0.32 || rate < 850_000) return 1;
+  const rtt = pair?.currentRoundTripTime ?? 0;
+  pressure = Math.max(pressure, networkPressure(0, rtt));
+  if (pressure === 2 || rate < 300_000) return 2;
+  if (cpu || pressure === 1 || rate < 850_000) return 1;
+  // RTCP feedback can be slower than polling. A healthy ICE path alone
+  // cannot clear a recent loss report. Never count the same report twice.
+  for (const row of receivers.values()) if (row.holdUntil > now) return "hold";
   if (!measured && !rtt && !Number.isFinite(rate)) return;
   return 0;
 }
@@ -150,7 +161,7 @@ class SenderLimit {
 /** One controller per connected peer, never changes a shared capture track. */
 export class MeetingQuality {
   private readonly limits = new Map<RTCRtpSender, SenderLimit>();
-  private readonly timestamps = new Map<string, number>();
+  private readonly receivers = new Map<string, ReceiverSample>();
   private level: Pressure = 0;
   private streak = 0;
   private destinations = 1;
@@ -202,6 +213,20 @@ export class MeetingQuality {
     if (this.dry === 6 || (previous >= 6 && !this.dry)) this.receive?.stalled(this.dry >= 6);
   }
 
+  // Two poor intervals to back off. Recover one step at a time after four
+  // good intervals so a fluctuating link doesn't flap.
+  private adjust(next: Pressure | undefined) {
+    if (next === undefined || next === this.level) {
+      this.streak = 0;
+      return;
+    }
+    this.streak = next > this.level ? Math.max(0, this.streak) + 1 : Math.min(0, this.streak) - 1;
+    if (this.streak >= 2 || this.streak <= -4) {
+      this.level = this.streak > 0 ? next : this.level === 2 ? 1 : 0;
+      this.streak = 0;
+    }
+  }
+
   private async sample() {
     if (this.reading || this.disposed) return;
     this.reading = true;
@@ -223,16 +248,8 @@ export class MeetingQuality {
         this.reception(supported ? packets : undefined);
       }
       if (!this.sendingVideo) return;
-      const next = pressureOf(report, this.timestamps);
-      // Two poor intervals to back off. Recover one step at a time after
-      // four good intervals so a fluctuating link doesn't flap.
-      if (next === undefined || next === this.level) this.streak = 0;
-      else if (next > this.level) this.streak = Math.max(0, this.streak) + 1;
-      else this.streak = Math.min(0, this.streak) - 1;
-      if (this.streak >= 2 || this.streak <= -4) {
-        this.level = this.streak > 0 ? next! : this.level === 2 ? 1 : 0;
-        this.streak = 0;
-      }
+      const next = pressureOf(report, this.receivers);
+      if (next !== "hold") this.adjust(next);
       this.update(this.destinations);
     } catch {
       // WebViews may omit statistics, or the peer may have just closed.
