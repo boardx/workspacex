@@ -6,6 +6,7 @@ import { operations } from "@repo/contracts/billing-consumption";
 import { apiRequest, ApiError } from "@/lib/api-client";
 import { PlatformConfirmation } from "./platform-controls";
 import { NativeCreditTariffsPanel } from "./native-credit-tariffs-panel";
+import { GlobalImageTariffsPanel } from "./global-image-tariffs-panel";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 function formatOverride(value: number | null | undefined): string {
@@ -65,5 +66,9 @@ export function ConsumptionSettingsPanel({ market }: { market?: "cn" | "us" } = 
       </p>
    </PlatformConfirmation>}
   </form>
- )}{message&&<p role="status" className="text-13">{t(message)}</p>}{enabled===null&&message&&<Button variant="outline" onClick={retry}>{t("platformOps.consumption.retry")}</Button>}{enabled!==null&&<NativeCreditTariffsPanel/>}</section>;
+ )}{message&&<p role="status" className="text-13">{t(message)}</p>}{enabled===null&&message&&<Button variant="outline" onClick={retry}>{t("platformOps.consumption.retry")}</Button>}
+ {enabled!==null&&<>
+  <GlobalImageTariffsPanel market={market}/>
+  <NativeCreditTariffsPanel/>
+ </>}</section>;
 }

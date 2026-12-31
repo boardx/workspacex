@@ -18,8 +18,8 @@ class Probe(unittest.TestCase):
    with self.assertRaisesRegex(ValueError,'^probe_command_unavailable$'):m.call(['docker'])
  def test_diagnostic_dispatch_skips_legacy_private_output(self):
   text=(pathlib.Path(__file__).parents[4]/'.github/workflows/devapp-probe.yml').read_text()
-  self.assertIn("if: ${{ github.event_name == 'workflow_dispatch' && !inputs.asr_accounting && inputs.asr_repair_action == 'none' && inputs.target_environment == 'devapp' }}",text)
-  self.assertIn("if: ${{ inputs.asr_accounting && inputs.target_environment == 'devapp' }}",text)
+  self.assertIn("if: ${{ github.event_name == 'workflow_dispatch' && !inputs.runtime_check && !inputs.asr_accounting && inputs.asr_repair_action == 'none' && inputs.target_environment == 'devapp' }}",text)
+  self.assertIn("if: ${{ !inputs.runtime_check && inputs.asr_accounting && inputs.target_environment == 'devapp' }}",text)
   self.assertIn('git show \"$GITHUB_SHA:.harness/scripts/vm/asr-accounting-probe.py\" | python3 -I -B',text)
   self.assertNotIn('readFile',m.STORAGE)
   self.assertNotIn('write',m.STORAGE)
