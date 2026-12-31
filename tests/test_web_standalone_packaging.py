@@ -46,6 +46,9 @@ class WebStandalonePackaging(unittest.TestCase):
         steps = ['COPY apps/aidt-studio ./apps/aidt-studio', 'pnpm --filter @workspacex/aidt-studio build']
         positions = [before.index(step) for step in steps]
         self.assertEqual(positions, sorted(positions))
+        # localTitleCover imports this module before the full workspace is copied.
+        self.assertIn('COPY packages/contracts/src/aidt-cover.ts ./packages/contracts/src/',
+                      before[:positions[-1]].splitlines())
         for copy in ('COPY packages ./packages', 'COPY shared ./shared'):
             self.assertLess(positions[-1], before.index(copy))
         excluded = (ROOT / 'deploy/aliyun/images/web.Dockerfile.dockerignore').read_text().splitlines()
