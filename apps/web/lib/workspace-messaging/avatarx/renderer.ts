@@ -4,6 +4,7 @@ import type { ViewxFaceUpdater } from "@/lib/avatar-3d/viewx-head-rig";
 import { AVATAR_PERSONA_PRESETS } from "../avatar-3d-catalog";
 import { buildCustomizableAvatar } from "../spatial-office-builder";
 import type { AvatarMotion } from "./motion";
+import { PortraitBudget } from "./portrait-budget";
 
 interface Portrait {
   canvas: HTMLCanvasElement;
@@ -16,7 +17,9 @@ interface Portrait {
 // A single WebGL context and at most one rig per catalogue entry. Draw sequentially
 // into visible tiles so layout changes never require a new peer connection.
 function studio() {
-  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  // The WebGL surface is copied to a separate 2D canvas for each participant.
+  // Avoid a multisample resolve on every copy, especially on software GPUs.
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 8);
   camera.position.set(0, 1.37, 1.58);
@@ -27,10 +30,11 @@ function studio() {
   scene.add(new THREE.HemisphereLight(0xfffaff, 0xb7c9ff, 1.8), key, rim);
   const rigs = new Map<string, THREE.Group>();
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const views = new Set<(now: number) => void>();
+  const views = new Set<(now: number) => boolean>();
+  const budget = new PortraitBudget();
   let loop = 0;
   function tick(now: number) {
-    if (!document.hidden) for (const draw of views) draw(now);
+    if (!document.hidden) budget.render(now, views);
     if (views.size) loop = requestAnimationFrame(tick);
   }
 
@@ -45,11 +49,10 @@ function studio() {
     let yaw = 0, pitch = 0, roll = 0;
     const offset = id.length * 123;
     const draw = (now: number) => {
-      if (!visible || !canvas.clientHeight) return;
+      if (!visible || !canvas.clientHeight) return false;
       const talking = speaking();
-      const small = views.size > 6 || canvas.clientHeight < 200;
-      const fps = reduced.matches ? 5 : small && !talking ? 8 : views.size > 2 ? 15 : 30;
-      if (now - last < 1000 / fps - 1) return;
+      const { fps, size } = budget.quality(views.size, canvas.clientHeight < 200, talking, reduced.matches);
+      if (last && now - last < 1000 / fps - 1) return false;
       const dt = now - last;
       last = now;
       const { preset, pose } = motion.read(id, now);
@@ -76,7 +79,6 @@ function studio() {
           smile: pose?.smile ?? 0.28,
           mouth: pose?.mouth ?? (talking ? 0.42 + 0.29 * Math.sin(t * 24) : 0),
         });
-        const size = views.size > 6 ? 192 : 448;
         if (renderer.domElement.width !== size) renderer.setSize(size, size, false);
         if (canvas.width !== size) canvas.width = canvas.height = size;
         scene.add(rig);
@@ -90,6 +92,7 @@ function studio() {
       } finally {
         if (rig) scene.remove(rig);
       }
+      return true;
     };
     views.add(draw);
     if (views.size === 1) loop = requestAnimationFrame(tick);

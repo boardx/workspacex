@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { AvatarMotion, decodeMotion } from "@/lib/workspace-messaging/avatarx/motion";
+import { PortraitBudget } from "@/lib/workspace-messaging/avatarx/portrait-budget";
 import { MeetingCamera } from "@/lib/workspace-messaging/meeting-camera";
 
 function encode(sequence: number) {
@@ -18,6 +19,39 @@ function encode(sequence: number) {
 }
 
 describe("AvatarX V2", () => {
+  it("returns after expensive work and rotates the next visible portrait fairly", () => {
+    const budget = new PortraitBudget();
+    let clock = 0;
+    const drawn: number[] = [];
+    const views = new Set([0, 1, 2, 3].map(id => () => {
+      if (id === 1) return false; // Scrolled out of view.
+      drawn.push(id);
+      clock += 12;
+      return true;
+    }));
+    for (let i = 0; i < 6; i++) budget.render(16 * i, views, () => clock);
+    expect(drawn).toEqual([0, 2, 3, 0, 2, 3]);
+  });
+
+  it("adapts to delayed GPU frames, protects speakers and requires sustained recovery", () => {
+    const budget = new PortraitBudget();
+    const draw = new Set([() => true]);
+    const frame = (at: number) => budget.render(at, draw, () => 0);
+    const normal = () => budget.quality(3, false, false, false);
+    frame(0);
+    frame(85);
+    expect(normal().fps).toBe(15);
+    frame(170);
+    expect(normal()).toEqual({ size: 192, fps: 5 });
+    expect(budget.quality(3, true, true, false).fps).toBeGreaterThan(normal().fps);
+    for (let t = 186; t < 6186; t += 16) frame(t);
+    expect(normal().fps).toBe(5);
+    frame(6186);
+    expect(normal()).toEqual({ size: 448, fps: 15 });
+    expect(budget.quality(3, false, true, true)).toEqual({ size: 192, fps: 3 });
+    expect(budget.quality(1, false, false, false).fps).toBe(30);
+  });
+
   it("decodes the actual Rust binary, handles wrap-around and rejects corrupt or stale samples", () => {
     const packet = encode(0);
     expect(packet.byteLength).toBe(58);
