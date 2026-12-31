@@ -51,3 +51,15 @@ export interface SessionBriefingPort {
   recordEvent(orgId: OrgId, userId: string, event: "shown" | "accepted" | "dismissed", itemIds: readonly string[]): Promise<void>;
 }
 export const KG_SESSION_BRIEFING_PORT = Symbol("KgSessionBriefingPort");
+
+/** PB10（#8947）：个人记忆暂停读写开关与直接忘掉端口（只调 SECURITY DEFINER 函数，不裸读租户表）。 */
+export interface PersonalMemoryLifecyclePort {
+  getPaused(orgId: OrgId, userId: string): Promise<boolean>;
+  setPaused(orgId: OrgId, userId: string, paused: boolean): Promise<boolean>;
+  forget(
+    orgId: OrgId,
+    userId: string,
+    input: { readonly actionId: string; readonly claimId: string },
+  ): Promise<KG.KgForgetPersonalClaimResult>;
+}
+export const KG_PERSONAL_MEMORY_LIFECYCLE_PORT = Symbol("KgPersonalMemoryLifecyclePort");

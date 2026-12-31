@@ -17,8 +17,8 @@ use uuid::Uuid;
 use crate::gateway::GatewayState;
 use crate::local_api::{json_err, now_iso8601, read_json_body, DEFAULT_LOCAL_ORG_ID};
 use crate::local_kg_engine::{
-    apply_human_action, promote_claims_to_scope, read_scope_snapshot, recall_hybrid,
-    LOCAL_PERSONAL_SCOPE_ID,
+    apply_human_action, forget_personal_claim, promote_claims_to_scope, read_scope_snapshot,
+    recall_hybrid_with_pause, LOCAL_PERSONAL_SCOPE_ID,
 };
 use crate::local_kg_governor::{
     governor_mode_snapshot, ingest_org_brain_mirror_delta, ingest_text_into_local_kg,
@@ -282,6 +282,14 @@ fn build_local_commitment_alignment(
         "completedCommitments": completed_commitments,
         "unlinkedVisibleTasks": unlinked_visible_tasks,
     }))
+}
+
+fn is_personal_memory_paused(state: &GatewayState) -> bool {
+    state
+        .local_workspace
+        .get_kv("kg.personal_memory_paused")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
 }
 
 fn thread_project_id(state: &GatewayState, thread_id: &str) -> Option<String> {
@@ -599,6 +607,9 @@ pub(crate) async fn handle_knowledge_graph_routes(
             }
             if *method == Method::POST && segs.len() == 4 && segs[3] == "reindex" {
                 let _ = read_json_body(req).await;
+                if thread_project_id(state, thread_id).is_none() && is_personal_memory_paused(state) {
+                    return Some(Json(json!({ "queued": 0 })).into_response());
+                }
                 let msg_texts: Vec<(String, String)> = state
                     .local_workspace
                     .conn
@@ -819,6 +830,7 @@ pub(crate) async fn handle_knowledge_graph_routes(
                         Some((r, o, c, e, rep))
                     })
                     .unwrap_or((0, vec![], vec![], vec![], vec![]));
+                let paused = is_personal_memory_paused(state);
                 return Some(
                     Json(json!({
                         "scope": { "kind": "personal", "id": LOCAL_PERSONAL_SCOPE_ID },
@@ -826,7 +838,8 @@ pub(crate) async fn handle_knowledge_graph_routes(
                         "objects": objects,
                         "claims": claims,
                         "edges": edges,
-                        "replaced": replaced
+                        "replaced": replaced,
+                        "paused": paused
                     }))
                     .into_response(),
                 );
@@ -845,6 +858,23 @@ pub(crate) async fn handle_knowledge_graph_routes(
                     }
                 }
                 return Some(json_err(StatusCode::INTERNAL_SERVER_ERROR, "DB_LOCK", "action failed"));
+            }
+            if segs.len() == 3 && segs[2] == "setting" {
+                if *method == Method::GET {
+                    return Some(Json(json!({ "paused": is_personal_memory_paused(state) })).into_response());
+                }
+                if *method == Method::PUT {
+                    let body = match read_json_body(req).await {
+                        Ok(b) => b,
+                        Err(r) => return Some(r),
+                    };
+                    let paused = body.get("paused").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let _ = state
+                        .local_workspace
+                        .set_kv("kg.personal_memory_paused", &json!(paused));
+                    return Some(Json(json!({ "paused": paused })).into_response());
+                }
+                return None;
             }
             if segs.len() == 3 && segs[2] == "project-scope" {
                 let active_org = active_local_org_id(req.headers());
@@ -1012,11 +1042,83 @@ pub(crate) async fn handle_knowledge_graph_routes(
                         );
                     }
                     (&Method::POST, "unshare") => {
-                        let _ = read_json_body(req).await;
+                        let body = read_json_body(req).await.unwrap_or_else(|_| json!({}));
+                        let project_id = body.get("projectId").and_then(|v| v.as_str()).unwrap_or("").trim();
+                        let mut revoked_proj_cid = format!("kg-proj-{claim_id}");
+                        if let Ok(conn) = state.local_workspace.conn.lock() {
+                            let now = now_iso8601();
+                            let targets: Vec<String> = if project_id.is_empty() {
+                                conn.prepare(
+                                    "SELECT id FROM local_kg_claims
+                                     WHERE scope_kind = 'project' AND derived_from_claim_id = ?1 AND status != 'superseded'",
+                                )
+                                .ok()
+                                .and_then(|mut s| {
+                                    s.query_map(params![claim_id], |r| r.get::<_, String>(0))
+                                        .ok()
+                                        .map(|rows| rows.flatten().collect())
+                                })
+                                .unwrap_or_default()
+                            } else {
+                                conn.prepare(
+                                    "SELECT id FROM local_kg_claims
+                                     WHERE scope_kind = 'project' AND scope_id = ?1 AND derived_from_claim_id = ?2 AND status != 'superseded'",
+                                )
+                                .ok()
+                                .and_then(|mut s| {
+                                    s.query_map(params![project_id, claim_id], |r| r.get::<_, String>(0))
+                                        .ok()
+                                        .map(|rows| rows.flatten().collect())
+                                })
+                                .unwrap_or_default()
+                            };
+                            if let Some(first) = targets.first() {
+                                revoked_proj_cid = first.clone();
+                            }
+                            for tcid in targets {
+                                let _ = conn.execute(
+                                    "UPDATE local_kg_claims SET status = 'superseded', updated_at = ?1 WHERE id = ?2",
+                                    params![now, tcid],
+                                );
+                                let _ = conn.execute(
+                                    "DELETE FROM local_kg_claims_fts WHERE claim_id = ?1",
+                                    params![tcid],
+                                );
+                                let _ = conn.execute(
+                                    "UPDATE local_kg_edges SET status = 'invalidated' WHERE src_id = ?1 OR dst_id = ?1",
+                                    params![tcid],
+                                );
+                            }
+                        }
                         return Some(
-                            Json(json!({ "projectClaimId": format!("kg-proj-{claim_id}") }))
+                            Json(json!({ "projectClaimId": revoked_proj_cid }))
                                 .into_response(),
                         );
+                    }
+                    (&Method::POST, "forget") => {
+                        let _ = read_json_body(req).await;
+                        let outcome = state
+                            .local_workspace
+                            .conn
+                            .lock()
+                            .map_err(|_| "DB_LOCK".to_string())
+                            .and_then(|conn| forget_personal_claim(&conn, claim_id));
+                        return match outcome {
+                            Ok((src_ids, proj_ids)) => Some(
+                                Json(json!({
+                                    "claimId": claim_id,
+                                    "revokedSourceClaimIds": src_ids,
+                                    "revokedSharedProjectIds": proj_ids
+                                }))
+                                .into_response(),
+                            ),
+                            Err(code) if code == "KG_CLAIM_NOT_FOUND" => Some(json_err(
+                                StatusCode::NOT_FOUND,
+                                "KG_CLAIM_NOT_FOUND",
+                                "personal claim not found",
+                            )),
+                            Err(e) => Some(json_err(StatusCode::INTERNAL_SERVER_ERROR, "KG_FORGET_FAILED", &e)),
+                        };
                     }
                     (&Method::PUT, "goal") => {
                         let body = match read_json_body(req).await {
@@ -1606,6 +1708,9 @@ pub(crate) async fn handle_knowledge_graph_routes(
                 if dismissed {
                     return Some(Json(json!({ "dismissed": true, "items": [] })).into_response());
                 }
+                if is_personal_memory_paused(state) {
+                    return Some(Json(json!({ "dismissed": false, "items": [] })).into_response());
+                }
                 let items: Vec<Value> = state
                     .local_workspace
                     .conn
@@ -2045,12 +2150,15 @@ async fn handle_edge_kg_routes(
             let project_id = body.get("projectId").and_then(|v| v.as_str());
             let top_k = body.get("topK").and_then(|v| v.as_u64()).unwrap_or(8) as usize;
 
+            let paused = is_personal_memory_paused(state);
             let items = state
                 .local_workspace
                 .conn
                 .lock()
                 .ok()
-                .and_then(|conn| recall_hybrid(&conn, query, None, thread_id, project_id, top_k).ok())
+                .and_then(|conn| {
+                    recall_hybrid_with_pause(&conn, query, None, thread_id, project_id, top_k, paused).ok()
+                })
                 .unwrap_or_default();
             Some(Json(json!({ "ok": true, "items": items })).into_response())
         }

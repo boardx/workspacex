@@ -1,4 +1,5 @@
 "use client";
+import { forgetPersonalClaimDirect } from "@/lib/knowledge-graph-api";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -87,8 +88,17 @@ export function AboutMe({
   };
   const forget = (c: Claim) => {
     const steps = forgetPlan(c, byClaim.get(c.id) ?? []);
-    if (steps === null) return;
-    void run(c.id, () => forgetFromBrain(steps), (fresh) => (fresh.claims.some((x) => x.id === c.id) ? "still-live" : null));
+    void run(
+      c.id,
+      async () => {
+        if (steps !== null) {
+          await forgetFromBrain(steps);
+        } else {
+          await forgetPersonalClaimDirect(c.id);
+        }
+      },
+      (fresh) => (fresh.claims.some((x) => x.id === c.id) ? "still-live" : null),
+    );
   };
   const link = (c: Claim, goalId: string) => {
     void run(c.id, async () => { await setGoalLink(c.id, goalId === NO_GOAL ? null : goalId); });
@@ -97,7 +107,7 @@ export function AboutMe({
   const item = (c: Claim, nested: boolean) => {
     const from = byClaim.get(c.id) ?? [];
     const isEditing = editing?.claimId === c.id;
-    const canForget = forgetPlan(c, from) !== null;
+    const canForget = true;
     const doing = c.kind === "decision" || c.kind === "todo";
     const children = view.childrenOf.get(c.id) ?? [];
     return (

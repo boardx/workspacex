@@ -44,6 +44,7 @@ import { PgKgProjectIngestion } from "../infrastructure/knowledge-graph/pg-kg-pr
 import { PgKgConflict } from "../infrastructure/knowledge-graph/pg-kg-conflict";
 import { PgKgAutoCopy } from "../infrastructure/knowledge-graph/pg-kg-auto-copy";
 import { PgKgProfile } from "../infrastructure/knowledge-graph/pg-kg-profile";
+import { PgPersonalMemoryLifecycle } from "../infrastructure/knowledge-graph/pg-personal-memory-lifecycle";
 import { PgSessionBriefing } from "../infrastructure/knowledge-graph/pg-session-briefing";
 import { PgPersonalProjectScope } from "../infrastructure/knowledge-graph/pg-personal-project-scope";
 import { KG_PERSONAL_PROJECT_SCOPE_PORT } from "../application/knowledge-graph/personal-project-scope";
@@ -57,7 +58,7 @@ import {
   PgPersonalProjectBriefStore,
 } from "../infrastructure/knowledge-graph/pg-personal-project-brief";
 import { ModelGoalLinker } from "../infrastructure/knowledge-graph/model-goal-linker";
-import { KG_GOAL_LINK_PORT, KG_GOAL_LINK_PROPOSER_PORT, KG_SESSION_BRIEFING_PORT } from "../application/knowledge-graph/profile-ports";
+import { KG_GOAL_LINK_PORT, KG_GOAL_LINK_PROPOSER_PORT, KG_PERSONAL_MEMORY_LIFECYCLE_PORT, KG_SESSION_BRIEFING_PORT } from "../application/knowledge-graph/profile-ports";
 import { PgMemoryCard } from "../infrastructure/knowledge-graph/pg-memory-card";
 import { PgCitationCorrection } from "../infrastructure/knowledge-graph/pg-citation-correction";
 import { CITATION_CORRECTION_PORT, CLAIM_EXPIRY_PORT } from "../application/knowledge-graph/citation-ports";
@@ -126,6 +127,7 @@ export const kernelKnowledgeRetrievalProviders: Provider[] = [
       inject: [MODEL_CALL_PORT, KG_EXTRACTION_MODEL_CONFIG, LOGGER_PORT],
     },
   { provide: KG_SESSION_BRIEFING_PORT, useFactory: (db: DatabasePort) => new PgSessionBriefing(db), inject: [DATABASE_PORT] },
+  { provide: KG_PERSONAL_MEMORY_LIFECYCLE_PORT, useFactory: (db: DatabasePort) => new PgPersonalMemoryLifecycle(db), inject: [DATABASE_PORT] },
   { provide: KG_PERSONAL_PROJECT_SCOPE_PORT, useFactory: (db: DatabasePort) => new PgPersonalProjectScope(db), inject: [DATABASE_PORT] },
   {
     provide: KG_PERSONAL_PROJECT_BRIEF_STORE_PORT,

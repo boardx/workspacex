@@ -699,6 +699,18 @@ export const KgReasoningChain = z.object({
 }).strict();
 export type KgReasoningChain = z.infer<typeof KgReasoningChain>;
 
+export const KgPersonalMemorySetting = z.object({
+  paused: z.boolean(),
+}).strict();
+export type KgPersonalMemorySetting = z.infer<typeof KgPersonalMemorySetting>;
+
+export const KgForgetPersonalClaimResult = z.object({
+  claimId: z.string(),
+  revokedSourceClaimIds: z.array(z.string()),
+  revokedSharedProjectIds: z.array(z.string()),
+}).strict();
+export type KgForgetPersonalClaimResult = z.infer<typeof KgForgetPersonalClaimResult>;
+
 /** 大脑页最多列出的会话数（按最近活动倒序）。 */
 export const KG_BRAIN_THREADS_LIMIT = 50;
 
@@ -1608,9 +1620,42 @@ export const knowledgeGraph = {
       edges: z.array(KgEdge),
       /** issue #4302：被改口取代的旧记忆，各自挂在取代它的活记忆下（折叠显示）；撤回 / 忘掉的不在里面 */
       replaced: z.array(KgPersonalReplacedClaim),
+      /** PB10（#8947）：本人当前组织是否暂停了个人记忆读写（暂停期间主动打开 /brain 仍可浏览既有列表）。可选以兼容旧响应。 */
+      paused: z.boolean().optional(),
     }).strict(),
     /** 调用者不是（或已不是）当前组织成员（HTTP 403）。空间里没有内容不是错误，返回空。 */
     err: ["KG_NOT_VISIBLE"] as const,
+  },
+
+  /**
+   * PB10（#8947 / UC-PB-02）：读取本人当前组织的个人记忆「暂停读写」开关。
+   * 暂停期间对话召回、开场简报不读取个人记忆，抽取链路不新增个人记忆；主动打开 /brain 查看不受影响。
+   */
+  getPersonalMemorySetting: {
+    method: "GET", path: "/knowledge-graph/personal/setting",
+    in: z.object({}).strict(),
+    out: KgPersonalMemorySetting,
+    err: ["KG_NOT_VISIBLE"] as const,
+  },
+
+  /** PB10（#8947 / UC-PB-02）：切换本人当前组织的个人记忆「暂停读写」开关（人的动作，Agent 身份拒绝）。 */
+  setPersonalMemorySetting: {
+    method: "PUT", path: "/knowledge-graph/personal/setting",
+    in: KgPersonalMemorySetting,
+    out: KgPersonalMemorySetting,
+    err: ["KG_NOT_VISIBLE", "KG_ACTOR_NOT_HUMAN"] as const,
+  },
+
+  /**
+   * PB10（#8947 / UC-PB-02 / I-PB-9）：直接忘掉本人个人空间的一条记忆（含无来源会话的手动条目）。
+   * 立即以 `user_forgotten` 墓碑失效该条目及其本人私聊来源条目（已分享到项目的副本由触发器同步撤回），
+   * 新会话、冷重启、重新索引与向量重建均永久不再引用或复活。
+   */
+  forgetPersonalClaim: {
+    method: "POST", path: "/knowledge-graph/personal/claims/:claimId/forget",
+    in: z.object({ claimId: z.string() }).strict(),
+    out: KgForgetPersonalClaimResult,
+    err: ["KG_NOT_VISIBLE", "KG_CLAIM_NOT_FOUND", "KG_ACTOR_NOT_HUMAN"] as const,
   },
 
   /**

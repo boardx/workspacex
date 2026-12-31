@@ -1472,7 +1472,7 @@ async fn handle_chat_and_plan_routes(
             if let Err(err) = saved {
                 return Some(err.into_response());
             }
-            let extraction_on = {
+            let (extraction_on, is_project_thread) = {
                 let dep_on = state
                     .local_workspace
                     .get_kv("kg.deployment_extraction_enabled")
@@ -1483,55 +1483,65 @@ async fn handle_chat_and_plan_routes(
                     .get_kv("kg.org_extraction_enabled")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(true);
-                let project_chat_allowed = state
+                let proj_opt = state
                     .local_workspace
                     .conn
                     .lock()
                     .ok()
                     .and_then(|conn| {
-                        let pid: Option<String> = conn
-                            .query_row(
-                                "SELECT project_id FROM local_chat_threads WHERE thread_id = ?1",
-                                [thread_id],
-                                |r| r.get(0),
-                            )
-                            .optional()
-                            .ok()
-                            .flatten()?;
-                        let raw: String = conn
-                            .query_row(
-                                "SELECT allowed_sources_json FROM local_projects WHERE project_id = ?1",
-                                [pid],
-                                |r| r.get(0),
-                            )
-                            .optional()
-                            .ok()
-                            .flatten()?;
-                        let sources: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
-                        Some(sources.iter().any(|s| s == "chat"))
+                        conn.query_row(
+                            "SELECT project_id FROM local_chat_threads WHERE thread_id = ?1",
+                            [thread_id],
+                            |r| r.get::<_, Option<String>>(0),
+                        )
+                        .optional()
+                        .ok()
+                        .flatten()
                     })
-                    .unwrap_or(true);
-                dep_on && org_on && project_chat_allowed
+                    .flatten()
+                    .filter(|p| !p.trim().is_empty());
+                let project_chat_allowed = match proj_opt.as_deref() {
+                    Some(pid) => state
+                        .local_workspace
+                        .conn
+                        .lock()
+                        .ok()
+                        .and_then(|conn| {
+                            let raw: String = conn
+                                .query_row(
+                                    "SELECT allowed_sources_json FROM local_projects WHERE project_id = ?1",
+                                    [pid],
+                                    |r| r.get(0),
+                                )
+                                .optional()
+                                .ok()
+                                .flatten()?;
+                            let sources: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
+                            Some(sources.iter().any(|s| s == "chat"))
+                        })
+                        .unwrap_or(true),
+                    None => true,
+                };
+                (dep_on && org_on && project_chat_allowed, proj_opt.is_some())
             };
-            if extraction_on {
-                let kg_state = state.clone();
-                let kg_tid = thread_id.to_string();
-                let kg_mid = msg_id.clone();
-                let kg_text = text.to_string();
-                tokio::spawn(async move {
-                    let _ = crate::local_kg_governor::ingest_text_into_local_kg(
-                        &kg_state,
-                        "chat_session",
-                        &kg_tid,
-                        "chat_message",
-                        &kg_mid,
-                        "",
-                        &kg_text,
-                        false,
-                        false,
-                    )
-                    .await;
-                });
+            let personal_paused = state
+                .local_workspace
+                .get_kv("kg.personal_memory_paused")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            if extraction_on && (is_project_thread || !personal_paused) {
+                let _ = crate::local_kg_governor::ingest_text_into_local_kg(
+                    state,
+                    "chat_session",
+                    thread_id,
+                    "chat_message",
+                    &msg_id,
+                    "",
+                    text,
+                    false,
+                    false,
+                )
+                .await;
             }
             return Some(
                 (StatusCode::CREATED, Json(json!({ "message": message, "agentRunId": run_id, "runStatus": "queued" })))
