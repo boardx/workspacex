@@ -65,9 +65,45 @@ function instrument() {
     screens.add(stream.getVideoTracks()[0]);
     return stream;
   };
-  const getMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  // Keep synthetic sound continuous. A fake device that beeps intermittently
+  // can miss an entire sampling window on a busy software-rendering host.
+  let audioContext;
+  const context = () => audioContext ??= new AudioContext();
+  const meters = new Map();
+  const samples = new Float32Array(512);
+  function soundCount(track) {
+    if (!meters.has(track)) {
+      const ctx = context();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = samples.length;
+      const silent = ctx.createGain();
+      silent.gain.value = 0;
+      ctx.createMediaStreamSource(new MediaStream([track])).connect(analyser).connect(silent).connect(ctx.destination);
+      meters.set(track, { analyser, sound: 0 });
+    }
+    return meters.get(track).sound;
+  }
+  setInterval(() => {
+    for (const [track, meter] of meters) {
+      if (track.muted || track.readyState !== "live") continue;
+      meter.analyser.getFloatTimeDomainData(samples);
+      const power = samples.reduce((sum, n) => sum + n * n, 0) / samples.length;
+      if (power > 1e-8) meter.sound++;
+    }
+  }, 200);
   navigator.mediaDevices.getUserMedia = async (options) => {
-    if (!options.video) return getMedia(options);
+    if (!options.video) {
+      const ctx = context();
+      await ctx.resume();
+      const oscillator = ctx.createOscillator();
+      const sink = ctx.createMediaStreamDestination();
+      const volume = ctx.createGain();
+      volume.gain.value = 0.12;
+      oscillator.frequency.value = 520;
+      oscillator.connect(volume).connect(sink);
+      oscillator.start();
+      return sink.stream;
+    }
     const source = document.querySelector(".mp-preview .ax-portrait canvas");
     const still = await createImageBitmap(source);
     const stream = capture(400, 8, (ctx, n) => {
@@ -102,9 +138,11 @@ function instrument() {
     const frames = video && !video.paused && video.videoWidth ? video.getVideoPlaybackQuality().totalVideoFrames : 0;
     const playing = [...document.querySelectorAll("audio")].filter(a =>
       a.srcObject && !a.paused && !a.muted && a.currentTime > 0 && a.volume > 0);
-    const tracks = new Set(playing.map(a => a.srcObject.getAudioTracks()[0]?.id));
+    const tracks = new Set(playing.map(a => a.srcObject.getAudioTracks()[0]));
     const playback = playing.length === 2 && tracks.size === 2 && !tracks.has(undefined);
-    return { connected, audio, playback, outgoing, frames, motion, cameraPublished };
+    // Sort by local track identity for stable comparisons. IDs never leave the page.
+    const sound = playback ? [...tracks].sort((a, b) => a.id.localeCompare(b.id)).map(soundCount) : [];
+    return { connected, audio, playback, sound, outgoing, frames, motion, cameraPublished };
   };
 }
 
@@ -131,7 +169,7 @@ async function waitMedia(pages, shared) {
   do {
     const stats = await measure(pages);
     if (stats.some(s => s.cameraPublished)) throw new Error("camera");
-    if (stats.every((s, i) => s.connected === 2 && s.playback && s.audio.length === 2 && s.audio.every(v => v > 0)
+    if (stats.every((s, i) => s.connected === 2 && s.playback && s.sound.every(n => n > 0) && s.audio.length === 2 && s.audio.every(v => v > 0)
         && s.outgoing === (shared && !i ? 2 : 0) && (!i || (s.motion > 0 && (s.frames > 0) === shared)))) {
       console.log("ready", { shared, ms: Date.now() - start });
       return stats;
@@ -218,7 +256,7 @@ async function verify(browser) {
     for (const [i, end] of after.entries()) {
       const start = before[i];
       if (end.cameraPublished || !end.playback || end.connected !== 2 || end.audio.length !== 2 ||
-          end.audio.some((n, j) => n <= start.audio[j]) ||
+          end.audio.some((n, j) => n <= start.audio[j]) || end.sound.some((n, j) => n <= start.sound[j]) ||
           (i && (end.motion <= start.motion || end.frames <= start.frames))) throw new Error();
     }
     step = "stop sharing";
