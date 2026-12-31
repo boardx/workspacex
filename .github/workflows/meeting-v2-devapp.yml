@@ -1,0 +1,94 @@
+name: meeting-v2-devapp
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Deployed develop commit (full SHA)
+        type: string
+        required: true
+      tag:
+        description: Immutable devapp image tag (run-attempt)
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  tools:
+    if: github.repository == 'boardx/workspacex' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.bundle.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4.4.0
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Package just the reviewed browser probe, version reader and pinned driver
+        id: bundle
+        env:
+          SOURCE: ${{ inputs.source }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE" =~ ^[a-f0-9]{40}$ && "$TAG" =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]]
+          node --check apps/web/scripts/meeting-load/devapp.mjs
+          mkdir -p "$RUNNER_TEMP/probe/node_modules"
+          cp -RL apps/web/node_modules/playwright-core "$RUNNER_TEMP/probe/node_modules/"
+          cp --parents apps/web/scripts/meeting-load/devapp.mjs apps/web/e2e/support/devapp-aidt-auth-readonly.mjs "$RUNNER_TEMP/probe/"
+          cp scripts/image-release-host-permissions.py "$RUNNER_TEMP/probe/"
+          tar -czf "$RUNNER_TEMP/meeting-tools.tgz" -C "$RUNNER_TEMP/probe" .
+          echo "digest=$(sha256sum "$RUNNER_TEMP/meeting-tools.tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: meeting-tools-${{ github.run_id }}
+          path: ${{ runner.temp }}/meeting-tools.tgz
+          retention-days: 1
+          if-no-files-found: error
+  devapp:
+    if: github.repository == 'boardx/workspacex' && github.ref == 'refs/heads/develop'
+    needs: tools
+    environment: devapp
+    runs-on: [self-hosted, linux, x64, workspacex]
+    timeout-minutes: 12
+    concurrency:
+      group: meeting-v2-devapp
+      cancel-in-progress: false
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: meeting-tools-${{ github.run_id }}
+          path: ${{ runner.temp }}
+      - name: Verify deployed identity, three browsers and teardown
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        env:
+          DIGEST: ${{ needs.tools.outputs.digest }}
+          TARGET_ENVIRONMENT: devapp
+          AIDT_RELEASE_SOURCE: ${{ inputs.source }}
+          AIDT_RELEASE_TAG: ${{ inputs.tag }}
+          DEBUG: ''
+          PWDEBUG: ''
+          NODE_DEBUG: ''
+          NODE_OPTIONS: ''
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          echo "$DIGEST  meeting-tools.tgz" | sha256sum -c -
+          probe=$(mktemp -d "$RUNNER_TEMP/meeting-v2.XXXXXXXX")
+          trap 'rm -rf -- "$probe"' EXIT
+          tar -xzf meeting-tools.tgz -C "$probe"
+          cd "$probe"
+          export PLAYWRIGHT_BROWSERS_PATH="$probe/browsers"
+          node node_modules/playwright-core/cli.js install chromium --only-shell
+          node apps/web/scripts/meeting-load/devapp.mjs

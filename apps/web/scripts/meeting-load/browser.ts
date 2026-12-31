@@ -1,10 +1,12 @@
 import { MeetingMedia, type MeetingMediaState } from "../../lib/workspace-messaging/meeting-media";
 import type { WorkspaceMessagingEvent } from "../../lib/workspace-messaging/yjs-client";
 
-type Input = { id: string; room: string; camera: boolean; servers: RTCIceServer[] };
+type Input = { id: string; room: string; camera: boolean; servers: RTCIceServer[]; avatar?: boolean };
 type Payload = Record<string, unknown>;
 type Kind = "audio" | "camera" | "screen";
 export type MemberSample = {
+  motion?: Record<string, number>;
+  cameraPublished?: boolean;
   id: string; connected: number; created: number; relay: number; hidden: boolean; reconnect: boolean;
   tracks: Array<{
     from: string; kind: Kind; key: string; bytes: number; units: number; lost: number; packets: number; freezes: number;
@@ -117,6 +119,7 @@ export async function start(input: Input): Promise<void> {
   navigator.mediaDevices.getDisplayMedia = async () => picture(true);
   session = new MeetingMedia({
     roomId, meetingId: roomId, selfId: id, onChange: render,
+    ...(input.avatar && { avatarV2: true as const, avatarPreset: "designer" }),
     iceServers: relay ? async () => input.servers : undefined,
     client: {
       connectionState: "connected",
@@ -144,8 +147,20 @@ export async function start(input: Input): Promise<void> {
   tone.connect(gain).connect(sink);
   tone.start();
   const stream = sink.stream;
-  if (input.camera) stream.addTrack(picture(false).getVideoTracks()[0]!);
+  if (input.camera || input.avatar) stream.addTrack(picture(false).getVideoTracks()[0]!);
   await session.start(stream, [id]);
+  const motion = session.avatar;
+  if (motion) {
+    // Exercise the real data channel with synthetic AXMC inputs, without running six ML models.
+    const bytes = new Uint8Array(58);
+    bytes.set([0xa2, 0, 0, 128, 128, 128]);
+    animations.add(window.setInterval(() => {
+      const sequence = motion.nextSequence();
+      new DataView(bytes.buffer).setUint16(1, sequence, true);
+      bytes[6 + 25] = sequence % 256;
+      motion.publish(bytes.buffer);
+    }, 67));
+  }
 }
 
 export function sync(ids: string[]): void {
@@ -213,6 +228,17 @@ export async function sample(): Promise<MemberSample> {
     reconnect: !!state.reconnectNeeded, tracks: [], outbound: [],
   };
   const sources = new Map<MediaStreamTrack, { from: string; kind: Kind }>();
+  const avatar = session?.avatar;
+  if (avatar) {
+    result.motion = {};
+    for (const from of state.remote.keys()) {
+      const sample = avatar.read(from, performance.now());
+      if (sample.preset === "designer" && sample.pose) result.motion[from] = sample.pose.sequence;
+    }
+    const screen = state.localScreen?.getVideoTracks()[0];
+    result.cameraPublished = [...peers.keys()].some(pc =>
+      pc.getSenders().some(sender => sender.track?.kind === "video" && sender.track !== screen));
+  }
   for (const [from, stream] of state.remote) {
     for (const track of stream.getTracks()) sources.set(track, { from, kind: track.kind === "audio" ? "audio" : "camera" });
   }

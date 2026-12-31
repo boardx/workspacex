@@ -1,0 +1,265 @@
+// One QA-created devapp meeting, two isolated guest contexts. Never log Playwright
+// exceptions, invitation URLs, storage, request bodies, browser output or images.
+import { chromium } from "playwright-core";
+import { execFileSync } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
+import { ORIGIN, readQaCredentials } from "../../e2e/support/devapp-aidt-auth-readonly.mjs";
+
+const presets = ["designer", "host", "architect"];
+const home = ORIGIN + "/workspace/meetings";
+const stage = (page) => page.getByTestId("meeting-stage");
+let step = "release";
+function release() {
+  // Use the same immutable image/role checks as the other live devapp acceptance job.
+  const python = [
+    "import runpy,sys",
+    "result=runpy.run_path('image-release-host-permissions.py')['aidt_exact_release']()",
+    "print(result.get('reason',result['status']))",
+    "sys.exit(0 if result['status']=='OBSERVED' else 1)",
+  ].join("\n");
+  execFileSync("/usr/bin/python3", ["-I", "-B", "-c", python], {
+    timeout: 30000, stdio: ["ignore", "inherit", "ignore"],
+    env: { PATH: "/usr/bin:/bin", TARGET_ENVIRONMENT: "devapp",
+      AIDT_RELEASE_SOURCE: process.env.AIDT_RELEASE_SOURCE, AIDT_RELEASE_TAG: process.env.AIDT_RELEASE_TAG },
+  });
+}
+
+// Installs only synthetic inputs and passive RTC counters. No signal or API mocks.
+function instrument() {
+  const pcs = new Set();
+  const screens = new WeakSet();
+  let motion = 0, cameraPublished = false;
+  window.RTCPeerConnection = class extends RTCPeerConnection {
+    constructor(config) {
+      super(config);
+      pcs.add(this);
+    }
+    createDataChannel(...args) {
+      const dc = super.createDataChannel(...args);
+      if (dc.label === "axmc-v1") dc.addEventListener("message", ({ data }) => {
+        if (data?.byteLength === 58 && new Uint8Array(data)[0] === 0xa2) motion++;
+      });
+      return dc;
+    }
+  };
+  function capture(size, fps, draw) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const context = canvas.getContext("2d");
+    const stream = canvas.captureStream(fps);
+    let n = 0;
+    draw(context, n++);
+    const timer = setInterval(() => {
+      if (!stream.active) return clearInterval(timer);
+      draw(context, n++);
+    }, 1000 / fps);
+    return stream;
+  }
+  navigator.mediaDevices.getDisplayMedia = async () => {
+    const stream = capture(480, 10, (ctx, n) => {
+      ctx.fillStyle = "#185270";
+      ctx.fillRect(0, 0, 480, 480);
+      ctx.fillStyle = "#fafafa";
+      ctx.fillRect(n * 8 % 440, 200, 40, 60);
+    });
+    screens.add(stream.getVideoTracks()[0]);
+    return stream;
+  };
+  const getMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async (options) => {
+    if (!options.video) return getMedia(options);
+    const source = document.querySelector(".mp-preview .ax-portrait canvas");
+    const still = await createImageBitmap(source);
+    const stream = capture(400, 8, (ctx, n) => {
+      ctx.fillStyle = "#dedede";
+      ctx.fillRect(0, 0, 400, 400);
+      ctx.drawImage(still, 5 * Math.sin(n / 4), 0, 400, 400);
+    });
+    stream.oninactive = () => still.close();
+    return stream;
+  };
+  const checkVideo = () => {
+    for (const pc of pcs) for (const { track } of pc.getSenders()) {
+      if (track?.kind === "video" && !screens.has(track)) cameraPublished = true;
+    }
+  };
+  setInterval(checkVideo, 250);
+  window.measureMeeting = async () => {
+    checkVideo();
+    const audio = [];
+    let connected = 0, outgoing = 0;
+    for (const pc of pcs) {
+      if (pc.connectionState !== "connected") continue;
+      connected++;
+      outgoing += pc.getSenders().filter(s => screens.has(s.track)).length;
+      for (const row of (await pc.getStats()).values()) {
+        if (row.type === "inbound-rtp" && row.kind === "audio") {
+          audio.push((row.totalSamplesReceived ?? 0) - (row.concealedSamples ?? 0));
+        }
+      }
+    }
+    const video = document.querySelector('.mt-tile[data-sharing="true"] video');
+    const frames = video && !video.paused && video.videoWidth ? video.getVideoPlaybackQuality().totalVideoFrames : 0;
+    const playing = [...document.querySelectorAll("audio")].filter(a =>
+      a.srcObject && !a.paused && !a.muted && a.currentTime > 0 && a.volume > 0);
+    const tracks = new Set(playing.map(a => a.srcObject.getAudioTracks()[0]?.id));
+    const playback = playing.length === 2 && tracks.size === 2 && !tracks.has(undefined);
+    return { connected, audio, playback, outgoing, frames, motion, cameraPublished };
+  };
+}
+
+async function enter(page, index) {
+  const lobby = page.getByTestId("meeting-lobby");
+  await lobby.locator(".ax-chooser select").selectOption(presets[index]);
+  await lobby.locator('canvas[data-preset="' + presets[index] + '"]').waitFor();
+  await lobby.getByTestId("meeting-display-name").fill("QA V2 " + (index + 1));
+  await lobby.getByTestId("lobby-mic").click();
+  await lobby.locator('[data-testid="lobby-mic"][aria-pressed="true"]').waitFor();
+  if (!index) {
+    await lobby.getByTestId("lobby-cam").click();
+    await lobby.getByText("本机动捕中", { exact: true }).waitFor();
+  }
+  await page.getByTestId("join-meeting").click();
+}
+
+async function measure(pages) {
+  return Promise.all(pages.map(p => p.evaluate(() => window.measureMeeting())));
+}
+
+async function waitMedia(pages, shared) {
+  const start = Date.now();
+  do {
+    const stats = await measure(pages);
+    if (stats.some(s => s.cameraPublished)) throw new Error("camera");
+    if (stats.every((s, i) => s.connected === 2 && s.playback && s.audio.length === 2 && s.audio.every(v => v > 0)
+        && s.outgoing === (shared && !i ? 2 : 0) && (!i || (s.motion > 0 && (s.frames > 0) === shared)))) {
+      console.log("ready", { shared, ms: Date.now() - start });
+      return stats;
+    }
+    await sleep(1000);
+  } while (Date.now() - start < 40000);
+  console.log("media counters", await measure(pages));
+  throw new Error("media");
+}
+
+async function verify(browser) {
+  step = "QA credentials";
+  const credentials = readQaCredentials();
+  const pages = [];
+  for (let i = 0; i < presets.length; i++) {
+    const page = await browser.newPage({
+      locale: "zh-CN", viewport: { width: 1100, height: 780 }, serviceWorkers: "block",
+      permissions: ["camera", "microphone"],
+    });
+    page.setDefaultTimeout(35000);
+    await page.route("**/*", route => new URL(route.request().url()).origin === ORIGIN
+      ? route.continue() : route.abort());
+    await page.addInitScript(instrument);
+    pages.push(page);
+  }
+  const [host, first, second] = pages;
+  step = "QA login";
+  await host.goto(ORIGIN + "/login?next=%2Fworkspace%2Fmeetings", { waitUntil: "domcontentloaded" });
+  await host.getByTestId("login-email").fill(credentials.email);
+  await host.getByTestId("login-password").fill(credentials.password);
+  const login = host.waitForResponse(r => r.url() === ORIGIN + "/api/auth/login" && r.request().method() === "POST").catch(() => undefined);
+  await host.getByTestId("login-submit").click();
+  const response = await login;
+  if (!response) throw new Error();
+  console.log("login status", response.status());
+  if (!response.ok()) throw new Error();
+  await host.waitForFunction(() => !!localStorage.getItem("wsx.sessionToken"));
+  await host.waitForURL(url => url.pathname !== "/login", { waitUntil: "domcontentloaded" });
+  if (new URL(host.url()).pathname !== "/workspace/meetings") await host.goto(home);
+  step = "V2 preview and local face inference";
+  await host.getByTestId("open-quick").waitFor();
+  await host.getByTestId("open-quick-v2").click();
+  let meetingId;
+  try {
+    const started = host.waitForResponse(r => r.url() === ORIGIN + "/api/messaging/meetings/instant" &&
+      r.request().method() === "POST").catch(() => undefined);
+    await enter(host, 0);
+    step = "create V2";
+    const created = await started;
+    if (!created?.ok()) throw new Error();
+    const room = await created.json();
+    if (!room.standalone || room.avatarV2 !== true || !/^[a-f0-9-]{36}$/.test(room.huddleId)) throw new Error();
+    meetingId = room.huddleId;
+    await stage(host).waitFor();
+    step = "invite";
+    await host.getByTestId("meeting-invite").click();
+    const link = new URL(await host.getByLabel("会议链接").inputValue());
+    if (link.origin !== ORIGIN || link.pathname !== "/m/" + Buffer.from(meetingId.replaceAll("-", ""), "hex").toString("base64url")) throw new Error();
+    const code = await host.locator(".mt-code b").innerText();
+    await host.getByRole("button", { name: "关闭", exact: true }).last().click();
+    step = "guest join by link and code";
+    await first.goto(link.href, { waitUntil: "domcontentloaded" });
+    await second.goto(home, { waitUntil: "domcontentloaded" });
+    await second.getByTestId("guest-code").fill(code);
+    await second.getByTestId("guest-preview").click();
+    await enter(first, 1);
+    await stage(first).waitFor();
+    await enter(second, 2);
+    await stage(second).waitFor();
+    step = "three distinct avatars";
+    for (const p of pages) for (const preset of presets) {
+      await stage(p).locator('canvas[data-preset="' + preset + '"]').waitFor();
+    }
+    step = "audio and motion";
+    await waitMedia(pages, false);
+    step = "share screen";
+    await host.getByTestId("meeting-share").click();
+    const before = await waitMedia(pages, true);
+    const at = Date.now();
+    await sleep(10000);
+    const after = await measure(pages);
+    const elapsed = (Date.now() - at) / 1000;
+    console.log("steady counters", { before, after, elapsed });
+    for (const [i, end] of after.entries()) {
+      const start = before[i];
+      if (end.cameraPublished || !end.playback || end.connected !== 2 || end.audio.length !== 2 ||
+          end.audio.some((n, j) => n <= start.audio[j]) ||
+          (i && (end.motion <= start.motion || end.frames <= start.frames))) throw new Error();
+    }
+    step = "stop sharing";
+    await host.getByTestId("meeting-share").click();
+    await Promise.all(pages.map(p => p.locator('.mt-tile[data-sharing="true"]').waitFor({ state: "detached" })));
+    await waitMedia(pages, false);
+    step = "end meeting";
+    await host.getByTestId("meeting-end").click();
+    await host.getByTestId("end-for-all").click();
+    await Promise.all(pages.map(p => stage(p).waitFor({ state: "detached" })));
+    meetingId = undefined;
+    step = "confirm release";
+    release();
+    console.log("PASS: devapp V2, 3 participants, 6 incoming audio paths, 2 avatar motion and screen receivers");
+  } finally {
+    // Clean up only this invocation's new, server-identified room after a failed step.
+    if (meetingId) {
+      const ok = await host.evaluate(async id => {
+        const response = await fetch("/api/messaging/meetings/" + id + "/end", {
+          method: "POST", headers: { "Content-Type": "application/json",
+            Authorization: "Bearer " + localStorage.getItem("wsx.sessionToken") }, body: "{}",
+        });
+        return response.ok;
+      }, meetingId).catch(() => false);
+      console.log("fallback end confirmed", ok);
+    }
+  }
+}
+
+let browser;
+try {
+  release();
+  step = "browser";
+  browser = await chromium.launch({ args: [
+    "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+    "--autoplay-policy=no-user-gesture-required",
+  ] });
+  await verify(browser);
+} catch {
+  console.error("V2 devapp failed at", step);
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+}

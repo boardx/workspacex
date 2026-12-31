@@ -5,18 +5,19 @@ export const profiles = {
   smoke: { people: 3, cameras: 3, rooms: 1 },
   grid4: { people: 4, cameras: 4, rooms: 1 },
   grid6: { people: 6, cameras: 6, rooms: 1 },
+  avatar6: { people: 6, cameras: 0, rooms: 1 },
   presenter8: { people: 8, cameras: 1, rooms: 1 },
   twin3: { people: 3, cameras: 3, rooms: 2 },
   weak3: { people: 3, cameras: 1, rooms: 1 },
 };
 export type Profile = keyof typeof profiles;
-export type Seat = { id: string; room: string; camera: boolean; host: boolean };
+export type Seat = { id: string; room: string; camera: boolean; host: boolean; avatar?: boolean };
 export function seats(profile: Profile): Seat[] {
   const plan = profiles[profile];
   return Array.from({ length: plan.rooms }, (_, r) => {
     const room = "room" + r;
     return Array.from({ length: plan.people }, (_, i) =>
-      ({ room, id: room + "-" + i, camera: i < plan.cameras, host: i === 0 }));
+      ({ room, id: room + "-" + i, camera: i < plan.cameras, host: i === 0, avatar: profile === "avatar6" }));
   }).flat();
 }
 
@@ -37,6 +38,8 @@ export function ready(members: MemberSample[], plan: Seat[], relay: boolean, sha
     const wanted = expected(seat, plan, sharing);
     const count = wanted.filter((t) => t.kind === "audio").length;
     return m && m.connected === count && m.relay === (relay ? count : 0) && !m.reconnect &&
+      (!seat.avatar || (!m.cameraPublished && wanted.filter((t) => t.kind === "audio").every(
+        ({ from }) => m.motion?.[from] !== undefined))) &&
       m.tracks.length === wanted.length && wanted.every(({ from, kind }) =>
         m.tracks.some((t) => t.kind === kind && t.from === from && t.bytes > 0 && t.units > 0));
   });
@@ -72,6 +75,12 @@ export function summarize(frames: Frame[], plan: Seat[], relay: boolean, sharing
   }
   for (const seat of plan) {
     for (const { from, kind } of expected(seat, plan, sharing)) {
+      if (seat.avatar && kind === "audio") {
+        const sequences = frames.map(f => f.members.find(m => m.id === seat.id)?.motion?.[from]);
+        if (sequences.some((seq, i) => seq === undefined || (i > 0 && seq === sequences[i - 1]))) {
+          failures.add(from + " → " + seat.id + " avatar stalled");
+        }
+      }
       const path = from + " → " + seat.id + " " + kind;
       let previous: Track | undefined;
       let bytes = 0, units = 0, lost = 0, packets = 0, freezes = 0, longestStallMs = 0;

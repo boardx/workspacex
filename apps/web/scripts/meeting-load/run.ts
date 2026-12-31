@@ -167,7 +167,8 @@ function report() {
   const lines = [
     "### Meeting load · " + profile + " · " + summary.status,
     "Local Chromium · " + machine.cores + " CPUs · " + machine.memoryMiB + " MiB · " + plan.length + " pages",
-    "All audio and cameras in " + joinedMs + " ms · all screen receivers in " + shareMs + " ms",
+    (profile === "avatar6" ? "Audio and 30 avatar paths in " : "All audio and cameras in ") +
+      joinedMs + " ms · all screen receivers in " + shareMs + " ms",
     "", "| Phase | Seconds | PC endpoints | Audio / camera / share | Min camera / share fps | RTT p95 ms | CPU p95 % | Min free MiB | Stats p95 ms |",
     "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
   ];
