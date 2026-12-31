@@ -1,73 +1,86 @@
-/** Capture a single frame. Never fall back to a different source after a user declines sharing. */
-export async function captureFeedback(signal: AbortSignal): Promise<HTMLCanvasElement> {
-  if (!navigator.mediaDevices?.getDisplayMedia) {
-    // Mobile browsers and some desktop webviews have no screen picker. Render the visible page only.
-    const { default: html2canvas } = await import("html2canvas");
-    signal.throwIfAborted();
-    return html2canvas(document.documentElement, {
-      x: window.scrollX,
-      y: window.scrollY,
-      width: window.innerWidth,
-      height: window.innerHeight,
-      scale: Math.min(window.devicePixelRatio, 2),
-      logging: false,
-      useCORS: true,
-      onclone(doc) {
-        doc.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach(input => { input.value = ""; });
-      },
-    });
-  }
-
-  const options = { video: true, audio: false, preferCurrentTab: true };
-  const stream = await navigator.mediaDevices.getDisplayMedia(options);
-  const video = document.createElement("video");
-  video.muted = true;
-  video.playsInline = true;
-  try {
-    signal.throwIfAborted();
-    video.srcObject = stream;
-    await new Promise<void>((resolve, reject) => {
-      const timer = window.setTimeout(() => finish(new Error("Screenshot timed out")), 10000);
-      const abort = () => finish(signal.reason);
-      function finish(error?: unknown) {
-        window.clearTimeout(timer);
-        signal.removeEventListener("abort", abort);
-        if (error) reject(error);
-        else resolve();
-      }
-      signal.addEventListener("abort", abort);
-      video.play().then(() => finish(), finish);
-    });
-    signal.throwIfAborted();
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const context = canvas.getContext("2d");
-    if (!context || !canvas.width || !canvas.height) throw new Error("Empty screenshot");
-    context.drawImage(video, 0, 0);
-    return canvas;
-  } finally {
-    stream.getTracks().forEach(track => track.stop());
-    video.srcObject = null;
-  }
-}
-
+/** Coordinates in CSS pixels relative to the visible viewport, before device scaling. */
 export type CaptureArea = { x: number; y: number; width: number; height: number };
 
-/** Only encode the selected pixels. Area coordinates are fractions of the displayed image. */
-export async function screenshotFile(frame: HTMLCanvasElement, area: CaptureArea | null): Promise<File> {
-  let image = frame;
-  if (area) {
-    image = document.createElement("canvas");
-    const x = Math.round(area.x * frame.width);
-    const y = Math.round(area.y * frame.height);
-    image.width = Math.round((area.x + area.width) * frame.width) - x;
-    image.height = Math.round((area.y + area.height) * frame.height) - y;
-    const context = image.getContext("2d");
-    if (!context || !image.width || !image.height) throw new Error("Empty selection");
-    context.drawImage(frame, x, y, image.width, image.height, 0, 0, image.width, image.height);
+// html2canvas 1.4 rejects modern computed colors (including color-mix results)
+// anywhere in the page. Convert those paints to sRGB in its private clone only.
+function normalizeColors(doc: Document) {
+  const view = doc.defaultView;
+  if (!view) return;
+  const colors = new Map<string, string>();
+  let pixel: CanvasRenderingContext2D | null = null;
+  function toRgb(value: string) {
+    const cached = colors.get(value);
+    if (cached) return cached;
+    pixel ??= doc.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    if (!pixel) return value;
+    pixel.clearRect(0, 0, 1, 1);
+    pixel.fillStyle = value;
+    pixel.fillRect(0, 0, 1, 1);
+    const [r, g, b, a = 255] = pixel.getImageData(0, 0, 1, 1).data;
+    const rgb = `rgba(${r}, ${g}, ${b}, ${a / 255})`;
+    colors.set(value, rgb);
+    return rgb;
   }
-  const blob = await new Promise<Blob | null>(resolve => image.toBlob(resolve, "image/png"));
-  if (!blob) throw new Error("Could not encode screenshot");
+  const properties = ["color", "background-color", "background-image", "box-shadow", "text-shadow",
+    "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "text-decoration-color"];
+  const changes: Array<() => void> = [];
+  doc.querySelectorAll<HTMLElement>("html, body, body *").forEach(element => {
+    const style = view.getComputedStyle(element);
+    for (const property of properties) {
+      const value = style.getPropertyValue(property);
+      const normalized = value.replace(/\b(?:color|oklch|oklab|lab|lch)\([^()]*\)/g, toRgb);
+      if (normalized !== value) changes.push(() => element.style.setProperty(property, normalized, "important"));
+    }
+  });
+  changes.forEach(apply => apply());
+}
+
+// The renderer draws a textarea as one line starting at its first character.
+// Let the cloned browser layout wrap and clip it to the actual visible lines.
+function preserveTextareas(doc: Document) {
+  const view = doc.defaultView;
+  if (!view) return;
+  doc.querySelectorAll("textarea").forEach(input => {
+    if (!input.offsetWidth || !input.offsetHeight) return;
+    const text = doc.createElement("div");
+    const style = view.getComputedStyle(input);
+    for (const name of Array.from(style)) text.style.setProperty(name, style.getPropertyValue(name));
+    text.style.overflow = "hidden";
+    text.textContent = input.value || input.placeholder;
+    if (!input.value) text.style.color = view.getComputedStyle(input, "::placeholder").color;
+    const { scrollLeft, scrollTop } = input;
+    input.replaceWith(text);
+    text.scrollLeft = scrollLeft;
+    text.scrollTop = scrollTop;
+  });
+}
+
+/** Render only the confirmed area. No screen-sharing session or intermediate full-screen image. */
+export async function captureFeedback(area: CaptureArea, signal: AbortSignal): Promise<File> {
+  signal.throwIfAborted();
+  if (area.width <= 0 || area.height <= 0) throw new Error("Empty selection");
+  const { default: html2canvas } = await import("html2canvas");
+  signal.throwIfAborted();
+  let frame: Element | null = null;
+  const canvas = await html2canvas(document.documentElement, {
+    x: window.scrollX + area.x,
+    y: window.scrollY + area.y,
+    width: area.width,
+    height: area.height,
+    scale: Math.min(window.devicePixelRatio, 2),
+    logging: false,
+    useCORS: true,
+    onclone(doc) {
+      frame = doc.defaultView?.frameElement ?? null;
+      signal.throwIfAborted();
+      doc.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach(input => { input.value = ""; });
+      normalizeColors(doc);
+      preserveTextareas(doc);
+    },
+  }).finally(() => frame?.remove()); // The library only cleans up after successful renders.
+  signal.throwIfAborted();
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
+  signal.throwIfAborted();
+  if (!blob?.size) throw new Error("Could not encode screenshot");
   return new File([blob], `feedback-${Date.now()}.png`, { type: blob.type });
 }

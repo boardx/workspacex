@@ -1,8 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import html2canvas from "html2canvas";
-import { captureFeedback, screenshotFile } from "@/components/feedback/capture-feedback";
+import { captureFeedback } from "@/components/feedback/capture-feedback";
 
 vi.mock("html2canvas", () => ({ default: vi.fn() }));
+
+const area = { x: 12, y: 24, width: 320, height: 180 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -10,66 +12,38 @@ afterEach(() => {
   vi.mocked(html2canvas).mockReset();
 });
 
-function mockDrawing() {
-  const drawImage = vi.fn();
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
-  return drawImage;
+function mockCanvas(blob: Blob | null = new Blob(["png"], { type: "image/png" })) {
+  const canvas = document.createElement("canvas");
+  vi.mocked(html2canvas).mockResolvedValue(canvas);
+  return vi.spyOn(canvas, "toBlob").mockImplementation(done => done(blob));
 }
 
-function mockPicker() {
-  const tracks = [{ stop: vi.fn() }, { stop: vi.fn() }];
-  const getDisplayMedia = vi.fn().mockResolvedValue({ getTracks: () => tracks });
+it("renders the selected page rectangle once, accounting for scroll without asking to share the screen", async () => {
+  const getDisplayMedia = vi.fn();
   vi.stubGlobal("navigator", { mediaDevices: { getDisplayMedia } });
-  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
-  vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(1080);
-  vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(720);
-  return { getDisplayMedia, tracks, play };
-}
+  vi.stubGlobal("scrollX", 100);
+  vi.stubGlobal("scrollY", 250);
+  vi.stubGlobal("devicePixelRatio", 3);
+  const encode = mockCanvas();
 
-it("captures one frame at the shared source resolution and releases every track before preview", async () => {
-  const { getDisplayMedia, tracks } = mockPicker();
-  const drawImage = mockDrawing();
-  const frame = await captureFeedback(new AbortController().signal);
-  expect(getDisplayMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: false, video: true }));
-  expect([frame.width, frame.height]).toEqual([1080, 720]);
-  expect(drawImage).toHaveBeenCalledTimes(1);
-  expect(drawImage).toHaveBeenCalledWith(expect.any(HTMLVideoElement), 0, 0);
-  for (const track of tracks) expect(track.stop).toHaveBeenCalledTimes(1);
+  const file = await captureFeedback(area, new AbortController().signal);
+
+  expect(getDisplayMedia).not.toHaveBeenCalled();
+  expect(html2canvas).toHaveBeenCalledTimes(1);
+  expect(html2canvas).toHaveBeenCalledWith(document.documentElement, expect.objectContaining({
+    x: 112, y: 274, width: 320, height: 180, scale: 2,
+  }));
+  expect(encode).toHaveBeenCalledTimes(1);
+  expect(encode).toHaveBeenCalledWith(expect.any(Function), "image/png");
+  expect(file).toBeInstanceOf(File);
+  expect(file.type).toBe("image/png");
+  expect(file.size).toBeGreaterThan(0);
 });
 
-it("does not substitute a page screenshot when the user cancels sharing", async () => {
-  const { getDisplayMedia } = mockPicker();
-  const declined = new DOMException("Cancelled", "NotAllowedError");
-  getDisplayMedia.mockRejectedValue(declined);
-  await expect(captureFeedback(new AbortController().signal)).rejects.toBe(declined);
-  expect(html2canvas).not.toHaveBeenCalled();
-});
-
-it("stops sharing on playback failure", async () => {
-  const { play, tracks } = mockPicker();
-  play.mockRejectedValue(new Error("Playback failed"));
-  await expect(captureFeedback(new AbortController().signal)).rejects.toThrow("Playback failed");
-  for (const track of tracks) expect(track.stop).toHaveBeenCalledTimes(1);
-});
-
-it("releases the stream even when the dialog closes while waiting for the first frame", async () => {
-  const { play, tracks } = mockPicker();
-  const controller = new AbortController();
-  play.mockImplementation(() => {
-    controller.abort();
-    return new Promise<void>(() => {});
-  });
-  await expect(captureFeedback(controller.signal)).rejects.toMatchObject({ name: "AbortError" });
-  for (const track of tracks) expect(track.stop).toHaveBeenCalledTimes(1);
-});
-
-it("falls back to the visible viewport without password values on devices lacking a picker", async () => {
-  vi.stubGlobal("navigator", {});
-  const frame = document.createElement("canvas");
-  vi.mocked(html2canvas).mockResolvedValue(frame);
-  expect(await captureFeedback(new AbortController().signal)).toBe(frame);
+it("clears password fields in the rendering clone", async () => {
+  mockCanvas();
+  await captureFeedback(area, new AbortController().signal);
   const options = vi.mocked(html2canvas).mock.calls[0]?.[1];
-  expect(options).toMatchObject({ width: window.innerWidth, height: window.innerHeight });
   const clone = document.implementation.createHTMLDocument();
   const input = clone.body.appendChild(clone.createElement("input"));
   input.type = "password";
@@ -78,23 +52,43 @@ it("falls back to the visible viewport without password values on devices lackin
   expect(input.value).toBe("");
 });
 
-it("encodes only the selected pixel rectangle as a PNG attachment", async () => {
-  const frame = document.createElement("canvas");
-  frame.width = 1200;
-  frame.height = 800;
-  const drawImage = mockDrawing();
-  const encode = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done, type) => {
-    done(new Blob(["png"], { type }));
-  });
-  const file = await screenshotFile(frame, { x: 0.25, y: 0.1, width: 0.5, height: 0.4 });
-  expect(drawImage).toHaveBeenCalledWith(frame, 300, 80, 600, 320, 0, 0, 600, 320);
-  expect(encode.mock.contexts[0]).toMatchObject({ width: 600, height: 320 });
-  expect(file).toBeInstanceOf(File);
-  expect(file.type).toBe("image/png");
+it("removes only its own temporary frame when rendering fails", async () => {
+  const other = document.body.appendChild(document.createElement("iframe"));
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  try {
+    vi.mocked(html2canvas).mockImplementationOnce(async (_, options) => {
+      const clone = frame.contentDocument!;
+      await options?.onclone?.(clone, clone.documentElement);
+      throw new Error("Render failed");
+    });
+    await expect(captureFeedback(area, new AbortController().signal)).rejects.toThrow("Render failed");
+    expect(frame.isConnected).toBe(false);
+    expect(other.isConnected).toBe(true);
+  } finally {
+    frame.remove();
+    other.remove();
+  }
 });
 
-it("rejects encoding failures instead of attaching an empty file", async () => {
-  const frame = document.createElement("canvas");
-  vi.spyOn(frame, "toBlob").mockImplementation(done => done(null));
-  await expect(screenshotFile(frame, null)).rejects.toThrow();
+it("never renders empty or cancelled selections", async () => {
+  const controller = new AbortController();
+  await expect(captureFeedback({ ...area, width: 0 }, controller.signal)).rejects.toThrow();
+  await expect(captureFeedback({ ...area, height: -1 }, controller.signal)).rejects.toThrow();
+  controller.abort();
+  await expect(captureFeedback(area, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+  expect(html2canvas).not.toHaveBeenCalled();
+});
+
+it("discards a screenshot cancelled while the PNG is being encoded", async () => {
+  const controller = new AbortController();
+  mockCanvas().mockImplementation(done => {
+    controller.abort();
+    done(new Blob(["png"], { type: "image/png" }));
+  });
+  await expect(captureFeedback(area, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+});
+
+it.each([null, new Blob([])])("rejects unusable PNG output (%s) instead of attaching an empty file", async blob => {
+  mockCanvas(blob);
+  await expect(captureFeedback(area, new AbortController().signal)).rejects.toThrow();
 });

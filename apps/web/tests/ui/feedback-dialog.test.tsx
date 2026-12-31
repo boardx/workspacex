@@ -621,10 +621,6 @@ describe("issue #2637 ④ / 2026-09-04 —— 录音状态与 chat composer 同�
     });
   }
 
-  // 2026-09-04 人类反馈：录音/转录体验要与 chat composer 看齐——本弹层不再自己攒一套
-  // 录音胶囊，而是直接复用 `ComposerVoiceControl`（唯一的麦克风入口，
-  // `chat-task-workbench-composer-mic`）+ `ComposerStatusBar`（底部状态栏，
-  // `feedback-voice-connecting`/`feedback-voice-listening`/`feedback-voice-stop` 等）。
   it("connecting 不假装在听；listening 音量条随真实 level；停止后进入 stopping/整理中", async () => {
     stubCaptureSupport();
     // 无会话会走本地录音。此用例验证已登录反馈弹窗的流式语音状态。
@@ -648,6 +644,9 @@ describe("issue #2637 ④ / 2026-09-04 —— 录音状态与 chat composer 同�
     try {
       openDialogFor({ kind: "product" });
       const mic = screen.getByTestId("chat-task-workbench-composer-mic");
+      const composer = screen.getByTestId("feedback-detail-composer");
+      expect(composer).toContainElement(screen.getByTestId("feedback-detail-input"));
+      expect(composer).toContainElement(mic);
       fireEvent.click(mic);
 
       // connecting：`open()` 还没 resolve，还没听到任何声音——底部状态栏必须说「正在连接」，
@@ -660,15 +659,16 @@ describe("issue #2637 ④ / 2026-09-04 —— 录音状态与 chat composer 同�
       await act(async () => { resolveOpen!({ stop }); await Promise.resolve(); });
       // 模拟真实采到的音量：此刻已进入 listening。
       act(() => { handlers!.onLevel?.(0.6); });
-      await screen.findByTestId("feedback-voice-listening");
+      expect(composer).toContainElement(await screen.findByTestId("chat-mic-listening"));
+      expect(screen.queryByTestId("feedback-voice-listening")).toBeNull();
+      expect(composer).toContainElement(screen.getByTestId("chat-task-workbench-composer-recording-pause"));
       expect(mic).not.toBeDisabled();
       expect(screen.getByTestId("chat-task-workbench-composer-recording-level")).toHaveAttribute("data-level", "0.600");
 
-      // 点状态栏的「停止」（`voice.finish`）：`stop()` 的 mock 随后异步 resolve
-      // `onFinished`，进入 stopping（这里合并展示为「AI 整理中」，因为紧接着就要把
-      // 转录交给 `structureFeedbackDraft`）。
-      fireEvent.click(screen.getByTestId("feedback-voice-stop"));
+      // 同一颗按钮结束录音，等待最后一段转录落定。
+      fireEvent.click(mic);
       await screen.findByTestId("feedback-voice-stopping");
+      expect(stop).toHaveBeenCalledTimes(1);
     } finally {
       if (previous === null) localStorage.removeItem(SESSION_TOKEN_STORAGE_KEY);
       else localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, previous);
