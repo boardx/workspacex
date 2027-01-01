@@ -447,6 +447,23 @@ it("分布式会议只暂停弱网一端的摄像头和共享，先恢复共享�
   expect(other.screen.encoding().maxBitrate).toBe(2_150_000);
 });
 
+it("十人演示编码受限时先降低画面预算，网络和语音正常时保留摄像头", async () => {
+  const camera = sender("video"), share = sender("video");
+  const pause = vi.fn();
+  const stats = vi.fn(async () => report(good, 0, true));
+  const pc = { getTransceivers: () => [camera, share], getStats: stats };
+  const link = new MeetingQuality(pc as unknown as RTCPeerConnection, undefined, { voicePressure: () => 0, pause });
+  links.push(link);
+  link.update(9);
+  const initial = camera.encoding().maxBitrate!;
+  await sample(4);
+  expect(camera.encoding().maxBitrate).toBeLessThan(initial);
+  expect(pause).not.toHaveBeenCalled();
+  stats.mockImplementation(async () => report(good, 0.08, true));
+  await sample(2);
+  expect(pause.mock.calls).toEqual([[true, false]]);
+});
+
 it("按独立视频链路的可用带宽暂停画面并防止单次抖动触发切换", async () => {
   const camera = sender("video"), share = sender("video");
   const pause = vi.fn();
