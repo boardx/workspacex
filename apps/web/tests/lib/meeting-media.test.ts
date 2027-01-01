@@ -50,6 +50,7 @@ async function voicePeers(replace: (value: MediaStreamTrack | null) => Promise<v
   const video = vi.fn().mockResolvedValue(undefined);
   const closed = vi.fn();
   const senders = [first, second, first];
+  const audioSenders: { track?: MediaStreamTrack }[] = [];
   vi.stubGlobal("RTCPeerConnection", class {
     private audio = senders.shift();
     getTransceivers = () => [
@@ -57,6 +58,7 @@ async function voicePeers(replace: (value: MediaStreamTrack | null) => Promise<v
       this.voice,
     ];
     private voice = { sender: { replaceTrack: this.audio }, receiver: { track: { kind: "audio" } } };
+    constructor() { audioSenders.push(this.voice.sender as { track?: MediaStreamTrack }); }
     addTransceiver() {}
     async createOffer() { return {}; }
     async setLocalDescription() {}
@@ -83,8 +85,45 @@ async function voicePeers(replace: (value: MediaStreamTrack | null) => Promise<v
   ready("one");
   ready("two");
   await vi.advanceTimersByTimeAsync(0);
-  return { mic, filtered, camera, first, second, video, closed, ready };
+  return { mic, filtered, camera, first, second, video, closed, ready, audioSenders };
 }
+
+it("摄像头和共享切换时保持已经发送的麦克风轨道", async () => {
+  const peers = await voicePeers(async () => {});
+  for (const sender of peers.audioSenders) sender.track = peers.filtered;
+  await media.setCamera(false);
+  const screen = track("video", "screen");
+  Object.assign(navigator.mediaDevices, { getDisplayMedia: async () => new MediaStream([screen]) });
+  await media.setShare(true);
+  await media.setShare(false);
+  expect(peers.first).toHaveBeenCalledOnce();
+  expect(peers.second).toHaveBeenCalledOnce();
+  await media.setMic(false);
+  expect(peers.first).toHaveBeenLastCalledWith(null);
+  expect(peers.second).toHaveBeenLastCalledWith(null);
+});
+
+it("换麦时只对明确未启用回声消除的设备重试，失败保留通话", async () => {
+  const first = Object.assign(track(), {
+    getSettings: () => ({ echoCancellation: true }), applyConstraints: vi.fn(),
+  });
+  const usb = Object.assign(track(), {
+    getSettings: () => ({ echoCancellation: false }),
+    getConstraints: () => ({ deviceId: { exact: "usb" } }),
+    applyConstraints: vi.fn().mockRejectedValue(new DOMException("", "OverconstrainedError")),
+  });
+  await media.start(new MediaStream([first]), []);
+  expect(first.applyConstraints).not.toHaveBeenCalled();
+  capture.mockResolvedValueOnce(new MediaStream([usb]));
+  await media.setMic(true, "usb");
+  expect(usb.applyConstraints).toHaveBeenCalledOnce();
+  expect(usb.applyConstraints).toHaveBeenCalledWith(expect.objectContaining({
+    echoCancellation: { exact: true }, deviceId: { exact: "usb" }, noiseSuppression: true,
+  }));
+  expect(state.mic).toBe(true);
+  expect(usb.stop).not.toHaveBeenCalled();
+  expect(capture).toHaveBeenCalledOnce();
+});
 
 it("降噪轨被拒时只给该对端换回原生麦，刷新设备不再发送失败的轨道", async () => {
   const peers = await voicePeers(async (value) => {

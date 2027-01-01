@@ -3,11 +3,11 @@
 import type { HuddleParticipant } from "@repo/contracts/workspace-messaging";
 import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
 import { mediaCaptureError } from "./meeting-device-error";
-import { captureMeetingTrack, meetingScreenCapture, takeCaptureTrack } from "./meeting-capture";
+import { captureMeetingTrack, ensureMeetingEchoCancellation, meetingScreenCapture, takeCaptureTrack } from "./meeting-capture";
 import { AvatarMotion } from "./avatarx/motion";
 import { MeetingCamera } from "./meeting-camera";
 import { MeetingQuality } from "./meeting-quality";
-import { hasRecentSpeech, processMeetingSpeech } from "./meeting-speech";
+import { meetingPlaybackLevel, processMeetingSpeech } from "./meeting-speech";
 import type { VideoBackground } from "./video-background";
 import type { WorkspaceYjsClient } from "./yjs-client";
 
@@ -152,7 +152,7 @@ export class MeetingMedia {
   private closeVoice?: () => void;
   private readonly nativeVoicePeers = new Set<string>();
   private retryVoiceOnUnmute = false;
-  private readonly audioChanges = new WeakMap<RTCRtpSender, number>();
+  private readonly audioChanges = new WeakMap<RTCRtpSender, symbol>();
   private readonly pendingVideo = new WeakMap<RTCRtpSender, Promise<void>>();
   private readonly deviceErrors: { mic?: string } = {};
   private readonly requests = { mic: 0, screen: 0 };
@@ -352,14 +352,15 @@ export class MeetingMedia {
     this.voice = undefined;
   }
 
-  private remoteTalking() {
+  private remoteSpeechLevel() {
     const now = performance.now();
+    let level = 0;
     for (const peer of this.peers.values()) {
       if (!peer.audio || !peer.pc || connectionState(peer.pc) !== "connected") continue;
       const receiver = peer.pc.getReceivers().find((r) => r.track.kind === "audio");
-      if (receiver?.getSynchronizationSources?.().some((s) => hasRecentSpeech(s, now))) return true;
+      if (receiver) level = Math.max(level, meetingPlaybackLevel(receiver, now));
     }
-    return false;
+    return level;
   }
 
   private emit() {
@@ -384,8 +385,9 @@ export class MeetingMedia {
     this.devices[kind] = track;
     if (kind === "mic") {
       if ("contentHint" in track) track.contentHint = "speech";
+      void ensureMeetingEchoCancellation(track);
       this.stopVoice();
-      this.closeVoice = processMeetingSpeech(track, () => this.remoteTalking(), (voice) => {
+      this.closeVoice = processMeetingSpeech(track, () => this.remoteSpeechLevel(), (voice) => {
         if (this.disposed || this.devices.mic !== track) return;
         this.voice = voice;
         void this.publishDevices();
@@ -526,10 +528,13 @@ export class MeetingMedia {
   }
 
   private async replaceAudio(peer: Peer, pc: RTCPeerConnection, sender: RTCRtpSender) {
-    const change = (this.audioChanges.get(sender) ?? 0) + 1;
-    this.audioChanges.set(sender, change);
     const mic = this.devices.mic;
     const track = this.nativeVoicePeers.has(peer.id) ? mic : this.voice ?? mic;
+    // Camera and screen changes also publish devices. Keep a settled audio
+    // sender untouched, but always queue a mute over an in-flight replacement.
+    if (!this.audioChanges.has(sender) && sender.track === (track ?? null)) return;
+    const change = Symbol();
+    this.audioChanges.set(sender, change);
     const current = () => !this.disposed && peer.pc === pc && this.devices.mic === mic &&
       this.audioChanges.get(sender) === change;
     try {
@@ -554,6 +559,8 @@ export class MeetingMedia {
       } catch (nativeError) {
         if (current()) throw nativeError;
       }
+    } finally {
+      if (this.audioChanges.get(sender) === change) this.audioChanges.delete(sender);
     }
   }
 

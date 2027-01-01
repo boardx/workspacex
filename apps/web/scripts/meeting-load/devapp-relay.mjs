@@ -28,7 +28,8 @@ function release() {
 
 // Keep only the application's own TURN candidates and track the negotiation
 // in each browser. Never export SDP, addresses, credentials or identifiers.
-function instrument() {
+function instrument(guest) {
+  const ownHz = guest ? 930 : 520, remoteHz = guest ? 520 : 930;
   const pcs = new Set();
   const known = new WeakMap();
   const diagnostics = { attempts: 0, withTurn: 0, localRelay: 0, remoteRelay: 0, candidateErrors: 0, negotiated: 0 };
@@ -94,7 +95,7 @@ function instrument() {
       contexts.push(ctx);
       await ctx.resume();
       const osc = ctx.createOscillator(), volume = ctx.createGain(), sink = ctx.createMediaStreamDestination();
-      osc.frequency.value = 520;
+      osc.frequency.value = ownHz;
       volume.gain.value = 0.12;
       osc.connect(volume).connect(sink);
       osc.start();
@@ -102,24 +103,33 @@ function instrument() {
     }
     return stream;
   };
-  // Chromium can report zero RTP audio energy when the browser is muted.
-  const meters = new Map(), samples = new Float32Array(512);
-  function audibleCount(track) {
-    if (!track || !contexts.length) return 0;
+  // Distinct tones expose software loopback. No speaker or physical mic is involved.
+  const meters = new Map(), spectrum = new Float32Array(1024);
+  function playback(track) {
+    if (!track || !contexts.length) return {};
     if (!meters.has(track)) {
       const ctx = contexts[0], meter = ctx.createAnalyser(), silent = ctx.createGain();
       silent.gain.value = 0;
-      meter.fftSize = samples.length;
+      meter.fftSize = spectrum.length * 2;
+      meter.smoothingTimeConstant = 0;
       ctx.createMediaStreamSource(new MediaStream([track])).connect(meter).connect(silent).connect(ctx.destination);
-      meters.set(track, { meter, ticks: 0 });
+      meters.set(track, { meter, ticks: 0, audibleTicks: 0, selfTicks: 0 });
     }
-    return meters.get(track).ticks;
+    const { ticks, audibleTicks, selfTicks } = meters.get(track);
+    return { ticks, audibleTicks, selfTicks };
   }
   setInterval(() => {
     for (const [track, m] of meters) {
-      if (track.muted || track.readyState !== "live") continue;
-      m.meter.getFloatTimeDomainData(samples);
-      if (samples.reduce((s, n) => s + n * n, 0) / samples.length > 1e-8) m.ticks++;
+      m.ticks++;
+      if (track.muted || !track.enabled || track.readyState !== "live") continue;
+      m.meter.getFloatFrequencyData(spectrum);
+      const peak = hz => {
+        const bin = Math.round(hz * m.meter.fftSize / m.meter.context.sampleRate);
+        return Math.max(...spectrum.subarray(bin - 2, bin + 3));
+      };
+      const remote = peak(remoteHz);
+      if (remote > -65) m.audibleTicks++;
+      if (peak(ownHz) > Math.max(-65, remote - 20)) m.selfTicks++;
     }
   }, 200);
   window.__turnSample = async () => {
@@ -154,24 +164,30 @@ function instrument() {
         !/\/(rtx|red|ulpfec|flexfec)/i.test(stats.get(r.codecId)?.mimeType ?? ""))
         .sort((a, b) => b.lastPacketReceivedTimestamp - a.lastPacketReceivedTimestamp)[0];
     }
-    const audio = [...document.querySelectorAll("audio")].find(el => el.srcObject && !el.paused && !el.muted && el.volume > 0 && el.currentTime > 0);
-    const track = audio?.srcObject?.getAudioTracks()[0];
+    const players = [...document.querySelectorAll("audio, video")].filter(el =>
+      el.srcObject?.getAudioTracks().length && !el.paused && !el.muted && el.volume > 0 && el.currentTime > 0);
+    const track = players[0]?.srcObject.getAudioTracks()[0];
     const a = received(track);
     out.audio = {
       id: keyOf(track),
-      live: !!a && !track.muted && track.readyState === "live",
+      players: players.length,
+      live: !!a && !track.muted && track.enabled && track.readyState === "live",
       samples: (a?.totalSamplesReceived ?? 0) - (a?.concealedSamples ?? 0),
-      audibleTicks: audibleCount(track),
+      concealed: a?.concealedSamples ?? 0,
+      ...playback(track),
     };
     for (const share of [false, true]) {
       const el = document.querySelector('.mt-tile[data-self="false"][data-sharing="' + share + '"] video');
       const t = el?.srcObject?.getVideoTracks()[0];
       const row = received(t);
+      const quality = el?.getVideoPlaybackQuality();
       out[share ? "screen" : "camera"] = {
         id: keyOf(t),
         visible: !!row && !t.muted && t.readyState === "live" && el.clientWidth > 0 && el.clientHeight > 0 && el.videoWidth > 0 && !el.paused,
         decoded: row?.framesDecoded ?? 0,
-        rendered: el ? Math.max(0, el.getVideoPlaybackQuality().totalVideoFrames - el.getVideoPlaybackQuality().droppedVideoFrames) : 0,
+        rendered: quality ? quality.totalVideoFrames - quality.droppedVideoFrames : 0,
+        dropped: quality?.droppedVideoFrames ?? 0,
+        frozenMs: Math.round(1000 * (row?.totalFreezesDuration ?? 0)),
       };
     }
     return out;
@@ -192,7 +208,7 @@ async function pageFor(guest) {
     return url.origin === ORIGIN && !url.username && !url.password ? route.continue() : route.abort();
   });
   await page.context().routeWebSocket(/^wss?:\/\/(?!devapp\.boardx\.us\/)/, ws => ws.close());
-  await page.addInitScript(instrument);
+  await page.addInitScript(instrument, guest);
   const count = { iceRequests: 0, iceOk: 0, lastStatus: 0 };
   counters.push(count);
   page.on("response", r => {
@@ -249,6 +265,48 @@ async function waitReady(pages, sharing) {
   console.log("timeout counters", JSON.stringify(values));
   throw new Error("media");
 }
+
+// Sample every half second. Allow two consecutive quiet intervals under
+// runner load. Also check cumulative impairment so brief bursts cannot mask it.
+async function continuity(pages, start) {
+  const samples = [start];
+  for (let i = 0; i < 20; i++) {
+    await sleep(500);
+    samples.push(await sample(pages));
+  }
+  const end = samples.at(-1);
+  console.log("relay counters", JSON.stringify({ start, end }));
+  for (const [i, first] of start.entries()) {
+    const frames = samples.map(pair => pair[i]);
+    check(frames.every(f => f.relay && f.negotiated && f.connection === first.connection &&
+      f.audio.players === 1 && f.audio.id === first.audio.id));
+    const a = first.audio, b = end[i].audio;
+    const received = b.samples - a.samples, concealed = b.concealed - a.concealed;
+    const ticks = b.ticks - a.ticks, audible = b.audibleTicks - a.audibleTicks, self = b.selfTicks - a.selfTicks;
+    console.log("audio quality", { i, received, concealed, ticks, audible, self });
+    check(received > 0 && concealed <= (received + concealed) * 0.1);
+    check(ticks >= 20 && audible >= ticks * 0.85 && self < 3);
+    for (const kind of i ? ["audio", "camera", "screen"] : ["audio", "camera"]) {
+      let idle = 0, longest = 0;
+      for (let j = 1; j < frames.length; j++) {
+        const prev = frames[j - 1][kind], now = frames[j][kind];
+        check(now.id === prev.id);
+        const advanced = kind === "audio"
+          ? now.live && now.samples > prev.samples && now.audibleTicks > prev.audibleTicks
+          : now.visible && now.decoded > prev.decoded && now.rendered > prev.rendered;
+        idle = advanced ? 0 : idle + 1;
+        longest = Math.max(longest, idle);
+      }
+      console.log("longest stalled intervals", { i, kind, longest });
+      check(longest < 3 && end[1 - i].sent[kind] > start[1 - i].sent[kind]);
+      if (kind === "audio") continue;
+      const last = end[i][kind], base = first[kind];
+      const dropped = last.dropped - base.dropped, rendered = last.rendered - base.rendered;
+      check(last.frozenMs - base.frozenMs < 1500 && rendered >= 30 && dropped <= (rendered + dropped) * 0.3);
+    }
+  }
+}
+
 async function run() {
   check(process.env.TARGET_ENVIRONMENT === "devapp" && process.env.MEETING_V2_SCENARIO === "relay");
   release();
@@ -291,24 +349,17 @@ async function run() {
     await host.getByTestId("meeting-share").click();
     const start = await waitReady(pages, true);
     step = "continuous playback";
-    await sleep(7000);
-    const end = await sample(pages);
-    console.log("relay counters", JSON.stringify({ start, end }));
-    for (const [i, b] of end.entries()) {
-      const a = start[i];
-      check(active(b, i === 1) && b.connection === a.connection && a.audio.id === b.audio.id);
-      check(b.audio.samples > a.audio.samples && b.audio.audibleTicks > a.audio.audibleTicks);
-      for (const kind of i ? ["audio", "camera"] : ["audio", "camera", "screen"]) {
-        check(b.sent[kind] > a.sent[kind]);
-      }
-      for (const kind of i ? ["camera", "screen"] : ["camera"]) {
-        check(a[kind].id === b[kind].id && b[kind].decoded > a[kind].decoded && b[kind].rendered > a[kind].rendered);
-      }
-    }
+    await continuity(pages, start);
     step = "stop sharing";
     await host.getByTestId("meeting-share").click();
     await guest.locator('.mt-tile[data-sharing="true"]').waitFor({ state: "detached" });
-    await waitReady(pages, false);
+    const resumed = await waitReady(pages, false);
+    await sleep(2000);
+    const after = await sample(pages);
+    check(after.every((v, i) => active(v, false) && v.connection === resumed[i].connection &&
+      v.audio.players === 1 && v.audio.id === resumed[i].audio.id &&
+      v.audio.samples > resumed[i].audio.samples && v.audio.audibleTicks > resumed[i].audio.audibleTicks &&
+      v.camera.id === resumed[i].camera.id && v.camera.rendered > resumed[i].camera.rendered));
     step = "end only this new meeting";
     await host.getByTestId("meeting-end").click();
     await host.getByTestId("end-for-all").click();

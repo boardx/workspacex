@@ -1,6 +1,20 @@
 import { runInNewContext } from "node:vm";
 import { afterEach, expect, it, vi } from "vitest";
-import { hasRecentSpeech, MEETING_SPEECH_WORKLET, processMeetingSpeech } from "@/lib/workspace-messaging/meeting-speech";
+import { hasRecentSpeech, MEETING_SPEECH_WORKLET, meetingPlaybackLevel, processMeetingSpeech, setMeetingPlaybackActive } from "@/lib/workspace-messaging/meeting-speech";
+
+it("only active remote playback supplies echo hints", () => {
+  const track = { muted: false, enabled: true, readyState: "live" } as MediaStreamTrack;
+  const receiver = { track, getSynchronizationSources: () => [{ timestamp: 100, audioLevel: 0.1 }] } as unknown as RTCRtpReceiver;
+  expect(meetingPlaybackLevel(receiver, 120)).toBe(0);
+  setMeetingPlaybackActive(track, true);
+  expect(meetingPlaybackLevel(receiver, 120)).toBe(0.1);
+  expect(meetingPlaybackLevel(receiver, 500)).toBe(0);
+  track.enabled = false;
+  expect(meetingPlaybackLevel(receiver, 120)).toBe(0);
+  track.enabled = true;
+  setMeetingPlaybackActive(track, false);
+  expect(meetingPlaybackLevel(receiver, 120)).toBe(0);
+});
 
 it("only treats recent audible RTP sources as remote speech on either timestamp clock", () => {
   const now = 2000;
@@ -14,7 +28,7 @@ it("only treats recent audible RTP sources as remote speech on either timestamp 
 
 // Execute the shipped processor, including its real attack, hold and release.
 function voice(sampleRate: number) {
-  let node!: { process(input: Float32Array[][], output: Float32Array[][]): boolean; port: { onmessage(): void } };
+  let node!: { process(input: Float32Array[][], output: Float32Array[][]): boolean; port: { onmessage(event: { data: number }): void } };
   runInNewContext(MEETING_SPEECH_WORKLET, {
     AudioWorkletProcessor: class { port = {}; },
     sampleRate,
@@ -26,7 +40,7 @@ function voice(sampleRate: number) {
     for (let i = 0; i < sampleRate * ms / 1000; i += block.length) node.process([[block]], [[output]]);
     return Math.abs(output[127]!);
   };
-  return { render, remote: () => node.port.onmessage() };
+  return { render, remote: (level = 0.04) => node.port.onmessage({ data: level }) };
 }
 
 it.each([44100, 48000])("reduces background noise and residual echo without silencing overlapping speech at %i Hz", (rate) => {
@@ -42,6 +56,27 @@ it.each([44100, 48000])("reduces background noise and residual echo without sile
   expect(render(0.001, 80)).toBeCloseTo(0.001, 5);
   expect(render(0.001, 700)).toBeLessThan(0.00013);
   expect(render(1.1, 100)).toBeLessThan(0.85);
+});
+
+it.each([44100, 48000])("keeps soft local speech without a preceding loud peak at %i Hz", (rate) => {
+  const { render, remote } = voice(rate);
+  remote(0.12);
+  expect(render(0.012, 80)).toBeGreaterThan(0.012 * 0.75);
+  expect(render(0.015, 80)).toBeCloseTo(0.015, 5);
+});
+
+it.each([44100, 48000])("suppresses quiet speaker pickup quickly without clipping double-talk at %i Hz", (rate) => {
+  const { render, remote } = voice(rate);
+  // The first quiet reflection can reach the microphone before the next RTP
+  // level arrives. It must not count as a loud near-end syllable for 120 ms.
+  expect(render(0.009, 40)).toBeCloseTo(0.009, 5);
+  remote(0.12);
+  expect(render(0.009, 65)).toBeLessThan(0.0009);
+  expect(render(0.035, 8)).toBeCloseTo(0.035, 4);
+  remote(0.12);
+  expect(render(0.007, 80)).toBeCloseTo(0.007, 5);
+  expect(render(0.009, 130)).toBeLessThan(0.0009);
+  expect(render(0.009, 300)).toBeCloseTo(0.009, 5);
 });
 
 afterEach(() => {
@@ -73,7 +108,7 @@ function mockGraph(ready: Promise<void>) {
   });
   vi.stubGlobal("AudioWorkletNode", function () { return processor; });
   const publish = vi.fn();
-  const dispose = processMeetingSpeech(mic, () => true, publish);
+  const dispose = processMeetingSpeech(mic, () => 0.08, publish);
   return { mic, processed, close, publish, postMessage, dispose, processor, filter, sink, connect: source.connect, load };
 }
 
@@ -85,7 +120,7 @@ it("routes only to the send track and falls back to native voice on processor fa
   expect(graph.connect.mock.calls).toEqual([[graph.filter], [graph.processor], [graph.sink]]);
   expect(graph.publish).toHaveBeenCalledWith(graph.processed);
   expect(graph.processed.contentHint).toBe("speech");
-  expect(graph.postMessage).toHaveBeenCalledWith(true);
+  expect(graph.postMessage).toHaveBeenCalledWith(0.08);
   graph.processor.dispatchEvent(new Event("processorerror"));
   expect(graph.publish).toHaveBeenLastCalledWith(graph.mic);
   graph.dispose();
