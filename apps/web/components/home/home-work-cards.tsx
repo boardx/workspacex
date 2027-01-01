@@ -10,7 +10,7 @@ import { guidedResearchRoute } from "@/lib/guided-research-routes";
 import { surveyPath } from "@/lib/survey/paths";
 import { isAidtModuleEnabled } from "@/lib/aidt-module-config";
 import { isAidtProject, projectWorkspaceHref } from "@/lib/project-aidt";
-import { WorkCardVisual } from "./home-work-card-visual";
+import { WorkCardVisual, type WorkVisualSpec } from "./home-work-card-visual";
 import { cleanWorkDisplayTitle } from "./spatial/home-usability-model";
 import type { HomeInterview, HomeProject, HomeResearch, HomeSurvey, HomeThread } from "./use-home-work";
 
@@ -95,7 +95,47 @@ export const workLinks = {
   survey: (item: HomeSurvey) => surveyPath(item.id, "design"),
 };
 
-export function ChatCard({ thread }: { thread: HomeThread }) {
+export const workVisualSpecs = {
+  thread: (thread: HomeThread): WorkVisualSpec => ({
+    kind: "chat",
+    seed: `${thread.id}:${thread.title}`,
+    status: thread.status,
+    artifactCount: thread.artifactCount,
+  }),
+  project: (project: HomeProject): WorkVisualSpec => {
+    const isAidt = isAidtModuleEnabled() && isAidtProject(project);
+    return {
+      kind: "project",
+      seed: `${project.id}:${project.name}`,
+      projectKind: isAidt ? "aidt" : project.kind,
+      collaboratorCount: project.collaborators?.length ?? 0,
+      tagCount: project.tags.length,
+    };
+  },
+  research: (item: HomeResearch): WorkVisualSpec => ({
+    kind: "research",
+    seed: `${item.sessionId}:${item.title}`,
+    status: item.status,
+    progress: item.progress,
+    stage: item.stage,
+  }),
+  interview: (item: HomeInterview): WorkVisualSpec => ({
+    kind: "interview",
+    seed: `${item.interviewId}:${item.name}`,
+    status: item.status,
+    interviewKind: item.kind,
+    expertCount: item.expertCount,
+    completedExpertCount: item.completedExpertCount,
+  }),
+  survey: (item: HomeSurvey): WorkVisualSpec => ({
+    kind: "survey",
+    seed: `${item.id}:${item.title}`,
+    status: item.status,
+    collecting: item.collecting,
+  }),
+};
+
+export function ChatCard({ thread, artworkSrc }: { thread: HomeThread; artworkSrc?: string }) {
   const { t } = useI18n();
   const THREAD_STATUS: Record<string, { label: string; tone: StatusTone } | undefined> = {
     running: { label: t("ui.inProgress"), tone: "active" },
@@ -110,16 +150,7 @@ export function ChatCard({ thread }: { thread: HomeThread }) {
       href={workLinks.thread(thread)}
       testId={`home-recent-thread-${thread.id}`}
       className={WORK_CARD_INTERACTIVE_CLASS}
-      media={
-        <WorkCardVisual
-          spec={{
-            kind: "chat",
-            seed: `${thread.id}:${thread.title}`,
-            status: thread.status,
-            artifactCount: thread.artifactCount,
-          }}
-        />
-      }
+      media={<WorkCardVisual spec={workVisualSpecs.thread(thread)} artworkSrc={artworkSrc} />}
       title={cleanWorkDisplayTitle(thread.title, Boolean(thread.lastActivityAt))}
       badges={st !== undefined ? <StatusBadge tone={st.tone} label={st.label} /> : undefined}
       description={thread.subtitle || undefined}
@@ -145,28 +176,17 @@ export function ChatCard({ thread }: { thread: HomeThread }) {
 
 const MAX_AVATARS = 4;
 
-export function ProjectCard({ project }: { project: HomeProject }) {
+export function ProjectCard({ project, artworkSrc }: { project: HomeProject; artworkSrc?: string }) {
   const { t } = useI18n();
   const people = project.collaborators;
   const isAidt = isAidtModuleEnabled() && isAidtProject(project);
-  const projectKind = isAidt ? "aidt" : project.kind;
   const kindLabel = isAidt ? "AIDT" : project.kind === "workshop" ? t("ui.workshop") : t("ui.projects");
   return (
     <ResourceCard
       href={workLinks.project(project)}
       testId={`home-recent-project-${project.id}`}
       className={WORK_CARD_INTERACTIVE_CLASS}
-      media={
-        <WorkCardVisual
-          spec={{
-            kind: "project",
-            seed: `${project.id}:${project.name}`,
-            projectKind,
-            collaboratorCount: people?.length ?? 0,
-            tagCount: project.tags.length,
-          }}
-        />
-      }
+      media={<WorkCardVisual spec={workVisualSpecs.project(project)} artworkSrc={artworkSrc} />}
       title={cleanWorkDisplayTitle(project.name, false)}
       tags={<ResourceCardTags tags={project.tags} max={3} />}
       meta={<span>{kindLabel}</span>}
@@ -194,7 +214,7 @@ export function ProjectCard({ project }: { project: HomeProject }) {
   );
 }
 
-export function ResearchCard({ item }: { item: HomeResearch }) {
+export function ResearchCard({ item, artworkSrc }: { item: HomeResearch; artworkSrc?: string }) {
   const { t } = useI18n();
   const RESEARCH_STATUS = {
     active: t("ui.inProgress"),
@@ -208,17 +228,7 @@ export function ResearchCard({ item }: { item: HomeResearch }) {
       href={workLinks.research(item)}
       testId={`home-recent-research-${item.sessionId}`}
       className={WORK_CARD_INTERACTIVE_CLASS}
-      media={
-        <WorkCardVisual
-          spec={{
-            kind: "research",
-            seed: `${item.sessionId}:${item.title}`,
-            status: item.status,
-            progress: item.progress,
-            stage: item.stage,
-          }}
-        />
-      }
+      media={<WorkCardVisual spec={workVisualSpecs.research(item)} artworkSrc={artworkSrc} />}
       title={cleanWorkDisplayTitle(item.title, Boolean(item.updatedAt))}
       badges={<StatusBadge tone={tone} label={label} />}
       meta={
@@ -251,7 +261,7 @@ export function ResearchCard({ item }: { item: HomeResearch }) {
   );
 }
 
-export function InterviewCard({ item }: { item: HomeInterview }) {
+export function InterviewCard({ item, artworkSrc }: { item: HomeInterview; artworkSrc?: string }) {
   const { t } = useI18n();
   const INTERVIEW_STATUS: Record<string, string | undefined> = {
     draft: t("ui.draft"),
@@ -278,18 +288,7 @@ export function InterviewCard({ item }: { item: HomeInterview }) {
       href={workLinks.interview(item)}
       testId={`home-recent-interview-${item.interviewId}`}
       className={WORK_CARD_INTERACTIVE_CLASS}
-      media={
-        <WorkCardVisual
-          spec={{
-            kind: "interview",
-            seed: `${item.interviewId}:${item.name}`,
-            status: item.status,
-            interviewKind: item.kind,
-            expertCount: item.expertCount,
-            completedExpertCount: item.completedExpertCount,
-          }}
-        />
-      }
+      media={<WorkCardVisual spec={workVisualSpecs.interview(item)} artworkSrc={artworkSrc} />}
       title={cleanWorkDisplayTitle(item.name, Boolean(item.updatedAt))}
       badges={<StatusBadge tone={tone} label={INTERVIEW_STATUS[item.status] ?? t("ui.inProgress")} />}
       meta={
@@ -312,7 +311,7 @@ export function InterviewCard({ item }: { item: HomeInterview }) {
   );
 }
 
-export function SurveyCard({ item }: { item: HomeSurvey }) {
+export function SurveyCard({ item, artworkSrc }: { item: HomeSurvey; artworkSrc?: string }) {
   const { t } = useI18n();
   const label = item.collecting
     ? t("ui.collectingResponses")
@@ -324,16 +323,7 @@ export function SurveyCard({ item }: { item: HomeSurvey }) {
       href={workLinks.survey(item)}
       testId={`home-recent-survey-${item.id}`}
       className={WORK_CARD_INTERACTIVE_CLASS}
-      media={
-        <WorkCardVisual
-          spec={{
-            kind: "survey",
-            seed: `${item.id}:${item.title}`,
-            status: item.status,
-            collecting: item.collecting,
-          }}
-        />
-      }
+      media={<WorkCardVisual spec={workVisualSpecs.survey(item)} artworkSrc={artworkSrc} />}
       title={cleanWorkDisplayTitle(item.title, Boolean(item.updatedAt))}
       badges={<StatusBadge tone={item.collecting ? "active" : "neutral"} label={label} />}
       meta={<WorkMeta left={<span>{t("ui.surveys")}</span>} iso={item.updatedAt} />}

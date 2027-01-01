@@ -242,46 +242,62 @@ export function CapabilityRecommendations({
   }
 
   const CAPABILITY_ARTWORKS = [
-    "/images/home/home-visual-voice-wave.jpg",
-    "/images/home/home-visual-chat-prism.jpg",
-    "/images/home/home-visual-chat-canvas.jpg",
-    "/images/home/home-card-consulting-light.jpg",
-    "/images/home/home-visual-research-lens.jpg",
-    "/images/home/home-card-whiteboard-light.jpg",
+    "/images/home/home-visual-voice-bloom.jpg",
+    "/images/home/home-visual-chat-aurora.jpg",
+    "/images/home/home-visual-research-atlas.jpg",
+    "/images/home/home-visual-project-atelier.jpg",
+    "/images/home/home-visual-research-prism.jpg",
+    "/images/home/home-visual-project-garden.jpg",
     "/images/home/home-visual-survey-prism.jpg",
-    "/images/home/home-card-aidt-light.jpg",
+    "/images/home/home-visual-chat-canvas.jpg",
+    "/images/home/home-visual-voice-echo.jpg",
+    "/images/home/home-visual-chat-prism.jpg",
+    "/images/home/home-visual-research-lens.jpg",
+    "/images/home/home-visual-voice-wave.jpg",
   ] as const;
 
-  const resolveCapabilityMeta = (name: string, index: number): { artwork: string; fallbackNote: string } => {
+  const resolveCapabilityMeta = (
+    name: string,
+    index: number,
+    usedArtworks: Set<string>,
+  ): { artwork: string; fallbackNote: string } => {
     const lower = name.toLowerCase();
+    let preferred: string[] = [];
+    let fallbackNote = isZh ? "一键发起 · 组织技能" : "Quick-start skill";
     if (/音频|语音|转录|录音|audio|voice|transcript/.test(lower)) {
-      return { artwork: "/images/home/home-visual-voice-wave.jpg", fallbackNote: isZh ? "语音转写与纪要整理" : "Voice transcription & notes" };
+      preferred = ["/images/home/home-visual-voice-bloom.jpg", "/images/home/home-visual-voice-echo.jpg", "/images/home/home-visual-voice-wave.jpg"];
+      fallbackNote = isZh ? "语音转写与纪要整理" : "Voice transcription & notes";
+    } else if (/视觉|设计|创意|海报|visual|design|creative/.test(lower)) {
+      preferred = ["/images/home/home-visual-chat-aurora.jpg", "/images/home/home-visual-chat-prism.jpg", "/images/home/home-visual-project-garden.jpg"];
+      fallbackNote = isZh ? "视觉创意与图文生成" : "Visual design & ideation";
+    } else if (/文档|提取|摘要|报告|doc|extract|summary/.test(lower)) {
+      preferred = ["/images/home/home-visual-research-atlas.jpg", "/images/home/home-visual-chat-canvas.jpg", "/images/home/home-visual-research-prism.jpg"];
+      fallbackNote = isZh ? "文档理解与结构化提取" : "Document extraction & summary";
+    } else if (/沟通|文稿|组织|战略|comm|strategy|brief/.test(lower)) {
+      preferred = ["/images/home/home-visual-project-atelier.jpg", "/images/home/home-visual-chat-aurora.jpg", "/images/home/home-visual-chat-prism.jpg"];
+      fallbackNote = isZh ? "组织沟通与专业文稿" : "Team comms & writing";
+    } else if (/研究|访谈|调研|洞察|research|interview/.test(lower)) {
+      preferred = ["/images/home/home-visual-research-prism.jpg", "/images/home/home-visual-research-lens.jpg", "/images/home/home-visual-research-atlas.jpg"];
+      fallbackNote = isZh ? "研究规划与深度洞察" : "Research planning & insights";
+    } else if (/图表|画布|白板|流程|diagram|canvas|board|chart/.test(lower)) {
+      preferred = ["/images/home/home-visual-project-garden.jpg", "/images/home/home-visual-chat-canvas.jpg", "/images/home/home-visual-project-atelier.jpg"];
+      fallbackNote = isZh ? "流程图与可视化画布" : "Diagrams & visual canvas";
+    } else if (/问卷|调查|数据|评估|survey|data|metric/.test(lower)) {
+      preferred = ["/images/home/home-visual-survey-prism.jpg", "/images/home/home-visual-research-prism.jpg", "/images/home/home-visual-voice-bloom.jpg"];
+      fallbackNote = isZh ? "问卷设计与数据洞察" : "Surveys & data analysis";
     }
-    if (/视觉|设计|创意|海报|visual|design|creative/.test(lower)) {
-      return { artwork: "/images/home/home-visual-chat-prism.jpg", fallbackNote: isZh ? "视觉创意与图文生成" : "Visual design & ideation" };
-    }
-    if (/文档|提取|摘要|报告|doc|extract|summary/.test(lower)) {
-      return { artwork: "/images/home/home-visual-chat-canvas.jpg", fallbackNote: isZh ? "文档理解与结构化提取" : "Document extraction & summary" };
-    }
-    if (/沟通|文稿|组织|战略|comm|strategy|brief/.test(lower)) {
-      return { artwork: "/images/home/home-card-consulting-light.jpg", fallbackNote: isZh ? "组织沟通与专业文稿" : "Team comms & writing" };
-    }
-    if (/研究|访谈|调研|洞察|research|interview/.test(lower)) {
-      return { artwork: "/images/home/home-visual-research-lens.jpg", fallbackNote: isZh ? "研究规划与深度洞察" : "Research planning & insights" };
-    }
-    if (/图表|画布|白板|流程|diagram|canvas|board|chart/.test(lower)) {
-      return { artwork: "/images/home/home-card-whiteboard-light.jpg", fallbackNote: isZh ? "流程图与可视化画布" : "Diagrams & visual canvas" };
-    }
-    if (/问卷|调查|数据|评估|survey|data|metric/.test(lower)) {
-      return { artwork: "/images/home/home-visual-survey-prism.jpg", fallbackNote: isZh ? "问卷设计与数据洞察" : "Surveys & data analysis" };
-    }
-    return {
-      artwork: CAPABILITY_ARTWORKS[index % CAPABILITY_ARTWORKS.length]!,
-      fallbackNote: isZh ? "一键发起 · 组织技能" : "Quick-start skill",
-    };
+    const orderedCandidates = [
+      ...preferred,
+      ...CAPABILITY_ARTWORKS.slice(index % CAPABILITY_ARTWORKS.length),
+      ...CAPABILITY_ARTWORKS.slice(0, index % CAPABILITY_ARTWORKS.length),
+    ];
+    const picked = orderedCandidates.find((src) => !usedArtworks.has(src)) ?? CAPABILITY_ARTWORKS[index % CAPABILITY_ARTWORKS.length]!;
+    usedArtworks.add(picked);
+    return { artwork: picked, fallbackNote };
   };
 
   const CAPABILITY_ICONS = [Sparkles, Wand2, FileText, Layers, Compass, Presentation] as const;
+  const usedCapabilityArtworks = new Set<string>();
 
   return (
     <section aria-label={t("ui.recommendedByYourOrganization")} className="flex flex-col gap-3.5" data-testid="home-recommendations">
@@ -289,17 +305,17 @@ export function CapabilityRecommendations({
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((c, index) => {
           const SkillIcon = CAPABILITY_ICONS[index % CAPABILITY_ICONS.length]!;
-          const { artwork, fallbackNote } = resolveCapabilityMeta(c.name, index);
+          const { artwork, fallbackNote } = resolveCapabilityMeta(c.name, index, usedCapabilityArtworks);
           const body = (
             <>
-              {/* Tactile Studio-Lit Optical Glass Miniature Thumbnail */}
+              {/* Luminous Stylized Abstract Animated Thumbnail */}
               <span className="relative h-14 w-16 shrink-0 overflow-hidden rounded-control border border-border-subtle bg-muted/40">
-                {/* eslint-disable-next-line @next/next/no-img-element -- Studio-lit capability visual preview */}
+                {/* eslint-disable-next-line @next/next/no-img-element -- Stylized abstract animated capability artwork */}
                 <img
                   src={artwork}
                   alt=""
                   loading="lazy"
-                  className="h-full w-full object-cover object-center transition-transform duration-slow motion-safe:group-hover:scale-110 motion-reduce:transition-none dark:brightness-50 dark:contrast-125 dark:saturate-110"
+                  className="h-full w-full object-cover object-center transition-transform duration-slow motion-safe:group-hover:scale-110 motion-reduce:transition-none dark:brightness-90 dark:saturate-105"
                 />
                 <span className="pointer-events-none absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-control border border-border/60 bg-card/90 text-card-foreground shadow-sm backdrop-blur-sm">
                   {c.kind === "agent" ? <Bot aria-hidden="true" className="h-3 w-3" /> : <SkillIcon aria-hidden="true" className="h-3 w-3" />}
