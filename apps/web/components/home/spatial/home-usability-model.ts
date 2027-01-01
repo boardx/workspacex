@@ -25,6 +25,29 @@ const GENERIC_ORG_LABELS = new Set([
   "个人空间",
 ]);
 
+const DEFAULT_BANNER_HEADLINES = new Set([
+  "让创造更有人性，让协作更有效率",
+  "make creativity more human and teamwork more effective",
+]);
+
+/**
+ * Determines whether the organization actually customized its home banner content or artwork.
+ * Prevents the 180px default orange billboard from reviving merely because an admin saved unrelated
+ * settings (like recommended skills or theme colors) and updated `updatedAt`.
+ */
+export function hasCustomOrgBanner(config: {
+  bannerHeadline?: string | null;
+  bannerImageUrl?: string | null;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
+}): boolean {
+  if (config.bannerImageUrl && config.bannerImageUrl.trim().length > 0) return true;
+  if (config.updatedAt === new Date(0).toISOString() && config.updatedBy === null) return false;
+  const headline = (config.bannerHeadline ?? "").trim();
+  if (!headline) return false;
+  return !DEFAULT_BANNER_HEADLINES.has(headline.toLowerCase());
+}
+
 /** Returns true only when `orgName` carries real organizational identity worth showing above the greeting. */
 export function shouldShowOrgEyebrow(orgName: string | null | undefined, displayName: string | null | undefined): boolean {
   const trimmed = (orgName ?? "").trim();

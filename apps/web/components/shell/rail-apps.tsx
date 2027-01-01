@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import Link from "next/link";
-import { Check, LayoutGrid, PanelLeft, Pin, X } from "lucide-react";
+import { ArrowUpRight, Check, Inbox, LayoutGrid, PanelLeft, Pin, X } from "lucide-react";
 import { CheckboxItem, RadioItem } from "@radix-ui/react-dropdown-menu";
 import { Menu, MenuContent, MenuGroup, MenuItem, MenuLabel, MenuRadioGroup, MenuTrigger } from "@/components/ui/menu";
 import type { NavItem, NavSegment } from "@/lib/navigation";
@@ -111,7 +111,21 @@ export function RailApps({
           <span className="text-12 text-muted-foreground" title={t("shell.nav.pinHint")}>
             {t("shell.nav.pinnedCount", { count: pinnedCount })}
           </span>
-          <MenuItem aria-label={t("shell.nav.closeApps")} className={cn("ml-auto size-8 justify-center p-0 text-muted-foreground", itemFocus)}>
+          <MenuItem asChild>
+            <Link
+              href="/inbox"
+              data-testid="rail-apps-inbox"
+              className={cn(
+                "ml-auto inline-flex h-7 items-center gap-1 rounded-pill border border-border-subtle bg-muted/60 px-2.5 text-11 font-medium text-popover-foreground transition-colors duration-fast hover:border-control-outline hover:bg-muted",
+                itemFocus,
+              )}
+            >
+              <Inbox aria-hidden className="size-3.5" />
+              <span>{t("notifications.inbox")}</span>
+              <ArrowUpRight aria-hidden className="size-3" />
+            </Link>
+          </MenuItem>
+          <MenuItem aria-label={t("shell.nav.closeApps")} className={cn("size-8 justify-center p-0 text-muted-foreground", itemFocus)}>
             <X aria-hidden className="size-4" />
           </MenuItem>
         </div>

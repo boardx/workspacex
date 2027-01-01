@@ -100,7 +100,7 @@ const scope = { orgId: identity.orgId, userId: identity.userId, projectId: null,
 
 async function openHome(sections = config.sections) {
   render(<LiveHome {...identity} config={{ ...config, sections }} />);
-  await screen.findByTestId("room-list-1");
+  await screen.findByTestId("live-input");
 }
 
 beforeEach(() => {
@@ -130,45 +130,40 @@ describe("spatial home for the signed-in account", () => {
     expect(el("home-recent-thread-t1")).toHaveAttribute("href", "/chat?thread=t1");
     expect(el("home-current-tasks")).toHaveTextContent("确认试点负责人");
     expect(el("home-current-tasks")).not.toHaveTextContent("授权锚点");
-    expect(el("home-current-tasks")).toHaveTextContent("AI 转型项目大脑");
     expect(el("toggle-3d-space")).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByTestId("spatial-campus-panel")).toBeNull();
   });
 
   it("keeps a saved organization banner without introducing a second chat composer", async () => {
     render(<LiveHome {...identity} config={config} customBanner />);
-    await screen.findByTestId("room-list-1");
+    await screen.findByTestId("live-input");
     expect(screen.getByTestId("home-banner")).toHaveTextContent(config.bannerHeadline);
     expect(screen.queryByTestId("home-ai-command-bar")).toBeNull();
     expect(screen.getByTestId("live-input")).toBeVisible();
   });
 
-  it("filters to project cards in list mode and restores the other categories", async () => {
+  it("filters cards cleanly via the single neutral segmented bar and restores all categories", async () => {
     await openHome();
     const el = screen.getByTestId;
-    expect(el("toggle-3d-space")).toHaveAttribute("aria-pressed", "false");
+    expect(el("home-recent-project-p1")).toBeVisible();
     expect(el("home-recent-project-p2")).toBeVisible();
     expect(el("home-recent-research-r1")).toHaveAttribute("href", "/research/r1/report");
-    fireEvent.click(el("room-list-1"));
-    expect(el("room-list-1")).toHaveAttribute("aria-pressed", "true");
-    expect(el("open-room")).toHaveAttribute("href", "/projects");
+
+    fireEvent.click(el("recent-category-project"));
+    expect(el("recent-category-project")).toHaveAttribute("aria-pressed", "true");
     expect(el("home-recent-project-p1")).toBeVisible();
-    expect(screen.queryByTestId("home-recent-project-p2")).toBeNull();
+    expect(el("home-recent-project-p2")).toBeVisible();
     expect(screen.queryByTestId("home-recent-thread-t1")).toBeNull();
     expect(screen.queryByTestId("home-recent-research-r1")).toBeNull();
-    fireEvent.click(el("all-rooms"));
-    expect(el("home-recent-project-p2")).toBeVisible();
+
+    fireEvent.click(el("recent-category-all"));
     expect(el("home-recent-thread-t1")).toBeVisible();
     expect(el("home-recent-research-r1")).toBeVisible();
   });
 
-  it("omits a partial room count on load failure while keeping other records accessible", async () => {
+  it("surfaces partial load failure gracefully while keeping healthy records accessible", async () => {
     vi.mocked(useHomeWork).mockReturnValue({ ...work, interviews: { status: "error" } });
     await openHome();
-    expect(screen.getByTestId("room-list-1")).toHaveTextContent("1 条最近工作");
-    const research = screen.getByTestId("room-list-2");
-    expect(research).not.toHaveTextContent("条最近工作");
-    fireEvent.click(research);
     expect(screen.getByTestId("live-recent")).toHaveTextContent("部分最近工作加载失败");
     expect(screen.getByTestId("home-recent-research-r1")).toBeVisible();
   });
@@ -183,22 +178,6 @@ describe("spatial home for the signed-in account", () => {
     expect(renderHook(() => useComposerDraft({ ...scope, userId: "bob" })).result.current.text).toBe("");
     expect(renderHook(() => useComposerDraft({ ...scope, orgId: "another" })).result.current.text).toBe("");
     expect(renderHook(() => useComposerDraft({ ...scope, projectId: "p1" })).result.current.text).toBe("");
-  });
-
-  it("keeps unsent room prompts separate and hands only the selected room context to the composer", async () => {
-    await openHome();
-    const el = screen.getByTestId;
-    fireEvent.change(el("live-input"), { target: { value: "个人想法" } });
-    fireEvent.click(el("room-list-1"));
-    expect(el("live-input")).toHaveValue("");
-    fireEvent.change(el("live-input"), { target: { value: "讨论试点范围" } });
-    fireEvent.click(el("all-rooms"));
-    expect(el("live-input")).toHaveValue("个人想法");
-    fireEvent.click(el("room-list-1"));
-    expect(el("live-input")).toHaveValue("讨论试点范围");
-    fireEvent.click(el("live-draft"));
-    expect(push).toHaveBeenCalledWith("/chat");
-    expect(renderHook(() => useComposerDraft(scope)).result.current.text).toBe("在「团队项目」中，讨论试点范围");
   });
 
   it("preserves the original chat draft if a second home prompt is submitted", async () => {
@@ -218,7 +197,6 @@ describe("spatial home for the signed-in account", () => {
     expect(useHomeTasks).toHaveBeenCalledWith(work.projects, false);
     expect(screen.queryByTestId("home-current-tasks")).toBeNull();
     expect(screen.queryByTestId("live-recent")).toBeNull();
-    expect(screen.getByTestId("room-list")).not.toHaveTextContent("条最近工作");
     expect(document.body).not.toHaveTextContent(/确认试点负责人|售后试点|试点工作坊|我的访谈提纲|客户调研报告|Bob/);
   });
 });
@@ -250,15 +228,15 @@ describe("first AI task on the spatial home", () => {
     vi.mocked(useHomeWork).mockReturnValue({ ...work, threads: { status: "ready", items: [] } });
     await openHome();
     const el = screen.getByTestId;
-    fireEvent.change(el("live-input"), {target:{value:"我在写自己的需求"}});
+    fireEvent.change(el("live-input"), { target: { value: "我在写自己的需求" } });
     expect(screen.queryByTestId("first-ai-examples")).toBeNull();
-    fireEvent.change(el("live-input"), {target:{value:""}});
+    fireEvent.change(el("live-input"), { target: { value: "" } });
     fireEvent.click(el("first-ai-meeting"));
     expect(push).toHaveBeenCalledWith("/chat");
     const saved = renderHook(() => useComposerDraft(scope)).result.current;
     expect(saved.text).toContain("小林");
     expect(saved.text).toContain("截止时间");
-    expect(renderHook(() => useComposerDraft({...scope, projectId:"p1"})).result.current.text).toBe("");
+    expect(renderHook(() => useComposerDraft({ ...scope, projectId: "p1" })).result.current.text).toBe("");
   });
 
   it("protects unsent chat input when an example is chosen", async () => {
@@ -266,147 +244,63 @@ describe("first AI task on the spatial home", () => {
     expect(seedComposerDraft(scope, "我刚写的")).toBe(true);
     await openHome();
     fireEvent.click(screen.getByTestId("first-ai-feedback"));
-    expect(screen.getByRole("link", {name:"查看草稿"})).toHaveAttribute("href","/chat");
+    expect(screen.getByRole("link", { name: "查看草稿" })).toHaveAttribute("href", "/chat");
     expect(push).not.toHaveBeenCalled();
     expect(renderHook(() => useComposerDraft(scope)).result.current.text).toBe("我刚写的");
   });
 
-  it.each([work.threads, {status:"loading"} as const, {status:"error"} as const])("never mistakes an unavailable or nonempty list for a first visit",async (threads)=>{
-    vi.mocked(useHomeWork).mockReturnValue({...work,threads});
-    await openHome();
-    expect(screen.queryByTestId("first-ai-examples")).toBeNull();
-  });
+  it.each([work.threads, { status: "loading" } as const, { status: "error" } as const])(
+    "never mistakes an unavailable or nonempty list for a first visit",
+    async (threads) => {
+      vi.mocked(useHomeWork).mockReturnValue({ ...work, threads });
+      await openHome();
+      expect(screen.queryByTestId("first-ai-examples")).toBeNull();
+    },
+  );
 });
 
-describe("room actions on the live home", () => {
-  it.each([
-    [0, "/aidt/studio", "拟议程", "试点工作坊", "/projects/p2", "45 分钟"],
-    [1, "/projects", "拆任务", "售后试点", "/projects/p1", "验收标准"],
-    [2, "/research", "写提纲", "客户调研报告", "/research/r1/report", "开放式问题"],
-  ] as const)("opens area %i with matching resources and an editable personal prompt", async (index, href, label, title, resource, prompt) => {
-    await openHome();
-    const el = screen.getByTestId;
-    fireEvent.click(el("room-list-" + index));
-    expect(el("open-room")).toHaveAttribute("href", href);
-    expect(el("room-resume")).toHaveTextContent(title);
-    expect(el("room-resume")).toHaveAttribute("href", resource);
-    expect(el("room-ai")).toHaveTextContent(label);
-    expect(push).not.toHaveBeenCalled();
-    fireEvent.click(el("room-ai"));
-    expect(push).toHaveBeenCalledTimes(1);
-    expect(push).toHaveBeenCalledWith("/chat");
-    expect(renderHook(() => useComposerDraft(scope)).result.current.text).toContain(prompt);
-  });
-
-  it("includes the current room input in the AI draft without mixing in other rooms", async () => {
-    await openHome();
-    const el = screen.getByTestId;
-    fireEvent.change(el("live-input"), { target: { value: "另一个问题" } });
-    fireEvent.click(el("room-list-0"));
-    fireEvent.change(el("live-input"), { target: { value: "为六人讨论无障碍体验" } });
-    fireEvent.click(el("room-ai"));
-    const saved = renderHook(() => useComposerDraft(scope)).result.current.text;
-    expect(saved).toContain("45 分钟");
-    expect(saved).toContain("为六人讨论无障碍体验");
-    expect(saved).not.toContain("另一个问题");
-  });
-
-  it("returns to the previous room control on Escape and keeps a pre-existing personal draft", async () => {
-    expect(seedComposerDraft(scope, "待发送的文字")).toBe(true);
-    await openHome();
-    const el = screen.getByTestId;
-    fireEvent.click(el("room-list-0"));
-    fireEvent.click(el("room-ai"));
-    expect(push).not.toHaveBeenCalled();
-    expect(renderHook(() => useComposerDraft(scope)).result.current.text).toBe("待发送的文字");
-    expect(screen.getByRole("alert")).toHaveTextContent("已保留原文");
-    fireEvent.keyDown(el("room-ai"), { key: "Escape" });
-    expect(screen.queryByTestId("open-room")).toBeNull();
-    expect(el("room-list-0")).toHaveFocus();
-  });
-
-  it("resumes only records that still belong to this identity's visible feed", async () => {
-    await openHome();
-    const el = screen.getByTestId;
-    const card = el("home-recent-project-p1");
-    card.addEventListener("click", (event) => event.preventDefault());
-    fireEvent.click(card);
-    expect(el("room-resume")).toHaveTextContent("上次打开");
-    expect(el("room-resume")).toHaveAttribute("href", "/projects/p1");
-    fireEvent.click(el("room-list-2"));
-    expect(el("room-resume")).toHaveAttribute("href", "/research/r1/report");
-    expect(el("room-resume")).not.toHaveTextContent("上次打开");
-    cleanup();
-    await openHome();
-    expect(el("room-resume")).toHaveTextContent("售后试点");
-    cleanup();
-    render(<LiveHome {...identity} userId="bob" config={config} />);
-    await screen.findByTestId("room-list-1");
-    expect(screen.queryByTestId("room-resume")).toBeNull();
-    cleanup();
-    await openHome({ recentWork: false, currentTasks: true });
-    fireEvent.click(el("room-list-1"));
-    expect(screen.queryByTestId("room-resume")).toBeNull();
-    cleanup();
-    vi.mocked(useHomeWork).mockReturnValue({ ...work, projects: { status: "ready", items: [] } });
-    await openHome();
-    expect(screen.queryByTestId("room-resume")).toBeNull();
-    expect(el("room-list-0")).not.toHaveTextContent("0 条");
-  });
-
-  it("retains stable keyboard focus while retrying the renderer", async () => {
+describe("pure 3D viewport & preferences dialog on the live home", () => {
+  it("renders a pure 3D WebGL fallback card without legacy list mode or duplicate room-list controls", async () => {
     await openHome();
     const el = screen.getByTestId;
     fireEvent.click(el("toggle-3d-space"));
     await screen.findByTestId("retry-3d");
+    expect(el("spatial-webgl-fallback")).toBeVisible();
+    // Strictly zero legacy list-mode controls inside the 3D drawer
+    expect(screen.queryByTestId("view-list")).toBeNull();
+    expect(screen.queryByTestId("room-list")).toBeNull();
+
+    // Fullscreen toggle + Escape returns focus cleanly
     fireEvent.click(el("expand-map"));
-    el("retry-3d").focus();
-    fireEvent.click(el("retry-3d"));
-    await screen.findByTestId("retry-3d");
-    expect(el("view-list")).toHaveFocus();
-    fireEvent.keyDown(el("view-list"), { key: "Escape" });
+    expect(el("expand-map")).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(el("expand-map")).toHaveAttribute("aria-expanded", "false");
     expect(el("expand-map")).toHaveFocus();
   });
 
-  it("shows when a partial layout write fails and keeps the current view usable", async () => {
+  it("opens unified Radix Preferences Dialog, reports partial layout write failure, and keeps mode usable", async () => {
     await openHome();
-    HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
-    HTMLDialogElement.prototype.close ??= function () { this.open = false; };
-    const write = vi.spyOn(Storage.prototype, "setItem")
+    const write = vi
+      .spyOn(Storage.prototype, "setItem")
       .mockImplementationOnce(() => {})
-      .mockImplementationOnce(() => { throw new Error("storage full"); });
+      .mockImplementationOnce(() => {
+        throw new Error("storage full");
+      });
     try {
       fireEvent.click(screen.getByTestId("space-settings"));
+      expect(screen.getByTestId("preferences-dialog")).toBeVisible();
+      expect(screen.queryByTestId("toggle-quiet")).toBeNull();
+      expect(screen.queryByTestId("toggle-showGame")).toBeNull();
       fireEvent.click(screen.getByTestId("blueprint-2"));
       fireEvent.click(screen.getByTestId("preset-personal"));
       fireEvent.click(screen.getByTestId("blueprint-0"));
       fireEvent.click(screen.getByTestId("save-space"));
       expect(screen.getByText(/未能保存全部更改/)).toBeVisible();
       fireEvent.click(screen.getByTestId("toggle-3d-space"));
-      expect(screen.getByTestId("mode-personal")).toHaveAttribute("aria-pressed","true");
+      expect(screen.getByTestId("mode-personal")).toHaveAttribute("aria-pressed", "true");
     } finally {
       write.mockRestore();
     }
-  });
-
-  it("keeps explicit list mode after reloading but never persists a graphics failure", async () => {
-    await openHome();
-    const el = screen.getByTestId;
-    fireEvent.click(el("toggle-3d-space"));
-    await screen.findByTestId("retry-3d");
-    expect(el("view-3d")).toBeDisabled();
-    fireEvent.click(el("view-list"));
-    cleanup();
-    await openHome();
-    fireEvent.click(el("toggle-3d-space"));
-    expect(el("view-3d")).toBeEnabled();
-    fireEvent.click(el("view-3d"));
-    await screen.findByTestId("retry-3d");
-    cleanup();
-    await openHome();
-    fireEvent.click(el("toggle-3d-space"));
-    await screen.findByTestId("retry-3d");
-    expect(el("view-3d")).toBeDisabled();
   });
 
   it("keeps the first AI examples available when switching to personal mode in 3D space", async () => {

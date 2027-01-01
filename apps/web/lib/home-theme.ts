@@ -100,3 +100,54 @@ export function homeThemeStyle(colors?: ThemeColors | null): CSSProperties {
   }
   return variables as CSSProperties;
 }
+
+function relativeLuminanceHex(color: string): number {
+  const [r, g, b] = rgb(color).map((channel) => {
+    const v = channel / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+/**
+ * Gently deepens saturated mid-tone brand primaries (e.g. `#ED125F` at 4.34:1 vs white)
+ * so white CTA text reliably reaches WCAG AA (>= 4.8:1) instead of flipping to muddy dark text
+ * on a vivid magenta/crimson fill. True light pastels (`L >= 0.42`) keep dark text untouched.
+ */
+function calibrateActionFill(color: string): { fill: string; fg: "0 0% 100%" | "240 6% 8.4%" } {
+  const lum = relativeLuminanceHex(color);
+  if (lum >= 0.42) {
+    return { fill: color, fg: "240 6% 8.4%" };
+  }
+  const whiteContrast = (c: string) => 1.05 / (relativeLuminanceHex(c) + 0.05);
+  let adjusted = color;
+  for (let step = 0; step < 8 && whiteContrast(adjusted) < 4.8; step++) {
+    adjusted = hex(rgb(adjusted).map((v) => v * 0.94));
+  }
+  return {
+    fill: adjusted,
+    fg: whiteContrast(adjusted) >= 4.5 ? "0 0% 100%" : "240 6% 8.4%",
+  };
+}
+
+/**
+ * Isolated brand accent style for the unified Focus Home (`LiveHome`).
+ *
+ * Maps ONLY the single primary creation CTA token (`--action*`) from the organization's brand
+ * primary color while keeping neutral UI chrome (`--primary`, `--secondary`, `--accent`, `--ring`)
+ * strictly governed by `globals.css`. This prevents vibrant org logo colors from turning neutral
+ * tabs, toggles, switches, and focus rings into red/magenta noise.
+ */
+export function homeActionAccentStyle(colors?: ThemeColors | null): CSSProperties {
+  if (!colors || !/^#[0-9a-f]{6}$/i.test(colors.primary)) return {};
+  const { fill, fg } = calibrateActionFill(colors.primary);
+  const primaryHsl = hsl(fill);
+  const primaryHover = hsl(hex(rgb(fill).map((v) => v * 0.85)));
+  const primaryActive = hsl(hex(rgb(fill).map((v) => v * 0.75)));
+  return {
+    "--action": primaryHsl,
+    "--action-foreground": fg,
+    "--action-hover": primaryHover,
+    "--action-active": primaryActive,
+  } as CSSProperties;
+}

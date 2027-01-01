@@ -12,6 +12,7 @@ import { getHomeConfig, type HomeConfig } from "@/lib/live-home-config";
 import { homeThemeStyle } from "@/lib/home-theme";
 import { cn } from "@/lib/utils";
 import { DevelopmentStart } from "./development-start";
+import { hasCustomOrgBanner } from "./spatial/home-usability-model";
 import { SubscriptionReminder } from "./subscription-reminder";
 import { HomeBanner } from "./home-banner";
 import { enabledQuickActions, selectPrimaryHomeAction } from "./home-primary-work";
@@ -265,7 +266,8 @@ function ConfiguredHome({ personalPricingEnabled = false, experience, language, 
             userId={userId}
             orgName={orgName}
             displayName={displayName}
-            customBanner={!useDefaultBannerCopy}
+            customBanner={hasCustomOrgBanner(state.config)}
+            language={language}
           />
         </div>
       ) : (

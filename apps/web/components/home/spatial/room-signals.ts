@@ -1,4 +1,5 @@
 import type { Activity, ActivityGroup, Lane } from "./activity-model";
+import { cleanWorkDisplayTitle } from "./home-usability-model";
 import type { useHomeNotifications } from "@/lib/notifications/home-notifications";
 
 type Notifications = ReturnType<typeof useHomeNotifications>;
@@ -99,7 +100,7 @@ export function roomSignal(group: ActivityGroup, zh: boolean): RoomSignal {
     lane,
     light,
     headline,
-    caption: first.title,
+    caption: cleanWorkDisplayTitle(first.title),
     badge,
   };
 }

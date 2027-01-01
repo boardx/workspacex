@@ -2,66 +2,149 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronRight, History, Sparkles, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  FolderOpen,
+  Plus,
+  Sparkles,
+  UserRound,
+} from "lucide-react";
 import { FirstAiExamples } from "@/components/chat/first-ai-examples";
-import { DevelopmentStart } from "@/components/home/development-start";
+import { CreateProjectForm } from "@/components/project/create-project-form";
+import { useSession } from "@/components/session/session-provider";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { workbenchThreadPath } from "@/lib/chat-workbench/project-scope";
+import { seedComposerDraft } from "@/lib/chat-workbench/use-composer-draft";
+import { useI18n } from "@/lib/i18n/provider";
+import { isLocalOrg } from "@/lib/identity";
+import { createProject, type CreateProjectInput } from "@/lib/live-projects";
+import { isLocalAccountToken } from "@/lib/local-account";
+import { writableProjectOptions } from "@/lib/writable-project-options";
 import { cn } from "@/lib/utils";
-import { roomIcons } from "./shared";
-import { cleanWorkDisplayTitle } from "./home-usability-model";
-import type { useRoomHistory } from "./use-room-history";
 
-export interface FocusLensArea {
-  readonly name: string;
-  readonly purpose: string;
-  readonly action: string;
-  readonly assist: string;
-  readonly prompt: string;
-  readonly href: string;
-  readonly count: number | null;
+class ArchivedProjectError extends Error {}
+
+export interface SpotlightProjectOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+type ProjectLoadState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "failed" }
+  | { status: "ready"; items: SpotlightProjectOption[] };
+
+function useSafeSession() {
+  try {
+    return useSession();
+  } catch {
+    return null;
+  }
 }
 
 interface HomeSpotlightComposerProps {
   readonly zh: boolean;
+  readonly orgId: string;
+  readonly userId: string;
   readonly value: string;
   readonly onChange: (next: string) => void;
-  readonly openDraft: (prompt: string) => void;
-  readonly onAssistDraft: (prompt: string) => void;
+  readonly openDraft: (prompt: string, projectId?: string | null) => void;
   readonly showExamples: boolean;
-  readonly blocked: boolean;
-  readonly zone: number;
-  readonly onSelectZone: (zone: number) => void;
-  readonly areas: readonly FocusLensArea[];
-  readonly showSignalCounts: boolean;
-  readonly history: ReturnType<typeof useRoomHistory>;
+  readonly blockedHref: string | null;
 }
 
 /**
- * R2 & R3: Apple Spotlight-Grade Unified AI Command Composer + Calm Workspace Focus Lenses.
+ * Apple Spotlight-Grade Unified AI Command Stage (Wave 2 — Refs #8988).
  *
- * Elevates "Start working with AI" to Position #1 (< 180px from top of viewport), merges project
- * draft targeting (`DevelopmentStart variant="composer"`), and replaces the nested 3D-map-list box
- * with a clean 1-line focus lens strip.
+ * - Position #1 hero focus surface (`L2` elevation) with concise placeholder + physical `/` keycap.
+ * - Single unified Project Destination dropdown (`个人对话` / existing projects / `+ 新建项目`)
+ *   that preserves whatever draft the user has already typed — zero competing second AI goal forms.
+ * - Houses the SOLE `variant="action"` (`bg-action`) primary CTA on `/home`.
  */
 export function HomeSpotlightComposer({
   zh,
+  orgId,
+  userId,
   value,
   onChange,
   openDraft,
-  onAssistDraft,
   showExamples,
-  blocked,
-  zone,
-  onSelectZone,
-  areas,
-  showSignalCounts,
-  history,
+  blockedHref,
 }: HomeSpotlightComposerProps): JSX.Element {
+  const { t } = useI18n();
+  const router = useRouter();
+  const ctx = useSafeSession();
   const inputRef = React.useRef<HTMLInputElement>(null);
-  const lensButtonRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
-  const activeArea = zone >= 0 ? areas[zone] : undefined;
-  const submitLabel = zh ? "在 AI 对话中打开草稿" : "Open draft in AI chat";
 
-  // Global "/" shortcut focuses the Spotlight composer when no other input is active
+  const [selectedProject, setSelectedProject] = React.useState<SpotlightProjectOption | null>(null);
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const [projectsState, setProjectsState] = React.useState<ProjectLoadState>({ status: "idle" });
+  const [createOpen, setCreateOpen] = React.useState(false);
+  const [creating, setCreating] = React.useState(false);
+  const [createConflictHref, setCreateConflictHref] = React.useState<string | null>(null);
+  const mountedRef = React.useRef(true);
+
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Reset selected project when account or organization switches.
+  React.useEffect(() => {
+    setSelectedProject(null);
+    setProjectsState({ status: "idle" });
+    setCreateOpen(false);
+    setCreateConflictHref(null);
+  }, [orgId, userId]);
+
+  const identityMatches =
+    Boolean(ctx?.session && ctx?.identity) &&
+    ctx?.identity?.org.id === ctx?.session?.currentOrgId &&
+    ctx?.identity?.org.id === orgId &&
+    ctx?.session?.userId === userId;
+  const isLocal = Boolean(
+    ctx?.identity && ctx?.session && (isLocalOrg(ctx.identity.org) || isLocalAccountToken(ctx.session.sessionToken)),
+  );
+  const canSelectProject = identityMatches && !isLocal;
+  const canCreateProject =
+    canSelectProject && Boolean(ctx?.identity && ["consultant", "lead", "admin"].includes(ctx.identity.orgRole));
+
+  const loadProjects = React.useCallback(() => {
+    if (!canSelectProject) return;
+    setProjectsState({ status: "loading" });
+    void writableProjectOptions(orgId, userId)
+      .then((items) => {
+        if (!mountedRef.current) return;
+        setProjectsState({ status: "ready", items });
+      })
+      .catch(() => {
+        if (!mountedRef.current) return;
+        setProjectsState({ status: "failed" });
+      });
+  }, [canSelectProject, orgId, userId]);
+
+  // Global "/" shortcut focuses the Spotlight composer when no other input is active.
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -82,31 +165,61 @@ export function HomeSpotlightComposer({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const returnToAllLenses = React.useCallback(() => {
-    const prevZone = zone;
-    onSelectZone(-1);
-    if (prevZone >= 0) {
-      lensButtonRefs.current[prevZone]?.focus({ preventScroll: true });
-    }
-  }, [zone, onSelectZone]);
+  async function handleCreateProject(input: CreateProjectInput) {
+    setCreating(true);
+    setCreateConflictHref(null);
+    try {
+      const result = await createProject(input);
+      if (!mountedRef.current) return null;
+      if (result.status === "archived") throw new ArchivedProjectError();
+      const option: SpotlightProjectOption = { value: result.id, label: input.name.trim() };
+      setSelectedProject(option);
+      setProjectsState((prev) =>
+        prev.status === "ready"
+          ? { status: "ready", items: [option, ...prev.items.filter((p) => p.value !== option.value)] }
+          : { status: "ready", items: [option] },
+      );
 
-  const resumeItem = history.item;
+      const draftText = value.trim();
+      if (draftText) {
+        const href = workbenchThreadPath(null, result.id);
+        if (!seedComposerDraft({ orgId, userId, projectId: result.id, threadId: null }, draftText)) {
+          setCreateConflictHref(href);
+          setCreating(false);
+          return null;
+        }
+        setCreating(false);
+        setCreateOpen(false);
+        router.push(href);
+        return result;
+      }
+
+      setCreating(false);
+      setCreateOpen(false);
+      return result;
+    } catch (error) {
+      if (mountedRef.current) setCreating(false);
+      throw error;
+    }
+  }
+
+  const submitLabel = zh ? "在 AI 对话中打开草稿" : "Open draft in AI chat";
 
   return (
     <section
       aria-label={zh ? "AI 工作启动台" : "AI workspace launcher"}
       className="flex flex-col gap-3"
     >
-      {/* Primary Spotlight Surface */}
+      {/* L2 Elevated VisionOS Glass Spotlight Bar (compact single-row on desktop so gallery sits above fold) */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          openDraft(value.trim());
+          openDraft(value.trim(), selectedProject?.value ?? null);
         }}
-        className="group flex flex-col gap-3 rounded-container border border-border bg-card p-3.5 shadow-sm transition-all duration-fast focus-within:border-control-outline focus-within:shadow-md sm:p-4"
+        className="group flex flex-col gap-2.5 rounded-card border border-border bg-card/90 p-2.5 shadow-sm backdrop-blur-md transition-all duration-fast focus-within:border-control-outline focus-within:bg-card focus-within:shadow-lg sm:flex-row sm:items-center sm:gap-2 sm:pl-3 sm:pr-2.5"
       >
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-ai-tint text-ai-tint-foreground">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-ai-tint text-ai-tint-foreground">
             <Sparkles size={15} aria-hidden="true" />
           </span>
           <input
@@ -115,61 +228,160 @@ export function HomeSpotlightComposer({
             aria-label={zh ? "AI 对话草稿" : "AI chat draft"}
             maxLength={1900}
             value={value}
-            placeholder={
-              zh
-                ? activeArea
-                  ? `在「${activeArea.name}」中，写下你想推进的问题…`
-                  : "和 AI 一起工作，直接写下你想推进的事…（按 / 快速聚焦）"
-                : activeArea
-                  ? `In ${activeArea.name}, describe what you want to work on…`
-                  : "What would you like to work on with AI? (Press / to focus)"
-            }
+            placeholder={zh ? "写下你想和 AI 推进的事…" : "What would you like to work on with AI?"}
             onChange={(e) => onChange(e.target.value)}
-            className="min-w-0 flex-1 rounded-control bg-transparent px-1 py-0.5 text-14 text-card-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-16"
+            className="min-w-0 flex-1 rounded-control bg-transparent px-1 py-1 text-14 text-card-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-16"
           />
+          {!value && (
+            <kbd
+              aria-hidden="true"
+              className="hidden h-6 min-w-6 shrink-0 items-center justify-center rounded-control border border-border bg-muted/60 px-1.5 font-mono text-11 font-medium text-muted-foreground md:inline-flex"
+            >
+              /
+            </kbd>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex h-7 items-center gap-1 rounded-pill bg-muted/65 px-2.5 text-12 font-medium text-card-foreground">
-              <span>{activeArea ? activeArea.name : zh ? "个人 AI 对话" : "Personal AI chat"}</span>
-              {activeArea && (
-                <button
-                  type="button"
-                  aria-label={zh ? "清除领域限定" : "Clear focus area"}
-                  onClick={() => onSelectZone(-1)}
-                  className="ml-0.5 rounded-pill p-0.5 text-muted-foreground transition-colors duration-fast hover:bg-background hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <X size={12} aria-hidden="true" />
-                </button>
-              )}
-            </span>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border-subtle pt-2 sm:border-l sm:border-t-0 sm:pl-2.5 sm:pt-0">
+          {/* Unified Project Destination Selector (preserves typed Spotlight draft!) */}
+          <div className="flex min-w-0 items-center gap-2">
+            {canSelectProject ? (
+              <DropdownMenu
+                open={menuOpen}
+                onOpenChange={(next) => {
+                  setMenuOpen(next);
+                  if (next && projectsState.status !== "ready" && projectsState.status !== "loading") {
+                    loadProjects();
+                  }
+                }}
+              >
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    data-testid="composer-destination"
+                    aria-label={zh ? "选择对话归属" : "Choose destination"}
+                    className="inline-flex h-8 max-w-48 items-center gap-1.5 rounded-control border border-border-subtle bg-muted/60 px-2.5 text-12 font-medium text-card-foreground transition-colors duration-fast hover:border-control-outline hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {selectedProject ? (
+                      <FolderOpen size={14} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+                    ) : (
+                      <UserRound size={14} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+                    )}
+                    <span className="truncate">
+                      {selectedProject ? selectedProject.label : zh ? "个人对话" : "Personal chat"}
+                    </span>
+                    <ChevronDown size={13} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-64">
+                  <DropdownMenuLabel>{zh ? "对话归属" : "Destination"}</DropdownMenuLabel>
+                  <DropdownMenuItem
+                    data-testid="destination-personal"
+                    onSelect={() => setSelectedProject(null)}
+                    className="justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <UserRound size={14} aria-hidden="true" className="text-muted-foreground" />
+                      <span>{zh ? "个人对话" : "Personal chat"}</span>
+                    </span>
+                    {selectedProject === null && <Check size={14} aria-hidden="true" />}
+                  </DropdownMenuItem>
 
-            <DevelopmentStart variant="composer" />
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>{zh ? "已有项目" : "Existing projects"}</DropdownMenuLabel>
+
+                  {projectsState.status === "loading" && (
+                    <div className="px-2 py-1.5 text-12 text-muted-foreground" role="status">
+                      {t("ui.loading")}
+                    </div>
+                  )}
+                  {projectsState.status === "failed" && (
+                    <DropdownMenuItem
+                      onSelect={(e) => {
+                        e.preventDefault();
+                        loadProjects();
+                      }}
+                    >
+                      {zh ? "加载失败，点击重试" : "Failed to load. Retry"}
+                    </DropdownMenuItem>
+                  )}
+                  {projectsState.status === "ready" && projectsState.items.length === 0 && (
+                    <div className="px-2 py-1.5 text-12 text-muted-foreground">
+                      {zh ? "暂无可用项目" : "No writable projects"}
+                    </div>
+                  )}
+                  {projectsState.status === "ready" &&
+                    projectsState.items.map((proj) => {
+                      const active = selectedProject?.value === proj.value;
+                      return (
+                        <DropdownMenuItem
+                          key={proj.value}
+                          data-testid={`destination-project-${proj.value}`}
+                          onSelect={() => setSelectedProject(proj)}
+                          className="justify-between"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <FolderOpen size={14} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+                            <span className="truncate">{proj.label}</span>
+                          </span>
+                          {active && <Check size={14} aria-hidden="true" className="shrink-0" />}
+                        </DropdownMenuItem>
+                      );
+                    })}
+
+                  {canCreateProject && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        data-testid="destination-new-project"
+                        onSelect={() => {
+                          setCreateConflictHref(null);
+                          setCreateOpen(true);
+                        }}
+                      >
+                        <Plus size={14} aria-hidden="true" className="text-muted-foreground" />
+                        <span>{zh ? "新建项目" : "New project"}</span>
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <span
+                data-testid="composer-destination"
+                className="inline-flex h-8 items-center gap-1.5 rounded-control bg-muted/55 px-2.5 text-12 font-medium text-muted-foreground"
+              >
+                <UserRound size={14} aria-hidden="true" />
+                <span>{zh ? "个人对话" : "Personal chat"}</span>
+              </span>
+            )}
           </div>
 
-          <button
+          {/* SOLE Brand Action CTA on /home */}
+          <Button
             type="submit"
+            variant="action"
+            size="md"
             data-testid="live-draft"
             aria-label={submitLabel}
             title={submitLabel}
-            className="inline-flex h-8 items-center gap-1.5 rounded-pill bg-action px-3.5 text-12 font-medium text-action-foreground shadow-sm transition-colors duration-fast hover:bg-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+            className="h-9 rounded-pill px-4 text-13 font-medium"
           >
-            <span>{zh ? "开始对话" : "Open chat"}</span>
+            <span>{zh ? "开始对话" : "Start chat"}</span>
             <ArrowRight size={14} aria-hidden="true" />
-          </button>
+          </Button>
         </div>
       </form>
 
       {/* Draft Conflict Protection Alert */}
-      {blocked && (
+      {blockedHref && (
         <p
           role="alert"
           className="flex flex-wrap items-center gap-2 rounded-control border border-border bg-muted/60 px-3 py-2 text-12 text-card-foreground"
         >
           <span>{zh ? "已有未发送的草稿，已保留原文。" : "An existing draft was kept."}</span>
           <Link
-            href="/chat"
+            href={blockedHref}
             prefetch={false}
             className="font-medium text-brand-ink underline underline-offset-4 transition-colors duration-fast hover:text-card-foreground"
           >
@@ -179,134 +391,73 @@ export function HomeSpotlightComposer({
       )}
 
       {/* First-Time User Starter Chips */}
-      {showExamples && !value && !blocked && <FirstAiExamples home onChoose={openDraft} />}
+      {showExamples && !value && !blockedHref && <FirstAiExamples home onChoose={(prompt) => openDraft(prompt, selectedProject?.value ?? null)} />}
 
-      {/* Calm Single-Line Workspace Focus Lenses + Quick Resume */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          data-testid="room-list"
-          role="group"
-          aria-label={zh ? "工作焦点筛选" : "Workspace focus lenses"}
-          className="flex flex-wrap items-center gap-1.5"
-        >
-          {activeArea && (
-            <button
-              type="button"
-              data-testid="all-rooms"
-              onClick={returnToAllLenses}
-              className="inline-flex h-7 items-center gap-1 rounded-pill border border-border bg-background px-2.5 text-12 font-medium text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <span>{zh ? "全部空间" : "All areas"}</span>
-            </button>
+      {/* Lightweight New-Project Dialog (preserves typed Spotlight draft!) */}
+      <Dialog
+        open={createOpen}
+        onOpenChange={(next) => {
+          if (creating) return;
+          setCreateOpen(next);
+          if (!next) setCreateConflictHref(null);
+        }}
+      >
+        <DialogContent data-testid="spotlight-create-project-dialog" className="max-w-md p-6" hideClose={creating}>
+          <DialogHeader>
+            <DialogTitle>{zh ? "新建项目" : "New project"}</DialogTitle>
+            <DialogDescription>
+              {value.trim()
+                ? zh
+                  ? "创建后会保留你刚输入的草稿并直接打开项目对话。"
+                  : "Your current draft will be carried straight into the new project's chat."
+                : zh
+                  ? "创建一个新的工作项目，随后可在此直接向 AI 发起协作。"
+                  : "Create a new workspace project to start collaborating with AI."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {value.trim() && (
+            <div className="rounded-control border border-border-subtle bg-muted/50 px-3 py-2 text-12 text-muted-foreground">
+              <span className="font-medium text-card-foreground">{zh ? "将带入草稿：" : "Draft to carry: "}</span>
+              <span className="line-clamp-2">{value.trim()}</span>
+            </div>
           )}
 
-          {areas.map((item, idx) => {
-            const Icon = roomIcons[idx]!;
-            const selected = zone === idx;
-            const countText =
-              showSignalCounts && item.count
-                ? zh
-                  ? `${String(item.count)} 条最近工作`
-                  : `${String(item.count)} recent ${item.count === 1 ? "item" : "items"}`
-                : null;
-            return (
-              <button
-                key={item.href}
-                ref={(el) => {
-                  lensButtonRefs.current[idx] = el;
-                }}
-                type="button"
-                data-testid={`room-list-${String(idx)}`}
-                aria-pressed={selected}
-                title={item.purpose}
-                onClick={() => onSelectZone(selected ? -1 : idx)}
-                className={cn(
-                  "inline-flex h-7 items-center gap-1.5 rounded-pill border px-2.5 text-12 font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  selected
-                    ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                    : "border-border bg-card text-muted-foreground hover:border-control-outline hover:bg-muted/50 hover:text-card-foreground",
-                )}
-              >
-                <Icon size={13} aria-hidden="true" />
-                <span>{item.name}</span>
-                {countText && (
-                  <span
-                    aria-label={countText}
-                    title={countText}
-                    className={cn(
-                      "rounded-pill px-1.5 text-10",
-                      selected
-                        ? "bg-primary-foreground/20 text-primary-foreground"
-                        : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    <span className="sr-only">{countText}</span>
-                    <span aria-hidden="true">{item.count}</span>
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+          {createConflictHref && (
+            <p role="alert" className="rounded-control bg-muted px-3 py-2 text-12 text-card-foreground">
+              {zh ? "该项目已有未发送草稿，原文已保留。" : "This project already has a draft."}{" "}
+              <Link href={createConflictHref} prefetch={false} className="font-medium text-brand-ink underline">
+                {zh ? "查看原草稿" : "Open existing draft"}
+              </Link>
+            </p>
+          )}
 
-        {resumeItem && (
-          <Link
-            data-testid="room-resume"
-            href={resumeItem.href}
-            prefetch={false}
-            title={resumeItem.title}
-            onClick={() => history.remember(resumeItem.id)}
-            className="inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-pill border border-border-subtle bg-muted/40 px-2.5 text-12 text-muted-foreground transition-colors duration-fast hover:border-control-outline hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <History size={13} aria-hidden="true" className="shrink-0" />
-            <span className="shrink-0">{history.returning ? (zh ? "上次打开" : "Resume") : zh ? "最近" : "Recent"}</span>
-            <strong className="max-w-44 truncate font-medium text-card-foreground">
-              {cleanWorkDisplayTitle(resumeItem.title)}
-            </strong>
-            <ChevronRight size={13} aria-hidden="true" className="shrink-0" />
-          </Link>
-        )}
-      </div>
-
-      {/* Progressive Disclosure: Compact Focus Lens Context Bar (only when a lens is active) */}
-      {activeArea && (
-        <div
-          data-testid="room-actions"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.stopPropagation();
-              returnToAllLenses();
+          <CreateProjectForm
+            cancel={
+              <Button type="button" variant="ghost" disabled={creating} onClick={() => setCreateOpen(false)}>
+                {t("common.cancel")}
+              </Button>
             }
-          }}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-muted/35 px-3.5 py-2.5"
-        >
-          <div className="flex min-w-0 flex-col gap-0.5" role="status">
-            <strong className="text-13 font-semibold text-card-foreground">{activeArea.name}</strong>
-            <span className="text-12 text-muted-foreground">{activeArea.purpose}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              data-testid="room-ai"
-              title={zh ? "在个人对话中打开可编辑的草稿" : "Open an editable draft in personal chat"}
-              onClick={() => onAssistDraft(activeArea.prompt)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-pill border border-border bg-card px-3 text-12 font-medium text-card-foreground shadow-sm transition-colors duration-fast hover:border-control-outline hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Sparkles size={13} aria-hidden="true" className="text-ai" />
-              <span>{activeArea.assist}</span>
-            </button>
-            <Link
-              href={activeArea.href}
-              prefetch={false}
-              data-testid="open-room"
-              className="inline-flex h-8 items-center gap-1 rounded-pill bg-primary px-3 text-12 font-medium text-primary-foreground transition-colors duration-fast hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <span>{activeArea.action}</span>
-              <ArrowRight size={13} aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
-      )}
+            createProjectAction={handleCreateProject}
+            errorMessage={(error) =>
+              error instanceof ArchivedProjectError
+                ? zh
+                  ? "同名项目已归档，请换一个项目名。"
+                  : "A project with that name was archived. Choose another name."
+                : undefined
+            }
+            submitLabel={
+              value.trim()
+                ? zh
+                  ? "创建并带入草稿"
+                  : "Create and open draft"
+                : zh
+                  ? "创建并选中项目"
+                  : "Create and select"
+            }
+          />
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

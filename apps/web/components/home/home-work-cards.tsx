@@ -19,23 +19,56 @@ import type { HomeInterview, HomeProject, HomeResearch, HomeSurvey, HomeThread }
  * （`WorkCardVisual`，Refs #8912），正文只展示真实字段：没有的字段（如协作者没取到）整块省略，
  * 不填占位。状态徽标同时具备图标与文字（ANTIGRAVITY-HANDOFF.md §3），不单靠颜色传递语义。
  */
-type Tone = "neutral" | "primary" | "success" | "warning";
+type StatusTone = "neutral" | "active" | "done" | "warning" | "failed";
 
 const WORK_CARD_INTERACTIVE_CLASS =
-  "group transition-all duration-base hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md";
+  "group border-border-subtle transition-all duration-base motion-reduce:transition-none hover:-translate-y-1 hover:border-control-outline hover:shadow-lg";
 
-function StatusBadge({ tone, label }: { tone: Tone; label: string }) {
-  const Icon =
-    tone === "success"
-      ? CheckCircle2
-      : tone === "warning"
-        ? AlertTriangle
-        : tone === "primary"
-          ? Sparkles
-          : Clock;
+/**
+ * Calm, /inbox-aligned status indicator:
+ * - Resting "completed" (`done`) uses a quiet muted label + small success check (ZERO heavy solid green blocks).
+ * - Active AI/work uses soft lavender `ai` tint; awaiting approval uses soft warm `attention` tint;
+ *   failures use crisp outlined destructive ink.
+ */
+function StatusBadge({ tone, label }: { tone: StatusTone; label: string }) {
+  if (tone === "done") {
+    return (
+      <span
+        data-status-tone="done"
+        className="inline-flex items-center gap-1 rounded-control px-1 py-0.5 text-11 font-medium text-muted-foreground"
+      >
+        <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-success" />
+        <span>{label}</span>
+      </span>
+    );
+  }
+  if (tone === "active") {
+    return (
+      <Badge tone="ai" data-status-tone="active">
+        <Sparkles aria-hidden="true" className="h-3 w-3 shrink-0" />
+        <span>{label}</span>
+      </Badge>
+    );
+  }
+  if (tone === "warning") {
+    return (
+      <Badge tone="attention" data-status-tone="warning">
+        <AlertTriangle aria-hidden="true" className="h-3 w-3 shrink-0" />
+        <span>{label}</span>
+      </Badge>
+    );
+  }
+  if (tone === "failed") {
+    return (
+      <Badge tone="outline" data-status-tone="failed" className="border-destructive/35 text-destructive">
+        <AlertTriangle aria-hidden="true" className="h-3 w-3 shrink-0" />
+        <span>{label}</span>
+      </Badge>
+    );
+  }
   return (
-    <Badge tone={tone}>
-      <Icon aria-hidden="true" className="h-3 w-3 shrink-0" />
+    <Badge tone="neutral" data-status-tone="neutral">
+      <Clock aria-hidden="true" className="h-3 w-3 shrink-0" />
       <span>{label}</span>
     </Badge>
   );
@@ -47,7 +80,7 @@ function WorkMeta({ left, iso }: { left: React.ReactNode; iso: string | null }):
   const rel = formatRelativeTime(iso, Date.now(), locale);
   return (
     <>
-      <span className="flex min-w-0 items-center gap-1.5">{left}</span>
+      <span className="flex min-w-0 items-center gap-1.5 truncate">{left}</span>
       {rel !== null ? <span className="shrink-0">{rel}</span> : null}
     </>
   );
@@ -64,11 +97,11 @@ export const workLinks = {
 
 export function ChatCard({ thread }: { thread: HomeThread }) {
   const { t } = useI18n();
-  const THREAD_STATUS: Record<string, { label: string; tone: Tone } | undefined> = {
-    running: { label: t("ui.inProgress"), tone: "primary" },
+  const THREAD_STATUS: Record<string, { label: string; tone: StatusTone } | undefined> = {
+    running: { label: t("ui.inProgress"), tone: "active" },
     "awaiting-approval": { label: t("ui.awaitingApproval"), tone: "warning" },
-    done: { label: t("ui.completed"), tone: "success" },
-    failed: { label: t("ui.failed"), tone: "warning" },
+    done: { label: t("ui.completed"), tone: "done" },
+    failed: { label: t("ui.failed"), tone: "failed" },
     paused: { label: t("ui.paused"), tone: "neutral" },
   };
   const st = THREAD_STATUS[thread.status];
@@ -88,12 +121,21 @@ export function ChatCard({ thread }: { thread: HomeThread }) {
         />
       }
       title={cleanWorkDisplayTitle(thread.title, Boolean(thread.lastActivityAt))}
-      subtitle={t("ui.chats")}
       badges={st !== undefined ? <StatusBadge tone={st.tone} label={st.label} /> : undefined}
       description={thread.subtitle || undefined}
       meta={
         <WorkMeta
-          left={thread.artifactCount > 0 ? <span>{t("home.artifacts", { count: thread.artifactCount })}</span> : null}
+          left={
+            <>
+              <span>{t("ui.chats")}</span>
+              {thread.artifactCount > 0 ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{t("home.artifacts", { count: thread.artifactCount })}</span>
+                </>
+              ) : null}
+            </>
+          }
           iso={thread.lastActivityAt}
         />
       }
@@ -108,6 +150,7 @@ export function ProjectCard({ project }: { project: HomeProject }) {
   const people = project.collaborators;
   const isAidt = isAidtModuleEnabled() && isAidtProject(project);
   const projectKind = isAidt ? "aidt" : project.kind;
+  const kindLabel = isAidt ? "AIDT" : project.kind === "workshop" ? t("ui.workshop") : t("ui.projects");
   return (
     <ResourceCard
       href={workLinks.project(project)}
@@ -125,8 +168,8 @@ export function ProjectCard({ project }: { project: HomeProject }) {
         />
       }
       title={cleanWorkDisplayTitle(project.name, false)}
-      subtitle={isAidt ? "AIDT" : project.kind === "workshop" ? t("ui.workshop") : t("ui.projects")}
       tags={<ResourceCardTags tags={project.tags} max={3} />}
+      meta={<span>{kindLabel}</span>}
     >
       {people !== null && people.length > 0 ? (
         <div className="flex items-center gap-2" data-testid={`home-project-collaborators-${project.id}`}>
@@ -159,7 +202,7 @@ export function ResearchCard({ item }: { item: HomeResearch }) {
     failed: t("ui.failed"),
   } as const;
   const label = RESEARCH_STATUS[item.status as keyof typeof RESEARCH_STATUS] ?? t("ui.inProgress");
-  const tone: Tone = item.status === "completed" ? "success" : item.status === "failed" ? "warning" : "primary";
+  const tone: StatusTone = item.status === "completed" ? "done" : item.status === "failed" ? "failed" : "active";
   return (
     <ResourceCard
       href={workLinks.research(item)}
@@ -177,9 +220,19 @@ export function ResearchCard({ item }: { item: HomeResearch }) {
         />
       }
       title={cleanWorkDisplayTitle(item.title, Boolean(item.updatedAt))}
-      subtitle={t("ui.deepResearch")}
       badges={<StatusBadge tone={tone} label={label} />}
-      meta={<WorkMeta left={<span>{t("home.progress", { progress: item.progress })}</span>} iso={item.updatedAt} />}
+      meta={
+        <WorkMeta
+          left={
+            <>
+              <span>{t("ui.deepResearch")}</span>
+              <span aria-hidden="true">·</span>
+              <span>{t("home.progress", { progress: item.progress })}</span>
+            </>
+          }
+          iso={item.updatedAt}
+        />
+      }
     >
       <div
         className="h-1 overflow-hidden rounded-pill bg-muted"
@@ -190,7 +243,7 @@ export function ResearchCard({ item }: { item: HomeResearch }) {
         aria-valuemax={100}
       >
         <div
-          className="h-full rounded-pill bg-action transition-all duration-base motion-reduce:transition-none"
+          className="h-full rounded-pill bg-ai transition-all duration-base motion-reduce:transition-none"
           style={{ width: `${String(item.progress)}%` }}
         />
       </div>
@@ -210,7 +263,16 @@ export function InterviewCard({ item }: { item: HomeInterview }) {
     completed: t("ui.completed"),
     failed: t("ui.failed"),
   };
-  const tone: Tone = item.status === "completed" ? "success" : item.status === "failed" ? "warning" : "primary";
+  const tone: StatusTone =
+    item.status === "completed"
+      ? "done"
+      : item.status === "failed"
+        ? "failed"
+        : item.status === "draft"
+          ? "neutral"
+          : item.status.endsWith("_pending")
+            ? "warning"
+            : "active";
   return (
     <ResourceCard
       href={workLinks.interview(item)}
@@ -229,14 +291,19 @@ export function InterviewCard({ item }: { item: HomeInterview }) {
         />
       }
       title={cleanWorkDisplayTitle(item.name, Boolean(item.updatedAt))}
-      subtitle={item.kind === "quick" ? t("ui.quickInterview") : t("ui.userInterviews")}
       badges={<StatusBadge tone={tone} label={INTERVIEW_STATUS[item.status] ?? t("ui.inProgress")} />}
       meta={
         <WorkMeta
           left={
-            item.kind === "batch" && item.expertCount > 0 ? (
-              <span>{t("home.experts", { completed: item.completedExpertCount, total: item.expertCount })}</span>
-            ) : null
+            <>
+              <span>{item.kind === "quick" ? t("ui.quickInterview") : t("ui.userInterviews")}</span>
+              {item.kind === "batch" && item.expertCount > 0 ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{t("home.experts", { completed: item.completedExpertCount, total: item.expertCount })}</span>
+                </>
+              ) : null}
+            </>
           }
           iso={item.updatedAt}
         />
@@ -268,9 +335,8 @@ export function SurveyCard({ item }: { item: HomeSurvey }) {
         />
       }
       title={cleanWorkDisplayTitle(item.title, Boolean(item.updatedAt))}
-      subtitle={t("ui.surveys")}
-      badges={<StatusBadge tone={item.collecting ? "primary" : "neutral"} label={label} />}
-      meta={<WorkMeta left={null} iso={item.updatedAt} />}
+      badges={<StatusBadge tone={item.collecting ? "active" : "neutral"} label={label} />}
+      meta={<WorkMeta left={<span>{t("ui.surveys")}</span>} iso={item.updatedAt} />}
     />
   );
 }
