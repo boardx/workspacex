@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { messageLanguage } from "@/lib/aidt/workshop-dialogue";
 import { cloudVoiceStatus, transcribeCloudSpeech } from "@/lib/aidt/cloud-speech";
 import { withWorkshopStore, type WorkshopHandler } from "@/lib/aidt/group-workshop";
 import { quoteHint } from "@/lib/aidt/cloud-workshop-input";
@@ -370,7 +371,7 @@ export const POST = route("POST", async (request, segments, store, groupBody) =>
             : typeof body.text === "string"
               ? body.text
               : "";
-        const lang = typeof body.lang === "string" ? body.lang : undefined;
+        const lang = messageLanguage(body);
         const result = store.addStepMessage(
           workshopId,
           stepIndex,

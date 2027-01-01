@@ -7,7 +7,8 @@ export type TestGrid = NonNullable<StepState['feedbackGrid']>;
 export const quadrantKeys = ['positive', 'negative', 'question', 'newIdea'] as const;
 type Drafts = Record<string, string>;
 
-export function testProgress(st: StepState, checklistSaved = false) {
+type TestStep = Pick<StepState, 'fields'> & Partial<Pick<StepState, 'feedbackGrid' | 'confirmed' | 'ready'>>;
+export function testProgress(st: TestStep, checklistSaved = false) {
   const goal = st.fields['测试目标']?.trim() || '';
   const improvements = st.fields['本轮改进']?.trim() || st.fields['优先改进项']?.trim() || '';
   const feedback = quadrantKeys.some(k => st.feedbackGrid?.[k]?.trim());

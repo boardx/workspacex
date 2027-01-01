@@ -7,6 +7,7 @@
  * `/_aidt/api/*` before Next.js is reached.
  */
 
+import { coachingReply, fieldAnswer, isGuidance } from "./workshop-dialogue";
 import { renderCloudReport } from "./cloud-report-template";
 import { legacyInterviewEvidence } from "../../../aidt-studio/web/legacyInterview";
 import { buildTailoredCandidates, captureTopic, saveGrid } from "./cloud-workshop-input";
@@ -14,7 +15,7 @@ import { comparePrompt, nextPrompt, repairGuideDraft, topicGuidance, withoutSalu
 import { draftInterview, regenerateInterviewGuide } from "./cloud-interview-guide";
 import { archiveDiscussion } from "./cloud-activity";
 import { applyIdeaAction, type CloudIdeaCard } from "./cloud-ideas";
-import { CloudActionError, synthesizePersonas } from "./cloud-personas";
+import { CloudActionError, hasCompletedDiscoveryCard, synthesizePersonas } from "./cloud-personas";
 import { applyPrototypeAction, type AidtPrototypeImage, type PrototypeModel, type StoryboardDeck, type StoryboardFrame } from "./cloud-prototype";
 
 export interface CloudStepNote {
@@ -293,17 +294,6 @@ function syncFirstInterview(step: CloudStepState) {
   step.discoveryPhoto = first?.photoDataUrl || null;
 }
 
-function hasCompletedDiscoveryCard(step: CloudStepState): boolean {
-  const fromInterviews = (step.interviews || []).some((rec) =>
-    Boolean(rec.selectedQuote?.trim() && (rec.behavior?.trim() || rec.context?.trim())),
-  );
-  const fromFields = Boolean(
-    step.fields["一句原话"]?.trim() &&
-      (step.fields["当时情境"]?.trim() || step.fields["观察到的行为"]?.trim()),
-  );
-  return fromInterviews || fromFields;
-}
-
 function hasPrototypeVisual(step: CloudStepState): boolean {
   return Boolean(
     (step.forma3dGallery && step.forma3dGallery.length > 0) ||
@@ -506,33 +496,13 @@ export function buildStepGuidanceReply(
   lang: string,
 ): string {
   const isEn = lang.toLowerCase().startsWith("en");
-  const safeIdx = Math.max(0, Math.min(6, stepIndex));
+  const safeIdx = Math.max(0, Math.min(6, Math.trunc(stepIndex)));
   const stepName = isEn ? STEP_LABELS_EN[safeIdx] : STEP_LABELS_ZH[safeIdx];
-  const trimmed = userMessage.trim();
-
-  if (isEn) {
-    return [
-      `[Step 0${safeIdx + 1} · ${stepName} Facilitator Guidance]`,
-      trimmed
-        ? `Received your input: "${trimmed}".`
-        : `Ready to guide you through Step 0${safeIdx + 1} (${stepName}).`,
-      "Suggested next moves:",
-      "1. Anchor on a concrete user, scenario, and observable behavior rather than abstract assumptions.",
-      "2. Capture 2-3 verifiable facts or quotes into this step's structured fields.",
-      "3. Once aligned with your team, confirm this step to unlock the next stage.",
-    ].join("\n");
-  }
-
-  return [
-    `【第 0${safeIdx + 1} 步 · ${stepName} 引导建议】`,
-    trimmed
-      ? `已收到你的输入：「${trimmed}」。`
-      : `已准备好陪你推进第 0${safeIdx + 1} 步（${stepName}）。`,
-    "建议接下来的 3 个动作：",
-    "1. 聚焦具体的「目标用户 + 真实场景 + 可观察痛点」，避免停留在抽象假设。",
-    "2. 将 2–3 条可验证的事实或用户原话整理到本步字段中。",
-    "3. 团队达成一致后，点击「确认本步」即可顺畅解锁下一步。",
-  ].join("\n");
+  const ws = createStarterWorkshop();
+  const reply = safeIdx === 0 ? topicGuidance(ws.steps[0]!, userMessage.trim(), isEn) || nextPrompt(ws.steps[0]!, isEn)
+    : safeIdx <= 5 ? coachingReply(ws, safeIdx, userMessage.trim(), isEn, true)
+      : isEn ? "Check the six outputs. Which claims still need evidence?" : "核对六步成果，哪一条结论还缺少证据？";
+  return `0${safeIdx + 1} · ${stepName}\n\n${reply}`;
 }
 
 export function buildWorkshopReportMarkdown(ws: CloudWorkshop, version = ws.report.generatedAt || ws.updatedAt): string {
@@ -678,14 +648,13 @@ export class CloudAidtWorkshopStore {
     if (!ws) return null;
     const step = ws.steps[stepIndex];
     if (!step) return null;
-    const effectiveLang = lang || ws.engine.lang || "zh";
+    const en = (lang || ws.engine.lang || "zh").toLowerCase().startsWith("en");
     const trimmed = message.trim();
     const checkReport = captureTestEvidence(ws, stepIndex);
 
     let prompt = "";
     let guideOnly = false;
     if (stepIndex === 0) {
-      const en = effectiveLang.toLowerCase().startsWith("en");
       const guidance = topicGuidance(step, trimmed, en);
       if (guidance || !trimmed || step.confirmed) {
         guideOnly = true;
@@ -700,12 +669,18 @@ export class CloudAidtWorkshopStore {
           prompt = comparePrompt(step.fields["遇到的问题"] ?? "", en);
         }
       }
+    } else if (isGuidance(stepIndex, trimmed)) {
+      guideOnly = true;
     } else if (stepIndex === 1 && trimmed) {
-      prompt = draftInterview(ws, trimmed, effectiveLang.startsWith("en")) ?? "";
+      prompt = draftInterview(ws, trimmed, en) ?? "";
+    } else if (step.confirmed) {
+      guideOnly = true;
     } else if (stepIndex === 2 && trimmed) {
       if (!step.personaConfirmed) {
-        step.fields["典型用户"] = step.fields["典型用户"] || trimmed.slice(0, 28);
-        step.fields["核心痛点"] = trimmed;
+        // The prompt asks for a need inferred from interview evidence. Never
+        // turn that same sentence into a person's name and a pain point.
+        const { key, value } = fieldAnswer(stepIndex, trimmed);
+        if (value && (key || !step.personaCandidates?.length)) step.fields[key || "核心需求"] = value;
       } else {
         step.hmwOriginal = trimmed;
         step.hmwRewrites = [
@@ -720,34 +695,27 @@ export class CloudAidtWorkshopStore {
         step.ideas.phase = "sketch";
       }
     } else if (stepIndex === 4 && trimmed) {
-      if (!step.fields["原型用途"]) {
-        step.fields["原型用途"] = trimmed.slice(0, 40);
-      }
-      step.fields["展示图说明"] = trimmed;
-    } else if (stepIndex === 5 && trimmed && !step.confirmed) {
-      if (!step.fields["测试目标"]?.trim()) {
-        step.fields["测试目标"] = trimmed.replace(/^(?:测试目标|testing goal)\s*[:：]\s*/i, "");
-      } else if (/^(?:本轮改进|优先改进项|key improvements)\s*[:：]/i.test(trimmed)) {
-        const value = trimmed.slice(trimmed.search(/[:：]/) + 1).trim();
-        if (value) step.fields["本轮改进"] = step.fields["优先改进项"] = value;
-      } else {
-        const observation = trimmed.replace(/^(?:现场反馈|live feedback)\s*[:：]\s*/i, "");
-        step.fields["测试发现"] = observation;
-        step.fields["现场反馈"] = observation;
+      const { key, value } = fieldAnswer(stepIndex, trimmed);
+      const field = key || (step.fields["原型用途"]?.trim() ? "展示图说明" : "原型用途");
+      if (value) step.fields[field] = value;
+    } else if (stepIndex === 5 && trimmed) {
+      const { key, value } = fieldAnswer(stepIndex, trimmed);
+      const hasFeedback = Object.values(step.feedbackGrid || {}).some(v => v?.trim());
+      const field = key || (!step.fields["测试目标"]?.trim() ? "测试目标" :
+        hasFeedback && !step.canConfirm ? "本轮改进" : "现场反馈");
+      if (value && field === "测试目标") step.fields["测试目标"] = value;
+      else if (value && field === "本轮改进") step.fields["本轮改进"] = step.fields["优先改进项"] = value;
+      else if (value) {
+        step.fields["测试发现"] = value;
+        step.fields["现场反馈"] = value;
         // Free-form observations are unclassified. Never invent endorsements or questions.
         step.feedbackGrid ??= { positive: "", negative: "", question: "", newIdea: "" };
       }
     }
 
     checkReport();
-    const reply = prompt || (effectiveLang.startsWith("en") ? buildStepGuidanceReply(stepIndex, message, effectiveLang) : [
-      nextPrompt(step, false),
-      step.ready ? "请在当前受访者的发现卡中核对原话和观察。" : "请核对访谈提纲，确认后上传录音或录入访谈记录。",
-      step.personaConfirmed ? "请选择一个改写版本，或保留自己的问题原稿。" : "请用访谈证据检查画像中的假设。",
-      "已记下点子。小组投票后，请按顺序填写三个候选方案。",
-      "已记录原型说明。请上传原型图，并在确认前核对版本。",
-      step.canConfirm ? "请核对测试发现和优先改进项。" : "请记录观察到的行为、问题和改进建议，再保存四象限。",
-    ][stepIndex] ?? buildStepGuidanceReply(stepIndex, message, effectiveLang));
+    if (!guideOnly) recomputeCloudStepGate(stepIndex, step);
+    const reply = prompt || (stepIndex === 0 ? nextPrompt(step, en) : coachingReply(ws, stepIndex, trimmed, en, guideOnly));
     step.notes.push({
       value: message,
       ...(guideOnly ? { guideOnly: true } : {}),
@@ -755,7 +723,6 @@ export class CloudAidtWorkshopStore {
       aiPowered: false,
       timestamp: new Date().toISOString(),
     });
-    if (!guideOnly) recomputeCloudStepGate(stepIndex, step);
     ws.updatedAt = new Date().toISOString();
     return { workshop: ws, reply, aiPowered: false };
   }

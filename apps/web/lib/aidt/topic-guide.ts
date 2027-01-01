@@ -38,6 +38,14 @@ function intent(message: string) {
     || rule.id === "question" && (!query || /[?？][。！!.\s]*$/u.test(message)));
 }
 
+// Share greetings and requests for help, but never carry Step 01's catch-all
+// question rule into interviews, HMW drafts or test goals.
+export function conversationalIntent(input: string) {
+  const kind = intent(withoutSalutation(input))?.id;
+  return kind && ["greeting", "ack", "start", "finding", "capability", "example", "method"].includes(kind)
+    ? kind : undefined;
+}
+
 export function isLabelledTopic(input: string) {
   return /(?:^|[\s，,；;])(?:目标用户|具体场景|遇到的问题|自拟命题|target user|specific context|core problem|custom (?:topic|proposition))[ \t]*[:：]/i.test(input);
 }

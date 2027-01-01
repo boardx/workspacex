@@ -1,6 +1,6 @@
 import { t } from './i18n';
 import type { testView } from './testWorkflow';
-import type { Workshop } from './types';
+import type { StepState, Workshop } from './types';
 
 export function feedbackLabels() {
   return {
@@ -11,6 +11,40 @@ export function feedbackLabels() {
   };
 }
 
+export function prototypeVersions(step?: StepState) {
+  if (!step) return [];
+  const labels: string[] = [];
+  const add = (kind: string, gallery?: { id: string; version: number }[], id?: string, legacy = false) => {
+    const versions = Array.isArray(gallery) ? gallery : [];
+    const selected = id ? versions.find(item => item.id === id) : versions.length === 1 ? versions[0] : undefined;
+    if (selected && Number.isInteger(selected.version) && selected.version > 0) {
+      labels.push(`${kind} V${selected.version}`);
+    } else if (versions.length || legacy) {
+      // Older projects have a single image or deck but no version metadata.
+      labels.push(!id && versions.length <= 1 ? kind : kind + t(' · 版本待确认', ' · Check version'));
+    }
+  };
+  add(t('🎬 故事板', '🎬 Storyboard'), step.storyboardGallery, step.activeStoryboardId, !!step.storyboardFrames?.length);
+  add('📊 PPT', step.pptGallery, step.activePptId, !!step.pptSlides?.length);
+  const image = step.customPrototypeImage;
+  add('📱 UI', step.prototypeGallery, step.selectedPrototypeId,
+    !!image && !step.forma3dGallery?.some(model => model.previewDataUrl === image));
+  add('🧊 3D', step.forma3dGallery, step.selectedForma3dId);
+  return labels;
+}
+
+export function checklistFields(ws: Workshop) {
+  const step = ws.steps[5];
+  const value = (key: string, suggestion?: string) =>
+    step.testChecklist?.[key]?.trim() || step.fields[key]?.trim() ||
+    (suggestion?.trim() ? t('建议 · ', 'Suggested · ') + suggestion.trim() : '');
+  return {
+    要请参与者做什么: value('要请参与者做什么', ws.steps[3]?.fields?.['使用过程']),
+    要问的问题: value('要问的问题', suggestedQuestions(ws)),
+    现场观察重点: value('现场观察重点', step.fields['测试目标']),
+  };
+}
+
 export function suggestedQuestions(ws: Workshop) {
   const ideas = ws.steps[3];
   const goal = ws.steps[5]?.fields?.['测试目标']?.trim();
@@ -18,7 +52,8 @@ export function suggestedQuestions(ws: Workshop) {
   // Before the first save, the engine may copy a broad hypothesis from Step 04.
   // Use the actual prototype tasks until the facilitator supplies a goal.
   const suggested = !ws.steps[5]?.ready && goal === ideas?.fields?.['最想验证什么']?.trim();
-  const source = (suggested && title) || goal || title || ws.steps[2]?.hmwChoice || '';
+  const source = (suggested && title) || goal || title || ws.steps[2]?.hmwChoice;
+  if (!source?.trim()) return '';
   const tasks = source.split(/[。？！?!\n]/)[0].replace(/^.*(?:完成|提供|实现|进行|使用)/u, '')
     .replace(/^.*\b(?:complete|perform|offer)\s+/iu, '').split(/、|和|与|以及|,|\band\b/u)
     .map(item => item.trim()).filter(Boolean).slice(0, 2);

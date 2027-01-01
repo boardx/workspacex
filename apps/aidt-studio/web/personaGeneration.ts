@@ -209,8 +209,8 @@ export function createPersonaGeneration(actions: PersonaActions) {
       );
     } else {
       for (const n of [1, 2, 3, 4, 5]) {
-        const label = n === 3 ? t('✨ 综合生成 3 个用户画像', '✨ Generate 3 Personas') : t(`生成 ${n} 个画像`, `Generate ${n}`);
-        row.append(button(label, () => run(source, { kind: 'personas', count: n, append: false }), n === 3));
+        const label = t(`生成 ${n} 个画像`, `Generate ${n}`);
+        row.append(button(label, () => run(source, { kind: 'personas', count: n, append: false }), n === 1));
       }
     }
     box.append(row);
