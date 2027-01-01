@@ -27,14 +27,42 @@ function release() {
   });
 }
 
-// Installs only synthetic inputs and passive RTC counters. No signal or API mocks.
-function instrument() {
+// No signal or API mocks. In the relay scenario allow only the requested
+// transport and drop one real socket in the middle of SDP negotiation.
+function instrument(transport) {
   const pcs = new Set();
   const screens = new WeakSet();
   const appearance = new Set();
   let motion = 0, cameraPublished = false;
+  let lostKey, resumed = false;
+  if (transport === "tcp") {
+    window.WebSocket = class extends WebSocket {
+      send(data) {
+        if (!resumed && typeof data === "string" && data.includes("huddle-signal")) {
+          const { type, signalType, payload } = JSON.parse(data);
+          if (type === "huddle-signal" && signalType === "media") {
+            if (!lostKey && ["offer", "answer"].includes(payload.action)) {
+              lostKey = payload.key;
+              this.close(4000, "test interruption");
+              return;
+            }
+            if (lostKey && payload.action === "ready" && payload.key !== lostKey && payload.relayOnly) resumed = true;
+          }
+        }
+        super.send(data);
+      }
+    };
+  }
   window.RTCPeerConnection = class extends RTCPeerConnection {
     constructor(config) {
+      if (transport) {
+        const iceServers = (config?.iceServers ?? []).flatMap(server => {
+          const urls = [server.urls].flat().filter(url => /^turn:/i.test(url)
+            && (url.endsWith("?transport=" + transport) || (transport === "udp" && !url.includes("?"))));
+          return urls.length ? [{ ...server, urls }] : [];
+        });
+        config = { ...config, iceTransportPolicy: "relay", iceServers };
+      }
       super(config);
       pcs.add(this);
     }
@@ -153,12 +181,18 @@ function instrument() {
   window.measureMeeting = async () => {
     checkVideo();
     const audio = [];
-    let connected = 0, outgoing = 0;
+    let connected = 0, outgoing = 0, relayed = 0;
     for (const pc of pcs) {
       if (pc.connectionState !== "connected") continue;
       connected++;
       outgoing += pc.getSenders().filter(s => screens.has(s.track)).length;
-      for (const row of (await pc.getStats()).values()) {
+      const stats = await pc.getStats();
+      for (const row of stats.values()) {
+        if (transport && row.type === "transport" && row.selectedCandidatePairId) {
+          const pair = stats.get(row.selectedCandidatePairId);
+          const local = stats.get(pair?.localCandidateId);
+          if (pair?.state === "succeeded" && local?.candidateType === "relay" && local.relayProtocol === transport) relayed++;
+        }
         if (row.type === "inbound-rtp" && row.kind === "audio") {
           audio.push((row.totalSamplesReceived ?? 0) - (row.concealedSamples ?? 0));
         }
@@ -172,7 +206,8 @@ function instrument() {
     const playback = playing.length === 2 && tracks.size === 2 && !tracks.has(undefined);
     // Sort by local track identity for stable comparisons. IDs never leave the page.
     const sound = playback ? [...tracks].sort((a, b) => a.id.localeCompare(b.id)).map(soundCount) : [];
-    return { connected, audio, playback, sound, outgoing, frames, motion, cameraPublished };
+    return { connected, audio, playback, sound, outgoing, frames, motion, cameraPublished,
+      ...(transport && { transport, relayed, resumed }) };
   };
 }
 
@@ -270,7 +305,7 @@ async function waitMedia(pages, shared) {
 }
 
 async function verify(browsers) {
-  if (!["preview", "password", "appearance", "presentation", "mobile"].includes(scenario)) throw new Error();
+  if (!["preview", "password", "appearance", "presentation", "mobile", "avatar-relay"].includes(scenario)) throw new Error();
   console.log("V2 scenario", scenario);
   const password = scenario === "password" ? randomBytes(9).toString("hex") : undefined;
   step = "QA credentials";
@@ -310,7 +345,7 @@ async function verify(browsers) {
     }
     await page.route("**/*", route => new URL(route.request().url()).origin === ORIGIN
       ? route.continue() : route.abort());
-    await page.addInitScript(instrument);
+    await page.addInitScript(instrument, scenario === "avatar-relay" ? (i === 1 ? "tcp" : "udp") : null);
     pages.push(page);
   }
   const [host, first, second] = pages;
@@ -436,6 +471,12 @@ async function verify(browsers) {
     const after = await measure(pages);
     const elapsed = (Date.now() - at) / 1000;
     console.log("steady counters", { before, after, elapsed });
+    if (scenario === "avatar-relay") {
+      step = "verify selected TURN paths and fresh handshake after interruption";
+      for (const sample of [before, after]) {
+        if (!sample[1].resumed || sample.some(s => s.relayed !== 2)) throw new Error();
+      }
+    }
     for (const [i, end] of after.entries()) {
       const start = before[i];
       if (end.cameraPublished || !end.playback || end.connected !== 2 || end.audio.length !== 2 ||

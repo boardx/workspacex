@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       scenario:
-        description: V2 journey with three browsers, or relay for a two-browser standard meeting through TURN
+        description: V2 journey (avatar-relay tests UDP/TCP and signaling recovery), or relay for a standard meeting
         type: choice
         default: preview
-        options: [preview, password, appearance, presentation, mobile, relay]
+        options: [preview, password, appearance, presentation, mobile, avatar-relay, relay]
       source:
         description: Deployed develop commit (full SHA)
         type: string
