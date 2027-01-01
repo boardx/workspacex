@@ -574,7 +574,7 @@ export function Stage({
                     你已接任主持人，可以结束全体会议。 <button onClick={() => setHandoff(false)}>知道了</button>
                   </div>
                 )}
-                {(error || (connected && media.reconnectNeeded)) && (
+                {error && (
                   <div className="mp-status" role="alert">
                     {error}{" "}
                     {session.avatarV2 && !connected && (
@@ -582,11 +582,6 @@ export function Stage({
                         setRetryAt(Date.now() + 5000);
                         client.reconnectNow();
                       }}>{now < retryAt ? "正在重试…" : "立即重连"}</button>
-                    )}
-                    {connected && media.reconnectNeeded && (
-                      <button type="button" data-testid="retry-meeting-media" onClick={() => call.media.retryConnections()}>
-                        重新连接音视频
-                      </button>
                     )}
                     {state.asrError && state.record && media.mic && (
                       <button onClick={() => call.retryAsr()}>重试转录</button>

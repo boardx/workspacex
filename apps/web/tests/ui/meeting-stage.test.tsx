@@ -211,16 +211,15 @@ it("浏览器禁止创建分析上下文时保留远端原生音频播放", () =
   unmount();
 });
 
-it("媒体断开时可单独重连，恢复后移除按钮", () => {
-  const { state, retryConnections, update } = setup();
-  expect(screen.queryByTestId("retry-meeting-media")).toBeNull();
-  state.media = { ...state.media, error: "部分参会者的音视频未连接", reconnectNeeded: true };
+it("远端媒体重试不占用全局提示，本机错误仍可见", () => {
+  const { state, update } = setup();
+  state.media = { ...state.media, reconnectNeeded: true };
   update();
-  fireEvent.click(screen.getByRole("button", { name: "重新连接音视频" }));
-  expect(retryConnections).toHaveBeenCalledOnce();
-  state.media = { ...state.media, error: null, reconnectNeeded: false };
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText("重新连接音视频")).toBeNull();
+  state.media = { ...state.media, error: "本机屏幕共享权限已关闭" };
   update();
-  expect(screen.queryByTestId("retry-meeting-media")).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent("本机屏幕共享权限已关闭");
 });
 
 it("主持人可关闭其他成员的麦克风和摄像头，不能远程开启，移交后立即撤去控制", async () => {
@@ -568,11 +567,11 @@ it("允许独立固定同一人的镜头和共享，旧版共享端不等待不�
   fireEvent.click(share);
   expect(share.closest(".mt-tile")).toHaveAttribute("data-primary", "true");
   expect(camera).toHaveAttribute("aria-pressed", "false");
-  expect(screen.getByText("正在连接视频…")).toBeVisible();
+  expect(screen.getByText("正在加载视频…")).toBeVisible();
   state.media.legacyScreenIds = new Set(["b"]);
   update();
-  expect(screen.queryByText("正在连接视频…")).toBeNull();
-  expect(screen.getByText("正在连接共享画面…")).toBeVisible();
+  expect(screen.queryByText("正在加载视频…")).toBeNull();
+  expect(screen.getByText("正在加载共享画面…")).toBeVisible();
   fireEvent.click(screen.getByTestId("meeting-members"));
   expect(screen.getByText("镜头暂停")).toBeVisible();
   expect(screen.getByLabelText("关闭 小陈 的摄像头")).toBeEnabled();

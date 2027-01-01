@@ -14,7 +14,8 @@
 
 - [会议注册表](../../apps/api/src/application/workspace-messaging/presence-registry.ts)在 API 进程内维护实时会议和席位。服务端校验入会、主持人、静音与离会。[会议客户端](../../apps/web/lib/workspace-messaging/meeting-call.ts)订阅通知，定时读取快照。快照与设备信号持续冲突时，单独询问该席位。远端消息不能主动打开本机设备。
 - [媒体连接](../../apps/web/lib/workspace-messaging/meeting-media.ts)为每个对端单独协商语音、摄像头和共享。正常连接允许直连及中继。连接失败后，在有有效 TURN 地址时尝试仅走中继，随后重新允许全部路径。见 [TURN 部署与核验](../../deploy/meeting-turn.md)。[WebRTC 中继说明](https://webrtc.org/getting-started/turn-server)解释了为什么两端无法直连时需要第三方转发。
-- [发送策略](../../apps/web/lib/workspace-messaging/meeting-quality.ts)根据接收人数分摊视频预算，为语音预留空间，分别观察每条连接。连续恶化才降档，网络稳定后逐级恢复。调整的是发送上限，实际发送量仍受浏览器拥塞控制。单路视频不出帧先修播放器并核对发送状态。全部入站媒体持续无包才提示检查，静音、静态画面和后台休眠单独处理。
+- [发送策略](../../apps/web/lib/workspace-messaging/meeting-quality.ts)根据接收人数分摊视频预算，为语音预留空间，分别观察每条连接。连续恶化才降档，网络稳定后逐级恢复。调整的是发送上限，实际发送量仍受浏览器拥塞控制。单路视频不出帧先修播放器并核对发送状态。仅在确认有媒体应到达、初始接收持续零包且有中继配置时，后台定向尝试一次仅走中继的恢复。单条连接的重试只用于诊断，会议顶部只提示本机故障。静音、静态画面和后台休眠单独处理。
+- [播放器](../../apps/web/components/workspace-messaging/meeting/meeting-video.tsx)区分浏览器阻止播放与未收到媒体。前者点击后直接请求播放并等待首帧，后者点击“重新接收”只重新协商对应参会者的连接，优先尝试中继。语音和两个画面共用这条连接，恢复时该参会者的声音也可能短暂停顿。
 - 当前仍是全互连。10 人会议中，一个共享者最多要向另外 9 人各发一份共享。TURN 可以让双方互通，无法消除这 9 份上传，也不能保证公共上行拥塞时所有人互不影响。
 
 ## 建议的下一阶段

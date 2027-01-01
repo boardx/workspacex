@@ -141,11 +141,11 @@ it("单个 ICE 候选失败不中断队列，也不会重建正在传输的连�
   expect(ready()).toHaveLength(1);
 });
 
-it("退避重试有上限，对端更换握手密钥不会刷新预算，手动重连后清掉提示", async () => {
+it("远端退避重试和耗尽预算均不显示全局提示，仍能手动恢复", async () => {
   await vi.advanceTimersByTimeAsync(12_000);
   expect(ready()).toHaveLength(2);
   expect(state.reconnectNeeded).toBe(true);
-  expect(state.error).toContain("正在重连");
+  expect(state.error).toBeNull();
   await signal("ready", { key: "second" });
   await vi.advanceTimersByTimeAsync(12_000);
   expect(ready()).toHaveLength(2);
@@ -153,7 +153,7 @@ it("退避重试有上限，对端更换握手密钥不会刷新预算，手动�
   await signal("ready", { key: "third" });
   await vi.advanceTimersByTimeAsync(120_000);
   expect(ready()).toHaveLength(3);
-  expect(state.error).toContain("重试");
+  expect(state.error).toBeNull();
   expect(state.reconnectNeeded).toBe(true);
   expect(reconnectNow).not.toHaveBeenCalled();
   media.retryConnections();
@@ -271,7 +271,7 @@ it("服务器名册与设备信令持续不一致时定向确认，避免因乱�
   expect(state.mic).toBe(false);
 });
 
-it("已通但持续没有任何音视频包时先同步再提示，自然恢复清除，手动修复可走中继", async () => {
+it("已收过包的连接短时断流只同步不弹窗，自然恢复后清除诊断，手动修复可走中继", async () => {
   vi.stubGlobal("window", globalThis);
   const pc = peers[0]!;
   let packets = 10;
@@ -283,7 +283,7 @@ it("已通但持续没有任何音视频包时先同步再提示，自然恢复�
   expect(ready()).toHaveLength(2);
   expect(state.error).toBeNull();
   await vi.advanceTimersByTimeAsync(6000);
-  expect(state.error).toContain("未收到");
+  expect(state.error).toBeNull();
   expect(state.reconnectNeeded).toBe(true);
   expect(pc.close).not.toHaveBeenCalled();
   packets++;
@@ -297,4 +297,44 @@ it("已通但持续没有任何音视频包时先同步再提示，自然恢复�
   media.retryConnections();
   expect(pc.close).toHaveBeenCalledOnce();
   expect(ready().at(-1)![2]).toMatchObject({ relayOnly: true });
+});
+
+it("共享无轨时定向重连优先中继，重试中继失败后允许重新直连，保留正常对端", async () => {
+  media.syncPeers(["one", "two"], ["one"]);
+  await signal("ready", {}, "two");
+  const [one, two] = peers;
+  two!.connectionState = "connected";
+  two!.onconnectionstatechange?.();
+  media.reconnectVideo("one", undefined, true);
+  expect(one!.close).toHaveBeenCalledOnce();
+  expect(ready().at(-1)![2]).toMatchObject({ relayOnly: true });
+  await signal("ack");
+  expect(peers.at(-1)!.config.iceTransportPolicy).toBe("relay");
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(ready().at(-1)![2]).toMatchObject({ relayOnly: false });
+  expect(state.error).toBeNull();
+  expect(two!.close).not.toHaveBeenCalled();
+  expect(reconnectNow).not.toHaveBeenCalled();
+});
+
+it("连接成功但持续零入站包时静默尝试一次中继，仍无包时不会无限重建", async () => {
+  vi.stubGlobal("window", globalThis);
+  const connected = async () => {
+    const pc = peers.at(-1)!;
+    Object.assign(pc, { getStats: async () => new Map([["t", { type: "transport", selectedCandidatePairId: "pair" }]]) });
+    await signal("state", { audio: true });
+    pc.connectionState = "connected";
+    pc.onconnectionstatechange?.();
+    return pc;
+  };
+  const first = await connected();
+  await vi.advanceTimersByTimeAsync(14_000);
+  expect(first.close).toHaveBeenCalledOnce();
+  expect(ready().at(-1)![2]).toMatchObject({ relayOnly: true });
+  await signal("ack");
+  const second = await connected();
+  await vi.advanceTimersByTimeAsync(90_000);
+  expect(second.close).not.toHaveBeenCalled();
+  expect(state.error).toBeNull();
+  expect(state.reconnectNeeded).toBe(true);
 });

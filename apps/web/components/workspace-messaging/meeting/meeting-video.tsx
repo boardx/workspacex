@@ -16,10 +16,10 @@ type VideoProps = {
 // Preview uses the same player without access to the meeting connection.
 export function MeetingVideo({ track, userId, mine, mirror = true, share, media }: VideoProps) {
   const ref = React.useRef<HTMLVideoElement>(null);
-  const [phase, setPhase] = React.useState<"waiting" | "playing" | "stalled">("waiting");
+  const [phase, setPhase] = React.useState<"waiting" | "playing" | "stalled" | "blocked" | "error">("waiting");
   const [frame, setFrame] = React.useState({ width: 0, height: 0 });
   const [attempt, retry] = React.useReducer((n: number) => n + 1, 0);
-  const recovered = React.useRef(false);
+  const resume = React.useRef<(rebind: boolean) => void>();
 
   React.useEffect(() => {
     setPhase("waiting");
@@ -47,6 +47,7 @@ export function MeetingVideo({ track, userId, mine, mirror = true, share, media 
     const video = ref.current!;
     let timer: number | undefined;
     let rebound = false;
+    let requested = false;
     let disposed = false;
     let playVersion = 0;
     const clear = () => {
@@ -60,20 +61,29 @@ export function MeetingVideo({ track, userId, mine, mirror = true, share, media 
       if (!playable()) return;
       clear();
       ++playVersion;
-      recovered.current = false;
+      requested = false;
       rebound = false;
       setFrame({ width: video.videoWidth, height: video.videoHeight });
       setPhase("playing");
     };
-    const stalled = () => {
+    const fail = (reason: "stalled" | "blocked" | "error") => {
       clear();
-      setPhase("stalled");
+      ++playVersion;
+      setPhase(reason);
+    };
+    const stalled = () => fail("stalled");
+    // A local decoder reset cannot recover a dead receiver. Don't keep
+    // replaying the same stream if a fresh binding has also failed.
+    const decodeError = () => {
+      if (!mine && (track.readyState === "ended" || track.muted || rebound)) stalled();
+      else fail("error");
     };
     const play = () => {
       if (disposed || document.hidden) return;
       const request = ++playVersion;
       void video.play().catch((error) => {
-        if (!disposed && request === playVersion && error.name === "NotAllowedError") stalled();
+        if (!disposed && request === playVersion && error.name === "NotAllowedError" &&
+          !track.muted && track.readyState === "live") fail("blocked");
       });
     };
     const check = () => {
@@ -86,15 +96,27 @@ export function MeetingVideo({ track, userId, mine, mirror = true, share, media 
         video.srcObject = new MediaStream([track]);
         play();
         timer = window.setTimeout(check, 5000);
-      } else if (!mine && !recovered.current) {
-        recovered.current = true;
+      } else if (!mine && !requested) {
+        requested = true;
         timer = window.setTimeout(check, 5000);
         // Another track on this connection may still be carrying speech
-        // or a presentation. Only an explicit replay can restart it here.
+        // or a presentation. Only an explicit receive retry can restart it here.
         media.requestVideoState(userId, share, track);
       } else {
         stalled();
       }
+    };
+    // Keep play() in the click handler's user activation, including on mobile.
+    // A successful play request still needs a first-frame timeout.
+    resume.current = (rebind) => {
+      clear();
+      setPhase("waiting");
+      if (rebind) {
+        rebound = true;
+        video.srcObject = new MediaStream([track]);
+      }
+      timer = window.setTimeout(check, 3000);
+      play();
     };
     const watch = () => {
       if (disposed) return;
@@ -112,7 +134,7 @@ export function MeetingVideo({ track, userId, mine, mirror = true, share, media 
     const waitEvents = ["pause", "waiting", "stalled"];
     resumeEvents.forEach((event) => video.addEventListener(event, ready));
     waitEvents.forEach((event) => video.addEventListener(event, watch));
-    video.addEventListener("error", stalled);
+    video.addEventListener("error", decodeError);
     track.addEventListener("ended", stalled);
     track.addEventListener("mute", watch);
     track.addEventListener("unmute", watch);
@@ -120,10 +142,11 @@ export function MeetingVideo({ track, userId, mine, mirror = true, share, media 
     watch();
     return () => {
       disposed = true;
+      resume.current = undefined;
       clear();
       resumeEvents.forEach((event) => video.removeEventListener(event, ready));
       waitEvents.forEach((event) => video.removeEventListener(event, watch));
-      video.removeEventListener("error", stalled);
+      video.removeEventListener("error", decodeError);
       track.removeEventListener("ended", stalled);
       track.removeEventListener("mute", watch);
       track.removeEventListener("unmute", watch);
@@ -131,6 +154,16 @@ export function MeetingVideo({ track, userId, mine, mirror = true, share, media 
       video.srcObject = null;
     };
   }, [track, userId, mine, media, attempt, share]);
+
+  const receive = !mine && phase === "stalled";
+  const retryVideo = () => {
+    if (receive) {
+      media.reconnectVideo(userId, track, share);
+      retry();
+    } else {
+      resume.current?.(phase !== "blocked");
+    }
+  };
 
   return (
     <>
@@ -151,16 +184,11 @@ export function MeetingVideo({ track, userId, mine, mirror = true, share, media 
       )}
       {phase !== "playing" && (
         <span className="mt-video-status" role="status">
-          {phase === "stalled" ? (
-            <button onClick={() => {
-              if (!mine && (!track || recovered.current || track.readyState === "ended")) {
-                media.reconnectVideo(userId, track, share);
-              }
-              retry();
-            }}>
-              重新播放{share ? "共享画面" : "视频"}
+          {phase !== "waiting" ? (
+            <button type="button" onClick={retryVideo}>
+              {receive ? "重新接收" : phase === "blocked" ? "播放" : "重新播放"}{share ? "共享画面" : "视频"}
             </button>
-          ) : share ? "正在连接共享画面…" : !media ? "正在预览摄像头…" : "正在连接视频…"}
+          ) : share ? "正在加载共享画面…" : !media ? "正在预览摄像头…" : "正在加载视频…"}
         </span>
       )}
     </>

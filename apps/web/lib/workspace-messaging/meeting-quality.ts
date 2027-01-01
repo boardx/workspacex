@@ -10,7 +10,7 @@ type Source = "voice" | "camera" | "screen";
 interface Reception {
   expected: () => boolean;
   sync: () => void;
-  stalled: (value: boolean) => void;
+  stalled: (value: boolean, neverReceived: boolean) => void;
 }
 
 function videoBudget(destinations: number, pressure: Pressure) {
@@ -212,13 +212,13 @@ export class MeetingQuality {
 
   private reception(packets?: number) {
     // A single stalled camera must not interrupt another working track.
-    // First ask the remote to confirm its devices. Only offer manual repair
-    // if the entire incoming path remains silent for six observations.
+    // Confirm device state before escalating six dry samples. A zero
+    // lifetime packet count distinguishes startup from a temporary pause.
     const previous = this.dry;
     this.dry = packets !== undefined && packets === this.lastPackets ? this.dry + 1 : 0;
     this.lastPackets = packets;
     if (this.dry === 3) this.receive?.sync();
-    if (this.dry === 6 || (previous >= 6 && !this.dry)) this.receive?.stalled(this.dry >= 6);
+    if (this.dry === 6 || (previous >= 6 && !this.dry)) this.receive?.stalled(this.dry >= 6, packets === 0);
   }
 
   // Two poor intervals to back off. Recover one step at a time after four

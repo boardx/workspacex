@@ -97,15 +97,15 @@ function delayDownlink(listener: Socket, turnPort: number) {
   };
 }
 
-function credentials(port: number, secret: string): RTCIceServer[] {
+function credentials(port: number, secret: string, transport: "udp" | "tcp" = "udp"): RTCIceServer[] {
   const expiry = Math.floor(Date.now() / 1000) + 1800;
   const username = `${expiry}:${randomBytes(12).toString("hex")}`;
   const credential = createHmac("sha1", secret).update(username).digest("base64");
-  return [{ urls: `turn:${loopback}:${port}?transport=udp`, username, credential }];
+  return [{ urls: `turn:${loopback}:${port}?transport=${transport}`, username, credential }];
 }
 
 /** Ephemeral test-only relay. Caller must await close() in a finally block. */
-export async function openRelay() {
+export async function openRelay({ includeTcp = false } = {}) {
   const reservation = await bindLocal();
   const port = reservation.address().port;
   reservation.close();
@@ -146,7 +146,8 @@ export async function openRelay() {
     // Neither the shared secret nor any issued credentials go to argv or logs.
     writeFileSync(config, [
       `listening-ip=${loopback}`, `relay-ip=${loopback}`, `listening-port=${port}`,
-      "no-tcp", "no-tcp-relay", "no-tls", "no-dtls", "no-cli", "no-multicast-peers",
+      // A TCP client can still request a UDP allocation. Keep peer-side TCP disabled.
+      ...(includeTcp ? [] : ["no-tcp"]), "no-tcp-relay", "no-tls", "no-dtls", "no-cli", "no-multicast-peers",
       "relay-threads=1", "realm=only-local.invalid", "fingerprint", "use-auth-secret",
       `static-auth-secret=${secret}`, "allow-loopback-peers", `allowed-peer-ip=${loopback}`,
       "denied-peer-ip=0.0.0.0-127.0.0.0", "denied-peer-ip=127.0.0.2-255.255.255.255",
@@ -164,6 +165,7 @@ export async function openRelay() {
     proxy = delayDownlink(listener, port);
     return {
       servers: credentials(port, secret),
+      tcpServers: includeTcp ? credentials(port, secret, "tcp") : [],
       delayedServers: credentials(listener.address().port, secret),
       setDelay: proxy.setDelay,
       close,
