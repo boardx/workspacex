@@ -211,6 +211,23 @@ it("浏览器禁止创建分析上下文时保留远端原生音频播放", () =
   unmount();
 });
 
+it("V2 信令正常但所有媒体中断时可单独重连，恢复后提示消失", () => {
+  const { state, update, retryConnections } = setup();
+  state.session.avatarV2 = true;
+  state.media = { ...state.media, reconnectNeeded: true };
+  update();
+  expect(screen.queryByRole("alert")).toBeNull();
+  state.media = { ...state.media, allPeersInterrupted: true };
+  update();
+  expect(screen.getByRole("alert")).toHaveTextContent("语音、形象和共享");
+  fireEvent.click(screen.getByRole("button", { name: "立即重连" }));
+  expect(retryConnections).toHaveBeenCalledOnce();
+  expect(screen.getByText("正在重试…")).toBeDisabled();
+  state.media = { ...state.media, allPeersInterrupted: false, reconnectNeeded: false };
+  update();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 it("远端媒体重试不占用全局提示，本机错误仍可见", () => {
   const { state, update } = setup();
   state.media = { ...state.media, reconnectNeeded: true };

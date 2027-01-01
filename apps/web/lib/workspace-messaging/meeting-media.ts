@@ -24,6 +24,8 @@ export interface MeetingMediaState {
   error: string | null;
   /** Per-peer telemetry for load tests. Never present it as a local error. */
   reconnectNeeded?: boolean;
+  /** Only expose a meeting-wide recovery action when every link needs it. */
+  allPeersInterrupted?: boolean;
   background?: VideoBackground["kind"];
   cameraPending?: boolean;
   screenPending?: boolean;
@@ -80,6 +82,10 @@ function connectionState(pc?: RTCPeerConnection) {
 function interrupted(peer: Peer) {
   const status = connectionState(peer.pc);
   return status === "failed" || status === "disconnected" || peer.retries > retryLimit;
+}
+
+function needsRecovery(peer: Peer) {
+  return !!peer.stalled || interrupted(peer) || (peer.retries > 0 && connectionState(peer.pc) !== "connected");
 }
 
 function openConnection(relay: RTCIceServer[] = [], relayOnly = false) {
@@ -226,13 +232,26 @@ export class MeetingMedia {
       peer.pending = peer.pending.then(() => this.receive(peer, event.payload))
         .catch(() => this.retry(peer, 2000));
     });
+    let offline = client.connectionState !== "connected";
     const ready = () => {
+      const resumed = offline;
+      offline = false;
       for (const peer of this.peers.values()) {
-        if (interrupted(peer)) this.restart(peer);
-        else this.send(peer, "ready");
+        // A ready/ack exchange with the same keys cannot retransmit a lost
+        // offer, answer or ICE candidates. Renew only unfinished attempts.
+        if (resumed && connectionState(peer.pc) !== "connected" && (peer.remoteKey || peer.retries)) {
+          this.restart(peer, 0, !peer.relayOnly);
+        } else if (interrupted(peer)) this.restart(peer);
+        else {
+          if (resumed && !peer.pc) this.retry(peer, 12000, true);
+          this.send(peer, "ready");
+        }
       }
     };
-    const offState = client.onState((state) => { if (state === "connected") ready(); });
+    const offState = client.onState((state) => {
+      if (state === "connected") ready();
+      else offline = true;
+    });
     this.disconnectSignaling = () => { offEvent(); offState(); };
     if (client.connectionState === "connected") ready();
   }
@@ -318,8 +337,7 @@ export class MeetingMedia {
 
   retryConnections(manual = true): void {
     if (this.disposed) return;
-    const stalled = [...this.peers.values()].filter((peer) =>
-      peer.stalled || interrupted(peer) || (peer.retries && connectionState(peer.pc) !== "connected"));
+    const stalled = [...this.peers.values()].filter(needsRecovery);
     // After a network change the socket can remain OPEN without delivering
     // signals. Refresh it on explicit retry only when all peers are stalled.
     if (manual && stalled.length && stalled.length === this.peers.size) {
@@ -371,12 +389,14 @@ export class MeetingMedia {
       const peer = this.peers.get(id);
       if (peer?.remoteKey && peer.screen === undefined) legacyScreenIds.add(id);
     }
+    const peers = [...this.peers.values()];
     this.options.onChange({
       local: this.local, remote: new Map(this.remote), mic: !!this.devices.mic,
       localScreen: this.localScreen, remoteScreens: new Map(this.remoteScreens), legacyScreenIds,
       cam: !!track, background: background.kind, cameraPending: !!pending,
       sharing: !!this.devices.screen, screenPending: this.screenPending, error: this.error,
-      reconnectNeeded: [...this.peers.values()].some((peer) => peer.retries > 0 || peer.stalled),
+      reconnectNeeded: peers.some((peer) => peer.retries > 0 || peer.stalled),
+      allPeersInterrupted: peers.length > 0 && peers.every(needsRecovery),
       deviceErrors: { ...this.deviceErrors, cam: error },
     });
   }
@@ -628,6 +648,9 @@ export class MeetingMedia {
         this.connected(peer);
         return;
       }
+      // No handshake can be sent until signaling reconnects. Its resume
+      // handler re-arms even the peers that have not sent an ack yet.
+      if (this.options.client.connectionState !== "connected") return;
       // Only a successful connection or a local retry can reset the budget.
       // A fresh remote handshake must not cause endless mutual restarts.
       if (peer.retries === retryLimit) {

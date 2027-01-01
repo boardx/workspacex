@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MeetingMedia, type MeetingMediaState } from "@/lib/workspace-messaging/meeting-media";
-import type { WorkspaceMessagingEvent } from "@/lib/workspace-messaging/yjs-client";
+import type { WorkspaceMessagingEvent, YjsConnectionState } from "@/lib/workspace-messaging/yjs-client";
 
 const iceServers = [{ urls: "turn:relay.example.test:3478" }];
 const loadIce = vi.fn<() => Promise<RTCIceServer[] | undefined>>();
@@ -32,6 +32,7 @@ class Peer {
 let state: MeetingMediaState;
 let media: MeetingMedia;
 let receive: (event: WorkspaceMessagingEvent) => void;
+let changeSocket: (state: YjsConnectionState) => void;
 const send = vi.fn();
 const reconnectNow = vi.fn();
 const ready = (id = "one") => send.mock.calls.filter(([, , p, target]) => target === id && p.action === "ready");
@@ -53,11 +54,13 @@ beforeEach(async () => {
   send.mockClear();
   reconnectNow.mockClear();
   loadIce.mockReset().mockResolvedValue(iceServers);
+  let socket: YjsConnectionState = "connected";
   media = new MeetingMedia({
     iceServers: loadIce, roomId: "room", meetingId: "call", selfId: "me",
     onChange: (next) => { state = next; },
     client: {
-      connectionState: "connected", sendHuddleSignal: send, onState: () => vi.fn(), reconnectNow,
+      get connectionState() { return socket; }, sendHuddleSignal: send, reconnectNow,
+      onState: (fn) => { changeSocket = (next) => { socket = next; fn(next); }; return vi.fn(); },
       onEvent: (fn) => { receive = fn; return vi.fn(); },
     },
   });
@@ -68,6 +71,44 @@ afterEach(() => {
   media.dispose();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it("协商丢失时信令恢复立即换握手密钥并尝试中继，保留其他正常连接", async () => {
+  const original = ready()[0]![2].key;
+  media.syncPeers(["one", "two"]);
+  await signal("ready", {}, "two");
+  const healthy = peers[1]!;
+  healthy.connectionState = "connected";
+  healthy.onconnectionstatechange?.();
+  const stream = state.remote.get("two");
+  changeSocket("reconnecting");
+  await vi.advanceTimersByTimeAsync(800);
+  changeSocket("connected");
+  const retry = ready().at(-1)![2];
+  expect(retry.key).not.toBe(original);
+  expect(retry.relayOnly).toBe(true);
+  expect(peers[0]!.close).toHaveBeenCalledOnce();
+  expect(healthy.close).not.toHaveBeenCalled();
+  expect(state.allPeersInterrupted).toBe(false);
+  expect(state.remote.get("two")).toBe(stream);
+  await signal("answer", { toKey: original, sdp: "late" });
+  await signal("ack");
+  expect(peers.at(-1)!.config.iceTransportPolicy).toBe("relay");
+  expect(peers.at(-1)!.remoteDescription).toBeUndefined();
+});
+
+it("信令离线期间保留重试预算，恢复时重新协商，重复在线通知不重启", async () => {
+  changeSocket("offline");
+  await vi.advanceTimersByTimeAsync(21_000);
+  expect(peers[0]!.close).not.toHaveBeenCalled();
+  changeSocket("connected");
+  const key = ready().at(-1)![2].key;
+  await signal("ack");
+  changeSocket("connected");
+  expect(ready().at(-1)![2].key).toBe(key);
+  expect(peers.at(-1)!.close).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(ready().at(-1)![2].key).not.toBe(key);
 });
 
 it("注入会议中继配置，只有 ICE 事件的浏览器连接成功后持续接收并取消建连超时", async () => {
@@ -145,6 +186,7 @@ it("远端退避重试和耗尽预算均不显示全局提示，仍能手动恢�
   await vi.advanceTimersByTimeAsync(12_000);
   expect(ready()).toHaveLength(2);
   expect(state.reconnectNeeded).toBe(true);
+  expect(state.allPeersInterrupted).toBe(true);
   expect(state.error).toBeNull();
   await signal("ready", { key: "second" });
   await vi.advanceTimersByTimeAsync(12_000);
@@ -165,6 +207,7 @@ it("远端退避重试和耗尽预算均不显示全局提示，仍能手动恢�
   pc.onconnectionstatechange?.();
   expect(state.error).toBeNull();
   expect(state.reconnectNeeded).toBeFalsy();
+  expect(state.allPeersInterrupted).toBe(false);
   await vi.advanceTimersByTimeAsync(60_000);
   expect(ready()).toHaveLength(4);
 });

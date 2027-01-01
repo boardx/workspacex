@@ -179,6 +179,21 @@ it("强制中继重试会重新查询空配置，仍复用有效的席位凭据"
   call.dispose();
 });
 
+it("首轮中继请求超时后，为强制中继等待慢网响应且不重复请求", async () => {
+  const { call } = setup(false);
+  const servers = [{ urls: ["turn:relay.test:3478"] }];
+  api.getMeetingIceServers.mockImplementationOnce(pending).mockImplementationOnce(() =>
+    new Promise(resolve => setTimeout(() => resolve({ iceServers: servers, ttlSeconds: 3600 }), 4000)));
+  const initial = iceServers();
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(await initial).toBeUndefined();
+  const retries = Promise.all([iceServers(true), iceServers(true)]);
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(await retries).toEqual([servers, servers]);
+  expect(api.getMeetingIceServers).toHaveBeenCalledTimes(2);
+  call.dispose();
+});
+
 it("中继请求超时或离会时中止请求，下一次连接可以重新获取", async () => {
   const { call } = setup(false);
   api.getMeetingIceServers.mockImplementation(() => pending());
@@ -602,6 +617,19 @@ it.each(["leave", "end", "ended", "abandon", "disconnect"] as const)(
     if (mode === "leave" || mode === "end") expect(f.finished).not.toHaveBeenCalled();
   },
 );
+
+it("仅轮询失败时立即刷新会议，不关闭正常信令或等到下次轮询", async () => {
+  api.getMeeting.mockRejectedValueOnce(new Error("offline"));
+  const { call } = setup(false);
+  await tick();
+  expect(call.serviceReconnecting).toBe(true);
+  call.retryService();
+  call.retryService();
+  await tick();
+  expect(api.getMeeting).toHaveBeenCalledTimes(2);
+  expect(call.serviceReconnecting).toBe(false);
+  expect(call.snapshot().notice).toBe("");
+});
 
 it.each(["api", "socket"])("warns and disconnects after prolonged %s loss", async (source) => {
   if (source === "api") api.getMeeting.mockImplementation(pending);

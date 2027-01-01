@@ -436,8 +436,10 @@ export function Stage({
   const camAction = session.avatarV2
     ? media.cameraPending ? "取消授权" : media.cam ? "关闭动捕" : media.deviceErrors?.cam ? "重试动捕" : "开启动捕"
     : media.cameraPending ? "取消视频" : !media.cam && media.deviceErrors?.cam ? "重试开镜" : media.cam ? "关闭视频" : "开启视频";
+  const mediaInterrupted = session.avatarV2 && media.allPeersInterrupted;
   const error = [
     state.notice || (!connected ? "会议连接已中断，正在重连…" : media.error),
+    connected && mediaInterrupted && "语音、形象和共享连接中断，请重试。",
     media.deviceErrors?.mic, media.deviceErrors?.cam, state.asrError,
   ].filter(Boolean).join(" ");
   if (state.closing || state.ended)
@@ -577,10 +579,14 @@ export function Stage({
                 {error && (
                   <div className="mp-status" role="alert">
                     {error}{" "}
-                    {session.avatarV2 && !connected && (
+                    {session.avatarV2 && (!connected || call.serviceReconnecting || mediaInterrupted) && (
                       <button type="button" disabled={now < retryAt} onClick={() => {
                         setRetryAt(Date.now() + 5000);
-                        client.reconnectNow();
+                        if (!connected) client.reconnectNow();
+                        else {
+                          if (call.serviceReconnecting) call.retryService();
+                          if (mediaInterrupted) call.media.retryConnections();
+                        }
                       }}>{now < retryAt ? "正在重试…" : "立即重连"}</button>
                     )}
                     {state.asrError && state.record && media.mic && (

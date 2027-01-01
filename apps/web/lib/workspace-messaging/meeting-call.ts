@@ -40,7 +40,7 @@ export interface CallState {
 
 const REQUEST_TIMEOUT_MS = 8_000;
 const RECONNECT_LIMIT_MS = 30_000;
-const RECONNECT_NOTICE = "正在重连会议服务，转录同步可能延迟。";
+const RECONNECT_NOTICE = "正在重连会议服务，成员和设备状态可能延迟更新。";
 const REVOKE_NOTICE = "本机转录已关闭，正在重试同步转录设置。";
 const DEVICE_NOTICE = "正在重试同步麦克风、摄像头和共享状态。";
 const HAND_NOTICE = "举手状态未能同步，请重试。";
@@ -205,7 +205,9 @@ export class MeetingCall {
     const { huddleId } = this.state.session;
     const pending = this.request(
       (signal) => getMeetingIceServers(this.token, huddleId, this.joinedAt, signal),
-      new AbortController(), 2500,
+      // Keep first contact fast, but a slow network must still have a
+      // chance to obtain TURN credentials when the direct route failed.
+      new AbortController(), relayOnly ? REQUEST_TIMEOUT_MS : 2500,
     ).then(({ iceServers, ttlSeconds }) => {
       if (this.disposed || this.finishMode) return;
       const refreshAt = now + (ttlSeconds ? ttlSeconds * 1000 * 0.8 : 60_000);
@@ -255,6 +257,16 @@ export class MeetingCall {
     );
     return true;
   }
+  get serviceReconnecting() {
+    return this.unavailable.size > 0;
+  }
+
+  retryService() {
+    if (this.disposed || this.finishMode) return;
+    if (this.unavailable.has("api")) void this.refresh();
+    if (this.unavailable.has("socket")) this.client.reconnectNow();
+  }
+
   private connection(source: "api" | "socket", connected: boolean) {
     if (this.disposed || this.finishMode) return;
     if (connected) this.unavailable.delete(source);
