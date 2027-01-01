@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       scenario:
-        description: Additional V2 journey to assert during the three-browser call
+        description: V2 journey with three browsers, or relay for a two-browser standard meeting through TURN
         type: choice
         default: preview
-        options: [preview, password, appearance, presentation, mobile]
+        options: [preview, password, appearance, presentation, mobile, relay]
       source:
         description: Deployed develop commit (full SHA)
         type: string
@@ -43,9 +43,10 @@ jobs:
           set -euo pipefail
           [[ "$SOURCE" =~ ^[a-f0-9]{40}$ && "$TAG" =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]]
           node --check apps/web/scripts/meeting-load/devapp.mjs
+          node --check apps/web/scripts/meeting-load/devapp-relay.mjs
           mkdir -p "$RUNNER_TEMP/probe/node_modules"
           cp -RL apps/web/node_modules/playwright-core "$RUNNER_TEMP/probe/node_modules/"
-          cp --parents apps/web/scripts/meeting-load/devapp.mjs apps/web/e2e/support/devapp-aidt-auth-readonly.mjs "$RUNNER_TEMP/probe/"
+          cp --parents apps/web/scripts/meeting-load/devapp{,-relay}.mjs apps/web/e2e/support/devapp-aidt-auth-readonly.mjs "$RUNNER_TEMP/probe/"
           cp scripts/image-release-host-permissions.py "$RUNNER_TEMP/probe/"
           tar -czf "$RUNNER_TEMP/meeting-tools.tgz" -C "$RUNNER_TEMP/probe" .
           echo "digest=$(sha256sum "$RUNNER_TEMP/meeting-tools.tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -73,7 +74,7 @@ jobs:
         with:
           name: meeting-tools-${{ github.run_id }}
           path: ${{ runner.temp }}
-      - name: Verify deployed identity, three browsers and teardown
+      - name: Verify deployed identity, browser media and teardown
         working-directory: ${{ runner.temp }}
         shell: bash
         env:
@@ -97,4 +98,8 @@ jobs:
           cd "$probe"
           export PLAYWRIGHT_BROWSERS_PATH="$probe/browsers"
           node node_modules/playwright-core/cli.js install chromium --only-shell
-          node apps/web/scripts/meeting-load/devapp.mjs
+          if [[ "$MEETING_V2_SCENARIO" == relay ]]; then
+            node apps/web/scripts/meeting-load/devapp-relay.mjs
+          else
+            node apps/web/scripts/meeting-load/devapp.mjs
+          fi
