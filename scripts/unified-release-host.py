@@ -23,7 +23,12 @@ class Host:
  def __init__(self,config,root,docker_config):
   self.c=config;self.root=Path(root);self.auth=Path(docker_config);self.docker=config.get('docker','/usr/bin/docker');self.d=engine.Docker(self.docker);self.attempt=None
  def ensure_livekit(self):
-  self.livekit=livekit.Service(self.root,self.docker,process.run,consumer.trusted)
+  mirror=self.c.get('livekitMirrorRepository')
+  if mirror is not None:
+   need(isinstance(mirror,str) and re.fullmatch(r'[a-z0-9]+(?:[._-][a-z0-9]+)*',mirror)
+        and registry.PREFIX.fullmatch(self.c['registryPrefix']),'LIVEKIT_INVALID_MIRROR')
+   mirror=self.c['registryPrefix']+'/'+mirror
+  self.livekit=livekit.Service(self.root,self.docker,process.run,consumer.trusted,mirror,self.auth)
   return self.livekit.ensure()
  def check_livekit(self):
   self.livekit.check()
@@ -74,7 +79,7 @@ class Host:
   baseline=json.loads(consumer.trusted(self.c['baselineFile'],private=True).read_bytes());self.verify(baseline);self.verify_config(baseline);return baseline
  def hook(self,name,candidate,attempt,mode=None):
   worker='wsx-unified-'+uuid.uuid4().hex
-  command=self.migration_command(candidate,mode,worker) if name=='migrationCommand' else [sys.executable,str(HERE/'unified-release-backup.py')]
+  command=self.migration_command(candidate,mode,worker) if name=='migrationCommand' else [sys.executable,'-I','-B',str(HERE/'unified-release-backup.py')]
   try:
    result=json.loads(self.run(command,timeout=self.c.get('migrationTimeoutSeconds',900),output=True,allow_failure=True))
   finally:

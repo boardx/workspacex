@@ -91,9 +91,12 @@ def port_available():
 
 
 class Service:
-    def __init__(self, root, docker, run, trusted):
+    def __init__(self, root, docker, run, trusted, mirror=None, auth=None):
         self.config = Path(root) / 'config/livekit/livekit.yaml'
-        self.docker = docker
+        # The operator may replicate the same multi-platform digest in the
+        # application registry. Keep its credentials away from public pulls.
+        self.image = mirror + '@' + IMAGE.split('@')[1] if mirror else IMAGE
+        self.docker = [docker, '--config', str(auth)] if mirror else [docker]
         self.run = run
         self.trusted = trusted
         self.credentials = None
@@ -101,7 +104,7 @@ class Service:
 
     def command(self, *args, timeout=15, error='DOCKER_FAILED'):
         try:
-            result = self.run([self.docker, *args], timeout=timeout, env={'PATH': '/usr/bin:/bin'})
+            result = self.run([*self.docker, *args], timeout=timeout, env={'PATH': '/usr/bin:/bin'})
         except subprocess.TimeoutExpired:
             raise ValueError('LIVEKIT_DOCKER_TIMEOUT') from None
         require(result.returncode == 0, error)
@@ -142,7 +145,7 @@ class Service:
             '.Config.Image', '.Config.Labels', '.State.Status', '.Mounts', '.HostConfig.PortBindings'))
         lines = self.command('container', 'inspect', '--format', template, self.container).splitlines()
         image, labels, status, mounts, ports = map(json.loads, lines)
-        require((labels or {}).get(LABEL) == 'v1' and image == IMAGE, 'CONTAINER_CONFLICT')
+        require((labels or {}).get(LABEL) == 'v1' and image in (IMAGE, self.image), 'CONTAINER_CONFLICT')
         require(any(m.get('Type') == 'bind' and m.get('Source') == str(self.config) and
                     m.get('Destination') == TARGET and m.get('RW') is False for m in mounts), 'MOUNT_MISMATCH')
         require(ports == {f'{PORT}/tcp': [{'HostIp': ADDRESS, 'HostPort': str(PORT)}]}, 'PORT_MISMATCH')
@@ -153,6 +156,13 @@ class Service:
             require(self.inspect() == 'running', 'NOT_RUNNING')
         require(ready(self.credentials), 'NOT_READY')
 
+    def wait_ready(self):
+        deadline = time.monotonic() + 30
+        while not ready(self.credentials):
+            require(time.monotonic() < deadline, 'NOT_READY')
+            time.sleep(0.5)
+        require(self.inspect() == 'running', 'NOT_RUNNING')
+
     def ensure(self):
         rows = self.command('container', 'ls', '--all', '--no-trunc', '--format', '{{json .}}')
         containers = [json.loads(line) for line in rows.splitlines()]
@@ -161,8 +171,9 @@ class Service:
             self.container = ours['ID']
             status = self.inspect()
             self.load_config(create=False)
-            if status == 'running':
-                self.check()
+            if status in ('running', 'restarting'):
+                # Docker can report running before the API is listening.
+                self.wait_ready()
                 return 'reused'
             require(status in ('exited', 'created'), 'NOT_RUNNING')
             require(port_available(), 'PORT_OCCUPIED')
@@ -171,7 +182,8 @@ class Service:
         else:
             if ready():
                 return 'reused'
-            require(not ours and not any(re.search(r'(^|/)livekit-server([:@]|$)', c['Image'])
+            require(not ours and not any(c['Image'] == self.image or
+                                         re.search(r'(^|/)livekit-server([:@]|$)', c['Image'])
                                          for c in containers), 'EXISTING_UNAVAILABLE')
             require(port_available(), 'PORT_OCCUPIED')
             self.load_config(create=True)
@@ -184,12 +196,8 @@ class Service:
                 '--tmpfs', '/tmp:rw,noexec,nosuid,size=32m',
                 '--publish', f'{ADDRESS}:{PORT}:{PORT}/tcp',
                 '--mount', f'type=bind,source={self.config},target={TARGET},readonly',
-                IMAGE, '--config', TARGET, timeout=180, error='INSTALL_FAILED')
+                self.image, '--config', TARGET, timeout=180, error='INSTALL_FAILED')
             require(re.fullmatch('[0-9a-f]{64}', self.container), 'INVALID_CONTAINER_ID')
             action = 'created'
-        deadline = time.monotonic() + 30
-        while not ready(self.credentials):
-            require(time.monotonic() < deadline, 'NOT_READY')
-            time.sleep(0.5)
-        self.check()
+        self.wait_ready()
         return action
