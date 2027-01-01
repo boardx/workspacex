@@ -10,6 +10,7 @@ const scenario = process.env.MEETING_V2_SCENARIO || "preview";
 const presets = ["designer", "host", "architect"];
 const home = ORIGIN + "/workspace/meetings";
 const stage = (page) => page.getByTestId("meeting-stage");
+const faceWorker = (worker) => worker.url() === ORIGIN + "/meeting-background/face.js";
 let step = "release";
 function release() {
   // Use the same immutable image/role checks as the other live devapp acceptance job.
@@ -284,6 +285,19 @@ async function verify(browsers) {
       reducedMotion: "reduce",
     });
     page.setDefaultTimeout(35000);
+    if (i === 0) {
+      let attempts = 0;
+      page.on("worker", worker => {
+        if (faceWorker(worker)) console.log("local face worker attempt", ++attempts);
+      });
+      const asset = request => request.url().startsWith(ORIGIN + "/meeting-background/");
+      page.on("requestfailed", request => {
+        if (asset(request)) console.log("face asset request failed");
+      });
+      page.on("response", response => {
+        if (asset(response.request()) && response.status() >= 400) console.log("face asset status", response.status());
+      });
+    }
     await page.route("**/*", route => new URL(route.request().url()).origin === ORIGIN
       ? route.continue() : route.abort());
     await page.addInitScript(instrument);
@@ -308,6 +322,8 @@ async function verify(browsers) {
   step = "open V2";
   await host.getByTestId("open-quick-v2").click();
   await preview(host, 0);
+  const capture = host.workers().find(faceWorker);
+  if (!capture) throw new Error();
   if (password) {
     step = "protect meeting";
     await host.getByTestId("meeting-password-toggle").click();
@@ -330,6 +346,9 @@ async function verify(browsers) {
     step = "host stage";
     await stage(host).waitFor();
     await waitPortraits([host]);
+    step = "camera handoff";
+    if (!host.workers().includes(capture)) throw new Error();
+    console.log("preview worker retained");
     step = "invite";
     await host.getByTestId("meeting-invite").click();
     const link = new URL(await host.getByLabel("会议链接").inputValue());
@@ -423,6 +442,8 @@ async function verify(browsers) {
     await host.getByTestId("meeting-share").click();
     await Promise.all(pages.map(p => p.locator('.mt-tile[data-sharing="true"]').waitFor({ state: "detached" })));
     await waitMedia(pages, false);
+    step = "camera continuity";
+    if (!host.workers().includes(capture)) throw new Error();
     step = "end meeting";
     await host.getByTestId("meeting-end").click();
     if (await host.getByTestId("meeting-leave").count()) throw new Error();
@@ -472,6 +493,7 @@ try {
       portrait: !!document.querySelector("canvas[data-preset]"),
       fallback: !!document.querySelector(".ax-portrait .mp-initial"),
       noFace: !!document.querySelector(".ax-capture")?.textContent?.includes("未检测到面部"),
+      trackingStopped: document.body.innerText.includes("表情捕捉不可用"),
       warning: !!document.querySelector(".mp-warning, [role=alert]"),
     })).catch(() => null);
     if (flags) console.log("page flags", flags);

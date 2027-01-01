@@ -3,11 +3,17 @@ importScripts("./vendor/vision_bundle.js");
 
 let detector, codec;
 async function initialize() {
-  const files = await Vision.FilesetResolver.forVisionTasks("./vendor/wasm");
-  const bytes = await (await fetch("./avatarx.wasm")).arrayBuffer();
+  // Begin downloading the model alongside codec and runtime initialization.
+  const [files, codecResponse, model] = await Promise.all([
+    Vision.FilesetResolver.forVisionTasks("./vendor/wasm"),
+    fetch("./avatarx.wasm"),
+    fetch("./face_landmarker.task"),
+  ]);
+  if (!codecResponse.ok || !model.ok) throw new Error("Face assets unavailable");
+  const bytes = await codecResponse.arrayBuffer();
   codec = (await WebAssembly.instantiate(bytes)).instance.exports;
   detector = await Vision.FaceLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetPath: "./face_landmarker.task", delegate: "CPU" },
+    baseOptions: { modelAssetBuffer: model.body?.getReader() ?? new Uint8Array(await model.arrayBuffer()), delegate: "CPU" },
     runningMode: "VIDEO", numFaces: 1,
     outputFaceBlendshapes: true,
     outputFacialTransformationMatrixes: true,

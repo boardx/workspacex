@@ -3,6 +3,7 @@
 import * as React from "react";
 import type { AvatarMotion } from "@/lib/workspace-messaging/avatarx/motion";
 import type { MeetingCamera } from "@/lib/workspace-messaging/meeting-camera";
+import { attachCapture } from "@/lib/workspace-messaging/avatarx/capture";
 import { initials } from "./common";
 import "./avatar.css";
 
@@ -11,64 +12,7 @@ export function useFaceCapture(motion?: AvatarMotion, camera?: MeetingCamera) {
   const [status, setStatus] = React.useState("");
   React.useEffect(() => {
     if (!track || !motion || !camera) return;
-    let worker: Worker | undefined;
-    let timer: number | undefined;
-    let disposed = false;
-    const video = document.createElement("video");
-    video.muted = true;
-    video.playsInline = true;
-    const shutdown = () => {
-      disposed = true;
-      clearTimeout(timer);
-      worker?.terminate();
-      video.pause();
-      video.srcObject = null;
-      motion.publish();
-    };
-    const fail = () => {
-      if (disposed) return;
-      shutdown();
-      camera.failTracking(track);
-    };
-    let last = 0;
-    const capture = async () => {
-      if (disposed || !worker || track.readyState !== "live") return;
-      if (document.hidden || track.muted || !track.enabled || video.readyState < 2) {
-        timer = window.setTimeout(capture, 250);
-        return;
-      }
-      try {
-        last = performance.now();
-        const frame = await createImageBitmap(video);
-        if (disposed || track.readyState !== "live") return frame.close();
-        worker.postMessage({ frame, sequence: motion.nextSequence() }, [frame]);
-        timer = window.setTimeout(fail, 8000);
-      } catch { fail(); }
-    };
-    setStatus("正在加载本机动捕…");
-    try {
-      worker = new Worker("/meeting-background/face.js");
-      worker.onerror = fail;
-      worker.onmessage = ({ data }) => {
-        if (disposed || track.readyState !== "live") return;
-        clearTimeout(timer);
-        if (data === "unavailable") return fail();
-        if (data === "ready") return void capture();
-        if (data instanceof ArrayBuffer && !document.hidden && track.enabled && !track.muted) {
-          motion.publish(data);
-          setStatus("本机动捕中");
-        } else {
-          motion.publish();
-          setStatus("未检测到面部，使用语音驱动");
-        }
-        // One in flight. A slow inference never creates a backlog.
-        timer = window.setTimeout(capture, Math.max(0, 1000 / 15 - (performance.now() - last)));
-      };
-      video.srcObject = new MediaStream([track]);
-      timer = window.setTimeout(fail, 30000);
-      void video.play().catch(fail);
-    } catch { fail(); }
-    return shutdown;
+    return attachCapture(camera, track, { motion, report: setStatus });
   }, [track, motion, camera]);
   return track ? status : "";
 }
