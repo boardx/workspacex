@@ -30,6 +30,7 @@ env/secret 变更必须与部署原子（同 PR 或先加后删）。
 |---|---|---|
 | 2024 | `open_deep_research` 容器（deep-research agent 上游，先占用） | 该容器自身的 run 配置 |
 | 2025 | `workspacex-deep-agent` 容器宿主侧（deep-agent-service，容器内 2024） | `/opt/workspacex/deploy.env` 的 `KERNEL_DEEP_AGENT_BASE_URL`（deploy.sh 第 4h 步由 `deep_agent_resolve_host_port` 反解端口，唯一声明处） |
+| 7880 | 同机 LiveKit 信令和 RoomService 就绪检查，仅宿主回环地址 | `scripts/unified-release-livekit.py` 的 `PORT` 与 `ADDRESS` |
 
 ## 协调服务 coord-gateway（未接线时协调类命令 fail-closed 报错，不静默降级）
 - 基址：`<https://….workers.dev，或留空>`（`COORD_GATEWAY_URL`；配套 `COORD_API_TOKEN`
