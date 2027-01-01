@@ -208,7 +208,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
     }
     if (!inbound) return;
     peer.quality = adapt(peer.quality, {received: inbound.packetsReceived, lost: inbound.packetsLost,
-      jitter: inbound.jitter ?? 0, rtt: rtt ?? 0});
+      jitter: inbound.jitter ?? 0, rtt: rtt ?? 0}, plan.mode === "desk");
     const params = peer.sender.getParameters();
     const encoding = params.encodings?.[0];
     if (encoding && (encoding.maxBitrate !== peer.quality.kbps * 1000 || (!peer.basic && encoding.priority !== "high"))) {

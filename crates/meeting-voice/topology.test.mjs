@@ -49,6 +49,21 @@ test("loss hysteresis, recovery and counter reset", () => {
 });
 
 
+test("only a mixed feed gets extra headroom and backs off on sustained loss", () => {
+  const stats = (received, lost) => ({received,lost,rtt:0.04,jitter:0.01});
+  let q = adapt({}, stats(0,0), true);
+  assert.equal(q.kbps,48);
+  for (let i=1; i<=6; i++) {
+    q = adapt(q,stats(i*90,i*10),true);
+    assert.equal(q.kbps,[48,24,24,16,16,12][i-1]);
+  }
+  for (let i=1; i<=12; i++) {
+    q = adapt(q,stats(540+i*100,60),true);
+    if (!(i%4)) assert.equal(q.kbps,[16,24,48][i/4-1]);
+  }
+  assert.equal(adapt({},stats(0,0),false).kbps,24);
+});
+
 test("explicit STUN only, no relay credential or hidden extra server", () => {
   assert.deepEqual(stunServers(), []);
   assert.deepEqual(stunServers("stun:host.example:3478"), [{urls:"stun:host.example:3478"}]);

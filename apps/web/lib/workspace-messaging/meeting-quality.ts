@@ -106,7 +106,11 @@ function pressureOf(report: RTCStatsReport, receivers: Map<string, ReceiverSampl
   // A low-motion track can report "none" on a narrow path. Only probe
   // if the encoder has targeted the reduced cap, RTP is flowing
   // and there is no independent indication of pressure.
-  const pressureNow = Math.max(pressure, networkPressure(0, rtt), cpu ? 1 : 0);
+  // A CPU-limited encoder is already scaling down. Reduce its budget too,
+  // but only suspend a track for transport or speech pressure. Otherwise a
+  // busy presenter can drop a healthy camera for an entire recovery cycle.
+  const transportPressure = Math.max(pressure, networkPressure(0, rtt));
+  const pressureNow = Math.max(transportPressure, cpu ? 1 : 0);
   const probe = budget < maxVideo && target >= budget * 0.9 &&
     !pressureNow && rtt > 0 && lastBytes !== undefined && videoBytes > lastBytes;
   const limits = probe ? 0 : below(3, 260_000) ? 3 : below(2, 400_000) ? 2 : 0;
@@ -117,7 +121,7 @@ function pressureOf(report: RTCStatsReport, receivers: Map<string, ReceiverSampl
     if (row.holdUntil > now && row.pressure > current) return "hold";
   }
   if (!current && !measured && !rtt && !Number.isFinite(rate)) return;
-  return { pressure: current as Pressure, rate, probe, videoBytes, pressureNow };
+  return { pressure: current as Pressure, rate, probe, videoBytes, transportPressure };
 }
 
 type Caps = ReturnType<typeof encoding>;
@@ -144,7 +148,7 @@ class VisualBackoff {
     if (!voice && (!stats || stats === "hold") && this.pausedFor < 6) return;
     const reading = stats && stats !== "hold" ? stats : undefined;
     const rate = reading?.rate ?? Infinity;
-    const pressure = reading?.pressureNow ?? 0;
+    const pressure = reading?.transportPressure ?? 0;
     const critical = voice === 2 || pressure >= 3 || rate < 145_000;
     const constrained = voice > 0 || pressure > 0 || rate < 400_000;
     // Without video a browser can freeze its estimate at the last low rate.
