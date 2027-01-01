@@ -34,7 +34,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Package just the reviewed browser probe, version reader and pinned driver
+      - name: Package the reviewed probes, version reader, pinned driver and Chromium
         id: bundle
         env:
           SOURCE: ${{ inputs.source }}
@@ -46,6 +46,10 @@ jobs:
           node --check apps/web/scripts/meeting-load/devapp-relay.mjs
           mkdir -p "$RUNNER_TEMP/probe/node_modules"
           cp -RL apps/web/node_modules/playwright-core "$RUNNER_TEMP/probe/node_modules/"
+          # Both jobs run on Linux x64. Keep the browser CDN download off the
+          # devapp host and verify the executable with the rest of the probe.
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/probe/browsers" \
+            node "$RUNNER_TEMP/probe/node_modules/playwright-core/cli.js" install chromium --only-shell
           cp --parents apps/web/scripts/meeting-load/devapp{,-relay}.mjs apps/web/e2e/support/devapp-aidt-auth-readonly.mjs "$RUNNER_TEMP/probe/"
           cp scripts/image-release-host-permissions.py "$RUNNER_TEMP/probe/"
           tar -czf "$RUNNER_TEMP/meeting-tools.tgz" -C "$RUNNER_TEMP/probe" .
@@ -54,6 +58,7 @@ jobs:
         with:
           name: meeting-tools-${{ github.run_id }}
           path: ${{ runner.temp }}/meeting-tools.tgz
+          compression-level: 0
           retention-days: 1
           if-no-files-found: error
   devapp:
@@ -97,7 +102,6 @@ jobs:
           tar -xzf meeting-tools.tgz -C "$probe"
           cd "$probe"
           export PLAYWRIGHT_BROWSERS_PATH="$probe/browsers"
-          node node_modules/playwright-core/cli.js install chromium --only-shell
           if [[ "$MEETING_V2_SCENARIO" == relay ]]; then
             node apps/web/scripts/meeting-load/devapp-relay.mjs
           else
