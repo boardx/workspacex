@@ -292,5 +292,113 @@ it("高延迟解除后在 281 kbps 的低带宽估计下分步试探，保留语
   await sample(4);
   expect(screen.encoding().maxBitrate).toBe(480_000);
   await sample(4);
+  expect(screen.encoding().maxBitrate).toBeGreaterThanOrEqual(1_000_000);
+  expect(screen.encoding().maxBitrate! + camera.encoding().maxBitrate! + 64_000).toBeLessThanOrEqual(1_500_000);
+  stats.mockImplementation(async () => rate(4_000_000));
+  await sample(4);
+  expect(screen.encoding().maxBitrate).toBe(2_150_000);
+});
+
+it.each([140_000, 410_000, 600_000, 860_000, 1_100_000])("可用 %i bps 时双视频共用扣除语音后的带宽，切换共享时仍生效", async (rate) => {
+  const { link, stats, audio, screen, camera } = setup();
+  stats.mockImplementation(async () => report({ availableOutgoingBitrate: rate }, 0));
+  await sample();
+  expect(screen.sender.setParameters).toHaveBeenCalledOnce();
+  await sample();
+  const inset = camera.encoding().maxBitrate!;
+  expect(inset).toBeGreaterThan(0);
+  expect(screen.encoding().maxBitrate!).toBeGreaterThan(inset);
+  expect(screen.encoding().maxBitrate! + inset + 64_000).toBeLessThanOrEqual(rate);
+  screen.sender.track = null;
+  link.update(1);
+  await sample(0);
+  expect(camera.encoding().maxBitrate!).toBeGreaterThan(inset);
+  expect(camera.encoding().maxBitrate! + 64_000).toBeLessThanOrEqual(rate);
+  expect(audio.sender.setParameters).toHaveBeenCalledOnce();
+  expect(audio.encoding()).toMatchObject({ priority: "high", active: true });
+});
+
+it("估计值在 850 kbps 附近摆动时保持画面连续，不反复重设发送器", async () => {
+  const { stats, screen, camera } = setup();
+  const rate = (bps: number) => stats.mockImplementation(async () => report({ availableOutgoingBitrate: bps }, 0));
+  rate(860_000);
+  await sample(2);
+  for (const bps of [840_000, 865_000, 835_000, 870_000]) {
+    rate(bps);
+    await sample(4);
+    expect(screen.encoding().maxFramerate!).toBeGreaterThanOrEqual(12);
+    expect(camera.encoding().maxFramerate!).toBeGreaterThanOrEqual(12);
+  }
+  expect(screen.sender.setParameters).toHaveBeenCalledTimes(2);
+  expect(camera.sender.setParameters).toHaveBeenCalledTimes(2);
+});
+
+it("共享时低码率小窗先降低分辨率，恢复后两路都恢复帧率", async () => {
+  const { stats, screen, camera } = setup();
+  const before = [screen.encoding(), camera.encoding()];
+  stats.mockImplementation(async () => report({ availableOutgoingBitrate: 400_000 }, 0));
+  await sample(2);
+  expect(camera.encoding().scaleResolutionDownBy!).toBeGreaterThan(before[1]!.scaleResolutionDownBy!);
+  expect(camera.encoding().maxFramerate!).toBeGreaterThanOrEqual(8);
+  expect(screen.encoding().maxFramerate!).toBeGreaterThanOrEqual(10);
+  stats.mockImplementation(async () => report());
+  await sample(4);
+  expect([screen.encoding(), camera.encoding()]).toEqual(before);
+});
+
+it.each([260_000, 400_000])("低带宽探测在 %i bps 附近反复波动时不回落", async (boundary) => {
+  const { stats, screen } = setup();
+  const select = (bps: number) => stats.mockImplementation(async () => report({ availableOutgoingBitrate: bps }, 0));
+  select(boundary + 2_000);
+  await sample(2);
+  const stable = screen.encoding();
+  select(boundary - 2_000);
+  await sample(2);
+  expect(screen.encoding()).toEqual(stable);
+  select(boundary * 0.8);
+  await sample(2);
+  expect(screen.encoding().maxBitrate!).toBeLessThan(stable.maxBitrate!);
+});
+
+function sending(rate: number, rtt: number, targetBitrate: number, qualityLimitationReason = "bandwidth") {
+  const stats = new Map(report({ availableOutgoingBitrate: rate, currentRoundTripTime: rtt }, 0));
+  stats.set("out", { type: "outbound-rtp", kind: "video", bytesSent: Date.now(), targetBitrate, qualityLimitationReason });
+  return stats as RTCStatsReport;
+}
+
+it.each(["none", "bandwidth"])("估计速率跟随应用上限时允许健康链路逐步走出低帧状态 (%s)", async (reason) => {
+  const { stats, screen, camera } = setup();
+  const total = () => screen.encoding().maxBitrate! + camera.encoding().maxBitrate!;
+  const normal = total();
+  stats.mockImplementation(async () => sending(114_400, 0.735, total(), reason));
+  await sample(2);
+  const low = total();
+  expect(low + 64_000).toBeLessThanOrEqual(114_400);
+  stats.mockImplementation(async () => sending(total() + 64_000, 0.02, total(), reason));
+  await sample(3);
+  expect(total()).toBe(low);
+  await sample();
+  expect(total()).toBeGreaterThan(low);
+  expect(total()).toBeLessThan(normal);
+  await sample(24);
+  expect(total()).toBe(normal);
+});
+
+it("浏览器明确受带宽限制时不提速，失败的试探不会立刻重试", async () => {
+  const { stats, screen, camera } = setup();
+  const total = () => screen.encoding().maxBitrate! + camera.encoding().maxBitrate!;
+  stats.mockImplementation(async () => sending(114_400, 0.02, 15_000));
+  await sample(10);
+  const constrained = total();
+  expect(constrained + 64_000).toBeLessThanOrEqual(114_400);
+  stats.mockImplementation(async () => sending(114_400, 0.02, constrained));
+  await sample(4);
+  expect(total()).toBeGreaterThan(constrained);
+  await sample(2);
+  expect(total()).toBe(constrained);
+  await sample(8);
+  expect(total()).toBe(constrained);
+  stats.mockImplementation(async () => sending(4_000_000, 0.02, constrained));
+  await sample(8);
   expect(screen.encoding().maxBitrate).toBe(2_150_000);
 });
