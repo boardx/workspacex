@@ -37,6 +37,12 @@ gh run download "$RUN_ID" --repo boardx/workspacex --dir "meeting-load-$RUN_ID"
 - `measurements.json` 保留逐次测量。outbound 的 camera 和 screen 单位为 bps，代表发送上限。availableKbps 是浏览器估计可用带宽，cpuLimited 表示编码器报告 CPU 受限。实际流量看接收轨字节差。所有成员共享 runner 资源，CPU 指标包括发送、接收、渲染和测量程序。
 - **边界。** 该测试覆盖单机浏览器媒体链路，不覆盖真实登录、数据库、在线成员服务、生产中继、跨运营商、手机微信或 UI 操作。不能将多台 runner 各自运行小会议的总人数当作一场会议的容量。验证大型会议需要受控测试环境、独立的媒体转发服务和跨机器客户端，见[媒体架构](meeting-media.md)。
 
+## 发布后验证普通会议
+
+在 [DevApp 会议验证](https://github.com/boardx/workspacex/actions/workflows/meeting-v2-devapp.yml) 选择 `relay`，使用 develop 分支，填写已发布的完整提交 SHA 和镜像标签。两个独立 Chromium 通过应用下发的 TURN 服务入会，使用不同频率的合成音、动态摄像头画面和桌面共享。检查双方播放的音频来自对端、仅有一个发声播放器，连续采样接收端的有效音频样本、丢包补偿、视频解码和渲染、丢帧与冻结。判据见 [devapp-relay.mjs](../../apps/web/scripts/meeting-load/devapp-relay.mjs)。
+
+这项检查能发现软件回送。真机验收还需一台电脑和一部使用移动网络的手机，放在不同房间，用扬声器先轮流说话、再同时说话，并切换摄像头、开始和结束桌面共享。两端分别检查能否听清对方、是否听见自己延迟返回的声音、画面是否连续。
+
 ## 发布后验证快速会议 V2
 
 先用 `avatar6` 检查 30 个方向的动作序号持续变化、独立共享、语音和摄像头发送限制。该场景注入合成的 AXMC 动作，不加载六个识别模型。

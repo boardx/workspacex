@@ -39,6 +39,18 @@ const voice: MediaTrackConstraints = {
   sampleRate: { ideal: 48000 },
 };
 
+// A soft getUserMedia constraint can be ignored when the input changes.
+// Retry once on that same track. Never reopen the microphone, block join or
+// discard a working input on a browser that cannot provide native AEC.
+export async function ensureMeetingEchoCancellation(track: MediaStreamTrack) {
+  try {
+    if (track.getSettings?.().echoCancellation !== false || !track.applyConstraints) return;
+    await track.applyConstraints({ ...voice, ...track.getConstraints?.(), echoCancellation: { exact: true } });
+  } catch {
+    // The outgoing speech processor still attenuates residual speaker pickup.
+  }
+}
+
 export async function captureMeetingTrack(
   kind: "audio" | "video",
   id?: string,

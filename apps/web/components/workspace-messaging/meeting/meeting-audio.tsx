@@ -3,6 +3,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import type { MeetingMediaState } from "@/lib/workspace-messaging/meeting-media";
+import { setMeetingPlaybackActive } from "@/lib/workspace-messaging/meeting-speech";
 
 interface PlayerProps {
   stream: MediaStream;
@@ -44,45 +45,94 @@ export function MeetingPlayback({ media, people, selfId, controls }: {
 export function MeetingAudio({ stream, controls, volume = 1, muted = false }: PlayerProps) {
   const ref = React.useRef<HTMLAudioElement>(null);
   const retry = React.useRef<() => void>(() => {});
+  const syncOutput = React.useRef<() => void>();
   const [blocked, setBlocked] = React.useState(false);
   const track = stream.getAudioTracks()[0];
 
   React.useLayoutEffect(() => {
     if (ref.current) ref.current.volume = volume;
-  }, [volume]);
+    syncOutput.current?.();
+  }, [volume, muted]);
 
   React.useEffect(() => {
     setBlocked(false);
     if (!track) return;
     const audio = ref.current!;
     let version = 0;
+    let timeout: number | undefined;
+    let state: "idle" | "pending" | "playing" | "paused" = "idle";
     // Camera and share state changes can replace the outer MediaStream while
     // the same speaker is still talking. Keep the player bound to their voice.
     audio.srcObject = new MediaStream([track]);
-    const play = async () => {
+    const sync = () => setMeetingPlaybackActive(track,
+      state === "playing" && !audio.paused && !audio.muted && audio.volume > 0 &&
+      !track.muted && track.enabled !== false && track.readyState === "live");
+    const settle = (next: "idle" | "playing" | "paused", blocked = false) => {
+      ++version;
+      window.clearTimeout(timeout);
+      state = next;
+      sync();
+      setBlocked(blocked);
+    };
+    const started = () => settle("playing");
+    const ended = () => settle("idle");
+    const waiting = () => {
+      if (state === "playing") settle("idle");
+    };
+    const play = () => {
+      if (state === "pending" || track.readyState === "ended") return;
+      state = "pending";
+      sync();
       const request = ++version;
+      const failed = () => {
+        if (request === version) settle("idle", true);
+      };
       try {
-        await audio.play();
-        if (request === version) setBlocked(false);
+        void audio.play().then(() => {
+          if (request === version) started();
+        }, failed);
+        // Some WebViews leave play() unresolved on a network change. Only
+        // allocate a timeout for requests still outstanding after this turn.
+        queueMicrotask(() => {
+          if (request === version) timeout = window.setTimeout(failed, 8000);
+        });
       } catch {
-        if (request === version) setBlocked(true);
+        failed();
       }
     };
     const resume = () => {
-      if (!document.hidden && audio.paused && track.readyState !== "ended") void play();
+      if (state !== "paused" && !document.hidden && !audio.muted && !track.muted && audio.paused) play();
+      else sync();
     };
-    const started = () => {
-      ++version;
-      setBlocked(false);
+    const paused = () => {
+      if (!audio.paused || state === "paused") return;
+      // Keep an interrupted receiver eligible for unmute recovery. Respect
+      // a potential media-key pause when the foreground track is healthy.
+      if (document.hidden || track.muted || track.readyState === "ended") settle("idle");
+      else settle("paused", true);
     };
     retry.current = play;
+    syncOutput.current = sync;
     audio.addEventListener("playing", started);
+    audio.addEventListener("pause", paused);
+    audio.addEventListener("waiting", waiting);
+    audio.addEventListener("volumechange", sync);
+    track.addEventListener("ended", ended);
+    track.addEventListener("mute", sync);
     track.addEventListener("unmute", resume);
     document.addEventListener("visibilitychange", resume);
     void play();
     return () => {
       ++version;
+      window.clearTimeout(timeout);
+      syncOutput.current = undefined;
+      setMeetingPlaybackActive(track, false);
       audio.removeEventListener("playing", started);
+      audio.removeEventListener("pause", paused);
+      audio.removeEventListener("waiting", waiting);
+      audio.removeEventListener("volumechange", sync);
+      track.removeEventListener("ended", ended);
+      track.removeEventListener("mute", sync);
       track.removeEventListener("unmute", resume);
       document.removeEventListener("visibilitychange", resume);
       audio.srcObject = null;
