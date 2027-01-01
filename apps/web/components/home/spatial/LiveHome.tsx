@@ -30,7 +30,8 @@ import {
 import { useHomeTasks, useHomeWork, type Load } from "../use-home-work";
 import { HomeBanner } from "../home-banner";
 import { AgentsStrip, CapabilityRecommendations, FeedbackRow, QuickActionsGrid } from "../home-sections";
-import { ChatCard, InterviewCard, ProjectCard, ResearchCard, SurveyCard, workLinks } from "../home-work-cards";
+import { ChatCard, InterviewCard, ProjectCard, ResearchCard, SurveyCard, workLinks, workVisualSpecs } from "../home-work-cards";
+import { assignGalleryArtworks } from "../home-work-card-visual";
 import { ActivityPanel } from "./Activity";
 import { useHomeNotifications } from "@/lib/notifications/home-notifications";
 import { arrangeRooms } from "./room-signals";
@@ -88,7 +89,8 @@ function workspaceFeed(work: ReturnType<typeof useHomeWork>, enabled: boolean, z
     title: p.name,
     href: workLinks.project(p),
     stalePlaceholder: false,
-    card: <ProjectCard key={"project-" + p.id} project={p} />,
+    visualSpec: workVisualSpecs.project(p),
+    renderCard: (artworkSrc?: string) => <ProjectCard key={"project-" + p.id} project={p} artworkSrc={artworkSrc} />,
   }));
   const research = [
     ...rawResearch.map((r) => ({
@@ -99,7 +101,8 @@ function workspaceFeed(work: ReturnType<typeof useHomeWork>, enabled: boolean, z
       title: r.title,
       href: workLinks.research(r),
       stalePlaceholder: false,
-      card: <ResearchCard key={"study-" + r.sessionId} item={r} />,
+      visualSpec: workVisualSpecs.research(r),
+      renderCard: (artworkSrc?: string) => <ResearchCard key={"study-" + r.sessionId} item={r} artworkSrc={artworkSrc} />,
     })),
     ...rawInterviews.map((r) => ({
       zone: 2,
@@ -109,7 +112,8 @@ function workspaceFeed(work: ReturnType<typeof useHomeWork>, enabled: boolean, z
       title: r.name,
       href: workLinks.interview(r),
       stalePlaceholder: false,
-      card: <InterviewCard key={"interview-" + r.interviewId} item={r} />,
+      visualSpec: workVisualSpecs.interview(r),
+      renderCard: (artworkSrc?: string) => <InterviewCard key={"interview-" + r.interviewId} item={r} artworkSrc={artworkSrc} />,
     })),
     ...rawSurveys.map((r) => ({
       zone: 2,
@@ -119,7 +123,8 @@ function workspaceFeed(work: ReturnType<typeof useHomeWork>, enabled: boolean, z
       title: r.title,
       href: workLinks.survey(r),
       stalePlaceholder: false,
-      card: <SurveyCard key={"survey-" + r.id} item={r} />,
+      visualSpec: workVisualSpecs.survey(r),
+      renderCard: (artworkSrc?: string) => <SurveyCard key={"survey-" + r.id} item={r} artworkSrc={artworkSrc} />,
     })),
   ];
   const threads = rawThreads.map((t) => ({
@@ -130,7 +135,8 @@ function workspaceFeed(work: ReturnType<typeof useHomeWork>, enabled: boolean, z
     title: t.title,
     href: workLinks.thread(t),
     stalePlaceholder: isStalePlaceholderThread(t, { hasMeaningfulWork: hasNonPlaceholderWork }),
-    card: <ChatCard key={"thread-" + t.id} thread={t} />,
+    visualSpec: workVisualSpecs.thread(t),
+    renderCard: (artworkSrc?: string) => <ChatCard key={"thread-" + t.id} thread={t} artworkSrc={artworkSrc} />,
   }));
 
   const areas = [
@@ -315,19 +321,24 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
       className="w-full min-w-0"
     >
       <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-6 px-4 pt-6 pb-16 sm:px-8 lg:px-10">
-        {/* Layer 1 & 2 · Unified Apple Keynote Spatial Hero Stage (Optical Glass Backdrop + Header + Glass Spotlight) */}
+        {/* Layer 1 & 2 · Luminous Animated Abstract Hero Stage (Painterly Horizon + Subtle Living Drift + Glass Spotlight) */}
         <section className="relative overflow-hidden rounded-container border border-border-subtle bg-card px-5 py-5 shadow-sm sm:px-7 sm:py-6">
-          {/* Ethereal Optical Glass Ambient Art anchored cleanly to the right 40% */}
-          {/* eslint-disable-next-line @next/next/no-img-element -- Ambient optical glass studio backdrop */}
+          {/* Vibrant Abstract Animated Illustration Horizon anchored to the right, fading smoothly into left card surface */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- Stylized abstract animated sunrise horizon backdrop */}
           <img
             src="/images/home/home-visual-hero-ribbon.jpg"
             alt=""
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 h-full w-full select-none object-cover object-right opacity-90 dark:opacity-30 dark:brightness-75 dark:contrast-125"
+            className="pointer-events-none absolute inset-y-0 right-0 h-full w-full select-none object-cover object-right opacity-95 dark:opacity-45 dark:brightness-90 dark:saturate-110"
+          />
+          {/* Subtle animated atmospheric light drift (respects prefers-reduced-motion via globals.css) */}
+          <div
+            aria-hidden="true"
+            className="wx-home-aurora-1 pointer-events-none absolute -right-12 -top-16 h-56 w-72 rounded-pill bg-ai/15 blur-3xl dark:bg-ai/20"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-card via-card/90 to-card/10 dark:from-card dark:via-card/90 dark:to-card/35"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-card via-card/85 to-transparent dark:from-card dark:via-card/85 dark:to-card/25"
           />
 
           <div className="relative z-10 flex flex-col gap-4">
@@ -593,9 +604,13 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
 
             {results.length > 0 ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {(expanded ? results : results.slice(0, DEFAULT_VISIBLE_WORK_COUNT)).map((r) => (
-                  <React.Fragment key={r.id}>{r.card}</React.Fragment>
-                ))}
+                {(() => {
+                  const visibleSlice = expanded ? results : results.slice(0, DEFAULT_VISIBLE_WORK_COUNT);
+                  const galleryArtworks = assignGalleryArtworks(visibleSlice.map((r) => r.visualSpec));
+                  return visibleSlice.map((r, idx) => (
+                    <React.Fragment key={r.id}>{r.renderCard(galleryArtworks[idx])}</React.Fragment>
+                  ));
+                })()}
               </div>
             ) : (
               <p className="text-13 text-muted-foreground">

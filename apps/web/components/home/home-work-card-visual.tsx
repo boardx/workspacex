@@ -11,16 +11,17 @@ import {
 } from "lucide-react";
 
 /**
- * 「继续你的工作」五类任务卡片的 Apple Industrial Optical Glass 视觉画廊封面 + 实时数据微标（Wave 3 — Refs #8988 / #8912）。
+ * 「继续你的工作」五类任务卡片的抽象现代动画插画画廊封面 + 实时数据微标（Wave 4 — Refs #8988 / #8912）。
  *
- * 视觉架构（告别扁平骨架线框，升级为实体光影级视觉作品）：
- *   1. 底层（Studio-Lit 3D Optical Glass Art）：8 张风格完全统一的苹果工业设计光学玻璃与哑光陶瓷棚拍视觉作品，
- *      按任务类型与确定性哈希分发，确保相邻同类卡片（如多条对话 / 多个项目）永不雷同；
- *      暗黑模式下通过 smoked-glass 光学调光 + 语义渐变遮罩无缝融入深色卡片表面，零刺眼白块。
- *   2. 顶层（VisionOS 磨砂玻璃实时数据微标 HUD）：
+ * 视觉架构（丰富色彩的现代动画插画体系 + 同屏零重复画廊引擎）：
+ *   1. 底层（Luminous Abstract Animation Art）：12 张画风高度统一的现代 2D 动画电影背景插画，
+ *      融合新海诚/吉卜力通透光影与纪念碑谷/几何抽象诗意（丰富珊瑚橙、钴蓝暮紫、翡翠薄荷、日落琥珀等），
+ *      按领域多变体图池 + 画廊级去重引擎 `assignGalleryArtworks` 分发，确保即使同排出现 3 张深度研究
+ *      或 2 张语音对话，同屏 6–12 张卡片封面也绝不重复。
+ *   2. 顶层（磨砂玻璃实时数据微标 HUD）：
  *      · 左上角：半透明毛玻璃领域图标章；
  *      · 右下角：仅由真实任务数据驱动的精炼 SVG 实时仪表（研究真实进度圆弧 `progress`%、对话产物叠页徽章、
- *        访谈动态声纹轨与专家进度、问卷实时柱状脉冲、项目协作拓扑节点），彻底去除虚假灰色占位文字条。
+ *        访谈动态声纹轨与专家进度、问卷实时柱状脉冲、项目协作拓扑节点）。
  *   3. 100% 语义 Token 驱动（零硬编码十六进制色值），`aria-hidden="true"` 保持无障碍读屏与路由语义绝对纯净。
  */
 
@@ -87,41 +88,106 @@ export function hashWorkSeed(input: string): number {
   return h >>> 0;
 }
 
-function resolveArtworkSrc(spec: WorkVisualSpec, hash: number): string {
+const VOICE_ARTWORKS = [
+  "/images/home/home-visual-voice-wave.jpg",
+  "/images/home/home-visual-voice-echo.jpg",
+  "/images/home/home-visual-voice-bloom.jpg",
+] as const;
+
+const CHAT_ARTWORKS = [
+  "/images/home/home-visual-chat-prism.jpg",
+  "/images/home/home-visual-chat-canvas.jpg",
+  "/images/home/home-visual-chat-aurora.jpg",
+] as const;
+
+const RESEARCH_ARTWORKS = [
+  "/images/home/home-visual-research-lens.jpg",
+  "/images/home/home-visual-research-atlas.jpg",
+  "/images/home/home-visual-research-prism.jpg",
+] as const;
+
+const SURVEY_ARTWORKS = [
+  "/images/home/home-visual-survey-prism.jpg",
+  "/images/home/home-visual-research-prism.jpg",
+  "/images/home/home-visual-voice-bloom.jpg",
+] as const;
+
+const PROJECT_ARTWORKS = [
+  "/images/home/home-visual-project-atelier.jpg",
+  "/images/home/home-visual-project-garden.jpg",
+  "/images/home/home-visual-chat-canvas.jpg",
+] as const;
+
+export const ALL_HOME_CARD_ARTWORKS = [
+  "/images/home/home-visual-voice-wave.jpg",
+  "/images/home/home-visual-voice-echo.jpg",
+  "/images/home/home-visual-voice-bloom.jpg",
+  "/images/home/home-visual-chat-prism.jpg",
+  "/images/home/home-visual-chat-canvas.jpg",
+  "/images/home/home-visual-chat-aurora.jpg",
+  "/images/home/home-visual-research-lens.jpg",
+  "/images/home/home-visual-research-atlas.jpg",
+  "/images/home/home-visual-research-prism.jpg",
+  "/images/home/home-visual-survey-prism.jpg",
+  "/images/home/home-visual-project-atelier.jpg",
+  "/images/home/home-visual-project-garden.jpg",
+] as const;
+
+function resolveArtworkPool(spec: WorkVisualSpec): readonly string[] {
   if (spec.kind === "chat") {
     const lower = spec.seed.toLowerCase();
     if (/录音|语音|音频|麦克风|声纹|转录|audio|voice|mic|speech/.test(lower)) {
-      return "/images/home/home-visual-voice-wave.jpg";
+      return VOICE_ARTWORKS;
     }
     if (/研究|调研|报告|分析|文献|research|study|analysis/.test(lower)) {
-      return "/images/home/home-visual-research-lens.jpg";
+      return RESEARCH_ARTWORKS;
     }
     if (/白板|画布|原型|设计|图|board|canvas|design|diagram/.test(lower)) {
-      return "/images/home/home-card-whiteboard-light.jpg";
+      return PROJECT_ARTWORKS;
     }
-    const chatGallery = [
-      "/images/home/home-visual-chat-prism.jpg",
-      "/images/home/home-visual-chat-canvas.jpg",
-      "/images/home/home-card-consulting-light.jpg",
-      "/images/home/home-card-aidt-light.jpg",
-    ] as const;
-    return chatGallery[hash % chatGallery.length]!;
+    return CHAT_ARTWORKS;
   }
-  if (spec.kind === "research") {
-    return "/images/home/home-visual-research-lens.jpg";
-  }
-  if (spec.kind === "interview") {
-    return "/images/home/home-visual-voice-wave.jpg";
-  }
-  if (spec.kind === "survey") {
-    return "/images/home/home-visual-survey-prism.jpg";
-  }
+  if (spec.kind === "research") return RESEARCH_ARTWORKS;
+  if (spec.kind === "interview") return VOICE_ARTWORKS;
+  if (spec.kind === "survey") return SURVEY_ARTWORKS;
   if (spec.projectKind === "workshop" || spec.projectKind === "aidt") {
-    return "/images/home/home-card-aidt-light.jpg";
+    return PROJECT_ARTWORKS;
   }
-  return hash % 2 === 0
-    ? "/images/home/home-card-consulting-light.jpg"
-    : "/images/home/home-card-whiteboard-light.jpg";
+  return [PROJECT_ARTWORKS[1], PROJECT_ARTWORKS[0], CHAT_ARTWORKS[1]];
+}
+
+function resolveArtworkSrc(spec: WorkVisualSpec, hash: number): string {
+  const pool = resolveArtworkPool(spec);
+  return pool[hash % pool.length]!;
+}
+
+/**
+ * 画廊级确定性零重复选图：
+ * - 先在每张卡片所属领域的多变体池中，从确定性哈希起点挑出首个未被同屏占用的插画；
+ * - 若该领域 3 张变体已被占满（如展开后同时展示 >3 篇研究），则从全量 12 张抽象动画插画池中
+ *   继续确定性顺延选取未用图，确保同屏前 12 张卡片 100% 互不重复。
+ */
+export function assignGalleryArtworks(specs: ReadonlyArray<WorkVisualSpec>): string[] {
+  const used = new Set<string>();
+  return specs.map((spec) => {
+    const hash = hashWorkSeed(`${spec.kind}:${spec.seed}`);
+    const pool = resolveArtworkPool(spec);
+    for (let offset = 0; offset < pool.length; offset += 1) {
+      const candidate = pool[(hash + offset) % pool.length]!;
+      if (!used.has(candidate)) {
+        used.add(candidate);
+        return candidate;
+      }
+    }
+    for (let offset = 0; offset < ALL_HOME_CARD_ARTWORKS.length; offset += 1) {
+      const candidate = ALL_HOME_CARD_ARTWORKS[(hash + offset) % ALL_HOME_CARD_ARTWORKS.length]!;
+      if (!used.has(candidate)) {
+        used.add(candidate);
+        return candidate;
+      }
+    }
+    return pool[hash % pool.length]!;
+  });
 }
 
 function resolveAccentToken(spec: WorkVisualSpec): string {
@@ -301,9 +367,15 @@ function LiveTelemetryHud({
   );
 }
 
-export function WorkCardVisual({ spec }: { readonly spec: WorkVisualSpec }): JSX.Element {
+export function WorkCardVisual({
+  spec,
+  artworkSrc: artworkOverride,
+}: {
+  readonly spec: WorkVisualSpec;
+  readonly artworkSrc?: string;
+}): JSX.Element {
   const hash = hashWorkSeed(`${spec.kind}:${spec.seed}`);
-  const artworkSrc = resolveArtworkSrc(spec, hash);
+  const artworkSrc = artworkOverride ?? resolveArtworkSrc(spec, hash);
   const accent = resolveAccentToken(spec);
 
   return (
@@ -313,22 +385,22 @@ export function WorkCardVisual({ spec }: { readonly spec: WorkVisualSpec }): JSX
       data-work-visual={spec.kind}
       className="relative h-36 w-full overflow-hidden select-none bg-muted/35"
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- Studio-lit Apple optical glass 3D artwork with seamless dark-mode calibration */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- Stylized abstract animated editorial illustration */}
       <img
         src={artworkSrc}
         alt=""
         loading="lazy"
-        className="h-full w-full object-cover object-center transition-transform duration-slow motion-safe:group-hover:scale-105 motion-reduce:transition-none dark:brightness-75 dark:contrast-125 dark:saturate-110"
+        className="h-full w-full object-cover object-center transition-transform duration-slow motion-safe:group-hover:scale-105 motion-reduce:transition-none dark:brightness-90 dark:saturate-105"
       />
 
-      {/* Subtle architectural edge veil so HUD glass pills stay razor-legible in Light & Dark modes */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-card/55 via-transparent to-transparent dark:from-card/90 dark:via-card/30 dark:to-card/45" />
+      {/* Delicate bottom edge scrim so rich colors shine in Light Mode and frame cleanly in Dark Mode */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-card/30 via-transparent to-transparent dark:from-card/80 dark:via-card/15 dark:to-card/25" />
 
       {/* Bottom-Right Real Data Telemetry SVG HUD (first <svg> inside cover for deterministic telemetry inspection) */}
       <LiveTelemetryHud spec={spec} hash={hash} accent={accent} />
 
-      {/* Top-Left VisionOS Frosted-Glass Domain Emblem */}
-      <span className="pointer-events-none absolute left-3 top-2.5 inline-flex h-7 w-7 items-center justify-center rounded-control border border-border/70 bg-card/85 shadow-sm backdrop-blur-md">
+      {/* Top-Left Frosted-Glass Domain Emblem */}
+      <span className="pointer-events-none absolute left-3 top-2.5 inline-flex h-7 w-7 items-center justify-center rounded-control border border-border/75 bg-card/90 shadow-sm backdrop-blur-md">
         <CategoryGlyph spec={spec} color={accent} />
       </span>
     </div>

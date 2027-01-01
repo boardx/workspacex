@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { I18nProvider } from "@/lib/i18n/provider";
-import { hashWorkSeed } from "@/components/home/home-work-card-visual";
+import { assignGalleryArtworks, hashWorkSeed, type WorkVisualSpec } from "@/components/home/home-work-card-visual";
 import {
   ChatCard,
   InterviewCard,
@@ -170,6 +170,25 @@ describe("继续你的工作 — 五类任务卡片数据驱动可视化封面 (
     expect(lowDash).toBeTruthy();
     expect(fullDash).toBeTruthy();
     expect(fullDash).not.toBe(lowDash);
+  });
+
+  it("同屏多张同类卡片（2 语音对话 + 1 工作流对话 + 3 深度研究）封面 100% 零重复", () => {
+    const specs: WorkVisualSpec[] = [
+      { kind: "chat", seed: "t1:免费多引擎搜索・语音转录", status: "failed", artifactCount: 0 },
+      { kind: "chat", seed: "t2:录音波形异常与麦克风选择", status: "done", artifactCount: 1 },
+      { kind: "chat", seed: "t3:W027工作流详细解释", status: "done", artifactCount: 0 },
+      { kind: "research", seed: "r1:基于NIST AI RMF的AI工单分诊框架", status: "completed", progress: 100, stage: "report" },
+      { kind: "research", seed: "r2:OPC-R05 合成研究：人工标签队列分流", status: "failed", progress: 60, stage: "research" },
+      { kind: "research", seed: "r3:研究未来的工作，AI和设计思维", status: "active", progress: 80, stage: "research" },
+    ];
+    const assigned = assignGalleryArtworks(specs);
+    expect(assigned).toHaveLength(6);
+    expect(new Set(assigned).size).toBe(6);
+    for (const src of assigned) {
+      expect(src).toMatch(/^\/images\/home\/home-visual-[a-z-]+\.jpg$/);
+    }
+    // Determinism check
+    expect(assignGalleryArtworks(specs)).toEqual(assigned);
   });
 
   it("封面源码完全走语义 CSS 变量与 color-mix，不含任何硬编码十六进制色值", () => {
