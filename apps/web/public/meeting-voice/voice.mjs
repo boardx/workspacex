@@ -39,7 +39,7 @@ function deskGraph(ctx, plan, module, monitor, error) {
 }
 
 // Every seat uses the same session code. The caller owns capture and playback.
-export function join({context, microphone, monitor, module, consent, token, notify, ended, signaling, stun}) {
+export function join({context, microphone, monitor, module, consent, token, notify, ended, signaling, stun, onVoicePressure}) {
   // Only the standalone loopback lab creates its own WebSocket. WorkspaceX
   // injects the authenticated seat channel it already owns.
   const socket = signaling ? null : new WebSocket(new URL("/signal", location.href.replace(/^http/, "ws")), token);
@@ -61,6 +61,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
   }
   function drop(peer) {
     peers.delete(peer.id);
+    clearTimeout(peer.initial);
     clearTimeout(peer.retry);
     peer.source?.disconnect();
     if (peer.sink) peer.sink.srcObject = null;
@@ -142,6 +143,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
       status();
     };
     peer.receive = ({sdp, ice}) => enqueue(async () => {
+      if (/\btyp\s+relay\b/i.test(sdp?.sdp ?? "") || /\btyp\s+relay\b/i.test(ice?.candidate ?? "")) return;
       if (sdp) {
         if (sdp.type !== (caller ? "answer" : "offer")) return;
         await pc.setRemoteDescription(sdp);
@@ -156,8 +158,17 @@ export function join({context, microphone, monitor, module, consent, token, noti
       }
     });
     if (caller) {
-      offer(false);
-      peer.retry = setTimeout(retry, 12000);
+      // A new mesh seat can receive nine offers at once. Spread ICE gathering
+      // by caller rank, without delaying the first link or any mixer links.
+      const rank = plan.mode === "mesh" && plan.local.length >= 5
+        ? plan.local.filter(other => other < plan.id).length : 0;
+      const start = () => {
+        if (!alive()) return;
+        offer(false);
+        peer.retry = setTimeout(retry, 12000);
+      };
+      if (rank) peer.initial = setTimeout(start, 180 * rank);
+      else start();
     }
   }
 
@@ -181,19 +192,29 @@ export function join({context, microphone, monitor, module, consent, token, noti
 
   async function sample(peer) {
     const stats = await peer.pc.getStats();
-    let inbound, rtt;
+    let inbound, rtt, remote;
     stats.forEach(s => {
+      if (s.type === "remote-inbound-rtp" && s.kind === "audio") remote = s;
       if (s.type === "inbound-rtp" && s.kind === "audio") inbound = s;
       if (s.type === "candidate-pair" && s.nominated) rtt = s.currentRoundTripTime;
     });
-    if (!inbound || peers.get(peer.id) !== peer) return;
+    if (peers.get(peer.id) !== peer) return;
+    const user = plan?.users?.[peer.id];
+    if (user && onVoicePressure) {
+      const fresh = remote && remote.timestamp !== peer.feedback;
+      if (fresh) peer.feedback = remote.timestamp;
+      if (fresh || rtt != null) onVoicePressure(user, Math.max(rtt ?? 0, fresh ? remote.roundTripTime ?? 0 : 0),
+        fresh ? remote.fractionLost : undefined);
+    }
+    if (!inbound) return;
     peer.quality = adapt(peer.quality, {received: inbound.packetsReceived, lost: inbound.packetsLost,
       jitter: inbound.jitter ?? 0, rtt: rtt ?? 0});
     const params = peer.sender.getParameters();
     const encoding = params.encodings?.[0];
-    if (encoding && encoding.maxBitrate !== peer.quality.kbps * 1000) {
+    if (encoding && (encoding.maxBitrate !== peer.quality.kbps * 1000 || (!peer.basic && encoding.priority !== "high"))) {
       encoding.maxBitrate = peer.quality.kbps * 1000;
-      await peer.sender.setParameters(params);
+      if (!peer.basic) encoding.priority = "high";
+      try { await peer.sender.setParameters(params); } catch { peer.basic = true; }
     }
   }
   const timer = setInterval(async () => {

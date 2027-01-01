@@ -64,6 +64,8 @@ function Tile({
   media,
   primary,
   zoom,
+  paused,
+  subscribeCamera,
   host,
 }: {
   p: HuddleParticipant;
@@ -78,9 +80,21 @@ function Tile({
   media: MeetingCall["media"];
   primary: boolean;
   zoom: number;
+  paused?: boolean;
+  subscribeCamera: boolean;
   host: boolean;
 }) {
   const [voice, setVoice] = React.useState(false);
+  const tile = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const target = tile.current;
+    if (!target || !subscribeCamera || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry) media.setCameraVisible(p.userId, entry.isIntersecting);
+    });
+    observer.observe(target);
+    return () => { observer.disconnect(); media.setCameraVisible(p.userId, true); };
+  }, [media, p.userId, subscribeCamera]);
   const stopped = !mine && !share && !p.cameraOn && !!p.cameraVersion;
   const video = stopped ? undefined : stream?.getVideoTracks()[0];
   const mic = share || p.muted ? undefined : stream?.getAudioTracks()[0];
@@ -99,6 +113,7 @@ function Tile({
   return (
     <div
       className={"mt-tile" + (voice ? " speaking" : "")}
+      ref={tile}
       data-testid="meeting-tile"
       data-self={mine}
       data-primary={primary}
@@ -106,6 +121,8 @@ function Tile({
     >
       {!share && media.avatar ? (
         <AvatarTile motion={media.avatar} id={p.userId} name={p.displayName} speaking={voice} />
+      ) : paused ? (
+        <span className="mt-video-status" role="status">{share ? "共享画面" : "视频"}已暂停，语音优先</span>
       ) : video || p.cameraOn || share ? (
         <div className="mt-media" data-zoomed={zoom > 100}
           role={zoom > 100 ? "region" : undefined} aria-label={zoom > 100 ? "共享画面，使用方向键滚动查看" : undefined}
@@ -303,6 +320,7 @@ export function Stage({
   const state = React.useSyncExternalStore(call.subscribe, call.snapshot, call.snapshot);
   const { session, media, segments } = state;
   const { selfId } = call;
+  const visuals = !session.distributedVoice || session.mode === "video";
   const capture = useFaceCapture(call.media.avatar, media.cam ? call.media.camera : undefined);
   const [tab, select] = React.useState<Tab | undefined>(() =>
     !session.distributedVoice && !session.avatarV2 && !guest && window.innerWidth >= 960 ? "转录" : undefined,
@@ -350,8 +368,8 @@ export function Stage({
   const { screens: sharing, presenter, focused, primary, pin, togglePin, tileCount } = layout;
   const otherPresenter = sharing.find((p) => p.userId !== selfId);
   const presenting = media.sharing || !!presenter;
-  const picking = session.avatarV2 && !!media.screenPending;
-  const shareUnavailable = session.avatarV2 && !media.sharing && !picking &&
+  const picking = (session.avatarV2 || session.distributedVoice) && !!media.screenPending;
+  const shareUnavailable = (session.avatarV2 || session.distributedVoice) && !media.sharing && !picking &&
     typeof navigator.mediaDevices?.getDisplayMedia !== "function";
   const [retryAt, setRetryAt] = React.useState(0);
   const [restored, setRestored] = React.useState(false);
@@ -413,6 +431,8 @@ export function Stage({
         mine={mine}
         mirror={mirror}
         stream={share ? screen : camera}
+        subscribeCamera={!!session.distributedVoice && visuals && !mine && !share}
+        paused={media.pausedVisuals?.get(p.userId)?.[share ? "screen" : "camera"]}
         focus={(share ? layout.screenPin : pin) === p.userId}
         toggle={() => togglePin(p.userId, share)}
         zoom={share && p.userId === layout.viewing ? layout.zoom : 100}
@@ -481,7 +501,7 @@ export function Stage({
           <button aria-label={micAction} title={micAction} onClick={toggleMic}>
             {media.mic ? <Mic size={17} /> : <MicOff size={17} />}
           </button>
-          {!session.distributedVoice && <button aria-label={camAction} title={camAction} onClick={toggleCamera}>
+          {visuals && <button aria-label={camAction} title={camAction} onClick={toggleCamera}>
             {media.cam ? <Camera size={17} /> : <VideoOff size={17} />}
           </button>}
           {media.sharing && (
@@ -519,7 +539,7 @@ export function Stage({
                   <UserRoundPen /><span role="status">{avatarState}</span>
                 </button>}
                 {session.distributedVoice && <span data-testid="voice-route" role="status">
-                  {media.voiceStatus?.role === "desk" ? "本机正在混音" : media.voiceStatus?.role === "leaf"
+                  {visuals && "分布式视频 · "}{media.voiceStatus?.role === "desk" ? "本机正在混音" : media.voiceStatus?.role === "leaf"
                     ? "分组语音" : media.voiceStatus?.role === "mesh" ? "语音直连" : "分布式语音"}
                 </span>}
                 <b title={session.title}>{session.title}</b>
@@ -704,7 +724,7 @@ export function Stage({
                   off={!media.mic}
                   settings={() => setDialog("audioinput")}
                 />
-                {!session.distributedVoice && <Tool
+                {visuals && <Tool
                   id="meeting-camera"
                   label={camAction}
                   icon={media.cam ? <Camera /> : <VideoOff />}
@@ -721,7 +741,7 @@ export function Stage({
                 />}
               </div>
               <div>
-                {!session.distributedVoice && <Tool
+                {visuals && <Tool
                   id="meeting-share"
                   disabled={shareUnavailable}
                   shortcut={session.avatarV2 && media.sharing ? "Alt+S" : undefined}

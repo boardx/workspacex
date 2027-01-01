@@ -2,6 +2,7 @@ type Packet = Record<string, unknown>;
 interface Candidate { id: number; volunteer: boolean; consent: boolean; health: number }
 type Plan = { id: number; mode: "mesh" | "desk" | "leaf"; local: number[]; buses: number[] };
 interface Seat extends Candidate {
+  userId?: string;
   key: string;
   neighbors: Set<number>;
   send: (packet: Packet) => void;
@@ -53,7 +54,10 @@ export class VoiceRoom {
   private mesh = false;
   private readonly size: number;
 
-  constructor(size = 10) {
+  private readonly preferSmallGroups: boolean;
+
+  constructor(size = 10, preferSmallGroups = false) {
+    this.preferSmallGroups = preferSmallGroups;
     route([], size);
     this.size = size;
   }
@@ -61,6 +65,13 @@ export class VoiceRoom {
   get empty() { return !this.seats.size; }
 
   private layout(members: Seat[]) {
+    // Video competes for the same uplink. Prefer two small audio groups
+    // when two consenting desks can actually serve the call. Never deny
+    // admission merely because this optional optimization is unavailable.
+    if (this.preferSmallGroups && members.length > 5 && members.length <= this.size &&
+        members.filter(m => m.volunteer).length >= 2) {
+      try { return route(members, 5, this.failed); } catch { /* Use the normal admission policy. */ }
+    }
     try { return route(members, this.size, this.failed); }
     catch (err) {
       // A failed direct pair must not knock healthy callers offline while
@@ -80,7 +91,9 @@ export class VoiceRoom {
     for (const plan of plans) {
       const seat = seats.get(plan.id)!;
       seat.neighbors = new Set([...plan.local, ...plan.buses]);
-      seat.send({ type: "plan", revision: this.revision, ...plan });
+      // Only identify authenticated neighbors for local, per-link voice protection.
+      const users = Object.fromEntries([...seat.neighbors].map(id => [id, seats.get(id)?.userId]));
+      seat.send({ type: "plan", revision: this.revision, ...plan, users });
       if (direct && this.failed.some(edge => edge.includes(seat.id))) {
         seat.send({ type: "unreachable", reason: "等候双方可达且已授权的混音设备" });
       }
@@ -106,13 +119,13 @@ export class VoiceRoom {
     }
   }
 
-  handle(key: string, data: Packet, send: Seat["send"], live: Seat["live"]) {
+  handle(key: string, data: Packet, send: Seat["send"], live: Seat["live"], userId?: string) {
     this.remove();
     if (!live()) return;
     const seat = this.seats.get(key);
     if (data.type === "join" && !seat) {
       const member: Seat = {
-        id: ++this.sequence, key, send, live, neighbors: new Set(), health: 0,
+        id: ++this.sequence, key, send, live, userId, neighbors: new Set(), health: 0,
         consent: data.consent === true, volunteer: data.consent === true && data.volunteer === true,
       };
       let plans;

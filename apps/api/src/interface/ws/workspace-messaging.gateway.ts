@@ -426,7 +426,14 @@ export function attachWorkspaceMessagingGateway(
                 if (!live || frame.roomId !== deps.presence.mediaRoomId(live, principal.orgId, principal.userId, connId)) break;
                 const sender = live.session.participants.find((p) => p.userId === principal.userId);
                 // Never relay a peer-supplied plan, including via the legacy signaling path.
-                if (live.session.distributedVoice) {
+                // Device meetings isolate the voice plan from addressed video signaling.
+                // Only authenticated seats of a video meeting can use the latter.
+                const directVideo = sanitized.directVideo === true;
+                if (directVideo && (!live.session.distributedVoice || live.session.mode !== "video" ||
+                    !sender || sanitized.joinedAt !== sender.joinedAt || sanitized.audio !== false ||
+                    sanitized.relayOnly || typeof sanitized.screen !== "boolean" ||
+                    !["ready", "ack", "ice", "offer", "answer", "state"].includes(String(sanitized.action)))) break;
+                if (live.session.distributedVoice && !directVideo) {
                   const data = sanitized.packet;
                   if (!sender || sanitized.action !== "voice-v1" || !data || typeof data !== "object" ||
                       Array.isArray(data) || frame.targetUserId || sanitized.joinedAt !== sender.joinedAt) break;
@@ -444,7 +451,7 @@ export function attachWorkspaceMessagingGateway(
                     room?.remove(connId);
                   } else {
                     if (!room && packet.type === "join") {
-                      room = new VoiceRoom();
+                      room = new VoiceRoom(10, live.session.mode === "video");
                       voiceRooms.set(meetingId, room);
                     }
                     room?.handle(connId, packet, response => {
@@ -454,7 +461,7 @@ export function attachWorkspaceMessagingGateway(
                         fromUserId: principal.userId,
                         payload: { action: "voice-v1", meetingId, joinedAt, packet: response },
                       });
-                    }, () => !!currentRoom());
+                    }, () => !!currentRoom(), principal.userId);
                   }
                   if (room?.empty) voiceRooms.delete(meetingId);
                   break;

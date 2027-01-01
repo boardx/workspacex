@@ -190,7 +190,7 @@ export const HuddleSession = z.object({
   standalone: z.literal(true).optional(),
   /** Set only by an instant V2 meeting. Camera tracks stay on the participant's device. */
   avatarV2: z.literal(true).optional(),
-  /** Active only after every seat opts in to device-based voice. */
+  /** Device voice with optional direct visuals. The meeting mode is fixed at creation. */
   distributedVoice: z.literal(true).optional(),
   passwordRequired: z.boolean().optional(),
   planId: resourceId.optional(),
@@ -571,7 +571,8 @@ export const operations = {
       theme: HuddleTheme.optional(),
       seatIndex: z.number().int().min(0).max(15).optional(),
     }).strict().refine((input) => !input.avatarV2 || (!!input.expectedId && input.mode === "video" && input.record !== undefined))
-      .refine((input) => !input.distributedVoice || (!!input.expectedId && input.mode === "audio" && input.record === false))
+      .refine((input) => !input.distributedVoice || (!!input.expectedId && !input.avatarV2 && !input.planId &&
+        (input.mode === "audio" || input.mode === "video") && input.record === false))
       .refine((input) => !(input.meetingDisplayName || input.password) || (
       input.record !== undefined && (input.mode === "audio" || input.mode === "video")
     )),
@@ -625,7 +626,7 @@ export const operations = {
       password: MeetingPassword.optional(),
       avatarV2: z.literal(true).optional(),
       distributedVoice: z.literal(true).optional(),
-    }).strict().refine((input) => !input.distributedVoice || (!input.planId && input.mode === "audio" && !input.record))
+    }).strict().refine((input) => !input.distributedVoice || (!input.planId && !input.avatarV2 && !input.record))
       .refine((input) => !(input.planId && (input.password || input.avatarV2)) &&
       (!input.avatarV2 || input.mode === "video")),
     out: HuddleSession,

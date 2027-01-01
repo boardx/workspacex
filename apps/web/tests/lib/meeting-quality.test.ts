@@ -413,3 +413,77 @@ it.each([0.03, 0.735])("低运动视频仍遵守剩余带宽，即使延迟恢�
   await sample(28);
   expect(total() + 64_000).toBeLessThanOrEqual(140_000);
 });
+
+it("分布式会议只暂停弱网一端的摄像头和共享，先恢复共享，最后恢复摄像头", async () => {
+  let pressure = 2;
+  const pause = vi.fn();
+  const other = setup();
+  const camera = sender("video"), share = sender("video");
+  const stats = vi.fn(async () => report());
+  const pc = { getTransceivers: () => [camera, share], getStats: stats };
+  const link = new MeetingQuality(pc as unknown as RTCPeerConnection, undefined, {
+    voicePressure: () => pressure, pause,
+  });
+  links.push(link);
+  link.update(9);
+  await sample();
+  expect(pause).not.toHaveBeenCalled();
+  await sample();
+  expect(pause.mock.calls).toEqual([[true, false]]);
+  camera.sender.track = null;
+  link.update(9);
+  await sample(2);
+  expect(pause.mock.calls[1]).toEqual([true, true]);
+  share.sender.track = null;
+  link.update(9);
+  await sample(6);
+  expect(pause).toHaveBeenCalledTimes(2);
+  pressure = 0;
+  await sample(4);
+  expect(pause.mock.calls[2]).toEqual([true, false]);
+  await sample(4);
+  expect(pause.mock.calls[3]).toEqual([false, false]);
+  expect(other.camera.encoding().active).toBe(true);
+  expect(other.screen.encoding().maxBitrate).toBe(2_150_000);
+});
+
+it("按独立视频链路的可用带宽暂停画面并防止单次抖动触发切换", async () => {
+  const camera = sender("video"), share = sender("video");
+  const pause = vi.fn();
+  const stats = vi.fn(async () => report({ availableOutgoingBitrate: 120_000 }));
+  const pc = { getTransceivers: () => [camera, share], getStats: stats };
+  const link = new MeetingQuality(pc as unknown as RTCPeerConnection, undefined, { voicePressure: () => 0, pause });
+  links.push(link);
+  link.update(1);
+  await sample();
+  stats.mockImplementationOnce(async () => report());
+  await sample(2);
+  expect(pause).not.toHaveBeenCalled();
+  await sample(3);
+  expect(pause.mock.calls).toEqual([[true, false], [true, true]]);
+  stats.mockImplementation(async () => report());
+  await sample(8);
+  expect(pause.mock.calls.slice(2)).toEqual([[true, false], [false, false]]);
+});
+
+it("持续带宽不足时保留共享，只有停发后才试探被冻结的估计", async () => {
+  const camera = sender("video"), share = sender("video");
+  const pause = vi.fn();
+  const stats = vi.fn(async () => report({ availableOutgoingBitrate: 250_000 }));
+  const pc = { getTransceivers: () => [camera, share], getStats: stats };
+  const link = new MeetingQuality(pc as unknown as RTCPeerConnection, undefined, { voicePressure: () => 0, pause });
+  links.push(link);
+  link.update(1);
+  await sample(2);
+  camera.sender.track = null;
+  link.update(1);
+  await sample(12);
+  expect(pause.mock.calls).toEqual([[true, false]]);
+  stats.mockImplementation(async () => report({ availableOutgoingBitrate: 100_000 }));
+  await sample(2);
+  expect(pause.mock.calls[1]).toEqual([true, true]);
+  share.sender.track = null;
+  link.update(1);
+  await sample(9);
+  expect(pause.mock.calls[2]).toEqual([true, false]);
+});

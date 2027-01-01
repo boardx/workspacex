@@ -1,12 +1,13 @@
 "use client";
 
 import type { HuddleParticipant } from "@repo/contracts/workspace-messaging";
-import { DistributedVoice, type VoiceSeat, type VoiceStatus } from "./meeting-distributed-voice";
+import { directIceServers, DistributedVoice, type VoiceSeat, type VoiceStatus } from "./meeting-distributed-voice";
 import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
 import { mediaCaptureError } from "./meeting-device-error";
 import { captureMeetingTrack, ensureMeetingEchoCancellation, meetingScreenCapture, takeCaptureTrack } from "./meeting-capture";
 import { AvatarMotion } from "./avatarx/motion";
 import { MeetingCamera } from "./meeting-camera";
+import { readNotice, routeShares, shareTicket, type ShareNotice, type SharePlan } from "./meeting-share-routing";
 import { MeetingQuality } from "./meeting-quality";
 import { meetingPlaybackLevel, processMeetingSpeech } from "./meeting-speech";
 import type { VideoBackground } from "./video-background";
@@ -16,6 +17,8 @@ export interface MeetingMediaState {
   /** Voice and camera stay together. Screen streams are video-only. */
   local: MediaStream;
   voiceStatus?: VoiceStatus;
+  /** A paused link has no video packets to recover. */
+  pausedVisuals?: ReadonlyMap<string, { camera: boolean; screen: boolean }>;
   remote: ReadonlyMap<string, MediaStream>;
   localScreen?: MediaStream;
   remoteScreens?: ReadonlyMap<string, MediaStream>;
@@ -56,6 +59,16 @@ interface Peer {
   quality?: MeetingQuality;
   relayOnly: boolean;
   hasRelay?: boolean;
+  skipCamera?: boolean;
+  pauseCamera?: boolean;
+  pauseScreen?: boolean;
+  remoteCameraPaused?: boolean;
+  remoteScreenPaused?: boolean;
+  notice?: ShareNotice;
+  route?: SharePlan;
+  assistedStream?: MediaStream;
+  avoidTicket?: string;
+  waking?: boolean;
   retriedReception?: boolean;
   stalled?: boolean;
   confirmAfter?: number;
@@ -147,9 +160,18 @@ function videoSlots(pc: RTCPeerConnection) {
   return pc.getTransceivers().filter((t) => t.receiver.track.kind === "video");
 }
 
-/** A meeting owns its capture tracks and a single audio/video peer connection per other participant. */
+/** Standard calls share one connection per peer. Device calls negotiate visuals on demand. */
 export class MeetingMedia {
   private readonly peers = new Map<string, Peer>();
+  private readonly hiddenCameras = new Set<string>();
+
+  setCameraVisible(id: string, visible: boolean) {
+    if (this.disposed || !this.options.voiceSeat?.visuals || visible !== this.hiddenCameras.has(id)) return;
+    if (visible) this.hiddenCameras.delete(id);
+    else this.hiddenCameras.add(id);
+    const peer = this.peers.get(id);
+    if (peer?.remoteKey) this.send(peer, "state");
+  }
   private readonly remote = new Map<string, MediaStream>();
   private readonly remoteScreens = new Map<string, MediaStream>();
   private sharingIds = new Set<string>();
@@ -172,8 +194,11 @@ export class MeetingMedia {
   private local = new MediaStream();
   private localScreen?: MediaStream;
   private screenPending = false;
+  private ticket?: string;
   private error: string | null = null;
   private disposed = false;
+
+  private get voiceOnly() { return !!this.distributed && !this.options.voiceSeat?.visuals; }
 
   constructor(private readonly options: MeetingMediaOptions) {
     this.camera = options.camera ?? new MeetingCamera();
@@ -195,7 +220,7 @@ export class MeetingMedia {
     for (const track of stream.getTracks()) {
       if (!track.enabled || track.readyState !== "live") track.stop();
       else if (track.kind === "audio" && !this.devices.mic) this.adopt("mic", track);
-      else if (!this.distributed && track.kind === "video" && !initialCamera) initialCamera = track;
+      else if (!this.voiceOnly && track.kind === "video" && !initialCamera) initialCamera = track;
       else track.stop();
     }
     this.camera.takeOver(initialCamera);
@@ -233,11 +258,13 @@ export class MeetingMedia {
     this.disconnectSignaling?.();
     this.options.client = client;
     this.options.roomId = roomId;
-    if (this.distributed) return this.distributed.bind(client, roomId);
+    this.distributed?.bind(client, roomId);
+    if (this.voiceOnly) return;
     const { meetingId } = this.options;
     const offEvent = client.onEvent((event) => {
       if (event.type !== "huddle-signal" || event.signalType !== "media" || event.payload.action === "caption" ||
           event.roomId !== roomId || event.payload.meetingId !== meetingId) return;
+      if (!!this.distributed !== (event.payload.directVideo === true)) return;
       const peer = this.peers.get(event.fromUserId);
       if (!peer) return;
       // Serialize SDP/ICE handling: applying a remote description is asynchronous.
@@ -262,14 +289,25 @@ export class MeetingMedia {
     };
     const offState = client.onState((state) => {
       if (state === "connected") ready();
-      else offline = true;
+      else {
+        offline = true;
+        if (this.distributed) {
+          // Expire device forwarding with the authenticated signaling seat.
+          for (const peer of this.peers.values()) {
+            this.close(peer);
+            peer.key = crypto.randomUUID();
+            peer.remoteKey = undefined;
+          }
+          this.emit();
+        }
+      }
     });
     this.disconnectSignaling = () => { offEvent(); offState(); };
     if (client.connectionState === "connected") ready();
   }
 
   syncPeers(ids: readonly string[], sharingIds: readonly string[] = [], roster?: readonly DeviceSnapshot[]): void {
-    if (this.distributed || this.disposed || !this.unsubscribe.length || typeof RTCPeerConnection === "undefined") return;
+    if (this.voiceOnly || this.disposed || !this.unsubscribe.length || typeof RTCPeerConnection === "undefined") return;
     const participants = new Set(ids);
     participants.delete(this.options.selfId);
     const resized = participants.size !== this.peers.size;
@@ -292,7 +330,7 @@ export class MeetingMedia {
       const peer = this.peers.get(member.userId);
       if (!peer || !peer.remoteKey || connectionState(peer.pc) !== "connected") continue;
       const camera = !this.avatar && member.cameraOn;
-      const matches = peer.audio === !member.muted && (peer.screen === undefined
+      const matches = (this.distributed || peer.audio === !member.muted) && (peer.screen === undefined
         ? peer.video === (camera || member.screenSharing)
         : peer.video === camera && peer.screen === member.screenSharing);
       if (matches) peer.confirmAfter = undefined;
@@ -315,13 +353,13 @@ export class MeetingMedia {
 
   setCamera(enabled: boolean, deviceId?: string): Promise<void> {
     if (this.disposed) return Promise.resolve();
-    if (this.distributed) return Promise.resolve();
+    if (this.voiceOnly) return Promise.resolve();
     return this.camera.setCamera(enabled, deviceId, this.avatar ? "economy" : undefined);
   }
 
   setShare(enabled: boolean): Promise<void> {
-    if (this.distributed) return Promise.resolve();
-    if (this.avatar && enabled && this.screenPending) return Promise.resolve();
+    if (this.voiceOnly) return Promise.resolve();
+    if ((this.avatar || this.distributed) && enabled && this.screenPending) return Promise.resolve();
     return this.capture("screen", enabled);
   }
 
@@ -330,11 +368,21 @@ export class MeetingMedia {
     return track?.getSettings().deviceId;
   }
 
+  private retryDirectShare(peer: Peer, track?: MediaStreamTrack) {
+    if (!track || !peer.route?.watch || peer.route.watch !== track) return false;
+    // A frozen helper track can still report "live". Return to the original
+    // presenter for the remainder of this presentation without resetting voice.
+    peer.avoidTicket = peer.notice?.ticket;
+    this.emit();
+    return true;
+  }
+
   // Presence and media signaling can arrive in either order. Request the
   // current device state first, without interrupting a working audio track.
   requestVideoState(id: string, share = false, track?: MediaStreamTrack): void {
     const peer = this.peers.get(id);
     const streams = share ? this.remoteScreens : this.remote;
+    if (peer && share && this.retryDirectShare(peer, track)) return;
     if (peer && streams.get(id)?.getVideoTracks()[0] === track) this.send(peer, "ready");
   }
 
@@ -343,6 +391,7 @@ export class MeetingMedia {
   reconnectVideo(id: string, track?: MediaStreamTrack, share = false): void {
     const peer = this.peers.get(id);
     const streams = share ? this.remoteScreens : this.remote;
+    if (peer && share && this.retryDirectShare(peer, track)) return;
     if (!peer || this.disposed || streams.get(id)?.getVideoTracks()[0] !== track) return;
     // The original route already failed to deliver frames. Try a relay
     // immediately, or reopen all routes if this was a relay-only attempt.
@@ -351,11 +400,12 @@ export class MeetingMedia {
 
   retryConnections(manual = true): void {
     if (this.disposed) return;
-    if (this.distributed) return this.distributed.resume();
+    this.distributed?.resume();
+    if (this.voiceOnly) return;
     const stalled = [...this.peers.values()].filter(needsRecovery);
     // After a network change the socket can remain OPEN without delivering
     // signals. Refresh it on explicit retry only when all peers are stalled.
-    if (manual && stalled.length && stalled.length === this.peers.size) {
+    if (!this.distributed && manual && stalled.length && stalled.length === this.peers.size) {
       this.options.client.reconnectNow?.();
     }
     for (const peer of stalled) this.restart(peer, 0, !peer.relayOnly);
@@ -398,6 +448,46 @@ export class MeetingMedia {
     return level;
   }
 
+  private routeScreens(peers: Peer[]) {
+    const streams = new Map(this.remoteScreens);
+    if (!this.options.voiceSeat?.visuals) return streams;
+    const plans = routeShares(this.options.selfId, this.ticket, this.options.voiceSeat.volunteer, peers.map(peer => {
+      const [, direct, forwarded] = peer.pc ? videoSlots(peer.pc) : [];
+      return {
+        id: peer.id,
+        remote: peer.avoidTicket && peer.avoidTicket === peer.notice?.ticket ? { ...peer.notice, helper: undefined } : peer.notice,
+        connected: connectionState(peer.pc) === "connected",
+        constrained: !!(peer.pauseCamera || peer.pauseScreen || peer.remoteScreenPaused),
+        direct: peer.screen ? direct?.receiver.track : undefined,
+        forwarded: forwarded?.receiver.track,
+      };
+    }));
+    for (const peer of peers) {
+      const plan = plans.get(peer.id)!;
+      const previous = peer.route;
+      if (plan.watch) {
+        const stream = previous?.watch === plan.watch && peer.assistedStream;
+        streams.set(peer.id, peer.assistedStream = stream || new MediaStream([plan.watch]));
+      } else peer.assistedStream = undefined;
+      peer.route = plan;
+      if (!peer.remoteKey) continue;
+      // Idle seats exchange only readiness signals. Open a video connection
+      // for a publisher or the two ends of an assigned forwarding hop.
+      if (!peer.pc && !peer.waking && peer.retries <= retryLimit && (this.outboundCamera || this.ticket ||
+        peer.screen || peer.video || peers.some(source => source.notice?.ticket &&
+          (source.notice.helper === peer.id || (this.options.voiceSeat?.volunteer && source.notice.targets?.includes(peer.id)))))) {
+        peer.waking = true;
+        this.retry(peer, 12000, true);
+        this.send(peer, "ready");
+      }
+      if (plan.send !== previous?.send || plan.skip !== previous?.skip) {
+        if (peer.pc) void this.publishPeer(peer);
+        else this.send(peer, "state");
+      } else if (JSON.stringify(plan.notice) !== JSON.stringify(previous?.notice)) this.send(peer, "state");
+    }
+    return streams;
+  }
+
   private emit() {
     if (this.disposed) return;
     const { track, background, error, pending } = this.camera.snapshot();
@@ -409,10 +499,14 @@ export class MeetingMedia {
     const peers = [...this.peers.values()];
     this.options.onChange({
       local: this.local, remote: new Map(this.remote), mic: !!this.devices.mic,
-      localScreen: this.localScreen, remoteScreens: new Map(this.remoteScreens), legacyScreenIds,
+      localScreen: this.localScreen, remoteScreens: this.routeScreens(peers), legacyScreenIds,
       cam: !!track, background: background.kind, cameraPending: !!pending,
       sharing: !!this.devices.screen, screenPending: this.screenPending, error: this.voiceStatus?.error ?? this.error,
       ...(this.voiceStatus && { voiceStatus: this.voiceStatus }),
+      ...(this.options.voiceSeat?.visuals && {
+        pausedVisuals: new Map(peers.filter(p => p.remoteCameraPaused || p.remoteScreenPaused)
+          .map(p => [p.id, { camera: !!p.remoteCameraPaused, screen: !!p.remoteScreenPaused }])),
+      }),
       reconnectNeeded: peers.some((peer) => peer.retries > 0 || peer.stalled),
       allPeersInterrupted: peers.length > 0 && peers.every(needsRecovery),
       deviceErrors: { ...this.deviceErrors, cam: error },
@@ -484,11 +578,14 @@ export class MeetingMedia {
       try {
         let display: MediaStream | undefined;
         if (kind === "screen") {
-          if (this.avatar) {
+          if (this.avatar || this.distributed) {
             this.screenPending = true;
             this.emit();
           }
-          display = await navigator.mediaDevices.getDisplayMedia(meetingScreenCapture);
+          display = await navigator.mediaDevices.getDisplayMedia(this.distributed ? {
+            ...meetingScreenCapture,
+            video: { ...meetingScreenCapture.video, width: { max: 1920 }, height: { max: 1080 } },
+          } : meetingScreenCapture);
           track = takeCaptureTrack(display, "video");
         } else {
           track = await captureMeetingTrack("audio", deviceId);
@@ -536,19 +633,21 @@ export class MeetingMedia {
 
   private async publishDevices() {
     this.updateLocal();
-    await Promise.all([...this.peers.values()].map(async (peer) => {
-      const pc = peer.pc;
-      if (!pc) return;
-      try {
-        await this.replaceTracks(peer, pc);
-        if (peer.pc === pc) {
-          this.updateQuality(peer);
-          this.send(peer, "state");
-        }
-      } catch {
-        if (peer.pc === pc) this.retry(peer, 1000);
+    await Promise.all([...this.peers.values()].map(peer => this.publishPeer(peer)));
+  }
+
+  private async publishPeer(peer: Peer) {
+    const pc = peer.pc;
+    if (!pc) return;
+    try {
+      await this.replaceTracks(peer, pc);
+      if (peer.pc === pc) {
+        this.updateQuality(peer);
+        this.send(peer, "state");
       }
-    }));
+    } catch {
+      if (peer.pc === pc) this.retry(peer, 1000);
+    }
   }
 
   // V2 camera input is local-only, even during track replacement or ICE recovery.
@@ -561,8 +660,13 @@ export class MeetingMedia {
     this.distributed?.setMic(this.voice ?? mic);
     const tracks = [mic, this.outboundCamera].filter((t): t is MediaStreamTrack => !!t);
     if (!sameTracks(this.local, tracks)) this.local = new MediaStream(tracks);
-    if (!screen) this.localScreen = undefined;
-    else if (!sameTracks(this.localScreen, [screen])) this.localScreen = new MediaStream([screen]);
+    if (!screen) {
+      this.localScreen = undefined;
+      this.ticket = undefined;
+    } else if (!sameTracks(this.localScreen, [screen])) {
+      this.localScreen = new MediaStream([screen]);
+      if (this.options.voiceSeat?.visuals) this.ticket = shareTicket(this.options.selfId);
+    }
     this.emit();
   }
 
@@ -620,18 +724,20 @@ export class MeetingMedia {
 
   private replaceTracks(peer: Peer, pc: RTCPeerConnection) {
     const voice = pc.getTransceivers().find((t) => t.receiver.track.kind === "audio");
-    const [camera, screen] = videoSlots(pc);
+    const [camera, screen, forwarding] = videoSlots(pc);
     const first = !this.avatar && peer.screen === undefined && this.devices.screen ? this.devices.screen : this.outboundCamera;
     return Promise.all([
-      voice && this.replaceAudio(peer, pc, voice.sender),
-      camera && this.replaceVideo(camera.sender, first ?? null),
-      screen && this.replaceVideo(screen.sender, this.devices.screen ?? null),
+      !this.distributed && voice && this.replaceAudio(peer, pc, voice.sender),
+      camera && this.replaceVideo(camera.sender, peer.pauseCamera || peer.skipCamera ? null : first ?? null),
+      screen && this.replaceVideo(screen.sender, peer.pauseScreen || peer.route?.skip ? null : this.devices.screen ?? null),
+      forwarding && this.distributed && this.replaceVideo(forwarding.sender, peer.route?.send ?? null),
     ]);
   }
 
   private connect(id: string, retries = 0, relayOnly = false, retriedReception = false) {
     const peer: Peer = {
-      id, key: crypto.randomUUID(), pending: Promise.resolve(), ice: [], audio: false, video: false, retries, relayOnly, retriedReception,
+      id, key: crypto.randomUUID(), pending: Promise.resolve(), ice: [], audio: false, video: false, retries,
+      relayOnly: !this.distributed && relayOnly, retriedReception,
     };
     this.peers.set(id, peer);
     this.retry(peer, 12000, true);
@@ -650,6 +756,9 @@ export class MeetingMedia {
     peer.quality = undefined;
     peer.stalled = false;
     peer.confirmAfter = undefined;
+    peer.route = peer.notice = peer.assistedStream = undefined;
+    peer.waking = false;
+    peer.pauseCamera = peer.pauseScreen = peer.remoteCameraPaused = peer.remoteScreenPaused = false;
     this.avatar?.disconnect(peer.id);
     peer.pc?.close();
     peer.pc = undefined;
@@ -708,10 +817,19 @@ export class MeetingMedia {
           peer.stalled = value;
           this.emit();
         },
-      });
+      }, this.distributed ? {
+        voicePressure: () => this.distributed!.voicePressure(peer.id),
+        pause: (camera, screen) => {
+          peer.pauseCamera = camera;
+          peer.pauseScreen = screen;
+          this.emit();
+          void this.publishPeer(peer);
+        },
+      } : undefined);
       this.updateQuality(peer);
     }
     this.updateRemote(peer, recovering);
+    if (this.distributed) this.emit();
   }
 
   private updateQuality(peer: Peer) {
@@ -731,7 +849,14 @@ export class MeetingMedia {
     client.sendHuddleSignal(roomId, "media", {
       meetingId, action, key: peer.key, toKey: peer.remoteKey,
       ...(action === "ready" && { relayOnly: peer.relayOnly }),
-      audio: !!this.devices.mic, camera, screen, video: camera || screen, ...fields,
+      audio: !this.distributed && !!this.devices.mic, camera, screen, video: camera || screen, ...fields,
+      ...(this.options.voiceSeat?.visuals && {
+        directVideo: true, joinedAt: this.options.voiceSeat.joinedAt, wakeVideo: !!peer.waking,
+        cameraPaused: camera && !!(peer.pauseCamera || peer.skipCamera),
+        screenPaused: screen && !!peer.pauseScreen,
+        skipCamera: this.hiddenCameras.has(peer.id),
+        shareRoute: peer.route?.notice,
+      }),
     }, peer.id);
   }
 
@@ -755,17 +880,20 @@ export class MeetingMedia {
   }
 
   private async createConnection(peer: Peer) {
-    const relay = this.options.iceServers && await this.options.iceServers(peer.relayOnly).catch(() => undefined);
+    const relay = !this.distributed && this.options.iceServers ? await this.options.iceServers(peer.relayOnly).catch(() => undefined) : undefined;
     if (this.disposed || this.peers.get(peer.id) !== peer) return;
     peer.hasRelay = !!relay?.length;
-    const pc = openConnection(relay, peer.relayOnly);
+    const pc = this.distributed ? connectWithServers(directIceServers()) : openConnection(relay, peer.relayOnly);
     peer.pc = pc;
     this.avatar?.connect(peer.id, pc);
     pc.ontrack = ({ track }) => {
       const refresh = () => {
-        if (peer.pc === pc) this.updateRemote(peer);
+        if (peer.pc !== pc) return;
+        this.updateRemote(peer);
+        if (this.distributed) this.emit();
       };
       track.onunmute = refresh;
+      if (this.distributed) track.onmute = refresh;
       refresh();
     };
     pc.onicecandidate = ({ candidate }) => {
@@ -778,7 +906,10 @@ export class MeetingMedia {
       if (peer.pc !== pc) return;
       const status = connectionState(pc);
       if (status === "connected") this.connected(peer);
-      else if (status === "failed" || status === "disconnected") this.retry(peer, 4000, true);
+      else if (status === "failed" || status === "disconnected") {
+        this.retry(peer, 4000, true);
+        if (this.distributed) this.emit();
+      }
     };
     return pc;
   }
@@ -786,6 +917,11 @@ export class MeetingMedia {
   private async receive(peer: Peer, payload: Record<string, unknown>) {
     const { action, key, toKey, candidate, sdp } = payload;
     if (this.peers.get(peer.id) !== peer || typeof key !== "string") return;
+    if (this.distributed) {
+      if (!payload.directVideo || payload.audio !== false || typeof payload.screen !== "boolean" || payload.relayOnly) return;
+      if (typeof sdp === "string" && (/^m=(?!video )/im.test(sdp) || /\btyp\s+relay\b/i.test(sdp))) return;
+      if (candidate && /\btyp\s+relay\b/i.test(String((candidate as RTCIceCandidateInit).candidate))) return;
+    }
     // A peer may rejoin with the same user ID. Bind SDP and ICE to this pair of attempts.
     if (action !== "ready" && toKey !== peer.key) return;
     const handshake = action === "ready" || action === "ack";
@@ -796,26 +932,48 @@ export class MeetingMedia {
       // The peer initiating a fresh handshake chooses the route for both
       // ends. Retry once via TURN, then allow all paths again. Addresses
       // and credentials always come from our own seat, never the remote.
-      if (action === "ready") peer.relayOnly = payload.relayOnly === true;
+      if (action === "ready") peer.relayOnly = !this.distributed && payload.relayOnly === true;
       this.retry(peer, 12000, true);
     }
     if (peer.remoteKey !== key) return;
-    peer.audio = payload.audio === true;
+    peer.audio = !this.distributed && payload.audio === true;
     peer.screen = typeof payload.screen === "boolean" ? payload.screen : undefined;
     peer.video = peer.screen === undefined ? payload.video === true : payload.camera === true;
+    if (this.distributed) {
+      const skip = payload.skipCamera === true;
+      if (peer.skipCamera !== skip) {
+        peer.skipCamera = skip;
+        if (peer.pc) void this.publishPeer(peer);
+      }
+      const notice = readNotice(payload.shareRoute);
+      // Forwarding requires a live announcement from the actual publisher.
+      if (!payload.screen) notice.ticket = undefined;
+      const changed = peer.remoteCameraPaused !== !!payload.cameraPaused || peer.remoteScreenPaused !== !!payload.screenPaused ||
+        JSON.stringify(peer.notice) !== JSON.stringify(notice);
+      peer.notice = notice;
+      peer.remoteCameraPaused = !!payload.cameraPaused;
+      peer.remoteScreenPaused = !!payload.screenPaused;
+      if (changed) this.emit();
+    }
     if (newAttempt) this.emit();
     else this.updateRemote(peer);
     const offerer = this.options.selfId < peer.id;
     if (handshake) {
+      if (this.distributed && payload.wakeVideo === true) peer.waking = true;
       if (action === "ready") this.send(peer, "ack");
+      if (this.distributed && !peer.waking && !peer.pc) {
+        window.clearTimeout(peer.retry);
+        return;
+      }
       if (peer.pc || !offerer) return;
       const pc = await this.createConnection(peer);
       if (!pc || this.peers.get(peer.id) !== peer) return;
       // An old peer only understands the combined video flag and uses a
       // single video slot. Otherwise reserve a second slot from the start.
-      pc.addTransceiver("audio", { direction: "sendrecv" });
+      if (!this.distributed) pc.addTransceiver("audio", { direction: "sendrecv" });
       pc.addTransceiver("video", { direction: "sendrecv" });
       if (peer.screen !== undefined) pc.addTransceiver("video", { direction: "sendrecv" });
+      if (this.distributed) pc.addTransceiver("video", { direction: "sendrecv" });
       await this.replaceTracks(peer, pc);
       await pc.setLocalDescription(await pc.createOffer());
       if (pc.signalingState !== "closed") this.send(peer, "offer", { sdp: pc.localDescription?.sdp });

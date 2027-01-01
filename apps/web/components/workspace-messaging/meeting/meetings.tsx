@@ -337,7 +337,8 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
         throw new Error("会议预约已过期、已取消或不可访问，请返回日程刷新。");
       throw e;
     });
-    const matches = !!meeting.distributedVoice === !!intent.distributedVoice && !!meeting.avatarV2 === !!intent.avatarV2 &&
+    const matches = !!meeting.distributedVoice === !!intent.distributedVoice &&
+      (!intent.distributedVoice || meeting.mode === intent.mode) && !!meeting.avatarV2 === !!intent.avatarV2 &&
       (!guest || (isMeetingPreview(meeting) && guest.meeting.huddleId === meeting.huddleId));
     const attached = gen === generation.current && meeting.meeting && matches && host?.attach({
       token,
