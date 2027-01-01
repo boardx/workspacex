@@ -392,19 +392,27 @@ async function verify(browsers) {
     step = "audio and motion";
     await waitMedia(pages, false);
     if (scenario === "appearance") {
-      step = "confirm and receive new avatar";
+      step = "load avatar options";
       await host.getByTestId("meeting-avatar").click();
       const modal = host.getByRole("dialog", { name: "更换数字人形象" });
       const select = modal.locator("select");
+      // The picker is lazy-loaded. evaluateAll snapshots immediately, even
+      // when the dialog has not mounted. Require a fourth choice first.
+      await select.waitFor();
+      await select.locator("option").nth(presets.length).waitFor({ state: "attached" });
       const alternate = await select.locator("option").evaluateAll((items, used) =>
         items.map(item => item.value).find(id => !used.includes(id)), presets);
       if (!alternate) throw new Error();
+      step = "cancel avatar change";
       await select.selectOption(alternate);
       await modal.getByText("取消", { exact: true }).click();
+      await modal.waitFor({ state: "detached" });
       await waitPortraits(pages);
+      step = "confirm and receive new avatar";
       await host.getByTestId("meeting-avatar").click();
       await select.selectOption(alternate);
       await modal.getByText("应用形象").click();
+      await modal.waitFor({ state: "detached" });
       presets[0] = alternate;
       await waitPortraits(pages);
     }
