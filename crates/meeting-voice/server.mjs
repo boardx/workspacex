@@ -14,8 +14,8 @@ const files = new Map([
   ["/voice.wasm", "target/wasm32-unknown-unknown/release/meeting_voice.wasm"],
 ]);
 
-export async function listen(size = 10, {origin, stun} = {}) {
-  const room = new VoiceRoom(size);
+export async function listen(size = 10, {origin, stun, preferSmallGroups = false} = {}) {
+  const room = new VoiceRoom(size, preferSmallGroups);
   stunServers(stun);
   if (origin && (new URL(origin).protocol !== "https:" || new URL(origin).origin !== origin)) {
     throw new Error("VOICE_ORIGIN 必须是独立的 HTTPS 来源，不能含路径或登录信息");

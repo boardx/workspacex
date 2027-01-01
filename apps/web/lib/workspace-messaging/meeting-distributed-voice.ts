@@ -1,6 +1,14 @@
 import type { WorkspaceYjsClient } from "./yjs-client";
 import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
 
+// Never pass deployment-specific TURN URLs or credentials to either transport.
+export function directIceServers(): RTCIceServer[] {
+  const url = resolveDefaultIceServers().flatMap(server => server?.urls)
+    .find(value => typeof value === "string" && /^stun:[a-z0-9.-]+(?::[1-9]\d{0,4})?$/i.test(value) &&
+      Number(value.split(":")[2] ?? 3478) <= 65535);
+  return url ? [{ urls: url }] : [];
+}
+
 type Client = Pick<WorkspaceYjsClient, "onState" | "onEvent" | "sendHuddleSignal" | "connectionState">;
 type Packet = Record<string, unknown>;
 interface Engine {
@@ -19,17 +27,18 @@ interface Transport {
     consent: true;
     signaling: (packet: Packet) => void;
     stun?: string;
+    onVoicePressure: (id: string, rtt: number, loss?: number) => void;
     notify: (state: { mode?: string; reason?: string }) => void;
     ended: (reason?: string) => void;
   }): Engine;
 }
 
 // These native ES modules are also served by the Rust test harness. Only fetch
-// them for an explicitly enabled meeting, never for video or standard calls.
+// them for an explicitly enabled meeting, never for standard calls.
 const entry = "/meeting-voice/voice.mjs";
 const load = (): Promise<Transport> => import(/* webpackIgnore: true */ /* @vite-ignore */ entry);
 
-export type VoiceSeat = { joinedAt: string; volunteer: boolean };
+export type VoiceSeat = { joinedAt: string; volunteer: boolean; visuals?: boolean };
 export interface VoiceStatus { role?: string; error?: string; suspended?: boolean }
 
 export class DistributedVoice {
@@ -46,6 +55,13 @@ export class DistributedVoice {
   private roomId = "";
   private closed = false;
   private status: VoiceStatus = {};
+  private readonly pressure = new Map<string, { until: number; severe: boolean }>();
+
+  // Treat missing RTCP feedback as unknown. Expire hints after a topology change.
+  voicePressure(id: string) {
+    const hint = this.pressure.get(id);
+    return hint && hint.until > performance.now() ? (hint.severe ? 2 : 1) : 0;
+  }
 
   constructor(
     private readonly seat: VoiceSeat,
@@ -108,11 +124,15 @@ export class DistributedVoice {
       // A device that cannot run a Worklet can still listen and speak.
       const mixerModule = this.seat.volunteer ? await transport.prepareDesk(ctx).catch(() => undefined) : undefined;
       if (this.closed) return;
-      const stun = resolveDefaultIceServers().flatMap(s => s.urls)
-        .find(url => /^stun:[a-z0-9.-]+(?::[1-9]\d{0,4})?$/i.test(url));
+      const stun = directIceServers()[0]?.urls;
       this.engine = transport.join({
         context: ctx, microphone: sink.stream.getAudioTracks()[0]!, monitor,
-        consent: true, signaling: this.send, stun, module: mixerModule,
+        consent: true, signaling: this.send, stun: typeof stun === "string" ? stun : undefined, module: mixerModule,
+        onVoicePressure: (id, rtt, loss = 0) => {
+          if (rtt >= 0.32 || loss >= 0.04) {
+            this.pressure.set(id, { until: performance.now() + 4500, severe: rtt >= 0.65 || loss >= 0.12 });
+          }
+        },
         notify: ({ mode, reason }) => this.update({ role: mode, error: reason }),
         ended: reason => {
           if (reason) {

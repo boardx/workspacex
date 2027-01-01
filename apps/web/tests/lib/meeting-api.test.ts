@@ -51,8 +51,24 @@ it("opts in to distributed audio only on supported instant meetings", async () =
   expect(request).toHaveBeenCalledWith(operations.startInstantMeeting.path, expect.objectContaining({
     body: { mode: "audio", record: false, distributedVoice: true, title: start.title },
   }));
-  for (const conflict of [{ record: true }, { mode: "video" }, { planId: id }, { avatarV2: true }]) {
+  for (const conflict of [{ record: true }, { planId: id }, { avatarV2: true }]) {
     await expect(joinMeeting("host", "", { ...voice, ...conflict } as typeof voice)).rejects.toThrow();
+  }
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("keeps distributed video explicit, independent and unrecorded", async () => {
+  const video = { ...start, distributedVoice: true } as const;
+  request.mockResolvedValueOnce({ ...live, distributedVoice: true });
+  expect(await joinMeeting("host", "", video)).toMatchObject({ distributedVoice: true, mode: "video" });
+  expect(request.mock.calls[0]?.[1].body).toEqual({
+    mode: "video", record: false, distributedVoice: true, title: start.title,
+  });
+  for (const conflict of [{ record: true }, { planId: id }, { avatarV2: true }]) {
+    await expect(joinMeeting("host", "", { ...video, ...conflict } as typeof video)).rejects.toThrow();
+    expect(operations.startOrJoinHuddle.in.safeParse({
+      roomId: id, expectedId: id, mode: "video", record: false, distributedVoice: true, ...conflict,
+    }).success).toBe(false);
   }
   expect(request).toHaveBeenCalledTimes(1);
 });

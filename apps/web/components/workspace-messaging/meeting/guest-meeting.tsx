@@ -112,7 +112,8 @@ export function GuestMeeting({ query }: { query: string }) {
       const joined = await joinGuestMeeting(pass, intent);
       const client = new WorkspaceYjsClient(token);
       try {
-        if (!mounted.current || !!joined.distributedVoice !== !!intent.distributedVoice || !!joined.avatarV2 !== !!pass.meeting.avatarV2 || !joined.standalone || joined.huddleId !== id || joined.roomId !== id)
+        if (!mounted.current || !!joined.distributedVoice !== !!intent.distributedVoice ||
+            (intent.distributedVoice && joined.mode !== intent.mode) || !!joined.avatarV2 !== !!pass.meeting.avatarV2 || !joined.standalone || joined.huddleId !== id || joined.roomId !== id)
           throw new Error("会议已变化，请重新打开邀请。");
         const call = new MeetingCall(token, userId, client, joined, stream, false, (report, reason) => {
           if (current.current?.client !== client) return;

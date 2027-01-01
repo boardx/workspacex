@@ -4,16 +4,21 @@ import assert from "node:assert/strict";
 import { listen } from "./server.mjs";
 const {chromium} = createRequire(new URL("../../apps/web/package.json", import.meta.url))("@playwright/test");
 
-async function setup(t, size) {
-  const room = await listen(size);
+async function setup(t, size, options) {
+  const room = await listen(size, options);
   t.after(() => room.close());
-  const browser = await chromium.launch({args: ["--autoplay-policy=no-user-gesture-required",
+  // A single-machine run can share a browser context to reduce renderer
+  // overhead. Keep separate pages, media graphs and all signal thresholds.
+  const shared = process.env.VOICE_SHARED_CONTEXT === "1";
+  const browser = await chromium.launch({args: [
+    ...(shared ? ["--renderer-process-limit=2"] : []), "--autoplay-policy=no-user-gesture-required",
     "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]});
   t.after(() => browser.close());
+  const pages = shared ? await browser.newContext() : browser;
   const errors = [];
   const seats = [];
   async function page() {
-    const p = await browser.newPage();
+    const p = await pages.newPage();
     p.on("pageerror", err => errors.push(String(err)));
     await p.addInitScript(() => {
       const original = window.RTCPeerConnection;
@@ -94,7 +99,14 @@ async function setup(t, size) {
 test("direct connections carry distinct audio to all other seats", async t => {
   const {add, check, seats} = await setup(t, 10);
   const ids = Array.from({length: 10}, (_, i) => i);
-  for (let i = 0; i < ids.length; i++) await add();
+  for (let i = 0; i < ids.length; i++) {
+    const seat = await add();
+    if (i && process.env.VOICE_SHARED_CONTEXT === "1") {
+      // Serial admission isolates steady-state capacity from the burst of
+      // creating 90 endpoints together on the same test machine.
+      await seat.waitForFunction(n => window.info?.connected === n, i, {timeout: 25000});
+    }
+  }
   await check(ids);
   for (const p of seats) assert.equal(await p.evaluate(() => window.info.connected), 9);
   // Cross at least two sender adaptation intervals and verify the result again.
@@ -166,7 +178,7 @@ test("unavailable direct edge uses only a consenting third desk with working aud
 });
 
 test("ten seats using two Rust mixers hear the nine other sources across both groups", async t => {
-  const {add, check, seats} = await setup(t, 5);
+  const {add, check, seats} = await setup(t, 10, {preferSmallGroups: true});
   const ids = Array.from({length: 10}, (_, i) => i);
   for (const i of ids) await add(i < 2);
   await check(ids);

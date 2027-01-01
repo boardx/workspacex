@@ -99,9 +99,9 @@ async function fixture() {
 }
 
 describe("meeting-only guest credentials", () => {
-  it("carries the device-voice policy through HTTP creation, preview and guest admission", async () => {
+  it.each(["audio", "video"])("carries the device %s policy through HTTP creation, preview and guest admission", async mode => {
     const { request, preview } = await fixture();
-    const policy = { mode: "audio", record: false, distributedVoice: true };
+    const policy = { mode, record: false, distributedVoice: true };
     const res = await request(ops.startInstantMeeting, "signed-in", { ...policy, title: "仅语音" });
     const session = HuddleSession.parse(await res.json());
     expect(session.distributedVoice).toBe(true);
@@ -112,7 +112,10 @@ describe("meeting-only guest credentials", () => {
     const guestSession = HuddleSession.parse(await joined.json());
     expect(guestSession.distributedVoice).toBe(true);
     const other = await preview({ huddleId: id });
-    const noConsent = await request(ops.startOrJoinHuddle, other.token, { expectedId: id, mode: "audio", record: false }, id);
+    const noConsent = await request(ops.startOrJoinHuddle, other.token, { expectedId: id, mode, record: false }, id);
+    const wrongMode = await request(ops.startOrJoinHuddle, other.token,
+      { ...policy, expectedId: id, mode: mode === "audio" ? "video" : "audio" }, id);
+    expect(wrongMode.ok).toBe(false);
     expect(noConsent.ok).toBe(false);
     const denied = await request(ops.meetingIceServers, pass.token,
       { joinedAt: guestSession.participants.find(p => p.userId === pass.userId)!.joinedAt }, id);

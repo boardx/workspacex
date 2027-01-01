@@ -365,7 +365,8 @@ export class PgWorkspaceMeetings {
       // Require explicit support before admitting a client that might publish camera video.
       if (!createInstant && !!current?.avatarV2 !== !!input.avatarV2) missing();
       if (!createInstant && !!current?.distributedVoice !== !!input.distributedVoice) missing();
-      if (input.distributedVoice && (input.mode !== "audio" || input.record !== false || planId || input.avatarV2)) missing();
+      if (input.distributedVoice && (input.record !== false || planId || input.avatarV2 ||
+          (!createInstant && (!current?.standalone || current.mode !== input.mode)))) missing();
 
       const joined = await this.db.withTenant(orgId, async (tx) => {
         const standalone = createInstant || current?.standalone;
@@ -502,7 +503,7 @@ export class PgWorkspaceMeetings {
       const seat = current?.participants.find((p) => p.userId === userId);
       if (!current || !seat || (input.expectedJoinedAt && input.expectedJoinedAt !== seat.joinedAt)) missing();
       if (current.meeting ? expectedId !== current.huddleId || input.mode || input.theme : expectedId || record !== undefined) missing();
-      if (current.distributedVoice && (record || input.cameraOn || input.screenSharing)) {
+      if (current.distributedVoice && (record || (current.mode !== "video" && (input.cameraOn || input.screenSharing)))) {
         throw new WorkspaceMessagingError("FORBIDDEN");
       }
       if (input.moderate && (!current.meeting || (current.hostUserId ?? current.startedByUserId) !== userId ||

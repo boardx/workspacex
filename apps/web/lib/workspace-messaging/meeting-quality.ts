@@ -25,7 +25,7 @@ function videoBudget(destinations: number, pressure: Pressure) {
   return normal;
 }
 
-function encoding(source: Source, track: MediaStreamTrack, budget: number, sharing: boolean, camera: boolean) {
+function encoding(source: Source, track: MediaStreamTrack, budget: number, sharing: boolean, camera: boolean, direct: boolean) {
   if (source === "voice") return { priority: "high" } as const;
   const screen = source === "screen";
   const inset = Math.min(350_000, Math.floor(budget / 5));
@@ -35,7 +35,7 @@ function encoding(source: Source, track: MediaStreamTrack, budget: number, shari
   // the largest frame for slides, even when both encoders are running.
   const [edge, maxFramerate] = screen
     ? maxBitrate < 75_000 ? [640, 3] : maxBitrate < 160_000 ? [800, 6]
-      : maxBitrate < 400_000 ? [960, 10] : maxBitrate < 900_000 ? [1280, 15] : [1600, 24]
+      : maxBitrate < 400_000 ? [960, 10] : maxBitrate < 900_000 ? [1280, 15] : [direct ? 1920 : 1600, 24]
     : maxBitrate < 40_000 ? [160, 5] : maxBitrate < 90_000 ? [176, 8] : maxBitrate < 300_000 ? [384, 12]
       : maxBitrate < 850_000 ? [640, 15] : [1280, 24];
   let edgeIn = 0;
@@ -117,10 +117,49 @@ function pressureOf(report: RTCStatsReport, receivers: Map<string, ReceiverSampl
     if (row.holdUntil > now && row.pressure > current) return "hold";
   }
   if (!current && !measured && !rtt && !Number.isFinite(rate)) return;
-  return { pressure: current as Pressure, rate, probe, videoBytes };
+  return { pressure: current as Pressure, rate, probe, videoBytes, pressureNow };
 }
 
 type Caps = ReturnType<typeof encoding>;
+
+interface DirectPriority {
+  voicePressure(): number;
+  pause(camera: boolean, screen: boolean): void;
+}
+
+// Pausing a sender replaces its track only for this viewer. Never disable the
+// shared capture, or tear down a voice connection to recover a video track.
+class VisualBackoff {
+  private level = 0;
+  private streak = 0;
+  private pausedFor = 0;
+
+  constructor(readonly priority: DirectPriority) {}
+
+  get paused() { return this.level !== 0; }
+
+  sample(stats: ReturnType<typeof pressureOf>, sendingVideo: boolean) {
+    const voice = this.priority.voicePressure();
+    if (this.paused) this.pausedFor++;
+    if (!voice && (!stats || stats === "hold") && this.pausedFor < 6) return;
+    const reading = stats && stats !== "hold" ? stats : undefined;
+    const rate = reading?.rate ?? Infinity;
+    const pressure = reading?.pressureNow ?? 0;
+    const critical = voice === 2 || pressure >= 3 || rate < 145_000;
+    const constrained = voice > 0 || pressure > 0 || rate < 400_000;
+    // Without video a browser can freeze its estimate at the last low rate.
+    // Allow one low-rate probe, starting with slides, only if speech is healthy.
+    const probe = !sendingVideo && this.paused && !voice && !pressure && this.pausedFor >= 6;
+    const target = probe ? this.level - 1 : critical ? 2 : constrained ? 1 : 0;
+    this.streak = target > this.level ? Math.max(0, this.streak) + 1 :
+      target < this.level ? Math.min(0, this.streak) - 1 : 0;
+    if (this.streak >= 2 || this.streak <= -4) {
+      this.level += this.streak > 0 ? 1 : -1;
+      this.streak = this.pausedFor = 0;
+      this.priority.pause(this.level >= 1, this.level >= 2);
+    }
+  }
+}
 
 // Parameter updates may race replaceTrack and SDP negotiation. Keep only the
 // newest request, always using a fresh transactionId. Failure here must never
@@ -203,7 +242,10 @@ export class MeetingQuality {
   private dry = 0;
   private legacySharing = false;
 
-  constructor(private readonly pc: RTCPeerConnection, private readonly receive?: Reception) {}
+  private readonly backoff?: VisualBackoff;
+  constructor(private readonly pc: RTCPeerConnection, private readonly receive?: Reception, direct?: DirectPriority) {
+    if (direct) this.backoff = new VisualBackoff(direct);
+  }
 
   update(destinations: number, legacySharing = this.legacySharing) {
     if (this.disposed) return;
@@ -212,10 +254,11 @@ export class MeetingQuality {
     this.refreshIn = 5;
     const slots = this.pc.getTransceivers();
     const videos = slots.filter((slot) => slot.receiver.track.kind === "video");
-    const [first, second] = videos;
+    const [first, second, forwarding] = videos;
     const legacy = !second && !!first && this.legacySharing;
     const camera = legacy ? undefined : first?.sender;
-    const screen = legacy ? first.sender : second?.sender;
+    // A volunteer stops assisting before publishing their own share.
+    const screen = legacy ? first.sender : this.backoff && forwarding?.sender.track ? forwarding.sender : second?.sender;
     this.sendingVideo = !!(camera?.track || screen?.track);
     const voice = slots.find((slot) => slot.receiver.track.kind === "audio")?.sender;
     const budget = Math.min(this.ceiling, videoBudget(this.destinations, this.level));
@@ -223,7 +266,7 @@ export class MeetingQuality {
       if (!sender?.track || !sender.getParameters || !sender.setParameters) return;
       let limit = this.limits.get(sender);
       if (!limit) this.limits.set(sender, limit = new SenderLimit(sender, () => { this.refreshIn = 0; }));
-      limit.set(encoding(source, sender.track, budget, !!screen?.track, !!camera?.track));
+      limit.set(encoding(source, sender.track, budget, !!screen?.track, !!camera?.track, !!this.backoff));
     };
     configure("voice", voice);
     configure("screen", screen);
@@ -291,7 +334,7 @@ export class MeetingQuality {
     try {
       const expected = this.receive?.expected();
       if (!expected) this.reception();
-      if (!this.sendingVideo && !expected) return;
+      if (!this.sendingVideo && !expected && !this.backoff?.paused) return;
       const report = await this.pc.getStats();
       if (this.disposed) return;
       if (expected && this.receive?.expected()) {
@@ -305,10 +348,11 @@ export class MeetingQuality {
         });
         this.reception(supported ? packets : undefined);
       }
-      if (!this.sendingVideo) return;
+      if (!this.sendingVideo && !this.backoff?.paused) return;
       const previous = this.level, ceiling = this.ceiling;
       const next = pressureOf(report, this.receivers, this.level, Date.now() >= this.retryProbeAt ? this.videoBytes : undefined,
         Math.min(ceiling, videoBudget(this.destinations, previous)));
+      this.backoff?.sample(next, this.sendingVideo);
       if (next !== "hold") {
         this.videoBytes = next?.videoBytes;
         this.adjust(next?.pressure);

@@ -76,3 +76,20 @@ test("a late volunteer restores an unreachable pair without repeating the failed
   room.remove("a");
   assert.equal(events.get("b").mode,"mesh");
 });
+
+test("video uses two willing desks at ten seats and falls back if one leaves", () => {
+  const room = new VoiceRoom(10, true);
+  const current = new Map();
+  for (let id = 1; id <= 10; id++) {
+    room.handle(String(id), { type: "join", consent: true, volunteer: id === 1 || id === 6 },
+      msg => current.set(id, msg), () => true, "user-" + id);
+    if (id === 5) assert.equal(current.get(1).mode, "mesh");
+  }
+  const plans = [...current.values()];
+  assert.equal(links(plans), 9);
+  assert.deepEqual(plans.filter(p => p.mode === "desk").map(p => p.id), [1, 6]);
+  assert.equal(current.get(1).users[6], "user-6");
+  room.remove("6");
+  assert.equal(current.get(1).mode, "mesh");
+  assert.equal(current.get(1).local.length, 8);
+});
