@@ -5,6 +5,17 @@ on:
 permissions:
   contents: read
 jobs:
+  livekit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Resolve upstream LiveKit image and check entrypoint
+        run: |
+          docker pull livekit/livekit-server:v1.14.1
+          docker image inspect livekit/livekit-server:v1.14.1 --format '{{json .RepoDigests}} {{json .Config.Entrypoint}} {{json .Config.User}}'
   contracts:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
