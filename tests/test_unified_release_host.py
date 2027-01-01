@@ -3,6 +3,26 @@ from pathlib import Path
 from unittest.mock import patch
 spec=importlib.util.spec_from_file_location('host',Path(__file__).parents[1]/'scripts/unified-release-host.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class HostTests(unittest.TestCase):
+ def test_authenticated_mirror_is_confined_to_the_same_registry_and_digest(self):
+  cfg={'registryPrefix':'registry.example/team','livekitMirrorRepository':'livekit-server'}
+  host=m.Host(cfg,'/unused','/private/dockercfg')
+  with patch.object(m.livekit.Service,'ensure'):
+   host.ensure_livekit()
+   self.assertEqual(host.livekit.image,'registry.example/team/livekit-server@'+m.livekit.IMAGE.split('@')[1])
+   self.assertEqual(host.livekit.docker,['/usr/bin/docker','--config','/private/dockercfg'])
+   for name in ['elsewhere.example/image','server:latest','--untrusted','']:
+    cfg['livekitMirrorRepository']=name
+    with self.assertRaisesRegex(ValueError,'LIVEKIT_INVALID_MIRROR'):host.ensure_livekit()
+   del cfg['livekitMirrorRepository']
+   host.ensure_livekit()
+   self.assertEqual(host.livekit.docker,['/usr/bin/docker'])
+   self.assertEqual(host.livekit.image,m.livekit.IMAGE)
+ def test_backup_never_writes_bytecode_into_the_immutable_worker(self):
+  with tempfile.TemporaryDirectory() as d:
+   host=m.Host({},d,d)
+   with patch.object(host,'run',return_value=b'{}') as run:
+    host.hook('backupCommand',{},Path(d))
+    self.assertEqual(run.call_args.args[0][1:3],['-I','-B'])
  def test_stopping_writers_never_stops_local_database(self):
   for env in ('devapp','cn','us'):
    with self.subTest(env=env),tempfile.TemporaryDirectory() as d:

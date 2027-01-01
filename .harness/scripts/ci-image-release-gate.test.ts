@@ -1,4 +1,4 @@
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 import {expect,it} from 'vitest';
@@ -10,6 +10,23 @@ it('all manual targets use the same artifact and installed-host gate',()=>{
  expect(w.jobs.deploy.if).toContain("github.event_name == 'workflow_dispatch'");
  expect(w.jobs.deploy.if).not.toContain("target == 'devapp'");
  expect(w.jobs.deploy.steps.at(-1).run).toContain('/usr/local/bin/workspacex-image-release');
+});
+
+it('rejects stale or failing release workers before the privileged call',()=>{
+ const {deploy}=parse(readFileSync('.github/workflows/image-release.yml','utf8')).jobs;
+ const check=deploy.steps.at(-2).run;
+ expect(check).not.toMatch(/\bsudo\b/);
+ const probe='/usr/local/bin/workspacex-image-release --check-livekit-support';
+ expect(check).toContain(probe);
+ for(const [command,success] of [
+   ['printf wsx-unified-livekit-v1',true],
+   ['printf wsx-unified-livekit-v1-fake',false],
+   ['printf wsx-unified-livekit-v1 && exit 1',false],
+   ['false',false],
+ ] as const){
+   const result=spawnSync('bash',['-c',check.replace(probe,command)]);
+   expect(result.status===0).toBe(success);
+ }
 });
 
 import {assertReleaseSource} from './ci-devapp-integration-gate.mjs';

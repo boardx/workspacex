@@ -10,6 +10,8 @@ class Adapter:
  def prepare(self,tag,attempt):self.call('prepare');return {'tag':tag,'images':{'api':'new'}}
  def baseline(self,attempt):self.call('baseline');return {'tag':'old','images':{'api':'old'}}
  def plan(self,candidate,attempt):self.call('plan');return {'status':'PENDING' if self.pending else 'COMPLETE'}
+ def ensure_livekit(self):self.call('livekit');return 'reused'
+ def check_livekit(self):self.call('livekit-recheck')
  def backup(self,attempt):self.call('backup')
  def migrate(self,candidate,attempt):self.call('migrate');return {'status':'COMPLETE'}
  def stop(self,baseline):self.call('stop')
@@ -36,21 +38,29 @@ class Releases(unittest.TestCase):
   for env in ['devapp','cn','us']:
    with self.subTest(env=env),tempfile.TemporaryDirectory() as d:
     a=Adapter();r=self.run_release(a,Path(d));self.assertEqual(r['status'],'SUCCEEDED')
-    self.assertEqual(a.events,['prepare','baseline','plan','stop','backup','migrate','start','verify_new'])
+    self.assertEqual(a.events,['prepare','baseline','plan','livekit','stop','backup','migrate','livekit-recheck','start','verify_new'])
     state=json.loads((Path(d)/'current/release.json').read_text());self.assertEqual(state['tag'],'new')
     self.assertEqual(json.loads((Path(d)/'previous/release.json').read_text())['tag'],'old')
  def test_no_pending_sql_skips_backup_stop_and_migration(self):
   with tempfile.TemporaryDirectory() as d:
-   a=Adapter(pending=False);self.run_release(a,Path(d));self.assertNotIn('backup',a.events);self.assertNotIn('stop',a.events)
+   a=Adapter(pending=False);self.run_release(a,Path(d))
+   self.assertEqual(a.events,['prepare','baseline','plan','livekit','start','verify_new'])
+ def test_failed_livekit_keeps_old_application_and_no_interrupted_release(self):
+  for pending in (False,True):
+   with self.subTest(pending=pending),tempfile.TemporaryDirectory() as d:
+    a=Adapter(fail='livekit',pending=pending);r=self.run_release(a,Path(d))
+    self.assertEqual(a.events,['prepare','baseline','plan','livekit'])
+    self.assertEqual((r['status'],r['stage'],r['database']),('FAILED','livekit','UNCHANGED'))
+    self.assertFalse((Path(d)/'log/active.json').exists())
  def test_preflight_failure_keeps_live_service(self):
-  for stage in ['prepare','baseline','plan']:
+  for stage in ['prepare','baseline','plan','livekit']:
    with self.subTest(stage=stage),tempfile.TemporaryDirectory() as d:
     a=Adapter(fail=stage);r=self.run_release(a,Path(d));self.assertEqual(r['status'],'FAILED');self.assertNotIn('stop',a.events);self.assertNotIn('rollback',a.events)
  def test_failure_after_stop_restores_old_and_preserves_database_outcome(self):
-  for stage in ['backup','migrate','start','verify_new']:
+  for stage in ['backup','migrate','livekit-recheck','start','verify_new']:
    with self.subTest(stage=stage),tempfile.TemporaryDirectory() as d:
     a=Adapter(fail=stage);r=self.run_release(a,Path(d));self.assertEqual(r['status'],'ROLLED_BACK');self.assertIn('verify_old',a.events)
-    self.assertFalse((Path(d)/'current/release.json').exists());self.assertEqual(r['database'],'COMPLETE' if stage in ['start','verify_new'] else 'UNCHANGED' if stage=='backup' else 'RECONCILE_REQUIRED')
+    self.assertFalse((Path(d)/'current/release.json').exists());self.assertEqual(r['database'],'COMPLETE' if stage in ['livekit-recheck','start','verify_new'] else 'UNCHANGED' if stage=='backup' else 'RECONCILE_REQUIRED')
  def test_failed_rollback_is_not_success(self):
   class Broken(Adapter):
    def start(self,v):self.call('start');raise RuntimeError('private details')

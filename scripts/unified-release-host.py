@@ -8,6 +8,8 @@ import argparse,contextlib,fcntl,importlib.util,json,os,re,signal,subprocess,sys
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
 
+CANONICAL_LOCKS={'devapp':'/run/workspacex-devapp-deploy.lock','cn':'/var/lib/workspacex-cn/runtime/release.lock','us':'/run/workspacex-selfhost-deploy.lock'}
+
 def module(name):
  spec=importlib.util.spec_from_file_location(name.replace('-','_'),HERE/(name+'.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 configuration=module('unified-release-config');process=module('unified-release-process');core=module('unified-release');consumer=module('deploy-registry-images');engine=consumer.engine;registry=consumer.registry
@@ -15,9 +17,21 @@ configuration=module('unified-release-config');process=module('unified-release-p
 def need(ok,code):
  if not ok:raise ValueError(code)
 
+livekit=module('unified-release-livekit')
+
 class Host:
  def __init__(self,config,root,docker_config):
   self.c=config;self.root=Path(root);self.auth=Path(docker_config);self.docker=config.get('docker','/usr/bin/docker');self.d=engine.Docker(self.docker);self.attempt=None
+ def ensure_livekit(self):
+  mirror=self.c.get('livekitMirrorRepository')
+  if mirror is not None:
+   need(isinstance(mirror,str) and re.fullmatch(r'[a-z0-9]+(?:[._-][a-z0-9]+)*',mirror)
+        and registry.PREFIX.fullmatch(self.c['registryPrefix']),'LIVEKIT_INVALID_MIRROR')
+   mirror=self.c['registryPrefix']+'/'+mirror
+  self.livekit=livekit.Service(self.root,self.docker,process.run,consumer.trusted,mirror,self.auth)
+  return self.livekit.ensure()
+ def check_livekit(self):
+  self.livekit.check()
  def run(self,args,timeout=120,output=False,allow_failure=False):
   # Command output is private: SQL errors and Compose diagnostics may contain secrets.
   if output:
@@ -65,7 +79,7 @@ class Host:
   baseline=json.loads(consumer.trusted(self.c['baselineFile'],private=True).read_bytes());self.verify(baseline);self.verify_config(baseline);return baseline
  def hook(self,name,candidate,attempt,mode=None):
   worker='wsx-unified-'+uuid.uuid4().hex
-  command=self.migration_command(candidate,mode,worker) if name=='migrationCommand' else [sys.executable,str(HERE/'unified-release-backup.py')]
+  command=self.migration_command(candidate,mode,worker) if name=='migrationCommand' else [sys.executable,'-I','-B',str(HERE/'unified-release-backup.py')]
   try:
    result=json.loads(self.run(command,timeout=self.c.get('migrationTimeoutSeconds',900),output=True,allow_failure=True))
   finally:
@@ -149,8 +163,7 @@ def main():
  for sig in (signal.SIGTERM,signal.SIGINT):signal.signal(sig,cancelled)
  os.umask(0o077);root=Path('/srv/workspacex');core.layout(root)
  cfg=json.loads(consumer.trusted(root/'config/release.json',private=True).read_bytes());need(cfg['environment']==args.environment,'WRONG_HOST_ENVIRONMENT')
- canonical={'devapp':'/run/workspacex-devapp-deploy.lock','cn':'/var/lib/workspacex-cn/runtime/release.lock','us':'/run/workspacex-selfhost-deploy.lock'}
- need(cfg['lockFile']==canonical[args.environment],'CANONICAL_LOCK_REQUIRED')
+ need(cfg['lockFile']==CANONICAL_LOCKS[args.environment],'CANONICAL_LOCK_REQUIRED')
  with open(consumer.trusted(cfg['lockFile'],private=True),'r') as lock:
   fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
   runtime=consumer.trusted(os.environ['RUNTIME_DIRECTORY'],directory=True,private=True)
