@@ -1,5 +1,5 @@
 import { legacyInterviewEvidence } from './legacyInterview';
-import { testProgress, type TestCard } from './testWorkflow';
+import { testProgress, type TestCard } from './testProgress';
 import type { Step4Stage } from './step4Rounds';
 import type { InterviewRecord, StepState } from './types';
 
