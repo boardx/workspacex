@@ -1,10 +1,12 @@
 // One QA-created devapp meeting, two isolated guest contexts. Never log Playwright
 // exceptions, invitation URLs, storage, request bodies, browser output or images.
+import { randomBytes } from "node:crypto";
 import { chromium } from "playwright-core";
 import { execFileSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ORIGIN, readQaCredentials } from "../../e2e/support/devapp-aidt-auth-readonly.mjs";
 
+const scenario = process.env.MEETING_V2_SCENARIO || "preview";
 const presets = ["designer", "host", "architect"];
 const home = ORIGIN + "/workspace/meetings";
 const stage = (page) => page.getByTestId("meeting-stage");
@@ -176,6 +178,25 @@ function instrument() {
 async function preview(page, index) {
   const started = Date.now();
   const lobby = page.getByTestId("meeting-lobby");
+  if (!index && scenario === "preview") {
+    step = "preview controls";
+    const chooser = lobby.locator(".ax-chooser select");
+    const original = await chooser.inputValue();
+    await lobby.getByLabel("下一个形象").click();
+    if (await chooser.inputValue() === original) throw new Error();
+    await lobby.getByLabel("上一个形象").click();
+    if (await chooser.inputValue() !== original) throw new Error();
+    const title = lobby.getByLabel("会议主题", { exact: true });
+    const initialTitle = await title.inputValue();
+    await title.fill("V2 QA");
+    await lobby.getByText("恢复默认主题").click();
+    if (await title.inputValue() !== initialTitle) throw new Error();
+    const canvas = lobby.locator(".ax-portrait canvas");
+    await canvas.press("ArrowRight");
+    if (await canvas.getAttribute("data-turn") !== "0.2") throw new Error();
+    await lobby.getByText("回正", { exact: true }).click();
+    if (await canvas.getAttribute("data-turn") !== "0") throw new Error();
+  }
   step = "select avatar " + index;
   await lobby.locator(".ax-chooser select").selectOption(presets[index]);
   step = "render avatar " + index;
@@ -238,6 +259,9 @@ async function waitMedia(pages, shared) {
 }
 
 async function verify(browsers) {
+  if (!["preview", "password", "appearance", "presentation", "mobile"].includes(scenario)) throw new Error();
+  console.log("V2 scenario", scenario);
+  const password = scenario === "password" ? randomBytes(9).toString("hex") : undefined;
   step = "QA credentials";
   const credentials = readQaCredentials();
   const pages = [];
@@ -250,7 +274,10 @@ async function verify(browsers) {
     ] });
     browsers.push(browser);
     const page = await browser.newPage({
-      locale: "zh-CN", viewport: { width: 1100, height: 780 }, serviceWorkers: "block",
+      locale: "zh-CN", serviceWorkers: "block",
+      viewport: scenario === "mobile" && i
+        ? (i === 1 ? { width: 360, height: 740 } : { width: 320, height: 568 })
+        : { width: 1100, height: 780 },
       permissions: ["camera", "microphone"],
       // Freeze idle blinking and head turns before taking the synthetic camera
       // reference. The input still moves, and we require real inference on it.
@@ -281,6 +308,11 @@ async function verify(browsers) {
   step = "open V2";
   await host.getByTestId("open-quick-v2").click();
   await preview(host, 0);
+  if (password) {
+    step = "protect meeting";
+    await host.getByTestId("meeting-password-toggle").click();
+    await host.getByTestId("meeting-password").fill(password);
+  }
   let meetingId;
   try {
     step = "create V2";
@@ -314,6 +346,15 @@ async function verify(browsers) {
         await second.getByTestId("guest-preview").click();
       }
       await preview(guest, index);
+      if (password) {
+        step = "password gate " + index;
+        const secret = guest.getByTestId("meeting-password");
+        await secret.waitFor();
+        if (!await guest.getByTestId("join-meeting").isDisabled() || await secret.getAttribute("type") !== "password") throw new Error();
+        await secret.fill(password);
+      } else {
+        await guest.getByText("本场免密码", { exact: false }).waitFor();
+      }
       step = "join guest " + index;
       await guest.getByTestId("join-meeting").click();
       await stage(guest).waitFor();
@@ -321,6 +362,35 @@ async function verify(browsers) {
     }
     step = "audio and motion";
     await waitMedia(pages, false);
+    if (scenario === "appearance") {
+      step = "confirm and receive new avatar";
+      await host.getByTestId("meeting-avatar").click();
+      const modal = host.getByRole("dialog", { name: "更换数字人形象" });
+      const select = modal.locator("select");
+      const alternate = await select.locator("option").evaluateAll((items, used) =>
+        items.map(item => item.value).find(id => !used.includes(id)), presets);
+      if (!alternate) throw new Error();
+      await select.selectOption(alternate);
+      await modal.getByText("取消", { exact: true }).click();
+      await waitPortraits(pages);
+      await host.getByTestId("meeting-avatar").click();
+      await select.selectOption(alternate);
+      await modal.getByText("应用形象").click();
+      presets[0] = alternate;
+      await waitPortraits(pages);
+    }
+    if (scenario === "mobile") {
+      step = "mobile controls";
+      for (const guest of [first, second]) {
+        const fits = await guest.getByTestId("meeting-end").evaluate(button => {
+          const rect = button.getBoundingClientRect();
+          return rect.left >= 0 && rect.top >= 0 && rect.bottom <= innerHeight && rect.right <= innerWidth;
+        });
+        if (!fits) throw new Error();
+        await guest.getByTestId("meeting-end").click();
+        await guest.getByText("留在会议", { exact: true }).click();
+      }
+    }
     step = "share screen";
     await host.getByTestId("meeting-share").click();
     const before = await waitMedia(pages, true);
@@ -335,12 +405,27 @@ async function verify(browsers) {
           end.audio.some((n, j) => n <= start.audio[j]) || end.sound.some((n, j) => n <= start.sound[j]) ||
           (i && (end.motion <= start.motion || end.frames <= start.frames))) throw new Error();
     }
+    if (scenario === "presentation") {
+      step = "switch presenter and zoom";
+      const tools = first.getByTestId("meeting-sharing");
+      await tools.getByText("查看形象").click();
+      await tools.getByText("查看共享").click();
+      await tools.getByLabel("放大共享画面").click();
+      await tools.getByText("125%").waitFor();
+      await first.keyboard.press("Alt+0");
+      await tools.getByText("100%").waitFor();
+      await host.getByTestId("meeting-end").click();
+      await host.getByText(/你正在共享屏幕/).waitFor();
+      await host.getByText("留在会议", { exact: true }).click();
+      await waitMedia(pages, true);
+    }
     step = "stop sharing";
     await host.getByTestId("meeting-share").click();
     await Promise.all(pages.map(p => p.locator('.mt-tile[data-sharing="true"]').waitFor({ state: "detached" })));
     await waitMedia(pages, false);
     step = "end meeting";
     await host.getByTestId("meeting-end").click();
+    if (await host.getByTestId("meeting-leave").count()) throw new Error();
     await host.getByTestId("end-for-all").click();
     await Promise.all(pages.map(p => stage(p).waitFor({ state: "detached" })));
     meetingId = undefined;

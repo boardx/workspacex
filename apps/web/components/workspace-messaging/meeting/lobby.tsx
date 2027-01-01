@@ -76,6 +76,7 @@ export function Lobby({
   const password = useMeetingPassword(
     intent.expectedId ? "join" : intent.planId ? "launch" : "create",
     intent.passwordRequired,
+    intent.avatarV2,
   );
   const [preset, setPreset] = React.useState("architect");
   const mode = intent.avatarV2 ? "数字人会议" : intent.mode === "video" ? "视频会议" : "语音会议";
@@ -100,6 +101,12 @@ export function Lobby({
   const [quality, setQuality] = React.useState<CameraQuality>(source.avatarV2 ? "economy" : "hd");
   const [adjusting, setAdjusting] = React.useState(false);
   const [copyStatus, setCopyStatus] = React.useState("");
+  const codeText = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    if (!copyStatus || !intent.avatarV2) return;
+    const timer = setTimeout(() => setCopyStatus(""), 2800);
+    return () => clearTimeout(timer);
+  }, [copyStatus, intent.avatarV2]);
   const [tested, setTested] = React.useState(false);
   const [camera] = React.useState(() => new MeetingCamera());
   const video = React.useSyncExternalStore(camera.subscribe, camera.snapshot, camera.snapshot);
@@ -194,6 +201,7 @@ export function Lobby({
       await navigator.clipboard.writeText(meetingCode(codeId).replaceAll(" ", ""));
       setCopyStatus("已复制");
     } catch {
+      if (codeText.current) window.getSelection()?.selectAllChildren(codeText.current);
       setCopyStatus("请手动复制");
     }
   };
@@ -248,12 +256,12 @@ export function Lobby({
       close={() => !busy && close()}
       wide
     >
-      <div className="mp-lobby-body" data-testid="meeting-lobby">
+      <div className="mp-lobby-body" data-testid="meeting-lobby" data-avatar={intent.avatarV2}>
         <div>
           <div className="mp-preview">
             {intent.avatarV2 ? (
               <React.Suspense fallback={<span className="mp-initial">{initials(previewName)}</span>}>
-                <AvatarPreview camera={camera} preset={preset} name={previewName} />
+                <AvatarPreview mic={!!mic} camera={camera} preset={preset} name={previewName} />
               </React.Suspense>
             ) : video.track ? (
               <MeetingVideo track={video.track} mirror={mirror} mine share={false} />
@@ -263,7 +271,7 @@ export function Lobby({
                 <span>{video.pending === "camera" ? "等待摄像头授权…" : "摄像头已关闭"}</span>
               </div>
             )}
-            <span className="mp-self">{previewName}（我）</span>
+            <span className="mp-self" title={previewName}>{previewName}（我）</span>
             {!intent.avatarV2 && cam && (
               <button
                 type="button"
@@ -286,6 +294,7 @@ export function Lobby({
                 onClick={() => void toggle("audio")}
               >
                 {mic ? <Mic /> : <MicOff />}
+                {intent.avatarV2 && (mic ? "静音" : "开麦")}
               </button>
               <button
                 data-testid="lobby-cam"
@@ -297,6 +306,7 @@ export function Lobby({
                 onClick={() => void toggle("video")}
               >
                 {cam ? <Camera /> : <VideoOff />}
+                {intent.avatarV2 && (cam ? "关闭动捕" : "开启动捕")}
               </button>
             </div>
           </div>
@@ -378,7 +388,10 @@ export function Lobby({
               ))}
             </div>
           )}
-          <label>
+          {intent.avatarV2 && readOnly ? <div className="ax-guest-title">
+            <span>会议主题</span>
+            <strong>{title}</strong>
+          </div> : <label>
             会议主题{readOnly ? "（只读）" : !quick && "（必填）"}
             {!readOnly && <span className="mp-title-count">
               {quick && draft === undefined ? "会中可改名" : title.length + "/160"}
@@ -396,11 +409,15 @@ export function Lobby({
               readOnly={readOnly}
               disabled={busy}
             />
-          </label>
+          </label>}
+          {intent.avatarV2 && !readOnly && draft !== undefined && draft !== defaultTitle && (
+            <button type="button" className="ax-restore" disabled={busy} onClick={() => setTitle(undefined)}>恢复默认主题</button>
+          )}
           {invalid && <span role="alert" className="mp-warning" id={id + "-title"}>请输入会议主题，不能只填空格。</span>}
           {codeId && (
             <div className="mp-code-copy">
-              <p data-testid="lobby-meeting-code" className="mp-meeting-code">会议号　{meetingCode(codeId)}</p>
+              <p data-testid="lobby-meeting-code" className="mp-meeting-code">会议号　{intent.avatarV2
+                ? <bdi ref={codeText}>{meetingCode(codeId)}</bdi> : meetingCode(codeId)}</p>
               <button data-testid="lobby-code-copy" aria-label="复制会议号" onClick={() => void copyCode()}>
                 <Copy size={14} /> <span aria-live="polite">{copyStatus || "复制"}</span>
               </button>
@@ -421,12 +438,24 @@ export function Lobby({
               disabled={busy}
               aria-invalid={invalidName}
               aria-describedby={invalidName ? id + "-name-error" : undefined}
+              onFocus={intent.avatarV2 && nameDraft === undefined ? e => e.currentTarget.select() : undefined}
+              onBlur={intent.avatarV2 ? () => {
+                if (nameDraft !== undefined) setNameDraft(nameDraft.trim() || undefined);
+              } : undefined}
+              onKeyDown={intent.avatarV2 && password.enabled ? e => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  password.focus();
+                }
+              } : undefined}
               onChange={(event) => setNameDraft(event.target.value)}
             />
             {invalidName && <span role="alert" className="mp-warning" id={id + "-name-error"}>
               请使用可见文字，或恢复默认称呼。
             </span>}
           </div>
+          {intent.avatarV2 && intent.expectedId && !password.enabled &&
+            <p className="ax-access">本场免密码，确认后即可入会。</p>}
           {password.render(busy)}
           {!intent.expectedId && !intent.roomId && !password.enabled && <p>{meetingAccess}，不会自动发送邀请。</p>}
           {quick && inviteRoomId && (
@@ -462,7 +491,9 @@ export function Lobby({
           )}
           {guestLogin ? <div className="mg-identity">
             <strong>以 {previewName} 加入会议</strong>
-            <p>访客可参与音视频和屏幕共享。需要转录自己的发言或查看会后报告，请先登录。</p>
+            <p>{intent.avatarV2
+              ? "访客可使用数字人、语音和屏幕共享。摄像头画面保留在本机，转录和会后报告需要登录。"
+              : "访客可参与音视频和屏幕共享。需要转录自己的发言或查看会后报告，请先登录。"}</p>
             <a href={guestLogin} data-testid="guest-login">登录参会</a>
           </div> : <>
           <div className="mp-setting-line">
@@ -494,7 +525,8 @@ export function Lobby({
           该账号已在会中。访客入会时麦克风和摄像头关闭，不开启转录，不影响原设备。
         </div> : <span aria-live="polite">
           <LockKeyhole size={14} />
-          {intent.avatarV2 ? (mic ? "开麦" : "静音") + (cam ? " · 表情捕捉已开启" : " · 表情捕捉已关闭")
+          {intent.avatarV2 && password.blocked ? (intent.expectedId ? "请先输入有效的入会密码" : "请设置 4 至 32 位入会密码")
+            : intent.avatarV2 ? (mic ? "开麦" : "静音") + (cam ? " · 表情捕捉已开启" : " · 表情捕捉已关闭")
             : !mic && !cam ? "静音且关闭视频入会，会中可开启"
             : (mic ? "开麦" : "静音") + " · " + (cam ? "开启视频" : "关闭视频") + "入会"}
           {record && (mic ? " · 转录已开启" : " · 开麦后转录")}
@@ -508,7 +540,7 @@ export function Lobby({
           disabled={blocked}
           onClick={() => void enter()}
         >
-          {joining === "account" ? "正在加入…" : duplicate ? "账号重试" : video.pending === "background" ? "准备背景中…" : requesting ? "等待设备授权…" : adjusting ? "调整画质中…" : intent.expectedId ? "加入会议" : quick ? "确定开会" : "开始会议"}
+          {joining === "account" ? "正在加入…" : duplicate ? "账号重试" : video.pending === "background" ? "准备背景中…" : requesting ? "等待设备授权…" : adjusting ? "调整画质中…" : intent.expectedId ? "加入会议" : intent.avatarV2 ? "创建并加入" : quick ? "确定开会" : "开始会议"}
         </button>
         {duplicate && (
           <button className="mp-primary" type="button" data-testid="join-as-guest" disabled={blocked} onClick={() => void enter(true)}>

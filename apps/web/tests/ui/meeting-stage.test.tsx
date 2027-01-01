@@ -56,6 +56,22 @@ function setup() {
   return { state, rename, moderate, retryConnections, container, unmount, update: (mini = false) => rerender(view(mini)) };
 }
 
+it("V2 没有可接任成员时不显示仅我离开，保留结束和取消", () => {
+  const { state, update } = setup();
+  state.session.avatarV2 = true;
+  state.session.participants[1]!.userId = "meeting-guest-test";
+  update();
+  fireEvent.click(screen.getByTestId("meeting-end"));
+  expect(screen.queryByTestId("meeting-leave")).toBeNull();
+  expect(screen.getByTestId("end-for-all")).toBeEnabled();
+  expect(screen.getByText(/没有其他登录成员/)).toBeTruthy();
+  fireEvent.click(screen.getByText("留在会议"));
+  state.session.participants[1]!.userId = "b";
+  update();
+  fireEvent.click(screen.getByTestId("meeting-end"));
+  expect(screen.getByTestId("meeting-leave")).toHaveTextContent("仅我离开");
+});
+
 function voiceStage() {
   vi.useFakeTimers();
   vi.stubGlobal("MediaStream", class {

@@ -25,6 +25,7 @@ export interface MeetingMediaState {
   reconnectNeeded?: boolean;
   background?: VideoBackground["kind"];
   cameraPending?: boolean;
+  screenPending?: boolean;
   deviceErrors?: Partial<Record<"mic" | "cam", string>>;
 }
 
@@ -158,6 +159,7 @@ export class MeetingMedia {
   readonly avatar?: AvatarMotion;
   private local = new MediaStream();
   private localScreen?: MediaStream;
+  private screenPending = false;
   private error: string | null = null;
   private disposed = false;
 
@@ -285,6 +287,7 @@ export class MeetingMedia {
   }
 
   setShare(enabled: boolean): Promise<void> {
+    if (this.avatar && enabled && this.screenPending) return Promise.resolve();
     return this.capture("screen", enabled);
   }
 
@@ -371,7 +374,7 @@ export class MeetingMedia {
       local: this.local, remote: new Map(this.remote), mic: !!this.devices.mic,
       localScreen: this.localScreen, remoteScreens: new Map(this.remoteScreens), legacyScreenIds,
       cam: !!track, background: background.kind, cameraPending: !!pending,
-      sharing: !!this.devices.screen, error: this.error ?? (failures.length ? warning : null),
+      sharing: !!this.devices.screen, screenPending: this.screenPending, error: this.error ?? (failures.length ? warning : null),
       reconnectNeeded: failures.length > 0,
       deviceErrors: { ...this.deviceErrors, cam: error },
     });
@@ -434,12 +437,17 @@ export class MeetingMedia {
     if (this.disposed) return;
     const request = ++this.requests[kind];
     const previous = this.devices[kind];
+    if (kind === "screen" && !enabled) this.screenPending = false;
     if (enabled) {
       if (previous && !deviceId) return;
       let track: MediaStreamTrack | undefined;
       try {
         let display: MediaStream | undefined;
         if (kind === "screen") {
+          if (this.avatar) {
+            this.screenPending = true;
+            this.emit();
+          }
           display = await navigator.mediaDevices.getDisplayMedia(meetingScreenCapture);
           track = takeCaptureTrack(display, "video");
         } else {
@@ -451,12 +459,14 @@ export class MeetingMedia {
         }
         if (kind === "screen" && "contentHint" in track) track.contentHint = "detail";
         if (kind !== "screen") delete this.deviceErrors[kind];
+        if (kind === "screen") this.screenPending = false;
         this.adopt(kind, track, display);
       } catch (error) {
         track?.stop();
         if (!this.disposed && request === this.requests[kind]) {
           const reason = error instanceof DOMException ? error.name : "";
           if (kind === "screen") {
+            this.screenPending = false;
             // The picker can use NotAllowedError for both rejection and dismissal.
             this.error = reason === "AbortError" ? null : reason === "NotAllowedError"
               ? "未开始共享。如需演示，请重新选择要共享的窗口或检查屏幕录制权限。"

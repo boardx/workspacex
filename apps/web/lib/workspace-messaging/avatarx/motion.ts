@@ -35,7 +35,19 @@ export class AvatarMotion {
   private local?: Sample;
   private sequence = 0;
 
-  constructor(readonly selfId: string, readonly preset: string) {}
+  constructor(readonly selfId: string, private selected: string) {}
+
+  get preset() { return this.selected; }
+
+  setPreset(value: string) {
+    if (value === this.selected || !/^[a-z_]{1,32}$/.test(value)) return;
+    this.selected = value;
+    for (const { appearance } of this.peers.values()) {
+      if (appearance.readyState === "open") {
+        try { appearance.send(value); } catch { /* A reconnect announces the current preset. */ }
+      }
+    }
+  }
 
   nextSequence() {
     return this.sequence++ & 0xffff;
@@ -55,7 +67,7 @@ export class AvatarMotion {
       };
       appearance.onmessage = ({ data }) => {
         // Only a preset key from our local catalogue, never a URL or a model.
-        if (!peer.preset && typeof data === "string" && /^[a-z_]{1,32}$/.test(data)) peer.preset = data;
+        if (typeof data === "string" && /^[a-z_]{1,32}$/.test(data)) peer.preset = data;
       };
       motion.binaryType = "arraybuffer";
       motion.onmessage = ({ data }) => {

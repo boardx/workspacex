@@ -70,6 +70,8 @@ test("V2 双人 WebRTC 发送语音、形象和动作，不发布相机，屏幕
       await wait("双向语音", async () => await inbound("audio") === 2);
       const remote = () => b.avatar!.read("alice", performance.now());
       await wait("双向形象", () => remote().preset === "designer" && a.avatar!.read("bob", performance.now()).preset === "host");
+      a.avatar!.setPreset("architect");
+      await wait("会中更换形象", () => remote().preset === "architect");
       const bytes = new Uint8Array(58);
       bytes.set([0xa2, 1, 0, 128, 128, 128]);
       bytes[6 + 25] = 255;
