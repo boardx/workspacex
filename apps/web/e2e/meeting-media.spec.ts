@@ -1,8 +1,9 @@
 import { createRequire } from "node:module";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { MeetingMediaState } from "../lib/workspace-messaging/meeting-media";
 import type { WorkspaceMessagingEvent, YjsConnectionState } from "../lib/workspace-messaging/yjs-client";
+import { openRelay } from "../scripts/meeting-load/relay";
 
 test.use({
   launchOptions: {
@@ -10,7 +11,7 @@ test.use({
   },
 });
 
-test("三人会议按名单和会次互传真实音视频，支持晚入会、切换设备、共享及重连", async ({ page }) => {
+async function installMedia(page: Page) {
   const require = createRequire(path.resolve(__dirname, "../package.json"));
   const { build } = require(require.resolve("esbuild", { paths: [require.resolve("tsx")] }));
   const result = await build({
@@ -24,6 +25,10 @@ test("三人会议按名单和会次互传真实音视频，支持晚入会、�
   await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: "<main />" }));
   await page.goto("http://127.0.0.1/");
   await page.addScriptTag({ content: result.outputFiles[0].text });
+}
+
+test("三人会议按名单和会次互传真实音视频，支持晚入会、切换设备、共享及重连", async ({ page }) => {
+  await installMedia(page);
   const { quality, ...observed } = await page.evaluate(async () => {
     const { MeetingMedia } = (window as unknown as { meeting: typeof import("../lib/workspace-messaging/meeting-media") }).meeting;
     // Accelerate only quality samples. Keep signaling, real RTP and the audio worklet on wall time.
@@ -254,4 +259,126 @@ test("三人会议按名单和会次互传真实音视频，支持晚入会、�
     ignored: true, traffic: { audio: 6, video: 6 }, isolated: true, switched: true, preserved: true, sharing: true,
     restored: true, stable: true, removed: true, released: true,
   });
+});
+
+test("模拟跨网直连受阻后重试共享，通过 TURN 恢复双向音视频和单向共享", async ({ page }) => {
+  test.skip(!process.env.TURN_SERVER_BIN, "设置 TURN_SERVER_BIN 指向本机 coturn 的 turnserver 后运行");
+  await installMedia(page);
+  const relay = await openRelay({ includeTcp: true });
+  try {
+    const evidence = await page.evaluate(async (servers) => {
+      const { MeetingMedia } = (window as unknown as { meeting: typeof import("../lib/workspace-messaging/meeting-media") }).meeting;
+      const pcs: RTCPeerConnection[] = [];
+      window.RTCPeerConnection = class extends RTCPeerConnection {
+        constructor(config?: RTCConfiguration) {
+          // Observe the application's own policy, never force relay in the test.
+          super(config);
+          pcs.push(this);
+        }
+      };
+      const states = new Map<string, MeetingMediaState>();
+      const listeners = new Map<string, (event: WorkspaceMessagingEvent) => void>();
+      function member(selfId: "host" | "viewer") {
+        return new MeetingMedia({
+          roomId: "room", meetingId: "call", selfId,
+          iceServers: async (refresh) => refresh ? servers[selfId] : [],
+          onChange: (state) => states.set(selfId, state),
+          client: {
+            connectionState: "connected",
+            onState: () => () => {},
+            onEvent(listener) {
+              listeners.set(selfId, listener);
+              return () => listeners.delete(selfId);
+            },
+            sendHuddleSignal(roomId, signalType, payload, target) {
+              // Simulate isolated networks. Signaling works, but only relayed
+              // candidates can reach the other side, including in bundled SDP.
+              const candidate = payload.candidate as RTCIceCandidateInit | undefined;
+              if (candidate && !candidate.candidate?.includes(" typ relay ")) return;
+              const data = structuredClone(payload);
+              if (typeof data.sdp === "string") data.sdp = data.sdp.replace(/^a=candidate:(?!.* typ relay ).*\r?\n/gm, "");
+              setTimeout(() => listeners.get(target!)?.({
+                type: "huddle-signal", roomId, signalType, payload: data, fromUserId: selfId,
+              }), 0);
+            },
+          },
+        });
+      }
+      async function wait(label: string, check: () => boolean | Promise<boolean>) {
+        const end = Date.now() + 8000;
+        while (!await check()) {
+          if (Date.now() > end) throw new Error(label);
+          await new Promise((resolve) => setTimeout(resolve, 80));
+        }
+      }
+      const host = member("host"), viewer = member("viewer");
+      const devices = () => navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      const screen = () => states.get("viewer")?.remoteScreens?.get("host")?.getVideoTracks()[0];
+      try {
+        await host.start(await devices(), ["host"]);
+        await host.setShare(true);
+        await viewer.start(await devices(), ["viewer", "host"], ["host"]);
+        host.syncPeers(["viewer", "host"]);
+        await wait("完成首轮信令协商", () => pcs.length === 2 && pcs.every((pc) =>
+          pc.remoteDescription && pc.signalingState === "stable"));
+        if (screen() || pcs.some((pc) => pc.connectionState === "connected")) throw new Error("未阻断直连");
+        viewer.reconnectVideo("host", undefined, true);
+        await wait("共享恢复", () => !!screen() && !!states.get("host")?.remote.has("viewer") &&
+          pcs.filter((pc) => pc.connectionState === "connected").length === 2);
+        if (states.get("viewer")!.remote.get("host")?.getVideoTracks()[0] === screen()) {
+          throw new Error("摄像头与共享必须独立传输");
+        }
+        const active = pcs.filter((pc) => pc.connectionState === "connected");
+        const players = [
+          states.get("host")!.remote.get("viewer")!,
+          states.get("viewer")!.remote.get("host")!,
+          states.get("viewer")!.remoteScreens!.get("host")!,
+        ].map((stream) => {
+          const video = document.createElement("video");
+          video.autoplay = video.playsInline = true;
+          video.srcObject = stream;
+          document.body.append(video);
+          return video;
+        });
+        const sample = async () => Promise.all(active.map(async (pc) => {
+          const stats = await pc.getStats();
+          const rows = Array.from(stats.values());
+          const transport = rows.find((row) => row.type === "transport" && row.selectedCandidatePairId);
+          const pair = stats.get(transport?.selectedCandidatePairId);
+          const route = stats.get(pair?.localCandidateId);
+          const receiver = pc.getReceivers().some((r) => r.track === screen()) ? "viewer" : "host";
+          const incoming = states.get(receiver)?.remote.get(receiver === "viewer" ? "host" : "viewer");
+          const inbound = (track?: MediaStreamTrack) => rows.find((row) =>
+            row.type === "inbound-rtp" && track && row.trackIdentifier === track.id);
+          const audio = inbound(incoming?.getAudioTracks()[0]);
+          const camera = inbound(incoming?.getVideoTracks()[0]);
+          const share = receiver === "viewer" ? inbound(screen()) : undefined;
+          return {
+            receiver, route: route?.candidateType, protocol: route?.relayProtocol, policy: pc.getConfiguration().iceTransportPolicy,
+            samples: (audio?.totalSamplesReceived ?? 0) - (audio?.concealedSamples ?? 0),
+            camera: camera?.framesDecoded ?? 0, screen: share?.framesDecoded ?? 0,
+          };
+        }));
+        const first = await sample();
+        let last = first;
+        await wait("双向音视频和独立共享帧持续增长", async () => {
+          last = await sample();
+          return players.every((v) => v.videoWidth > 0 && !v.paused) &&
+            last.every((row, i) => row.samples > first[i]!.samples && row.camera >= first[i]!.camera + 3 &&
+              (row.receiver === "host" || row.screen >= first[i]!.screen + 3));
+        });
+        return { first, last };
+      } finally {
+        viewer.dispose();
+        host.dispose();
+      }
+    }, { host: relay.servers, viewer: relay.tcpServers });
+    await test.info().attach("meeting-recovery.json", { body: JSON.stringify(evidence), contentType: "application/json" });
+    expect(evidence.last).toEqual(expect.arrayContaining([
+      expect.objectContaining({ receiver: "host", policy: "relay", route: "relay", protocol: "udp" }),
+      expect.objectContaining({ receiver: "viewer", policy: "relay", route: "relay", protocol: "tcp" }),
+    ]));
+  } finally {
+    await relay.close();
+  }
 });

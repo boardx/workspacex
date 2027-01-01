@@ -166,6 +166,19 @@ it("同一席位的并发连接共用临时中继凭据，过期前重新获取�
   expect(await iceServers()).toBeUndefined();
 });
 
+it("强制中继重试会重新查询空配置，仍复用有效的席位凭据", async () => {
+  const { call } = setup(false);
+  const servers = [{ urls: ["turn:relay.test:3478"] }];
+  api.getMeetingIceServers.mockResolvedValueOnce({ iceServers: [], ttlSeconds: 0 })
+    .mockResolvedValue({ iceServers: servers, ttlSeconds: 3600 });
+  expect(await iceServers()).toEqual([]);
+  expect(await iceServers()).toEqual([]);
+  expect(await iceServers(true)).toEqual(servers);
+  expect(await iceServers(true)).toEqual(servers);
+  expect(api.getMeetingIceServers).toHaveBeenCalledTimes(2);
+  call.dispose();
+});
+
 it("中继请求超时或离会时中止请求，下一次连接可以重新获取", async () => {
   const { call } = setup(false);
   api.getMeetingIceServers.mockImplementation(() => pending());

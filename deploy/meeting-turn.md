@@ -15,3 +15,14 @@
 1. 在隔离测试环境分别关闭和开启中继，确认直连仍可用。只记录接口状态和返回的地址数量。
 2. 在测试浏览器临时限定 `iceTransportPolicy` 为 `relay`，分别测试 UDP、TCP 和已部署的 TLS 入口。检查两端 `getStats()` 中选中的候选类型，确认接收端音频字节和视频解码帧持续增加。正式客户端保留自动选路。
 3. 用真实手机在微信内和系统浏览器中分别入会，电脑和手机使用不同网络。验证切网、切到后台再返回、手动重连及离会。回环测试只能验证本机媒体路径。
+
+## 本地复现跨网故障
+
+在安装好 Chromium 与 coturn 的开发机上，从仓库根目录运行以下命令。
+
+```bash
+export TURN_SERVER_BIN="$(command -v turnserver)"
+test -x "$TURN_SERVER_BIN" && pnpm --filter web exec playwright test e2e/meeting-media.spec.ts --project=chromium
+```
+
+[浏览器用例](../apps/web/e2e/meeting-media.spec.ts)保留信令并阻断首轮直连。观看端在收不到共享时发起重新接收，断言两端选中的候选均为中继，分别使用 UDP 与 TCP 接入。检查双方有效音频样本、摄像头解码帧和观看端共享解码帧的增量。未指定二进制时跳过该用例。回环中继仅供隔离测试，禁止把允许回环目标的配置用于公网。

@@ -22,6 +22,7 @@ export interface MeetingMediaState {
   cam: boolean;
   sharing: boolean;
   error: string | null;
+  /** Per-peer telemetry for load tests. Never present it as a local error. */
   reconnectNeeded?: boolean;
   background?: VideoBackground["kind"];
   cameraPending?: boolean;
@@ -33,7 +34,7 @@ interface MeetingMediaOptions {
   camera?: MeetingCamera;
   avatarV2?: true;
   avatarPreset?: string;
-  iceServers?: () => Promise<RTCIceServer[] | undefined>;
+  iceServers?: (relayOnly?: boolean) => Promise<RTCIceServer[] | undefined>;
   client: Pick<WorkspaceYjsClient, "onEvent" | "onState" | "sendHuddleSignal" | "connectionState"> &
     Partial<Pick<WorkspaceYjsClient, "reconnectNow">>;
   roomId: string;
@@ -49,6 +50,8 @@ interface Peer {
   pc?: RTCPeerConnection;
   quality?: MeetingQuality;
   relayOnly: boolean;
+  hasRelay?: boolean;
+  retriedReception?: boolean;
   stalled?: boolean;
   confirmAfter?: number;
   retry?: number;
@@ -63,9 +66,7 @@ interface Peer {
 
 type Device = "mic" | "screen";
 type DeviceSnapshot = Pick<HuddleParticipant, "userId" | "muted" | "cameraOn" | "screenSharing">;
-const connectionError = "部分参会者的音视频连接中断，正在重连";
 const retryLimit = 2;
-const checkNetwork = "部分参会者的音视频未连接，请切换 Wi-Fi 或移动网络后重试。";
 
 // Some WebViews only expose ICE state. Prefer the aggregate state when
 // present, as ICE alone cannot confirm that DTLS has finished negotiating.
@@ -310,7 +311,9 @@ export class MeetingMedia {
     const peer = this.peers.get(id);
     const streams = share ? this.remoteScreens : this.remote;
     if (!peer || this.disposed || streams.get(id)?.getVideoTracks()[0] !== track) return;
-    this.restart(peer);
+    // The original route already failed to deliver frames. Try a relay
+    // immediately, or reopen all routes if this was a relay-only attempt.
+    this.restart(peer, 0, !peer.relayOnly);
   }
 
   retryConnections(manual = true): void {
@@ -322,7 +325,7 @@ export class MeetingMedia {
     if (manual && stalled.length && stalled.length === this.peers.size) {
       this.options.client.reconnectNow?.();
     }
-    for (const peer of stalled) this.restart(peer, 0, !!peer.stalled && !peer.relayOnly);
+    for (const peer of stalled) this.restart(peer, 0, !peer.relayOnly);
   }
 
   dispose(): void {
@@ -361,9 +364,6 @@ export class MeetingMedia {
 
   private emit() {
     if (this.disposed) return;
-    const failures = [...this.peers.values()].filter((peer) => peer.retries > 0 || peer.stalled);
-    const warning = failures.some((peer) => peer.stalled) ? "未收到部分参会者的音视频，请重试。"
-      : failures.some((peer) => peer.retries > retryLimit) ? checkNetwork : connectionError;
     const { track, background, error, pending } = this.camera.snapshot();
     const legacyScreenIds = new Set<string>();
     for (const id of this.sharingIds) {
@@ -374,8 +374,8 @@ export class MeetingMedia {
       local: this.local, remote: new Map(this.remote), mic: !!this.devices.mic,
       localScreen: this.localScreen, remoteScreens: new Map(this.remoteScreens), legacyScreenIds,
       cam: !!track, background: background.kind, cameraPending: !!pending,
-      sharing: !!this.devices.screen, screenPending: this.screenPending, error: this.error ?? (failures.length ? warning : null),
-      reconnectNeeded: failures.length > 0,
+      sharing: !!this.devices.screen, screenPending: this.screenPending, error: this.error,
+      reconnectNeeded: [...this.peers.values()].some((peer) => peer.retries > 0 || peer.stalled),
       deviceErrors: { ...this.deviceErrors, cam: error },
     });
   }
@@ -583,18 +583,18 @@ export class MeetingMedia {
     ]);
   }
 
-  private connect(id: string, retries = 0, relayOnly = false) {
+  private connect(id: string, retries = 0, relayOnly = false, retriedReception = false) {
     const peer: Peer = {
-      id, key: crypto.randomUUID(), pending: Promise.resolve(), ice: [], audio: false, video: false, retries, relayOnly,
+      id, key: crypto.randomUUID(), pending: Promise.resolve(), ice: [], audio: false, video: false, retries, relayOnly, retriedReception,
     };
     this.peers.set(id, peer);
     this.retry(peer, 12000, true);
     this.send(peer, "ready");
   }
 
-  private restart(peer: Peer, retries = 0, relayOnly = retries === 1) {
+  private restart(peer: Peer, retries = 0, relayOnly = retries === 1 && !peer.relayOnly) {
     this.close(peer);
-    this.connect(peer.id, retries, relayOnly);
+    this.connect(peer.id, retries, relayOnly, peer.retriedReception);
     this.emit();
   }
 
@@ -647,7 +647,15 @@ export class MeetingMedia {
           return tracks.length > 0 && tracks.every((track) => track.muted);
         },
         sync: () => this.send(peer, "ready"),
-        stalled: (value) => {
+        stalled: (value, neverReceived) => {
+          // A selected ICE pair alone is not evidence of incoming media.
+          // Retry a silent initial path once. Never reset a working audio
+          // path because a presentation is static or a camera is paused.
+          if (value && neverReceived && !peer.relayOnly && peer.hasRelay && !peer.retriedReception) {
+            peer.retriedReception = true;
+            this.restart(peer, 0, true);
+            return;
+          }
           peer.stalled = value;
           this.emit();
         },
@@ -698,8 +706,9 @@ export class MeetingMedia {
   }
 
   private async createConnection(peer: Peer) {
-    const relay = this.options.iceServers && await this.options.iceServers().catch(() => undefined);
+    const relay = this.options.iceServers && await this.options.iceServers(peer.relayOnly).catch(() => undefined);
     if (this.disposed || this.peers.get(peer.id) !== peer) return;
+    peer.hasRelay = !!relay?.length;
     const pc = openConnection(relay, peer.relayOnly);
     peer.pc = pc;
     this.avatar?.connect(peer.id, pc);

@@ -111,7 +111,7 @@ export class MeetingCall {
       camera,
       avatarV2: session.avatarV2,
       avatarPreset,
-      iceServers: () => this.iceServers(),
+      iceServers: (relayOnly) => this.iceServers(relayOnly),
       client,
       roomId,
       meetingId: huddleId,
@@ -195,10 +195,12 @@ export class MeetingCall {
 
   // One in-memory grant per seat. New peers and retries share the lookup, even
   // when joining a large call. Never put TURN credentials in shared room state.
-  private async iceServers(): Promise<RTCIceServer[] | undefined> {
+  private async iceServers(relayOnly = false): Promise<RTCIceServer[] | undefined> {
     if (this.disposed || this.finishMode) return;
     const now = Date.now();
-    if (this.relay && now < this.relay.refreshAt) return this.relay.servers;
+    // A forced retry may follow a network change or newly enabled TURN.
+    // Bypass only negative cache entries, never fan out valid seat grants.
+    if (this.relay && now < this.relay.refreshAt && (!relayOnly || this.relay.servers.length)) return this.relay.servers;
     if (this.relayRequest) return this.relayRequest;
     const { huddleId } = this.state.session;
     const pending = this.request(

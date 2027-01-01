@@ -40,7 +40,7 @@ it("名册已开镜但未收到轨道时先同步状态，手动重连后收到�
   act(() => vi.advanceTimersByTime(8000));
   expect(props.media.requestVideoState).toHaveBeenCalledWith("other", false);
   expect(reconnectVideo).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "重新播放视频" }));
+  fireEvent.click(screen.getByRole("button", { name: "重新接收视频" }));
   expect(reconnectVideo).toHaveBeenCalledWith("other", undefined, false);
   rerender(<MeetingVideo {...props} />);
   act(() => vi.advanceTimersByTime(3000));
@@ -50,7 +50,7 @@ it("名册已开镜但未收到轨道时先同步状态，手动重连后收到�
 it("没有首帧先重新绑定播放器再同步状态，保留语音，允许手动重连", () => {
   const { props, player, reconnectVideo, rerender } = setup();
   const first = player.srcObject;
-  expect(screen.getByRole("status")).toHaveTextContent("正在连接视频");
+  expect(screen.getByRole("status")).toHaveTextContent("正在加载视频");
   act(() => vi.advanceTimersByTime(3000));
   expect(player.srcObject).not.toBe(first);
   expect(reconnectVideo).not.toHaveBeenCalled();
@@ -61,7 +61,8 @@ it("没有首帧先重新绑定播放器再同步状态，保留语音，允许�
   rerender(<MeetingVideo {...props} track={next} share />);
   act(() => vi.advanceTimersByTime(30000));
   expect(reconnectVideo).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "重新播放共享画面" }));
+  expect(props.media.requestVideoState).toHaveBeenLastCalledWith("other", true, next);
+  fireEvent.click(screen.getByRole("button", { name: "重新接收共享画面" }));
   expect(reconnectVideo).toHaveBeenLastCalledWith("other", next, true);
 });
 
@@ -118,12 +119,12 @@ it("预览需收到可解码首帧，竖屏完整显示并随实际分辨率变�
   expect(player.srcObject).not.toBe(bound);
 });
 
-it("远端状态同步后仍无画面时，超时显示手动重播按钮，不自动重建连接", () => {
+it("远端状态同步后仍无画面时，超时显示手动接收按钮，不自动重建连接", () => {
   const { reconnectVideo, props } = setup();
   act(() => vi.advanceTimersByTime(13000));
   expect(props.media.requestVideoState).toHaveBeenCalledOnce();
   expect(reconnectVideo).not.toHaveBeenCalled();
-  expect(screen.getByText("重新播放视频")).toBeVisible();
+  expect(screen.getByText("重新接收视频")).toBeVisible();
 });
 
 it("标签页隐藏时暂停索取缺失轨道，回到前台才重新计时", () => {
@@ -150,8 +151,22 @@ it("播放后遇到解码错误或轨道结束，立即提供重试并在恢复�
   expect(screen.queryByRole("button")).toBeNull();
   Object.assign(props.track, { readyState: "ended" });
   act(() => { props.track.dispatchEvent(new Event("ended")); });
-  fireEvent.click(screen.getByText("重新播放视频"));
+  fireEvent.error(player);
+  fireEvent.click(screen.getByText("重新接收视频"));
   expect(reconnectVideo).toHaveBeenCalledWith("other", props.track, false);
+});
+
+it("共享解码失败先重绑，重绑后仍失败则允许重新接收", () => {
+  const { player, props, reconnectVideo, rerender } = setup();
+  rerender(<MeetingVideo {...props} share />);
+  const stream = player.srcObject;
+  fireEvent.error(player);
+  fireEvent.click(screen.getByText("重新播放共享画面"));
+  expect(player.srcObject).not.toBe(stream);
+  expect(reconnectVideo).not.toHaveBeenCalled();
+  fireEvent.error(player);
+  fireEvent.click(screen.getByText("重新接收共享画面"));
+  expect(reconnectVideo).toHaveBeenCalledWith("other", props.track, true);
 });
 
 it("摄像头播放请求迟到的失败不遮挡已播放的画面", async () => {
@@ -165,10 +180,55 @@ it("摄像头播放请求迟到的失败不遮挡已播放的画面", async () =
   expect(screen.queryByRole("status")).toBeNull();
 });
 
-
-it("共享画面尚无轨道时只请求对应的共享状态", () => {
-  const { props, rerender } = setup();
+it("共享尚无轨道时只请求对应的共享状态，手动重试后等待新画面", () => {
+  const { props, rerender, reconnectVideo, container } = setup();
   rerender(<MeetingVideo {...props} track={undefined} share />);
-  act(() => vi.advanceTimersByTime(3000));
+  act(() => vi.advanceTimersByTime(8000));
   expect(props.media.requestVideoState).toHaveBeenCalledWith("other", true);
+  expect(screen.queryByText("重新播放共享画面")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "重新接收共享画面" }));
+  expect(reconnectVideo).toHaveBeenCalledWith("other", undefined, true);
+  expect(screen.getByRole("status")).toHaveTextContent("正在加载共享画面");
+  expect(screen.queryByRole("button")).toBeNull();
+  rerender(<MeetingVideo {...props} share />);
+  const player = container.querySelector("video")!;
+  Object.defineProperties(player, { paused: { value: false }, readyState: { value: 4 }, videoWidth: { value: 640 } });
+  fireEvent.playing(player);
+  act(() => vi.advanceTimersByTime(20000));
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(reconnectVideo).toHaveBeenCalledOnce();
+  expect(props.media.requestVideoState).toHaveBeenCalledOnce();
+});
+
+it("自动播放受阻时在点击事件中直接解锁同一个共享播放器，首帧到达后才隐藏占位", async () => {
+  const { props, rerender, player, reconnectVideo } = setup();
+  const play = vi.mocked(HTMLMediaElement.prototype.play);
+  play.mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
+  await act(async () => rerender(<MeetingVideo {...props} share />));
+  const stream = player.srcObject;
+  const button = screen.getByRole("button", { name: "播放共享画面" });
+  play.mockClear();
+  let playedInClick = false;
+  document.addEventListener("click", () => { playedInClick = play.mock.calls.length === 1; }, { once: true });
+  fireEvent.click(button);
+  expect(playedInClick).toBe(true);
+  expect(player.srcObject).toBe(stream);
+  expect(reconnectVideo).not.toHaveBeenCalled();
+  expect(screen.getByRole("status")).toHaveTextContent("正在加载共享画面");
+  Object.defineProperties(player, { paused: { value: false }, readyState: { value: 4 }, videoWidth: { value: 640 } });
+  fireEvent.playing(player);
+  act(() => vi.advanceTimersByTime(20000));
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(props.media.requestVideoState).not.toHaveBeenCalled();
+});
+
+it("解锁播放后仍无任何画面时改为重试接收，避免反复空播", async () => {
+  const { props, rerender, reconnectVideo } = setup();
+  vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
+  await act(async () => rerender(<MeetingVideo {...props} share />));
+  fireEvent.click(screen.getByRole("button", { name: "播放共享画面" }));
+  act(() => vi.advanceTimersByTime(13000));
+  fireEvent.click(screen.getByRole("button", { name: "重新接收共享画面" }));
+  expect(reconnectVideo).toHaveBeenCalledWith("other", props.track, true);
+  expect(reconnectVideo).toHaveBeenCalledOnce();
 });
