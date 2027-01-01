@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 import {
   Check,
@@ -178,6 +179,17 @@ function SpaceEditor({
                 ? "预览团队变更"
                 : "应用到我的空间"}
           </button>
+          {live && (
+            <div className="mt-2 border-t border-border-subtle pt-2.5 text-center">
+              <Link
+                href="/home?experience=classic"
+                prefetch={false}
+                className="text-12 text-muted-foreground transition-colors duration-fast hover:text-card-foreground hover:underline"
+              >
+                {zh ? "切换到经典版首页" : "Switch to classic home"}
+              </Link>
+            </div>
+          )}
         </>
       ) : (
         <>

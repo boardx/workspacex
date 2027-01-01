@@ -913,7 +913,7 @@ export function WorkCardVisual({ spec }: { readonly spec: WorkVisualSpec }): JSX
       aria-hidden="true"
       data-testid="home-work-card-cover"
       data-work-visual={spec.kind}
-      className="relative h-28 w-full overflow-hidden select-none bg-muted/35"
+      className="relative h-14 w-full overflow-hidden select-none bg-muted/25"
     >
       <svg
         viewBox="0 0 320 116"
@@ -922,17 +922,17 @@ export function WorkCardVisual({ spec }: { readonly spec: WorkVisualSpec }): JSX
       >
         <defs>
           <linearGradient id={bgGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" style={{ stopColor: mix(palette.accent, 10, TOKEN.bg) }} />
-            <stop offset="52%" style={{ stopColor: mix(TOKEN.muted, 45, TOKEN.card) }} />
-            <stop offset="100%" style={{ stopColor: mix(palette.secondary, 12, TOKEN.bg) }} />
+            <stop offset="0%" style={{ stopColor: mix(palette.accent, 6, TOKEN.bg) }} />
+            <stop offset="52%" style={{ stopColor: mix(TOKEN.muted, 32, TOKEN.card) }} />
+            <stop offset="100%" style={{ stopColor: mix(palette.secondary, 7, TOKEN.bg) }} />
           </linearGradient>
           <radialGradient id={glowGradId} cx="78%" cy="22%" r="68%">
-            <stop offset="0%" style={{ stopColor: palette.accent, stopOpacity: 0.16 }} />
-            <stop offset="60%" style={{ stopColor: palette.secondary, stopOpacity: 0.06 }} />
+            <stop offset="0%" style={{ stopColor: palette.accent, stopOpacity: 0.09 }} />
+            <stop offset="60%" style={{ stopColor: palette.secondary, stopOpacity: 0.04 }} />
             <stop offset="100%" style={{ stopColor: palette.secondary, stopOpacity: 0 }} />
           </radialGradient>
           <pattern id={gridPatId} width="18" height="18" patternUnits="userSpaceOnUse">
-            <circle cx="2" cy="2" r="0.75" style={{ fill: mix(TOKEN.mutedFg, 22, TOKEN.card) }} />
+            <circle cx="2" cy="2" r="0.7" style={{ fill: mix(TOKEN.mutedFg, 16, TOKEN.card) }} />
           </pattern>
         </defs>
 

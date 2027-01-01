@@ -241,28 +241,21 @@ function ConfiguredHome({ personalPricingEnabled = false, experience, language, 
   const zh = locale === "zh-CN";
   return (
     <div className="w-full min-w-0">
-      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-end gap-2 px-3 pt-3 sm:gap-4 sm:px-4">
-        {orgId && userId && <DevelopmentStart />}
-
-        {live ? (
-          <Link
-            href="/home?experience=classic"
-            prefetch={false}
-            className="text-12 text-muted-foreground transition-colors duration-fast hover:text-card-foreground hover:underline"
-          >
-            {zh ? "经典首页" : "Classic home"}
-          </Link>
-        ) : origin && spatialHomeEnabled(origin, "workspace") ? (
-          <Link
-            href="/home?experience=workspace"
-            prefetch={false}
-            className="text-12 text-muted-foreground transition-colors duration-fast hover:text-card-foreground hover:underline"
-          >
-            {zh ? "空间首页" : "Spatial home"}
-          </Link>
-        ) : null}
-        {language}
-      </div>
+      {!live && (
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-end gap-2 px-3 pt-3 sm:gap-4 sm:px-4">
+          {orgId && userId && <DevelopmentStart />}
+          {origin && spatialHomeEnabled(origin, "workspace") ? (
+            <Link
+              href="/home?experience=workspace"
+              prefetch={false}
+              className="text-12 text-muted-foreground transition-colors duration-fast hover:text-card-foreground hover:underline"
+            >
+              {zh ? "空间首页" : "Spatial home"}
+            </Link>
+          ) : null}
+          {language}
+        </div>
+      )}
       <SubscriptionReminder personalPricingEnabled={personalPricingEnabled} />
       {live && orgId && userId ? (
         <div data-testid="live-spatial-home">
