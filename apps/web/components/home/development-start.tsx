@@ -83,17 +83,27 @@ function useProjectOptions(orgId: string, userId: string, enabled: boolean) {
   return { options, retry: () => retry((n) => n + 1) };
 }
 
-export function DevelopmentStart() {
-  const { session, identity } = useSession();
-  if (!session || !identity || identity.org.id !== session.currentOrgId) return null;
+function useSafeSession() {
+  try {
+    return useSession();
+  } catch {
+    return null;
+  }
+}
+
+export function DevelopmentStart({ variant = "header" }: { variant?: "header" | "composer" } = {}) {
+  const ctx = useSafeSession();
+  if (!ctx?.session || !ctx.identity || ctx.identity.org.id !== ctx.session.currentOrgId) return null;
+  const { session, identity } = ctx;
   return (
     <StartDialog
-      key={JSON.stringify([session.userId, identity.org.id, identity.orgRole])}
+      key={JSON.stringify([session.userId, identity.org.id, identity.orgRole, variant])}
       allowCreation={["consultant", "lead", "admin"].includes(identity.orgRole)}
       orgId={identity.org.id}
       userId={session.userId}
       local={isLocalOrg(identity.org) || isLocalAccountToken(session.sessionToken)}
       guest={isGuestLocalSession(session.sessionToken)}
+      variant={variant}
     />
   );
 }
@@ -104,12 +114,14 @@ function StartDialog({
   local,
   guest,
   allowCreation,
+  variant = "header",
 }: {
   orgId: string;
   userId: string;
   local: boolean;
   guest: boolean;
   allowCreation: boolean;
+  variant?: "header" | "composer";
 }) {
   const { locale, t } = useI18n();
   const zh = locale === "zh-CN";
@@ -133,7 +145,14 @@ function StartDialog({
   const selected = options.state === "ready" ? options.items.find((p) => p.value === selection) : undefined;
   const step = intentions[intent]!;
   const example = zh ? step.example : step.sample;
-  const title = zh ? "开始开发" : "Start building";
+  const title =
+    variant === "composer"
+      ? zh
+        ? "在项目中发起"
+        : "Start in project"
+      : zh
+        ? "开始开发"
+        : "Start building";
   const ready = !!goal.trim() && (target === "personal" || !!selected);
   const canCreate = target === "new" && !local && allowCreation;
   const projectsPath = guest ? "/projects?guest=1" : "/projects";
@@ -253,7 +272,7 @@ function StartDialog({
     </div>
   );
   return (
-    <div className="mr-auto flex min-w-0 items-center gap-2">
+    <div className={variant === "composer" ? "inline-flex min-w-0 items-center" : "mr-auto flex min-w-0 items-center gap-2"}>
       <Dialog
         open={open}
         onOpenChange={(next) => {
@@ -266,10 +285,21 @@ function StartDialog({
         }}
       >
         <DialogTrigger asChild>
-          <Button data-testid="start-development" variant="primary" className="px-3">
-            <CodeXml size={17} aria-hidden />
-            {title}
-          </Button>
+          {variant === "composer" ? (
+            <button
+              type="button"
+              data-testid="composer-project-trigger"
+              className="inline-flex h-7 items-center gap-1.5 rounded-pill border border-border bg-muted/50 px-2.5 text-12 font-medium text-muted-foreground transition-colors duration-fast hover:border-control-outline hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <FolderOpen size={13} aria-hidden />
+              <span>{zh ? "指定项目 / 新建" : "Target project"}</span>
+            </button>
+          ) : (
+            <Button data-testid="start-development" variant="primary" className="px-3">
+              <CodeXml size={17} aria-hidden />
+              {title}
+            </Button>
+          )}
         </DialogTrigger>
         <DialogContent
           data-testid="development-dialog"
@@ -446,14 +476,16 @@ function StartDialog({
           </div>
         </DialogContent>
       </Dialog>
-      <Link
-        href={projectsPath}
-        prefetch={false}
-        className="hidden h-9 items-center gap-1.5 rounded-control px-2 text-13 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground sm:inline-flex"
-      >
-        <FolderOpen size={15} aria-hidden />
-        {zh ? "我的项目" : "My projects"}
-      </Link>
+      {variant === "header" && (
+        <Link
+          href={projectsPath}
+          prefetch={false}
+          className="hidden h-9 items-center gap-1.5 rounded-control px-2 text-13 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground sm:inline-flex"
+        >
+          <FolderOpen size={15} aria-hidden />
+          {zh ? "我的项目" : "My projects"}
+        </Link>
+      )}
     </div>
   );
 }

@@ -117,7 +117,7 @@ export function IconRail({
   }, [pathname, activeKey, platformOperator, identity.orgRole, locale, previewNavigation, workspaceMessaging, preferences]);
 
   return (
-    <TooltipProvider delayDuration={300}>
+    <TooltipProvider delayDuration={350} disableHoverableContent>
     <nav
       data-testid="shell-rail"
       aria-label={t("ui.mainNavigation")}
@@ -179,8 +179,8 @@ export function IconRail({
                 data-segment={seg.label ?? "top"}
                 className={cn(
                   "flex w-full shrink-0 flex-col items-center",
-                  compact ? "gap-1 mb-1" : "gap-2 mb-2",
-                  !seg.key && "after:mt-1 after:h-px after:w-7 after:bg-border",
+                  compact ? "gap-1 mb-1.5" : "gap-2 mb-2.5",
+                  !seg.key ? "after:mt-1 after:h-px after:w-7 after:bg-border" : "before:mb-1 before:h-px before:w-5 before:bg-border-subtle first:before:hidden",
                 )}
               >
                 {items.map((item) => {

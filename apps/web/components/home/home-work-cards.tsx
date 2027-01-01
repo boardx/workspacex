@@ -11,6 +11,7 @@ import { surveyPath } from "@/lib/survey/paths";
 import { isAidtModuleEnabled } from "@/lib/aidt-module-config";
 import { isAidtProject, projectWorkspaceHref } from "@/lib/project-aidt";
 import { WorkCardVisual } from "./home-work-card-visual";
+import { cleanWorkDisplayTitle } from "./spatial/home-usability-model";
 import type { HomeInterview, HomeProject, HomeResearch, HomeSurvey, HomeThread } from "./use-home-work";
 
 /**
@@ -86,7 +87,7 @@ export function ChatCard({ thread }: { thread: HomeThread }) {
           }}
         />
       }
-      title={thread.title}
+      title={cleanWorkDisplayTitle(thread.title, Boolean(thread.lastActivityAt))}
       subtitle={t("ui.chats")}
       badges={st !== undefined ? <StatusBadge tone={st.tone} label={st.label} /> : undefined}
       description={thread.subtitle || undefined}
@@ -123,7 +124,7 @@ export function ProjectCard({ project }: { project: HomeProject }) {
           }}
         />
       }
-      title={project.name}
+      title={cleanWorkDisplayTitle(project.name, false)}
       subtitle={isAidt ? "AIDT" : project.kind === "workshop" ? t("ui.workshop") : t("ui.projects")}
       tags={<ResourceCardTags tags={project.tags} max={3} />}
     >
@@ -175,7 +176,7 @@ export function ResearchCard({ item }: { item: HomeResearch }) {
           }}
         />
       }
-      title={item.title}
+      title={cleanWorkDisplayTitle(item.title, Boolean(item.updatedAt))}
       subtitle={t("ui.deepResearch")}
       badges={<StatusBadge tone={tone} label={label} />}
       meta={<WorkMeta left={<span>{t("home.progress", { progress: item.progress })}</span>} iso={item.updatedAt} />}
@@ -227,7 +228,7 @@ export function InterviewCard({ item }: { item: HomeInterview }) {
           }}
         />
       }
-      title={item.name}
+      title={cleanWorkDisplayTitle(item.name, Boolean(item.updatedAt))}
       subtitle={item.kind === "quick" ? t("ui.quickInterview") : t("ui.userInterviews")}
       badges={<StatusBadge tone={tone} label={INTERVIEW_STATUS[item.status] ?? t("ui.inProgress")} />}
       meta={
@@ -266,7 +267,7 @@ export function SurveyCard({ item }: { item: HomeSurvey }) {
           }}
         />
       }
-      title={item.title}
+      title={cleanWorkDisplayTitle(item.title, Boolean(item.updatedAt))}
       subtitle={t("ui.surveys")}
       badges={<StatusBadge tone={item.collecting ? "primary" : "neutral"} label={label} />}
       meta={<WorkMeta left={null} iso={item.updatedAt} />}

@@ -5,46 +5,35 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   Activity as ActivityIcon,
-  ArrowRight,
-  ArrowUpRight,
-  Bell,
-  Brain,
-  ChevronRight,
-  CircleCheckBig,
+  Box,
+  ChevronDown,
   Compass,
   FileSearch,
   FolderOpen,
-  MessageSquare,
-  Mic,
-  Presentation,
   Search,
   SlidersHorizontal,
-  Sparkles,
-  Sun,
-  Video,
+  X,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
-import { FirstAiExamples } from "@/components/chat/first-ai-examples";
 import { seedComposerDraft } from "@/lib/chat-workbench/use-composer-draft";
 import { isAidtProject } from "@/lib/project-aidt";
 import { homeThemeStyle } from "@/lib/home-theme";
 import type { HomeConfig } from "@/lib/live-home-config";
-import { CONSULTING_ENTRY } from "@/lib/navigation";
-import { useHomeTasks, useHomeWork, type Load, type HomeTasks } from "../use-home-work";
+import { cn } from "@/lib/utils";
+import { useHomeTasks, useHomeWork, type Load } from "../use-home-work";
 import { HomeBanner } from "../home-banner";
 import { AgentsStrip, CapabilityRecommendations, FeedbackRow, QuickActionsGrid } from "../home-sections";
 import { ChatCard, InterviewCard, ProjectCard, ResearchCard, SurveyCard, workLinks } from "../home-work-cards";
 import "./header.css";
 import "./map.css";
 import "./home.css";
-import "./dashboard.css";
 import "./missions.css";
+import "./LiveHome.css";
 import { ActivityPanel } from "./Activity";
 import { useHomeNotifications } from "@/lib/notifications/home-notifications";
 import { arrangeRooms } from "./room-signals";
 import { projectActivity } from "./activity-model";
 import { useSpaceActivity } from "./use-space-activity";
-import { taskFocusHref } from "@/lib/task-focus-href";
 import { LiveMap } from "./LiveMap";
 import { useRoomHistory } from "./use-room-history";
 import { useLiveLayout } from "./use-live-layout";
@@ -53,7 +42,13 @@ import { Sheet } from "./shared";
 import { level } from "./mission";
 import { MissionPanel, MissionStrip } from "./Missions";
 import { useCollaboration } from "./use-collaboration";
-import "./LiveHome.css";
+import { HomeSpotlightComposer } from "./home-spotlight-composer";
+import { HomeActionStrip } from "./home-action-strip";
+import {
+  buildActionRequiredProjection,
+  isStalePlaceholderThread,
+  shouldShowOrgEyebrow,
+} from "./home-usability-model";
 
 type Props = {
   config: HomeConfig;
@@ -64,54 +59,80 @@ type Props = {
   displayName: string | null;
 };
 
+type WorkCategory = "all" | "chat" | "project" | "research";
+
 function items<T>(load: Load<T[]>) {
   return load.status === "ready" ? load.items : [];
 }
 
 // Counts are for the home feed only. A missing source must not look like an empty room.
 function workspaceFeed(work: ReturnType<typeof useHomeWork>, enabled: boolean, zh: boolean) {
-  const projects = items(work.projects).map((p) => ({
+  const rawProjects = items(work.projects);
+  const rawResearch = items(work.research);
+  const rawInterviews = items(work.interviews);
+  const rawSurveys = items(work.surveys);
+  const rawThreads = items(work.threads);
+
+  const hasNonPlaceholderWork =
+    rawProjects.length > 0 ||
+    rawResearch.length > 0 ||
+    rawInterviews.length > 0 ||
+    rawSurveys.length > 0 ||
+    rawThreads.some((t) => !isStalePlaceholderThread(t, { hasMeaningfulWork: false }));
+
+  const projects = rawProjects.map((p) => ({
     zone: p.kind === "workshop" || isAidtProject(p) ? 0 : 1,
+    category: "project" as const,
     text: [p.name, ...p.tags, ...(p.collaborators ?? []).map((m) => m.displayName)].join(" "),
     id: "project:" + p.id,
     title: p.name,
     href: workLinks.project(p),
+    stalePlaceholder: false,
     card: <ProjectCard key={"project-" + p.id} project={p} />,
   }));
   const research = [
-    ...items(work.research).map((r) => ({
+    ...rawResearch.map((r) => ({
       zone: 2,
+      category: "research" as const,
       text: r.title,
       id: "research:" + r.sessionId,
       title: r.title,
       href: workLinks.research(r),
+      stalePlaceholder: false,
       card: <ResearchCard key={"study-" + r.sessionId} item={r} />,
     })),
-    ...items(work.interviews).map((r) => ({
+    ...rawInterviews.map((r) => ({
       zone: 2,
+      category: "research" as const,
       text: r.name,
       id: "interview:" + r.interviewId,
       title: r.name,
       href: workLinks.interview(r),
+      stalePlaceholder: false,
       card: <InterviewCard key={"interview-" + r.interviewId} item={r} />,
     })),
-    ...items(work.surveys).map((r) => ({
+    ...rawSurveys.map((r) => ({
       zone: 2,
+      category: "research" as const,
       text: r.title,
       id: "survey:" + r.id,
       title: r.title,
       href: workLinks.survey(r),
+      stalePlaceholder: false,
       card: <SurveyCard key={"survey-" + r.id} item={r} />,
     })),
   ];
-  const threads = items(work.threads).map((t) => ({
+  const threads = rawThreads.map((t) => ({
     zone: -1,
-    text: t.title,
+    category: "chat" as const,
+    text: [t.title, t.subtitle].filter(Boolean).join(" "),
     id: "thread:" + t.id,
     title: t.title,
     href: workLinks.thread(t),
+    stalePlaceholder: isStalePlaceholderThread(t, { hasMeaningfulWork: hasNonPlaceholderWork }),
     card: <ChatCard key={"thread-" + t.id} thread={t} />,
   }));
+
   const areas = [
     {
       name: zh ? "设计工作坊" : "Workshops",
@@ -161,175 +182,6 @@ function workspaceFeed(work: ReturnType<typeof useHomeWork>, enabled: boolean, z
   return { projects, research, threads, areas };
 }
 
-function Draft({
-  area,
-  zh,
-  value,
-  onChange,
-  showExamples,
-  openDraft,
-  blocked,
-}: {
-  area: string | undefined;
-  zh: boolean;
-  value: string;
-  onChange: (value: string) => void;
-  showExamples: boolean;
-  openDraft: (prompt: string) => void;
-  blocked: boolean;
-}) {
-  const label = zh ? "在 AI 对话中打开草稿" : "Open draft in AI chat";
-  return (
-    <div className="wx-composer">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          openDraft(value.trim());
-        }}
-      >
-        <Sparkles size={19} />
-        <input
-          data-testid="live-input"
-          aria-label={zh ? "AI 对话草稿" : "AI chat draft"}
-          maxLength={1900}
-          value={value}
-          placeholder={
-            zh
-              ? area
-                ? "写下你的问题，在个人对话中继续…"
-                : "和 AI 一起工作，先写下你想做的事…"
-              : "What would you like to work on with AI?"
-          }
-          onChange={(e) => onChange(e.target.value)}
-        />
-        <span className="wx-context">
-          <span>{zh ? "个人 AI 对话" : "Personal AI chat"}</span>
-        </span>
-        <button type="submit" className="wx-send" data-testid="live-draft" aria-label={label} title={label}>
-          <ArrowRight size={18} />
-        </button>
-      </form>
-      {showExamples && !value && !blocked && <FirstAiExamples home onChoose={openDraft} />}
-      {blocked && (
-        <p role="alert">
-          {zh ? "已有未发送的草稿，已保留原文。" : "An existing draft was kept. "}
-          <Link href="/chat" className="wx-link" prefetch={false}>
-            {zh ? "查看草稿" : "View draft"}
-          </Link>
-        </p>
-      )}
-    </div>
-  );
-}
-
-function SidePanel({
-  tasks,
-  showTasks,
-  zone,
-  zh,
-  areas,
-}: {
-  tasks: Load<HomeTasks | null>;
-  showTasks: boolean;
-  zone: number;
-  zh: boolean;
-  areas: ReturnType<typeof workspaceFeed>["areas"];
-}) {
-  const { t } = useI18n();
-  const mine = showTasks && tasks.status === "ready" ? tasks.items : null;
-  const shortcuts = [
-    ...areas.map((a) => ({ ...a, name: a.action })),
-    { name: zh ? "智能协作白板" : "AI whiteboard", href: "/studio/board", Icon: Presentation },
-    { name: zh ? "AI 转型项目大脑" : "Project brain", href: CONSULTING_ENTRY.href, Icon: Brain },
-    { name: zh ? "用户访谈" : "Interviews", href: "/itv", Icon: Mic },
-  ];
-  const context =
-    zone < 0
-      ? [0, 4, 2]
-      : [
-          [3, 5],
-          [4, 3],
-          [5, 3],
-        ][zone]!;
-  const rows = mine?.mine.slice(0, 3) ?? [];
-  return (
-    <aside className="wx-tasks" data-testid={showTasks ? "home-current-tasks" : "room-tools"}>
-      {showTasks && (
-        <>
-          <header>
-            <h2>{t("ui.currentTasks")}</h2>
-            <Link className="wx-text" href="/tasks" prefetch={false}>
-              {zh ? "全部任务" : "All tasks"} <ChevronRight size={14} />
-            </Link>
-          </header>
-          {rows.length === 0 && (
-            <p className="wx-live-status" role="status">
-              {tasks.status === "error"
-                ? t("ui.tasksCouldNotBeLoaded")
-                : tasks.status === "loading"
-                  ? t("ui.loading")
-                  : mine
-                    ? t("ui.youHaveNoTasksToHandle")
-                    : zh
-                      ? "暂无任务预览，可前往全部任务查看。"
-                      : "No preview available. Open All tasks to check."}
-            </p>
-          )}
-          {rows.map((task) => (
-            <Link className="wx-task" key={task.id} href={taskFocusHref(task.id)} prefetch={false}>
-              <span className="wx-face">
-                <CircleCheckBig size={18} />
-              </span>
-              <span className="wx-body">
-                {task.dueAt && (
-                  <small>
-                    {zh ? "截止日期" : "Due"} {task.dueAt.slice(0, 10)}
-                  </small>
-                )}
-                <strong>{task.title}</strong>
-              </span>
-              <ChevronRight size={16} />
-            </Link>
-          ))}
-        </>
-      )}
-      {rows.length > 0 ? (
-        <nav className="wx-live-tools" aria-label={zh ? "空间工具" : "Room tools"}>
-          {context.map((i) => {
-            const { href, name, Icon } = shortcuts[i]!;
-            return (
-              <Link key={href} href={href} className="wx-text" prefetch={false}>
-                <Icon size={14} />
-                {name}
-              </Link>
-            );
-          })}
-        </nav>
-      ) : (
-        <>
-          <header>
-            <h2>{zone < 0 ? (zh ? "开始工作" : "Get started") : zh ? "相关工具" : "Related tools"}</h2>
-          </header>
-          {context.map((i) => {
-            const { href, name, Icon } = shortcuts[i]!;
-            return (
-              <Link key={href} href={href} className="wx-task" prefetch={false}>
-                <span className="wx-face">
-                  <Icon size={18} />
-                </span>
-                <span className="wx-body">
-                  <strong>{name}</strong>
-                </span>
-                <ArrowUpRight size={16} />
-              </Link>
-            );
-          })}
-        </>
-      )}
-    </aside>
-  );
-}
-
 export function LiveHome({ config, orgId, userId, orgName, displayName, customBanner }: Props) {
   const router = useRouter();
   const { locale, t } = useI18n();
@@ -362,14 +214,18 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
   });
   const active = source.enabled;
   const groups = arrangeRooms(projected, active ? center : null, zh);
+
   const [activityOpen, openActivity] = useState(false);
+  const [spatialOpen, setSpatialOpen] = useState(false);
   const [zone, setZone] = useState(-1);
   const [settings, configure] = useState(false);
   const [search, filter] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [category, setCategory] = useState<WorkCategory>("all");
   const [expanded, expand] = useState(false);
+
   const { areas, projects, research, threads } = workspaceFeed(work, recentWork, zh);
   const area = areas[zone];
-  const overview = active && !area;
   const sources = area?.sources ?? Object.values(work);
   const records = mode === "personal" ? [...threads, ...research, ...projects] : [...projects, ...research, ...threads];
   const history = useRoomHistory(orgId, userId, recentWork ? records : [], zone);
@@ -377,6 +233,7 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const value = drafts[scope] ?? "";
   const [blocked, setBlocked] = useState<string | null>(null);
+
   function openDraft(prompt: string) {
     if (prompt) {
       const text = area ? (zh ? "在「" + area.name + "」中，" + prompt : "In " + area.name + ": " + prompt) : prompt;
@@ -387,8 +244,35 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
     }
     router.push("/chat");
   }
+
+  // Unified Zero-Inbox Action Required projection & cross-section deduplication set
+  const actionProjection = buildActionRequiredProjection({
+    groups: active ? groups : null,
+    threads: work.threads,
+    tasks,
+    showRecent: recentWork,
+    showTasks: currentTasks,
+    zh,
+  });
+
   const query = search.trim().toLowerCase();
-  const results = records.filter((r) => (!area || zone === r.zone) && r.text.toLowerCase().includes(query));
+  const zoneScopedRecords = records.filter((r) => {
+    if (area && zone !== r.zone) return false;
+    if (!query && r.stalePlaceholder) return false;
+    if (!query && !expanded && actionProjection.deduplicatedHrefs.has(r.href)) return false;
+    return true;
+  });
+
+  const distinctCategories = Array.from(new Set(zoneScopedRecords.map((r) => r.category)));
+  const activeCategory: WorkCategory =
+    category !== "all" && !distinctCategories.includes(category) ? "all" : category;
+
+  const results = zoneScopedRecords.filter((r) => {
+    if (!area && activeCategory !== "all" && r.category !== activeCategory) return false;
+    if (query && !r.text.toLowerCase().includes(query)) return false;
+    return true;
+  });
+
   const training = useCollaboration(
     zone,
     zone,
@@ -396,82 +280,161 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
     () => {},
   );
   const practice = preferences.showGame;
+
   function select(index: number) {
     if (zone === index) return;
     setZone(index);
+    setCategory("all");
     filter("");
     expand(false);
   }
   const close = () => configure(false);
 
+  const totalActivityCount = active ? groups.reduce((acc, g) => acc + g.entries.length, 0) : 0;
+  const showOrgCaption = shouldShowOrgEyebrow(orgName, displayName);
+  const showSearchField = searchOpen || Boolean(query) || zoneScopedRecords.length > 4;
+
+  const categoryLabels: ReadonlyArray<{ id: WorkCategory; label: string }> = [
+    { id: "all", label: zh ? "全部" : "All" },
+    { id: "chat", label: zh ? "对话" : "Chats" },
+    { id: "project", label: zh ? "项目" : "Projects" },
+    { id: "research", label: zh ? "研究" : "Research" },
+  ];
+
   return (
-    <div data-testid="home-screen" style={homeThemeStyle(config.themeColors)}>
-      <div className="wx-home wx-live">
-        <div className="wx-main">
-          <div className="wx-welcome">
-            <div className="nx-greeting">
-              <p>{orgName}</p>
-              <h1>
-                <span>{displayName ? t("home.greeting", { name: displayName }) : t("ui.welcomeBack")}</span>
-                <Sun className="wx-sun" size={23} />
-              </h1>
-            </div>
-            <div className="wx-actions nx-actions">
-              {!preferences.quiet && (
-                <>
-                  <Link className="wx-quick" data-testid="start-chat" href="/workspace/messages" prefetch={false}>
-                    <MessageSquare size={16} />
-                    {zh ? "团队消息" : "Messages"}
-                  </Link>
-                  <Link className="wx-quick" data-testid="start-meet" href="/workspace/meetings" prefetch={false}>
-                    <Video size={17} />
-                    {zh ? "视频会议" : "Meetings"}
-                  </Link>
-                  <Link
-                    className="wx-quick"
-                    aria-label={zh ? "通知中心" : "Notifications"}
-                    title={zh ? "通知中心" : "Notifications"}
-                    data-testid="inbox"
-                    href="/inbox"
-                    prefetch={false}
-                  >
-                    <Bell size={16} />
-                  </Link>
-                </>
+    <div data-testid="home-screen" style={homeThemeStyle(config.themeColors)} className="w-full min-w-0">
+      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6 px-4 pt-6 pb-20 sm:px-8 lg:pt-8">
+        {/* R1: Calm Single-Row Greeting + Quiet Auxiliary Controls (<= 3 low-noise pills) */}
+        <header className="flex min-w-0 flex-wrap items-end justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            {showOrgCaption && (
+              <p className="truncate text-12 font-medium text-muted-foreground">{orgName}</p>
+            )}
+            <h1
+              data-testid="home-greeting"
+              className="min-w-0 break-words text-24 font-semibold tracking-tight text-background-foreground sm:text-30"
+            >
+              {displayName ? t("home.greeting", { name: displayName }) : t("ui.welcomeBack")}
+            </h1>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="toggle-3d-space"
+              aria-pressed={spatialOpen}
+              onClick={() => setSpatialOpen((prev) => !prev)}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-pill border px-3 text-12 font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                spatialOpen
+                  ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                  : "border-border bg-card text-muted-foreground hover:border-control-outline hover:bg-muted/50 hover:text-card-foreground",
               )}
-              {overview && (
-                <button
-                  type="button"
-                  className="wx-quick wx-open-feed"
-                  data-testid="show-activity"
-                  onClick={() => openActivity(true)}
-                  aria-haspopup="dialog"
-                >
-                  <ActivityIcon size={16} />
-                  {zh ? "全部动态" : "Activity"}
-                  {groups.some((g) => g.incomplete) && (
-                    <span role="status" aria-label={zh ? "部分动态不可用" : "Partial results"}>
-                      !
-                    </span>
-                  )}
-                </button>
-              )}
-              <button className="wx-quick" data-testid="space-settings" onClick={() => configure(true)}>
-                <SlidersHorizontal size={16} />
-                {zh ? "配置空间" : "Customize"}
+            >
+              <Box size={14} aria-hidden="true" />
+              <span>{zh ? "3D 空间" : "3D Space"}</span>
+            </button>
+
+            {active && (
+              <button
+                type="button"
+                data-testid="show-activity"
+                onClick={() => openActivity(true)}
+                aria-haspopup="dialog"
+                className="inline-flex h-8 items-center gap-1.5 rounded-pill border border-border bg-card px-3 text-12 font-medium text-muted-foreground transition-colors duration-fast hover:border-control-outline hover:bg-muted/50 hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ActivityIcon size={14} aria-hidden="true" />
+                <span>{zh ? "动态" : "Activity"}</span>
+                {totalActivityCount > 0 && (
+                  <span className="rounded-pill bg-muted px-1.5 text-10 font-semibold text-card-foreground">
+                    {totalActivityCount}
+                  </span>
+                )}
+                {groups.some((g) => g.incomplete) && (
+                  <span role="status" aria-label={zh ? "部分动态不可用" : "Partial results"} className="text-warning">
+                    !
+                  </span>
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="space-settings"
+              aria-label={zh ? "视图偏好" : "View preferences"}
+              title={zh ? "视图偏好" : "View preferences"}
+              onClick={() => configure(true)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-pill border border-border bg-card px-2.5 text-12 font-medium text-muted-foreground transition-colors duration-fast hover:border-control-outline hover:bg-muted/50 hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <SlidersHorizontal size={14} aria-hidden="true" />
+              <span className="hidden sm:inline">{zh ? "偏好" : "View"}</span>
+            </button>
+          </div>
+        </header>
+
+        {layout.saveFailed && (
+          <p
+            role="status"
+            className="rounded-control border border-border bg-muted/50 px-3 py-2 text-12 text-muted-foreground"
+          >
+            {zh
+              ? "已应用布局。浏览器未能保存全部更改，下次打开时可能需要重新设置。"
+              : "Layout applied. Your browser couldn't save all changes for next time."}
+          </p>
+        )}
+
+        {/* R2: Position #1 Hero — Unified Spotlight AI Command Composer (< 180px from top) */}
+        <HomeSpotlightComposer
+          zh={zh}
+          value={value}
+          onChange={(next) => {
+            setDrafts((prev) => ({ ...prev, [scope]: next }));
+            setBlocked(null);
+          }}
+          openDraft={openDraft}
+          onAssistDraft={(prompt) => openDraft(value.trim() ? prompt + "\n\n" + value : prompt)}
+          showExamples={recentWork && !area && work.threads.status === "ready" && work.threads.items.length === 0}
+          blocked={blocked === scope}
+          zone={zone}
+          onSelectZone={select}
+          areas={areas}
+          showSignalCounts={preferences.signals}
+          history={history}
+        />
+
+        {/* R4: Position #2 — Zero-Inbox "Action Required" Strip (0 items = completely hidden; strict deduplication) */}
+        {(recentWork || currentTasks) && (
+          <HomeActionStrip
+            projection={actionProjection}
+            showTasks={currentTasks}
+            zh={zh}
+            onOpenAllActivity={active ? () => openActivity(true) : undefined}
+          />
+        )}
+
+        {/* R3 (Option A): On-Demand 3D Spatial Campus Drawer (unmounted by default for instant calm focus) */}
+        {spatialOpen && (
+          <section
+            data-testid="spatial-campus-panel"
+            aria-label={zh ? "三维团队空间" : "3D Team Space"}
+            className="flex flex-col gap-2 rounded-container border border-border bg-card p-3 shadow-sm"
+          >
+            <div className="flex items-center justify-between px-1">
+              <span className="text-12 font-medium text-muted-foreground">
+                {zh ? "三维团队空间画布" : "3D Spatial Workspace"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSpatialOpen(false)}
+                className="inline-flex h-7 items-center gap-1 rounded-pill px-2 text-12 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X size={13} aria-hidden="true" />
+                <span>{zh ? "收起" : "Close"}</span>
               </button>
             </div>
-          </div>
-          {layout.saveFailed && (
-            <p className="wx-live-status" role="status">
-              {zh
-                ? "已应用布局。浏览器未能保存全部更改，下次打开时可能需要重新设置。"
-                : "Layout applied. Your browser couldn't save all changes for next time."}
-            </p>
-          )}
-          <div className={overview ? "wx-pair wx-scene" : "wx-pair"}>
-            <div className={"wx-suite nx-look-" + preferences.preset}>
-              <LiveMap
+            <div className="wx-home wx-live">
+              <div className={"wx-suite nx-look-" + preferences.preset}>
+                <LiveMap
                 zone={zone}
                 select={select}
                 mode={mode}
@@ -487,84 +450,107 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
                   layout.switchMode(m);
                   select(-1);
                 }}
-                stage={practice ? level(training.mission) : 0}
-              />
-              <Draft
-                showExamples={recentWork && !area && work.threads.status === "ready" && work.threads.items.length === 0}
-                area={area?.name}
-                zh={zh}
-                value={value}
-                onChange={(next) => {
-                  setDrafts((prev) => ({ ...prev, [scope]: next }));
-                  setBlocked(null);
-                }}
-                openDraft={openDraft}
-                blocked={blocked === scope}
-              />
-            </div>
-            {!overview && (
-              <div className="nx-side">
-                <SidePanel tasks={tasks} showTasks={currentTasks} zone={zone} zh={zh} areas={areas} />
-                {practice && <MissionStrip session={training} practice={zh ? "zh" : "en"} />}
-              </div>
-            )}
-          </div>
-        </div>
-        {overview && activityOpen && (
-          <Sheet title={zh ? "全部动态" : "All activity"} close={() => openActivity(false)}>
-            <ActivityPanel
-              groups={groups}
-              source={{
-                ...source,
-                refresh: () => {
-                  source.refresh();
-                  center?.refresh();
-                },
-              }}
-              zh={zh}
-              showTasks={currentTasks}
-            />
-            {practice && <MissionStrip session={training} practice={zh ? "zh" : "en"} />}
-          </Sheet>
-        )}
-        {settings && (
-          <Sheet title={zh ? "配置空间" : "Customize workspace"} close={close}>
-            <LiveSpaces layout={layout} zh={zh} close={close} />
-          </Sheet>
-        )}
-        {practice && <MissionPanel session={training} practice route={(href) => router.push(href)} />}
-      </div>
-      <div className="wx-live-below flex min-w-0 flex-col gap-7">
-        {recentWork && (query || results.length > 0 || sources.some((s) => s.status !== "ready")) && (
-          <section data-testid="live-recent" className="flex min-w-0 flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-18 font-semibold text-card-foreground">
-                {area ? (zh ? "房间里的工作" : "In this room") : zh ? "继续你的工作" : "Continue your work"}
-              </h2>
-              <label className="flex min-w-0 items-center gap-2 rounded-control border border-border px-3 py-2 text-12 text-muted-foreground focus-within:border-primary">
-                <Search size={15} />
-                <input
-                  type="search"
-                  className="min-w-0 bg-transparent text-card-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-label={zh ? "筛选最近工作" : "Filter recent work"}
-                  placeholder={zh ? "筛选最近工作" : "Filter recent work"}
-                  value={search}
-                  onChange={(e) => {
-                    filter(e.target.value);
-                    expand(false);
-                  }}
+                  stage={practice ? level(training.mission) : 0}
                 />
-              </label>
+              </div>
             </div>
+          </section>
+        )}
+
+        {/* R5 & R6: High Signal-to-Noise "Continue Your Work" (2x2 Balanced Bento Grid + Progressive Disclosure Filter) */}
+        {recentWork && (query || zoneScopedRecords.length > 0 || sources.some((s) => s.status !== "ready")) && (
+          <section data-testid="live-recent" className="flex min-w-0 flex-col gap-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-16 font-semibold tracking-tight text-card-foreground">
+                  {area ? (zh ? `「${area.name}」最近工作` : `Recent in ${area.name}`) : zh ? "继续你的工作" : "Continue your work"}
+                </h2>
+
+                {!area && distinctCategories.length > 1 && (
+                  <div
+                    role="group"
+                    aria-label={zh ? "按类型筛选" : "Filter by type"}
+                    className="flex flex-wrap items-center gap-1"
+                  >
+                    {categoryLabels
+                      .filter((c) => c.id === "all" || distinctCategories.includes(c.id))
+                      .map((c) => {
+                        const selected = activeCategory === c.id;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            data-testid={`recent-category-${c.id}`}
+                            aria-pressed={selected}
+                            onClick={() => {
+                              setCategory(c.id);
+                              expand(false);
+                            }}
+                            className={cn(
+                              "rounded-pill px-2.5 py-0.5 text-11 font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                              selected
+                                ? "bg-secondary text-secondary-foreground"
+                                : "text-muted-foreground hover:bg-muted/60 hover:text-card-foreground",
+                            )}
+                          >
+                            {c.label}
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+
+              {showSearchField ? (
+                <label className="flex h-8 min-w-0 items-center gap-1.5 rounded-pill border border-border bg-card px-3 text-12 text-muted-foreground transition-colors duration-fast focus-within:border-control-outline">
+                  <Search size={13} aria-hidden="true" className="shrink-0" />
+                  <input
+                    type="search"
+                    className="w-36 min-w-0 bg-transparent text-12 text-card-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-44"
+                    aria-label={zh ? "筛选最近工作" : "Filter recent work"}
+                    placeholder={zh ? "筛选最近工作…" : "Filter recent work…"}
+                    value={search}
+                    onChange={(e) => {
+                      filter(e.target.value);
+                      expand(false);
+                    }}
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      aria-label={zh ? "清空筛选" : "Clear filter"}
+                      onClick={() => filter("")}
+                      className="rounded-pill p-0.5 text-muted-foreground transition-colors duration-fast hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                </label>
+              ) : (
+                zoneScopedRecords.length > 1 && (
+                  <button
+                    type="button"
+                    data-testid="toggle-recent-search"
+                    onClick={() => setSearchOpen(true)}
+                    className="inline-flex h-7 items-center gap-1 rounded-pill px-2.5 text-12 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Search size={13} aria-hidden="true" />
+                    <span>{zh ? "筛选" : "Filter"}</span>
+                  </button>
+                )
+              )}
+            </div>
+
             {sources.some((s) => s.status === "error") && (
-              <p role="status" className="text-13 text-destructive">
+              <p role="status" className="text-12 text-destructive">
                 {zh
-                  ? "部分最近工作加载失败，可从对应空间直接进入。"
-                  : "Some recent work is unavailable. Open its room directly."}
+                  ? "部分最近工作加载失败，可从左侧导航直接进入对应模块。"
+                  : "Some recent work is unavailable. Open its module directly from the sidebar."}
               </p>
             )}
+
             {results.length > 0 ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 {(expanded ? results : results.slice(0, 4)).map((r) => (
                   <div
                     className="contents"
@@ -588,11 +574,24 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
                     : null}
               </p>
             )}
+
             {(results.length > 4 || area) && (
-              <div className="flex gap-4 text-13 text-primary">
-                {area && <button onClick={() => select(-1)}>{zh ? "所有空间" : "All rooms"}</button>}
+              <div className="flex items-center gap-4 text-12 font-medium text-brand-ink">
+                {area && (
+                  <button
+                    type="button"
+                    onClick={() => select(-1)}
+                    className="rounded-control transition-colors duration-fast hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {zh ? "查看所有空间" : "All areas"}
+                  </button>
+                )}
                 {results.length > 4 && (
-                  <button onClick={() => expand(!expanded)}>
+                  <button
+                    type="button"
+                    onClick={() => expand(!expanded)}
+                    className="rounded-control transition-colors duration-fast hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
                     {expanded
                       ? zh
                         ? "收起"
@@ -604,6 +603,8 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
             )}
           </section>
         )}
+
+        {/* Custom Organization Banner (only when org admin explicitly configured non-default banner) */}
         {customBanner && (
           <HomeBanner
             orgId={orgId}
@@ -617,11 +618,63 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
             showComposer={false}
           />
         )}
-        <QuickActionsGrid actions={config.quickActions} />
+
+        {/* Recommended Organization AI Partners & Capabilities */}
         <AgentsStrip agents={config.recommendedAgents} />
         <CapabilityRecommendations items={config.recommendedCapabilities} />
+
+        {/* R6: Progressive Disclosure for QuickActionsGrid — open for brand-new users, quietly folded for active users */}
+        {config.quickActions.some((a) => a.enabled) &&
+          (records.length === 0 ? (
+            <QuickActionsGrid actions={config.quickActions} />
+          ) : (
+            <details
+              data-testid="home-more-tools-disclosure"
+              className="group rounded-container border border-border-subtle bg-card/50 px-4 py-3"
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-13 font-medium text-muted-foreground transition-colors duration-fast hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <span>{zh ? "浏览更多工作台工具" : "Browse more workspace tools"}</span>
+                <ChevronDown
+                  size={15}
+                  aria-hidden="true"
+                  className="shrink-0 transition-transform duration-fast group-open:rotate-180"
+                />
+              </summary>
+              <div className="pt-3.5">
+                <QuickActionsGrid actions={config.quickActions} />
+              </div>
+            </details>
+          ))}
+
         <FeedbackRow />
       </div>
+
+      {/* Drawers & Modals (Activity Feed, View Preferences, Practice Mission) */}
+      {active && activityOpen && (
+        <Sheet title={zh ? "全部动态" : "All activity"} close={() => openActivity(false)}>
+          <ActivityPanel
+            groups={groups}
+            source={{
+              ...source,
+              refresh: () => {
+                source.refresh();
+                center?.refresh();
+              },
+            }}
+            zh={zh}
+            showTasks={currentTasks}
+          />
+          {practice && <MissionStrip session={training} practice={zh ? "zh" : "en"} />}
+        </Sheet>
+      )}
+
+      {settings && (
+        <Sheet title={zh ? "视图偏好" : "View preferences"} close={close}>
+          <LiveSpaces layout={layout} zh={zh} close={close} />
+        </Sheet>
+      )}
+
+      {practice && <MissionPanel session={training} practice route={(href) => router.push(href)} />}
     </div>
   );
 }

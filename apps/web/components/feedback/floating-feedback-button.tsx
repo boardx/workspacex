@@ -84,13 +84,13 @@ export function FloatingFeedbackButton({ onOpen }: { onOpen: () => void }) {
     <div className="pointer-events-none fixed inset-2 z-40 bottom-[max(0.5rem,env(safe-area-inset-bottom))] print:hidden" data-html2canvas-ignore>
       <Button
         type="button"
-        variant="primary"
+        variant="outline"
         data-testid="floating-feedback-button"
         title={t("feedbackOverlay.floating")}
         aria-label={t("feedbackOverlay.floating")}
         aria-haspopup="dialog"
         className={cn(
-          "pointer-events-auto absolute h-10 touch-none select-none rounded-full px-3 text-12 shadow-lg ring-1 ring-border active:cursor-grabbing md:px-4 md:text-13",
+          "pointer-events-auto absolute h-8 touch-none select-none rounded-full border-border bg-card/90 px-2.5 text-11 text-muted-foreground shadow-sm backdrop-blur-md transition-colors duration-fast hover:border-control-outline hover:bg-card hover:text-card-foreground active:cursor-grabbing sm:h-9 sm:px-3 sm:text-12",
           !position && "bottom-16 right-1 md:bottom-3 md:right-3 [body:has(textarea)_&]:bottom-40 md:[body:has(textarea)_&]:bottom-28",
         )}
         style={position && {

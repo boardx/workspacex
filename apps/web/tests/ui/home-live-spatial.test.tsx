@@ -131,9 +131,8 @@ describe("spatial home for the signed-in account", () => {
     expect(el("home-current-tasks")).toHaveTextContent("确认试点负责人");
     expect(el("home-current-tasks")).not.toHaveTextContent("授权锚点");
     expect(el("home-current-tasks")).toHaveTextContent("AI 转型项目大脑");
-    expect(el("start-chat")).toHaveAttribute("href", "/workspace/messages");
-    expect(el("start-meet")).toHaveAttribute("href", "/workspace/meetings");
-    expect(el("inbox")).toHaveAttribute("href", "/inbox");
+    expect(el("toggle-3d-space")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByTestId("spatial-campus-panel")).toBeNull();
   });
 
   it("keeps a saved organization banner without introducing a second chat composer", async () => {
@@ -147,7 +146,7 @@ describe("spatial home for the signed-in account", () => {
   it("filters to project cards in list mode and restores the other categories", async () => {
     await openHome();
     const el = screen.getByTestId;
-    expect(el("view-3d")).toBeDisabled();
+    expect(el("toggle-3d-space")).toHaveAttribute("aria-pressed", "false");
     expect(el("home-recent-project-p2")).toBeVisible();
     expect(el("home-recent-research-r1")).toHaveAttribute("href", "/research/r1/report");
     fireEvent.click(el("room-list-1"));
@@ -287,7 +286,6 @@ describe("room actions on the live home", () => {
   ] as const)("opens area %i with matching resources and an editable personal prompt", async (index, href, label, title, resource, prompt) => {
     await openHome();
     const el = screen.getByTestId;
-    expect(el("retry-3d")).toBeVisible();
     fireEvent.click(el("room-list-" + index));
     expect(el("open-room")).toHaveAttribute("href", href);
     expect(el("room-resume")).toHaveTextContent(title);
@@ -359,6 +357,8 @@ describe("room actions on the live home", () => {
   it("retains stable keyboard focus while retrying the renderer", async () => {
     await openHome();
     const el = screen.getByTestId;
+    fireEvent.click(el("toggle-3d-space"));
+    await screen.findByTestId("retry-3d");
     fireEvent.click(el("expand-map"));
     el("retry-3d").focus();
     fireEvent.click(el("retry-3d"));
@@ -381,8 +381,9 @@ describe("room actions on the live home", () => {
       fireEvent.click(screen.getByTestId("preset-personal"));
       fireEvent.click(screen.getByTestId("blueprint-0"));
       fireEvent.click(screen.getByTestId("save-space"));
-      expect(screen.getByTestId("mode-personal")).toHaveAttribute("aria-pressed","true");
       expect(screen.getByText(/未能保存全部更改/)).toBeVisible();
+      fireEvent.click(screen.getByTestId("toggle-3d-space"));
+      expect(screen.getByTestId("mode-personal")).toHaveAttribute("aria-pressed","true");
     } finally {
       write.mockRestore();
     }
@@ -391,21 +392,27 @@ describe("room actions on the live home", () => {
   it("keeps explicit list mode after reloading but never persists a graphics failure", async () => {
     await openHome();
     const el = screen.getByTestId;
+    fireEvent.click(el("toggle-3d-space"));
+    await screen.findByTestId("retry-3d");
     expect(el("view-3d")).toBeDisabled();
     fireEvent.click(el("view-list"));
     cleanup();
     await openHome();
+    fireEvent.click(el("toggle-3d-space"));
     expect(el("view-3d")).toBeEnabled();
     fireEvent.click(el("view-3d"));
     await screen.findByTestId("retry-3d");
     cleanup();
     await openHome();
+    fireEvent.click(el("toggle-3d-space"));
+    await screen.findByTestId("retry-3d");
     expect(el("view-3d")).toBeDisabled();
   });
 
-  it("keeps the first AI examples available when communication shortcuts are hidden", async () => {
+  it("keeps the first AI examples available when switching to personal mode in 3D space", async () => {
     vi.mocked(useHomeWork).mockReturnValue({ ...work, threads: { status: "ready", items: [] } });
     await openHome();
+    fireEvent.click(screen.getByTestId("toggle-3d-space"));
     fireEvent.click(screen.getByTestId("mode-personal"));
     expect(screen.queryByTestId("start-meet")).toBeNull();
     expect(screen.getByTestId("first-ai-examples")).toBeVisible();
