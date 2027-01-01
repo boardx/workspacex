@@ -61,6 +61,21 @@ describe("personal reservations and meeting admission", () => {
     expect(ops.startInstantMeeting.in.safeParse({ ...config, planId: randomUUID() }).success).toBe(false);
   });
 
+  it("requires explicit device voice on rejoin, including guests, and never issues TURN", async () => {
+    const voice = { mode: "audio" as const, distributedVoice: true as const, record: false };
+    const config = ops.startInstantMeeting.in.parse({ ...quick, ...voice });
+    const session = HuddleSession.parse(await api.startInstantMeeting(host, config));
+    const huddleId = session.huddleId;
+    expect(session.distributedVoice).toBe(true);
+    const pass = MeetingGuest.parse(await api.createMeetingGuest("voice-peer", { huddleId }));
+    expect(pass.meeting.distributedVoice).toBe(true);
+    await expect(api.startOrJoinHuddle(external, invite(huddleId))).rejects.toThrow("ROOM_NOT_FOUND");
+    expect((await api.startOrJoinHuddle(external, { ...invite(huddleId), ...voice })).distributedVoice).toBe(true);
+    await expect(api.meetingIceServers(host, { huddleId, joinedAt: session.participants[0]!.joinedAt }))
+      .rejects.toThrow("ROOM_NOT_FOUND");
+    await api.endMeeting(host, huddleId);
+  });
+
   beforeAll(async () => {
     await migrateOnce();
     for (const id of [orgId, other]) await seedOrg({ orgId: id, projectId: randomUUID() });

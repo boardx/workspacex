@@ -99,6 +99,59 @@ describe("3D Multiplayer /messaging/yjs WebSocket Gateway (R05-R08)", () => {
     expect(extractRoomIdFromDocKey("org:presence")).toBeNull();
   });
 
+  it("only routes device voice between attached seats in the server-selected generation", async () => {
+    const { port, presence, principalsMap } = await startTestGateway();
+    const orgId = toOrgId("owner");
+    for (const userId of ["alice", "bob", "eve"]) principalsMap.set(userId, { orgId, userId });
+    const a = await connectPeer(port, "alice"), b = await connectPeer(port, "bob"), eve = await connectPeer(port, "eve");
+    const id = "11111111-1111-4111-8111-111111111111";
+    function enter(userId: string) {
+      const person = { userId, displayName: userId, avatarUrl: null };
+      const session = presence.prepareHuddleJoin(orgId, id, "voice", person, { mode: "audio", record: false });
+      Object.assign(session, { standalone: true, huddleId: id, distributedVoice: true });
+      presence.publishHuddleJoin(orgId, session, person, ["alice", "bob"]);
+      return session;
+    }
+    enter("alice");
+    const session = enter("bob");
+    const command = async (p: typeof a, user: string, packet: Record<string, unknown>) => {
+      p.ws.send(JSON.stringify({ type: "huddle-signal", roomId: id, signalType: "media", payload: {
+        action: "voice-v1", meetingId: id, joinedAt: session.participants.find(x => x.userId === user)!.joinedAt, packet,
+      } }));
+      await flush(p);
+    };
+    const packets = (p: typeof a) => p.received.flatMap(f => {
+      const payload = f.payload as { packet?: Record<string, unknown> } | undefined;
+      return payload?.packet ? [payload.packet] : [];
+    });
+    const join = { type: "join", consent: true };
+    await command(eve, "alice", join);
+    await command(a, "alice", join);
+    expect(packets(eve)).toHaveLength(0);
+    expect(packets(a)).toHaveLength(0);
+    await attach(a, session, "alice");
+    await attach(b, session, "bob");
+    await command(a, "alice", join);
+    await command(b, "bob", join);
+    await flush(a);
+    const plan = packets(b).at(-1)!;
+    expect(plan).toMatchObject({ mode: "mesh", id: 2, local: [1] });
+    const signal = { type: "signal", to: 2, revision: plan.revision, ice: { candidate: "probe" } };
+    const before = packets(b).length;
+    await command(a, "alice", { ...signal, revision: -1 });
+    await command(eve, "alice", signal);
+    await command(a, "alice", { ...signal, type: "plan" });
+    await flush(b);
+    expect(packets(b)).toHaveLength(before);
+    await command(a, "alice", { ...signal, from: 999 });
+    await flush(b);
+    expect(packets(b).at(-1)).toMatchObject({ type: "signal", from: 1, ice: signal.ice });
+    await command(a, "alice", { type: "leave" });
+    await flush(b);
+    expect(packets(b).at(-1)).toMatchObject({ mode: "mesh", local: [] });
+    a.ws.close(); b.ws.close(); eve.ws.close();
+  });
+
   it.each([false, true])("routes only an invited user's meeting view and media across organizations (standalone=%s)", async (standalone) => {
     const { port, presence, principalsMap } = await startTestGateway();
     const source = toOrgId("host-org");

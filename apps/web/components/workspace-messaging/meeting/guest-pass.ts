@@ -30,10 +30,11 @@ export async function previewGuest(input: { previewId: string; digits?: string }
 
 // Both the public lobby and the second-device fallback enter by live ID.
 // Never carry over a conversation, membership or recording consent.
-export async function joinGuestMeeting(pass: GuestPass, options: { meetingDisplayName?: string; password?: string }) {
+export async function joinGuestMeeting(pass: GuestPass, options: { meetingDisplayName?: string; password?: string; distributedVoice?: true }) {
   const { huddleId, mode } = pass.meeting;
   return joinMeeting(pass.token, huddleId, {
     expectedId: huddleId, mode: mode === "audio" ? "audio" : "video", record: false,
+    ...(options.distributedVoice && { distributedVoice: true }),
     ...(pass.meeting.avatarV2 && { avatarV2: true }),
     meetingDisplayName: options.meetingDisplayName,
     ...(options.password && { password: options.password }),

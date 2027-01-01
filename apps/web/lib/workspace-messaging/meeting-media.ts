@@ -1,6 +1,7 @@
 "use client";
 
 import type { HuddleParticipant } from "@repo/contracts/workspace-messaging";
+import { DistributedVoice, type VoiceSeat, type VoiceStatus } from "./meeting-distributed-voice";
 import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
 import { mediaCaptureError } from "./meeting-device-error";
 import { captureMeetingTrack, ensureMeetingEchoCancellation, meetingScreenCapture, takeCaptureTrack } from "./meeting-capture";
@@ -14,6 +15,7 @@ import type { WorkspaceYjsClient } from "./yjs-client";
 export interface MeetingMediaState {
   /** Voice and camera stay together. Screen streams are video-only. */
   local: MediaStream;
+  voiceStatus?: VoiceStatus;
   remote: ReadonlyMap<string, MediaStream>;
   localScreen?: MediaStream;
   remoteScreens?: ReadonlyMap<string, MediaStream>;
@@ -33,6 +35,7 @@ export interface MeetingMediaState {
 }
 
 interface MeetingMediaOptions {
+  voiceSeat?: VoiceSeat;
   camera?: MeetingCamera;
   avatarV2?: true;
   avatarPreset?: string;
@@ -162,6 +165,8 @@ export class MeetingMedia {
   private readonly pendingVideo = new WeakMap<RTCRtpSender, Promise<void>>();
   private readonly deviceErrors: { mic?: string } = {};
   private readonly requests = { mic: 0, screen: 0 };
+  private readonly distributed?: DistributedVoice;
+  private voiceStatus?: VoiceStatus;
   readonly camera: MeetingCamera;
   readonly avatar?: AvatarMotion;
   private local = new MediaStream();
@@ -172,6 +177,12 @@ export class MeetingMedia {
 
   constructor(private readonly options: MeetingMediaOptions) {
     this.camera = options.camera ?? new MeetingCamera();
+    if (options.voiceSeat) {
+      this.distributed = new DistributedVoice(options.voiceSeat, options.meetingId, options.selfId, state => {
+        this.voiceStatus = state;
+        this.emit();
+      });
+    }
     if (options.avatarV2) this.avatar = new AvatarMotion(options.selfId, options.avatarPreset ?? "architect");
   }
 
@@ -184,7 +195,7 @@ export class MeetingMedia {
     for (const track of stream.getTracks()) {
       if (!track.enabled || track.readyState !== "live") track.stop();
       else if (track.kind === "audio" && !this.devices.mic) this.adopt("mic", track);
-      else if (track.kind === "video" && !initialCamera) initialCamera = track;
+      else if (!this.distributed && track.kind === "video" && !initialCamera) initialCamera = track;
       else track.stop();
     }
     this.camera.takeOver(initialCamera);
@@ -222,6 +233,7 @@ export class MeetingMedia {
     this.disconnectSignaling?.();
     this.options.client = client;
     this.options.roomId = roomId;
+    if (this.distributed) return this.distributed.bind(client, roomId);
     const { meetingId } = this.options;
     const offEvent = client.onEvent((event) => {
       if (event.type !== "huddle-signal" || event.signalType !== "media" || event.payload.action === "caption" ||
@@ -257,7 +269,7 @@ export class MeetingMedia {
   }
 
   syncPeers(ids: readonly string[], sharingIds: readonly string[] = [], roster?: readonly DeviceSnapshot[]): void {
-    if (this.disposed || !this.unsubscribe.length || typeof RTCPeerConnection === "undefined") return;
+    if (this.distributed || this.disposed || !this.unsubscribe.length || typeof RTCPeerConnection === "undefined") return;
     const participants = new Set(ids);
     participants.delete(this.options.selfId);
     const resized = participants.size !== this.peers.size;
@@ -303,10 +315,12 @@ export class MeetingMedia {
 
   setCamera(enabled: boolean, deviceId?: string): Promise<void> {
     if (this.disposed) return Promise.resolve();
+    if (this.distributed) return Promise.resolve();
     return this.camera.setCamera(enabled, deviceId, this.avatar ? "economy" : undefined);
   }
 
   setShare(enabled: boolean): Promise<void> {
+    if (this.distributed) return Promise.resolve();
     if (this.avatar && enabled && this.screenPending) return Promise.resolve();
     return this.capture("screen", enabled);
   }
@@ -337,6 +351,7 @@ export class MeetingMedia {
 
   retryConnections(manual = true): void {
     if (this.disposed) return;
+    if (this.distributed) return this.distributed.resume();
     const stalled = [...this.peers.values()].filter(needsRecovery);
     // After a network change the socket can remain OPEN without delivering
     // signals. Refresh it on explicit retry only when all peers are stalled.
@@ -349,6 +364,7 @@ export class MeetingMedia {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.distributed?.dispose();
     this.unwatchDisplay?.();
     this.devices.screen?.stop();
     delete this.devices.screen;
@@ -371,6 +387,7 @@ export class MeetingMedia {
   }
 
   private remoteSpeechLevel() {
+    if (this.distributed) return this.distributed.playbackLevel();
     const now = performance.now();
     let level = 0;
     for (const peer of this.peers.values()) {
@@ -394,7 +411,8 @@ export class MeetingMedia {
       local: this.local, remote: new Map(this.remote), mic: !!this.devices.mic,
       localScreen: this.localScreen, remoteScreens: new Map(this.remoteScreens), legacyScreenIds,
       cam: !!track, background: background.kind, cameraPending: !!pending,
-      sharing: !!this.devices.screen, screenPending: this.screenPending, error: this.error,
+      sharing: !!this.devices.screen, screenPending: this.screenPending, error: this.voiceStatus?.error ?? this.error,
+      ...(this.voiceStatus && { voiceStatus: this.voiceStatus }),
       reconnectNeeded: peers.some((peer) => peer.retries > 0 || peer.stalled),
       allPeersInterrupted: peers.length > 0 && peers.every(needsRecovery),
       deviceErrors: { ...this.deviceErrors, cam: error },
@@ -540,6 +558,7 @@ export class MeetingMedia {
 
   private updateLocal() {
     const { mic, screen } = this.devices;
+    this.distributed?.setMic(this.voice ?? mic);
     const tracks = [mic, this.outboundCamera].filter((t): t is MediaStreamTrack => !!t);
     if (!sameTracks(this.local, tracks)) this.local = new MediaStream(tracks);
     if (!screen) this.localScreen = undefined;

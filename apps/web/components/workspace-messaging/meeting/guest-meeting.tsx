@@ -112,14 +112,14 @@ export function GuestMeeting({ query }: { query: string }) {
       const joined = await joinGuestMeeting(pass, intent);
       const client = new WorkspaceYjsClient(token);
       try {
-        if (!mounted.current || !!joined.avatarV2 !== !!pass.meeting.avatarV2 || !joined.standalone || joined.huddleId !== id || joined.roomId !== id)
+        if (!mounted.current || !!joined.distributedVoice !== !!intent.distributedVoice || !!joined.avatarV2 !== !!pass.meeting.avatarV2 || !joined.standalone || joined.huddleId !== id || joined.roomId !== id)
           throw new Error("会议已变化，请重新打开邀请。");
         const call = new MeetingCall(token, userId, client, joined, stream, false, (report, reason) => {
           if (current.current?.client !== client) return;
           current.current = undefined;
           client.dispose();
           leave(report ? "ended" : reason ? "disconnected" : "left", joined);
-        }, camera, intent.avatarPreset);
+        }, camera, intent.avatarPreset, intent.voiceDesk);
         client.connect();
         current.current = { call, client, mirror };
         show(current.current);
@@ -179,7 +179,7 @@ export function GuestMeeting({ query }: { query: string }) {
       </section>
       {pass && !live && <Lobby name={pass.displayName} guestLogin={login} ready close={closePreview} join={join}
         intent={{ roomId: pass.meeting.huddleId, expectedId: pass.meeting.huddleId, codeId: pass.meeting.planId,
-          avatarV2: pass.meeting.avatarV2, passwordRequired: pass.meeting.passwordRequired, name: pass.meeting.title, mode: pass.meeting.mode === "audio" ? "audio" : "video" }} />}
+          distributedVoice: pass.meeting.distributedVoice, avatarV2: pass.meeting.avatarV2, passwordRequired: pass.meeting.passwordRequired, name: pass.meeting.title, mode: pass.meeting.mode === "audio" ? "audio" : "video" }} />}
       {pass && live && <GuestStage live={live} token={pass.token} mini={mini} minimize={minimize}
         abandon={() => { dispose(); leave("left", pass.meeting); }} />}
     </main>

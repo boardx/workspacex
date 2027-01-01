@@ -1,3 +1,4 @@
+import { VoiceRoom } from "../../application/workspace-messaging/meeting-voice-router";
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
@@ -105,6 +106,12 @@ export function attachWorkspaceMessagingGateway(
   });
 
   const peers = new Set<MessagingPeer>();
+  const voiceRooms = new Map<string, VoiceRoom>();
+  function pruneVoiceRoom(id: string, socket?: string) {
+    const room = voiceRooms.get(id);
+    room?.remove(socket);
+    if (room?.empty) voiceRooms.delete(id);
+  }
   // Scoped Y.Docs per `${orgId}:${scope}` (e.g. org presence doc, room doc, huddle notes/whiteboard doc)
   const docs = new Map<string, Y.Doc>();
 
@@ -176,6 +183,7 @@ export function attachWorkspaceMessagingGateway(
 
   // Keep org-level Yjs presence doc synchronized with WorkspacePresenceRegistry
   const unsubscribeRegistry = deps.presence.onEvent((orgId, event, targetUserIds) => {
+    if (event.type === "huddle-updated") pruneVoiceRoom(event.huddle?.huddleId ?? event.roomId);
     if (event.type === "presence") {
       const presenceDoc = getDoc(orgId, "org:presence");
       const presenceMap = presenceDoc.getMap<Record<string, unknown>>("presence");
@@ -394,6 +402,7 @@ export function attachWorkspaceMessagingGateway(
             }
             case "meeting-attendance":
               deps.presence.meetingAttendance(principal.orgId, principal.userId, connId, frame);
+              pruneVoiceRoom(frame.huddleId);
               break;
             case "huddle-signal": {
               if ("gridHuddleId" in frame.payload) {
@@ -416,6 +425,41 @@ export function attachWorkspaceMessagingGateway(
                 const live = deps.presence.findMeeting(sanitized.meetingId);
                 if (!live || frame.roomId !== deps.presence.mediaRoomId(live, principal.orgId, principal.userId, connId)) break;
                 const sender = live.session.participants.find((p) => p.userId === principal.userId);
+                // Never relay a peer-supplied plan, including via the legacy signaling path.
+                if (live.session.distributedVoice) {
+                  const data = sanitized.packet;
+                  if (!sender || sanitized.action !== "voice-v1" || !data || typeof data !== "object" ||
+                      Array.isArray(data) || frame.targetUserId || sanitized.joinedAt !== sender.joinedAt) break;
+                  const meetingId = live.session.huddleId;
+                  const joinedAt = sender.joinedAt;
+                  const currentRoom = () => {
+                    const now = deps.presence.findMeeting(meetingId);
+                    if (!now?.session.distributedVoice || !now.session.participants.some(
+                      p => p.userId === principal.userId && p.joinedAt === joinedAt)) return;
+                    return deps.presence.mediaRoomId(now, principal.orgId, principal.userId, connId);
+                  };
+                  let room = voiceRooms.get(meetingId);
+                  const packet = data as Record<string, unknown>;
+                  if (packet.type === "leave") {
+                    room?.remove(connId);
+                  } else {
+                    if (!room && packet.type === "join") {
+                      room = new VoiceRoom();
+                      voiceRooms.set(meetingId, room);
+                    }
+                    room?.handle(connId, packet, response => {
+                      const alias = currentRoom();
+                      if (alias) send(ws, {
+                        type: "huddle-signal", signalType: "media", roomId: alias,
+                        fromUserId: principal.userId,
+                        payload: { action: "voice-v1", meetingId, joinedAt, packet: response },
+                      });
+                    }, () => !!currentRoom());
+                  }
+                  if (room?.empty) voiceRooms.delete(meetingId);
+                  break;
+                }
+                if (sanitized.action === "voice-v1") break;
                 if (
                   !frame.targetUserId || frame.targetUserId === principal.userId ||
                   !sender ||
@@ -464,6 +508,7 @@ export function attachWorkspaceMessagingGateway(
         ws.on("close", () => {
           const prevRooms = Array.from(peer.subscribedRooms);
           peers.delete(peer);
+          for (const id of voiceRooms.keys()) pruneVoiceRoom(id, connId);
           deps.presence.disconnect(principal.orgId, principal.userId, connId);
           if (prevRooms.length > 0) {
             evictIdleDocs(principal.orgId, prevRooms);

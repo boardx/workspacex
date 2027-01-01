@@ -42,3 +42,17 @@ it("keeps the exact meeting ID when admitting an attendee with a password", asyn
     sessionToken: "signed-in", method: "POST", body: input,
   });
 });
+
+it("opts in to distributed audio only on supported instant meetings", async () => {
+  const voice = { ...start, mode: "audio", distributedVoice: true } as const;
+  request.mockResolvedValueOnce({ ...live, mode: "audio", distributedVoice: true });
+  const result = await joinMeeting("host", "", voice);
+  expect(result.distributedVoice).toBe(true);
+  expect(request).toHaveBeenCalledWith(operations.startInstantMeeting.path, expect.objectContaining({
+    body: { mode: "audio", record: false, distributedVoice: true, title: start.title },
+  }));
+  for (const conflict of [{ record: true }, { mode: "video" }, { planId: id }, { avatarV2: true }]) {
+    await expect(joinMeeting("host", "", { ...voice, ...conflict } as typeof voice)).rejects.toThrow();
+  }
+  expect(request).toHaveBeenCalledTimes(1);
+});

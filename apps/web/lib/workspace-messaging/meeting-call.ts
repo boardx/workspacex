@@ -85,6 +85,7 @@ export class MeetingCall {
     private finished: (id?: string, reason?: string) => void,
     camera?: MeetingCamera,
     avatarPreset?: string,
+    voiceDesk?: boolean,
   ) {
     const { huddleId, roomId } = session;
     const self = session.participants.find((p) => p.userId === selfId);
@@ -111,6 +112,7 @@ export class MeetingCall {
       camera,
       avatarV2: session.avatarV2,
       avatarPreset,
+      ...(session.distributedVoice && { voiceSeat: { joinedAt: self.joinedAt, volunteer: voiceDesk === true } }),
       iceServers: (relayOnly) => this.iceServers(relayOnly),
       client,
       roomId,

@@ -1,0 +1,155 @@
+type Packet = Record<string, unknown>;
+interface Candidate { id: number; volunteer: boolean; consent: boolean; health: number }
+type Plan = { id: number; mode: "mesh" | "desk" | "leaf"; local: number[]; buses: number[] };
+interface Seat extends Candidate {
+  key: string;
+  neighbors: Set<number>;
+  send: (packet: Packet) => void;
+  live: () => boolean;
+}
+
+// Only the coordinator decides which edges may exchange SDP and ICE.
+export function route(members: Candidate[], size = 10, blocked: number[][] = []): Plan[] {
+  if (!Number.isInteger(size) || size < 2 || size > 10) throw new Error("组大小应为 2 到 10");
+  const ids = members.map(m => m.id);
+  const can = (a: number, b: number) => !blocked.some(([x, y]) =>
+    (a === x && b === y) || (a === y && b === x));
+  if (ids.length <= size && blocked.length === 0) {
+    return ids.map(id => ({ id, mode: "mesh", local: ids.filter(x => x !== id), buses: [] }));
+  }
+
+  const count = Math.ceil(ids.length / size);
+  if (count > 10) throw new Error("超过十组的实验上限");
+  if (members.some(m => !m.consent)) throw new Error("分组需要所有参会者同意经其他设备混音");
+  const nodes = members.filter(m => m.volunteer)
+    .sort((a, b) => b.health - a.health || a.id - b.id);
+  const desks: number[] = [];
+  // Conservative admission. A candidate must reach every seat. No silent
+  // fallback to a relay, and no promotion of a device without permission.
+  for (const {id} of nodes) {
+    if (ids.every(x => can(x, id))) desks.push(id);
+    if (desks.length === count) break;
+  }
+  if (desks.length !== count) throw new Error("没有足够的可用混音设备");
+  const groups = desks.map(id => [id]);
+  ids.filter(x => !desks.includes(x)).forEach((id, i) => groups[i % count]!.push(id));
+  return groups.flatMap<Plan>(group => {
+    const leader = group[0]!;
+    const rest = group.slice(1);
+    return [
+      { id: leader, mode: "desk", local: rest, buses: desks.filter(id => id !== leader) },
+      ...rest.map(id => ({ id, mode: "leaf" as const, local: [leader], buses: [] })),
+    ];
+  });
+}
+
+// One instance per live meeting. Only the gateway may identify a seat.
+// Browser-supplied ids, plan updates or readiness reports never grant access.
+export class VoiceRoom {
+  private seats = new Map<string, Seat>();
+  private failed: number[][] = [];
+  private sequence = 0;
+  private revision = 0;
+  private mesh = false;
+  private readonly size: number;
+
+  constructor(size = 10) {
+    route([], size);
+    this.size = size;
+  }
+
+  get empty() { return !this.seats.size; }
+
+  private layout(members: Seat[]) {
+    try { return route(members, this.size, this.failed); }
+    catch (err) {
+      // A failed direct pair must not knock healthy callers offline while
+      // waiting for an eligible volunteer. Keep their existing mesh intact.
+      if (this.mesh && this.failed.length && members.length <= this.size) return route(members, this.size);
+      throw err;
+    }
+  }
+
+  private publish(plans: Plan[]) {
+    const direct = plans.every(p => p.mode === "mesh");
+    // Established direct links survive unrelated arrivals. Seat numbers
+    // are never recycled. A mixer change invalidates every old group bus.
+    if (!direct || !this.mesh) this.revision++;
+    this.mesh = direct;
+    const seats = new Map(Array.from(this.seats.values(), seat => [seat.id, seat]));
+    for (const plan of plans) {
+      const seat = seats.get(plan.id)!;
+      seat.neighbors = new Set([...plan.local, ...plan.buses]);
+      seat.send({ type: "plan", revision: this.revision, ...plan });
+      if (direct && this.failed.some(edge => edge.includes(seat.id))) {
+        seat.send({ type: "unreachable", reason: "等候双方可达且已授权的混音设备" });
+      }
+    }
+  }
+
+  remove(key?: string) {
+    const removed = new Set<number>();
+    for (const seat of this.seats.values()) {
+      if (key !== seat.key && seat.live()) continue;
+      this.seats.delete(seat.key);
+      removed.add(seat.id);
+    }
+    if (!removed.size) return;
+    this.failed = this.failed.filter(edge => !edge.some(id => removed.has(id)));
+    try { this.publish(this.layout([...this.seats.values()])); }
+    catch {
+      this.revision++;
+      for (const m of this.seats.values()) {
+        m.neighbors.clear();
+        m.send({ type: "paused", reason: "混音设备不足，等待有意愿的设备加入" });
+      }
+    }
+  }
+
+  handle(key: string, data: Packet, send: Seat["send"], live: Seat["live"]) {
+    this.remove();
+    if (!live()) return;
+    const seat = this.seats.get(key);
+    if (data.type === "join" && !seat) {
+      const member: Seat = {
+        id: ++this.sequence, key, send, live, neighbors: new Set(), health: 0,
+        consent: data.consent === true, volunteer: data.consent === true && data.volunteer === true,
+      };
+      let plans;
+      try { plans = this.layout([...this.seats.values(), member]); }
+      catch (err) {
+        send({ type: "denied", reason: err instanceof Error ? err.message : "无法加入语音" });
+        return;
+      }
+      this.seats.set(key, member);
+      this.publish(plans);
+      return;
+    }
+    if (!seat || data.revision !== this.revision) return;
+    if (data.type === "quality" && typeof data.health === "number" && Number.isFinite(data.health)) {
+      seat.health = Math.min(100, Math.max(0, data.health));
+      return;
+    }
+    if (typeof data.to !== "number" || !seat.neighbors.has(data.to)) return;
+    const target = [...this.seats.values()].find(s => s.id === data.to);
+    if (!target || !target.live()) return;
+    if (data.type === "recovered" && this.mesh) {
+      this.failed = this.failed.filter(edge => !(edge.includes(seat.id) && edge.includes(target.id)));
+    } else if (data.type === "failed") {
+      if (this.failed.some(edge => edge.includes(seat.id) && edge.includes(target.id))) return;
+      const failed = [...this.failed, [seat.id, target.id]];
+      try {
+        const plans = route([...this.seats.values()], this.size, failed);
+        this.failed = failed;
+        this.publish(plans);
+      } catch {
+        if (this.mesh) this.failed = failed;
+        for (const endpoint of [seat, target]) {
+          endpoint.send({ type: "unreachable", reason: "没有双方可达且已授权的混音设备" });
+        }
+      }
+    } else if (data.type === "signal" && (data.sdp || data.ice)) {
+      target.send({ type: "signal", from: seat.id, revision: this.revision, sdp: data.sdp, ice: data.ice });
+    }
+  }
+}

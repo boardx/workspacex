@@ -280,6 +280,7 @@ export class PgWorkspaceMeetings {
     if (guest && guest.guestMeetingId !== huddleId) missing();
     const live = this.presence.findMeeting(huddleId);
     if (!live?.session.participants.some(p => p.userId === actor.userId && p.joinedAt === joinedAt)) missing();
+    if (live.session.distributedVoice) missing();
     return issueMeetingIceServers(huddleId, actor.userId, joinedAt);
   }
 
@@ -363,6 +364,8 @@ export class PgWorkspaceMeetings {
       if (current?.standalone && (!expectedId || planId || createOnly)) missing();
       // Require explicit support before admitting a client that might publish camera video.
       if (!createInstant && !!current?.avatarV2 !== !!input.avatarV2) missing();
+      if (!createInstant && !!current?.distributedVoice !== !!input.distributedVoice) missing();
+      if (input.distributedVoice && (input.mode !== "audio" || input.record !== false || planId || input.avatarV2)) missing();
 
       const joined = await this.db.withTenant(orgId, async (tx) => {
         const standalone = createInstant || current?.standalone;
@@ -418,6 +421,7 @@ export class PgWorkspaceMeetings {
               next.huddleId = roomId;
               next.standalone = true;
               if (input.avatarV2 && !planId) next.avatarV2 = true;
+              if (input.distributedVoice) next.distributedVoice = true;
             }
             if (planId) {
               await planViewer(tx, actor);
@@ -498,6 +502,9 @@ export class PgWorkspaceMeetings {
       const seat = current?.participants.find((p) => p.userId === userId);
       if (!current || !seat || (input.expectedJoinedAt && input.expectedJoinedAt !== seat.joinedAt)) missing();
       if (current.meeting ? expectedId !== current.huddleId || input.mode || input.theme : expectedId || record !== undefined) missing();
+      if (current.distributedVoice && (record || input.cameraOn || input.screenSharing)) {
+        throw new WorkspaceMessagingError("FORBIDDEN");
+      }
       if (input.moderate && (!current.meeting || (current.hostUserId ?? current.startedByUserId) !== userId ||
           input.moderate.hostJoinedAt !== seat.joinedAt || record !== undefined)) {
         throw new WorkspaceMessagingError("FORBIDDEN");

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WorkspaceX · 语音实验室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#f1f5f9;font:16px/1.6 system-ui;color:#162b42}
+main{background:white;width:min(540px,94vw);padding:clamp(20px,5vw,36px);border-radius:20px;border:1px solid #d4dce7}
+small{color:#066653;letter-spacing:1px;font-weight:650}h1{font-size:25px;margin:8px 0}p{color:#495f76;font-size:14px}label{display:block;margin:14px 0}input{accent-color:#056b56}
+output{display:block;background:#f1f5f9;padding:15px;border-radius:10px;margin:22px 0;overflow-wrap:anywhere}
+button{font:inherit;cursor:pointer;border-radius:8px;padding:9px 16px;background:#086755;color:white;border:0;margin:4px}
+#leave{background:#ac3346}#resume{background:#334155}button:disabled{opacity:.5}
+</style>
+<main>
+<small>WORKSPACEX　/　语音实验</small>
+<h1>语音会议</h1>
+<p>使用同一邀请链接入会。入会需要麦克风权限，默认静音。请使用耳机，避免多开标签页造成声学回声。</p>
+<section id="settings">
+<label><input type="checkbox" id="consent"> 同意由参会设备处理我的语音</label>
+<label><input type="checkbox" id="volunteer" disabled> 允许这台设备为他人混音</label>
+<p>小房间优先直连。分组时，混音设备可以听到所处理的语音，并承担额外带宽和计算。离会即可停止。</p>
+</section>
+<output id="state" aria-live="polite">尚未加入</output>
+<button id="start">静音加入</button>
+<button id="mute" hidden>解除静音</button>
+<button id="resume" hidden>恢复播放</button>
+<button id="leave" hidden>离开</button>
+</main>
+<script type="module" src="./app.mjs"></script>
+</html>

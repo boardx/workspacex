@@ -432,6 +432,30 @@
 .mp-setting-line {
   margin-top: 19px;
 }
+.mp-voice-consent {
+  margin: 12px 0;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--mp-edge);
+  border-radius: 10px;
+}
+.mp-voice-consent legend {
+  font-size: 14px;
+  font-weight: 600;
+}
+.mp-voice-consent label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  cursor: pointer;
+}
+.mp-voice-consent input, .mp-setting-line input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--mp-green);
+}
 .mp-setting-line > svg {
   width: 17px;
   height: 17px;
