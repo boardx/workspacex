@@ -1,5 +1,7 @@
 import {execFileSync,spawnSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {parse} from 'yaml';
 import {expect,it} from 'vitest';
 it('all manual targets use the same artifact and installed-host gate',()=>{
@@ -12,21 +14,59 @@ it('all manual targets use the same artifact and installed-host gate',()=>{
  expect(w.jobs.deploy.steps.at(-1).run).toContain('/usr/local/bin/workspacex-image-release');
 });
 
-it('rejects stale or failing release workers before the privileged call',()=>{
- const {deploy}=parse(readFileSync('.github/workflows/image-release.yml','utf8')).jobs;
- const check=deploy.steps.at(-2).run;
- expect(check).not.toMatch(/\bsudo\b/);
- const probe='/usr/local/bin/workspacex-image-release --check-livekit-support';
- expect(check).toContain(probe);
- for(const [command,success] of [
-   ['printf wsx-unified-livekit-v1',true],
-   ['printf wsx-unified-livekit-v1-fake',false],
-   ['printf wsx-unified-livekit-v1 && exit 1',false],
-   ['false',false],
- ] as const){
-   const result=spawnSync('bash',['-c',check.replace(probe,command)]);
-   expect(result.status===0).toBe(success);
+it('recognizes only the known legacy unified CLI on DevApp and reports pending LiveKit',()=>{
+ const workflow=parse(readFileSync('.github/workflows/image-release.yml','utf8'));
+ expect(workflow.on.workflow_dispatch.inputs.allow_legacy_devapp).toMatchObject({type:'boolean',default:false});
+ const check=workflow.jobs.deploy.steps.at(-2);
+ expect(check.run).not.toMatch(/\bsudo\b/);
+ expect(check.env.TARGET_ENVIRONMENT).toBe('${{ needs.plan.outputs.target }}');
+ expect(check.env.ALLOW_LEGACY_DEVAPP).toBe('${{ inputs.allow_legacy_devapp }}');
+ expect(check.env.BUILD_IMAGES).toBe('${{ needs.plan.outputs.build }}');
+ const entry='/usr/local/bin/workspacex-image-release';
+ expect(check.run).toContain(entry+' --check-livekit-support');
+ const dir=mkdtempSync(join(tmpdir(),'wsx-release-capability-'));
+ const stub=join(dir,'worker'),summary=join(dir,'summary');
+ function run(body:string,target='devapp',allow='true',build='false'){
+   writeFileSync(stub,'#!/bin/sh\n[ "$#" -eq 1 ] && [ "$1" = --check-livekit-support ] || exit 93\n'+body+'\n',{mode:0o700});
+   writeFileSync(summary,'');
+   const result=spawnSync('bash',['-e','-c',check.run.replace(entry,'"$TEST_WORKER"')],{
+     encoding:'utf8',env:{...process.env,TEST_WORKER:stub,TARGET_ENVIRONMENT:target,GITHUB_STEP_SUMMARY:summary,
+             ALLOW_LEGACY_DEVAPP:allow,BUILD_IMAGES:build},
+   });
+   return {status:result.status,logs:result.stdout+result.stderr,summary:readFileSync(summary,'utf8')};
  }
+ try {
+   // The root wrapper used to forward all arguments to this argparse CLI.
+   // Invalid arguments are rejected before the CLI checks root or starts a release.
+   const legacy='exec python3 -I -B scripts/unified-release-host.py "$@"';
+   expect(run(legacy,'devapp','false').status).toBe(1);
+   expect(run(legacy,'devapp','').status).toBe(1);
+   expect(run(legacy,'devapp','true','true').status).toBe(1);
+   const previous=run(legacy);
+   expect(previous.status,previous.logs).toBe(0);
+   expect(previous.logs).toContain('::warning::');
+   expect(previous.summary).toContain('LiveKit');
+   expect(previous.summary).toContain('not enabled');
+   for(const target of ['devapp','cn','us']){
+     const current=run('echo wsx-unified-livekit-v1',target,'false','true');
+     expect(run('echo wsx-unified-livekit-v1',target).logs).not.toContain('::warning::');
+     expect(current.status,current.logs).toBe(0);
+     expect(current.logs).not.toContain('::warning::');
+   }
+   for(const target of ['cn','us','auto',''])expect(run(legacy,target).status).toBe(1);
+   for(const body of [
+     'echo wsx-unified-livekit-v1-fake','echo wsx-unified-livekit-v1; exit 1',
+     'exit 2','exit 126','echo private-diagnostic >&2; exit 2',
+     'echo private-diagnostic >&2; '+legacy,
+     'python3 -I -B scripts/unified-release-host.py "$@"; exit 1',
+     'python3 -I -B scripts/unified-release-host.py "$@"; exit 0',
+   ]){
+     const failure=run(body);
+     expect(failure.status,body).toBe(1);
+     expect(failure.logs).toContain('::error::');
+     expect(failure.logs+failure.summary).not.toContain('private-diagnostic');
+   }
+ } finally {rmSync(dir,{recursive:true,force:true});}
 });
 
 import {assertReleaseSource} from './ci-devapp-integration-gate.mjs';
