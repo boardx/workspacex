@@ -1,17 +1,20 @@
 // Only this same-origin worker sees camera pixels. No frame queue, recording or remote inference.
-importScripts("./vendor/vision_bundle.js");
-
 let detector, codec;
+async function visionRuntime() {
+  importScripts("./vendor/vision_bundle.js");
+  return Vision.FilesetResolver.forVisionTasks("./vendor/wasm");
+}
 async function initialize() {
-  // Begin downloading the model alongside codec and runtime initialization.
-  const [files, codecResponse, model] = await Promise.all([
-    Vision.FilesetResolver.forVisionTasks("./vendor/wasm"),
-    fetch("./avatarx.wasm"),
+  // Start both requests before the synchronous importScripts call.
+  const [model, codecResponse, files] = await Promise.all([
     fetch("./face_landmarker.task"),
+    fetch("./avatarx.wasm"),
+    visionRuntime(),
   ]);
   if (!codecResponse.ok || !model.ok) throw new Error("Face assets unavailable");
   const bytes = await codecResponse.arrayBuffer();
   codec = (await WebAssembly.instantiate(bytes)).instance.exports;
+  self.postMessage("loading-model");
   detector = await Vision.FaceLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetBuffer: model.body?.getReader() ?? new Uint8Array(await model.arrayBuffer()), delegate: "CPU" },
     runningMode: "VIDEO", numFaces: 1,

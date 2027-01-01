@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { AvatarMotion, decodeMotion } from "@/lib/workspace-messaging/avatarx/motion";
 import { needsPortrait, PortraitBudget } from "@/lib/workspace-messaging/avatarx/portrait-budget";
 import { MeetingCamera } from "@/lib/workspace-messaging/meeting-camera";
+import { attachCapture } from "@/lib/workspace-messaging/avatarx/capture";
 
 function encode(sequence: number) {
   const bytes = readFileSync("public/meeting-background/avatarx.wasm");
@@ -19,6 +20,40 @@ function encode(sequence: number) {
 }
 
 describe("AvatarX V2", () => {
+  it.each([false, true])("bounds startup even after model loading progress (%s)", (progress) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const terminate = vi.fn();
+    const worker = { terminate, onmessage: (_event: { data: string }) => {} };
+    vi.stubGlobal("window", globalThis);
+    vi.stubGlobal("document", { createElement: () => ({ play: async () => {}, pause: vi.fn() }) });
+    vi.stubGlobal("MediaStream", class {});
+    vi.stubGlobal("Worker", vi.fn(() => worker));
+    const camera = new MeetingCamera();
+    const track = Object.assign(new EventTarget(), {
+      readyState: "live", getSettings: () => ({}), stop: vi.fn(),
+    }) as unknown as MediaStreamTrack;
+    try {
+      camera.takeOver(track);
+      attachCapture(camera, track, { motion: new AvatarMotion("me", "designer"), report: vi.fn() });
+      vi.advanceTimersByTime(25000);
+      if (progress) {
+        worker.onmessage({ data: "loading-model" });
+        vi.advanceTimersByTime(45000);
+        worker.onmessage({ data: "loading-model" });
+      }
+      vi.advanceTimersByTime(4999);
+      expect(camera.snapshot().source).toBe(track);
+      vi.advanceTimersByTime(1);
+      expect(camera.snapshot().error).toContain("语音驱动");
+      expect(track.stop).toHaveBeenCalledOnce();
+      expect(terminate).toHaveBeenCalledOnce();
+    } finally {
+      camera.close();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it("skips tracking jitter without swallowing slow turns, speech or a new portrait", () => {
     const idle = { preset: "designer", turn: 0, talking: false, pose: undefined };
     const pose = decodeMotion(encode(4))!;

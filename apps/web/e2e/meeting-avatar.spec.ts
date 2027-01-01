@@ -101,8 +101,9 @@ test("V2 双人 WebRTC 发送语音、形象和动作，不发布相机，屏幕
   expect(outcome).toEqual({ privateVideo: true, onlyScreen: true, detached: true });
 });
 
-for (const failure of ["none", "once", "persistent"] as const) {
-test("V2 本机动捕预览、交接与释放 · 资源失败 " + failure, async ({ page }) => {
+for (const failure of ["none", "once", "persistent", "slow"] as const) {
+test("V2 本机动捕预览、交接与释放 · 加载 " + failure, async ({ page }) => {
+  if (failure === "slow") test.setTimeout(75000);
   const root = path.resolve(__dirname, "..");
   const require = createRequire(path.join(root, "package.json"));
   const { build } = require(require.resolve("esbuild", { paths: [require.resolve("tsx")] }));
@@ -138,13 +139,17 @@ test("V2 本机动捕预览、交接与释放 · 资源失败 " + failure, async
   const assets = new Set(["face.js", "avatarx.wasm", "face_landmarker.task", "vendor/vision_bundle.js",
     "vendor/wasm/vision_wasm_internal.wasm", "vendor/wasm/vision_wasm_internal.js"]);
   const requests: string[] = [];
-  await page.route("**/*", (route) => {
+  await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== "http://127.0.0.1") return route.abort();
     if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html><main></main>" });
     const key = url.pathname.replace(/^\/meeting-background\//, "");
     if (!assets.has(key)) return route.abort();
     requests.push(key);
+    // Remain in runtime initialization past the old all-in-one 30s cutoff.
+    if (failure === "slow" && key.endsWith("vision_wasm_internal.wasm")) {
+      await new Promise(resolve => setTimeout(resolve, 31000));
+    }
     if (key === "avatarx.wasm" && (failure === "persistent" ||
         (failure === "once" && requests.filter(k => k === key).length === 1))) return route.abort();
     const file = key.startsWith("vendor/")
@@ -199,7 +204,12 @@ test("V2 本机动捕预览、交接与释放 · 资源失败 " + failure, async
   if (failure === "persistent") {
     await expect(page.getByText(/表情捕捉不可用/)).toBeVisible({ timeout: 15000 });
   } else {
-    await expect(page.getByRole("status").filter({ hasText: "本机动捕中" })).toBeVisible({ timeout: 15000 });
+    if (failure === "slow") {
+      await expect(page.locator(".ax-capture")).toContainText("模型");
+      await expect(page.getByTestId("join-meeting")).toBeEnabled();
+    }
+    await expect(page.getByRole("status").filter({ hasText: "本机动捕中" }))
+      .toBeVisible({ timeout: failure === "slow" ? 46000 : 15000 });
     if (failure === "once") {
       const loads = requests.length;
       await page.getByTestId("join-meeting").click();
@@ -208,7 +218,8 @@ test("V2 本机动捕预览、交接与释放 · 资源失败 " + failure, async
       await page.getByTestId("in-call").click();
     } else await page.getByTestId("lobby-cam").click();
   }
-  expect(requests.filter(key => key === "avatarx.wasm")).toHaveLength(failure === "none" ? 1 : 2);
+  const attempts = failure === "once" || failure === "persistent" ? 2 : 1;
+  expect(requests.filter(key => key === "avatarx.wasm")).toHaveLength(attempts);
   await expect(page.locator("body")).toHaveAttribute("data-released", "true");
   await expect(page.locator("body")).toHaveAttribute("data-workers", "0");
 });
