@@ -293,6 +293,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
           codeId: meeting.planId ?? meeting.huddleId,
           passwordRequired: meeting.passwordRequired,
           avatarV2: meeting.avatarV2,
+          distributedVoice: meeting.distributedVoice,
           roomName: meeting.roomName,
           mode: meeting.mode === "audio" ? "audio" : "video",
           name: meeting.title,
@@ -320,6 +321,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
     const seatId = guest?.userId ?? selfId;
     const meeting = guest ? await joinGuestMeeting(guest, intent) : await joinMeeting(token, intent.roomId, {
       mode: intent.mode,
+      ...(intent.distributedVoice && { distributedVoice: true }),
       ...(intent.avatarV2 && { avatarV2: true }),
       meetingDisplayName: intent.meetingDisplayName,
       ...(intent.password && { password: intent.password }),
@@ -335,7 +337,7 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
         throw new Error("会议预约已过期、已取消或不可访问，请返回日程刷新。");
       throw e;
     });
-    const matches = !!meeting.avatarV2 === !!intent.avatarV2 &&
+    const matches = !!meeting.distributedVoice === !!intent.distributedVoice && !!meeting.avatarV2 === !!intent.avatarV2 &&
       (!guest || (isMeetingPreview(meeting) && guest.meeting.huddleId === meeting.huddleId));
     const attached = gen === generation.current && meeting.meeting && matches && host?.attach({
       token,
@@ -347,13 +349,13 @@ export const Meetings = React.forwardRef<MeetingControls, Props>(function Meetin
         const { release } = lease;
         try {
           if (guest) {
-            const devices: [camera?: MeetingCamera, preset?: string] =
-              intent.avatarV2 ? [undefined, intent.avatarPreset] : [];
+            const devices: [camera?: MeetingCamera, preset?: string, voiceDesk?: boolean] =
+              intent.distributedVoice ? [undefined, undefined, intent.voiceDesk] : intent.avatarV2 ? [undefined, intent.avatarPreset] : [];
             const call = new MeetingCall(guest.token, guest.userId, lease.client, meeting, stream, false,
               (report, reason) => finished(undefined, report ? "会议已结束。" : reason), ...devices);
             return { guestToken: guest.token, call, client: lease.client, release, mirror: mirrorPreview };
           }
-          const call = new MeetingCall(token, selfId, lease.client, meeting, stream, record, finished, camera, intent.avatarPreset);
+          const call = new MeetingCall(token, selfId, lease.client, meeting, stream, record, finished, camera, intent.avatarPreset, intent.voiceDesk);
           const reconnect = (nextToken: string, linkedRoomId?: string) => {
             // The app can reuse a token across organizations. Never reattach
             // a meeting to a cached socket authenticated for an old workspace.

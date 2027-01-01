@@ -99,6 +99,26 @@ async function fixture() {
 }
 
 describe("meeting-only guest credentials", () => {
+  it("carries the device-voice policy through HTTP creation, preview and guest admission", async () => {
+    const { request, preview } = await fixture();
+    const policy = { mode: "audio", record: false, distributedVoice: true };
+    const res = await request(ops.startInstantMeeting, "signed-in", { ...policy, title: "仅语音" });
+    const session = HuddleSession.parse(await res.json());
+    expect(session.distributedVoice).toBe(true);
+    const id = session.huddleId;
+    const pass = await preview({ huddleId: id });
+    expect(pass.meeting.distributedVoice).toBe(true);
+    const joined = await request(ops.startOrJoinHuddle, pass.token, { ...policy, expectedId: id }, id);
+    const guestSession = HuddleSession.parse(await joined.json());
+    expect(guestSession.distributedVoice).toBe(true);
+    const other = await preview({ huddleId: id });
+    const noConsent = await request(ops.startOrJoinHuddle, other.token, { expectedId: id, mode: "audio", record: false }, id);
+    expect(noConsent.ok).toBe(false);
+    const denied = await request(ops.meetingIceServers, pass.token,
+      { joinedAt: guestSession.participants.find(p => p.userId === pass.userId)!.joinedAt }, id);
+    expect(denied.ok).toBe(false);
+  });
+
   it("returns private ICE settings only to the current seat, including guests after admission", async () => {
     const { id, preview, join, request, presence, orgId, roomId, principals } = await fixture();
     const { token, userId } = await preview();

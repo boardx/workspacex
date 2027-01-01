@@ -37,6 +37,7 @@ export interface Intent {
   name: string;
   mode: "video" | "audio";
   avatarV2?: true;
+  distributedVoice?: true;
   meetingDisplayName?: string;
   passwordRequired?: boolean;
   expectedId?: string;
@@ -48,7 +49,7 @@ export interface Intent {
   count?: number;
 }
 
-export type JoinIntent = Intent & { password?: string; asGuest?: true; avatarPreset?: string };
+export type JoinIntent = Intent & { password?: string; asGuest?: true; avatarPreset?: string; voiceDesk?: boolean };
 
 export function Lobby({
   intent: source,
@@ -67,10 +68,16 @@ export function Lobby({
 }) {
   const id = React.useId();
   const quick = !source.roomId && !source.planId;
+  const [useVoice, setUseVoice] = React.useState(false);
+  const [consent, setConsent] = React.useState(false);
+  const [volunteer, setVolunteer] = React.useState(false);
   const [quickMode, setMode] = React.useState(source.mode);
   const { inviteRoomId, ...base } = source;
   const [inviting, setInviting] = React.useState(false);
+  const eligible = quick && !source.expectedId && !source.avatarV2 && quickMode === "audio" && !inviting;
+  const distributed = !!source.distributedVoice || (eligible && useVoice);
   const intent: Intent = quick ? {
+    ...(distributed && { distributedVoice: true as const }),
     ...base, mode: quickMode, roomId: inviting && inviteRoomId ? inviteRoomId : "",
   } : base;
   const password = useMeetingPassword(
@@ -79,7 +86,7 @@ export function Lobby({
     intent.avatarV2,
   );
   const [preset, setPreset] = React.useState("architect");
-  const mode = intent.avatarV2 ? "数字人会议" : intent.mode === "video" ? "视频会议" : "语音会议";
+  const mode = distributed ? "分布式语音会议" : intent.avatarV2 ? "数字人会议" : intent.mode === "video" ? "视频会议" : "语音会议";
   const readOnly = !!(intent.expectedId || intent.planId);
   const codeId = intent.codeId ?? intent.planId ?? intent.expectedId;
   const [stamp] = React.useState(() => {
@@ -137,6 +144,7 @@ export function Lobby({
     if (pending[kind]) return;
     setError("");
     if (kind === "video") {
+      if (distributed) return;
       setQualityError("");
       await camera.setCamera(!video.source || !!id, id, quality);
       if (quick && camera.snapshot().source) setMode("video");
@@ -205,7 +213,7 @@ export function Lobby({
       setCopyStatus("请手动复制");
     }
   };
-  const blocked = busy || !ready || invalid || invalidName || requesting || adjusting || password.blocked;
+  const blocked = (distributed && !consent) || busy || !ready || invalid || invalidName || requesting || adjusting || password.blocked;
   const enter = async (asGuest = false) => {
     if (blocked) return;
     if (typeof RTCPeerConnection === "undefined") {
@@ -225,11 +233,13 @@ export function Lobby({
       copy = mic && !asGuest ? new MediaStream([mic]).clone() : new MediaStream();
       const entry = {
         ...intent,
+        ...(distributed && { voiceDesk: volunteer }),
         ...(intent.avatarV2 && { avatarPreset: preset }),
         ...(parsedName?.success && { meetingDisplayName: parsedName.data }),
         ...(secret && { password: secret }),
       };
       if (asGuest) await join(copy, resolvedTitle, false, mirror, { ...entry, asGuest: true });
+      else if (distributed) await join(copy, resolvedTitle, false, mirror, entry);
       else if (cam || video.background.kind !== "none") await join(copy, resolvedTitle, record, mirror, entry, camera);
       else await join(copy, resolvedTitle, record, mirror, entry);
     } catch (reason) {
@@ -296,7 +306,7 @@ export function Lobby({
                 {mic ? <Mic /> : <MicOff />}
                 {intent.avatarV2 && (mic ? "静音" : "开麦")}
               </button>
-              <button
+              {!distributed && <button
                 data-testid="lobby-cam"
                 disabled={busy || pending.video || adjusting}
                 aria-label={intent.avatarV2 ? "本机表情捕捉" : "摄像头"}
@@ -307,7 +317,7 @@ export function Lobby({
               >
                 {cam ? <Camera /> : <VideoOff />}
                 {intent.avatarV2 && (cam ? "关闭动捕" : "开启动捕")}
-              </button>
+              </button>}
             </div>
           </div>
           <div className="mp-device-caption">
@@ -320,7 +330,7 @@ export function Lobby({
             >
               <span>{mic ? mic.label || "麦克风已开" : "选择麦克风 · 已关"}</span> <ChevronDown size={13} />
             </button>
-            <button
+            {!distributed && <button
               disabled={busy || pending.video || adjusting}
               aria-haspopup="dialog"
               title={cam?.label}
@@ -328,7 +338,7 @@ export function Lobby({
               onClick={() => setDevice("videoinput")}
             >
               <span>{cam ? cam.label || "摄像头已开" : "选择摄像头 · 已关"}</span> <ChevronDown size={13} />
-            </button>
+            </button>}
           </div>
           {(micPending || video.pending === "camera") && (
             <div className="mp-permission" role="status">
@@ -340,7 +350,7 @@ export function Lobby({
             </div>
           )}
           {mic && <MicrophoneMeter track={mic} />}
-          {(["audio", "video"] as const).map((kind) => deviceErrors[kind] && (
+          {(["audio", "video"] as const).map((kind) => !(distributed && kind === "video") && deviceErrors[kind] && (
             <p key={kind} className="mp-warning" role="alert" id={id + "-" + kind}>
               {deviceErrors[kind]}{" "}
               {!(kind === "audio" ? mic : cam) && (
@@ -354,7 +364,7 @@ export function Lobby({
             <React.Suspense fallback={null}>
               <AvatarPreview preset={preset} select={setPreset} disabled={busy} />
             </React.Suspense>
-          ) : <BackgroundOptions camera={camera} disabled={busy || adjusting} />}
+          ) : !distributed && <BackgroundOptions camera={camera} disabled={busy || adjusting} />}
           <div className="mp-privacy">
             <p>{intent.avatarV2
               ? "摄像头仅在本机捕捉表情，入会后只发送动作参数。关闭摄像头时，发言可驱动口型。"
@@ -379,6 +389,7 @@ export function Lobby({
                   data-testid={"quick-" + kind}
                   aria-pressed={quickMode === kind}
                   onClick={() => {
+                    setUseVoice(false); setConsent(false); setVolunteer(false);
                     setMode(kind);
                     if (kind === "audio" && cam) void toggle("video");
                   }}
@@ -388,6 +399,23 @@ export function Lobby({
               ))}
             </div>
           )}
+          {eligible && <label className="mp-setting-line">
+            <input type="checkbox" data-testid="lobby-distributed-voice" checked={useVoice}
+              disabled={busy || requesting || !!cam} onChange={e => {
+                setUseVoice(e.target.checked); setRecord(false); setConsent(false); setVolunteer(false);
+              }} />
+            分布式语音（实验）
+          </label>}
+          {distributed && <fieldset disabled={busy} className="mp-voice-consent">
+            <legend>仅语音 · 不使用服务器中继</legend>
+            <p>优先直连。需要分组时，混音设备可以听到并转发你的语音。没有可用路径时可能无法通话。</p>
+            <label><input type="checkbox" data-testid="voice-consent" checked={consent}
+              onChange={e => { setConsent(e.target.checked); setVolunteer(false); }} />
+              同意由参会设备处理我的语音</label>
+            <label><input type="checkbox" data-testid="voice-volunteer" checked={volunteer}
+              disabled={!consent} onChange={e => setVolunteer(e.target.checked)} />
+              允许本机承担混音（会增加带宽和耗电）</label>
+          </fieldset>}
           {intent.avatarV2 && readOnly ? <div className="ax-guest-title">
             <span>会议主题</span>
             <strong>{title}</strong>
@@ -458,7 +486,7 @@ export function Lobby({
             <p className="ax-access">本场免密码，确认后即可入会。</p>}
           {password.render(busy)}
           {!intent.expectedId && !intent.roomId && !password.enabled && <p>{meetingAccess}，不会自动发送邀请。</p>}
-          {quick && inviteRoomId && (
+          {quick && !distributed && inviteRoomId && (
             <div className="mp-setting-line mp-invited">
               <Users size={17} />
               <div>邀请当前会话成员<p>{source.name}</p></div>
@@ -477,7 +505,7 @@ export function Lobby({
               </div>
             </div>
           )}
-          {!quick && intent.mode === "audio" && <p>关闭摄像头也可听会并观看他人视频，入会后可自行开镜。</p>}
+          {!distributed && !quick && intent.mode === "audio" && <p>关闭摄像头也可听会并观看他人视频，入会后可自行开镜。</p>}
           {!intent.avatarV2 && cam && (
             <label className="mp-setting-line mp-quality">
               <Camera size={18} /> 摄像头画质
@@ -491,11 +519,11 @@ export function Lobby({
           )}
           {guestLogin ? <div className="mg-identity">
             <strong>以 {previewName} 加入会议</strong>
-            <p>{intent.avatarV2
+            <p>{distributed ? "本场仅支持语音和举手。" : intent.avatarV2
               ? "访客可使用数字人、语音和屏幕共享。摄像头画面保留在本机，转录和会后报告需要登录。"
               : "访客可参与音视频和屏幕共享。需要转录自己的发言或查看会后报告，请先登录。"}</p>
             <a href={guestLogin} data-testid="guest-login">登录参会</a>
-          </div> : <>
+          </div> : !distributed && <>
           <div className="mp-setting-line">
             <Speech size={18} />
             转录我的发言
@@ -525,11 +553,12 @@ export function Lobby({
           该账号已在会中。访客入会时麦克风和摄像头关闭，不开启转录，不影响原设备。
         </div> : <span aria-live="polite">
           <LockKeyhole size={14} />
-          {intent.avatarV2 && password.blocked ? (intent.expectedId ? "请先输入有效的入会密码" : "请设置 4 至 32 位入会密码")
+          {distributed ? (mic ? "开麦加入语音会议" : "静音加入，可在会中开麦")
+            : intent.avatarV2 && password.blocked ? (intent.expectedId ? "请先输入有效的入会密码" : "请设置 4 至 32 位入会密码")
             : intent.avatarV2 ? (mic ? "开麦" : "静音") + (cam ? " · 表情捕捉已开启" : " · 表情捕捉已关闭")
             : !mic && !cam ? "静音且关闭视频入会，会中可开启"
             : (mic ? "开麦" : "静音") + " · " + (cam ? "开启视频" : "关闭视频") + "入会"}
-          {record && (mic ? " · 转录已开启" : " · 开麦后转录")}
+          {!distributed && record && (mic ? " · 转录已开启" : " · 开麦后转录")}
         </span>}
         <button disabled={busy} onClick={close} className="mp-secondary">
           取消

@@ -190,6 +190,8 @@ export const HuddleSession = z.object({
   standalone: z.literal(true).optional(),
   /** Set only by an instant V2 meeting. Camera tracks stay on the participant's device. */
   avatarV2: z.literal(true).optional(),
+  /** Active only after every seat opts in to device-based voice. */
+  distributedVoice: z.literal(true).optional(),
   passwordRequired: z.boolean().optional(),
   planId: resourceId.optional(),
 }).strict();
@@ -203,7 +205,7 @@ export const MeetingGuest = z.object({
   // Public pre-join metadata only. Future participant fields stay private.
   meeting: HuddleSession.pick({
     huddleId: true, roomId: true, title: true, mode: true, active: true,
-    standalone: true, meeting: true, avatarV2: true, planId: true, startedAt: true, passwordRequired: true,
+    standalone: true, meeting: true, avatarV2: true, distributedVoice: true, planId: true, startedAt: true, passwordRequired: true,
   }),
 }).strict();
 export type MeetingGuest = z.infer<typeof MeetingGuest>;
@@ -560,6 +562,7 @@ export const operations = {
       planId: resourceId.optional(),
       createOnly: z.boolean().optional(),
       avatarV2: z.literal(true).optional(),
+      distributedVoice: z.literal(true).optional(),
       record: z.boolean().optional(),
       meetingDisplayName: MeetingDisplayName.optional(),
       password: MeetingPassword.optional(),
@@ -568,6 +571,7 @@ export const operations = {
       theme: HuddleTheme.optional(),
       seatIndex: z.number().int().min(0).max(15).optional(),
     }).strict().refine((input) => !input.avatarV2 || (!!input.expectedId && input.mode === "video" && input.record !== undefined))
+      .refine((input) => !input.distributedVoice || (!!input.expectedId && input.mode === "audio" && input.record === false))
       .refine((input) => !(input.meetingDisplayName || input.password) || (
       input.record !== undefined && (input.mode === "audio" || input.mode === "video")
     )),
@@ -620,7 +624,9 @@ export const operations = {
       planId: resourceId.optional(),
       password: MeetingPassword.optional(),
       avatarV2: z.literal(true).optional(),
-    }).strict().refine((input) => !(input.planId && (input.password || input.avatarV2)) &&
+      distributedVoice: z.literal(true).optional(),
+    }).strict().refine((input) => !input.distributedVoice || (!input.planId && input.mode === "audio" && !input.record))
+      .refine((input) => !(input.planId && (input.password || input.avatarV2)) &&
       (!input.avatarV2 || input.mode === "video")),
     out: HuddleSession,
     err: [...roomReadErrors, "NO_ORGANIZATION_ACCESS", "FORBIDDEN", MEETING_PLAN_CONFLICT, MEETING_PLAN_PAST] as const,

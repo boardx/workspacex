@@ -1,0 +1,190 @@
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { listen } from "./server.mjs";
+const {chromium} = createRequire(new URL("../../apps/web/package.json", import.meta.url))("@playwright/test");
+
+async function setup(t, size) {
+  const room = await listen(size);
+  t.after(() => room.close());
+  const browser = await chromium.launch({args: ["--autoplay-policy=no-user-gesture-required",
+    "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]});
+  t.after(() => browser.close());
+  const errors = [];
+  const seats = [];
+  async function page() {
+    const p = await browser.newPage();
+    p.on("pageerror", err => errors.push(String(err)));
+    await p.addInitScript(() => {
+      const original = window.RTCPeerConnection;
+      window.connections = [];
+      window.RTCPeerConnection = class extends original {
+        constructor(...args) {
+          super(...args);
+          window.connections.push(this);
+        }
+      };
+    });
+    await p.goto(room.url);
+    return p;
+  }
+  async function add(volunteer = false) {
+    const p = await page();
+    const index = seats.length;
+    await p.evaluate(async ({volunteer, index}) => {
+      const {join, prepareDesk} = await import("./voice.mjs");
+      const context = new AudioContext({sampleRate: 48000});
+      await context.resume();
+      // Use Chromium's synthetic mic for the same capture permission state
+      // as the join button. The oscillator gives each seat a distinct signal.
+      const capture = await navigator.mediaDevices.getUserMedia({audio:true});
+      window.capture = capture;
+      // Separated nonuniform FFT bins reduce intermodulation at another
+      // participant's probe frequency. Keep the detection thresholds fixed.
+      const frequency = i => (37 + [0,1,6,10,23,26,34,41,53,55][i] * 6) * 48000 / 4096;
+      const oscillator = context.createOscillator();
+      oscillator.frequency.value = frequency(index);
+      const gain = context.createGain();
+      gain.gain.value = 0.07;
+      const stream = context.createMediaStreamDestination();
+      oscillator.connect(gain).connect(stream);
+      oscillator.start();
+      const monitor = context.createAnalyser();
+      monitor.fftSize = 4096;
+      monitor.smoothingTimeConstant = 0;
+      const silent = context.createGain();
+      silent.gain.value = 0.00001;
+      window.audio = context;
+      monitor.connect(silent).connect(context.destination);
+      window.tone = i => {
+        const spectrum = new Float32Array(monitor.frequencyBinCount);
+        monitor.getFloatFrequencyData(spectrum);
+        const center = Math.round(frequency(i) * monitor.fftSize / context.sampleRate);
+        return Math.max(...spectrum.slice(center - 2, center + 3));
+      };
+      window.call = join({context, microphone: stream.stream.getAudioTracks()[0], monitor,
+        module: volunteer ? await prepareDesk(context) : null, consent: true, token: location.hash.slice(1),
+        notify: state => {window.info = state;}, ended: reason => {window.info = {reason: reason ?? "left"};}});
+    }, {volunteer, index});
+    seats.push(p);
+    await p.waitForFunction(() => window.info?.id, null, {timeout: 5000});
+    return p;
+  }
+  async function check(active, talkers = active) {
+    await Promise.all(active.map(async i => {
+      const p = seats[i];
+      try {
+        await p.waitForFunction(({i, talkers, all}) => window.info?.connected === window.info?.count &&
+          window.info?.count > 0 && all.every(k =>
+            k !== i && talkers.includes(k) ? window.tone(k) > -58 : window.tone(k) < -64),
+        {i, talkers, all: seats.map((_,index) => index)}, {timeout: 25000, polling: 150});
+      } catch (err) {
+        console.log("Seat", i, JSON.stringify(await p.evaluate(async ids => [window.info, ids.map(window.tone), window.audio.state,
+        await Promise.all(window.connections.filter(pc => pc.connectionState !== "closed").slice(0,2).map(async pc =>
+          [...(await pc.getStats()).values()].filter(s => ["inbound-rtp", "media-source", "outbound-rtp"].includes(s.type)).map(s =>
+          [s.type, s.packetsReceived ?? s.packetsSent, s.totalAudioEnergy, s.audioLevel])))], active)), errors);
+        throw err;
+      }
+    }));
+    assert.deepEqual(errors, []);
+  }
+  return {seats, page, add, check};
+}
+
+test("direct connections carry distinct audio to all other seats", async t => {
+  const {add, check, seats} = await setup(t, 10);
+  const ids = Array.from({length: 10}, (_, i) => i);
+  for (let i = 0; i < ids.length; i++) await add();
+  await check(ids);
+  for (const p of seats) assert.equal(await p.evaluate(() => window.info.connected), 9);
+  // Cross at least two sender adaptation intervals and verify the result again.
+  await new Promise(resolve => setTimeout(resolve, 4500));
+  await check(ids);
+  await seats[0].evaluate(() => window.call.mute(true));
+  await check(ids, ids.slice(1));
+});
+
+test("two group buses carry audio without self-return and recover after desk departure", async t => {
+  const {add, check, seats} = await setup(t, 2);
+  await add(true);
+  await add(true);
+  await add(false);
+  await add(true);
+  await check([0, 1, 2, 3]);
+  const roles = await Promise.all(seats.map(p => p.evaluate(() => window.info.mode)));
+  assert.equal(roles.filter(r => r === "desk").length, 2);
+  const leaving = roles.indexOf("desk");
+  const prior = await seats[leaving].evaluate(() => window.info.revision);
+  await seats[leaving].evaluate(() => window.call.leave());
+  const rest = [0, 1, 2, 3].filter(i => i !== leaving);
+  await seats[rest[0]].waitForFunction(old => window.info?.revision > old, prior);
+  await check(rest);
+  await seats[2].evaluate(() => window.call.mute(true));
+  await check(rest, rest.filter(i => i !== 2));
+  await seats[2].evaluate(() => window.call.mute(false));
+  await check(rest);
+});
+
+test("the visible join, microphone mute and leave controls work with synthetic devices", async t => {
+  const {page} = await setup(t, 10);
+  const a = await page(), b = await page();
+  for (const p of [a,b]) await p.getByText("静音加入").click();
+  await a.locator("output").filter({hasText:"已连接 1/1"}).waitFor({timeout: 12000});
+  await a.getByText("解除静音").click();
+  await a.getByText("静音", {exact:true}).click();
+  await a.getByText("离开", {exact:true}).click();
+  await b.locator("output").filter({hasText:"已连接 0/0"}).waitFor({timeout: 5000});
+});
+
+test("a seat that refused grouping is never silently included in a group", async t => {
+  const {add, page, check} = await setup(t, 2);
+  await add(true);
+  await add(true);
+  const p = await page();
+  await p.getByText("静音加入").click();
+  await p.locator("output").filter({hasText:"分组需要所有参会者同意"}).waitFor({timeout: 8000});
+  await check([0, 1]);
+});
+
+test("unavailable direct edge uses only a consenting third desk with working audio", async t => {
+  const {add, seats, check} = await setup(t, 10);
+  await add();
+  await add();
+  await check([0,1]);
+  // Simulate loss on the first direct connection. ICE restart timing remains
+  // real. All new links use the normal peer connection implementation.
+  await seats[0].evaluate(() => {
+    const failed = window.connections[0];
+    Object.defineProperty(failed, "connectionState", {get: () => "failed"});
+    failed.dispatchEvent(new Event("connectionstatechange"));
+  });
+  await seats[0].waitForFunction(() => window.info?.reason?.includes("本机无法连接"), null, {timeout: 18000});
+  await add(true);
+  await seats[2].waitForFunction(() => window.info?.mode === "desk", null, {timeout: 18000});
+  await check([0,1,2]);
+  for (const p of seats.slice(0,2)) assert.equal(await p.evaluate(() => window.info.mode), "leaf");
+});
+
+test("ten seats using two Rust mixers hear the nine other sources across both groups", async t => {
+  const {add, check, seats} = await setup(t, 5);
+  const ids = Array.from({length: 10}, (_, i) => i);
+  for (const i of ids) await add(i < 2);
+  await check(ids);
+  const count = await Promise.all(seats.map(p => p.evaluate(() => window.info.connected)));
+  assert.deepEqual(count, [5,5,1,1,1,1,1,1,1,1]);
+  if (process.env.VOICE_SOAK === "1") {
+    for (let i=0; i<12; i++) {
+      await new Promise(resolve => setTimeout(resolve, 5000));
+      await check(ids);
+    }
+    for (const speaker of ids) {
+      await Promise.all(seats.map((p,i) => p.evaluate(muted => window.call.mute(muted), i !== speaker)));
+      await check(ids, [speaker]);
+    }
+    await Promise.all(seats.map(p => p.evaluate(() => window.call.mute(false))));
+    await check(ids);
+  }
+  // Muting a mixing participant must not mute any forwarded streams.
+  await seats[0].evaluate(() => window.call.mute(true));
+  await check(ids, ids.slice(1));
+});

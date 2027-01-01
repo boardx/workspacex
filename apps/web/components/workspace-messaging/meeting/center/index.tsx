@@ -289,6 +289,7 @@ function Center({
         codeId: live.planId,
         roomName: live.roomName,
         passwordRequired: live.passwordRequired,
+        ...(live.distributedVoice && { distributedVoice: true }),
         ...(live.avatarV2 && { avatarV2: true }),
         mode: live.mode === "audio" ? "audio" : "video",
         count: live.participants.length,

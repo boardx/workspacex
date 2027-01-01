@@ -305,7 +305,7 @@ export function Stage({
   const { selfId } = call;
   const capture = useFaceCapture(call.media.avatar, media.cam ? call.media.camera : undefined);
   const [tab, select] = React.useState<Tab | undefined>(() =>
-    !session.avatarV2 && !guest && window.innerWidth >= 960 ? "转录" : undefined,
+    !session.distributedVoice && !session.avatarV2 && !guest && window.innerWidth >= 960 ? "转录" : undefined,
   );
   React.useEffect(() => {
     if (session.standalone && tab === "聊天") select(guest ? "成员" : "转录");
@@ -481,9 +481,9 @@ export function Stage({
           <button aria-label={micAction} title={micAction} onClick={toggleMic}>
             {media.mic ? <Mic size={17} /> : <MicOff size={17} />}
           </button>
-          <button aria-label={camAction} title={camAction} onClick={toggleCamera}>
+          {!session.distributedVoice && <button aria-label={camAction} title={camAction} onClick={toggleCamera}>
             {media.cam ? <Camera size={17} /> : <VideoOff size={17} />}
-          </button>
+          </button>}
           {media.sharing && (
             <button className="mt-stop" onClick={() => void call.media.setShare(false)}>
               停止我的共享
@@ -518,6 +518,10 @@ export function Stage({
                   title={"更换数字人形象 · " + avatarState} onClick={() => setDialog("avatar")}>
                   <UserRoundPen /><span role="status">{avatarState}</span>
                 </button>}
+                {session.distributedVoice && <span data-testid="voice-route" role="status">
+                  {media.voiceStatus?.role === "desk" ? "本机正在混音" : media.voiceStatus?.role === "leaf"
+                    ? "分组语音" : media.voiceStatus?.role === "mesh" ? "语音直连" : "分布式语音"}
+                </span>}
                 <b title={session.title}>{session.title}</b>
                 {host && <RenameButton open={() => setDialog("rename")} />}
                 <button
@@ -575,6 +579,9 @@ export function Stage({
                   <div className="mp-status" role="status">
                     你已接任主持人，可以结束全体会议。 <button onClick={() => setHandoff(false)}>知道了</button>
                   </div>
+                )}
+                {media.voiceStatus?.suspended && (
+                  <button className="mp-status" type="button" onClick={() => call.media.retryConnections()}>点击恢复本机声音</button>
                 )}
                 {error && (
                   <div className="mp-status" role="alert">
@@ -673,7 +680,7 @@ export function Stage({
                   tab={tab}
                   select={changeTab}
                   invite={invite}
-                  consent={guest ? null :
+                  consent={guest || session.distributedVoice ? null :
                     <button
                       className="mt-consent"
                       disabled={state.busy}
@@ -697,15 +704,15 @@ export function Stage({
                   off={!media.mic}
                   settings={() => setDialog("audioinput")}
                 />
-                <Tool
+                {!session.distributedVoice && <Tool
                   id="meeting-camera"
                   label={camAction}
                   icon={media.cam ? <Camera /> : <VideoOff />}
                   click={toggleCamera}
                   off={!media.cam}
                   settings={media.cameraPending ? undefined : () => setDialog("videoinput")}
-                />
-                {!session.avatarV2 && <Tool
+                />}
+                {!session.distributedVoice && !session.avatarV2 && <Tool
                   id="meeting-background"
                   label="视频背景"
                   icon={<Images />}
@@ -714,7 +721,7 @@ export function Stage({
                 />}
               </div>
               <div>
-                <Tool
+                {!session.distributedVoice && <Tool
                   id="meeting-share"
                   disabled={shareUnavailable}
                   shortcut={session.avatarV2 && media.sharing ? "Alt+S" : undefined}
@@ -722,7 +729,7 @@ export function Stage({
                   icon={media.sharing ? <ScreenShareOff /> : <MonitorUp />}
                   click={() => void call.media.setShare(!media.sharing && !picking)}
                   active={media.sharing}
-                />
+                />}
                 <Tool id="meeting-invite" shortcut={session.avatarV2 ? "Alt+I" : undefined} label="邀请" icon={<UserPlus />} click={invite} />
                 <Tool
                   id="meeting-members"
@@ -741,14 +748,14 @@ export function Stage({
                     active={openTab === "聊天"}
                   />
                 )}
-                <Tool
+                {!session.distributedVoice && <Tool
                   id="meeting-captions"
                   label="字幕"
                   icon={<Captions />}
                   click={() => setCaptions(!captions)}
                   active={captions}
-                />
-                {!guest && <Tool
+                />}
+                {!session.distributedVoice && !guest && <Tool
                   id="meeting-record"
                   label="实时转录"
                   icon={<Speech />}

@@ -1,0 +1,78 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {VoiceRoom} from "../../apps/api/src/application/workspace-messaging/meeting-voice-router.ts";
+import {adapt, route, stunServers} from "./topology.mjs";
+
+const seats = n => Array.from({length:n}, (_, i) =>
+  ({id: i+1, consent:true, volunteer:true, health:100-i}));
+const links = plans => plans.reduce((n,p) => n + p.local.length + p.buses.length, 0) / 2;
+
+test("small rooms stay direct, 100 seats require 135 edges, layouts are symmetric", () => {
+  assert.equal(links(route(seats(10))), 45);
+  assert.equal(links(route(seats(100))), 135);
+  for (let n = 1; n <= 100; n++) {
+    const plans = route(seats(n));
+    assert.equal(plans.length, n);
+    const neighbors = new Map(plans.map(p => [p.id, new Set([...p.local, ...p.buses])]));
+    for (const p of plans) {
+      assert.ok(p.local.length <= 9 && p.buses.length <= 9);
+      assert.ok(!neighbors.get(p.id).has(p.id));
+      for (const id of neighbors.get(p.id)) assert.ok(neighbors.get(id).has(p.id));
+    }
+  }
+  assert.throws(() => route(seats(101)), /十组/);
+});
+
+test("no relaying without consent or a reachable desk, denied edges never recur", () => {
+  const m = seats(3);
+  const denied = [[1,2]];
+  assert.equal(route(m, 10, denied).find(p => p.mode === "desk").id, 3);
+  assert.throws(() => route(m.slice(0,2), 10, denied), /可用混音/);
+  m[2].volunteer = false;
+  assert.throws(() => route(m, 10, denied), /可用混音/);
+  m[2].volunteer = true;
+  m[0].consent = false;
+  assert.throws(() => route(m, 10, denied), /同意/);
+  assert.equal(route(m)[0].mode, "mesh");
+});
+
+test("loss hysteresis, recovery and counter reset", () => {
+  const stats = (received, lost) => ({received,lost,rtt:0.04,jitter:0.01});
+  let q = adapt({}, stats(0,0));
+  for (let i=1; i<=4; i++) {
+    q = adapt(q, stats(i*90,i*10));
+    assert.equal(q.kbps, [24,16,16,12][i-1]);
+  }
+  for (let i=1; i<=8; i++) q = adapt(q,stats(360+i*100,40));
+  assert.equal(q.kbps,24);
+  assert.equal(adapt(q,stats(0,0)).streak,0);
+});
+
+
+test("explicit STUN only, no relay credential or hidden extra server", () => {
+  assert.deepEqual(stunServers(), []);
+  assert.deepEqual(stunServers("stun:host.example:3478"), [{urls:"stun:host.example:3478"}]);
+  for (const url of ["turn:host", "turns:host", "stun:host:68000", "stun:host,turn:host", ["stun:host"]]) {
+    assert.throws(() => stunServers(url), /STUN/);
+  }
+});
+
+test("a late volunteer restores an unreachable pair without repeating the failed negotiation", () => {
+  const room = new VoiceRoom();
+  const events = new Map();
+  const enter = (key, volunteer) => room.handle(key, {type:"join", consent:true, volunteer},
+    msg => events.set(key,msg), () => true);
+  enter("a",false);
+  enter("b",false);
+  const {revision} = events.get("a");
+  room.handle("a",{type:"failed",revision,to:2},()=>{},()=>true);
+  assert.equal(events.get("a").type,"unreachable");
+  enter("c",false);
+  assert.equal(events.get("c").mode,"mesh");
+  enter("d",true);
+  assert.equal(events.get("d").mode,"desk");
+  assert.deepEqual(events.get("a").local,[4]);
+  assert.deepEqual(events.get("b").local,[4]);
+  room.remove("a");
+  assert.equal(events.get("b").mode,"mesh");
+});

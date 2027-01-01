@@ -14,6 +14,7 @@ export interface JoinMeetingOptions {
   planId?: string;
   createOnly?: boolean;
   avatarV2?: true;
+  distributedVoice?: true;
 }
 export type MeetingParticipantPatch = Partial<Pick<HuddleParticipant, "muted" | "cameraOn" | "screenSharing" | "handRaised" | "speaking" | "micVersion" | "cameraVersion">> &
   { expectedJoinedAt?: string; moderate?: MeetingModeration };
@@ -41,6 +42,7 @@ export async function joinMeeting(sessionToken: string, roomId: string, options:
     const { mode, title, record, meetingDisplayName, planId, password } = options;
     const body = op.in.parse({
       mode, title, record, meetingDisplayName,
+      ...(options.distributedVoice && { distributedVoice: true }),
       ...(options.avatarV2 && { avatarV2: true }),
       ...(planId ? { planId } : password && { password }),
     });

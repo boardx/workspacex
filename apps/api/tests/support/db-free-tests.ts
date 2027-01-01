@@ -18,6 +18,12 @@ import { join, relative, sep } from "node:path";
 // test lives there too and needs PostgreSQL. An entry ending in `/` is a directory prefix, otherwise a file.
 export const DB_FREE_TEST_PREFIXES = [
   "tests/agent-run/gateway-forwarding.test.ts",
+  // Meeting transport uses in-memory registries and stubbed database ports.
+  // Keep meeting-admission.test.ts on the full PostgreSQL fixture.
+  "tests/workspace-messaging/meeting-guests.test.ts",
+  "tests/workspace-messaging/spatial-3d-gateway-multiplayer.test.ts",
+  "tests/workspace-messaging/meeting-ice.test.ts",
+  "tests/workspace-messaging/presence-and-huddle.test.ts",
   "tests/asset/pg-asset-file-repo-guard.test.ts",
   "tests/agent/agent-directory-repo-guard.test.ts",
   "tests/agent-runtime/create-agent-repo-guard.test.ts",
