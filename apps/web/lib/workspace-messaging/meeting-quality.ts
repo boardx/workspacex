@@ -72,7 +72,7 @@ function pressureOf(report: RTCStatsReport, receivers: Map<string, ReceiverSampl
   let nominated: RTCIceCandidatePairStats | null | undefined;
   let selected: RTCIceCandidatePairStats | undefined;
   let pressure = 0, cpu = false, measured = false;
-  let videoBytes = 0, target = 0, bandwidthLimited = false;
+  let videoBytes = 0, target = 0;
   const now = Date.now();
   report.forEach((row: Feedback) => {
     if (row.type === "transport" && row.selectedCandidatePairId) {
@@ -93,7 +93,6 @@ function pressureOf(report: RTCStatsReport, receivers: Map<string, ReceiverSampl
       if (row.kind === "video") {
         videoBytes += row.bytesSent ?? 0;
         target += row.targetBitrate ?? 0;
-        if (row.qualityLimitationReason !== "none") bandwidthLimited = true;
       }
     }
   });
@@ -104,11 +103,12 @@ function pressureOf(report: RTCStatsReport, receivers: Map<string, ReceiverSampl
   // 260/400 kbps and leave a dead band before backing off again.
   const below = (step: Pressure, threshold: number) => rate < threshold * (level >= step ? 1 : 1 - headroom);
   // A sender capped by the app can itself depress the bandwidth estimate.
-  // Chromium may report "bandwidth" even at our own ceiling. Only probe
-  // when media is flowing, RTT is low and no independent pressure exists.
+  // A low-motion track can report "none" on a narrow path. Only probe
+  // if the encoder has targeted the reduced cap, RTP is flowing
+  // and there is no independent indication of pressure.
   const pressureNow = Math.max(pressure, networkPressure(0, rtt), cpu ? 1 : 0);
-  const probe = !pressureNow && rtt > 0 && lastBytes !== undefined && videoBytes > lastBytes &&
-    (!bandwidthLimited || target >= budget * 0.9);
+  const probe = budget < maxVideo && target >= budget * 0.9 &&
+    !pressureNow && rtt > 0 && lastBytes !== undefined && videoBytes > lastBytes;
   const limits = probe ? 0 : below(3, 260_000) ? 3 : below(2, 400_000) ? 2 : 0;
   const current = Math.max(pressureNow, limits);
   // RTCP feedback can be slower than polling. A weaker signal must not

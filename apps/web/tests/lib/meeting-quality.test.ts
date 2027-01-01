@@ -402,3 +402,14 @@ it("浏览器明确受带宽限制时不提速，失败的试探不会立刻重�
   await sample(8);
   expect(screen.encoding().maxBitrate).toBe(2_150_000);
 });
+
+it.each([0.03, 0.735])("低运动视频仍遵守剩余带宽，即使延迟恢复且浏览器未报告受限 (%s)", async (rtt) => {
+  const { stats, screen, camera } = setup();
+  const total = () => screen.encoding().maxBitrate! + camera.encoding().maxBitrate!;
+  stats.mockImplementation(async () => sending(140_000, rtt, 50_000, "none"));
+  await sample(2);
+  expect(total() + 64_000).toBeLessThanOrEqual(140_000);
+  stats.mockImplementation(async () => sending(140_000, 0.03, 50_000, "none"));
+  await sample(28);
+  expect(total() + 64_000).toBeLessThanOrEqual(140_000);
+});
