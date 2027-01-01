@@ -75,25 +75,39 @@ async function setup(t, size, options) {
     await p.waitForFunction(() => window.info?.id, null, {timeout: 5000});
     return p;
   }
-  async function check(active, talkers = active) {
+  async function check(active, talkers = active, timeout = 25000) {
     await Promise.all(active.map(async i => {
       const p = seats[i];
       try {
         await p.waitForFunction(({i, talkers, all}) => window.info?.connected === window.info?.count &&
           window.info?.count > 0 && all.every(k =>
             k !== i && talkers.includes(k) ? window.tone(k) > -58 : window.tone(k) < -64),
-        {i, talkers, all: seats.map((_,index) => index)}, {timeout: 25000, polling: 150});
+        {i, talkers, all: seats.map((_,index) => index)}, {timeout, polling: 150});
       } catch (err) {
-        console.log("Seat", i, JSON.stringify(await p.evaluate(async ids => [window.info, ids.map(window.tone), window.audio.state,
+        console.log("Seat", i, JSON.stringify(await Promise.race([p.evaluate(async ids => [window.info, ids.map(window.tone), window.audio.state,
         await Promise.all(window.connections.filter(pc => pc.connectionState !== "closed").slice(0,2).map(async pc =>
           [...(await pc.getStats()).values()].filter(s => ["inbound-rtp", "media-source", "outbound-rtp"].includes(s.type)).map(s =>
-          [s.type, s.packetsReceived ?? s.packetsSent, s.totalAudioEnergy, s.audioLevel])))], active)), errors);
+          [s.type, s.packetsReceived ?? s.packetsSent, s.totalAudioEnergy, s.audioLevel])))], active).catch(() => "page closed"),
+          new Promise(resolve => setTimeout(() => resolve("diagnostics timed out"), 2000).unref()),
+        ])), errors);
         throw err;
       }
     }));
     assert.deepEqual(errors, []);
   }
   return {seats, page, add, check};
+}
+
+async function measureAudio(check, ids) {
+  const seconds = Number(process.env.MEETING_SECONDS ?? 60);
+  assert.ok([20,60,120].includes(seconds));
+  const start = performance.now();
+  for (let elapsed = 5; elapsed <= seconds; elapsed += 5) {
+    await new Promise(resolve => setTimeout(resolve, start + elapsed * 1000 - performance.now()));
+    // Allow a short FFT settling window, not another full connection timeout.
+    await check(ids, ids, 2000);
+    console.log("audio", {elapsed, seats: ids.length, received: ids.length * (ids.length-1), selfReturns: 0});
+  }
 }
 
 test("direct connections carry distinct audio to all other seats", async t => {
@@ -110,8 +124,11 @@ test("direct connections carry distinct audio to all other seats", async t => {
   await check(ids);
   for (const p of seats) assert.equal(await p.evaluate(() => window.info.connected), 9);
   // Cross at least two sender adaptation intervals and verify the result again.
-  await new Promise(resolve => setTimeout(resolve, 4500));
-  await check(ids);
+  if (process.env.VOICE_SOAK === "1") await measureAudio(check, ids);
+  else {
+    await new Promise(resolve => setTimeout(resolve, 4500));
+    await check(ids);
+  }
   await seats[0].evaluate(() => window.call.mute(true));
   await check(ids, ids.slice(1));
 });
@@ -185,13 +202,11 @@ test("ten seats using two Rust mixers hear the nine other sources across both gr
   const count = await Promise.all(seats.map(p => p.evaluate(() => window.info.connected)));
   assert.deepEqual(count, [5,5,1,1,1,1,1,1,1,1]);
   if (process.env.VOICE_SOAK === "1") {
-    for (let i=0; i<12; i++) {
-      await new Promise(resolve => setTimeout(resolve, 5000));
-      await check(ids);
-    }
+    await measureAudio(check, ids);
     for (const speaker of ids) {
       await Promise.all(seats.map((p,i) => p.evaluate(muted => window.call.mute(muted), i !== speaker)));
       await check(ids, [speaker]);
+      console.log("single speaker", speaker, "received at all 9 other seats");
     }
     await Promise.all(seats.map(p => p.evaluate(() => window.call.mute(false))));
     await check(ids);

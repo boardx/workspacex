@@ -20,7 +20,7 @@ const { PgWorkspaceMeetings } = loadTs("../../apps/api/src/infrastructure/worksp
 
 // No network or external database. The meeting migrations and their tenant
 // policies run as written. Only unrelated tables and the freeze hook are stubs.
-async function meetingDb(t) {
+async function meetingDb(t, extras) {
   const pg = new PGlite();
   t.after(() => pg.close());
   await pg.exec(`
@@ -34,6 +34,7 @@ async function meetingDb(t) {
     CREATE TABLE org_memberships(user_id text,org_id text,PRIMARY KEY(user_id,org_id));
     CREATE FUNCTION kernel_apply_org_freeze_policies() RETURNS void LANGUAGE sql AS 'SELECT NULL::void';
   `);
+  for (const {userId} of extras) await pg.query("INSERT INTO credentials VALUES ($1,$1,NULL)",[userId]);
   for (const file of [
     "20261229010000_workspace_meetings", "20261230010000_workspace_meeting_plans",
     "20261230020000_workspace_instant_meetings","20261230030000_user_meeting_attendance",
@@ -46,10 +47,13 @@ async function meetingDb(t) {
   })};
 }
 
-for (const visuals of [false, true]) test(
-  "WorkspaceX seats receive real " + (visuals ? "speech, screen and camera" : "audio") + " without a relay", async t => {
+const scenarios = [{visuals:false},{visuals:true}];
+if (process.env.MEETING_TEN === "1") scenarios.push({visuals:true,ten:true});
+for (const {visuals,ten} of scenarios) test(
+  ten ? "ten-seat presentation with voice, screen and camera" : "WorkspaceX seats receive real " + (visuals ? "speech, screen and camera" : "audio") + " without a relay", async t => {
   const presence = new WorkspacePresenceRegistry();
-  const db = await meetingDb(t);
+  const extras = Array.from({length:ten ? 7 : 0},(_,i)=>({userId:"viewer"+i,orgId:"outside"}));
+  const db = await meetingDb(t,extras);
   const meetings = new PgWorkspaceMeetings(db,presence);
   const org = "voice-test";
   const host = {userId:"a",orgId:org};
@@ -64,9 +68,10 @@ for (const visuals of [false, true]) test(
   assert.ok(actor);
   await meetings.startOrJoinHuddle(actor,{...admission,...policy});
   await assert.rejects(meetings.startOrJoinHuddle(other,{...admission,...policy,mode:visuals?"audio":"video"}),/ROOM_NOT_FOUND/);
-  const session = await meetings.startOrJoinHuddle(other,{...admission,...policy});
+  let session = await meetings.startOrJoinHuddle(other,{...admission,...policy});
+  for (const extra of extras) session = await meetings.startOrJoinHuddle(extra,{...admission,...policy});
   const names = session.participants.map(p => p.userId);
-  assert.deepEqual(names,["a",guest.userId,"c"]);
+  assert.deepEqual(names,["a",guest.userId,"c",...extras.map(p=>p.userId)]);
   await assert.rejects(meetings.meetingIceServers(host,{huddleId:id,joinedAt:session.participants[0].joinedAt}),/ROOM_NOT_FOUND/);
   if (visuals) {
     const changed = await meetings.updateHuddleParticipant(actor,{roomId:id,expectedId:id,cameraOn:true,screenSharing:true});
@@ -94,7 +99,7 @@ for (const visuals of [false, true]) test(
     presence,
     principals:{resolve:async headers => {
       const userId = headers.authorization?.replace(/^Bearer /,"");
-      return userId === host.userId ? host : userId === other.userId ? other : null;
+      return userId === host.userId ? host : userId === other.userId ? other : extras.find(p=>p.userId===userId) ?? null;
     }},
     db,
   });
@@ -175,6 +180,21 @@ for (const visuals of [false, true]) test(
           super(config);
           if (config.iceServers.some(s => /turn/i.test(String(s.urls)))) window.turn++;
           window.pcs.push(this);
+          if (names.length===10 && !index) {
+            // Keep only recent aggregate transport readings, never addresses or SDP.
+            this.history = [];
+            const read = this.getStats.bind(this);
+            this.getStats = async (...args) => {
+              const report = await read(...args);
+              const stats = [...report.values()];
+              const pair = stats.find(s=>s.type==="candidate-pair" && s.nominated);
+              this.history.push({rate:pair?.availableOutgoingBitrate,rtt:pair?.currentRoundTripTime,
+                sent:stats.filter(s=>s.type==="outbound-rtp").map(s=>[s.qualityLimitationReason,s.framesPerSecond,s.targetBitrate]),
+                feedback:stats.filter(s=>s.type==="remote-inbound-rtp").map(s=>[s.fractionLost,s.roundTripTime])});
+              if (this.history.length>6) this.history.shift();
+              return report;
+            };
+          }
         }
       };
       const connect = AudioNode.prototype.connect;
@@ -192,7 +212,7 @@ for (const visuals of [false, true]) test(
         return Math.max(...samples.map(Math.abs));
       };
       const media = window.media = new MeetingMedia({
-        voiceSeat:{joinedAt,volunteer:index === 2,visuals},client,selfId:name,meetingId:id,roomId:id,
+        voiceSeat:{joinedAt,volunteer:index === 2 || (names.length===10 && index===3),visuals},client,selfId:name,meetingId:id,roomId:id,
         iceServers:async () => {window.turn++;return [];},
         onChange:s => {
           window.state = s;
@@ -221,6 +241,29 @@ for (const visuals of [false, true]) test(
   }
   const wait = (page,fn) => page.waitForFunction(fn,null,{timeout:23000,polling:120});
   try {
+    if (ten) await checkTen(pages,wait);
+    else await checkThree(pages,wait,visuals);
+    for (const page of pages) {
+      assert.deepEqual(await page.evaluate(() => {
+        window.media.dispose();
+        window.client.dispose();
+        return [window.turn,window.pcs.every(pc=>pc.connectionState === "closed")];
+      }),[0,true]);
+    }
+    assert.deepEqual(errors,[]);
+  } catch (err) {
+    console.error(errors,await Promise.all(pages.map(p => p.evaluate(() => ({
+      routes:JSON.stringify([...window.media.peers.values()].map(p=>[p.id,p.route?.skip,!!p.route?.watch,!!p.route?.send])),
+      camera:window.cameraView?.videoWidth, slide:window.slideView?.videoWidth,
+      paused:window.state?.pausedVisuals?.get("a"),
+      cameraActive:window.cameraView?.srcObject === window.state.remote.get("a"),
+      voice:window.state?.voiceStatus,pcs:window.pcs.map(p=>p.connectionState),power:window.power(),
+    })))));
+    throw err;
+  }
+});
+
+async function checkThree(pages,wait,visuals) {
     await Promise.all(pages.map(p => wait(p,() => window.state.voiceStatus?.role === "mesh" &&
       window.pcs.length === 2 && window.pcs.every(pc=>pc.connectionState === "connected"))));
     await pages[0].evaluate(() => window.media.setMic(true));
@@ -246,25 +289,9 @@ for (const visuals of [false, true]) test(
     }), true);
     await wait(pages[0],()=>window.state.voiceStatus?.role === "mesh" &&
       window.pcs.filter(pc=>pc.connectionState === "connected").length === 2 && window.power() > 0.003);
-    for (const page of pages) {
-      assert.deepEqual(await page.evaluate(() => {
-        window.media.dispose();
-        window.client.dispose();
-        return [window.turn,window.pcs.every(pc=>pc.connectionState === "closed")];
-      }),[0,true]);
-    }
-    assert.deepEqual(errors,[]);
-  } catch (err) {
-    console.error(errors,await Promise.all(pages.map(p => p.evaluate(() => ({
-      routes:JSON.stringify([...window.media.peers.values()].map(p=>[p.id,p.route?.skip,!!p.route?.watch,!!p.route?.send])),
-      camera:window.cameraView?.videoWidth, slide:window.slideView?.videoWidth,
-      voice:window.state?.voiceStatus,pcs:window.pcs.map(p=>p.connectionState),power:window.power(),
-    })))));
-    throw err;
-  }
-});
+}
 
-async function checkVisuals([host,guest,other],wait) {
+async function startPresentation(host,viewers,wait) {
   await host.evaluate(async () => {
     // A moving slide with a known color, no desktop access or system audio.
     const canvas = document.createElement("canvas");
@@ -284,7 +311,7 @@ async function checkVisuals([host,guest,other],wait) {
     await window.media.setCamera(true);
     await window.media.setShare(true);
   });
-  for (const viewer of [guest,other]) {
+  await Promise.all(viewers.map(async viewer => {
     await wait(viewer,()=>window.state.remoteScreens?.get("a")?.getVideoTracks().length &&
         window.state.remote.get("a")?.getVideoTracks().length);
     await viewer.evaluate(async () => {
@@ -306,7 +333,11 @@ async function checkVisuals([host,guest,other],wait) {
       return r>160 && g<80 && b<80 && window.cameraView.videoWidth>0 &&
         window.cameraView.currentTime>0.25 && window.slideView.currentTime>0.25 && window.power()>0.003;
     });
-  }
+  }));
+}
+
+async function checkVisuals([host,guest,other],wait) {
+  await startPresentation(host,[guest,other],wait);
   // The volunteer forwards the presentation only. Wait for live decoding
   // before suppressing the publisher's redundant copy to the guest.
   await wait(host,()=>[...window.media.peers.values()].some(p=>p.route?.skip &&
@@ -359,4 +390,65 @@ async function checkVisuals([host,guest,other],wait) {
   });
   for (const viewer of [guest,other]) await wait(viewer,()=>!window.state.remoteScreens?.has("a") &&
     !window.state.remote.get("a")?.getVideoTracks().length && window.power()>0.003);
+}
+
+
+async function checkTen(pages,wait) {
+  const [host,...viewers] = pages;
+  assert.equal(viewers.length,9);
+  await Promise.all(pages.map((p,i) => p.waitForFunction(desk => {
+    const connected = window.pcs.filter(pc=>pc.connectionState === "connected");
+    return window.state.voiceStatus?.role === (desk ? "desk" : "leaf") &&
+      connected.length === (desk ? 5 : 1) &&
+      connected.every(pc=>pc.getTransceivers().every(t=>t.receiver.track.kind==="audio"));
+  },i===2 || i===3,{timeout:25000})));
+  await host.evaluate(()=>window.media.setMic(true));
+  await Promise.all(viewers.map(p=>wait(p,()=>window.power()>0.003)));
+  await startPresentation(host,viewers,wait);
+  await wait(host,()=>[...window.media.peers.values()].some(p=>p.route?.skip &&
+    !p.pc.getTransceivers()[1].sender.track));
+  await Promise.all(viewers.map(p=>p.evaluate(()=>{
+    // Count displayed frames across stream switches, not just RTP packets.
+    window.frames = {screen:0,camera:0,audio:0};
+    for (const [key,el] of [["screen",window.slideView],["camera",window.cameraView]]) {
+      const count = () => {
+        window.frames[key]++;
+        el.requestVideoFrameCallback(count);
+      };
+      el.requestVideoFrameCallback(count);
+    }
+    // Chromium's synthetic mic alternates a beep and silence.
+    window.sampleAudio = setInterval(()=>{if (window.power()>0.003) window.frames.audio++;},100);
+  })));
+  const seconds = Number(process.env.MEETING_SECONDS ?? 60);
+  assert.ok([20,60,120].includes(seconds));
+  for (let elapsed=5; elapsed<=seconds; elapsed+=5) {
+    await new Promise(resolve => setTimeout(resolve,5000));
+    const samples = await Promise.all(viewers.map(p=>p.evaluate(()=>{
+      const sample = {...window.frames};
+      window.frames = {screen:0,camera:0,audio:0};
+      return sample;
+    })));
+    if (samples.some(s=>!s.camera || !s.screen || !s.audio)) {
+      console.log("sender diagnostics",JSON.stringify(await host.evaluate(() =>
+        [...window.media.peers.values()].map(p=>({pause:[p.pauseCamera,p.pauseScreen],history:p.pc?.history})))));
+    }
+    const minimum = key => Math.min(...samples.map(sample=>sample[key]));
+    const forwarded = await host.evaluate(()=>[...window.media.peers.values()].filter(p=>p.route?.skip).length);
+    console.log("presentation",JSON.stringify({elapsed,viewers:viewers.length,forwarded,
+      minAudioHits:minimum("audio"),minScreenFrames:minimum("screen"),minCameraFrames:minimum("camera")}));
+    for (const [index,sample] of samples.entries()) {
+      for (const key of ["audio","screen","camera"]) assert.ok(sample[key]>0,
+        "viewer "+(index+1)+" missing "+key+" at "+elapsed+"s "+JSON.stringify(sample));
+    }
+  }
+  await Promise.all(viewers.map(p=>p.evaluate(()=>clearInterval(window.sampleAudio))));
+  await host.evaluate(async ()=>{
+    await window.media.setShare(false);
+    clearInterval(window.paint);
+    await window.media.setCamera(false);
+    await window.media.setMic(false);
+  });
+  await Promise.all(viewers.map(p=>wait(p,()=>!window.state.remoteScreens?.has("a") &&
+    !window.state.remote.get("a")?.getVideoTracks().length && window.power()<0.0001)));
 }

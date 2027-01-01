@@ -6,7 +6,7 @@ on:
         description: 'One isolated scenario or the full comparison'
         type: choice
         default: all
-        options: [all, smoke, grid4, grid6, avatar6, presenter8, twin3, weak3]
+        options: [all, smoke, grid4, grid6, avatar6, presenter8, twin3, weak3, distributed10]
       seconds:
         description: 'Steady-state measurement per scenario (seconds)'
         type: choice
@@ -19,7 +19,60 @@ concurrency:
   group: meeting-load-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: false
 jobs:
+  distributed:
+    if: inputs.profile == 'distributed10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [direct, grouped, presentation]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4.4.0
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter web exec playwright install --with-deps chromium
+      - name: Check ten independent Chromium seats on loopback
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+          MEETING_SECONDS: ${{ inputs.seconds }}
+          VOICE_SOAK: '1'
+          MEETING_TEN: '1'
+        run: |
+          set -euo pipefail
+          results="$RUNNER_TEMP/meeting-load"
+          mkdir -p "$results"
+          cd crates/meeting-voice
+          # Test the exact Wasm delivered by the web app.
+          mkdir -p target/wasm32-unknown-unknown/release
+          cp ../../apps/web/public/meeting-voice/voice.wasm target/wasm32-unknown-unknown/release/meeting_voice.wasm
+          suite=browser.test.mjs
+          case "$SCENARIO" in
+            direct) pattern='^direct connections carry' ;;
+            grouped) pattern='^ten seats using two Rust mixers' ;;
+            presentation) pattern='^ten-seat presentation'; suite=project.test.mjs ;;
+            *) exit 1 ;;
+          esac
+          echo "sha=$GITHUB_SHA scenario=$SCENARIO seconds=$MEETING_SECONDS cpus=$(nproc)" | tee "$results/run.txt"
+          timeout 6m node --test --test-reporter=tap --test-name-pattern="$pattern" "$suite" | tee "$results/$SCENARIO.tap"
+          grep -qx '# pass 1' "$results/$SCENARIO.tap"
+      - name: Retain measurements and failures
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: distributed10-${{ matrix.scenario }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/meeting-load/
+          retention-days: 14
+          if-no-files-found: error
+
   measure:
+    if: inputs.profile != 'distributed10'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
