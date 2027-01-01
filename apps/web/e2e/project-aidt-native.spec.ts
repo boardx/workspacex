@@ -586,7 +586,8 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
   await login(page);
   await page.getByTestId("rail-apps").click();
   await page.getByTestId("rail-catalog-aidt").click();
-  await expect(page.getByRole("heading", { name: "小组与项目工作台" })).toBeVisible();
+  await expect(page.getByTestId("rail-aidt")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "我的项目", level: 1 })).toBeVisible();
   const logo = page.getByAltText("中国传媒大学设计思维学院");
   await expect(logo).toBeVisible();
   await expect.poll(() => logo.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);

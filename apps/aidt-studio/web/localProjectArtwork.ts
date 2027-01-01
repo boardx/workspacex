@@ -39,17 +39,93 @@ export function projectLandscape(hash: number) {
   };
 }
 
+// Palette and composition are picked independently so nearby projects need
+// neither a saved thumbnail nor a request to an image service.
+const palettes = [
+  ['#271775', '#7254ff', '#ff5985', '#ffbc39', '#fff5dc'],
+  ['#ffd439', '#ff632d', '#e93377', '#5232ca', '#fff6dc'],
+  ['#ff7151', '#ffba31', '#9413a1', '#351883', '#ffefcf'],
+  ['#92eada', '#06ad98', '#124edc', '#ff674e', '#fff3c9'],
+  ['#3545e6', '#171373', '#ff5b32', '#ffd549', '#ffeecf'],
+  ['#fab3e1', '#fd5986', '#6333dc', '#262273', '#fff59b'],
+  ['#004948', '#00ac8b', '#b9ed41', '#ff7052', '#fff4d2'],
+] as const;
+
+export function projectCoverArtwork(name: string) {
+  const seed = hashString(name.trim());
+  const [paper, ink, accent, pop, light] = palettes[(seed >>> 2) % palettes.length]!;
+  const paths: { d: string; fill: string; transform?: string }[] = [];
+  function path(fill: string, d: string, transform?: string) {
+    paths.push({ d, fill, transform });
+  }
+  function disc(fill: string, x: number, y: number, r: number) {
+    path(fill, `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`);
+  }
+  function spark(fill: string, x: number, y: number, size: number) {
+    path(fill, 'M0 -1Q.07 -.07 1 0Q.07 .07 0 1Q-.07 .07 -1 0Q-.07 -.07 0 -1Z',
+      `translate(${x} ${y}) scale(${size})`);
+  }
+
+  switch ((seed >>> 6) % 4) {
+    case 0: // Ideas radiating from one seed
+      disc(ink, 48, 380, 240);
+      disc(pop, 610, -25, 215);
+      for (let i = 0; i < 12; i++) {
+        const turn = `translate(320 180) rotate(${i * 30 + 10})`;
+        path(i % 2 ? light : accent, 'M0 0C-28 -72 -70 -161 0 -172C70 -161 28 -72 0 0', turn);
+        path(i % 2 ? pop : ink, 'M0 0V-172C70 -161 28 -72 0 0', turn);
+      }
+      disc(paper, 320, 180, 58);
+      spark(light, 320, 180, 48);
+      break;
+    case 1: // Parallel strands changing direction together
+      disc(ink, 90, 40, 174);
+      disc(pop, 540, 357, 183);
+      [accent, pop, light, paper, ink].forEach((fill, i) => {
+        path(fill, 'M-10 265H134Q180 265 213 224L354 51Q396 0 456 0H650V31H456Q412 31 379 71L238 244Q196 296 134 296H-10Z',
+          `translate(0 ${(i - 1) * 30})`);
+      });
+      disc(light, 333, 233, 45);
+      disc(accent, 340, 226, 45);
+      spark(light, 349, 219, 25);
+      break;
+    case 2: // Intersecting orbits
+      disc(ink, 300, 173, 231);
+      for (const angle of [-28, 28, 0]) {
+        path(angle ? light : pop,
+          'M-270 0a270 76 0 1 0 540 0a270 76 0 1 0 -540 0M-266 0a266 72 0 1 1 532 0a266 72 0 1 1 -532 0',
+          `translate(320 180) rotate(${angle})`);
+      }
+      disc(pop, 320, 180, 94);
+      disc(accent, 320, 180, 81);
+      spark(light, 320, 180, 72);
+      disc(pop, 190, 77, 22);
+      disc(light, 484, 240, 14);
+      break;
+    default: // Folded geometric pinwheel
+      disc(ink, 0, 0, 315);
+      disc(accent, 640, 360, 315);
+      [light, pop, ink, accent].forEach((fill, i) => {
+        const turn = `translate(320 180) rotate(${i * 90 - 15})`;
+        path(fill, 'M0 0V-158H158Q158 0 0 0Z', turn);
+        path(i % 2 ? light : pop, 'M0 0V-158Q82 -79 0 0Z', turn);
+      });
+      disc(paper, 320, 180, 40);
+      spark(light, 320, 180, 34);
+  }
+  spark(light, 94, 118, 36);
+  spark(pop, 132, 76, 15);
+  spark(light, 560, 264, 48);
+  disc(light, 514, 302, 7);
+  return { paper, paths, transform: seed & 1 ? 'translate(640 0) scale(-1 1)' : undefined };
+}
+
 export function projectArtwork(name: string): string {
-  const { sky, transform, sun, hills, waves, birds } = projectLandscape(hashString(name.trim()));
+  const { paper, paths, transform } = projectCoverArtwork(name);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
-    <rect width="640" height="360" fill="${sky}"/>
+    <rect width="640" height="360" fill="${paper}"/>
     <g${transform ? ` transform="${transform}"` : ''}>
-      <circle cx="${sun.cx}" cy="${sun.cy}" r="${sun.r}" fill="${sun.fill}"/>
-      ${hills.map(({ d, fill, opacity }) => `<path d="${d}" fill="${fill}"${opacity ? ` opacity="${opacity}"` : ''}/>`).join('')}
-      <g stroke="${sky}" stroke-width="1.5" opacity=".45" fill="none">
-        ${waves.map(wave => `<path transform="${wave.transform}" d="${wave.d}"/>`).join('')}
-      </g>
-      <path d="${birds.d}" stroke="${birds.stroke}" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+      ${paths.map(p => `<path d="${p.d}" fill="${p.fill}"${p.transform ? ` transform="${p.transform}"` : ''}/>`).join('')}
     </g>
   </svg>`;
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);

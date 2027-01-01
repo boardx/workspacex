@@ -654,7 +654,7 @@ export async function main() {
       let candidate;
       if (region === 'candidate-dialog') { candidate = candidateDialogLocator(surface, profile, surface.url(), guard.identity().projectId, expectedStage); if (await candidate.count() !== 1 || await surface.getByRole('dialog').count() !== 1) throw new ProbeFailure('V2_CANDIDATE_DIALOG_NOT_UNIQUE'); }
       recheckRuntime();
-      const workspace = candidate ?? (region === 'card-dialog' ? surface.getByRole('dialog') : region === 'owned-tool-review' ? surface.getByTestId('chat-tool-permission-dialog') : region === 'workspace' ? surface.getByTestId('aidt-project-workspace') : region === 'home-create-actions' ? surface.getByRole('heading', { name: '我的工作坊', exact: true }).locator('..') : surface.getByRole('dialog').filter({ has: surface.getByTestId('project-new-details') }));
+      const workspace = candidate ?? (region === 'card-dialog' ? surface.getByRole('dialog') : region === 'owned-tool-review' ? surface.getByTestId('chat-tool-permission-dialog') : region === 'workspace' ? surface.getByTestId('aidt-project-workspace') : region === 'home-create-actions' ? surface.getByTestId('aidt-home-actions') : surface.getByRole('dialog').filter({ has: surface.getByTestId('project-new-details') }));
       await workspace.waitFor({ state: 'visible' });
       // Workspace captures dismiss unrelated overlays; owned review evidence must keep its modal open.
       if (region === 'workspace') await surface.keyboard.press('Escape');

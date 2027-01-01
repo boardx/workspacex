@@ -65,9 +65,36 @@ it("keeps members beyond the avatar stack searchable", () => {
 it("opens the project form with the shared primary button", async () => {
   render(<AidtHome />);
   const button = await screen.findByTestId("aidt-new");
+  const menu = within(screen.getByRole("navigation", { name: "工作坊导航" }));
+  expect(menu.getByRole("link", { name: "项目", current: "page" })).toHaveAttribute("href", "/aidt");
+  expect(menu.getByRole("link", { name: "学习中心" })).toHaveAttribute("href", "/aidt/studio?view=academy");
+  expect(menu.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "项目状态" })).toBeNull();
   expect(button).toHaveAttribute("data-wsx-button", "primary");
   fireEvent.click(button);
   expect(await screen.findByRole("dialog")).toBeVisible();
+});
+it("combines archive status with course and member searches and clears all three together", () => {
+  const active = group("active"), archived = group("archived"), other = group("other");
+  active.project.tags.push("课程：设计");
+  archived.project.tags.push("课程：设计");
+  archived.project.status = other.project.status = "archived";
+  render(<AidtCourseEntry courseTags={["设计"]} groups={[active, archived, other]} />);
+  const status = screen.getByRole("combobox", { name: "项目状态" });
+  const course = screen.getByRole("combobox", { name: "按课程筛选" });
+  const search = screen.getByRole("searchbox");
+  fireEvent.change(status, { target: { value: "archived" } });
+  fireEvent.change(course, { target: { value: "tag:设计" } });
+  expect(screen.getByTestId("aidt-project-archived")).toBeVisible();
+  expect(screen.queryByTestId("aidt-project-active")).toBeNull();
+  expect(screen.queryByTestId("aidt-project-other")).toBeNull();
+  fireEvent.change(search, { target: { value: "学生乙" } });
+  expect(screen.getByRole("status")).toHaveTextContent("学生乙");
+  expect(screen.queryByTestId("aidt-project-archived")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+  expect(search).toHaveFocus();
+  for (const control of [status, course, search]) expect(control).toHaveValue("");
+  expect(screen.getAllByRole("listitem")).toHaveLength(3);
 });
 it("keeps the roster link for everyone and advertises invitations only to managers of writable projects", () => {
   const owner = { ...group("owner"), canLink: true, canManageMembers: true };
