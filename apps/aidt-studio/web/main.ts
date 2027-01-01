@@ -4731,9 +4731,11 @@ function renderStage() {
     pill.addEventListener('click', () => {
       const id = pill.dataset.subtaskId || '';
       const stage = subtasks[Number(pill.dataset.subtaskIdx)]?.stage;
-      if (stage && stage !== step4Stage && !busy) {
-        step4Stage = stage;
-        render();
+      if (stage && (stage !== step4Stage || stage === 'converge') && !busy) {
+        if (stage !== step4Stage) {
+          step4Stage = stage;
+          render();
+        }
         if (stage === 'converge') voteUi.focus(appEl);
         return;
       }
