@@ -101,7 +101,8 @@ test("V2 双人 WebRTC 发送语音、形象和动作，不发布相机，屏幕
   expect(outcome).toEqual({ privateVideo: true, onlyScreen: true, detached: true });
 });
 
-test("V2 预览在本机从合成数字人画面提取动作，关闭摄像头释放输入", async ({ page }) => {
+for (const failure of ["none", "once", "persistent"] as const) {
+test("V2 本机动捕预览、交接与释放 · 资源失败 " + failure, async ({ page }) => {
   const root = path.resolve(__dirname, "..");
   const require = createRequire(path.join(root, "package.json"));
   const { build } = require(require.resolve("esbuild", { paths: [require.resolve("tsx")] }));
@@ -109,11 +110,24 @@ test("V2 预览在本机从合成数字人画面提取动作，关闭摄像头�
     stdin: {
       contents: `
         import { createRoot } from "react-dom/client";
+        import { useSyncExternalStore } from "react";
+        import { AvatarMotion } from "./lib/workspace-messaging/avatarx/motion";
+        import { useFaceCapture } from "./components/workspace-messaging/meeting/avatar-tile";
         import { Lobby } from "./components/workspace-messaging/meeting/lobby";
         import "./components/workspace-messaging/meeting/base.css";
-        createRoot(document.querySelector("main")).render(
+        const root = createRoot(document.querySelector("main"));
+        const motion = new AvatarMotion("host", "designer");
+        function InCall({ camera }) {
+          useSyncExternalStore(camera.subscribe, camera.snapshot);
+          const status = useFaceCapture(motion, camera);
+          return <button onClick={() => camera.close()} data-testid="in-call">{status}</button>;
+        }
+        root.render(
           <Lobby ready name="测试" intent={{ roomId: "", name: "V2", mode: "video", avatarV2: true }}
-            join={async () => {}} close={() => {}} />
+            join={async (_s, _t, _r, _m, _i, camera) => {
+              camera.takeOver();
+              root.render(<InCall camera={camera} />);
+            }} close={() => {}} />
         );
       `, resolveDir: root, loader: "tsx",
     },
@@ -131,6 +145,8 @@ test("V2 预览在本机从合成数字人画面提取动作，关闭摄像头�
     const key = url.pathname.replace(/^\/meeting-background\//, "");
     if (!assets.has(key)) return route.abort();
     requests.push(key);
+    if (key === "avatarx.wasm" && (failure === "persistent" ||
+        (failure === "once" && requests.filter(k => k === key).length === 1))) return route.abort();
     const file = key.startsWith("vendor/")
       ? path.join(root, "node_modules/@mediapipe/tasks-vision", key.slice(7))
       : path.join(root, "public/meeting-background", key);
@@ -146,6 +162,18 @@ test("V2 预览在本机从合成数字人画面提取动作，关闭摄像头�
   expect(requests).toHaveLength(0);
   // Use the app's own rig as a camera fixture. Never access a physical camera.
   await page.evaluate(() => {
+    const NativeWorker = window.Worker;
+    let active = 0;
+    window.Worker = class extends NativeWorker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        document.body.dataset.workers = String(++active);
+      }
+      terminate() {
+        super.terminate();
+        document.body.dataset.workers = String(--active);
+      }
+    };
     const source = document.querySelector("canvas")!;
     const input = document.createElement("canvas");
     input.width = input.height = 400;
@@ -168,8 +196,20 @@ test("V2 预览在本机从合成数字人画面提取动作，关闭摄像头�
     };
   });
   await page.getByTestId("lobby-cam").click();
-  await expect(page.getByRole("status").filter({ hasText: "本机动捕中" })).toBeVisible({ timeout: 15000 });
-  expect(requests).toContain("avatarx.wasm");
-  await page.getByTestId("lobby-cam").click();
+  if (failure === "persistent") {
+    await expect(page.getByText(/表情捕捉不可用/)).toBeVisible({ timeout: 15000 });
+  } else {
+    await expect(page.getByRole("status").filter({ hasText: "本机动捕中" })).toBeVisible({ timeout: 15000 });
+    if (failure === "once") {
+      const loads = requests.length;
+      await page.getByTestId("join-meeting").click();
+      await expect(page.getByTestId("in-call")).toHaveText("本机动捕中");
+      expect(requests).toHaveLength(loads);
+      await page.getByTestId("in-call").click();
+    } else await page.getByTestId("lobby-cam").click();
+  }
+  expect(requests.filter(key => key === "avatarx.wasm")).toHaveLength(failure === "none" ? 1 : 2);
   await expect(page.locator("body")).toHaveAttribute("data-released", "true");
+  await expect(page.locator("body")).toHaveAttribute("data-workers", "0");
 });
+}
