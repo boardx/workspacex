@@ -211,8 +211,18 @@ async function preview(page, index) {
     step = "synthetic camera";
     await lobby.getByTestId("lobby-cam").click();
     await lobby.locator('[data-testid="lobby-cam"][aria-pressed="true"]').waitFor();
+    step = "local face startup";
+    const capture = lobby.locator(".ax-capture");
+    const stopped = lobby.getByText(/表情捕捉不可用/);
+    await capture.filter({ hasText: /动捕模型|本机动捕中|未检测到面部/ }).or(stopped).first().waitFor();
+    if (await stopped.isVisible()) throw new Error();
+    console.log("local face assets ready to initialize", Date.now() - started);
     step = "local face inference";
-    await lobby.getByText("本机动捕中", { exact: true }).waitFor();
+    const live = lobby.getByText("本机动捕中", { exact: true });
+    // Only model initialization gets the additional cold-start budget. An
+    // explicit fallback is a failed check even if the voice-only call works.
+    await live.or(stopped).first().waitFor({ timeout: 85000 });
+    if (!await live.isVisible()) throw new Error();
   }
   console.log("preview ready", { index, ms: Date.now() - started });
 }

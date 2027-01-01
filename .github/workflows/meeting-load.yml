@@ -38,6 +38,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter web exec playwright install --with-deps chromium
+      - name: Verify V2 camera startup, handoff and fallback before measuring motion
+        if: matrix.profile == 'avatar6'
+        run: |
+          pnpm --filter web exec vitest run tests/lib/meeting-avatar.test.ts
+          # These fixtures serve the real lobby and workers via Playwright routes.
+          # Use the fixture directory directly to avoid booting the workspace server.
+          pnpm --filter web exec playwright test --config ./e2e --workers=1 --timeout=60000 meeting-avatar.spec.ts
       - name: Install local TURN binary without starting the system service
         if: matrix.profile == 'weak3'
         run: |

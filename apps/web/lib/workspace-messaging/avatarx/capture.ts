@@ -28,6 +28,8 @@ function createCapture(camera: MeetingCamera, track: MediaStreamTrack) {
   let timer: number | undefined;
   let retry: number | undefined;
   let idle: number | undefined;
+  let startupDeadline = 0;
+  let loadingModel = false;
   let last = 0;
   const unsubscribe = camera.subscribe(() => {
     if (camera.snapshot().source !== track) close();
@@ -84,7 +86,7 @@ function createCapture(camera: MeetingCamera, track: MediaStreamTrack) {
       const unavailable = () => {
         if (disposed || active !== worker) return;
         if (ready || secondAttempt) return fail();
-        // One retry within the original startup deadline, no new camera request.
+        // One retry shares the same total deadline and does not reacquire the camera.
         active.terminate();
         worker = undefined;
         current?.report("正在重新加载本机动捕…");
@@ -94,6 +96,16 @@ function createCapture(camera: MeetingCamera, track: MediaStreamTrack) {
       active.onmessage = ({ data }) => {
         if (disposed || active !== worker || track.readyState !== "live") return;
         if (data === "unavailable") return unavailable();
+        if (data === "loading-model") {
+          if (ready) return;
+          // The runtime script, codec and model headers arrived. Allow the
+          // large WASM transfer to finish without resetting the total budget.
+          loadingModel = true;
+          clearTimeout(timer);
+          timer = window.setTimeout(fail, Math.max(0, startupDeadline - performance.now()));
+          current?.report("加载动捕模型中，可先语音参会");
+          return;
+        }
         clearTimeout(timer);
         if (data === "ready") {
           ready = true;
@@ -114,10 +126,11 @@ function createCapture(camera: MeetingCamera, track: MediaStreamTrack) {
   function attach(next: Consumer) {
     clearTimeout(idle);
     current = next;
-    next.report("正在加载本机动捕…");
+    next.report(loadingModel ? "加载动捕模型中，可先语音参会" : "正在加载本机动捕…");
     if (!video.srcObject) {
       try {
         video.srcObject = new MediaStream([track]);
+        startupDeadline = performance.now() + 75000;
         timer = window.setTimeout(fail, 30000);
         void video.play().catch(fail);
         load();
