@@ -6,7 +6,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertCircle, ArrowRight, ArrowUpRight, Bot, Brain, CheckSquare, Clock, Compass, FolderKanban, MessageSquarePlus, Presentation, Sparkles,
+  AlertCircle, ArrowRight, ArrowUpRight, Bot, Brain, CheckSquare, Clock, Compass, FileText, FolderKanban, Layers, MessageSquarePlus, Presentation, Sparkles, Wand2,
 } from "lucide-react";
 import { DigitalHumanPortrait } from "./digital-human-portrait";
 import { useOptionalFeedback } from "@/components/feedback/feedback-provider";
@@ -212,7 +212,8 @@ export function CapabilityRecommendations({
   items: HomeConfig["recommendedCapabilities"];
   onErrorChange?: (hasError: boolean) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const router = useRouter();
   const [pending, setPending] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<{ name: string; threadId: string } | null>(null);
@@ -240,23 +241,94 @@ export function CapabilityRecommendations({
     }
   }
 
+  const CAPABILITY_ARTWORKS = [
+    "/images/home/home-visual-voice-wave.jpg",
+    "/images/home/home-visual-chat-prism.jpg",
+    "/images/home/home-visual-chat-canvas.jpg",
+    "/images/home/home-card-consulting-light.jpg",
+    "/images/home/home-visual-research-lens.jpg",
+    "/images/home/home-card-whiteboard-light.jpg",
+    "/images/home/home-visual-survey-prism.jpg",
+    "/images/home/home-card-aidt-light.jpg",
+  ] as const;
+
+  const resolveCapabilityMeta = (name: string, index: number): { artwork: string; fallbackNote: string } => {
+    const lower = name.toLowerCase();
+    if (/音频|语音|转录|录音|audio|voice|transcript/.test(lower)) {
+      return { artwork: "/images/home/home-visual-voice-wave.jpg", fallbackNote: isZh ? "语音转写与纪要整理" : "Voice transcription & notes" };
+    }
+    if (/视觉|设计|创意|海报|visual|design|creative/.test(lower)) {
+      return { artwork: "/images/home/home-visual-chat-prism.jpg", fallbackNote: isZh ? "视觉创意与图文生成" : "Visual design & ideation" };
+    }
+    if (/文档|提取|摘要|报告|doc|extract|summary/.test(lower)) {
+      return { artwork: "/images/home/home-visual-chat-canvas.jpg", fallbackNote: isZh ? "文档理解与结构化提取" : "Document extraction & summary" };
+    }
+    if (/沟通|文稿|组织|战略|comm|strategy|brief/.test(lower)) {
+      return { artwork: "/images/home/home-card-consulting-light.jpg", fallbackNote: isZh ? "组织沟通与专业文稿" : "Team comms & writing" };
+    }
+    if (/研究|访谈|调研|洞察|research|interview/.test(lower)) {
+      return { artwork: "/images/home/home-visual-research-lens.jpg", fallbackNote: isZh ? "研究规划与深度洞察" : "Research planning & insights" };
+    }
+    if (/图表|画布|白板|流程|diagram|canvas|board|chart/.test(lower)) {
+      return { artwork: "/images/home/home-card-whiteboard-light.jpg", fallbackNote: isZh ? "流程图与可视化画布" : "Diagrams & visual canvas" };
+    }
+    if (/问卷|调查|数据|评估|survey|data|metric/.test(lower)) {
+      return { artwork: "/images/home/home-visual-survey-prism.jpg", fallbackNote: isZh ? "问卷设计与数据洞察" : "Surveys & data analysis" };
+    }
+    return {
+      artwork: CAPABILITY_ARTWORKS[index % CAPABILITY_ARTWORKS.length]!,
+      fallbackNote: isZh ? "一键发起 · 组织技能" : "Quick-start skill",
+    };
+  };
+
+  const CAPABILITY_ICONS = [Sparkles, Wand2, FileText, Layers, Compass, Presentation] as const;
+
   return (
-    <section aria-label={t("ui.recommendedByYourOrganization")} className="flex flex-col gap-2.5" data-testid="home-recommendations">
+    <section aria-label={t("ui.recommendedByYourOrganization")} className="flex flex-col gap-3.5" data-testid="home-recommendations">
       <SectionTitle href="/skill?screen=work-catalog" hrefLabel={t("ui.skillLibrary")}>{t("ui.recommendedByYourOrganization")}</SectionTitle>
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-        {items.map((c) => {
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((c, index) => {
+          const SkillIcon = CAPABILITY_ICONS[index % CAPABILITY_ICONS.length]!;
+          const { artwork, fallbackNote } = resolveCapabilityMeta(c.name, index);
           const body = (
             <>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-ai-tint text-ai-tint-foreground">
-                {c.kind === "agent" ? <Bot aria-hidden="true" className="h-4 w-4" /> : <Sparkles aria-hidden="true" className="h-4 w-4" />}
+              {/* Tactile Studio-Lit Optical Glass Miniature Thumbnail */}
+              <span className="relative h-14 w-16 shrink-0 overflow-hidden rounded-control border border-border-subtle bg-muted/40">
+                {/* eslint-disable-next-line @next/next/no-img-element -- Studio-lit capability visual preview */}
+                <img
+                  src={artwork}
+                  alt=""
+                  loading="lazy"
+                  className="h-full w-full object-cover object-center transition-transform duration-slow motion-safe:group-hover:scale-110 motion-reduce:transition-none dark:brightness-50 dark:contrast-125 dark:saturate-110"
+                />
+                <span className="pointer-events-none absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-control border border-border/60 bg-card/90 text-card-foreground shadow-sm backdrop-blur-sm">
+                  {c.kind === "agent" ? <Bot aria-hidden="true" className="h-3 w-3" /> : <SkillIcon aria-hidden="true" className="h-3 w-3" />}
+                </span>
               </span>
-              <span className="min-w-0">
-                <span className="block break-words text-13 font-medium text-card-foreground">{c.name}</span>
-                {c.note !== null ? <span className="block break-words text-12 text-muted-foreground">{c.note}</span> : null}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-13 font-semibold text-card-foreground">{c.name}</span>
+                {c.note !== null ? (
+                  <span className="mt-0.5 line-clamp-1 block text-11 text-muted-foreground">{c.note}</span>
+                ) : (
+                  <span className="mt-0.5 block truncate text-11 text-muted-foreground">
+                    {c.kind === "agent" ? t("ui.aiAgent") : fallbackNote}
+                  </span>
+                )}
               </span>
+              {pending === c.refId ? (
+                <span className="shrink-0 text-11 text-muted-foreground">{t("ui.creatingAChat")}</span>
+              ) : (
+                <ArrowUpRight
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-muted-foreground transition-all duration-fast motion-reduce:transition-none group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-card-foreground"
+                />
+              )}
             </>
           );
-          const cls = cn(TILE, "flex-row items-start gap-3 p-3.5 text-left disabled:bg-disabled disabled:text-disabled-foreground");
+          const cls = cn(
+            TILE,
+            "flex-row items-center gap-3.5 border-border-subtle p-2.5 pr-3.5 text-left hover:-translate-y-0.5 hover:shadow-md disabled:bg-disabled disabled:text-disabled-foreground",
+          );
           return c.kind === "agent" ? (
             <Link key={`${c.kind}-${c.refId}`} href={`/chat?agent=${encodeURIComponent(c.refId)}`} data-testid={`home-recommended-agent-${c.refId}`} className={cls}>
               {body}
@@ -271,7 +343,6 @@ export function CapabilityRecommendations({
               className={cn(cls, "disabled:cursor-wait")}
             >
               {body}
-              {pending === c.refId ? <span className="ml-auto shrink-0 text-11 text-muted-foreground">{t("ui.creatingAChat")}</span> : null}
             </button>
           );
         })}

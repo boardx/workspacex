@@ -594,7 +594,7 @@ function TaskNotificationsPanel({
           }}
           className={cn(NOTIFICATIONS_POPOVER_BASE_CLASS, NOTIFICATIONS_POPOVER_CLASS[variant])}
         >
-          {/* Clear Dialog Identity Header: "通知" noun title on left, utility controls on right */}
+          {/* Clear Dialog Identity Header: "通知" noun title + prominent direct /inbox entry */}
           <div className="flex items-center justify-between gap-1 border-b border-border/60 pb-2">
             <div className="flex items-center gap-1.5 px-1">
               <span className="text-14 font-semibold text-popover-foreground">
@@ -604,6 +604,17 @@ function TaskNotificationsPanel({
                 <Badge tone="neutral" className="px-1.5 py-0">
                   {total > 99 ? "99+" : total}
                 </Badge>
+              )}
+              {rail && (
+                <Link
+                  href="/inbox"
+                  data-testid="notifications-open-inbox-header"
+                  onClick={close}
+                  className="ml-1 inline-flex items-center gap-0.5 rounded-pill border border-border-subtle bg-muted/60 px-2 py-0.5 text-11 font-medium text-popover-foreground transition-colors duration-fast hover:border-control-outline hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span>{t("notifications.inbox")}</span>
+                  <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                </Link>
               )}
             </div>
 
@@ -990,7 +1001,7 @@ function TaskNotificationsPanel({
               <Link
                 href="/inbox"
                 data-testid="notifications-open-inbox-footer"
-                className="flex w-full items-center justify-between rounded-control px-2 py-1.5 text-12 font-medium text-muted-foreground transition-colors duration-base hover:bg-muted hover:text-popover-foreground"
+                className="flex w-full items-center justify-between rounded-control border border-border-subtle bg-muted/50 px-2.5 py-1.5 text-12 font-medium text-popover-foreground transition-colors duration-base hover:border-control-outline hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={close}
               >
                 <span>{t("notifications.viewAllInbox")}</span>

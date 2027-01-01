@@ -1,12 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   Activity as ActivityIcon,
-  Box,
-  ChevronDown,
   Compass,
   FileSearch,
   FolderOpen,
@@ -15,33 +13,32 @@ import {
   X,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
+import { workbenchThreadPath } from "@/lib/chat-workbench/project-scope";
 import { seedComposerDraft } from "@/lib/chat-workbench/use-composer-draft";
 import { isAidtProject } from "@/lib/project-aidt";
-import { homeThemeStyle } from "@/lib/home-theme";
+import { homeActionAccentStyle } from "@/lib/home-theme";
 import type { HomeConfig } from "@/lib/live-home-config";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useHomeTasks, useHomeWork, type Load } from "../use-home-work";
 import { HomeBanner } from "../home-banner";
 import { AgentsStrip, CapabilityRecommendations, FeedbackRow, QuickActionsGrid } from "../home-sections";
 import { ChatCard, InterviewCard, ProjectCard, ResearchCard, SurveyCard, workLinks } from "../home-work-cards";
-import "./header.css";
-import "./map.css";
-import "./home.css";
-import "./missions.css";
-import "./LiveHome.css";
 import { ActivityPanel } from "./Activity";
 import { useHomeNotifications } from "@/lib/notifications/home-notifications";
 import { arrangeRooms } from "./room-signals";
 import { projectActivity } from "./activity-model";
 import { useSpaceActivity } from "./use-space-activity";
-import { LiveMap } from "./LiveMap";
-import { useRoomHistory } from "./use-room-history";
 import { useLiveLayout } from "./use-live-layout";
 import { LiveSpaces } from "./Spaces";
-import { Sheet } from "./shared";
-import { level } from "./mission";
-import { MissionPanel, MissionStrip } from "./Missions";
-import { useCollaboration } from "./use-collaboration";
+import { LiveSpatialViewport } from "./LiveSpatialViewport";
 import { HomeSpotlightComposer } from "./home-spotlight-composer";
 import { HomeActionStrip } from "./home-action-strip";
 import {
@@ -53,6 +50,7 @@ import {
 type Props = {
   config: HomeConfig;
   customBanner?: boolean;
+  language?: React.ReactNode;
   orgId: string;
   userId: string;
   orgName: string;
@@ -60,6 +58,8 @@ type Props = {
 };
 
 type WorkCategory = "all" | "chat" | "project" | "research";
+
+const DEFAULT_VISIBLE_WORK_COUNT = 6;
 
 function items<T>(load: Load<T[]>) {
   return load.status === "ready" ? load.items : [];
@@ -182,7 +182,19 @@ function workspaceFeed(work: ReturnType<typeof useHomeWork>, enabled: boolean, z
   return { projects, research, threads, areas };
 }
 
-export function LiveHome({ config, orgId, userId, orgName, displayName, customBanner }: Props) {
+/**
+ * WorkspaceX Unified Focus Home (Wave 2 — 9.5/10 UI Unity & IA Overhaul, Refs #8988).
+ *
+ * Architectural guarantees:
+ * 1. Zero legacy `.wx-home` / `.wx-sheet` CSS imports — 100% Tailwind + shadcn/ui semantic tokens
+ *    with native Light & Dark Mode support and consistent visual grammar with `/inbox`.
+ * 2. Strict One-Accent Color Discipline via `homeActionAccentStyle`: ONLY Spotlight `开始对话 →`
+ *    uses `--action`; all tabs, toggles, switches, and focus rings stay calm monochrome neutral.
+ * 3. Single 4-layer IA: Calm Header → L2 Spotlight Stage → Zero-Inbox Warm Action Strip →
+ *    3-Column Full-Visual Work Gallery (`h-28`, uncropped SVGs) + Compact 3-Column Capabilities.
+ * 4. Pure on-demand 3D WebGL viewport (zero list-mode nesting) & zero demo toy game leaks.
+ */
+export function LiveHome({ config, orgId, userId, orgName, displayName, customBanner, language }: Props) {
   const router = useRouter();
   const { locale, t } = useI18n();
   const zh = locale === "zh-CN";
@@ -221,31 +233,36 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
   const [settings, configure] = useState(false);
   const [search, filter] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = React.useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState<WorkCategory>("all");
   const [expanded, expand] = useState(false);
 
+  React.useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
+
   const { areas, projects, research, threads } = workspaceFeed(work, recentWork, zh);
-  const area = areas[zone];
-  const sources = area?.sources ?? Object.values(work);
+  const area = spatialOpen ? areas[zone] : undefined;
+  const sources = Object.values(work);
   const records = mode === "personal" ? [...threads, ...research, ...projects] : [...projects, ...research, ...threads];
-  const history = useRoomHistory(orgId, userId, recentWork ? records : [], zone);
-  const scope = JSON.stringify([orgId, userId, mode, zone]);
+
+  const scope = JSON.stringify([orgId, userId, mode]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const value = drafts[scope] ?? "";
-  const [blocked, setBlocked] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState<{ scope: string; href: string } | null>(null);
 
-  function openDraft(prompt: string) {
+  function openDraft(prompt: string, projectId: string | null = null) {
+    const href = workbenchThreadPath(null, projectId);
     if (prompt) {
-      const text = area ? (zh ? "在「" + area.name + "」中，" + prompt : "In " + area.name + ": " + prompt) : prompt;
-      if (!seedComposerDraft({ orgId, userId, projectId: null, threadId: null }, text)) {
-        setBlocked(scope);
+      if (!seedComposerDraft({ orgId, userId, projectId, threadId: null }, prompt)) {
+        setBlocked({ scope, href });
         return;
       }
     }
-    router.push("/chat");
+    router.push(href);
   }
 
-  // Unified Zero-Inbox Action Required projection & cross-section deduplication set
+  // Unified Zero-Inbox Action Required projection & strict cross-section deduplication
   const actionProjection = buildActionRequiredProjection({
     groups: active ? groups : null,
     threads: work.threads,
@@ -256,43 +273,25 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
   });
 
   const query = search.trim().toLowerCase();
-  const zoneScopedRecords = records.filter((r) => {
-    if (area && zone !== r.zone) return false;
+  const visibleRecords = records.filter((r) => {
     if (!query && r.stalePlaceholder) return false;
     if (!query && !expanded && actionProjection.deduplicatedHrefs.has(r.href)) return false;
     return true;
   });
 
-  const distinctCategories = Array.from(new Set(zoneScopedRecords.map((r) => r.category)));
+  const distinctCategories = Array.from(new Set(visibleRecords.map((r) => r.category)));
   const activeCategory: WorkCategory =
     category !== "all" && !distinctCategories.includes(category) ? "all" : category;
 
-  const results = zoneScopedRecords.filter((r) => {
-    if (!area && activeCategory !== "all" && r.category !== activeCategory) return false;
+  const results = visibleRecords.filter((r) => {
+    if (activeCategory !== "all" && r.category !== activeCategory) return false;
     if (query && !r.text.toLowerCase().includes(query)) return false;
     return true;
   });
 
-  const training = useCollaboration(
-    zone,
-    zone,
-    () => {},
-    () => {},
-  );
-  const practice = preferences.showGame;
-
-  function select(index: number) {
-    if (zone === index) return;
-    setZone(index);
-    setCategory("all");
-    filter("");
-    expand(false);
-  }
-  const close = () => configure(false);
-
   const totalActivityCount = active ? groups.reduce((acc, g) => acc + g.entries.length, 0) : 0;
   const showOrgCaption = shouldShowOrgEyebrow(orgName, displayName);
-  const showSearchField = searchOpen || Boolean(query) || zoneScopedRecords.length > 4;
+  const showSearchField = searchOpen || Boolean(query);
 
   const categoryLabels: ReadonlyArray<{ id: WorkCategory; label: string }> = [
     { id: "all", label: zh ? "全部" : "All" },
@@ -301,108 +300,144 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
     { id: "research", label: zh ? "研究" : "Research" },
   ];
 
+  // For brand-new users with 0 work records, surface only top 3 starter tools (no 9-card wall).
+  const starterQuickActions = config.quickActions
+    .filter((a) => a.enabled)
+    .sort((a, b) => a.order - b.order)
+    .slice(0, 3);
+
+  const closeSettings = () => configure(false);
+
   return (
-    <div data-testid="home-screen" style={homeThemeStyle(config.themeColors)} className="w-full min-w-0">
-      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6 px-4 pt-6 pb-20 sm:px-8 lg:pt-8">
-        {/* R1: Calm Single-Row Greeting + Quiet Auxiliary Controls (<= 3 low-noise pills) */}
-        <header className="flex min-w-0 flex-wrap items-end justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            {showOrgCaption && (
-              <p className="truncate text-12 font-medium text-muted-foreground">{orgName}</p>
-            )}
-            <h1
-              data-testid="home-greeting"
-              className="min-w-0 break-words text-24 font-semibold tracking-tight text-background-foreground sm:text-30"
-            >
-              {displayName ? t("home.greeting", { name: displayName }) : t("ui.welcomeBack")}
-            </h1>
-          </div>
+    <div
+      data-testid="home-screen"
+      style={homeActionAccentStyle(config.themeColors)}
+      className="w-full min-w-0"
+    >
+      <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-6 px-4 pt-6 pb-16 sm:px-8 lg:px-10">
+        {/* Layer 1 & 2 · Unified Apple Keynote Spatial Hero Stage (Optical Glass Backdrop + Header + Glass Spotlight) */}
+        <section className="relative overflow-hidden rounded-container border border-border-subtle bg-card px-5 py-5 shadow-sm sm:px-7 sm:py-6">
+          {/* Ethereal Optical Glass Ambient Art anchored cleanly to the right 40% */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- Ambient optical glass studio backdrop */}
+          <img
+            src="/images/home/home-visual-hero-ribbon.jpg"
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 h-full w-full select-none object-cover object-right opacity-90 dark:opacity-30 dark:brightness-75 dark:contrast-125"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-card via-card/90 to-card/10 dark:from-card dark:via-card/90 dark:to-card/35"
+          />
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              data-testid="toggle-3d-space"
-              aria-pressed={spatialOpen}
-              onClick={() => setSpatialOpen((prev) => !prev)}
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-pill border px-3 text-12 font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                spatialOpen
-                  ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                  : "border-border bg-card text-muted-foreground hover:border-control-outline hover:bg-muted/50 hover:text-card-foreground",
-              )}
-            >
-              <Box size={14} aria-hidden="true" />
-              <span>{zh ? "3D 空间" : "3D Space"}</span>
-            </button>
+          <div className="relative z-10 flex flex-col gap-4">
+            <header className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                {showOrgCaption && (
+                  <p className="truncate text-12 font-medium text-muted-foreground">{orgName}</p>
+                )}
+                <h1
+                  data-testid="home-greeting"
+                  className="min-w-0 break-words text-24 font-semibold tracking-tight text-card-foreground sm:text-30"
+                >
+                  {displayName ? t("home.greeting", { name: displayName }) : t("ui.welcomeBack")}
+                </h1>
+              </div>
 
-            {active && (
-              <button
-                type="button"
-                data-testid="show-activity"
-                onClick={() => openActivity(true)}
-                aria-haspopup="dialog"
-                className="inline-flex h-8 items-center gap-1.5 rounded-pill border border-border bg-card px-3 text-12 font-medium text-muted-foreground transition-colors duration-fast hover:border-control-outline hover:bg-muted/50 hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="toggle-3d-space"
+                  aria-pressed={spatialOpen}
+                  onClick={() => {
+                    setSpatialOpen((prev) => {
+                      if (prev) setZone(-1);
+                      return !prev;
+                    });
+                  }}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-control border pl-1.5 pr-3 text-12 font-medium backdrop-blur-md transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    spatialOpen
+                      ? "border-inverse bg-inverse text-inverse-foreground shadow-sm"
+                      : "border-border bg-card/85 text-card-foreground hover:border-control-outline hover:bg-card",
+                  )}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Live miniature preview of selected 3D space scene */}
+                  <img
+                    src={`/images/home/space-${String(preferences.preset)}.webp`}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-5 w-7 rounded-sm object-cover"
+                  />
+                  <span>{zh ? "3D 空间" : "3D Space"}</span>
+                </button>
+
+                {active && (
+                  <button
+                    type="button"
+                    data-testid="show-activity"
+                    onClick={() => openActivity(true)}
+                    aria-haspopup="dialog"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-control border border-border bg-card/85 px-3 text-12 font-medium text-muted-foreground backdrop-blur-md transition-colors duration-fast hover:border-control-outline hover:bg-card hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <ActivityIcon size={14} aria-hidden="true" />
+                    <span>{zh ? "动态" : "Activity"}</span>
+                    {totalActivityCount > 0 && (
+                      <span className="rounded-pill bg-muted px-1.5 text-10 font-semibold text-card-foreground">
+                        {totalActivityCount}
+                      </span>
+                    )}
+                    {groups.some((g) => g.incomplete) && (
+                      <span role="status" aria-label={zh ? "部分动态不可用" : "Partial results"} className="text-warning">
+                        !
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  data-testid="space-settings"
+                  aria-label={zh ? "视图偏好" : "View preferences"}
+                  title={zh ? "视图偏好" : "View preferences"}
+                  onClick={() => configure(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-control border border-border bg-card/85 px-2.5 text-12 font-medium text-muted-foreground backdrop-blur-md transition-colors duration-fast hover:border-control-outline hover:bg-card hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <SlidersHorizontal size={14} aria-hidden="true" />
+                  <span className="hidden sm:inline">{zh ? "偏好" : "View"}</span>
+                </button>
+              </div>
+            </header>
+
+            {layout.saveFailed && (
+              <p
+                role="status"
+                className="rounded-control border border-border bg-muted/60 px-3 py-2 text-12 text-muted-foreground"
               >
-                <ActivityIcon size={14} aria-hidden="true" />
-                <span>{zh ? "动态" : "Activity"}</span>
-                {totalActivityCount > 0 && (
-                  <span className="rounded-pill bg-muted px-1.5 text-10 font-semibold text-card-foreground">
-                    {totalActivityCount}
-                  </span>
-                )}
-                {groups.some((g) => g.incomplete) && (
-                  <span role="status" aria-label={zh ? "部分动态不可用" : "Partial results"} className="text-warning">
-                    !
-                  </span>
-                )}
-              </button>
+                {zh
+                  ? "已应用布局。浏览器未能保存全部更改，下次打开时可能需要重新设置。"
+                  : "Layout applied. Your browser couldn't save all changes for next time."}
+              </p>
             )}
 
-            <button
-              type="button"
-              data-testid="space-settings"
-              aria-label={zh ? "视图偏好" : "View preferences"}
-              title={zh ? "视图偏好" : "View preferences"}
-              onClick={() => configure(true)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-pill border border-border bg-card px-2.5 text-12 font-medium text-muted-foreground transition-colors duration-fast hover:border-control-outline hover:bg-muted/50 hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <SlidersHorizontal size={14} aria-hidden="true" />
-              <span className="hidden sm:inline">{zh ? "偏好" : "View"}</span>
-            </button>
+            {/* Integrated Single-Row Glass Spotlight Stage (Position #1 + SOLE Brand CTA) */}
+            <HomeSpotlightComposer
+              zh={zh}
+              orgId={orgId}
+              userId={userId}
+              value={value}
+              onChange={(next) => {
+                setDrafts((prev) => ({ ...prev, [scope]: next }));
+                setBlocked(null);
+              }}
+              openDraft={openDraft}
+              showExamples={recentWork && work.threads.status === "ready" && work.threads.items.length === 0}
+              blockedHref={blocked?.scope === scope ? blocked.href : null}
+            />
           </div>
-        </header>
+        </section>
 
-        {layout.saveFailed && (
-          <p
-            role="status"
-            className="rounded-control border border-border bg-muted/50 px-3 py-2 text-12 text-muted-foreground"
-          >
-            {zh
-              ? "已应用布局。浏览器未能保存全部更改，下次打开时可能需要重新设置。"
-              : "Layout applied. Your browser couldn't save all changes for next time."}
-          </p>
-        )}
-
-        {/* R2: Position #1 Hero — Unified Spotlight AI Command Composer (< 180px from top) */}
-        <HomeSpotlightComposer
-          zh={zh}
-          value={value}
-          onChange={(next) => {
-            setDrafts((prev) => ({ ...prev, [scope]: next }));
-            setBlocked(null);
-          }}
-          openDraft={openDraft}
-          onAssistDraft={(prompt) => openDraft(value.trim() ? prompt + "\n\n" + value : prompt)}
-          showExamples={recentWork && !area && work.threads.status === "ready" && work.threads.items.length === 0}
-          blocked={blocked === scope}
-          zone={zone}
-          onSelectZone={select}
-          areas={areas}
-          showSignalCounts={preferences.signals}
-          history={history}
-        />
-
-        {/* R4: Position #2 — Zero-Inbox "Action Required" Strip (0 items = completely hidden; strict deduplication) */}
+        {/* Layer 3 · Warm Zero-Inbox Action Required Strip (0 items = completely absent) */}
         {(recentWork || currentTasks) && (
           <HomeActionStrip
             projection={actionProjection}
@@ -412,65 +447,68 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
           />
         )}
 
-        {/* R3 (Option A): On-Demand 3D Spatial Campus Drawer (unmounted by default for instant calm focus) */}
+        {/* Layer 3.5 · On-Demand Pure 3D Spatial Campus Viewport (ZERO list-mode nesting) */}
         {spatialOpen && (
-          <section
-            data-testid="spatial-campus-panel"
-            aria-label={zh ? "三维团队空间" : "3D Team Space"}
-            className="flex flex-col gap-2 rounded-container border border-border bg-card p-3 shadow-sm"
-          >
-            <div className="flex items-center justify-between px-1">
-              <span className="text-12 font-medium text-muted-foreground">
-                {zh ? "三维团队空间画布" : "3D Spatial Workspace"}
-              </span>
-              <button
-                type="button"
-                onClick={() => setSpatialOpen(false)}
-                className="inline-flex h-7 items-center gap-1 rounded-pill px-2 text-12 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <X size={13} aria-hidden="true" />
-                <span>{zh ? "收起" : "Close"}</span>
-              </button>
-            </div>
-            <div className="wx-home wx-live">
-              <div className={"wx-suite nx-look-" + preferences.preset}>
-                <LiveMap
-                zone={zone}
-                select={select}
-                mode={mode}
-                config={preferences}
-                areas={areas}
-                groups={active ? groups : null}
-                history={history}
-                onDraft={(prompt) => openDraft(value.trim() ? prompt + "\n\n" + value : prompt)}
-                viewKey={"wsx.home.list.v1:" + JSON.stringify([orgId, userId])}
-                zh={zh}
-                onSettings={() => configure(true)}
-                onMode={(m) => {
-                  layout.switchMode(m);
-                  select(-1);
-                }}
-                  stage={practice ? level(training.mission) : 0}
-                />
-              </div>
-            </div>
-          </section>
+          <LiveSpatialViewport
+            zone={zone}
+            select={setZone}
+            mode={mode}
+            config={preferences}
+            areas={areas}
+            groups={active ? groups : null}
+            onDraft={(prompt) => {
+              const prefix = area
+                ? zh
+                  ? `在「${area.name}」中，${prompt}`
+                  : `In ${area.name}: ${prompt}`
+                : prompt;
+              openDraft(value.trim() ? `${prefix}\n\n${value.trim()}` : prefix);
+            }}
+            zh={zh}
+            onSettings={() => configure(true)}
+            onMode={(m) => {
+              layout.switchMode(m);
+              setZone(-1);
+            }}
+            onClose={() => {
+              setSpatialOpen(false);
+              setZone(-1);
+            }}
+          />
         )}
 
-        {/* R5 & R6: High Signal-to-Noise "Continue Your Work" (2x2 Balanced Bento Grid + Progressive Disclosure Filter) */}
-        {recentWork && (query || zoneScopedRecords.length > 0 || sources.some((s) => s.status !== "ready")) && (
-          <section data-testid="live-recent" className="flex min-w-0 flex-col gap-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-16 font-semibold tracking-tight text-card-foreground">
-                  {area ? (zh ? `「${area.name}」最近工作` : `Recent in ${area.name}`) : zh ? "继续你的工作" : "Continue your work"}
+        {/* Layer 4 · "Continue Your Work" 3-Column Visual Gallery + Neutral Segmented Filter */}
+        {recentWork && (query || visibleRecords.length > 0 || sources.some((s) => s.status !== "ready")) && (
+          <section data-testid="live-recent" className="flex min-w-0 flex-col gap-4">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-16 font-semibold tracking-tight text-background-foreground">
+                  {zh ? "继续你的工作" : "Continue your work"}
                 </h2>
 
-                {!area && distinctCategories.length > 1 && (
+                {/* Mobile search trigger stays cleanly tucked right beside the heading */}
+                <div className="sm:hidden">
+                  {!showSearchField && visibleRecords.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={zh ? "搜索最近工作" : "Search recent work"}
+                      onClick={() => setSearchOpen(true)}
+                      className="h-8 w-8 text-muted-foreground"
+                    >
+                      <Search size={14} aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 sm:ml-auto">
+                {distinctCategories.length > 1 && (
                   <div
                     role="group"
                     aria-label={zh ? "按类型筛选" : "Filter by type"}
-                    className="flex flex-wrap items-center gap-1"
+                    className="grid w-full grid-cols-4 gap-0.5 rounded-control bg-muted p-0.5 sm:inline-flex sm:w-auto"
                   >
                     {categoryLabels
                       .filter((c) => c.id === "all" || distinctCategories.includes(c.id))
@@ -487,10 +525,10 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
                               expand(false);
                             }}
                             className={cn(
-                              "rounded-pill px-2.5 py-0.5 text-11 font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                              "h-7 rounded-control px-2.5 text-12 transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                               selected
-                                ? "bg-secondary text-secondary-foreground"
-                                : "text-muted-foreground hover:bg-muted/60 hover:text-card-foreground",
+                                ? "bg-card font-semibold text-card-foreground shadow-sm dark:bg-popover dark:ring-1 dark:ring-border"
+                                : "font-medium text-muted-foreground hover:text-card-foreground",
                             )}
                           >
                             {c.label}
@@ -499,46 +537,50 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
                       })}
                   </div>
                 )}
-              </div>
 
-              {showSearchField ? (
-                <label className="flex h-8 min-w-0 items-center gap-1.5 rounded-pill border border-border bg-card px-3 text-12 text-muted-foreground transition-colors duration-fast focus-within:border-control-outline">
-                  <Search size={13} aria-hidden="true" className="shrink-0" />
-                  <input
-                    type="search"
-                    className="w-36 min-w-0 bg-transparent text-12 text-card-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-44"
-                    aria-label={zh ? "筛选最近工作" : "Filter recent work"}
-                    placeholder={zh ? "筛选最近工作…" : "Filter recent work…"}
-                    value={search}
-                    onChange={(e) => {
-                      filter(e.target.value);
-                      expand(false);
-                    }}
-                  />
-                  {query && (
+                {showSearchField ? (
+                  <label className="flex h-8 w-full min-w-0 items-center gap-1.5 rounded-control border border-border bg-card px-2.5 text-12 text-muted-foreground transition-colors duration-fast focus-within:border-control-outline sm:w-auto">
+                    <Search size={13} aria-hidden="true" className="shrink-0" />
+                    <input
+                      ref={searchInputRef}
+                      type="search"
+                      className="min-w-0 flex-1 rounded-control bg-transparent text-12 text-card-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-44"
+                      aria-label={zh ? "筛选最近工作" : "Filter recent work"}
+                      placeholder={zh ? "搜索标题或标签…" : "Search recent work…"}
+                      value={search}
+                      onChange={(e) => {
+                        filter(e.target.value);
+                        expand(false);
+                      }}
+                    />
                     <button
                       type="button"
                       aria-label={zh ? "清空筛选" : "Clear filter"}
-                      onClick={() => filter("")}
-                      className="rounded-pill p-0.5 text-muted-foreground transition-colors duration-fast hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      onClick={() => {
+                        filter("");
+                        setSearchOpen(false);
+                      }}
+                      className="rounded-control p-0.5 text-muted-foreground transition-colors duration-fast hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <X size={12} aria-hidden="true" />
                     </button>
-                  )}
-                </label>
-              ) : (
-                zoneScopedRecords.length > 1 && (
-                  <button
-                    type="button"
-                    data-testid="toggle-recent-search"
-                    onClick={() => setSearchOpen(true)}
-                    className="inline-flex h-7 items-center gap-1 rounded-pill px-2.5 text-12 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <Search size={13} aria-hidden="true" />
-                    <span>{zh ? "筛选" : "Filter"}</span>
-                  </button>
-                )
-              )}
+                  </label>
+                ) : (
+                  visibleRecords.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      data-testid="toggle-recent-search"
+                      onClick={() => setSearchOpen(true)}
+                      className="hidden h-8 gap-1.5 px-2.5 text-12 text-muted-foreground sm:inline-flex"
+                    >
+                      <Search size={13} aria-hidden="true" />
+                      <span>{zh ? "搜索" : "Search"}</span>
+                    </Button>
+                  )
+                )}
+              </div>
             </div>
 
             {sources.some((s) => s.status === "error") && (
@@ -550,17 +592,9 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
             )}
 
             {results.length > 0 ? (
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                {(expanded ? results : results.slice(0, 4)).map((r) => (
-                  <div
-                    className="contents"
-                    key={r.id}
-                    onClickCapture={(e) => {
-                      if (e.target instanceof Element && e.target.closest("a[href]")) history.remember(r.id);
-                    }}
-                  >
-                    {r.card}
-                  </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {(expanded ? results : results.slice(0, DEFAULT_VISIBLE_WORK_COUNT)).map((r) => (
+                  <React.Fragment key={r.id}>{r.card}</React.Fragment>
                 ))}
               </div>
             ) : (
@@ -575,36 +609,28 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
               </p>
             )}
 
-            {(results.length > 4 || area) && (
-              <div className="flex items-center gap-4 text-12 font-medium text-brand-ink">
-                {area && (
-                  <button
-                    type="button"
-                    onClick={() => select(-1)}
-                    className="rounded-control transition-colors duration-fast hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {zh ? "查看所有空间" : "All areas"}
-                  </button>
-                )}
-                {results.length > 4 && (
-                  <button
-                    type="button"
-                    onClick={() => expand(!expanded)}
-                    className="rounded-control transition-colors duration-fast hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {expanded
-                      ? zh
-                        ? "收起"
-                        : "Show less"
-                      : (zh ? "展开全部" : "Show all") + " (" + results.length + ")"}
-                  </button>
-                )}
+            {results.length > DEFAULT_VISIBLE_WORK_COUNT && (
+              <div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid="toggle-expand-recent"
+                  onClick={() => expand(!expanded)}
+                  className="px-2 text-12 text-muted-foreground transition-colors duration-fast hover:text-card-foreground"
+                >
+                  {expanded
+                    ? zh
+                      ? "收起"
+                      : "Show less"
+                    : `${zh ? "展开全部" : "Show all"} (${String(results.length)})`}
+                </Button>
               </div>
             )}
           </section>
         )}
 
-        {/* Custom Organization Banner (only when org admin explicitly configured non-default banner) */}
+        {/* Custom Organization Announcement (ONLY when org admin explicitly uploaded art or wrote custom copy) */}
         {customBanner && (
           <HomeBanner
             orgId={orgId}
@@ -619,62 +645,67 @@ export function LiveHome({ config, orgId, userId, orgName, displayName, customBa
           />
         )}
 
-        {/* Recommended Organization AI Partners & Capabilities */}
+        {/* Recommended Organization AI Partners & Compact 3-Column Capabilities */}
         <AgentsStrip agents={config.recommendedAgents} />
         <CapabilityRecommendations items={config.recommendedCapabilities} />
 
-        {/* R6: Progressive Disclosure for QuickActionsGrid — open for brand-new users, quietly folded for active users */}
-        {config.quickActions.some((a) => a.enabled) &&
-          (records.length === 0 ? (
-            <QuickActionsGrid actions={config.quickActions} />
-          ) : (
-            <details
-              data-testid="home-more-tools-disclosure"
-              className="group rounded-container border border-border-subtle bg-card/50 px-4 py-3"
-            >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-13 font-medium text-muted-foreground transition-colors duration-fast hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <span>{zh ? "浏览更多工作台工具" : "Browse more workspace tools"}</span>
-                <ChevronDown
-                  size={15}
-                  aria-hidden="true"
-                  className="shrink-0 transition-transform duration-fast group-open:rotate-180"
-                />
-              </summary>
-              <div className="pt-3.5">
-                <QuickActionsGrid actions={config.quickActions} />
-              </div>
-            </details>
-          ))}
+        {/* Brand-New Empty Workspace Onboarding (0 records only; active users use left IconRail) */}
+        {records.length === 0 && starterQuickActions.length > 0 && (
+          <QuickActionsGrid actions={starterQuickActions} />
+        )}
 
         <FeedbackRow />
       </div>
 
-      {/* Drawers & Modals (Activity Feed, View Preferences, Practice Mission) */}
-      {active && activityOpen && (
-        <Sheet title={zh ? "全部动态" : "All activity"} close={() => openActivity(false)}>
-          <ActivityPanel
-            groups={groups}
-            source={{
-              ...source,
-              refresh: () => {
-                source.refresh();
-                center?.refresh();
-              },
-            }}
-            zh={zh}
-            showTasks={currentTasks}
-          />
-          {practice && <MissionStrip session={training} practice={zh ? "zh" : "en"} />}
-        </Sheet>
-      )}
+      {/* Right Slide-Over Activity Drawer (Radix Dialog, 100% Tailwind + shadcn, ZERO .wx-sheet) */}
+      <Dialog open={active && activityOpen} onOpenChange={openActivity}>
+        <DialogContent
+          data-testid="activity-drawer"
+          closeTestId="activity-drawer-close"
+          className="fixed inset-y-0 left-auto right-0 top-0 flex h-dvh max-h-dvh w-full max-w-md translate-x-0 translate-y-0 flex-col gap-4 rounded-none border-y-0 border-l border-r-0 border-border bg-popover p-5 shadow-lg animate-wsx-panel-in motion-reduce:animate-none"
+        >
+          <DialogHeader className="border-b border-border-subtle pb-3 pr-8">
+            <DialogTitle>{zh ? "全部动态" : "All activity"}</DialogTitle>
+            <DialogDescription className="sr-only">
+              {zh ? "查看待处理事项、团队频道与 AI 实时进展" : "View pending items, team activity, and AI updates"}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <ActivityPanel
+              groups={groups}
+              source={{
+                ...source,
+                refresh: () => {
+                  source.refresh();
+                  center?.refresh();
+                },
+              }}
+              zh={zh}
+              showTasks={currentTasks}
+              embedded
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
 
-      {settings && (
-        <Sheet title={zh ? "视图偏好" : "View preferences"} close={close}>
-          <LiveSpaces layout={layout} zh={zh} close={close} />
-        </Sheet>
-      )}
-
-      {practice && <MissionPanel session={training} practice route={(href) => router.push(href)} />}
+      {/* Centered View Preferences Dialog (Radix Dialog, 100% Tailwind + shadcn, ZERO .wx-sheet) */}
+      <Dialog open={settings} onOpenChange={configure}>
+        <DialogContent
+          data-testid="preferences-dialog"
+          closeTestId="preferences-dialog-close"
+          className="max-w-xl gap-5 overflow-y-auto p-6"
+        >
+          <DialogHeader>
+            <DialogTitle>{zh ? "视图偏好" : "View preferences"}</DialogTitle>
+            <DialogDescription>
+              {zh
+                ? "自定义工作台视角、3D 空间主题与本机显示选项。"
+                : "Customize your workspace perspective, 3D scene theme, and local display options."}
+            </DialogDescription>
+          </DialogHeader>
+          <LiveSpaces layout={layout} zh={zh} close={closeSettings} language={language} />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
