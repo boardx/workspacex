@@ -75,9 +75,10 @@ export function useStageView(people: HuddleParticipant[], speaker?: string, hidd
   };
 }
 
-export function PresentationTools({ layout, hasCamera, preview }: {
+export function PresentationTools({ layout, hasCamera, preview, avatarV2 }: {
   layout: ReturnType<typeof useStageView>;
   hasCamera: boolean;
+  avatarV2?: boolean;
   preview?: { visible: boolean; toggle: () => void };
 }) {
   const { screens, presenter, choose, viewing, focused, zoom, setZoom, solo, setSolo } = layout;
@@ -110,9 +111,9 @@ export function PresentationTools({ layout, hasCamera, preview }: {
         presenter && <button onClick={() => choose(presenter.userId)}>查看共享</button>
       ) : (
         <>
-          {hasCamera && (
-            <button title="放大共享者的视频，保留共享画面" onClick={() => layout.showCamera(viewing)}>
-              <Video size={15} />查看视频
+          {(hasCamera || avatarV2) && (
+            <button title={avatarV2 ? "放大共享者的数字人，保留共享画面" : "放大共享者的视频，保留共享画面"} onClick={() => layout.showCamera(viewing)}>
+              <Video size={15} />{avatarV2 ? "查看形象" : "查看视频"}
             </button>
           )}
           <button aria-label="缩小共享画面" disabled={zoom <= 100} onClick={() => setZoom(zoom - 25)}>
@@ -127,6 +128,7 @@ export function PresentationTools({ layout, hasCamera, preview }: {
           </button>
           {focused && (
             <button
+              aria-pressed={solo}
               aria-label={solo ? "显示参会人画面" : "隐藏参会人画面"}
               title={solo ? "显示参会人画面" : "隐藏参会人画面"}
               onClick={() => setSolo(!solo)}

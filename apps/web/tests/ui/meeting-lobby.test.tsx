@@ -84,6 +84,26 @@ describe("快速会议预览", () => {
     expect(mocks.join.mock.calls[0]?.[4]).toMatchObject({ avatarV2: true, avatarPreset: "designer" });
   });
 
+  it("V2 访客恢复空白称呼，回车定位密码，隐藏密码且阻止短密码", async () => {
+    render(<Lobby name="访客" guestLogin="/login" ready join={mocks.join} close={vi.fn()}
+      intent={{ ...intent, avatarV2: true, expectedId: "active", passwordRequired: true }} />);
+    const name = screen.getByTestId("meeting-display-name");
+    fireEvent.change(name, { target: { value: "  " } });
+    fireEvent.blur(name);
+    expect(name).toHaveValue("访客");
+    fireEvent.keyDown(name, { key: "Enter" });
+    const secret = screen.getByTestId("meeting-password");
+    expect(document.activeElement).toBe(secret);
+    fireEvent.change(secret, { target: { value: "123" } });
+    expect(screen.getByTestId("join-meeting")).toBeDisabled();
+    fireEvent.change(secret, { target: { value: "1234" } });
+    expect(screen.getByTestId("join-meeting")).toBeEnabled();
+    expect(secret).toHaveAttribute("type", "password");
+    fireEvent.click(screen.getByLabelText("显示入会密码"));
+    expect(secret).toHaveAttribute("type", "text");
+    expect(mocks.join).not.toHaveBeenCalled();
+  });
+
   function lobby() {
     return <Lobby name="我" intent={{ ...intent, roomId: "", name: "快速会议" }}
       ready join={mocks.join} close={vi.fn()} />;

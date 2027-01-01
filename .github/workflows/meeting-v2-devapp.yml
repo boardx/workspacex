@@ -2,6 +2,11 @@ name: meeting-v2-devapp
 on:
   workflow_dispatch:
     inputs:
+      scenario:
+        description: Additional V2 journey to assert during the three-browser call
+        type: choice
+        default: preview
+        options: [preview, password, appearance, presentation, mobile]
       source:
         description: Deployed develop commit (full SHA)
         type: string
@@ -74,6 +79,7 @@ jobs:
         env:
           DIGEST: ${{ needs.tools.outputs.digest }}
           TARGET_ENVIRONMENT: devapp
+          MEETING_V2_SCENARIO: ${{ inputs.scenario }}
           AIDT_RELEASE_SOURCE: ${{ inputs.source }}
           AIDT_RELEASE_TAG: ${{ inputs.tag }}
           DEBUG: ''

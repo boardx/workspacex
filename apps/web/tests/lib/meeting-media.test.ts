@@ -341,6 +341,26 @@ it.each(["toolbar", "ended", "inactive"])("停止共享 (%s) 回收整组采集�
   expect(camera.stop).toHaveBeenCalledOnce();
 });
 
+it("V2 等待共享时不重复请求，取消后拒收迟到轨道", async () => {
+  media.dispose();
+  media = new MeetingMedia({
+    client: { onEvent: vi.fn(() => vi.fn()), onState: vi.fn(() => vi.fn()), connectionState: "connected", sendHuddleSignal: vi.fn() },
+    avatarV2: true, roomId: "room", meetingId: "call", selfId: "me", onChange: s => { state = s; },
+  });
+  await media.start(new MediaStream(), []);
+  const screen = track("video");
+  const picker = vi.fn().mockResolvedValue(new MediaStream([screen]));
+  Object.assign(navigator.mediaDevices, { getDisplayMedia: picker });
+  const first = media.setShare(true);
+  expect(state.screenPending).toBe(true);
+  const duplicate = media.setShare(true);
+  const cancel = media.setShare(false);
+  await Promise.all([first, duplicate, cancel]);
+  expect(picker).toHaveBeenCalledOnce();
+  expect(screen.stop).toHaveBeenCalledOnce();
+  expect(state).toMatchObject({ screenPending: false, sharing: false });
+});
+
 it.each(["离会", "取消共享"])("%s 后授权才返回，不发布并停止所有共享轨道", async (action) => {
   const display = [track("video"), track("audio")];
   Object.assign(navigator.mediaDevices, { getDisplayMedia: async () => new MediaStream(display) });

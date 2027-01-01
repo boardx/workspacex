@@ -24,9 +24,12 @@ type Purpose = "create" | "edit" | "join" | "launch";
 
 // Keep the secret in the input until submit. Never put it in a preview,
 // appointment draft, URL, diagnostic message or invitation.
-export function useMeetingPassword(purpose: Purpose, required = false) {
+export function useMeetingPassword(purpose: Purpose, required = false, avatarV2 = false) {
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
+  const [revealed, reveal] = useState(false);
+  const [caps, setCaps] = useState(false);
+  const focus = () => field.current?.focus();
   const [enabled, enable] = useState(required);
   const [filled, setFilled] = useState(false);
   const [error, fail] = useState("");
@@ -40,6 +43,8 @@ export function useMeetingPassword(purpose: Purpose, required = false) {
     : error;
   const clear = useCallback(() => {
     if (field.current) field.current.value = "";
+    reveal(false);
+    setCaps(false);
     setFilled(false);
     fail("");
   }, []);
@@ -74,6 +79,7 @@ export function useMeetingPassword(purpose: Purpose, required = false) {
     enable(true);
     clear();
     fail(message);
+    if (avatarV2) requestAnimationFrame(focus);
     return true;
   }
 
@@ -91,17 +97,25 @@ export function useMeetingPassword(purpose: Purpose, required = false) {
           {canSet && (
             <button type="button" role="switch" className="mp-switch" data-testid="meeting-password-toggle"
               aria-label="设置入会密码" aria-checked={enabled} disabled={busy}
-              onClick={() => { clear(); setReplacementCleared(false); enable(!enabled); }}>
+              onClick={() => { clear(); setReplacementCleared(false); enable(!enabled); if (avatarV2 && !enabled) requestAnimationFrame(focus); }}>
               <span />
             </button>
           )}
         </div>
         {visible && (
           <>
-            <input id={id} type="password" data-testid="meeting-password" aria-label="入会密码"
+            <div className={avatarV2 ? "ax-password" : undefined}>
+            <input id={id} type={revealed ? "text" : "password"}
+              autoCapitalize={avatarV2 ? "none" : undefined} spellCheck={avatarV2 ? false : undefined}
+              onKeyUp={avatarV2 ? e => setCaps(e.getModifierState("CapsLock")) : undefined}
+              onBlur={() => setCaps(false)} data-testid="meeting-password" aria-label="入会密码"
               ref={field} required={!canLeaveBlank} disabled={busy} autoComplete={canSet ? "new-password" : "off"}
               placeholder={replacementCleared ? "请重新输入新密码" : preserve ? "留空保留原密码" : canSet ? "4 至 32 个字符" : "请输入入会密码"}
               aria-invalid={!!problem} aria-describedby={id + "-hint"} onChange={(e) => validate(e.target.value)} />
+            {avatarV2 && <button type="button" disabled={busy} aria-pressed={revealed} aria-label="显示入会密码"
+              onClick={() => reveal(v => !v)}>{revealed ? "隐藏" : "显示"}</button>}
+            </div>
+            {avatarV2 && caps && <p role="status">大写锁定已开启</p>}
             {problem ? (
               <p role="alert" className="mp-warning" id={id + "-hint"} data-testid="meeting-password-error">{problem}</p>
             ) : <p id={id + "-hint"}>{hint}</p>}
@@ -118,7 +132,7 @@ export function useMeetingPassword(purpose: Purpose, required = false) {
   }
 
   return {
-    clearDraft, read, reject, render, enabled,
+    clearDraft, read, reject, render, enabled, focus,
     dirty: enabled !== required || filled || replacementCleared,
     blocked: visible && (!!problem || (!canLeaveBlank && !filled)),
   };
