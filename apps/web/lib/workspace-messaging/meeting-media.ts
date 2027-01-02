@@ -67,6 +67,8 @@ interface Peer {
   notice?: ShareNotice;
   route?: SharePlan;
   assistedStream?: MediaStream;
+  cameraWatchdog?: number;
+  cameraDelayed?: boolean;
   cameraNotice?: ShareNotice;
   cameraRoute?: SharePlan;
   assistedCamera?: MediaStream;
@@ -485,7 +487,7 @@ export class MeetingMedia {
         },
         camera: {
           id: peer.id, connected, remote: peer.cameraNotice, direct, forwarded: assisted?.receiver.track,
-          interrupted: interrupted || (!!peer.cameraRoute?.watch && (!connected || !direct || direct.muted)),
+          interrupted: interrupted || !!peer.cameraDelayed || (!!peer.cameraRoute?.watch && (!connected || !direct || direct.muted)),
           constrained: constrained || !!(peer.remoteCameraPaused || peer.skipCamera || this.hiddenCameras.has(peer.id)),
         },
       };
@@ -802,6 +804,8 @@ export class MeetingMedia {
     peer.stalled = false;
     peer.confirmAfter = undefined;
     peer.route = peer.notice = peer.assistedStream = undefined;
+    window.clearTimeout(peer.cameraWatchdog);
+    peer.cameraDelayed = false;
     peer.cameraRoute = peer.cameraNotice = peer.assistedCamera = undefined;
     peer.waking = false;
     peer.pauseCamera = peer.pauseScreen = peer.remoteCameraPaused = peer.remoteScreenPaused = false;
@@ -846,6 +850,8 @@ export class MeetingMedia {
 
   private connected(peer: Peer) {
     window.clearTimeout(peer.retry);
+    window.clearTimeout(peer.cameraWatchdog);
+    peer.cameraDelayed = false;
     const recovering = peer.retries > 0;
     peer.retries = 0;
     if (peer.pc && !peer.quality) {
@@ -939,6 +945,16 @@ export class MeetingMedia {
     peer.hasRelay = !!relay?.length;
     const pc = this.distributed ? connectWithServers(directIceServers()) : openConnection(relay, peer.relayOnly);
     peer.pc = pc;
+    if (this.distributed) {
+      // Without any candidate pair a browser may stay "new" indefinitely.
+      // A working screen helper can suppress restarts, but the independent
+      // camera slot still needs to request assistance.
+      peer.cameraWatchdog = window.setTimeout(() => {
+        if (peer.pc !== pc || connectionState(pc) === "connected") return;
+        peer.cameraDelayed = true;
+        this.emit();
+      }, 3000);
+    }
     this.avatar?.connect(peer.id, pc);
     pc.ontrack = ({ track }) => {
       const refresh = () => {
