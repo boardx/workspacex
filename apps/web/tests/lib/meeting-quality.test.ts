@@ -504,3 +504,23 @@ it("持续带宽不足时保留共享，只有停发后才试探被冻结的估�
   await sample(9);
   expect(pause.mock.calls[2]).toEqual([true, false]);
 });
+
+it("十人演示在 339 kbps 的健康链路保留缩略摄像头，语音承压后立即按优先级退让", async () => {
+  const camera = sender("video"), share = sender("video"), pause = vi.fn();
+  let voice = 0;
+  const pc = {
+    getTransceivers: () => [camera, share],
+    getStats: async () => report({ availableOutgoingBitrate: 338_623, currentRoundTripTime: 0.014 }, 0),
+  };
+  const link = new MeetingQuality(pc as unknown as RTCPeerConnection, undefined, { voicePressure: () => voice, pause });
+  links.push(link);
+  link.update(9);
+  await sample(6);
+  expect(camera.encoding().maxBitrate).toBeGreaterThan(0);
+  expect(share.encoding().maxBitrate).toBeGreaterThan(camera.encoding().maxBitrate!);
+  expect(camera.encoding().maxBitrate! + share.encoding().maxBitrate! + 64_000).toBeLessThan(338_623);
+  expect(pause).not.toHaveBeenCalled();
+  voice = 1;
+  await sample(2);
+  expect(pause.mock.calls).toEqual([[true, false]]);
+});
