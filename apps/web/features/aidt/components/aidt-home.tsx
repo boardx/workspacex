@@ -5,7 +5,7 @@ import { project } from "@repo/contracts";
 import { AidtFormDialogContent } from "./aidt-form-dialog";
 import { AidtSheetBrand } from "./aidt-sheet-brand";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, BookOpen, Plus } from "lucide-react";
+import { ArrowRight, BookOpen, FolderKanban, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { QuickLanguageToggle } from "@/components/shell/language-switcher";
@@ -13,10 +13,10 @@ import { useOptionalSession } from "@/components/session/session-provider";
 import { isAidtModuleEnabled } from "@/features/aidt/lib/aidt-module-config";
 import { useI18n } from "@/lib/i18n/provider";
 import { aidtHref } from "../lib/project-aidt";
-import layout from "./aidt-projects.module.css";
 import { localizeAidtStepTitle, WORKSHOP_TILES } from "./aidt-workshop-overview";
 import { loadAidtCourseGroups, type AidtCourseGroup } from "../lib/aidt-course-context";
 import { AidtCourseEntry } from "./aidt-course-entry";
+import { AidtCoverPreview } from "./aidt-cover-picker";
 import { AidtCreateProjectForm } from "@/features/aidt/components/aidt-create-project-form";
 import { AidtStudioFrame } from "./aidt-studio-frame";
 import { AidtDesktopProjects, useAidtSessionGeneration } from "./aidt-desktop-projects";
@@ -76,36 +76,48 @@ function AidtHostedHome() {
   if (!enabled) return <section role="status" data-testid="aidt-home-disabled">{t("aidtHost.home.moduleDisabled")}</section>;
   // In guest/local mode, open the full 7-step AIDT Studio directly without an empty group lobby wrapper.
   if (isGuestLocal) return <AidtStudioFrame />;
-  return <section className="min-h-0 flex-1 overflow-y-auto bg-card" data-testid="aidt-home">
-    <header className={layout.bar}>
-      <Link href="/home"><ArrowLeft aria-hidden size={16} />{t("aidtHost.home.backToWsx")}</Link>
-      <AidtSheetBrand />
-      <QuickLanguageToggle testId="aidt-home-language-toggle" className="min-h-9 min-w-9 rounded-control px-2 text-12" />
-    </header>
-    <div className={`${layout.content} space-y-6`} id="aidt-groups">
-      <header className={layout.hero}>
-        <div>
-          <p className="font-medium">{t("aidtHost.home.eyebrow")}</p>
-          <h1>{t("aidtHost.home.heroTitle")}</h1>
-          <p>{t("aidtHost.home.heroDesc")}</p>
-        </div>
-        <nav className={layout.actions} aria-label={t("aidtHost.home.navAria")}>
-          <Button asChild variant="outline" size="lg" className="px-4">
-            <Link href="/aidt/studio?view=academy"><BookOpen aria-hidden size={16} />{t("aidtHost.home.navAcademy")}</Link>
-          </Button>
-          {canCreate && <Button type="button" variant="primary" size="lg" className="px-4" onClick={() => setCreationScope(key)} data-testid="aidt-new">
-            <Plus aria-hidden size={17} />{t("aidtHost.home.newGroupSpace")}
-          </Button>}
+  return <section className="min-h-full bg-card text-card-foreground" data-testid="aidt-home">
+    <header className="border-b border-border">
+      <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 sm:gap-6 sm:px-8 lg:px-12">
+        <span className="text-20 font-bold tracking-tight">AIDT</span>
+        <nav className="flex min-w-0 items-stretch gap-3 text-13 sm:gap-6 sm:text-14" aria-label={t("aidtHost.home.navAria")}>
+          <Link href="/aidt" aria-current="page"
+            className="flex min-h-16 items-center gap-2 border-b-2 border-primary font-semibold transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+            <FolderKanban className="hidden sm:block" aria-hidden size={17} />{t("ui.projects")}
+          </Link>
+          <Link href="/aidt/studio?view=academy"
+            className="flex items-center gap-2 border-b-2 border-transparent font-medium text-muted-foreground transition-colors hover:text-card-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+            <BookOpen className="hidden sm:block" aria-hidden size={17} />{t("aidtHost.home.navAcademy")}
+          </Link>
         </nav>
+        <div className="ml-auto hidden lg:flex"><AidtSheetBrand /></div>
+        <QuickLanguageToggle testId="aidt-home-language-toggle" className="ml-auto min-h-9 min-w-9 text-12 lg:ml-0" />
+      </div>
+    </header>
+    <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-8 sm:py-8 lg:px-12" id="aidt-groups">
+      <header className="flex flex-wrap items-center justify-between gap-3" data-testid="aidt-home-actions">
+        <h1 className="text-24 font-semibold tracking-tight sm:text-30">{t("aidtHost.home.heroTitle")}</h1>
+        {canCreate && <Button type="button" variant="primary" size="lg" className="h-10 px-4" onClick={() => setCreationScope(key)} data-testid="aidt-new">
+          <Plus aria-hidden size={17} />{t("aidtHost.home.newGroupSpace")}
+        </Button>}
       </header>
       {current?.partial && <p role="status">{current.projects?.length} {t("aidtHost.home.groupsPartial")}</p>}
-    {!hasIdentity ? <p role="status">{t("aidtHost.home.loginRequired")}</p> : !current ? <p role="status" data-testid="aidt-home-loading">{t("aidtHost.home.loadingProjects")}</p> : current.error ? <div role="alert" data-testid="aidt-home-error"><p>{t("aidtHost.home.loadFailed")}</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>{t("aidtHost.home.retry")}</Button></div> : current.projects?.length === 0 ? <p className="rounded-lg border border-dashed border-border p-6 text-13 text-muted-foreground" data-testid="aidt-home-empty">{t("aidtHost.home.emptyBase")}{locale === "en" ? " " : ""}{canCreate ? t("aidtHost.home.emptyCanCreate") : t("aidtHost.home.emptyMember")}</p> : <AidtCourseEntry
-      key={key} courseTags={courseTags} groups={current.projects ?? []}
-      editor={orgId && userId && bearer ? {
-        actor: { orgId, userId, sessionToken: bearer },
-        onSaved: () => setRevision(n => n + 1),
-      } : undefined}
-    />}
+      {!current ? <p role="status" data-testid="aidt-home-loading">{t("aidtHost.home.loadingProjects")}</p>
+        : current.error ? <div role="alert" data-testid="aidt-home-error" className="space-y-3">
+          <p>{t("aidtHost.home.loadFailed")}</p>
+          <Button variant="outline" onClick={() => setRevision(n => n + 1)}>{t("aidtHost.home.retry")}</Button>
+        </div>
+        : current.projects?.length === 0 ? <div className="grid justify-items-center gap-2 px-4 py-16 text-center" data-testid="aidt-home-empty">
+          <AidtCoverPreview name="AIDT" value="" variant="project" className="mb-4 max-w-40 rounded-card" />
+          <h2 className="text-18 font-semibold">{t("aidtHost.home.emptyBase")}</h2>
+          <p className="text-14 text-muted-foreground">{canCreate ? t("aidtHost.home.emptyCanCreate") : t("aidtHost.home.emptyMember")}</p>
+        </div>
+        : <AidtCourseEntry key={key} courseTags={courseTags} groups={current.projects ?? []}
+          editor={orgId && userId && bearer ? {
+            actor: { orgId, userId, sessionToken: bearer },
+            onSaved: () => setRevision(n => n + 1),
+          } : undefined}
+        />}
     <Dialog open={destination !== null} onOpenChange={open => { if (!open) select(null); }}>
       <DialogContent className="max-h-[80dvh] overflow-auto">
         <DialogTitle>{t("aidtHost.home.chooseGroupTitle")}</DialogTitle>
