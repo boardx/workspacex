@@ -353,6 +353,13 @@ export function buildDeterministicBriefPlan(params: {
   };
 }
 
+function sanitizeOverbroadFreeClaim(text: string): string {
+  return text.replace(
+    /(周[一二三四五六日天]?(?:上午|下午|晚上|全天)?\s*)?(全天空闲|完全空闲|没有任何其他安排)/g,
+    "在当前可用资料内未发现时段重叠",
+  );
+}
+
 export function finalizePersonalProjectBrief(params: {
   readonly input: KG.BuildPersonalProjectBriefIn;
   readonly viewerUserId: string;
@@ -364,6 +371,7 @@ export function finalizePersonalProjectBrief(params: {
   }[];
   readonly plan: ReturnType<typeof buildDeterministicBriefPlan>;
   readonly synthesis: ModelBriefSynthesisOutput;
+  readonly revocationRecomputed?: boolean;
 }): KG.BuildPersonalProjectBriefOut {
   const { plan, synthesis, input } = params;
   const validRefSet = new Set(plan.citations.map((c) => c.refCode));
@@ -397,9 +405,15 @@ export function finalizePersonalProjectBrief(params: {
             leftRefCode: ov.left.refCode,
             rightRefCode: ov.right.refCode,
             goalRefCode,
-            recommendedOption: synthesis.recommendedOption?.trim() || defaultRec,
-            alternativeOption: synthesis.alternativeOption?.trim() || defaultAlt,
-            missingConfirmation: synthesis.missingConfirmation?.trim() || defaultMissing,
+            recommendedOption: sanitizeOverbroadFreeClaim(
+              synthesis.recommendedOption?.trim() || defaultRec,
+            ),
+            alternativeOption: sanitizeOverbroadFreeClaim(
+              synthesis.alternativeOption?.trim() || defaultAlt,
+            ),
+            missingConfirmation: sanitizeOverbroadFreeClaim(
+              synthesis.missingConfirmation?.trim() || defaultMissing,
+            ),
           };
         });
 
@@ -459,7 +473,9 @@ export function finalizePersonalProjectBrief(params: {
   // 单项目可分享预览文本（仅使用目标项目可见证据，行动建议句显式标「建议」）
   let previewDraftText: string | null = null;
   if (input.purpose === "project_preview") {
-    const rawDraft = synthesis.previewDraftText?.trim();
+    const rawDraft = synthesis.previewDraftText
+      ? sanitizeOverbroadFreeClaim(synthesis.previewDraftText.trim())
+      : undefined;
     if (rawDraft) {
       previewDraftText = rawDraft.includes("建议")
         ? rawDraft
@@ -486,6 +502,11 @@ export function finalizePersonalProjectBrief(params: {
     });
   }
 
+  const availabilityNotice =
+    timeConflicts.length === 0
+      ? "在当前可用资料内未发现时段重叠（仅反映本次已授权纳入的项目与有效证据，不代表其他时段或未纳入项目空闲）。"
+      : "已在当前授权纳入的可用资料内识别出上述时段重叠，请结合原文核实。";
+
   return {
     purpose: input.purpose,
     targetProjectId: input.purpose === "project_preview" ? input.targetProjectId : null,
@@ -506,5 +527,7 @@ export function finalizePersonalProjectBrief(params: {
     completedTasks: plan.completedTasks,
     previewDraftText,
     citations: plan.citations,
+    revocationRecomputed: Boolean(params.revocationRecomputed),
+    availabilityNotice,
   };
 }

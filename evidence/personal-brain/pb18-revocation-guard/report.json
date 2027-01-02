@@ -1,0 +1,41 @@
+{
+  "issue": "#9032",
+  "item": "PB18",
+  "title": "撤权立即阻止旧内容再出现",
+  "startedAt": "2027-01-02T11:48:58.439Z",
+  "completedAt": "2027-01-02T11:49:49.311Z",
+  "sandboxKernelOffline": [
+    {
+      "target": "https://1.1.1.1",
+      "blocked": true,
+      "elapsedMs": 15,
+      "error": "[EPERM] fetch failed"
+    },
+    {
+      "target": "https://files.workspacex.cn",
+      "blocked": true,
+      "elapsedMs": 385,
+      "error": "[EPERM] fetch failed"
+    }
+  ],
+  "nonLoopbackSocketCount": 0,
+  "baselineOverlapMinutes": 30,
+  "midGenerationSourceDisable": {
+    "revocationRecomputed": true,
+    "remainingConflicts": 0,
+    "availabilityNotice": "在当前可用资料内未发现时段重叠（仅反映本次已授权纳入的项目与有效证据，不代表其他时段或未纳入项目空闲）。",
+    "zeroB1Residual": true,
+    "zeroFullDayFreeFalseClaim": true
+  },
+  "claimRevokeCascade": {
+    "remainingConflicts": 0,
+    "zeroB1Residual": true
+  },
+  "membershipRevokedIndistinguishable": {
+    "coveredProjectIds": [
+      "prj-2d90a565-8d58-45be-aa2f-7d68cbde15b2"
+    ],
+    "zeroRevokedProjectNameLeak": true,
+    "zeroRevokedProjectIdLeak": true
+  }
+}

@@ -1,5 +1,5 @@
 /**
- * PB16（issue #8976，M2 · P0）—— `buildPersonalProjectBrief` 应用层用例。
+ * PB16 / PB18（issues #8976, #9032，M2 · P0）—— `buildPersonalProjectBrief` 应用层用例。
  *
  * 安全与隔离纪律：
  *   1. 仅人类会话可调用（`KG_ACTOR_NOT_HUMAN`）；
@@ -7,8 +7,11 @@
  *      否则抛 `KG_BRIEF_PREVIEW_REQUIRES_SINGLE_PROJECT`），并在数据库取证层**物理跳过** `readPersonalGoals` 与一切非目标项目；
  *   3. 送入 `briefSynthesizer.synthesize` 的 JSON 载荷只包含本次已通过 `permission-filter`（`discloseDecided`）解包的证据切片，
  *      `project_preview` 在全新空白模型上下文执行，绝不把 `personal_brief` 草稿交给模型脱敏改写（I-PB-2）；
- *   4. 严格离线本地模型不可达时**零云端回退**（I-PB-8），捕获异常后返回程序已算出的确定性冲突、待核实项、已完成任务与原文引用；
- *   5. 全程零 `tasks` 写操作（I-PB-4）、零 `kg_extraction_queue` 入队（I-PB-10）。
+ *   4. PB18（I-PB-9）：模型归纳完成后、结果返回前执行**二次权限与证据活性复核**（`PERMISSION_REVOKED_MIDWAY` /
+ *      `EVIDENCE_WITHDRAWN_MIDWAY`）；一旦发现生成期间发生撤权、关闭 AI 来源、暂停个人记忆或原话/结论被撤回，
+ *      **整段丢弃旧模型草稿**并仅用剩余合法证据集干净重算；无权项目与不存在项目对外不可区分；
+ *   5. 严格离线本地模型不可达时**零云端回退**（I-PB-8），捕获异常后返回程序已算出的确定性冲突、待核实项、已完成任务与原文引用；
+ *   6. 全程零 `tasks` 写操作（I-PB-4）、零 `kg_extraction_queue` 入队（I-PB-10）。
  */
 import type { knowledgeGraph as KG } from "@repo/contracts";
 import type { PermissionDecision } from "../../domain/identity/permission-decision";
@@ -79,49 +82,27 @@ export interface PersonalProjectBriefDeps extends KnowledgeReadDeps {
   readonly briefSynthesizer: PersonalProjectBriefSynthesizerPort;
 }
 
-export async function buildPersonalProjectBrief(
+interface VerifiedBriefSnapshot {
+  readonly coveredProjects: readonly { readonly projectId: string; readonly projectName: string }[];
+  readonly unprocessedProjectIds: readonly string[];
+  readonly excludedScopes: readonly {
+    readonly scopeLabel: string;
+    readonly reason: "AI_SOURCE_DISABLED" | "MEMORY_PAUSED" | "PROJECT_ARCHIVED";
+  }[];
+  readonly plan: ReturnType<typeof buildDeterministicBriefPlan>;
+  readonly fingerprint: string;
+}
+
+async function collectVerifiedBriefSnapshot(
   deps: PersonalProjectBriefDeps,
   actor: {
     readonly orgId: OrgId;
     readonly userId: string;
-    readonly actorKind: "human" | "agent";
     readonly input: KG.BuildPersonalProjectBriefIn;
   },
-): Promise<KG.BuildPersonalProjectBriefOut> {
-  if (actor.actorKind !== "human") {
-    throw new KgHumanActionError("KG_ACTOR_NOT_HUMAN");
-  }
-  await requireOwnPersonalSpace(deps, actor);
-
+  effectiveRequestedIds: readonly string[],
+): Promise<VerifiedBriefSnapshot> {
   const { input } = actor;
-  let effectiveRequestedIds: string[];
-
-  if (input.purpose === "project_preview") {
-    const target = input.targetProjectId?.trim() ?? "";
-    if (!target) {
-      throw new KgHumanActionError("KG_BRIEF_PREVIEW_REQUIRES_SINGLE_PROJECT");
-    }
-    const distinctSelected = [
-      ...new Set(input.selectedProjectIds.map((s) => s.trim()).filter(Boolean)),
-    ];
-    if (
-      distinctSelected.length > 1 ||
-      (distinctSelected.length === 1 && distinctSelected[0] !== target)
-    ) {
-      throw new KgHumanActionError("KG_BRIEF_PREVIEW_REQUIRES_SINGLE_PROJECT");
-    }
-    effectiveRequestedIds = [target];
-  } else {
-    const seen = new Set<string>();
-    effectiveRequestedIds = [];
-    for (const raw of input.selectedProjectIds) {
-      const pid = raw.trim();
-      if (!pid || seen.has(pid)) continue;
-      seen.add(pid);
-      effectiveRequestedIds.push(pid);
-    }
-  }
-
   const listed = await deps.projectList.listForActor({
     orgId: actor.orgId,
     actorId: actor.userId,
@@ -167,8 +148,7 @@ export async function buildPersonalProjectBrief(
     const disclosedAi = discloseDecided(guardedAi, decision);
     if (!isDisclosed(disclosedAi)) continue;
     const aiRow = disclosedAi.payload;
-    const chatEnabled =
-      aiRow === null ? true : aiRow.allowedSources.includes("chat");
+    const chatEnabled = aiRow === null ? true : aiRow.allowedSources.includes("chat");
     if (!chatEnabled) {
       excludedScopes.push({
         scopeLabel: row.name,
@@ -212,7 +192,6 @@ export async function buildPersonalProjectBrief(
   const coveredEntries = eligibleProjects.slice(0, budget);
   const unprocessedProjectIds = eligibleProjects.slice(budget).map((p) => p.projectId);
 
-  // 读取个人目标（仅 personal_brief 且未暂停记忆时；project_preview 物理跳过以保证零私密输入 I-PB-2）
   let personalGoals: readonly BriefPersonalGoalRecord[] = [];
   if (input.purpose === "personal_brief") {
     const paused = await deps.briefStore.isPersonalMemoryPaused(actor.orgId, actor.userId);
@@ -269,75 +248,192 @@ export async function buildPersonalProjectBrief(
     slicesByProjectId,
   });
 
-  // 组装送给本地模型的最小结构化证据包（project_preview 下绝不含任何 personal 或其他项目字段）
-  const modelEvidencePack =
-    input.purpose === "project_preview"
-      ? {
-          purpose: "project_preview",
-          targetProjectName: coveredProjects[0]?.projectName ?? input.targetProjectId,
-          query: input.query ?? null,
-          sharedProjectItems: plan.indexedClaims.map((c) => ({
-            refCode: c.refCode,
-            kind: c.claim.kind,
-            statement: c.claim.statement,
-            eventStartAt: c.claim.eventStartAt,
-            eventEndAt: c.claim.eventEndAt,
-            dueAt: c.claim.dueAt,
-          })),
-          completedProjectTasks: plan.completedTasks.map((t) => ({
-            refCode: t.refCode,
-            title: t.title,
-          })),
-        }
-      : {
-          purpose: "personal_brief",
-          query: input.query ?? null,
-          confirmedPersonalGoals: plan.goalRefs.map((g) => ({
-            refCode: g.refCode,
-            statement: g.record.statement,
-          })),
-          verifiedOverlaps: plan.rawOverlaps.map((o) => ({
-            overlapMinutes: o.overlapMinutes,
-            left: {
-              refCode: o.left.refCode,
-              projectName: o.left.projectName,
-              statement: o.left.claim.statement,
-            },
-            right: {
-              refCode: o.right.refCode,
-              projectName: o.right.projectName,
-              statement: o.right.claim.statement,
-            },
-          })),
-          unverifiedItems: plan.unverifiedItems,
-          completedTasks: plan.completedTasks,
-        };
+  const fingerprint = JSON.stringify({
+    covered: coveredProjects.map((p) => p.projectId),
+    goals: plan.goalRefs.map((g) => `${g.record.id}:${g.record.status}:${g.record.statement}`),
+    claims: plan.indexedClaims.map(
+      (c) =>
+        `${c.projectId}:${c.claim.id}:${c.claim.status}:${c.claim.statement}:${c.claim.eventStartAt ?? ""}:${c.claim.eventEndAt ?? ""}`,
+    ),
+    doneTasks: plan.completedTasks.map((t) => t.taskId),
+  });
 
-  let synthesis: ModelBriefSynthesisOutput;
-  if (coveredProjects.length === 0) {
-    synthesis = { modelId: null, degradedReason: null };
+  return {
+    coveredProjects,
+    unprocessedProjectIds,
+    excludedScopes,
+    plan,
+    fingerprint,
+  };
+}
+
+function buildModelEvidencePack(
+  input: KG.BuildPersonalProjectBriefIn,
+  snap: VerifiedBriefSnapshot,
+): Record<string, unknown> {
+  if (input.purpose === "project_preview") {
+    return {
+      purpose: "project_preview",
+      targetProjectName: snap.coveredProjects[0]?.projectName ?? input.targetProjectId,
+      query: input.query ?? null,
+      sharedProjectItems: snap.plan.indexedClaims.map((c) => ({
+        refCode: c.refCode,
+        kind: c.claim.kind,
+        statement: c.claim.statement,
+        eventStartAt: c.claim.eventStartAt,
+        eventEndAt: c.claim.eventEndAt,
+        dueAt: c.claim.dueAt,
+      })),
+      completedProjectTasks: snap.plan.completedTasks.map((t) => ({
+        refCode: t.refCode,
+        title: t.title,
+      })),
+    };
+  }
+  return {
+    purpose: "personal_brief",
+    query: input.query ?? null,
+    confirmedPersonalGoals: snap.plan.goalRefs.map((g) => ({
+      refCode: g.refCode,
+      statement: g.record.statement,
+    })),
+    verifiedOverlaps: snap.plan.rawOverlaps.map((o) => ({
+      overlapMinutes: o.overlapMinutes,
+      left: {
+        refCode: o.left.refCode,
+        projectName: o.left.projectName,
+        statement: o.left.claim.statement,
+      },
+      right: {
+        refCode: o.right.refCode,
+        projectName: o.right.projectName,
+        statement: o.right.claim.statement,
+      },
+    })),
+    unverifiedItems: snap.plan.unverifiedItems,
+    completedTasks: snap.plan.completedTasks,
+  };
+}
+
+async function runBriefSynthesisSafely(
+  deps: PersonalProjectBriefDeps,
+  purpose: KG.PersonalBriefPurpose,
+  snap: VerifiedBriefSnapshot,
+  input: KG.BuildPersonalProjectBriefIn,
+): Promise<ModelBriefSynthesisOutput> {
+  if (snap.coveredProjects.length === 0) {
+    return { modelId: null, degradedReason: null };
+  }
+  try {
+    return await deps.briefSynthesizer.synthesize({
+      purpose,
+      promptPayloadJson: JSON.stringify(buildModelEvidencePack(input, snap)),
+    });
+  } catch {
+    return {
+      modelId: null,
+      degradedReason: "LOCAL_MODEL_UNAVAILABLE",
+    };
+  }
+}
+
+export async function buildPersonalProjectBrief(
+  deps: PersonalProjectBriefDeps,
+  actor: {
+    readonly orgId: OrgId;
+    readonly userId: string;
+    readonly actorKind: "human" | "agent";
+    readonly input: KG.BuildPersonalProjectBriefIn;
+  },
+): Promise<KG.BuildPersonalProjectBriefOut> {
+  if (actor.actorKind !== "human") {
+    throw new KgHumanActionError("KG_ACTOR_NOT_HUMAN");
+  }
+  await requireOwnPersonalSpace(deps, actor);
+
+  const { input } = actor;
+  let effectiveRequestedIds: string[];
+
+  if (input.purpose === "project_preview") {
+    const target = input.targetProjectId?.trim() ?? "";
+    if (!target) {
+      throw new KgHumanActionError("KG_BRIEF_PREVIEW_REQUIRES_SINGLE_PROJECT");
+    }
+    const distinctSelected = [
+      ...new Set(input.selectedProjectIds.map((s) => s.trim()).filter(Boolean)),
+    ];
+    if (
+      distinctSelected.length > 1 ||
+      (distinctSelected.length === 1 && distinctSelected[0] !== target)
+    ) {
+      throw new KgHumanActionError("KG_BRIEF_PREVIEW_REQUIRES_SINGLE_PROJECT");
+    }
+    effectiveRequestedIds = [target];
   } else {
-    try {
-      synthesis = await deps.briefSynthesizer.synthesize({
-        purpose: input.purpose,
-        promptPayloadJson: JSON.stringify(modelEvidencePack),
-      });
-    } catch {
-      // I-PB-8：严格离线本地模型不可用时严禁云端回退，降级为确定性结构化结果与原文引用
-      synthesis = {
-        modelId: null,
-        degradedReason: "LOCAL_MODEL_UNAVAILABLE",
-      };
+    const seen = new Set<string>();
+    effectiveRequestedIds = [];
+    for (const raw of input.selectedProjectIds) {
+      const pid = raw.trim();
+      if (!pid || seen.has(pid)) continue;
+      seen.add(pid);
+      effectiveRequestedIds.push(pid);
+    }
+  }
+
+  // 第 1 次权限四交集与证据取样
+  let activeSnapshot = await collectVerifiedBriefSnapshot(
+    deps,
+    actor,
+    effectiveRequestedIds,
+  );
+  let synthesis = await runBriefSynthesisSafely(
+    deps,
+    input.purpose,
+    activeSnapshot,
+    input,
+  );
+  let revocationRecomputed = false;
+
+  // PB18（I-PB-9）：返回前二次验权与证据活性复查——若生成中途发生撤权/关来源/删原话，整段废弃旧模型输出并重算
+  if (activeSnapshot.coveredProjects.length > 0) {
+    const postCheck = await collectVerifiedBriefSnapshot(
+      deps,
+      actor,
+      effectiveRequestedIds,
+    );
+    if (postCheck.fingerprint !== activeSnapshot.fingerprint) {
+      revocationRecomputed = true;
+      activeSnapshot = postCheck;
+      synthesis = await runBriefSynthesisSafely(
+        deps,
+        input.purpose,
+        activeSnapshot,
+        input,
+      );
+
+      // 二次重算后再做一次终态围栏：若并发期间再次发生撤权，则直接退回最新确定性结果，绝不放行任何残影
+      if (activeSnapshot.coveredProjects.length > 0) {
+        const finalCheck = await collectVerifiedBriefSnapshot(
+          deps,
+          actor,
+          effectiveRequestedIds,
+        );
+        if (finalCheck.fingerprint !== activeSnapshot.fingerprint) {
+          activeSnapshot = finalCheck;
+          synthesis = { modelId: null, degradedReason: null };
+        }
+      }
     }
   }
 
   return finalizePersonalProjectBrief({
     input,
     viewerUserId: actor.userId,
-    coveredProjects,
-    unprocessedProjectIds,
-    excludedScopes,
-    plan,
+    coveredProjects: activeSnapshot.coveredProjects,
+    unprocessedProjectIds: activeSnapshot.unprocessedProjectIds,
+    excludedScopes: activeSnapshot.excludedScopes,
+    plan: activeSnapshot.plan,
     synthesis,
+    revocationRecomputed,
   });
 }
