@@ -1,6 +1,5 @@
 import { interviewGuideRequest } from "../../../aidt-studio/web/interviewGuideRequest";
-import { feedbackLabels } from "../../../aidt-studio/web/testRecords";
-import { quadrantKeys } from "../../../aidt-studio/web/testProgress";
+import { quadrantKeys, quadrantLabels } from "../../../aidt-studio/web/testProgress";
 import type { CloudStepState, CloudWorkshop } from "./cloud-aidt-store";
 import { draftInterview } from "./cloud-interview-guide";
 import { withoutSalutation } from "./topic-guide";
@@ -19,7 +18,7 @@ const quadrant = new Map<string, typeof quadrantKeys[number]>([
   ["亮点", "positive"], ["问题", "negative"], ["疑问", "question"], ["新点子", "newIdea"],
   ["positive", "positive"], ["negative", "negative"], ["question", "question"], ["new idea", "newIdea"],
 ] as const);
-for (const labels of [feedbackLabels(zh => zh), feedbackLabels((_, en) => en)]) {
+for (const labels of [quadrantLabels(zh => zh), quadrantLabels((_, en) => en)]) {
   for (const key of quadrantKeys) quadrant.set(cleanLabel(labels[key]), key);
 }
 const unclearEdit = /^(?:不太对|不对(?!称)|不是(?:.+[，,]\s*(?:而?是|应该是)|[\s，,。！!？?]*$)|说错了|错了|改为|改成|更正为|想改一下|怎么改|怎么修改|可以改吗|能改吗|换一个|not quite|how (?:can|do) i (?:edit|change) (?:it|this))/iu;
