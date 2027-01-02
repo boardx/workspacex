@@ -1,0 +1,1216 @@
+{
+  "pbItem": "PB04",
+  "startedAt": "2026-12-30T07:30:29.755Z",
+  "completedAt": "2026-12-30T07:35:13.007Z",
+  "offlineCheck": {
+    "blocked": true,
+    "error": "EPERM fetch failed"
+  },
+  "doctorPreflight": {
+    "ok": true,
+    "platform": "darwin",
+    "arch": "arm64",
+    "memoryGb": 16,
+    "freeDiskGb": 30.5,
+    "ollama": {
+      "found": true,
+      "path": "/usr/local/bin/ollama",
+      "version": "ollama version is 0.40.22"
+    },
+    "python": {
+      "venv": false,
+      "bundled": false
+    },
+    "asrModel": false,
+    "capabilities": [
+      {
+        "id": "chat-model",
+        "label": "聊天（本地模型）",
+        "state": "needs-install",
+        "because": "本机还没有能回话的模型（没装 Ollama，或模型没下全/装不进内存）。",
+        "remedy": "安装 Ollama 并确保模型下载完整，然后重启本应用；启动日志里有那次验证调用的原话。",
+        "envKeys": [],
+        "available": true
+      },
+      {
+        "id": "tools-and-skills",
+        "label": "工具调用 / Skill 执行",
+        "state": "needs-install",
+        "because": "工具循环在 deep-agent-service 里，它需要 Python 运行时。",
+        "remedy": "运行 ./scripts/local-bundle/prepare-python.sh 后重启。",
+        "envKeys": [],
+        "available": false
+      },
+      {
+        "id": "live-transcription",
+        "label": "实时转写（录音 / 访谈）",
+        "state": "needs-install",
+        "because": "本地转写模型还没下载。",
+        "remedy": "运行 ./scripts/local-bundle/fetch-asr-model.sh 后重启（约 300 MB，纯 CPU）。",
+        "envKeys": [],
+        "available": false
+      },
+      {
+        "id": "online-billing",
+        "label": "在线充值和订阅",
+        "state": "unavailable",
+        "because": "本地版不连接外部支付服务，本地模型使用无需在线充值。",
+        "remedy": "如需购买云端额度或订阅，请连接 WorkspaceX 云。",
+        "envKeys": [
+          "BILLING_DEPLOYMENT",
+          "BILLING_CATALOG_MARKET",
+          "BILLING_STRIPE_ENABLED",
+          "BILLING_WECHAT_ENABLED",
+          "WECHAT_PAY_APP_ID",
+          "WECHAT_PAY_MCH_ID",
+          "WECHAT_PAY_API_V3_KEY",
+          "WECHAT_PAY_MCH_SERIAL_NO",
+          "WECHAT_PAY_PRIVATE_KEY",
+          "WECHAT_PAY_PRIVATE_KEY_PATH",
+          "WECHAT_PAY_PLATFORM_PUBLIC_KEY",
+          "WECHAT_PAY_PLATFORM_PUBLIC_KEY_PATH",
+          "WECHAT_PAY_PLATFORM_KEY_ID",
+          "WECHAT_PAY_NOTIFY_URL",
+          "STRIPE_SECRET_KEY",
+          "STRIPE_WEBHOOK_SECRET",
+          "STRIPE_PAYMENT_LINK",
+          "STRIPE_MANAGEMENT_PORTAL",
+          "STRIPE_RETURN_URL",
+          "STRIPE_RETURN_LINK"
+        ],
+        "available": false
+      },
+      {
+        "id": "web-search",
+        "label": "联网检索（web_search）",
+        "state": "unavailable",
+        "because": "检索要走公网服务，本地版承诺零出网。",
+        "remedy": "连接 WorkspaceX 云后可用。",
+        "envKeys": [
+          "KERNEL_GUIDED_SEARCH_URL"
+        ],
+        "available": false
+      },
+      {
+        "id": "image-generation",
+        "label": "图片生成",
+        "state": "unavailable",
+        "because": "随包的本地模型不会画图；图片生成是供应商侧能力。",
+        "remedy": "连接 WorkspaceX 云后可用。",
+        "envKeys": [
+          "KERNEL_IMAGE_PROVIDER",
+          "KERNEL_BAILIAN_IMAGE_BASE_URL",
+          "KERNEL_BAILIAN_IMAGE_MODEL_ID",
+          "KERNEL_BAILIAN_IMAGE_POLL_INTERVAL_MS",
+          "KERNEL_BAILIAN_IMAGE_TIMEOUT_MS",
+          "KERNEL_OPENAI_API_KEY",
+          "KERNEL_OPENAI_ORGANIZATION",
+          "KERNEL_OPENAI_PROJECT",
+          "KERNEL_OPENAI_IMAGE_BASE_URL",
+          "KERNEL_OPENAI_IMAGE_MODEL_ID",
+          "KERNEL_OPENAI_IMAGE_TIMEOUT_MS",
+          "OPENAI_API_KEY",
+          "KERNEL_IMAGE_MAX_BILLABLE_TOKENS"
+        ],
+        "available": false
+      },
+      {
+        "id": "browser-tools",
+        "label": "浏览器工具",
+        "state": "unavailable",
+        "because": "浏览器运行时是一个独立容器，本地版不随包。",
+        "remedy": "连接 WorkspaceX 云后可用。",
+        "envKeys": [
+          "WORKSPACEX_BROWSER_MCP_ENDPOINT"
+        ],
+        "available": false
+      },
+      {
+        "id": "remote-mcp",
+        "label": "远程 MCP 调用",
+        "state": "unavailable",
+        "because": "远程 MCP 既要出网，也要一个独立的凭据执行数据库角色。",
+        "remedy": "连接 WorkspaceX 云后可用。",
+        "envKeys": [
+          "MCP_EXECUTOR_DB_USER",
+          "MCP_EXECUTOR_DB_PASSWORD"
+        ],
+        "available": false
+      },
+      {
+        "id": "vendor-vision-extract",
+        "label": "文档/图片的供应商视觉抽取",
+        "state": "unavailable",
+        "because": "这条通路调的是 DashScope 的原生接口，不是通用的 OpenAI 兼容端点。",
+        "remedy": "聊天里的看图能力仍然走本地模型；批量视觉抽取连接云端后可用。",
+        "envKeys": [
+          "KERNEL_VISION_BASE_URL",
+          "KERNEL_VISION_MODEL_ID",
+          "KERNEL_VISION_TIMEOUT_MS",
+          "KERNEL_VISION_MAX_IMAGE_BYTES",
+          "KERNEL_VISION_MAX_INPUT_TOKENS"
+        ],
+        "available": false
+      },
+      {
+        "id": "deep-research-service",
+        "label": "深度研究（独立服务）",
+        "state": "unavailable",
+        "because": "它是一个独立部署的服务，本地版第一版不随包。",
+        "remedy": "连接 WorkspaceX 云后可用。",
+        "envKeys": [
+          "KERNEL_DEEP_RESEARCH_BASE_URL",
+          "KERNEL_DEEP_RESEARCH_POLL_INTERVAL_MS",
+          "KERNEL_DEEP_RESEARCH_TIMEOUT_MS"
+        ],
+        "available": false
+      },
+      {
+        "id": "skill-sandbox-isolation",
+        "label": "Skill 沙箱隔离等级",
+        "state": "degraded",
+        "because": "本地沙箱是子进程（L0），不是云端那种 network=none 的只读容器。",
+        "remedy": "如实标注即可；不要在本地版运行不信任来源的 skill。",
+        "envKeys": [],
+        "available": false
+      },
+      {
+        "id": "native-sessions",
+        "label": "原生会话运行时",
+        "state": "unavailable",
+        "because": "原生会话依赖 bubblewrap，只在 Linux 容器里成立。",
+        "remedy": "本地版走 legacy profile + TCP 沙箱，功能等价、隔离更弱。",
+        "envKeys": [],
+        "available": false
+      }
+    ],
+    "findings": [
+      "工具调用 / Skill 执行：工具循环在 deep-agent-service 里，它需要 Python 运行时。 运行 ./scripts/local-bundle/prepare-python.sh 后重启。",
+      "实时转写（录音 / 访谈）：本地转写模型还没下载。 运行 ./scripts/local-bundle/fetch-asr-model.sh 后重启（约 300 MB，纯 CPU）。",
+      "在线充值和订阅：本地版不连接外部支付服务，本地模型使用无需在线充值。 如需购买云端额度或订阅，请连接 WorkspaceX 云。",
+      "联网检索（web_search）：检索要走公网服务，本地版承诺零出网。 连接 WorkspaceX 云后可用。",
+      "图片生成：随包的本地模型不会画图；图片生成是供应商侧能力。 连接 WorkspaceX 云后可用。",
+      "浏览器工具：浏览器运行时是一个独立容器，本地版不随包。 连接 WorkspaceX 云后可用。",
+      "远程 MCP 调用：远程 MCP 既要出网，也要一个独立的凭据执行数据库角色。 连接 WorkspaceX 云后可用。",
+      "文档/图片的供应商视觉抽取：这条通路调的是 DashScope 的原生接口，不是通用的 OpenAI 兼容端点。 聊天里的看图能力仍然走本地模型；批量视觉抽取连接云端后可用。",
+      "深度研究（独立服务）：它是一个独立部署的服务，本地版第一版不随包。 连接 WorkspaceX 云后可用。",
+      "Skill 沙箱隔离等级：本地沙箱是子进程（L0），不是云端那种 network=none 的只读容器。 如实标注即可；不要在本地版运行不信任来源的 skill。",
+      "原生会话运行时：原生会话依赖 bubblewrap，只在 Linux 容器里成立。 本地版走 legacy profile + TCP 沙箱，功能等价、隔离更弱。"
+    ]
+  },
+  "timings": {
+    "firstBootMs": 83119,
+    "extractionSettledMs": 56722,
+    "restartBootMs": 23255
+  },
+  "bootSessionBehavior": {
+    "firstBootLandingUrl": "http://127.0.0.1:3100/login",
+    "firstBootNeededManualFormLogin": true,
+    "restartBootLandingUrl": "http://127.0.0.1:3100/home",
+    "restartBootNeededManualFormLogin": false,
+    "sessionPersistedAcrossColdRestart": true
+  },
+  "step1_localOrganization": {
+    "activeOrgId": "org-c531a66de5fd292b",
+    "userId": "u-4d2764a1513fea4ed7e071d4c0a05c5e",
+    "sessionOrgsOrder": [
+      "org-c531a66de5fd292b",
+      "org-local-eb0dea06-f8cb-448b-8402-66353bece356"
+    ],
+    "perOrgIdentities": [
+      {
+        "orgId": "org-c531a66de5fd292b",
+        "httpStatus": 200,
+        "org": {
+          "id": "org-c531a66de5fd292b",
+          "name": "我的本地工作区",
+          "kind": "organization",
+          "team": null,
+          "modelPolicy": "any",
+          "avatarUrl": null
+        },
+        "orgRole": "admin"
+      },
+      {
+        "orgId": "org-local-eb0dea06-f8cb-448b-8402-66353bece356",
+        "httpStatus": 200,
+        "org": {
+          "id": "org-local-eb0dea06-f8cb-448b-8402-66353bece356",
+          "name": "本地用户 的本地",
+          "kind": "personal-local",
+          "team": null,
+          "modelPolicy": "any",
+          "avatarUrl": null
+        },
+        "orgRole": "admin"
+      }
+    ],
+    "identityMeActive": {
+      "error": "internal_error",
+      "traceId": "f639d058-a462-49eb-b526-2dbe5569e899"
+    },
+    "localOrg": {
+      "org": {
+        "id": "org-local-eb0dea06-f8cb-448b-8402-66353bece356",
+        "name": "本地用户 的本地",
+        "kind": "personal-local",
+        "team": null,
+        "modelPolicy": "any",
+        "avatarUrl": null
+      },
+      "guarantees": [
+        {
+          "id": "local-model-only",
+          "statement": "模型调用只走本地 / 自托管端点，云端模型在此不可选"
+        },
+        {
+          "id": "no-mcp-egress",
+          "statement": "禁止任何 MCP 出网调用"
+        },
+        {
+          "id": "no-shared-storage",
+          "statement": "数据不出本地部署，不进共享对象存储与跨组织索引"
+        }
+      ],
+      "memberCount": 1,
+      "canInvite": false,
+      "storagePrefix": "local/org-local-eb0dea06-f8cb-448b-8402-66353bece356/"
+    },
+    "egressLedger": {
+      "edition": "local",
+      "since": "2026-12-30T07:32:02.608Z",
+      "counts": {
+        "onRequest": 0,
+        "refused": 0,
+        "export": 0,
+        "unexpected": 0
+      },
+      "recent": []
+    },
+    "localRuntimeStatus": {
+      "status": 500,
+      "body": {
+        "error": "internal_error",
+        "traceId": "704b1a66-6a26-4ae6-b910-18b19455ecae"
+      }
+    },
+    "dbOrgAudit": {
+      "organizationsVisibleUnderActiveTenantRls": [
+        {
+          "id": "org-c531a66de5fd292b",
+          "name": "我的本地工作区",
+          "kind": "organization"
+        }
+      ]
+    },
+    "dbAllOrgsAndModels": {
+      "allOrganizationsInPglite": [
+        {
+          "id": "org-c531a66de5fd292b",
+          "name": "我的本地工作区",
+          "kind": "organization",
+          "model_policy": "any"
+        },
+        {
+          "id": "org-local-eb0dea06-f8cb-448b-8402-66353bece356",
+          "name": "本地用户 的本地",
+          "kind": "personal-local",
+          "model_policy": "any"
+        },
+        {
+          "id": "org-platform",
+          "name": "平台模板库",
+          "kind": "platform",
+          "model_policy": "any"
+        }
+      ],
+      "userMemberships": [
+        {
+          "org_id": "org-c531a66de5fd292b",
+          "user_id": "u-4d2764a1513fea4ed7e071d4c0a05c5e",
+          "org_role": "admin"
+        },
+        {
+          "org_id": "org-local-eb0dea06-f8cb-448b-8402-66353bece356",
+          "user_id": "u-4d2764a1513fea4ed7e071d4c0a05c5e",
+          "org_role": "admin"
+        }
+      ],
+      "seededModelPoolRows": [
+        {
+          "id": "mdl-a40b86c6-93ec-4f23-8236-2ae4ac81db51",
+          "org_id": "org-c531a66de5fd292b",
+          "kind": "self-hosted",
+          "vendor": "本地部署 (Ollama/vLLM 兼容)",
+          "display_name": "qwen3.5-4b",
+          "status": "待测试"
+        }
+      ]
+    }
+  },
+  "step2_extractionSwitches": {
+    "extractionSettingApi": {
+      "deploymentCapable": true,
+      "orgEnabled": true
+    },
+    "dbSwitchesAudit": {
+      "gate1_providerEnvConfigured": true,
+      "gate2_kgExtractionState": [
+        {
+          "singleton": true,
+          "enabled": true,
+          "enabled_at": "2026-12-30T07:31:06.940Z"
+        }
+      ],
+      "gate3_kgOrgExtractionSettingsRows": [],
+      "gate3_effectiveDefaultWhenEmpty": true,
+      "kgConsolidationState": [
+        {
+          "singleton": true,
+          "enabled": false
+        }
+      ]
+    }
+  },
+  "step3_extractionAndPersistence": {
+    "inputDecision": "我们决定把星河项目的客户验收改到周四15:00到16:00，由我主持，因为客户周四上午临时有内部评审。",
+    "originThreadId": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d",
+    "firstReplyText": "收到，已记录：星河项目客户验收会议调整至周四 15:00-16:00，您主持（因客户方周四上午有内部评审）。\n\n是否需要我为您生成相关通知或会议提醒？",
+    "messageExtractionApi": {
+      "claims": [
+        {
+          "claimId": "clm_5f38ee7377d34f2fb41d52a726f1976e",
+          "statement": "用户因为客户周四上午临时有内部评审而推迟验收时间。",
+          "kind": "fact",
+          "personalCopyClaimId": null
+        },
+        {
+          "claimId": "clm_9c9cf128f77140c2b2923f47b2f5d20f",
+          "statement": "我们决定把星河项目的客户验收时间改到周四 15:00 到 16:00，并由用户主持。",
+          "kind": "decision",
+          "personalCopyClaimId": "act_00ff9308766d4af3a111f1137b81d2f5-p"
+        }
+      ],
+      "status": "written"
+    },
+    "threadKnowledgeApi": {
+      "scope": {
+        "kind": "chat_session",
+        "id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d"
+      },
+      "revision": 2,
+      "objects": [
+        {
+          "id": "obj_2dffb748a8d54ef4b60972593c369572",
+          "scope": {
+            "kind": "chat_session",
+            "id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d"
+          },
+          "kind": "project",
+          "name": "星河项目",
+          "aliases": [],
+          "createdBy": "model",
+          "claimCount": 3
+        },
+        {
+          "id": "obj_bbfaf18b1ac24a648c36635019a5a462",
+          "scope": {
+            "kind": "chat_session",
+            "id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d"
+          },
+          "kind": "person",
+          "name": "我",
+          "aliases": [
+            "主持人",
+            "本条消息"
+          ],
+          "createdBy": "model",
+          "claimCount": 1
+        },
+        {
+          "id": "obj_ea838d05b48747e8a6ad825b058151f9",
+          "scope": {
+            "kind": "chat_session",
+            "id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d"
+          },
+          "kind": "organization",
+          "name": "客户",
+          "aliases": [
+            "客户方"
+          ],
+          "createdBy": "model",
+          "claimCount": 1
+        }
+      ],
+      "claims": [
+        {
+          "id": "clm_5f38ee7377d34f2fb41d52a726f1976e",
+          "scope": {
+            "kind": "chat_session",
+            "id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d"
+          },
+          "kind": "fact",
+          "statement": "用户因为客户周四上午临时有内部评审而推迟验收时间。",
+          "status": "proposed",
+          "triState": "pending",
+          "confidence": 0.8,
+          "createdBy": "model",
+          "reviewedBy": null,
+          "supersedesClaimId": null,
+          "derivedFromClaimId": null,
+          "aboutObjectIds": [
+            "obj_2dffb748a8d54ef4b60972593c369572"
+          ],
+          "supportingCount": 1,
+          "contradictingCount": 0,
+          "createdAt": "2026-12-30T07:32:37.011Z",
+          "validFrom": "2026-12-30T07:32:37.011Z",
+          "notYetEffective": false,
+          "validUntil": null,
+          "expired": false,
+          "todoStatus": null,
+          "dueAt": null
+        },
+        {
+          "id": "clm_9c9cf128f77140c2b2923f47b2f5d20f",
+          "scope": {
+            "kind": "chat_session",
+            "id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d"
+          },
+          "kind": "decision",
+          "statement": "我们决定把星河项目的客户验收时间改到周四 15:00 到 16:00，并由用户主持。",
+          "status": "proposed",
+          "triState": "pending",
+          "confidence": 0.8,
+          "createdBy": "model",
+          "reviewedBy": null,
+          "supersedesClaimId": null,
+          "derivedFromClaimId": null,
+          "aboutObjectIds": [
+            "obj_2dffb748a8d54ef4b60972593c369572"
+          ],
+          "supportingCount": 1,
+          "contradictingCount": 0,
+          "createdAt": "2026-12-30T07:32:37.011Z",
+          "validFrom": "2026-12-30T07:32:37.011Z",
+          "notYetEffective": false,
+          "validUntil": null,
+          "expired": false,
+          "todoStatus": null,
+          "dueAt": null
+        },
+        {
+          "id": "clm_65720289f4d14be9ba218648fc48e948",
+          "scope": {
+            "kind": "chat_session",
+            "id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d"
+          },
+          "kind": "decision",
+          "statement": "星河项目的客户验收会议改到周四 15:00 到 16:00，由我主持。",
+          "status": "proposed",
+          "triState": "pending",
+          "confidence": 1,
+          "createdBy": "model",
+          "reviewedBy": null,
+          "supersedesClaimId": null,
+          "derivedFromClaimId": null,
+          "aboutObjectIds": [
+            "obj_2dffb748a8d54ef4b60972593c369572",
+            "obj_ea838d05b48747e8a6ad825b058151f9"
+          ],
+          "supportingCount": 1,
+          "contradictingCount": 0,
+          "createdAt": "2026-12-30T07:33:08.633Z",
+          "validFrom": "2026-12-30T07:33:08.633Z",
+          "notYetEffective": false,
+          "validUntil": null,
+          "expired": false,
+          "todoStatus": null,
+          "dueAt": null
+        }
+      ],
+      "edges": [
+        {
+          "id": "edg_4c55d307be394735a12cd86522769a4b",
+          "src": {
+            "kind": "claim",
+            "id": "clm_9c9cf128f77140c2b2923f47b2f5d20f"
+          },
+          "dst": {
+            "kind": "object",
+            "id": "obj_2dffb748a8d54ef4b60972593c369572"
+          },
+          "relation": "about",
+          "createdBy": "model"
+        },
+        {
+          "id": "edg_914cf980ea394696b59aa2b0ae0897f5",
+          "src": {
+            "kind": "claim",
+            "id": "clm_5f38ee7377d34f2fb41d52a726f1976e"
+          },
+          "dst": {
+            "kind": "object",
+            "id": "obj_2dffb748a8d54ef4b60972593c369572"
+          },
+          "relation": "about",
+          "createdBy": "model"
+        },
+        {
+          "id": "edg_1ed952b0f6944401a57ee32b96a94cb8",
+          "src": {
+            "kind": "claim",
+            "id": "clm_65720289f4d14be9ba218648fc48e948"
+          },
+          "dst": {
+            "kind": "object",
+            "id": "obj_ea838d05b48747e8a6ad825b058151f9"
+          },
+          "relation": "about",
+          "createdBy": "model"
+        },
+        {
+          "id": "edg_2923cb8245f44ec592d472ac8521e206",
+          "src": {
+            "kind": "claim",
+            "id": "clm_65720289f4d14be9ba218648fc48e948"
+          },
+          "dst": {
+            "kind": "object",
+            "id": "obj_bbfaf18b1ac24a648c36635019a5a462"
+          },
+          "relation": "decided_by",
+          "createdBy": "model"
+        },
+        {
+          "id": "edg_73617cc96e954024bab95f7d81e2a17b",
+          "src": {
+            "kind": "claim",
+            "id": "clm_65720289f4d14be9ba218648fc48e948"
+          },
+          "dst": {
+            "kind": "object",
+            "id": "obj_2dffb748a8d54ef4b60972593c369572"
+          },
+          "relation": "about",
+          "createdBy": "model"
+        }
+      ],
+      "ingestion": {
+        "queued": 0,
+        "running": 0,
+        "failed": 0,
+        "failures": []
+      },
+      "extractionActive": true,
+      "canEdit": true,
+      "canPromote": true,
+      "canPromoteToProject": false,
+      "visibility": "owner_only"
+    },
+    "personalKnowledgeBeforeRestart": {
+      "scope": {
+        "kind": "personal",
+        "id": "u-4d2764a1513fea4ed7e071d4c0a05c5e"
+      },
+      "revision": 1,
+      "objects": [
+        {
+          "id": "act_00ff9308766d4af3a111f1137b81d2f5-o1",
+          "scope": {
+            "kind": "personal",
+            "id": "u-4d2764a1513fea4ed7e071d4c0a05c5e"
+          },
+          "kind": "project",
+          "name": "星河项目",
+          "aliases": [],
+          "createdBy": "model",
+          "claimCount": 1
+        }
+      ],
+      "claims": [
+        {
+          "id": "act_00ff9308766d4af3a111f1137b81d2f5-p",
+          "scope": {
+            "kind": "personal",
+            "id": "u-4d2764a1513fea4ed7e071d4c0a05c5e"
+          },
+          "kind": "decision",
+          "statement": "我们决定把星河项目的客户验收时间改到周四 15:00 到 16:00，并由用户主持。",
+          "status": "proposed",
+          "triState": "pending",
+          "confidence": 0.8,
+          "createdBy": "model",
+          "reviewedBy": null,
+          "supersedesClaimId": null,
+          "derivedFromClaimId": "clm_9c9cf128f77140c2b2923f47b2f5d20f",
+          "aboutObjectIds": [
+            "act_00ff9308766d4af3a111f1137b81d2f5-o1"
+          ],
+          "supportingCount": 1,
+          "contradictingCount": 0,
+          "createdAt": "2026-12-30T07:32:37.117Z",
+          "validFrom": "2026-12-30T07:32:37.117Z",
+          "notYetEffective": false,
+          "validUntil": null,
+          "expired": false,
+          "todoStatus": null,
+          "dueAt": null
+        }
+      ],
+      "edges": [
+        {
+          "id": "act_00ff9308766d4af3a111f1137b81d2f5-e1",
+          "src": {
+            "kind": "claim",
+            "id": "act_00ff9308766d4af3a111f1137b81d2f5-p"
+          },
+          "dst": {
+            "kind": "object",
+            "id": "act_00ff9308766d4af3a111f1137b81d2f5-o1"
+          },
+          "relation": "about",
+          "createdBy": "model"
+        }
+      ],
+      "replaced": []
+    },
+    "claimSourcesApi": {
+      "claim": {
+        "id": "clm_5f38ee7377d34f2fb41d52a726f1976e",
+        "scope": {
+          "kind": "chat_session",
+          "id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d"
+        },
+        "kind": "fact",
+        "statement": "用户因为客户周四上午临时有内部评审而推迟验收时间。",
+        "status": "proposed",
+        "triState": "pending",
+        "confidence": 0.8,
+        "createdBy": "model",
+        "reviewedBy": null,
+        "supersedesClaimId": null,
+        "derivedFromClaimId": null,
+        "aboutObjectIds": [
+          "obj_2dffb748a8d54ef4b60972593c369572"
+        ],
+        "supportingCount": 1,
+        "contradictingCount": 0,
+        "createdAt": "2026-12-30T07:32:37.011Z",
+        "validFrom": "2026-12-30T07:32:37.011Z",
+        "notYetEffective": false,
+        "validUntil": null,
+        "expired": false,
+        "todoStatus": null,
+        "dueAt": null
+      },
+      "evidence": [
+        {
+          "segmentId": "f44f5c53-d590-4d7d-ac62-e432435260cc",
+          "stance": "supporting",
+          "sourceKind": "chat_message",
+          "sourceRef": "f44f5c53-d590-4d7d-ac62-e432435260cc",
+          "excerpt": "因为客户周四上午临时有内部评审",
+          "locator": null,
+          "revoked": false
+        }
+      ],
+      "provenance": [
+        {
+          "at": "2026-12-30T07:32:37.011Z",
+          "actor": {
+            "kind": "system",
+            "id": "kg-extractor"
+          },
+          "action": "extract",
+          "pipelineVersion": "kg-extract@3"
+        }
+      ]
+    },
+    "dbExtractionDetail": {
+      "messages": [
+        {
+          "id": "f44f5c53-d590-4d7d-ac62-e432435260cc",
+          "author_kind": "human",
+          "agent_run_id": null,
+          "body_preview": "我们决定把星河项目的客户验收改到周四15:00到16:00，由我主持，因为客户周四上午临时有内部评审。",
+          "created_at": "2026-12-30T07:32:15.612Z"
+        },
+        {
+          "id": "7dfbc255-c308-4709-b30a-ee00bd241edd",
+          "author_kind": "agent",
+          "agent_run_id": "4a06f0d3-c8bb-48ba-9296-a98790a2e0eb",
+          "body_preview": "收到，已记录：星河项目客户验收会议调整至**周四 15:00-16:00**，您主持（因客户方周四上午有内部评审）。\n\n是否需要我为您生成相关通知或会议提醒？",
+          "created_at": "2026-12-30T07:32:53.902Z"
+        }
+      ],
+      "claims": [
+        {
+          "id": "clm_9c9cf128f77140c2b2923f47b2f5d20f",
+          "scope_kind": "chat_session",
+          "scope_id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d",
+          "claim_kind": "decision",
+          "statement": "我们决定把星河项目的客户验收时间改到周四 15:00 到 16:00，并由用户主持。",
+          "status": "proposed",
+          "created_by": "model",
+          "valid_from": "2026-12-30T07:32:37.011Z",
+          "valid_to": null,
+          "due_at": null,
+          "todo_state": null
+        },
+        {
+          "id": "clm_5f38ee7377d34f2fb41d52a726f1976e",
+          "scope_kind": "chat_session",
+          "scope_id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d",
+          "claim_kind": "fact",
+          "statement": "用户因为客户周四上午临时有内部评审而推迟验收时间。",
+          "status": "proposed",
+          "created_by": "model",
+          "valid_from": "2026-12-30T07:32:37.011Z",
+          "valid_to": null,
+          "due_at": null,
+          "todo_state": null
+        },
+        {
+          "id": "act_00ff9308766d4af3a111f1137b81d2f5-p",
+          "scope_kind": "personal",
+          "scope_id": "u-4d2764a1513fea4ed7e071d4c0a05c5e",
+          "claim_kind": "decision",
+          "statement": "我们决定把星河项目的客户验收时间改到周四 15:00 到 16:00，并由用户主持。",
+          "status": "proposed",
+          "created_by": "model",
+          "valid_from": "2026-12-30T07:32:37.117Z",
+          "valid_to": null,
+          "due_at": null,
+          "todo_state": null
+        },
+        {
+          "id": "clm_65720289f4d14be9ba218648fc48e948",
+          "scope_kind": "chat_session",
+          "scope_id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d",
+          "claim_kind": "decision",
+          "statement": "星河项目的客户验收会议改到周四 15:00 到 16:00，由我主持。",
+          "status": "proposed",
+          "created_by": "model",
+          "valid_from": "2026-12-30T07:33:08.633Z",
+          "valid_to": null,
+          "due_at": null,
+          "todo_state": null
+        }
+      ],
+      "objects": [
+        {
+          "id": "obj_2dffb748a8d54ef4b60972593c369572",
+          "scope_kind": "chat_session",
+          "scope_id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d",
+          "object_kind": "project",
+          "name": "星河项目",
+          "aliases": []
+        },
+        {
+          "id": "act_00ff9308766d4af3a111f1137b81d2f5-o1",
+          "scope_kind": "personal",
+          "scope_id": "u-4d2764a1513fea4ed7e071d4c0a05c5e",
+          "object_kind": "project",
+          "name": "星河项目",
+          "aliases": []
+        },
+        {
+          "id": "obj_ea838d05b48747e8a6ad825b058151f9",
+          "scope_kind": "chat_session",
+          "scope_id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d",
+          "object_kind": "organization",
+          "name": "客户",
+          "aliases": [
+            "客户方"
+          ]
+        },
+        {
+          "id": "obj_bbfaf18b1ac24a648c36635019a5a462",
+          "scope_kind": "chat_session",
+          "scope_id": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d",
+          "object_kind": "person",
+          "name": "我",
+          "aliases": [
+            "主持人",
+            "本条消息"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "id": "edg_914cf980ea394696b59aa2b0ae0897f5",
+          "scope_kind": "chat_session",
+          "src_kind": "claim",
+          "src_id": "clm_5f38ee7377d34f2fb41d52a726f1976e",
+          "relation": "about",
+          "dst_kind": "object",
+          "dst_id": "obj_2dffb748a8d54ef4b60972593c369572",
+          "status": "active",
+          "created_by": "model"
+        },
+        {
+          "id": "edg_4c55d307be394735a12cd86522769a4b",
+          "scope_kind": "chat_session",
+          "src_kind": "claim",
+          "src_id": "clm_9c9cf128f77140c2b2923f47b2f5d20f",
+          "relation": "about",
+          "dst_kind": "object",
+          "dst_id": "obj_2dffb748a8d54ef4b60972593c369572",
+          "status": "active",
+          "created_by": "model"
+        },
+        {
+          "id": "act_00ff9308766d4af3a111f1137b81d2f5-d",
+          "scope_kind": "personal",
+          "src_kind": "claim",
+          "src_id": "act_00ff9308766d4af3a111f1137b81d2f5-p",
+          "relation": "derived_from",
+          "dst_kind": "claim",
+          "dst_id": "clm_9c9cf128f77140c2b2923f47b2f5d20f",
+          "status": "active",
+          "created_by": "model"
+        },
+        {
+          "id": "act_00ff9308766d4af3a111f1137b81d2f5-e1",
+          "scope_kind": "personal",
+          "src_kind": "claim",
+          "src_id": "act_00ff9308766d4af3a111f1137b81d2f5-p",
+          "relation": "about",
+          "dst_kind": "object",
+          "dst_id": "act_00ff9308766d4af3a111f1137b81d2f5-o1",
+          "status": "active",
+          "created_by": "model"
+        },
+        {
+          "id": "edg_1ed952b0f6944401a57ee32b96a94cb8",
+          "scope_kind": "chat_session",
+          "src_kind": "claim",
+          "src_id": "clm_65720289f4d14be9ba218648fc48e948",
+          "relation": "about",
+          "dst_kind": "object",
+          "dst_id": "obj_ea838d05b48747e8a6ad825b058151f9",
+          "status": "active",
+          "created_by": "model"
+        },
+        {
+          "id": "edg_73617cc96e954024bab95f7d81e2a17b",
+          "scope_kind": "chat_session",
+          "src_kind": "claim",
+          "src_id": "clm_65720289f4d14be9ba218648fc48e948",
+          "relation": "about",
+          "dst_kind": "object",
+          "dst_id": "obj_2dffb748a8d54ef4b60972593c369572",
+          "status": "active",
+          "created_by": "model"
+        },
+        {
+          "id": "edg_2923cb8245f44ec592d472ac8521e206",
+          "scope_kind": "chat_session",
+          "src_kind": "claim",
+          "src_id": "clm_65720289f4d14be9ba218648fc48e948",
+          "relation": "decided_by",
+          "dst_kind": "object",
+          "dst_id": "obj_bbfaf18b1ac24a648c36635019a5a462",
+          "status": "active",
+          "created_by": "model"
+        }
+      ],
+      "messageEvidence": [
+        {
+          "claim_id": "clm_9c9cf128f77140c2b2923f47b2f5d20f",
+          "message_id": "f44f5c53-d590-4d7d-ac62-e432435260cc",
+          "stance": "supporting",
+          "excerpt": "我们决定把星河项目的客户验收改到周四15:00到16:00，由我主持，因为客户周四上午临时有内部评审。"
+        },
+        {
+          "claim_id": "clm_5f38ee7377d34f2fb41d52a726f1976e",
+          "message_id": "f44f5c53-d590-4d7d-ac62-e432435260cc",
+          "stance": "supporting",
+          "excerpt": "因为客户周四上午临时有内部评审"
+        },
+        {
+          "claim_id": "act_00ff9308766d4af3a111f1137b81d2f5-p",
+          "message_id": "f44f5c53-d590-4d7d-ac62-e432435260cc",
+          "stance": "supporting",
+          "excerpt": "我们决定把星河项目的客户验收改到周四15:00到16:00，由我主持，因为客户周四上午临时有内部评审。"
+        },
+        {
+          "claim_id": "clm_65720289f4d14be9ba218648fc48e948",
+          "message_id": "7dfbc255-c308-4709-b30a-ee00bd241edd",
+          "stance": "supporting",
+          "excerpt": "收到，已记录：星河项目客户验收会议调整至**周四 15:00-16:00**，您主持（因客户方周四上午有内部评审）。\n\n是否需要我为您生成相关通知或会议提醒？"
+        }
+      ]
+    }
+  },
+  "step4_originBacklink": {
+    "brainOverviewThreads": [
+      {
+        "threadId": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d",
+        "projectId": null,
+        "title": "星河项目验收时间定于周四",
+        "lastActivityAt": "2026-12-30T07:32:13.960Z",
+        "claims": 3,
+        "pending": 3,
+        "confirmed": 0,
+        "conflict": 0,
+        "objects": 3
+      }
+    ],
+    "brainOverviewPersonalOrigins": [
+      {
+        "personalClaimId": "act_00ff9308766d4af3a111f1137b81d2f5-p",
+        "sourceClaimId": "clm_9c9cf128f77140c2b2923f47b2f5d20f",
+        "threadId": "thr-a781a46d-c598-40d2-80a3-6692db75cd5d",
+        "projectId": null,
+        "saidAt": "2026-12-30T07:32:15.612Z",
+        "autoCopied": true,
+        "threadTitle": "星河项目验收时间定于周四"
+      }
+    ],
+    "backlinkVerification": {
+      "brainPersonalClaimsCount": 1,
+      "originLinksRenderedCount": 2,
+      "clickedOriginHref": "/chat/thr-a781a46d-c598-40d2-80a3-6692db75cd5d?memory=clm_9c9cf128f77140c2b2923f47b2f5d20f",
+      "navigatedUrl": "http://127.0.0.1:3100/chat/thr-a781a46d-c598-40d2-80a3-6692db75cd5d?memory=clm_9c9cf128f77140c2b2923f47b2f5d20f",
+      "sourceDrawerOpened": true,
+      "sourceDrawerStatement": "我们决定把星河项目的客户验收时间改到周四 15:00 到 16:00，并由用户主持。",
+      "sourceDrawerExcerpt": "证据摘录\n支持\n对话消息\n\n我们决定把星河项目的客户验收改到周四15:00到16:00，由我主持，因为客户周四上午临时有内部评审。\n\n跳到原消息"
+    }
+  },
+  "step5_vectorRegistrationAndWrites": {
+    "vectorDbAudit": {
+      "pgvectorExtension": [
+        {
+          "extname": "vector",
+          "extversion": "0.8.1"
+        }
+      ],
+      "registeredEmbeddingModels": [],
+      "kgEmbeddingOutboxRows": [],
+      "objectEmbeddingsCount": 0,
+      "segmentEmbeddingsCount": 0,
+      "hnswIndexes": []
+    },
+    "directEmbeddingProbe": {
+      "httpStatus": 400,
+      "ok": false,
+      "model": null,
+      "modelVersion": null,
+      "vectorDimensions": null,
+      "errorBody": {
+        "error": "invalid_embedding_input"
+      }
+    }
+  },
+  "step6_apacheAgeStatus": {
+    "availableExtensions": [
+      {
+        "name": "vector",
+        "default_version": "0.8.1",
+        "installed_version": "0.8.1"
+      }
+    ],
+    "installedExtensions": [
+      {
+        "extname": "plpgsql",
+        "extversion": "1.0"
+      },
+      {
+        "extname": "vector",
+        "extversion": "0.8.1"
+      }
+    ],
+    "agCatalogPresent": false,
+    "kgGraphNeighborsProbe": {
+      "threw": true,
+      "sqlState": "55000",
+      "message": "KG_GRAPH_UNAVAILABLE: Apache AGE is not installed in this database"
+    }
+  },
+  "step7_postRestartRecall": {
+    "personalClaimsCountAfterRestart": 1,
+    "recallEntityQuery": {
+      "label": "entity-query",
+      "question": "星河项目的客户验收改到周四几点了？由谁主持、为什么改期？",
+      "recallThreadId": "thr-0bdfb845-9a31-4cac-9fa1-73cd5bf1d940",
+      "elapsedMs": 35384,
+      "answerText": "根据您提供的背景材料：\n\n时间：周四 15:00 到 16:00（即下午3点到4点）\n主持人：由用户主持\n\n关于为什么改期：现有资料中未提供改期的具体原因。",
+      "turnMemoryApi": {
+        "messageId": "cc58c24e-22ef-4a96-9e14-9660deb37385",
+        "captured": [],
+        "pending": true,
+        "prompt": null,
+        "supersede": null,
+        "recalled": [
+          {
+            "claimId": "clm_65720289f4d14be9ba218648fc48e948",
+            "statement": "星河项目的客户验收会议改到周四 15:00 到 16:00，由我主持。",
+            "kind": "decision",
+            "triState": "pending",
+            "scope": "personal",
+            "saidAt": "2026-12-30T07:32:53.902Z",
+            "channels": [
+              "fts"
+            ],
+            "retrievalReasons": [
+              "recall"
+            ],
+            "score": 0.016393742622950822,
+            "graphPath": null
+          },
+          {
+            "claimId": "act_00ff9308766d4af3a111f1137b81d2f5-p",
+            "statement": "我们决定把星河项目的客户验收时间改到周四 15:00 到 16:00，并由用户主持。",
+            "kind": "decision",
+            "triState": "pending",
+            "scope": "personal",
+            "saidAt": "2026-12-30T07:32:15.612Z",
+            "channels": [
+              "fts"
+            ],
+            "retrievalReasons": [
+              "recall"
+            ],
+            "score": 0.016393742622950822,
+            "graphPath": null
+          }
+        ],
+        "recallDegraded": true,
+        "degradedChannels": [
+          "graph",
+          "vector"
+        ],
+        "cited": [],
+        "canCorrect": true
+      },
+      "dbTurnRecalls": [
+        {
+          "run_id": "5bcfdbbf-dcd2-443e-872e-d65569e5ed8f",
+          "thread_id": "thr-0bdfb845-9a31-4cac-9fa1-73cd5bf1d940",
+          "items": [
+            {
+              "score": 0.016393742622950822,
+              "claimId": "clm_65720289f4d14be9ba218648fc48e948",
+              "channels": [
+                "fts"
+              ],
+              "graphPath": null,
+              "retrievalReasons": [
+                "recall"
+              ]
+            },
+            {
+              "score": 0.016393742622950822,
+              "claimId": "act_00ff9308766d4af3a111f1137b81d2f5-p",
+              "channels": [
+                "fts"
+              ],
+              "graphPath": null,
+              "retrievalReasons": [
+                "recall"
+              ]
+            }
+          ],
+          "graph_degraded": true,
+          "degraded_channels": [
+            "graph",
+            "vector"
+          ],
+          "created_at": "2026-12-30T07:34:01.275Z"
+        }
+      ],
+      "uiObservation": {
+        "footerVisible": true,
+        "citationChipsCount": 0,
+        "degradedVisibleCompact": false,
+        "degradedTextCompact": null,
+        "expandedDegradedText": "部分记忆未能完成检索（关联和相似）。"
+      }
+    },
+    "recallSynonymQuery": {
+      "label": "synonym-query",
+      "question": "这礼拜四下午那场甲方交付确认会是谁负责盯的？",
+      "recallThreadId": "thr-65640a32-e110-44c4-99dc-fa5f1703e663",
+      "elapsedMs": 24343,
+      "answerText": "根据「AI 记下的」记忆记录，周四下午 15:00 到 16:00 的星河项目客户验收会（甲方交付确认会）是由用户主持。\n\n这意味着该场次会议的主持人/负责人是您本人。",
+      "turnMemoryApi": {
+        "messageId": "f007754e-3b21-4716-a700-599fba745bc7",
+        "captured": [],
+        "pending": true,
+        "prompt": null,
+        "supersede": null,
+        "recalled": [
+          {
+            "claimId": "act_00ff9308766d4af3a111f1137b81d2f5-p",
+            "statement": "我们决定把星河项目的客户验收时间改到周四 15:00 到 16:00，并由用户主持。",
+            "kind": "decision",
+            "triState": "pending",
+            "scope": "personal",
+            "saidAt": "2026-12-30T07:32:15.612Z",
+            "channels": [
+              "claim"
+            ],
+            "retrievalReasons": [
+              "recall"
+            ],
+            "score": 0,
+            "graphPath": null
+          }
+        ],
+        "recallDegraded": true,
+        "degradedChannels": [
+          "vector"
+        ],
+        "cited": [
+          "act_00ff9308766d4af3a111f1137b81d2f5-p"
+        ],
+        "canCorrect": true
+      },
+      "dbTurnRecalls": [
+        {
+          "run_id": "8b8d2feb-fc04-441d-a360-c88f2b7d5dd8",
+          "thread_id": "thr-65640a32-e110-44c4-99dc-fa5f1703e663",
+          "items": [
+            {
+              "score": 0,
+              "claimId": "act_00ff9308766d4af3a111f1137b81d2f5-p",
+              "channels": [
+                "claim"
+              ],
+              "graphPath": null,
+              "retrievalReasons": [
+                "recall"
+              ]
+            }
+          ],
+          "graph_degraded": true,
+          "degraded_channels": [
+            "vector"
+          ],
+          "created_at": "2026-12-30T07:34:41.517Z"
+        }
+      ],
+      "uiObservation": {
+        "footerVisible": true,
+        "citationChipsCount": 3,
+        "degradedVisibleCompact": true,
+        "degradedTextCompact": "本次回答可能缺少部分背景。请补充相关信息后重试。",
+        "expandedDegradedText": "部分记忆未能完成检索（相似）。"
+      }
+    }
+  },
+  "apiKgLogExcerpt": [
+    "2026-12-30T07:32:37.151Z {\"level\":\"info\",\"msg\":\"kg extraction tick\",\"traceId\":\"kg-extraction\",\"processed\":1,\"written\":1,\"empty\":0,\"skipped\":0,\"failed\":0}",
+    "2026-12-30T07:33:08.662Z {\"level\":\"info\",\"msg\":\"kg extraction tick\",\"traceId\":\"kg-extraction\",\"processed\":1,\"written\":1,\"empty\":0,\"skipped\":0,\"failed\":0}",
+    "2026-12-30T07:34:01.126Z {\"level\":\"error\",\"msg\":\"knowledge recall graph channel unavailable, continuing without it\",\"traceId\":\"af14f243-4703-46df-bc0c-7f6ba8918795\",\"detail\":{\"raw\":\"KG_GRAPH_UNAVAILABLE: Apache AGE is not installed in this database\"}}",
+    "2026-12-30T07:34:01.250Z {\"level\":\"error\",\"msg\":\"knowledge recall vector channel unavailable, continuing with text and graph only\",\"traceId\":\"96e79352-076b-4366-a44e-92398a05e066\",\"detail\":{\"threadId\":\"thr-0bdfb845-9a31-4cac-9fa1-73cd5bf1d940\",\"code\":\"embedding_unavailable\"}}",
+    "2026-12-30T07:34:07.141Z {\"level\":\"info\",\"msg\":\"kg extraction empty\",\"traceId\":\"kg-extraction\",\"orgId\":\"org-c531a66de5fd292b\",\"messageId\":\"496112c6-3ffb-41fa-be32-fe5f618bebe4\",\"threadId\":\"thr-0bdfb845-9a31-4cac-9fa1-73cd5bf1d940\",\"reason\":\"no_candidates\",\"authorKind\":\"human\",\"pipelineVersion\":\"kg-extract@3\",\"entities\":0,\"claims\":0}",
+    "2026-12-30T07:34:07.191Z {\"level\":\"info\",\"msg\":\"kg extraction tick\",\"traceId\":\"kg-extraction\",\"processed\":1,\"written\":0,\"empty\":1,\"skipped\":0,\"failed\":0}",
+    "2026-12-30T07:34:40.804Z {\"level\":\"info\",\"msg\":\"kg extraction tick\",\"traceId\":\"kg-extraction\",\"processed\":1,\"written\":1,\"empty\":0,\"skipped\":0,\"failed\":0}",
+    "2026-12-30T07:34:41.514Z {\"level\":\"error\",\"msg\":\"knowledge recall vector channel unavailable, continuing with text and graph only\",\"traceId\":\"3da506d7-5bdc-4d58-92b1-6967a06fc654\",\"detail\":{\"threadId\":\"thr-65640a32-e110-44c4-99dc-fa5f1703e663\",\"code\":\"embedding_unavailable\"}}",
+    "2026-12-30T07:34:42.567Z {\"level\":\"info\",\"msg\":\"kg extraction skipped: not worth remembering\",\"traceId\":\"kg-extraction\",\"orgId\":\"org-c531a66de5fd292b\",\"messageId\":\"f5b8a448-8061-4031-8166-ed8a485102d9\",\"threadId\":\"thr-65640a32-e110-44c4-99dc-fa5f1703e663\",\"reason\":\"pure_question\",\"authorKind\":\"human\",\"modelCallSaved\":true}",
+    "2026-12-30T07:34:42.596Z {\"level\":\"info\",\"msg\":\"kg extraction tick\",\"traceId\":\"kg-extraction\",\"processed\":1,\"written\":0,\"empty\":0,\"skipped\":1,\"failed\":0}"
+  ]
+}
