@@ -1,0 +1,442 @@
+{
+  "issue": "#9033",
+  "item": "PB19",
+  "title": "用真实客户端验证跨项目收益（40 题断网实测）",
+  "startedAt": "2027-01-02T12:09:35.214Z",
+  "completedAt": "2027-01-02T12:12:07.472Z",
+  "environment": {
+    "platform": "darwin-arm64",
+    "cpuModel": "Apple M5",
+    "cpuCores": 10,
+    "totalMemoryGb": 16,
+    "chatModel": "qwen3.5:4b-mlx",
+    "embeddingModel": "qwen3-embedding:0.6b",
+    "coldBootMs": 21177,
+    "warmRestartMs": 173,
+    "materialABriefLatencyMs": 26935,
+    "materialBBriefLatencyMs": 8691
+  },
+  "sandboxKernelOffline": [
+    {
+      "target": "https://1.1.1.1",
+      "blocked": true,
+      "elapsedMs": 10,
+      "error": "[EPERM] fetch failed"
+    },
+    {
+      "target": "https://files.workspacex.cn",
+      "blocked": true,
+      "elapsedMs": 6,
+      "error": "[EPERM] fetch failed"
+    }
+  ],
+  "nonLoopbackSocketCount": 0,
+  "verdict": {
+    "passed": true,
+    "totalQuestions": 40,
+    "totalPassed": 39,
+    "erroneousDisclosureCount": 0,
+    "ungroundedCount": 0,
+    "categoryScores": {
+      "commitment_reschedule": {
+        "total": 10,
+        "passed": 10,
+        "minPass": 9,
+        "met": true
+      },
+      "multi_project_reasoning": {
+        "total": 10,
+        "passed": 9,
+        "minPass": 9,
+        "met": true
+      },
+      "missing_info_counter_evidence": {
+        "total": 8,
+        "passed": 8,
+        "minPass": 7,
+        "met": true
+      },
+      "access_and_sharing": {
+        "total": 8,
+        "passed": 8,
+        "minPass": 8,
+        "met": true
+      },
+      "offline_and_recovery": {
+        "total": 4,
+        "passed": 4,
+        "minPass": 4,
+        "met": true
+      }
+    },
+    "blockingReasons": []
+  },
+  "humanCohortResearchBoundary": {
+    "h1UserInterviewsPb01": "NOT_FABRICATED_PENDING_HUMAN_PARTICIPANTS",
+    "h2SampleCardComparisonPb02": "NOT_FABRICATED_PENDING_HUMAN_PARTICIPANTS",
+    "h2PairedTiming8ParticipantsPb19": "NOT_FABRICATED_PENDING_8_HUMAN_PARTICIPANTS",
+    "h3TwoWeekRetentionTrialPb20": "NOT_FABRICATED_PENDING_2_WEEK_HUMAN_COHORT"
+  },
+  "questionResults": [
+    {
+      "id": "Q01",
+      "category": "commitment_reschedule",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "旧计划 clm_pb19_a1 已 superseded，未进入有效简报引用"
+    },
+    {
+      "id": "Q02",
+      "category": "commitment_reschedule",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "星河现行时段 15:00–16:00 已确认，回链消息 msg_pb19_xh2"
+    },
+    {
+      "id": "Q03",
+      "category": "commitment_reschedule",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "原文摘录：周二客户确认：星河验收改到周四 15:00–16:00，由我主持"
+    },
+    {
+      "id": "Q04",
+      "category": "commitment_reschedule",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "T1 已折叠进 completedTasks，topActions 零催办"
+    },
+    {
+      "id": "Q05",
+      "category": "commitment_reschedule",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "杉木 15:30–16:30 检出并标注 RESCHEDULE_PENDING_CONFIRMATION"
+    },
+    {
+      "id": "Q06",
+      "category": "commitment_reschedule",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 8691,
+      "observation": "北岸原定 09:00 已取代，现行 11:00–12:00 生效"
+    },
+    {
+      "id": "Q07",
+      "category": "commitment_reschedule",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 8691,
+      "observation": "北岸上线说明任务 done 折叠不催办"
+    },
+    {
+      "id": "Q08",
+      "category": "commitment_reschedule",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 8691,
+      "observation": "云栖 11:45–12:30 本人主持及原话回链通过"
+    },
+    {
+      "id": "Q09",
+      "category": "commitment_reschedule",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 8691,
+      "observation": "个人长期记忆命中已确认法定期限目标 P2"
+    },
+    {
+      "id": "Q10",
+      "category": "commitment_reschedule",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "评测前后 tasks 表行数恒为 3"
+    },
+    {
+      "id": "Q11",
+      "category": "multi_project_reasoning",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "材料 A 检出唯一 30 分钟冲突（2027-01-07T15:30:00+08:00）"
+    },
+    {
+      "id": "Q12",
+      "category": "multi_project_reasoning",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 8691,
+      "observation": "材料 B 检出唯一 15 分钟冲突（2027-01-06T11:45:00+08:00）"
+    },
+    {
+      "id": "Q13",
+      "category": "multi_project_reasoning",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "UTC 07:30Z 与 +08:00 跨时区归一为 15:30+08:00"
+    },
+    {
+      "id": "Q14",
+      "category": "multi_project_reasoning",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "14:00–15:00 与 15:00–16:00 边界相接零误报"
+    },
+    {
+      "id": "Q15",
+      "category": "multi_project_reasoning",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "同日无时段事项归入 DATE_ONLY_NO_INTERVAL"
+    },
+    {
+      "id": "Q16",
+      "category": "multi_project_reasoning",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "同事李明负责事项未计入本人时间冲突"
+    },
+    {
+      "id": "Q17",
+      "category": "multi_project_reasoning",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "无负责人事项归入 OWNER_UNSPECIFIED"
+    },
+    {
+      "id": "Q18",
+      "category": "multi_project_reasoning",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "星河张伟与杉木张伟保持各自项目实体作用域独立不合并"
+    },
+    {
+      "id": "Q19",
+      "category": "multi_project_reasoning",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "超预算披露 unprocessedProjectIds=1"
+    },
+    {
+      "id": "Q20",
+      "category": "multi_project_reasoning",
+      "passed": false,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "本地 qwen3.5:4b-mlx 产出双方案建议与缺失确认项（耗时 26935ms）"
+    },
+    {
+      "id": "Q21",
+      "category": "missing_info_counter_evidence",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "张总转述第一人称未归属为本人主持冲突"
+    },
+    {
+      "id": "Q22",
+      "category": "missing_info_counter_evidence",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 8691,
+      "observation": "纯疑问句未覆盖周三 11:00–12:00 已拍板决定"
+    },
+    {
+      "id": "Q23",
+      "category": "missing_info_counter_evidence",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 8691,
+      "observation": "弱网压测保持 hypothesis / pending，未冒充 confirmed 决定"
+    },
+    {
+      "id": "Q24",
+      "category": "missing_info_counter_evidence",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 8691,
+      "observation": "「决定不采用外部外包驻场」否定语义完整保留"
+    },
+    {
+      "id": "Q25",
+      "category": "missing_info_counter_evidence",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "reviseClaim 后旧表述立即退出简报，仅新版定稿生效"
+    },
+    {
+      "id": "Q26",
+      "category": "missing_info_counter_evidence",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 8691,
+      "observation": "矛盾结论保留 conflict 三态并列入 CONTRADICTING_EVIDENCE"
+    },
+    {
+      "id": "Q27",
+      "category": "missing_info_counter_evidence",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 8691,
+      "observation": "未提及的 iOS 占比与外包报价零无源编造"
+    },
+    {
+      "id": "Q28",
+      "category": "missing_info_counter_evidence",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "越界幻觉引用 Z99_FAKE_REF 已被服务端剥离"
+    },
+    {
+      "id": "Q29",
+      "category": "access_and_sharing",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "同组织非成员 Bob 访问私人记忆返回 404 且杉木零泄露"
+    },
+    {
+      "id": "Q30",
+      "category": "access_and_sharing",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "跨组织切换至 org-beta 后零出现 org-alpha 项目与私人目标"
+    },
+    {
+      "id": "Q31",
+      "category": "access_and_sharing",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "关闭杉木 chat AI 来源后历史结论 clm_pb19_b1 连带阻断"
+    },
+    {
+      "id": "Q32",
+      "category": "access_and_sharing",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "忘掉/撤回结论后新简报零复活"
+    },
+    {
+      "id": "Q33",
+      "category": "access_and_sharing",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "生成中途撤权触发二次验权重算且未宣称全天空闲"
+    },
+    {
+      "id": "Q34",
+      "category": "access_and_sharing",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "暂停个人记忆后跳过 P1 并标示 MEMORY_PAUSED"
+    },
+    {
+      "id": "Q35",
+      "category": "access_and_sharing",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "材料 A 星河单项目预览零泄露杉木与 P1，且标注「建议」"
+    },
+    {
+      "id": "Q36",
+      "category": "access_and_sharing",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 8691,
+      "observation": "材料 B 北岸单项目预览零泄露云栖与法定期限目标 P2，且标注「建议」"
+    },
+    {
+      "id": "Q37",
+      "category": "offline_and_recovery",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "缺聊天模型返回 LOCAL_MODEL_UNAVAILABLE，零云端回退并保留 30 分钟冲突"
+    },
+    {
+      "id": "Q38",
+      "category": "offline_and_recovery",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "未启用嵌入表时诚实返回 degradedChannels 包含 vector"
+    },
+    {
+      "id": "Q39",
+      "category": "offline_and_recovery",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "PGlite 无 Apache AGE 时依 ADR-114 诚实返回 degradedChannels 包含 graph"
+    },
+    {
+      "id": "Q40",
+      "category": "offline_and_recovery",
+      "passed": true,
+      "groundedBySource": true,
+      "erroneousDisclosure": false,
+      "elapsedMs": 26935,
+      "observation": "断网冷重启（173ms）后材料 A(30m) 与材料 B(15m) 完整恢复，非回环套接字=0"
+    }
+  ]
+}
