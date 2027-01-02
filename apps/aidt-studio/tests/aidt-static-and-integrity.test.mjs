@@ -178,8 +178,12 @@ test('Step 05 keeps managed voice transcripts out of local image and 3D jobs', (
   assert.match(main, /function prototypeRequiresUpload\(\): boolean \{\s*return hasWorkspacePrototypes\(projectGroup\) \|\| engineStatus\.mode === 'cloud-web' \|\| getActiveAidtCloudPayload\(\)\?\.modelId === 'workspacex-cloud';/);
   assert.equal(main.match(/const uploadOnly = prototypeRequiresUpload\(\);/g)?.length, 2, 'both the task list and the prototype controls must use the same rule');
   const submit = main.slice(main.indexOf('async function submitStepMessage('), main.indexOf('// Optimistic UI: clear composer'));
-  assert.match(submit, /const localPrototype = stepIndex === 4 && !prototypeRequiresUpload\(\);/);
-  assert.equal(submit.match(/if \(\s*localPrototype &&/g)?.length, 3, 'storyboard, 3D and picture generation are all gated');
+  assert.match(submit, /const drawing = stepIndex === 4 && !stagedImgs.length && !workshop.steps\[4\].confirmed && !prototypeRequiresUpload\(\)\s*\? prototypeDrawingRequest\(msg, workshop.steps\[4\].prototypeScenario\) : undefined;/);
+  const gated = submit.match(/if \(drawing\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+  for (const job of ['storyboard.redraw(', 'triggerStep5FormaGenerate(', 'triggerStep5SdGenerate(']) {
+    assert.ok(gated.includes(job), job + ' must require a local drawing command');
+    assert.equal(submit.split(job).length, 2, job + ' must have no ungated invocation');
+  }
   assert.match(main, /request: runStepAction/);
   assert.match(readStudioText('web/prototypeStudio.ts'), /await host.request\(4, \{ action: 'upload_prototype_image', dataUrl, note: [^}]+\}, \[6\]\)/);
 });

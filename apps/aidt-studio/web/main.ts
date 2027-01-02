@@ -2,6 +2,8 @@ import { questionPanel } from './personaQuestion';
 import { appendQuestionPreview, collapsePersonaBlanks, personaSource, sharedPersonaContext } from './personaCards';
 import { workshopProgress } from './workshopProgress';
 import { revealTopicAnswer, topicChoices, topicFeedbackKey } from './topicChoices';
+import { appendStepRevisions, syncRevisionCards } from './stepRevision';
+import { prototypeDrawingRequest } from './prototypeChat';
 import { researchSubtasks, discoveryUnlocked, researchHistory } from './researchGuidance';
 import { bindComposerDictation, pttState } from './composerDictation';
 import { appendSpeech, InlineTranscript } from './inlineTranscript';
@@ -3116,9 +3118,10 @@ function mountArtifactIframes() {
     const prototype = idx === 6 ? workshop!.steps[4] : undefined;
     const selection = prototype ? `${prototype.selectedPrototypeId}:${prototype.selectedForma3dId}` : '';
     const srcHash = `${editable ? '1' : '0'}:${selection}:${html.length}:${html.slice(0, 64)}:${html.slice(-64)}`;
-    // Equal-length revisions of a question can share both ends of the HTML.
+    // Equal-length revisions can share both ends of the HTML.
     const frameMarkup = () => html.replaceAll('contenteditable="true"', `contenteditable="${editable}"`);
-    if (frame.dataset.srcHash !== srcHash || (idx >= 1 && idx <= 4 && !frame.srcdoc.endsWith(frameMarkup()))) {
+    const checkRevision = (idx >= 1 && idx <= 4) || (!editable && idx >= 6);
+    if (frame.dataset.srcHash !== srcHash || (checkRevision && !frame.srcdoc.endsWith(frameMarkup()))) {
       frame.dataset.srcHash = srcHash;
       const markup = frameMarkup();
       const loading = t('正在更新 HMW 问题卡…', 'Updating HMW card…');
@@ -4628,7 +4631,7 @@ function renderStage() {
     `;
     notesSlot.append(aiDiv);
   }
-  if (idx === 2 && st.hmwOriginal && !st.notes.at(-1)?.guideOnly) researchHistory(notesSlot, st);
+  if (idx === 2 && st.hmwOriginal && !st.notes.at(-1)?.guideOnly) researchHistory(notesSlot, st, st.notes.length > priorNoteCount);
   else if (priorNoteCount && idx !== 0) collapseEarlierTurns(notesSlot, priorNoteCount);
   if (pendingUserMessage && pendingUserMessage.stepIndex === idx) {
     const optBubble = document.createElement('p');
@@ -4962,6 +4965,8 @@ function renderStage() {
     sendBtn.disabled = true;
   }
 
+  appendStepRevisions(notesSlot, input, idx, st, () =>
+    workshop?.steps[idx] === st && page === idx && !busy && !composerAudioBusy && pttState === 'idle');
   const releaseToolbar = bindComposerToolbar(appEl);
   const releaseDictation = bindComposerDictation(appEl, input, {
     busy: () => busy,
@@ -5052,9 +5057,10 @@ function renderStage() {
 
   const conv = appEl.querySelector('#conversation') as HTMLElement;
   const convSig = `${idx}:${st.notes?.length || 0}:${pendingUserMessage ? 1 : 0}`;
-  if (idx === 0 && prevScroll?.sig !== convSig && notesSlot.lastElementChild) {
-    const choice = pendingUserMessage || st.notes.at(-1)?.guideOnly ? null : guideSlot.querySelector('[data-pick-candidate]');
-    revealTopicAnswer(conv, notesSlot.lastElementChild, choice);
+  const answer = notesSlot.lastElementChild;
+  if (answer && prevScroll?.sig !== convSig && (idx === 0 || (prevScroll && answer.matches('.turn')))) {
+    const choice = idx !== 0 || pendingUserMessage || st.notes.at(-1)?.guideOnly ? null : guideSlot.querySelector('[data-pick-candidate]');
+    revealTopicAnswer(conv, answer, choice);
   } else if (shouldScrollConvToBottom) {
     conv.scrollTop = conv.scrollHeight;
   } else if (!prevScroll) {
@@ -7984,46 +7990,21 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     input.focus();
     return;
   }
-  // A mention of a UI or frame in a transcript must not dispatch an unsupported image job.
-  const localPrototype = stepIndex === 4 && !prototypeRequiresUpload();
-  // In Step 05, if Storyboard mode is active and user asks to tweak a specific frame (e.g. "第2格改成暖光"), regenerate that frame!
-  if (
-    localPrototype &&
-    workshop.steps[4]?.prototypeScenario === 'storyboard' &&
-    !/^(原型用途|展示图说明)[:：]/.test(msg)
-  ) {
-    const match = msg.match(/(?:第|frame\s*)(1[0-2]|[1-9])(?!\d)/i);
-    if (match) {
-      const fIdx = Math.max(0, Number(match[1]) - 1);
-      const frames = workshop.steps[4].storyboardFrames || [];
-      if (!frames[fIdx]) return showToast(t('请选择已有的分镜。', 'Choose an existing frame.'), 'warn');
-      if (drawingBlocked()) return showToast(drawingStatusLabel(), 'warn');
-      input.value = '';
-      await storyboard.redraw(fIdx, msg);
-      return;
+  const drawing = stepIndex === 4 && !stagedImgs.length && !workshop.steps[4].confirmed && !prototypeRequiresUpload()
+    ? prototypeDrawingRequest(msg, workshop.steps[4].prototypeScenario) : undefined;
+  if (drawing) {
+    if (drawing.kind === 'frame' && !workshop.steps[4].storyboardFrames?.[drawing.index]) {
+      return showToast(t('请选择已有的分镜。', 'Choose an existing frame.'), 'warn');
     }
-  }
-  // In Step 05, if 3D Forma mode is active and user asks to iterate 3D visuals via chat, directly invoke Forma 3D!
-  if (
-    localPrototype &&
-    workshop.steps[4]?.prototypeScenario === '3d-forma' &&
-    !/^(原型用途|展示图说明)[:：]/.test(msg)
-  ) {
-    input.value = '';
-    await triggerStep5FormaGenerate(msg, selectedSand3dTemplateId, '');
-    return;
-  }
-  // In Step 05, if user asks to generate or iterate prototype visuals via chat, directly invoke local SD 1.5 + LCM!
-  if (
-    localPrototype &&
-    /(sd|生成|画|原型图|界面|风格|配色|再来一版|重新|改成|换成|加上|修改|优化|分镜|故事板|generate|redraw|style|sketch|mockup)/i.test(msg)
-  ) {
-    if (drawingBlocked()) return showToast(drawingStatusLabel(), 'warn');
+    if ((drawing.kind !== 'forma' && drawingBlocked()) || (drawing.kind === 'image' && !imageStatus.flux2Ready)) {
+      return showToast(drawingStatusLabel(), 'warn');
+    }
     input.value = '';
     composerDrafts[stepIndex] = '';
-    await triggerStep5SdGenerate(msg);
-    const nextInput = document.getElementById('chat-input') as HTMLTextAreaElement | null;
-    nextInput?.focus();
+    if (drawing.kind === 'frame') await storyboard.redraw(drawing.index, msg);
+    else if (drawing.kind === 'forma') await triggerStep5FormaGenerate(msg, selectedSand3dTemplateId, '');
+    else await triggerStep5SdGenerate(msg);
+    document.getElementById('chat-input')?.focus();
     return;
   }
   // Optimistic UI: clear composer immediately and render the sent user bubble + AI loading indicator
@@ -8100,24 +8081,12 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
       res = startRes as { workshop: Workshop; reply?: string; generateDiscoveryCard?: boolean };
     }
     if (workshop?.id !== ownerId) return;
+    const previous = workshop;
     workshop = res.workshop;
     succeeded = true;
-    const guideOnly = workshop.steps[stepIndex].notes?.at(-1)?.guideOnly;
-    if (!guideOnly && stepIndex === 5 && !workshop.steps[5].confirmed) {
-      const st = workshop.steps[5];
-      if (testProgress(st).complete && !iterationMatches(st, workshop.artifacts.saved[9])) {
-        // Chat has already saved the improvement. Keep that receipt intact if the card sync fails.
-        const { drafts, saved } = workshop.artifacts;
-        const synced = await postMaterializedArtifacts({ ...workshop, artifacts: { drafts: [...drafts], saved: [...saved] } }, 5, [9]);
-        if (workshop?.id !== ownerId || synced.id !== ownerId) return;
-        verifyIteration(st, synced.artifacts.saved[9]);
-        verifyIteration(synced.steps[5], synced.artifacts.saved[9]);
-        workshop = synced;
-      }
-    }
-    if (!guideOnly && res.generateDiscoveryCard) {
-      await syncMaterializedArtifacts(1, [2]);
-    }
+    const synced = await syncRevisionCards(previous, workshop, stepIndex, postMaterializedArtifacts, res.generateDiscoveryCard);
+    if (workshop?.id !== ownerId || synced.id !== ownerId) return;
+    workshop = synced;
     if (canNarrate() && res.reply && (opts?.fromVoice || autoSpeakReplies) && !document.getElementById('activity-timer-overlay')) {
       void voiceController.speakText(res.reply, facilitatorSpeechSpeed);
     }

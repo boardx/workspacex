@@ -1,5 +1,6 @@
 import type { CloudStepState } from "./cloud-aidt-store";
 import { nextPrompt, topicFields, topicOptions } from "./topic-guide";
+import { clarifyChange, topicChange, topicUpdateReply } from "./topic-corrections";
 import { CloudActionError } from "./cloud-personas";
 
 // A bare 时 can start the next clause without a comma (排队时找不到窗口).
@@ -47,20 +48,32 @@ function labelledBrief(message: string) {
 
 export function captureTopic(step: CloudStepState, message: string, en: boolean) {
   const fields = step.fields;
+  if (step.confirmed) return { prompt: nextPrompt(step, en), brief: "", unchanged: true };
   const custom = /^(?:自拟命题|custom (?:topic|proposition))\s*[:：]\s*(.+)/i.exec(message)?.[1]?.trim();
   if (custom) {
     step.chosen = custom;
     return { prompt: "", brief: "" };
   }
-  const labels = labelledBrief(message.replace(/^(目标用户|具体场景|遇到的问题)是指(?=.)/u, "$1："));
+  if (step.chosen) return { prompt: nextPrompt(step, en), brief: "", unchanged: true };
+  const labels = labelledBrief(message) ?? topicChange(step, message);
   if (labels && Object.keys(labels).length === 0) return { prompt: nextPrompt(step, en), brief: "", unchanged: true };
+  if (labels && step.candidates?.length && Object.keys(labels).every(key => labels[key] === fields[key])) {
+    const summary = topicFields.map(key => fields[key]).join(" · ");
+    return { prompt: en ? `The current brief is “${summary}”. Which part still needs work?`
+      : `目前的研究方向是“${summary}”。还有哪一处需要调整？`, brief: "", retained: true };
+  }
+  if (!labels && (step.candidates?.length || /^(?:不是|不太对|错了|改成|改为)/u.test(message))) {
+    return { prompt: clarifyChange(en), brief: "", unchanged: true };
+  }
+  const acknowledgment = labels && (step.candidates?.length || Object.keys(labels).some(key => fields[key]) ||
+    /(?:改成|改为|换成|用户是|是.+的用户|^不是)/u.test(message)) ? topicUpdateReply(labels, en) : "";
   const spoken = /^(?:我们|我)(?:想|希望)(?:先)?(?:帮助|了解|研究|关注|观察|服务)(?:一下)?(.+)$/u.exec(message)?.[1];
   const description = (spoken || message.replace(/^(?:我们|我)?的?(?:目标)?用户是(?=.)/u, "")).replace(/[。！]+$/u, "").trim();
   const described = labels ?? (!fields["具体场景"] ? spokenBrief(description, fields["目标用户"]) : null);
   if (described) Object.assign(fields, described);
   else {
     const missing = topicFields.find(key => !fields[key]);
-    if (!missing || step.chosen || step.candidates?.length) return { prompt: nextPrompt(step, en), brief: "", unchanged: true };
+    if (!missing) return { prompt: clarifyChange(en), brief: "", unchanged: true };
     const narrative = missing === "目标用户" && message.length >= 16 && /[，,。；;\n]|导致|because|\w+\s+\w+\s+\w+/i.test(message);
     const problemFirst = missing === "目标用户" && /排队太久|等太久|等很久|找不到|看不清|不方便|经常错过|总是|无法|很困难|难以|不容易/u.test(description);
     // A topic or observed obstacle is not the person experiencing it.
@@ -73,20 +86,23 @@ export function captureTopic(step: CloudStepState, message: string, en: boolean)
   if (next && !(fields["遇到的问题"] === message && /^[\x20-\x7e]+$/.test(message) && /\b(?:design|improv\w*|optimi[sz]\w*|redesign)\b/i.test(message))) {
     const prompt = nextPrompt(step, en, topicFields.indexOf(next));
     const issue = fields["遇到的问题"];
+    if (acknowledgment) return { prompt: acknowledgment + "\n\n" + prompt, brief: "" };
     if (issue && next === "目标用户") return {
       prompt: (en ? `You mentioned “${issue}”. ` : `你提到了“${issue}”。`) + prompt, brief: "",
     };
     return { prompt, brief: "" };
   }
-  return { prompt: "", brief };
+  return { prompt: acknowledgment, brief };
 }
 
 /** Keep revision instructions out of the propositions read to participants. */
-export function buildTailoredCandidates(fields: Record<string, string>, feedback = "", revise = false, en = false): string[] {
+export function buildTailoredCandidates(step: CloudStepState, feedback = "", revise = false, en = false): string[] {
+  const fields = step.fields;
   // A saved workshop may contain the original unsplit question in the problem field.
   const existing = spokenBrief(fields["遇到的问题"] || "");
   if (existing && !fields["目标用户"] && !fields["具体场景"]) Object.assign(fields, existing);
-  const edit = labelledBrief(feedback) ?? (!/结构|错误|重写|不对|不正确/.test(feedback) ? spokenBrief(feedback) : null);
+  const edit = labelledBrief(feedback) ?? topicChange(step, feedback) ??
+    (painPattern.test(feedback) && !/结构|错误|重写|不对|不正确|不是/.test(feedback) ? spokenBrief(feedback) : null);
   if (edit) Object.assign(fields, edit);
   const focus = /(?:聚焦|侧重|重点关注|只关注|限定在|改为研究)\s*([^，。；！?？]{2,36})/u.exec(feedback)?.[1];
   const user = fields["目标用户"] || "受访者";
@@ -118,6 +134,11 @@ export function buildTailoredCandidates(fields: Record<string, string>, feedback
     ];
   }
   if (!revise && scene) return topicOptions(user, scene, subject, en);
+  if (revise && en && scene) return [
+    `In “${scene}”, what did ${user} last try in relation to “${subject}”, and what happened?`,
+    `When do ${user} need help with “${subject}”, and why?`,
+    `How do ${user} know whether a change to “${subject}” helped?`,
+  ];
   const anchor = `${context}${user}围绕「${subject}」`;
   return revise ? [
     `${anchor}最近做了哪些尝试，结果怎样？`,

@@ -56,6 +56,41 @@ test('only missing fields are inserted with the caret ready for input', () => {
   expect(change).toHaveBeenCalledOnce();
 });
 
+test.each([
+  ['zh', '修改研究信息', ['目标用户', '具体场景', '遇到的问题'], '：'],
+  ['en', 'Edit research details', ['Target User', 'Specific Context', 'Core Problem'], ': '],
+] as const)('reviews all three facts and drafts a labelled correction without sending it (%s)', (lang, edit, labels, separator) => {
+  setLang(lang);
+  const fields = { 目标用户: '老师', 具体场景: '课前准备', 遇到的问题: '如何更好地备课？' };
+  const { input, buttons, box, feedback, act } = render(undefined, { fields }, true);
+  const change = vi.fn();
+  input.oninput = change;
+  feedback.value = '调整候选角度';
+  expect(Array.from(box.querySelectorAll('dt'), label => label.textContent)).toEqual(labels);
+  expect(Array.from(box.querySelectorAll('dd'), value => value.textContent)).toEqual(Object.values(fields));
+  const button = buttons().find(b => b.textContent === edit)!;
+  button.click();
+  expect(input.value).toBe(labels.map((label, i) => label + separator + Object.values(fields)[i]).join('\n'));
+  expect(document.activeElement).toBe(input);
+  expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('老师');
+  input.value = '保留这段话';
+  button.click();
+  expect(input.value).toBe('保留这段话');
+  expect(showToast).toHaveBeenCalledWith(expect.any(String), 'warn');
+  expect(feedback.value).toBe('调整候选角度');
+  expect(change).toHaveBeenCalledOnce();
+  expect(act).not.toHaveBeenCalled();
+});
+
+test('keeps missing details blank in the draft and skips editing a chosen topic', () => {
+  const { input, buttons } = render(['甲'], { fields: { 遇到的问题: '备课' } });
+  buttons().find(b => b.textContent === '修改研究信息')!.click();
+  expect(input.value).toBe('目标用户：\n具体场景：\n遇到的问题：备课');
+  const chosen = render(['甲'], { chosen: '甲', ready: true });
+  expect(chosen.box.textContent).not.toContain('修改研究信息');
+  expect(chosen.box.querySelector('[data-rechoose-topic]')).not.toBeNull();
+});
+
 test('keep the latest answer above the composer even if the candidate list is taller than the conversation', () => {
   const conversation = document.createElement('div');
   const answer = document.createElement('div');

@@ -1,14 +1,10 @@
 import { t } from './i18n';
+import { quadrantLabels } from './testProgress';
 import type { testView } from './testWorkflow';
 import type { StepState, Workshop } from './types';
 
 export function feedbackLabels() {
-  return {
-    positive: t('+ 有效亮点', '+ Worked well'),
-    negative: t('△ 操作卡点', '△ Friction'),
-    question: t('? 用户疑问', '? Questions'),
-    newIdea: t('✦ 新点子', '✦ Ideas'),
-  };
+  return quadrantLabels(t);
 }
 
 export function prototypeVersions(step?: StepState) {

@@ -439,8 +439,10 @@ export function previewCardIndexes(ws: Workshop, stepIndex: number, generate: bo
       drafts[index] = draft || saved[index];
       return true;
     }
-    const pendingHmw = index === 4 && !step.hmwChoice && !step.confirmed;
-    if (generate && !saved[index] && !pendingHmw) {
+    // Re-drafting clears the current choice. Keep saved work but don't show
+    // the previous question as final while another choice is pending.
+    if (index === 4 && !step.hmwChoice && !step.confirmed) return false;
+    if (generate && !saved[index]) {
       const html = materializeCard(ws, stepIndex, index);
       saved[index] = html;
       drafts[index] = html;
