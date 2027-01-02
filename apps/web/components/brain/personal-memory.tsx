@@ -4,7 +4,7 @@ import * as React from "react";
 import type { Locale } from "@/lib/i18n/locale";
 import { translate } from "@/lib/i18n/messages";
 import Link from "next/link";
-import { History, Lock, MessageSquare, Plus, Search } from "lucide-react";
+import { History, Info, Lock, MessageSquare, PauseCircle, PlayCircle, Plus, Search } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { KG_TODO_STATUS_LABEL_ZH, KgTodoStatus as KgTodoStatusEnum, type KgClaimKind, type KgTodoStatus } from "@repo/contracts/chat-knowledge-graph";
 import { ClaimTimeBadges, formatClaimDate } from "@/components/chat/knowledge/claim-time-badges";
@@ -20,9 +20,10 @@ import {
   type PersonalClaimOrigin, type PersonalReplaced,
 } from "@/lib/brain-view";
 import { chatMemoryHref } from "@/lib/chat-memory-link";
-import type { PersonalKnowledge } from "@/lib/knowledge-graph-api";
+import {
+  forgetPersonalClaimDirect, knowledgeGraphErrorCode, setPersonalMemoryPaused, setTodoStatus, type PersonalKnowledge,
+} from "@/lib/knowledge-graph-api";
 import { BRAIN_FORGET_STILL_LIVE_ZH, KG_RELOAD_ON_FAILURE, describeBrainActionFailure } from "@/lib/knowledge-graph-failure";
-import { knowledgeGraphErrorCode, setTodoStatus } from "@/lib/knowledge-graph-api";
 import { personalOriginLabel } from "@/lib/knowledge-graph-recall";
 import { claimKindLabel, groupClaimsByKind, objectKindLabel } from "@/lib/knowledge-graph-view";
 
@@ -63,6 +64,33 @@ export function PersonalMemory({
   const [quickStatement, setQuickStatement] = React.useState("");
   const [quickKind, setQuickKind] = React.useState<KgClaimKind>("preference");
   const [quickAdding, setQuickAdding] = React.useState(false);
+  const [pausedOverride, setPausedOverride] = React.useState<boolean | null>(null);
+  const [pauseBusy, setPauseBusy] = React.useState(false);
+  const [boundariesOpen, setBoundariesOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (typeof personal.paused === "boolean") {
+      setPausedOverride(personal.paused);
+    }
+  }, [personal.paused]);
+
+  const isPaused = pausedOverride ?? personal.paused ?? false;
+
+  const handleTogglePause = async () => {
+    if (pauseBusy) return;
+    setPauseBusy(true);
+    setError(null);
+    const nextPaused = !isPaused;
+    try {
+      const saved = await setPersonalMemoryPaused(nextPaused);
+      setPausedOverride(saved.paused);
+      await onChanged().catch(() => undefined);
+    } catch (err) {
+      setError({ claimId: "__pause_toggle__", message: describeBrainActionFailure(err) });
+    } finally {
+      setPauseBusy(false);
+    }
+  };
 
   const handleQuickAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,9 +158,17 @@ export function PersonalMemory({
   };
   const forget = (c: Claim) => {
     const steps = forgetPlan(c, byClaim.get(c.id) ?? []);
-    if (steps === null) return;
     void run(
-      { kind: "forget", claimId: c.id }, c.id, (p) => forgetFromBrain(steps, p),
+      { kind: "forget", claimId: c.id },
+      c.id,
+      async (p) => {
+        if (steps !== null) {
+          await forgetFromBrain(steps, p);
+        } else {
+          await forgetPersonalClaimDirect(c.id);
+          p(1);
+        }
+      },
       (fresh) =>
         fresh.claims.some((x) => x.id === c.id)
           ? (locale === "en" ? "This memory is still active after refresh; please try again." : BRAIN_FORGET_STILL_LIVE_ZH)
@@ -152,11 +188,107 @@ export function PersonalMemory({
 
   return (
     <div className="flex flex-col gap-4" data-testid="brain-personal">
-      <div className="flex items-start gap-2 rounded-lg border border-border bg-muted p-3" data-testid="brain-personal-notice">
-        <Lock aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-        <p className="text-12 text-muted-foreground">
-          {t("englishCleanup.memoryPrivacy")}
-        </p>
+      <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted p-3" data-testid="brain-personal-notice">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-start gap-2">
+            <Lock aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+            <p className="text-12 text-muted-foreground">
+              {t("englishCleanup.memoryPrivacy")}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              size="xs"
+              variant="ghost"
+              type="button"
+              onClick={() => setBoundariesOpen((cur) => !cur)}
+              data-testid="brain-memory-boundaries-toggle"
+            >
+              <Info aria-hidden className="mr-1 h-3 w-3" />
+              {locale === "zh-CN" ? "动作影响与备份说明" : "Actions & backup rules"}
+            </Button>
+            <Button
+              size="xs"
+              variant={isPaused ? "primary" : "outline"}
+              type="button"
+              disabled={pauseBusy}
+              onClick={() => void handleTogglePause()}
+              data-testid="brain-memory-pause-toggle"
+            >
+              {isPaused ? (
+                <>
+                  <PlayCircle aria-hidden className="mr-1 h-3.5 w-3.5" />
+                  {locale === "zh-CN" ? "恢复个人记忆" : "Resume memory"}
+                </>
+              ) : (
+                <>
+                  <PauseCircle aria-hidden className="mr-1 h-3.5 w-3.5" />
+                  {locale === "zh-CN" ? "暂停个人记忆" : "Pause memory"}
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+
+        {isPaused ? (
+          <div
+            role="status"
+            className="rounded-md border border-border-subtle bg-card px-2.5 py-2 text-12 text-foreground"
+            data-testid="brain-memory-paused-banner"
+          >
+            {locale === "zh-CN"
+              ? "个人记忆已暂停：暂停期间对话与周会准备不会读取你的个人记忆，也不会从新消息里自动记录；你仍可在本页查看、改写或忘掉已有条目，恢复后未忘掉的条目会重新参与回答。"
+              : "Personal memory is paused: chats and weekly prep will neither read nor record personal memories while paused. You can still browse or forget existing items here."}
+          </div>
+        ) : null}
+
+        {boundariesOpen ? (
+          <div
+            className="grid grid-cols-1 gap-2 rounded-md border border-border-subtle bg-card p-3 text-11 text-muted-foreground sm:grid-cols-2"
+            data-testid="brain-memory-action-boundaries"
+          >
+            <div className="flex flex-col gap-0.5">
+              <span className="font-semibold text-foreground">
+                {locale === "zh-CN" ? "1. 暂停个人记忆" : "1. Pause personal memory"}
+              </span>
+              <span>
+                {locale === "zh-CN"
+                  ? "暂停期间对话不读取、不新增个人记忆，但不会删除已有记忆与原消息；主动打开本页查看不受影响。"
+                  : "Stops reading and recording personal memory in chats without deleting existing items or original messages."}
+              </span>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="font-semibold text-foreground">
+                {locale === "zh-CN" ? "2. 忘掉这条" : "2. Forget this item"}
+              </span>
+              <span>
+                {locale === "zh-CN"
+                  ? "立即拦截新对话、重启与重新整理对话时的再次引用；原对话消息正文保留不删，曾分享到项目的副本会同步撤回。"
+                  : "Permanently blocks future recall across new sessions, restarts, and re-indexing. Original chat messages stay intact; shared project copies are revoked."}
+              </span>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="font-semibold text-foreground">
+                {locale === "zh-CN" ? "3. 删除原消息或附件" : "3. Delete original message or file"}
+              </span>
+              <span>
+                {locale === "zh-CN"
+                  ? "原消息或文件删除后，仅靠该原件支撑的记忆自动失效；同时有其他有效原话支撑的记忆会保留其余出处。"
+                  : "Deleting an original message or file invalidates memories supported solely by it, while keeping items backed by other valid sources."}
+              </span>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="font-semibold text-foreground">
+                {locale === "zh-CN" ? "4. 撤回项目分享与备份边界" : "4. Unshare & backup rules"}
+              </span>
+              <span>
+                {locale === "zh-CN"
+                  ? "撤回项目分享只让目标项目里的共享副本失效，你的个人原件仍保留。已被他人下载导出的材料无法远程追回；从旧离线备份恢复前须先在隔离目录核对遗忘与撤回记录，防止已忘条目复活。"
+                  : "Unsharing revokes only the project copy while keeping your personal item. Already-downloaded exports cannot be recalled; old offline backups must verify forget tombstones before enabling search."}
+              </span>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <form
@@ -270,7 +402,7 @@ export function PersonalMemory({
                   <ul className="flex flex-col gap-2">
                     {g.claims.map((c) => {
                       const from = byClaim.get(c.id) ?? [];
-                      const canForget = forgetPlan(c, from) !== null;
+                      const canForget = true;
                       const folded = (replaced.get(c.id) ?? [])
                         .filter((r) => !(pending?.kind === "undo" && pending.oldClaimId === r.replaces.claimId));
                       return (

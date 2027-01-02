@@ -46,9 +46,11 @@ import {
   type HumanActionPort, type KgAutoCopyPort, type KgReindexPort, type KgDeploymentExtractionSettingsPort, type KgExtractionModelConfig, type KgOrgExtractionSettingsPort, type KnowledgeReadPort, type MemoryCardPort, type PromotionPort,
 } from "../../application/knowledge-graph/ports";
 import { newKgId } from "../../application/knowledge-graph/ids";
+import { forgetPersonalClaim, getPersonalMemorySetting, setPersonalMemorySetting } from "../../application/knowledge-graph/personal-memory-lifecycle";
 import { revisePersonalClaim, setGoalLink } from "../../application/knowledge-graph/profile";
 import {
-  KG_GOAL_LINK_PORT, KG_SESSION_BRIEFING_PORT, type GoalLinkPort, type SessionBriefingPort,
+  KG_GOAL_LINK_PORT, KG_PERSONAL_MEMORY_LIFECYCLE_PORT, KG_SESSION_BRIEFING_PORT,
+  type GoalLinkPort, type PersonalMemoryLifecyclePort, type SessionBriefingPort,
 } from "../../application/knowledge-graph/profile-ports";
 import {
   getSessionBriefing, recordSessionBriefingEvent, setSessionBriefingPreference,
@@ -106,6 +108,8 @@ export class KnowledgeGraphController {
     @Optional() @Inject(KG_GOAL_LINK_PORT) private readonly goalLinks?: GoalLinkPort,
     /** issue #4362 开场简报。同上：没注入 ⇒ 503，不假装成功。 */
     @Optional() @Inject(KG_SESSION_BRIEFING_PORT) private readonly briefing?: SessionBriefingPort,
+    /** PB10（#8947）：个人记忆暂停读写开关与直接忘掉。 */
+    @Optional() @Inject(KG_PERSONAL_MEMORY_LIFECYCLE_PORT) private readonly personalLifecycle?: PersonalMemoryLifecyclePort,
     /** S7（#4364）引用纠正与纠正率。生产合成必定注入；只测别的接口的构造点可以不给（此时这两条接口回 503）。 */
     @Inject(CITATION_CORRECTION_PORT) private readonly citations?: CitationCorrectionPort,
     @Inject(CLAIM_EXPIRY_PORT) private readonly expiry?: ClaimExpiryPort,
@@ -591,12 +595,50 @@ export class KnowledgeGraphController {
     ));
   }
 
+  /** PB10（#8947）getPersonalMemorySetting —— 读取本人个人记忆暂停开关 */
+  @Get("/knowledge-graph/personal/setting")
+  personalMemorySetting(@CurrentPrincipal() principal: Principal) {
+    const lifecycle = this.personalLifecycle;
+    if (lifecycle === undefined) throw new ServiceUnavailableException("personal_memory_lifecycle_unavailable");
+    return this.run(principal, (v) => getPersonalMemorySetting({ ...this.deps, lifecycle }, v));
+  }
+
+  /** PB10（#8947）setPersonalMemorySetting —— 切换本人个人记忆暂停开关（人的动作） */
+  @Put("/knowledge-graph/personal/setting")
+  updatePersonalMemorySetting(@CurrentPrincipal() principal: Principal, @Body() body: unknown) {
+    const parsed = KG.knowledgeGraph.setPersonalMemorySetting.in.safeParse(body);
+    if (!parsed.success) throw new BadRequestException({ reasonCode: "KG_INVALID_REQUEST" });
+    const lifecycle = this.personalLifecycle;
+    if (lifecycle === undefined) throw new ServiceUnavailableException("personal_memory_lifecycle_unavailable");
+    return this.run(principal, (v) => setPersonalMemorySetting(
+      { ...this.deps, lifecycle },
+      { ...v, actorKind: "human", paused: parsed.data.paused },
+    ));
+  }
+
+  /** PB10（#8947）forgetPersonalClaim —— 直接忘掉本人个人空间一条记忆（含无来源手动条目） */
+  @Post("/knowledge-graph/personal/claims/:claimId/forget")
+  @HttpCode(200)
+  forgetPersonal(@CurrentPrincipal() principal: Principal, @Param("claimId") claimId: string) {
+    const parsed = KG.knowledgeGraph.forgetPersonalClaim.in.safeParse({ claimId });
+    if (!parsed.success) throw new BadRequestException({ reasonCode: "KG_INVALID_REQUEST" });
+    const lifecycle = this.personalLifecycle;
+    if (lifecycle === undefined) throw new ServiceUnavailableException("personal_memory_lifecycle_unavailable");
+    return this.run(principal, (v) => forgetPersonalClaim(
+      { ...this.deps, lifecycle, newId: newKgId },
+      { ...v, actorKind: "human", claimId: parsed.data.claimId },
+    ));
+  }
+
   /** issue #4362 getSessionBriefing —— 新个人对话的开场简报（只读本人个人空间） */
   @Get("/knowledge-graph/briefing")
   sessionBriefing(@CurrentPrincipal() principal: Principal) {
     const briefing = this.briefing;
     if (briefing === undefined) throw new ServiceUnavailableException("briefing_unavailable");
-    return this.run(principal, (v) => getSessionBriefing({ ...this.deps, briefing }, v));
+    return this.run(principal, (v) => getSessionBriefing(
+      { ...this.deps, briefing, ...(this.personalLifecycle ? { lifecycle: this.personalLifecycle } : {}) },
+      v,
+    ));
   }
 
   /** issue #4362 setSessionBriefingPreference —— 关掉 / 重新打开开场简报 */

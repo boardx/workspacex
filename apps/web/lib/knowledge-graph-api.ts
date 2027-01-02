@@ -159,6 +159,33 @@ export function undoAutoPersonalCopy(threadId: string, claimId: string): Promise
   );
 }
 
+export type PersonalMemorySettingResult = z.infer<typeof knowledgeGraph.getPersonalMemorySetting.out>;
+export type ForgetPersonalClaimResult = z.infer<typeof knowledgeGraph.forgetPersonalClaim.out>;
+
+export function fetchPersonalMemorySetting(signal?: AbortSignal): Promise<PersonalMemorySettingResult> {
+  return getParsed("/knowledge-graph/personal/setting", knowledgeGraph.getPersonalMemorySetting.out, signal);
+}
+
+export function setPersonalMemoryPaused(paused: boolean): Promise<PersonalMemorySettingResult> {
+  const input = knowledgeGraph.setPersonalMemorySetting.in.parse({ paused });
+  return getParsed(
+    "/knowledge-graph/personal/setting",
+    knowledgeGraph.setPersonalMemorySetting.out,
+    undefined,
+    { method: "PUT", body: input },
+  );
+}
+
+export function forgetPersonalClaimDirect(claimId: string): Promise<ForgetPersonalClaimResult> {
+  const input = knowledgeGraph.forgetPersonalClaim.in.parse({ claimId });
+  return getParsed(
+    `/knowledge-graph/personal/claims/${seg(input.claimId)}/forget`,
+    knowledgeGraph.forgetPersonalClaim.out,
+    undefined,
+    { method: "POST", body: {} },
+  );
+}
+
 export type SetTodoStatusResult = z.infer<typeof knowledgeGraph.setTodoStatus.out>;
 
 /**

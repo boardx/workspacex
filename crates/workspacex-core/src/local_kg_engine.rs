@@ -194,6 +194,14 @@ pub fn init_kg_schema(conn: &Connection) -> Result<(), String> {
             task_id TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             PRIMARY KEY (org_id, user_id, claim_id)
+         );
+
+         CREATE TABLE IF NOT EXISTS local_kg_forgotten_tombstones (
+            scope_kind TEXT NOT NULL,
+            scope_id TEXT NOT NULL,
+            basis TEXT NOT NULL,
+            forgotten_at TEXT NOT NULL,
+            PRIMARY KEY (scope_kind, scope_id, basis)
          );",
     )
     .map_err(|e| format!("init_kg_schema failed: {e}"))?;
@@ -201,6 +209,132 @@ pub fn init_kg_schema(conn: &Connection) -> Result<(), String> {
     let _ = conn.execute("ALTER TABLE local_kg_claims ADD COLUMN event_start_at TEXT", []);
     let _ = conn.execute("ALTER TABLE local_kg_claims ADD COLUMN event_end_at TEXT", []);
     Ok(())
+}
+
+fn normalize_claim_basis(statement: &str) -> String {
+    statement
+        .chars()
+        .filter(|c| !c.is_whitespace() && !['。', '，', '、', '；', '：', '！', '？', '.', ',', ';', ':', '!', '?'].contains(c))
+        .collect::<String>()
+        .to_lowercase()
+}
+
+pub fn forget_personal_claim(conn: &Connection, claim_id: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    let now = now_iso8601();
+    let target: Option<(String, Option<String>)> = conn
+        .query_row(
+            "SELECT statement, derived_from_claim_id FROM local_kg_claims
+             WHERE id = ?1 AND scope_kind = 'personal' AND status != 'superseded'",
+            params![claim_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let Some((stmt_text, derived_from)) = target else {
+        return Err("KG_CLAIM_NOT_FOUND".to_string());
+    };
+    let basis = normalize_claim_basis(&stmt_text);
+    let _ = conn.execute(
+        "INSERT OR REPLACE INTO local_kg_forgotten_tombstones (scope_kind, scope_id, basis, forgotten_at)
+         VALUES ('personal', ?1, ?2, ?3)",
+        params![LOCAL_PERSONAL_SCOPE_ID, basis, now],
+    );
+
+    // 1. Revoke shared project copies derived from this personal claim
+    let mut shared_projects: Vec<String> = Vec::new();
+    let mut shared_ids: Vec<String> = Vec::new();
+    if let Ok(mut q) = conn.prepare(
+        "SELECT id, scope_id FROM local_kg_claims
+         WHERE scope_kind = 'project' AND derived_from_claim_id = ?1 AND status != 'superseded'",
+    ) {
+        if let Ok(rows) = q.query_map(params![claim_id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        }) {
+            for (scid, pid) in rows.flatten() {
+                shared_ids.push(scid);
+                if !shared_projects.contains(&pid) {
+                    shared_projects.push(pid);
+                }
+            }
+        }
+    }
+    for scid in &shared_ids {
+        let _ = conn.execute(
+            "UPDATE local_kg_claims SET status = 'superseded', updated_at = ?1 WHERE id = ?2",
+            params![now, scid],
+        );
+        let _ = conn.execute("DELETE FROM local_kg_claims_fts WHERE claim_id = ?1", params![scid]);
+        let _ = conn.execute(
+            "UPDATE local_kg_edges SET status = 'invalidated' WHERE src_id = ?1 OR dst_id = ?1",
+            params![scid],
+        );
+    }
+
+    // 2. Revoke own personal-thread chat_session source claims + record tombstone on that thread
+    let mut source_ids: Vec<String> = Vec::new();
+    if let Some(src_id) = derived_from {
+        if let Ok(Some((src_tid, src_stmt))) = conn
+            .query_row(
+                "SELECT c.scope_id, c.statement FROM local_kg_claims c
+                 LEFT JOIN local_chat_threads t ON t.thread_id = c.scope_id
+                 WHERE c.id = ?1 AND c.scope_kind = 'chat_session' AND (t.project_id IS NULL OR t.project_id = '')",
+                params![&src_id],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )
+            .optional()
+        {
+            let _ = conn.execute(
+                "INSERT OR REPLACE INTO local_kg_forgotten_tombstones (scope_kind, scope_id, basis, forgotten_at)
+                 VALUES ('chat_session', ?1, ?2, ?3)",
+                params![src_tid, normalize_claim_basis(&src_stmt), now],
+            );
+            source_ids.push(src_id);
+        }
+    }
+    for sid in &source_ids {
+        let _ = conn.execute(
+            "UPDATE local_kg_claims SET status = 'superseded', updated_at = ?1 WHERE id = ?2",
+            params![now, sid],
+        );
+        let _ = conn.execute("DELETE FROM local_kg_claims_fts WHERE claim_id = ?1", params![sid]);
+        let _ = conn.execute(
+            "UPDATE local_kg_edges SET status = 'invalidated' WHERE src_id = ?1 OR dst_id = ?1",
+            params![sid],
+        );
+    }
+
+    // 3. Revoke the personal claim itself
+    let _ = conn.execute(
+        "UPDATE local_kg_claims SET status = 'superseded', updated_at = ?1 WHERE id = ?2",
+        params![now, claim_id],
+    );
+    let _ = conn.execute("DELETE FROM local_kg_claims_fts WHERE claim_id = ?1", params![claim_id]);
+    let _ = conn.execute(
+        "UPDATE local_kg_edges SET status = 'invalidated' WHERE src_id = ?1 OR dst_id = ?1",
+        params![claim_id],
+    );
+    bump_scope_revision(conn, "personal", LOCAL_PERSONAL_SCOPE_ID);
+    Ok((source_ids, shared_projects))
+}
+
+fn is_claim_tombstoned(conn: &Connection, scope_kind: &str, scope_id: &str, statement: &str) -> bool {
+    let basis = normalize_claim_basis(statement);
+    if basis.is_empty() {
+        return false;
+    }
+    conn.query_row(
+        "SELECT 1 FROM local_kg_forgotten_tombstones
+         WHERE basis = ?1
+           AND ((scope_kind = ?2 AND scope_id = ?3)
+                OR (scope_kind = 'personal' AND scope_id = ?4))
+         LIMIT 1",
+        params![basis, scope_kind, scope_id, LOCAL_PERSONAL_SCOPE_ID],
+        |_| Ok(()),
+    )
+    .optional()
+    .ok()
+    .flatten()
+    .is_some()
 }
 
 pub fn claim_tri_state(status: &str) -> Option<&'static str> {
@@ -425,6 +559,9 @@ pub fn apply_extracted_knowledge(
         if stmt_text.is_empty() {
             continue;
         }
+        if created_by != "human" && is_claim_tombstoned(conn, scope_kind, scope_id, stmt_text) {
+            continue;
+        }
         let kind = normalize_claim_kind(&clm.kind);
 
         // Idempotent deduplication inside the same scope
@@ -595,11 +732,34 @@ pub fn apply_extracted_knowledge(
             edges_written += 1;
         }
 
-        // Issue #4283 / #4343: Self-intent claims (goal / preference / decision) in chat_session
-        // automatically copy into personal L1 Brain with `derived_from` provenance!
+        // Issue #4283 / #4343: Self-intent claims (goal / preference / decision) in personal chat_session
+        // automatically copy into personal L1 Brain with `derived_from` provenance (skipped if personal memory is paused or in a project thread)!
         if scope_kind == "chat_session" && matches!(kind, "goal" | "preference" | "decision") {
-            if promote_claims_to_scope(conn, &[claim_id.clone()], "personal", LOCAL_PERSONAL_SCOPE_ID).is_ok() {
-                auto_promoted_personal += 1;
+            let paused = conn
+                .query_row(
+                    "SELECT value_json FROM kv_store WHERE key = 'kg.personal_memory_paused'",
+                    [],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()
+                .ok()
+                .flatten()
+                .is_some_and(|raw| raw.trim() == "true");
+            let is_project_thread = conn
+                .query_row(
+                    "SELECT project_id FROM local_chat_threads WHERE thread_id = ?1",
+                    params![scope_id],
+                    |r| r.get::<_, Option<String>>(0),
+                )
+                .optional()
+                .ok()
+                .flatten()
+                .flatten()
+                .is_some_and(|p| !p.trim().is_empty());
+            if !paused && !is_project_thread {
+                if promote_claims_to_scope(conn, &[claim_id.clone()], "personal", LOCAL_PERSONAL_SCOPE_ID).is_ok() {
+                    auto_promoted_personal += 1;
+                }
             }
         }
 
@@ -966,6 +1126,23 @@ pub fn apply_human_action(
         }
         "revokeClaim" => {
             if let Some(cid) = action.get("claimId").and_then(|v| v.as_str()) {
+                if let Ok(Some((sk, sid, st))) = conn
+                    .query_row(
+                        "SELECT scope_kind, scope_id, statement FROM local_kg_claims WHERE id = ?1",
+                        params![cid],
+                        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)),
+                    )
+                    .optional()
+                {
+                    let basis = normalize_claim_basis(&st);
+                    if !basis.is_empty() {
+                        let _ = conn.execute(
+                            "INSERT OR REPLACE INTO local_kg_forgotten_tombstones (scope_kind, scope_id, basis, forgotten_at)
+                             VALUES (?1, ?2, ?3, ?4)",
+                            params![sk, sid, basis, now],
+                        );
+                    }
+                }
                 let _ = conn.execute(
                     "UPDATE local_kg_claims SET status = 'superseded', updated_at = ?1 WHERE id = ?2",
                     params![now, cid],
@@ -1106,6 +1283,18 @@ pub fn recall_hybrid(
     project_id: Option<&str>,
     top_k: usize,
 ) -> Result<Vec<Value>, String> {
+    recall_hybrid_with_pause(conn, query, query_neural_vec, thread_id, project_id, top_k, false)
+}
+
+pub fn recall_hybrid_with_pause(
+    conn: &Connection,
+    query: &str,
+    query_neural_vec: Option<&[f32]>,
+    thread_id: Option<&str>,
+    project_id: Option<&str>,
+    top_k: usize,
+    personal_paused: bool,
+) -> Result<Vec<Value>, String> {
     let q = query.trim();
     if q.is_empty() {
         return Ok(Vec::new());
@@ -1118,11 +1307,14 @@ pub fn recall_hybrid(
     let mut allowed_scopes: Vec<(&str, String)> = vec![
         ("org", DEFAULT_LOCAL_ORG_ID.to_string()),
     ];
-    if !is_project_thread {
+    if !is_project_thread && !personal_paused {
         allowed_scopes.push(("personal", LOCAL_PERSONAL_SCOPE_ID.to_string()));
     }
     if let Some(tid) = thread_id.filter(|s| !s.is_empty()) {
-        allowed_scopes.push(("chat_session", tid.to_string()));
+        let is_project_thread = project_id.is_some_and(|p| !p.trim().is_empty());
+        if !personal_paused || is_project_thread {
+            allowed_scopes.push(("chat_session", tid.to_string()));
+        }
     }
     if let Some(pid) = project_id.filter(|s| !s.is_empty()) {
         allowed_scopes.push(("project", pid.to_string()));

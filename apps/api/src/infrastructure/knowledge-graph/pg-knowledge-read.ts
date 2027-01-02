@@ -127,6 +127,8 @@ export class PgKnowledgeRead implements KnowledgeReadPort {
   private inTenant<T>(orgId: OrgId, userId: string, fn: (s: TenantSession) => Promise<T>): Promise<T> {
     return this.db.withTenant(orgId, async (s) => {
       await s.query("SELECT set_config('app.current_user_id', $1, true)", [userId]);
+      // PB10（UC-PB-02）：暂停记忆仅阻止对话召回与简报读取；用户主动打开 /brain 或记忆面板查看已有记录照常放行。
+      await s.query("SELECT set_config('kg.allow_paused_personal_read', '1', true)");
       return fn(s);
     });
   }
@@ -444,6 +446,9 @@ export class PgKnowledgeRead implements KnowledgeReadPort {
           WHERE org_id = $1 AND scope_kind = 'personal' AND scope_id = $2 AND outcome = 'accepted'`, scope,
       );
       const replaced = await readPersonalReplaced(s, orgId, userId, new Map(liveClaims.map((c) => [c.id, c.statement])));
+      const pausedRow = await s
+        .query<{ paused: boolean }>("SELECT kg_get_personal_memory_paused() AS paused")
+        .catch(() => ({ rows: [{ paused: false }] }));
       return {
         revision: Number(revision.rows[0]!.n),
         // 孤立实体（没有活结论引用）不下发（契约 KgObject.claimCount 注释）。
@@ -459,6 +464,7 @@ export class PgKnowledgeRead implements KnowledgeReadPort {
             relation: e.relation, createdBy: e.created_by,
           })),
         replaced,
+        paused: Boolean(pausedRow.rows[0]?.paused),
       };
     });
     return guard(personalSpaceRef(userId), data);

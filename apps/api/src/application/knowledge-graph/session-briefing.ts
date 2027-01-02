@@ -11,7 +11,7 @@ import { composeBriefing } from "../../domain/knowledge-graph/briefing";
 import type { OrgId } from "../../domain/org-id";
 import { discloseDecided, isDisclosed } from "../security/permission-filter";
 import { requireOwnPersonalSpace } from "./profile";
-import type { SessionBriefingPort } from "./profile-ports";
+import type { PersonalMemoryLifecyclePort, SessionBriefingPort } from "./profile-ports";
 import { decidePersonalSpace } from "./read-personal-knowledge";
 import { KgReadError, type KnowledgeReadDeps } from "./read-thread-knowledge";
 
@@ -19,10 +19,16 @@ interface Viewer {
   readonly userId: string;
   readonly orgId: OrgId;
 }
-type Deps = KnowledgeReadDeps & { readonly briefing: SessionBriefingPort };
+type Deps = KnowledgeReadDeps & {
+  readonly briefing: SessionBriefingPort;
+  readonly lifecycle?: PersonalMemoryLifecyclePort;
+};
 
 export async function getSessionBriefing(deps: Deps, input: Viewer): Promise<KG.KgSessionBriefing> {
   await requireOwnPersonalSpace(deps, input);
+  if (deps.lifecycle !== undefined && (await deps.lifecycle.getPaused(input.orgId, input.userId))) {
+    return { dismissed: false, items: [] };
+  }
   if (await deps.briefing.dismissed(input.orgId, input.userId)) return { dismissed: true, items: [] };
   const guarded = await deps.briefing.sources(input.orgId, input.userId);
   const d = discloseDecided(guarded, await decidePersonalSpace(deps, input, guarded));

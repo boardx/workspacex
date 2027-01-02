@@ -1,0 +1,64 @@
+{
+  "pbItem": "PB10",
+  "issueRef": "#8947",
+  "startedAt": "2026-12-31T02:59:33.086Z",
+  "completedAt": "2026-12-31T03:00:25.579Z",
+  "offlineEnforcement": {
+    "mechanism": "macOS sandbox-exec (deny network-outbound (remote ip)) + allow localhost:*",
+    "preflightChecks": [
+      {
+        "target": "https://1.1.1.1",
+        "blocked": true,
+        "elapsedMs": 37,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://registry.ollama.ai",
+        "blocked": true,
+        "elapsedMs": 21,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://files.workspacex.cn",
+        "blocked": true,
+        "elapsedMs": 4,
+        "error": "[EPERM] fetch failed"
+      }
+    ],
+    "nonLoopbackSockets": []
+  },
+  "models": {
+    "chatModel": "qwen3.5:4b-mlx"
+  },
+  "unshareVerification": {
+    "projectId": "prj-099282ce-9abf-4589-8f4e-2a4ad9ddc658",
+    "projectClaimsBeforeUnshare": 1,
+    "projectClaimsAfterUnshare": 0,
+    "personalOriginalPreservedAfterUnshare": true
+  },
+  "pauseMemoryVerification": {
+    "briefingItemsWhilePaused": 0,
+    "recalledItemsWhilePaused": 0,
+    "reindexQueuedWhilePaused": 0,
+    "newMessageRecordedWhilePaused": false,
+    "brainManualViewAccessibleWhilePaused": true,
+    "recalledAfterResume": true
+  },
+  "deleteOriginalSourceVerification": {
+    "deletedMessageId": "msg_pb10_del_001",
+    "soleSourceDerivedMemoryRevoked": true
+  },
+  "forgetAndAntiResurrectionVerification": {
+    "originlessManualClaimForgotten": "clm_pb10_manual_originless",
+    "forgottenGoalClaimId": "act_93557c698c1e4cc194e62c08a16805b0-c",
+    "revokedSourceClaimIds": [
+      "clm_7601ef0e6a3c4fd79c774a65b0326270"
+    ],
+    "revokedSharedProjectIds": [
+      "prj-099282ce-9abf-4589-8f4e-2a4ad9ddc658"
+    ],
+    "originalChatMessageBodyPreserved": true,
+    "resurrectedAfterPipelineUpgradeReindex": false,
+    "resurrectedAfterColdRestartInNewSession": false
+  }
+}

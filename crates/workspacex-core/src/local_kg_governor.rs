@@ -459,6 +459,41 @@ pub(crate) async fn ingest_text_into_local_kg(
             "claimsWritten": 0
         }));
     }
+
+    let personal_paused = state
+        .local_workspace
+        .get_kv("kg.personal_memory_paused")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if personal_paused {
+        let is_personal_thread = scope_kind == "chat_session"
+            && state
+                .local_workspace
+                .conn
+                .lock()
+                .ok()
+                .and_then(|conn| {
+                    conn.query_row(
+                        "SELECT project_id FROM local_chat_threads WHERE thread_id = ?1",
+                        params![scope_id],
+                        |r| r.get::<_, Option<String>>(0),
+                    )
+                    .optional()
+                    .ok()
+                    .flatten()
+                })
+                .flatten()
+                .map(|p| p.trim().is_empty())
+                .unwrap_or(true);
+        if scope_kind == "personal" || is_personal_thread {
+            return Ok(json!({
+                "ok": true,
+                "gated": true,
+                "reason": "personal_memory_paused",
+                "claimsWritten": 0
+            }));
+        }
+    }
     if let Err(skip_reason) = worthiness_gate(text) {
         return Ok(json!({
             "ok": true,
