@@ -1,0 +1,162 @@
+{
+  "pbItem": "PB09",
+  "issueRef": "#8942",
+  "startedAt": "2026-12-31T02:08:25.375Z",
+  "completedAt": "2026-12-31T02:09:45.117Z",
+  "offlineEnforcement": {
+    "mechanism": "macOS sandbox-exec (deny network-outbound (remote ip)) + allow localhost:*",
+    "preflightChecks": [
+      {
+        "target": "https://1.1.1.1",
+        "blocked": true,
+        "elapsedMs": 24,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://registry.ollama.ai",
+        "blocked": true,
+        "elapsedMs": 7,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://files.workspacex.cn",
+        "blocked": true,
+        "elapsedMs": 2,
+        "error": "[EPERM] fetch failed"
+      }
+    ],
+    "nonLoopbackSockets": []
+  },
+  "models": {
+    "chatModel": "qwen3.5:4b-mlx",
+    "embeddingModel": "qwen3-embedding:0.6b",
+    "embeddingDims": 1024
+  },
+  "quotedAndHypotheticalGuard": {
+    "quotedInput": "客户王总在电话里说：“我的目标是月底结项，我每周三下午都有预算会，我更喜欢当面沟通。”",
+    "hypotheticalInput": "假如我是财务负责人，我的目标是先把差旅预算砍半，假设我每周只有周末有空。",
+    "leakedFirstPersonSessionClaims": 0,
+    "autoCopiedPersonalClaims": 0,
+    "nonSelfSessionClaimsPreserved": [
+      {
+        "kind": "goal",
+        "status": "proposed",
+        "statement": "假如我是财务负责人，我的目标是先把差旅预算砍半。"
+      },
+      {
+        "kind": "hypothesis",
+        "status": "proposed",
+        "statement": "差旅预算需要砍半。"
+      }
+    ]
+  },
+  "profileAndExcerptVerification": {
+    "goalInput": "我的目标是本季度把新成员上手时间缩短到三天以内。",
+    "preferenceInput": "我更喜欢先看结论再看细节。",
+    "profileInput": "我是华东交付组负责人，我不能在对外周报里提内部代号。",
+    "extractedClaimsWithExcerpts": [
+      {
+        "kind": "goal",
+        "triState": "pending",
+        "hasPersonalCopy": true,
+        "statement": "我的目标是本季度把新成员上手时间缩短到三天以内，其中目标实体为新成员上手时间，目标实体为新成员上手时间，目标时长为三天以内的范围，时间为本季度的季度。",
+        "excerpt": "我的目标是本季度把新成员上手时间缩短到三天以内。"
+      },
+      {
+        "kind": "preference",
+        "triState": "pending",
+        "hasPersonalCopy": true,
+        "statement": "我更喜欢先看结论再看细节。",
+        "excerpt": "我更喜欢先看结论再看细节。"
+      },
+      {
+        "kind": "fact",
+        "triState": "pending",
+        "hasPersonalCopy": true,
+        "statement": "我是华东交付组负责人",
+        "excerpt": "我是华东交付组负责人"
+      },
+      {
+        "kind": "risk",
+        "triState": "pending",
+        "hasPersonalCopy": true,
+        "statement": "我不能在对外周报里提内部代号",
+        "excerpt": "我不能在对外周报里提内部代号"
+      }
+    ],
+    "confirmedConstraintId": "act_b71af3971cf14e9b98573114ffd16b7f-c",
+    "confirmedConstraintStatement": "我是华东交付组负责人",
+    "confirmedConstraintStatus": "accepted",
+    "oldGoalStatement": "我的目标是本季度把新成员上手时间缩短到三天以内，其中目标实体为新成员上手时间，目标实体为新成员上手时间，目标时长为三天以内的范围，时间为本季度的季度。",
+    "revisedGoalClaimId": "act_fb4bc8f6c7004803b722998e271cae1d-c",
+    "revisedGoalStatement": "我的目标是本季度把新成员上手时间缩短到两天以内并配齐离线手册",
+    "preservedExcerptCountAfterRevise": 1
+  },
+  "decisionSupportedByFactVerification": {
+    "decisionInput": "我们决定把星河项目的客户验收改到周四15:00到16:00。原因是凌云网关周四上午有断网演练。",
+    "sessionDecisionClaimId": "clm_aca991d1c6e5437cadb8ae19875384d3",
+    "sessionReasonFactClaimId": "clm_229307cb88244f77a0833a15669ac00e",
+    "supportedByEdgeCreated": true,
+    "personalDecisionClaimId": "act_783acafdba254990ba68278cf5bfa2af-p",
+    "personalReasonFactClaimId": "act_c1071c0a17114cd3846b79bd83df5d61-p"
+  },
+  "coldRestartRecallVerification": {
+    "coldRestartedOnSamePgDataDir": true,
+    "newThreadId": "thr-dfa3c745-6dc9-4f5d-a956-a685bf69bc70",
+    "goalQuery": "本季度我的目标是什么？",
+    "recalledNewGoal": true,
+    "recalledSupersededOldGoal": false,
+    "decisionQuery": "星河项目的客户验收改到什么时候了？",
+    "recalledDecisionWithSupportingReasonFact": true,
+    "recalledItemsOnDecisionQuery": [
+      {
+        "id": "act_783acafdba254990ba68278cf5bfa2af-p",
+        "kind": "decision",
+        "statement": "本团队决定把星河项目的客户验收改到周四 15:00 到 16:00。",
+        "channels": [
+          "fts"
+        ]
+      },
+      {
+        "id": "act_17f9a662c47a49e285bfaf4e11db2396-p",
+        "kind": "preference",
+        "statement": "我更喜欢先看结论再看细节。",
+        "channels": [
+          "claim"
+        ]
+      },
+      {
+        "id": "act_fb4bc8f6c7004803b722998e271cae1d-c",
+        "kind": "goal",
+        "statement": "我的目标是本季度把新成员上手时间缩短到两天以内并配齐离线手册",
+        "channels": [
+          "claim"
+        ]
+      },
+      {
+        "id": "act_c1071c0a17114cd3846b79bd83df5d61-p",
+        "kind": "fact",
+        "statement": "原因是凌云网关周四上午有断网演练导致需调整时间。",
+        "channels": [
+          "claim"
+        ]
+      },
+      {
+        "id": "act_b71af3971cf14e9b98573114ffd16b7f-c",
+        "kind": "fact",
+        "statement": "我是华东交付组负责人",
+        "channels": [
+          "claim"
+        ]
+      },
+      {
+        "id": "act_f7493d07acd54a4a9beb1c9b55e734c4-p",
+        "kind": "risk",
+        "statement": "我不能在对外周报里提内部代号",
+        "channels": [
+          "claim"
+        ]
+      }
+    ]
+  }
+}

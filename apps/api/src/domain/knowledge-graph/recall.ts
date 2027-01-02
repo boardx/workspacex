@@ -342,22 +342,18 @@ export function fuseRecall(input: FuseInput): KnowledgeRecall {
     .slice(0, SELF_INTENT_RECALL_LIMIT);
   const selfIntentIds = new Set(selfIntentPicked.map((c) => c.id));
 
-  // D-PB-04 = Option A（GAP-PB04-02 / I-PB-6）：当本轮已召回某条决定（含自动复制到个人长期记忆的副本），
+  // D-PB-04 = Option A（PB09 / PB12 / I-PB-6）：当本轮已召回某条决定（含自动复制到个人长期记忆的副本），
   // 或用户在追问「为什么 / 原因 / 理由」且已直接命中原句前半段时，即使离线 PGlite 缺 Apache AGE 图遍历，
-  // 也将同一原消息（相同非空 saidAt）共同抽出的支撑子句（fact / hypothesis / risk / todo）一并携带（上限 2 条）。
+  // 也将同一原消息（相同非空 saidAt，且若双方均携带 originThreadId 则须同会话）共同抽出的支撑子句一并携带（上限 2 条）。
   const isWhyQuery = /为什么|原因|理由|为何|\bwhy\b/i.test(input.query);
-  const recalledAnchorSaidAts = new Set(
-    [...items.map((i) => i.claim), ...decisionPicked]
-      .filter(
-        (c) =>
-          (isWhyQuery || c.kind === "decision" || decisionLike(c.statement)) &&
-          c.saidAt !== null &&
-          (c.scope === "personal" || c.scope === "chat_session"),
-      )
-      .map((c) => c.saidAt!),
+  const recalledAnchors = [...items.map((i) => i.claim), ...decisionPicked].filter(
+    (c) =>
+      (isWhyQuery || c.kind === "decision" || decisionLike(c.statement)) &&
+      c.saidAt !== null &&
+      (c.scope === "personal" || c.scope === "chat_session"),
   );
   const supportingFactsPicked =
-    input.evaluationMode === undefined && recalledAnchorSaidAts.size > 0
+    input.evaluationMode === undefined && recalledAnchors.length > 0
       ? claims
           .filter(
             (c) =>
@@ -368,7 +364,11 @@ export function fuseRecall(input: FuseInput): KnowledgeRecall {
               !forcedIds.has(c.id) &&
               !decisionIds.has(c.id) &&
               !selfIntentIds.has(c.id) &&
-              recalledAnchorSaidAts.has(c.saidAt),
+              recalledAnchors.some(
+                (d) =>
+                  d.saidAt === c.saidAt &&
+                  (!d.originThreadId || !c.originThreadId || d.originThreadId === c.originThreadId),
+              ),
           )
           .sort(newestFirst)
           .slice(0, 2)

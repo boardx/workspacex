@@ -945,6 +945,13 @@ pub fn apply_human_action(
                 action.get("statement").and_then(|v| v.as_str()),
             ) {
                 let clean = stmt_text.trim();
+                let old_excerpt: String = conn
+                    .query_row(
+                        "SELECT source_excerpt FROM local_kg_claims WHERE id = ?1",
+                        params![cid],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or_default();
                 let new_vec = encode_f32_blob(&compute_local_ngram_embedding(clean));
                 let _ = conn.execute(
                     "UPDATE local_kg_claims SET statement = ?1, status = 'accepted', vector_blob = ?2, reviewed_by = ?3, updated_at = ?4 WHERE id = ?5",
@@ -952,8 +959,8 @@ pub fn apply_human_action(
                 );
                 let _ = conn.execute("DELETE FROM local_kg_claims_fts WHERE claim_id = ?1", params![cid]);
                 let _ = conn.execute(
-                    "INSERT INTO local_kg_claims_fts (claim_id, statement, source_excerpt) VALUES (?1, ?2, '')",
-                    params![cid, clean],
+                    "INSERT INTO local_kg_claims_fts (claim_id, statement, source_excerpt) VALUES (?1, ?2, ?3)",
+                    params![cid, clean, old_excerpt],
                 );
             }
         }

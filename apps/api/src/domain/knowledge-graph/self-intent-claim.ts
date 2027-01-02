@@ -30,6 +30,8 @@ const MIN_STATEMENT_LENGTH = 4;
 /** 第一人称单数开头；「我们」是集体口吻，不算本人意向。 */
 const SELF_LEAD = /^我(?!们)/;
 const HYPOTHETICAL = /如果|假如|假设|要是|倘若|假使|万一/;
+const REPORTED_SELF_SPEECH =
+  /(?:^我(?:转述|引用|听|看到|记得)[^。！？\n]{0,14}(?:说|表示|提到|声称|原话))|(?:(?:他|她|对方|客户|受访者|同事|别人)[^。！？\n]{0,6}(?:说|表示|提到|声称|原话))|(?:[“"「『][^”"」』]*我)/;
 /** 「我想 / 希望 / 要 / 需要」后面紧跟的是对助手的请求或提问。 */
 const REQUEST_TO_ASSISTANT = /^我(?:想|希望|要|需要)(?:问|请教|咨询|了解一下|让你|请你|你)/;
 const TECHNICAL_GOAL_TERM = /目标函数/;
@@ -41,7 +43,15 @@ export function selfIntentLike(kind: KG.KgClaimKind | null | undefined, statemen
   if (text.length < MIN_STATEMENT_LENGTH) return false;
   if (!SELF_LEAD.test(text)) return false;
   if (QUESTION_END.test(text) || QUESTION_TAIL.test(text)) return false;
-  if (HYPOTHETICAL.test(text)) return false;
+  if (HYPOTHETICAL.test(text) || REPORTED_SELF_SPEECH.test(text)) return false;
   if (REQUEST_TO_ASSISTANT.test(text) || TECHNICAL_GOAL_TERM.test(text)) return false;
   return true;
+}
+
+/** PB09（I-PB-5）：本人明确陈述的第一人称单数约束与身份（fact / risk），排除假设、问句与转述他人。 */
+export function selfConstraintLike(kind: KG.KgClaimKind | null | undefined, statement: string): boolean {
+  if (kind !== "fact" && kind !== "risk") return false;
+  const text = statement.normalize("NFKC").trim();
+  if (text.length < MIN_STATEMENT_LENGTH) return false;
+  return KG.kgProfileSection(kind, text) === "identity";
 }
