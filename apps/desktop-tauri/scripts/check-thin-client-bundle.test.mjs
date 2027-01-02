@@ -967,3 +967,51 @@ test("stage-web-standalone hoistPnpmVirtualStore hoists transitive .pnpm deps (s
     rmSync(rawTmp, { recursive: true, force: true });
   }
 });
+
+test("allows SHA-256 pinned meeting-background/selfie_landscape.tflite while rejecting tampered or relocated .tflite files", async () => {
+  const { ALLOWLISTED_BROWSER_WASM_ASSETS, DEFAULT_WEB_PUBLIC } = await import("./check-thin-client-bundle.mjs");
+  const pinned = ALLOWLISTED_BROWSER_WASM_ASSETS[0];
+  assert.equal(pinned.pathSuffix, "meeting-background/selfie_landscape.tflite");
+
+  const realAssetPath = join(DEFAULT_WEB_PUBLIC, "meeting-background", "selfie_landscape.tflite");
+  if (!existsSync(realAssetPath)) return;
+  const realBytes = readFileSync(realAssetPath);
+  const actualSha = createHash("sha256").update(realBytes).digest("hex");
+  assert.equal(realBytes.length, pinned.sizeBytes);
+  assert.equal(actualSha, pinned.sha256);
+
+  const dir = makeTempDir("thin-client-meeting-bg-");
+  try {
+    createCleanStagedDir(dir);
+    writeNested(dir, "web-standalone/apps/web/public/meeting-background/selfie_landscape.tflite", realBytes);
+    const okRes = runGate(["--dir", dir]);
+    assert.equal(okRes.status, 0, `Expected pinned selfie_landscape.tflite to pass, got: ${okRes.stderr}`);
+    assert.deepEqual(JSON.parse(okRes.stdout).violations, []);
+
+    // Relocating the exact same bytes to another path MUST fail closed
+    const relocatedDir = makeTempDir("thin-client-meeting-bg-relocated-");
+    try {
+      createCleanStagedDir(relocatedDir);
+      writeNested(relocatedDir, "web-standalone/apps/web/public/other/selfie_landscape.tflite", realBytes);
+      const badPathRes = runGate(["--dir", relocatedDir]);
+      assert.equal(badPathRes.status, 1);
+      const badPathViolations = JSON.parse(badPathRes.stderr).violations;
+      assert.ok(badPathViolations.some((v) => v.type === "forbidden_weight_extension"));
+      assert.ok(badPathViolations.some((v) => v.type === "forbidden_magic_tflite"));
+    } finally {
+      rmSync(relocatedDir, { recursive: true, force: true });
+    }
+
+    // Flipping 1 byte at the exact allowlisted path (preserving size & TFL3 magic) MUST fail closed
+    const tampered = Buffer.from(realBytes);
+    tampered[tampered.length - 1] ^= 0xff;
+    writeNested(dir, "web-standalone/apps/web/public/meeting-background/selfie_landscape.tflite", tampered);
+    const tamperedRes = runGate(["--dir", dir]);
+    assert.equal(tamperedRes.status, 1);
+    const tamperedViolations = JSON.parse(tamperedRes.stderr).violations;
+    assert.ok(tamperedViolations.some((v) => v.type === "forbidden_weight_extension"));
+    assert.ok(tamperedViolations.some((v) => v.type === "forbidden_magic_tflite"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

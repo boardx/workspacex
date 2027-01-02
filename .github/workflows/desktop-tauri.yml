@@ -49,6 +49,7 @@ env:
   CHECK_PATHS: |
     apps/desktop-tauri
     apps/aidt-studio/public
+    apps/web/public/meeting-background
     crates/workspacex-core
     crates/aidt-engine
     model-manifests
