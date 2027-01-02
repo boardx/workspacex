@@ -893,17 +893,20 @@ async function readTurnRecall(
   );
   const row = r.rows[0];
   if (row === undefined) return { recalled: [], recallDegraded: false, cited: [], canCorrect: false };
-  // F15：本人个人对话里的这一轮，还可能用到本人**其他个人对话**里记下的（召回候选同一条件，见 pg-knowledge-recall.ts）。
+  // F15 & PB11（#8950）：个人空间（L1）与本人其他个人对话（F15）仅在本人自己的个人私聊线程（here.project_id IS NULL）中可作为引用展示；
+  // 共享项目会话（here.project_id IS NOT NULL）即使记录层被污染或存在历史行，也绝不返回任何 personal 引用。
+  const inOwnPersonalThread = `EXISTS (SELECT 1 FROM chat_threads here
+      WHERE here.org_id = c.org_id AND here.id = $3 AND here.project_id IS NULL AND here.created_by = $4)`;
   const ownPersonal = `EXISTS (SELECT 1 FROM chat_threads here, chat_threads t
       WHERE here.org_id = c.org_id AND here.id = $3 AND here.project_id IS NULL AND here.created_by = $4
         AND t.org_id = c.org_id AND t.id = c.scope_id AND t.project_id IS NULL AND t.created_by = $4 AND NOT t.archived)`;
-  // $5：查看者就是这一轮的提问者。个人空间的条目只在这时才可见（issue #4284，见函数头注）。
+  // $5：查看者就是这一轮的提问者。个人空间的条目只在查看者是提问者且当前为本人个人私聊线程时才可见（PB11 / #8950）。
   // S10（#4367）：项目会话里用到的**本项目**项目记忆（L2）对全体项目成员可见——能读到这一轮的人已经过了会话可见性判定
   // （项目成员），项目记忆本就是给他们的。只认这个会话所属的项目。
   const thisProject = `EXISTS (SELECT 1 FROM chat_threads pt
       WHERE pt.org_id = c.org_id AND pt.id = $3 AND pt.project_id = c.scope_id)`;
   const visible = `((c.scope_kind = 'chat_session' AND c.scope_id = $3)
-    OR ($5::boolean AND c.scope_kind = 'personal' AND c.scope_id = $4)
+    OR ($5::boolean AND c.scope_kind = 'personal' AND c.scope_id = $4 AND ${inOwnPersonalThread})
     OR ($5::boolean AND c.scope_kind = 'chat_session' AND ${ownPersonal})
     OR (c.scope_kind = 'project' AND ${thisProject})
     OR (c.scope_kind = 'org' AND c.scope_id = $1 AND EXISTS (

@@ -61,7 +61,10 @@ export class PgKnowledgeRecall implements KnowledgeRecallPort {
       // 只有项目成员的线程会走到这里（resolveVisibility 在上游），而项目记忆本来就是给全体成员的。
       const projectId = here?.personal === false ? here.project_id : null;
       const inPersonalThread = here?.personal === true && here.mine === true;
-      const withL1 = here?.personal === false || inPersonalThread;
+      // PB11（issue #8950）：共享项目会话（project_id 非空）仅使用当前会话 L0、项目共有记忆 L2 与已发布组织记忆 L3，
+      // 严禁把提问者私有的 personal（L1）长期记忆装入多人可见的共享会话模型提示或回答。
+      const withL1 = inPersonalThread;
+      const withOrg = here?.personal === false || inPersonalThread;
       // L1：已从本会话晋升出去、而本会话的原结论还在的，不再重复一份（原结论已经在上面了）。
       const personal = !withL1 ? { rows: [] as Row[] } : await s.query<Row>(
         `SELECT ${CLAIM_COLUMNS} FROM claims c
@@ -121,7 +124,7 @@ export class PgKnowledgeRecall implements KnowledgeRecallPort {
         [orgId, threadId, projectId],
       );
       // The query is only supplied for answering. Personal memory cards request their existing scope.
-      const organization = !withL1 || !orgQuery?.trim() ? { rows: [] as Row[] } : await s.query<Row>(
+      const organization = !withOrg || !orgQuery?.trim() ? { rows: [] as Row[] } : await s.query<Row>(
         `SELECT c.id, c.statement, c.status, c.claim_kind, c.valid_from, c.valid_to, c.todo_state,
                 c.created_at AS said_at, NULL::text AS shared_by FROM claims c
           WHERE c.org_id = $1 AND c.scope_kind = 'org' AND c.scope_id = $1 AND c.status = 'accepted'

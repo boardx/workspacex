@@ -1078,11 +1078,14 @@ pub fn recall_hybrid(
     let now = now_iso8601();
     let q_ngram = compute_local_ngram_embedding(q);
 
-    // Allowed federated scopes for this query
+    // Allowed federated scopes for this query (PB11 / #8950: shared project sessions never load private `personal` memories)
+    let is_project_thread = project_id.is_some_and(|p| !p.trim().is_empty());
     let mut allowed_scopes: Vec<(&str, String)> = vec![
-        ("personal", LOCAL_PERSONAL_SCOPE_ID.to_string()),
         ("org", DEFAULT_LOCAL_ORG_ID.to_string()),
     ];
+    if !is_project_thread {
+        allowed_scopes.push(("personal", LOCAL_PERSONAL_SCOPE_ID.to_string()));
+    }
     if let Some(tid) = thread_id.filter(|s| !s.is_empty()) {
         allowed_scopes.push(("chat_session", tid.to_string()));
     }
@@ -1234,11 +1237,17 @@ pub fn recall_hybrid(
         let mut rrf_score = 0.0f64;
         let mut channels: Vec<&'static str> = Vec::new();
 
-        // 1. Lexical / FTS5
+        // 1. Lexical / FTS5 (including whitespace/punctuation-split >=2-char CJK/alphanumeric term match)
+        let text_lower = text.to_lowercase();
         if let Some(rank) = fts_ranks.get(&id) {
             rrf_score += 1.0 / (60.0 + (*rank as f64));
             channels.push("fts");
-        } else if text.to_lowercase().contains(&q_lower) {
+        } else if text_lower.contains(&q_lower)
+            || q_lower
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|t| t.chars().count() >= 2)
+                .any(|tok| text_lower.contains(tok))
+        {
             rrf_score += 1.0 / 62.0;
             channels.push("fts");
         }

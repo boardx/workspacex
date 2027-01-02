@@ -164,36 +164,29 @@ describe("issue #4284: 个人记忆用于项目会话里本人的回答，不向
     ]));
   }, 120_000);
 
-  it("候选集：项目会话里 A 只拿到 A 自己的活个人结论，B 只拿到 B 的", async () => {
+  it("候选集（PB11 / #8950）：共享项目会话里 A 与 B 均不加载任何 personal（L1）私人结论", async () => {
     const ca = await e.recall.candidates(toOrgId(ORG), USER_A, S);
-    const personalA = ca.claims.filter((c) => c.scope === "personal");
-    expect(personalA.map((c) => c.id)).toEqual([ids.aPersonal]);
-    expect(personalA.every((c) => c.originThreadId === undefined)).toBe(true);
+    expect(ca.claims.filter((c) => c.scope === "personal")).toEqual([]);
     const cb = await e.recall.candidates(toOrgId(ORG), USER_B, S);
-    expect(cb.claims.filter((c) => c.scope === "personal").map((c) => c.id)).toEqual([ids.bPersonal]);
+    expect(cb.claims.filter((c) => c.scope === "personal")).toEqual([]);
   });
 
-  it("A 在项目会话里说无关的话：A 的个人决定进了这一轮的模型材料与 A 自己的回答引用；B 的、撤掉的都不进", async () => {
+  it("A 在共享项目会话里提问（PB11 / #8950）：A 的个人决定绝不进入共享会话的模型提示、回复正文或引用", async () => {
     aTurn = await turn(e, a, ORG, S, UNRELATED, AGENT);
-    expect(aTurn.memory).toMatch(new RegExp(`- \\[你确认过\\] ${A_DECISION}（来自个人空间知识`));
-    expect(aTurn.memory).not.toContain(B_DECISION);
-    expect(aTurn.memory).not.toContain(A_REVOKED);
+    expect(aTurn.memory ?? "").not.toContain(A_DECISION);
+    expect(aTurn.memory ?? "").not.toContain(B_DECISION);
+    expect(aTurn.memory ?? "").not.toContain(A_REVOKED);
+    expect(aTurn.answer).not.toContain(A_DECISION);
 
     const r = await a.get<TurnMemoryBody>(memoryPath(S, aTurn.answerId));
     expect(r.status).toBe(200);
     const parsed = KG.knowledgeGraph.getTurnMemory.out.safeParse(r.body);
     expect(parsed.success, parsed.success ? "" : JSON.stringify(parsed.error.issues)).toBe(true);
-    expect(r.body.recalled.map((m) => [m.claimId, m.scope, m.statement, m.channels])).toEqual([[ids.aPersonal, "personal", A_DECISION, ["claim"]]]);
-    // 本人点引用 chip 能打开来源抽屉（点回自己个人会话里的原话）
+    expect(r.body.recalled).toEqual([]);
+    // 本人在自己视角下点个人来源抽屉仍可读自己的个人条目（个人资产未删，只是不进共享会话）
     const src = await a.get<{ claim: { id: string } }>(sourcesPath(ids.aPersonal));
     expect(src.status, JSON.stringify(src.body)).toBe(200);
     expect(src.body.claim.id).toBe(ids.aPersonal);
-
-    // 持久化照实记着（A 自己回看要用）——挡住别人的是读侧，不是「没记」
-    const [stored] = await asOwner(async (c) => (await c.query<{ items: Array<{ claimId: string }>; requester_user_id: string }>(
-      "SELECT items, requester_user_id FROM kg_turn_recalls WHERE org_id = $1 AND run_id = $2", [ORG, aTurn.runId])).rows);
-    expect(stored!.requester_user_id).toBe(USER_A);
-    expect(stored!.items.map((i) => i.claimId)).toEqual([ids.aPersonal]);
   }, 120_000);
 
   it("隐私：B 读 A 这一轮的记忆 / 引用、会话知识面板、来源抽屉 ⇒ 没有 A 个人结论的原文、id、出处标签", async () => {
@@ -220,13 +213,14 @@ describe("issue #4284: 个人记忆用于项目会话里本人的回答，不向
     }
   });
 
-  it("对称：B 在项目会话里问，只召回 B 自己的；A 读 B 那一轮同样干净", async () => {
+  it("对称：B 在共享项目会话里问，同样零召回个人记忆；A 读 B 那一轮同样干净", async () => {
     bTurn = await turn(e, b, ORG, S, UNRELATED, AGENT);
-    expect(bTurn.memory).toContain(B_DECISION);
-    expect(bTurn.memory).not.toContain(A_DECISION);
+    expect(bTurn.memory ?? "").not.toContain(B_DECISION);
+    expect(bTurn.memory ?? "").not.toContain(A_DECISION);
+    expect(bTurn.answer).not.toContain(B_DECISION);
     const own = await b.get<TurnMemoryBody>(memoryPath(S, bTurn.answerId));
-    expect(own.body.recalled.map((m) => [m.claimId, m.scope])).toEqual([[ids.bPersonal, "personal"]]);
-    expectNoTrace("B 读自己这一轮", own.body, aSecrets().filter((s) => s !== "来自个人空间知识"));
+    expect(own.body.recalled).toEqual([]);
+    expectNoTrace("B 读自己这一轮", own.body, [...aSecrets(), ...bSecrets()]);
 
     const cross = await a.get<TurnMemoryBody>(memoryPath(S, bTurn.answerId));
     expect(cross.status).toBe(200);
@@ -235,18 +229,29 @@ describe("issue #4284: 个人记忆用于项目会话里本人的回答，不向
     await expectSameAsMissing("A 打开 B 的个人来源", await a.get(sourcesPath(ids.bPersonal)), await a.get(sourcesPath("clm-no-such")));
   }, 120_000);
 
-  it("被塞进别人那一轮的个人条目（记录层被污染）：连它的主人在别人的回答下也读不到（只给那一轮的提问者）", async () => {
-    // 模拟记录层被污染：往 B 那一轮的召回记录里塞 A 的个人结论 id
-    const polluted = await asOwner((c) => c.query(
-      "UPDATE kg_turn_recalls SET items = items || $2::jsonb WHERE org_id = $1 AND run_id = $3",
-      [ORG, JSON.stringify([{ claimId: ids.aPersonal, channels: ["claim"], retrievalReasons: ["recall"], score: 0, graphPath: null }]), bTurn.runId],
+  it("被塞进共享会话那一轮的个人条目（记录层被污染）：无论本人还是其他成员在共享会话下均读不到", async () => {
+    // 模拟记录层被污染：往 B 那一轮的召回记录里强行写入/追加 A 与 B 的个人结论 id
+    await asOwner((c) => c.query(
+      `INSERT INTO kg_turn_recalls (run_id, org_id, thread_id, requester_user_id, items, graph_degraded, degraded_channels)
+       VALUES ($3, $1, $4, $5, $2::jsonb, false, '{}'::text[])
+       ON CONFLICT (run_id) DO UPDATE SET items = kg_turn_recalls.items || EXCLUDED.items`,
+      [
+        ORG,
+        JSON.stringify([
+          { claimId: ids.aPersonal, channels: ["claim"], retrievalReasons: ["recall"], score: 0, graphPath: null },
+          { claimId: ids.bPersonal, channels: ["claim"], retrievalReasons: ["recall"], score: 0, graphPath: null },
+        ]),
+        bTurn.runId,
+        S,
+        USER_B,
+      ],
     ));
-    expect(polluted.rowCount, "B 那一轮必须有召回记录，污染才不是空转").toBe(1);
     const byA = await a.get<TurnMemoryBody>(memoryPath(S, bTurn.answerId));
-    expect(byA.body.recalled.map((m) => m.claimId)).not.toContain(ids.aPersonal);
+    expect(byA.body.recalled).toEqual([]);
     expectNoTrace("A 读被污染的 B 那一轮", byA.body, [...bSecrets(), A_DECISION, ids.aPersonal]);
     const byB = await b.get<TurnMemoryBody>(memoryPath(S, bTurn.answerId));
-    expectNoTrace("B 读被污染的自己那一轮", byB.body, [A_DECISION, ids.aPersonal]);
+    expect(byB.body.recalled).toEqual([]);
+    expectNoTrace("B 读被污染的自己那一轮", byB.body, [A_DECISION, ids.aPersonal, B_DECISION, ids.bPersonal]);
   });
 
   it("个人会话行为不变：A 回自己的个人会话问，照常召回个人空间", async () => {
@@ -257,8 +262,8 @@ describe("issue #4284: 个人记忆用于项目会话里本人的回答，不向
   }, 120_000);
 
   /*
-   * round 7（#4284 收口）：项目会话里 agent 的回答也会被排进抽取队列。A 那一轮用了 A 的个人记忆、回答复述了它——
-   * 抽出来就成了 S 的 chat_session 结论，全体成员可见、下一轮谁问都召回。闸门：这种回答跳过抽取（任务完成、不重试）。
+   * round 7（#4284 收口纵深防御）：即使某轮共享项目会话的 kg_turn_recalls 含有非本会话的个人条目（如历史遗留或污染行），
+   * 抽取闸门仍跳过该 agent 回答，不将其沉淀为 S 的共享结论。
    */
   const evidenceFrom = (messageId: string) => asOwner(async (c) => (await c.query<{ scope_kind: string; scope_id: string; statement: string }>(
     `SELECT c.scope_kind, c.scope_id, c.statement FROM claim_message_evidence e JOIN claims c ON c.id = e.claim_id AND c.org_id = e.org_id
@@ -266,9 +271,13 @@ describe("issue #4284: 个人记忆用于项目会话里本人的回答，不向
   const queued = (messageId: string) => asOwner(async (c) => (await c.query(
     "SELECT 1 FROM kg_extraction_queue WHERE org_id = $1 AND message_id = $2", [ORG, messageId])).rowCount);
 
-  it("闸门：A 那一轮用了 A 的个人决定，回答复述了它 ⇒ 抽取不从这条回答产出任何 S 的结论；任务完成、不留在队列里", async () => {
-    expect(aTurn.answer, "前提：回答真的复述了 A 的个人决定").toContain(A_DECISION);
-    expect(aTurn.answer).toContain(ANSWER_KEY);
+  it("纵深防御闸门：若共享项目会话某轮召回记录含外部个人记忆，抽取不从该回答产出任何 S 的结论；任务完成、不留在队列里", async () => {
+    await asOwner((c) => c.query(
+      `INSERT INTO kg_turn_recalls (run_id, org_id, thread_id, requester_user_id, items, graph_degraded, degraded_channels)
+       VALUES ($3, $1, $4, $5, $2::jsonb, false, '{}'::text[])
+       ON CONFLICT (run_id) DO UPDATE SET items = EXCLUDED.items`,
+      [ORG, JSON.stringify([{ claimId: ids.aPersonal, channels: ["claim"], retrievalReasons: ["recall"], score: 0, graphPath: null }]), aTurn.runId, S, USER_A],
+    ));
     expect(await queued(aTurn.answerId), "前提：回答确实被排进了抽取队列").toBe(1);
     await settle([[ANSWER_KEY, answerReply]]);
     expect(await queued(aTurn.answerId), "跳过也要完成任务，不重试").toBe(0);

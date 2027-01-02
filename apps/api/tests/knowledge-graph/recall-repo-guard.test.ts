@@ -82,14 +82,15 @@ describe("F08 会话记忆召回读取的豁免前提", () => {
     expect(code).toContain("[orgId, userId, organization.rows.map(({ id }) => id)]");
   });
 
-  it("(c4) 本人其他个人对话（F15）只进发起人自己的个人线程；L1 进本人的个人线程与项目会话（issue #4284），别人的个人线程两样都不进", () => {
+  it("(c4) 本人其他个人对话（F15）与个人空间（L1，PB11 / #8950）只进发起人自己的个人线程；项目会话与别人的个人线程两样都不进", () => {
     // 判定 1 次 + 其他个人对话的结论 / 实体各 JOIN 一次 + 「改过的说了算」子查询 JOIN 一次
     expect(code.match(/\bchat_threads\b/g)).toHaveLength(4);
     // 判定只取两个布尔（无项目？本人创建？），不取会话的内容列
     // 项目中枢 R7 起多取 `t.project_id`（第四种来源要知道是哪个项目）——仍不取会话的任何内容列
     expect(code).toMatch(/`SELECT t\.project_id IS NULL AS personal, t\.created_by = \$3 AS mine, t\.project_id FROM chat_threads t WHERE t\.org_id = \$1 AND t\.id = \$2`,\s*\[orgId, threadId, userId\]/);
     expect(code).toMatch(/const inPersonalThread = here\?\.personal === true && here\.mine === true;/);
-    expect(code).toMatch(/const withL1 = here\?\.personal === false \|\| inPersonalThread;/);
+    expect(code).toMatch(/const withL1 = inPersonalThread;/);
+    expect(code).toMatch(/const withOrg = here\?\.personal === false \|\| inPersonalThread;/);
     expect(code).toMatch(/const personal = !withL1 \? \{ rows: \[\] as Row\[\] \} : await s\.query/);
     expect(code).toMatch(/const personalObjects = !withL1 \? \{ rows: \[\] as \{ id: string; name: string; aliases: string\[\] \}\[\] \} : await s\.query/);
     expect(code).toMatch(/const ownOther = !inPersonalThread \? \{ rows: \[\] as \(Row & \{ thread_id: string; basis: string \}\)\[\] \} : await s\.query/);

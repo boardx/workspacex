@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { registerSessionCacheClearer } from "@/lib/session-cache-purge";
 export type DraftScope = { orgId: string | null; userId: string | null; projectId: string | null; threadId: string | null };
 const OFFER_EVENT = "workbench:offer-composer-draft";
 export type ComposerOfferResult = "accepted" | "occupied" | "unavailable";
@@ -18,6 +19,10 @@ function keyOf(scope: DraftScope): string | null {
 // A panel unmounts on every conversation switch. Keep failed writes in this tab,
 // including a failed removal ("") so an older, already-sent draft cannot reappear.
 const unsaved = new Map<string, string>();
+export function clearComposerDraftCache(): void {
+  unsaved.clear();
+}
+registerSessionCacheClearer(clearComposerDraftCache);
 function read(key: string | null): string {
   if (!key) return "";
   const pending = unsaved.get(key);

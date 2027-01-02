@@ -63,16 +63,18 @@ describe("F13: 回答下方的记忆引用", () => {
     expect(m!.graphPath).toEqual([{ from: "客户 A", relation: "about", to: DEMAND }]);
   });
 
-  it("共享会话：提问人自己的个人记忆也召回（issue #4284），但只有提问人看得到；成员只看到会话记忆；记录里再混进个人 id，成员也看不到", async () => {
+  it("共享会话（PB11 / #8950）：提问人自己的个人记忆不进项目共享会话；记录里即使被混进个人 id，提问人与成员也都看不到", async () => {
     const { answerId } = await turn(fx.S, "run-f13-s");
     const owner = await read(fx.S, answerId, "u-owner");
-    expect(owner.recalled.map((r) => r.scope).sort()).toEqual(["chat_session", "personal"]);
-    expect(owner.recalled.find((r) => r.scope === "personal")?.claimId).toBe(fx.personalClaimId);
+    expect(owner.recalled.map((r) => r.scope)).toEqual(["chat_session"]);
+    expect(owner.recalled.map((r) => r.statement)).toEqual(["客户 A 的合同在法务那里"]);
+    expect(JSON.stringify(owner)).not.toContain(fx.personalClaimId);
+    expect(JSON.stringify(owner)).not.toContain(DEMAND);
     const member = await read(fx.S, answerId, "u-member");
     expect(member.recalled.map((r) => r.statement)).toEqual(["客户 A 的合同在法务那里"]);
     expect(JSON.stringify(member)).not.toContain(fx.personalClaimId);
     expect(JSON.stringify(member)).not.toContain(DEMAND);
-    // 读侧的第二道：往这条记录里硬塞提问人的个人结论，成员读到的仍只有会话记忆
+    // 读侧的第二道：往这条记录里硬塞提问人的个人结论，共享会话里成员与提问人读到的仍只有会话记忆
     await asOwner((c) => c.query(
       `UPDATE kg_turn_recalls SET items = items || jsonb_build_array(jsonb_build_object(
          'claimId', $2::text, 'channels', '["fts"]'::jsonb, 'retrievalReasons', '["fts"]'::jsonb, 'score', 0.01, 'graphPath', NULL))
@@ -81,7 +83,8 @@ describe("F13: 回答下方的记忆引用", () => {
     expect(member2.recalled.map((r) => r.scope)).toEqual(["chat_session"]);
     expect(JSON.stringify(member2.recalled)).not.toContain(DEMAND);
     const owner2 = await read(fx.S, answerId, "u-owner");
-    expect(owner2.recalled.map((r) => r.statement)).toContain(DEMAND);
+    expect(owner2.recalled.map((r) => r.scope)).toEqual(["chat_session"]);
+    expect(JSON.stringify(owner2.recalled)).not.toContain(DEMAND);
   });
 
   it("记录里混进别的会话的结论 / 图路经过别的会话的实体（图里是全 org 的 id）⇒ 读的时候丢掉，正文与名字一个字都不出", async () => {
