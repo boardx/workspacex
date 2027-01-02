@@ -39,10 +39,18 @@ it.each(["第二组", "  小组一  ", "A&B <访谈> 🌅"])("matches the offlin
   const svg = decodeURIComponent(url.slice(url.indexOf(",") + 1));
   const local = new DOMParser().parseFromString(svg.replace(/>\s+</g, "><"), "image/svg+xml").documentElement;
   expect(local.getAttribute("viewBox")).toBe(web.getAttribute("viewBox"));
-  expect(local.querySelectorAll("circle")).toHaveLength(1);
-  expect(local.querySelectorAll("path")).toHaveLength(17);
+  expect(local.querySelector("text, image, script")).toBeNull();
+  expect(new Set(Array.from(local.querySelectorAll("path"), path => path.getAttribute("fill"))).size).toBeGreaterThanOrEqual(4);
   expect(local.lastElementChild?.isEqualNode(web.lastElementChild)).toBe(true);
   expect(local.firstElementChild?.isEqualNode(web.firstElementChild)).toBe(true);
+});
+
+it("gives projects distinct abstract covers without embedding project names", () => {
+  const name = "A&B <访谈>";
+  const url = projectArtwork(name);
+  expect(projectArtwork("  " + name + "  ")).toBe(url);
+  expect(projectArtwork("出行体验")).not.toBe(url);
+  expect(decodeURIComponent(url)).not.toContain("访谈");
 });
 
 it("uses the Studio group cover geometry and palette for the same group name", () => {

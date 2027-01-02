@@ -8,24 +8,19 @@ import { Button } from "@/components/ui/button";
 import { useIsLocalEdition } from "@/lib/edition";
 import { fileToImageSrc } from "@/lib/prototype-image-upload";
 import { cn } from "@/lib/utils";
-import { groupCoverArtwork, hashString, projectLandscape } from "../../../../aidt-studio/web/localProjectArtwork";
+import { groupCoverArtwork, projectCoverArtwork } from "../../../../aidt-studio/web/localProjectArtwork";
 import { createTitleCover } from "../../../../aidt-studio/web/localTitleCover";
 import formStyles from "./aidt-group-form.module.css";
 
 type Cover = { name: string; value: string; variant?: "project" | "group" };
 const coverLimitMB = 20;
 
-function ProjectLandscape({ hash, className }: { hash: number; className: string }) {
-  const { sky, transform, sun, hills, waves, birds } = projectLandscape(hash);
+function ProjectArtwork({ name, className }: { name: string; className: string }) {
+  const { paper, transform, paths } = projectCoverArtwork(name);
   return <svg viewBox="0 0 640 360" aria-hidden="true" className={className}>
-    <rect width="640" height="360" fill={sky} />
+    <rect width="640" height="360" fill={paper} />
     <g transform={transform}>
-      <circle {...sun} />
-      {hills.map(hill => <path key={hill.d} {...hill} />)}
-      <g stroke={sky} strokeWidth="1.5" opacity=".45" fill="none">
-        {waves.map(wave => <path key={wave.transform} {...wave} />)}
-      </g>
-      <path {...birds} strokeWidth="2.8" strokeLinecap="round" fill="none" />
+      {paths.map((path, index) => <path key={index} {...path} />)}
     </g>
   </svg>;
 }
@@ -40,7 +35,7 @@ export function AidtCoverPreview({ name, value, variant, className }: Cover & {
     return <img className={style} alt="" src={value} loading="lazy" onError={() => setFailed(value)} />;
   }
   const title = name.trim();
-  if (variant === "project") return <ProjectLandscape hash={hashString(title)} className={style} />;
+  if (variant === "project") return <ProjectArtwork name={title} className={style} />;
   const { colors: [from, to], glyph, size, shapes } = groupCoverArtwork(title, title);
   return <svg viewBox="0 0 640 360" fill="white" aria-hidden="true" className={style}
     style={{ background: `linear-gradient(to bottom right, ${from}, ${to})` }}>

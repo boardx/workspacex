@@ -60,7 +60,10 @@ it.each(["/aidt", "/aidt/studio"])("restores the organization at %s even with a 
   history.replaceState(null, "", path);
   renderDesktop(path === "/aidt" ? await AidtPage() : await AidtStudioPage({}));
   expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
-  fireEvent.click(await screen.findByTestId("aidt-new"));
+  const create = await screen.findByTestId("aidt-new");
+  expect(screen.getByTestId("rail-aidt")).toHaveAttribute("aria-current", "page");
+  expect(screen.getByTestId("mobile-tab-aidt")).toHaveAttribute("aria-current", "page");
+  fireEvent.click(create);
   expect(gateway).toHaveBeenCalledWith("/_core/mode", expect.anything());
   expect(screen.getByTestId("project-new-name")).toBeVisible();
   expect(screen.queryByTestId("aidt-studio-iframe")).toBeNull();
@@ -96,6 +99,7 @@ it.each(["academy", "models"])("returns from %s to the current organization's lo
   history.replaceState(null, "", "/aidt/studio?view=" + view);
   renderDesktop(await AidtStudioPage({ searchParams: { view } }));
   const frame = await screen.findByTestId("aidt-studio-iframe");
+  expect(screen.queryByTestId("shell-rail")).toBeNull();
   expect(frame).toHaveAttribute("src", "/_aidt/index.html?orgId=org&view=" + view);
   fireEvent.click(screen.getByTestId("aidt-studio-tab-workshop"));
   // An old view that is still starting can write its own hash and cancel a
