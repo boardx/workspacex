@@ -280,3 +280,28 @@ test("the answering device can restore the direct route after a network change",
   await check([0,1]);
   for (const p of seats) assert.equal(await p.evaluate(()=>window.info.reason),undefined);
 });
+
+test("advancing RTP clears unreachable on a still-connected transport", async t => {
+  const {add, check, seats} = await setup(t, 2);
+  await add();
+  await add();
+  await check([0,1]);
+  const [receiver, sender] = seats;
+  await receiver.waitForFunction(() => window.info.receiving);
+  await receiver.evaluate(() => {
+    window.transportChanges = 0;
+    window.connections[0].addEventListener("connectionstatechange", () => window.transportChanges++);
+  });
+  await sender.evaluate(async () => {
+    window.sender = window.connections[0].getSenders()[0];
+    window.original = window.sender.track;
+    await window.sender.replaceTrack(null);
+  });
+  await receiver.waitForFunction(() => !window.info.receiving, null, {timeout:7000});
+  await receiver.evaluate(() => window.call.receive({type:"unreachable", reason:"test"}));
+  assert.match(await receiver.evaluate(() => window.info.reason), /本机无法连接/);
+  await sender.evaluate(() => window.sender.replaceTrack(window.original));
+  await receiver.waitForFunction(() => window.info.receiving && !window.info.reason, null, {timeout:5500});
+  assert.equal(await receiver.evaluate(() => window.transportChanges), 0);
+  await check([0,1]);
+});

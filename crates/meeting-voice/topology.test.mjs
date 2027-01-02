@@ -236,3 +236,74 @@ test("a held direct seat expires even with no traffic and cannot be revived by a
   enter("A2","a");
   assert.notEqual(plans.get("A2").id,plans.get("A").id);
 });
+
+test("V3 rechecks only failed direct edges and requires both live ends for a handoff", () => {
+  const room = new VoiceRoom();
+  const events = new Map(), receive = (key, data) =>
+    room.handle(key,data,p=>events.set(key,p),()=>true);
+  for (const key of ["a","b","c"]) receive(key,{type:"join",consent:true,volunteer:true,handoff:true,probe:true});
+  receive("a",{type:"failed",to:2,revision:events.get("a").revision});
+  const { revision } = events.get("a");
+  assert.deepEqual(events.get("a").checks,[2]);
+  assert.deepEqual(events.get("b").checks,[1]);
+  assert.equal(events.get("c").checks,undefined);
+  for (const key of ["a","b","c"]) receive(key,{type:"primed",revision});
+  const check = {type:"signal",to:2,check:true,revision,generation:1};
+  receive("c",{...check,ice:{candidate:"fake"}});
+  receive("a",{...check,sdp:{type:"offer",sdp:"m=audio 9 RTP/AVP 0"}});
+  receive("a",{...check,ice:{candidate:"candidate:1 1 udp 2 192.0.2.1 9000 typ relay"}});
+  assert.equal(events.get("b").type,"activate");
+  receive("a",{...check,ice:{candidate:"candidate:1 1 udp 2 192.0.2.1 9000 typ host"}});
+  assert.equal(events.get("b").check,true);
+  receive("a",{type:"verified",revision,to:2,generation:1});
+  receive("b",{type:"verified",revision:revision-1,to:1,generation:1});
+  receive("b",{type:"verified",revision,to:1,generation:2});
+  assert.equal(events.get("a").type,"activate");
+  receive("a",{type:"verified",revision,to:2,generation:2});
+  assert.equal(events.get("a").mode,"mesh");
+  assert.equal(events.get("a").prepare,true);
+});
+
+test("V3 ICE diagnosis distinguishes signaling, candidate and media failures without identifiers", async () => {
+  const {inspectIce} = await import("../../apps/web/public/meeting-voice/paths.mjs");
+  const pc = {iceConnectionState:"checking", connectionState:"connecting"};
+  const state=inspectIce(pc);
+  assert.equal(state.snapshot().reason,"no_remote_sdp");
+  pc.remoteDescription={sdp:"v=0"};
+  state.candidate({candidate:"candidate:1 1 udp 1 secret.local 5000 typ host"});
+  assert.equal(state.snapshot().reason,"no_remote_candidate");
+  state.candidate({candidate:"candidate:1 1 udp 1 192.168.1.2 5000 typ host"},true);
+  assert.equal(state.snapshot().reason,"host_only");
+  state.candidate({candidate:"candidate:2 1 udp 2 192.0.2.1 3900 typ srflx"},true);
+  assert.equal(state.snapshot().reason,"no_selected_pair");
+  assert.doesNotMatch(JSON.stringify(state.snapshot()),/192\.|secret|5000/);
+  pc.iceConnectionState="completed";
+  assert.equal(state.snapshot().reason,"transport_pending");
+  pc.connectionState="connected";
+  assert.equal(state.snapshot().reason,"audio_stalled");
+});
+
+test("V3 retries rotate bounded discovery sets while retaining the preferred endpoint", async () => {
+  const {discoveryWindow} = await import("../../apps/web/public/meeting-voice/paths.mjs");
+  const list = ["a","b","c","d","e","f"];
+  assert.deepEqual(discoveryWindow(list,0),["a","b","c"]);
+  assert.deepEqual(discoveryWindow(list,1),["a","d","e"]);
+  assert.deepEqual(discoveryWindow(list,2),["a","f","b"]);
+  assert.deepEqual(discoveryWindow([],0),[]);
+});
+
+test("V3 bounds and redacts device reports without relaying them to another seat", t => {
+  const logs = [], events = [];
+  const room = new VoiceRoom();
+  t.mock.method(console,"warn",value=>logs.push(value));
+  for (const key of ["a","b"]) room.handle(key,{type:"join"},e=>events.push(e),()=>true);
+  const {revision} = events.at(-1);
+  const count = events.length;
+  for (const to of [3,2,2]) room.handle("a",{type:"diagnostic",revision,to,local:1,remote:2,
+    reason:"no_selected_pair",stunCode:701,ice:"checking",state:"private-address",error:"password",sdp:"SECRET"},
+    ()=>{},()=>true);
+  assert.equal(events.length,count);
+  assert.equal(logs.length,1);
+  assert.doesNotMatch(logs[0],/private-address|password|SECRET/);
+  assert.equal(JSON.parse(logs[0]).reason,"no_selected_pair");
+});

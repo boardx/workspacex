@@ -2,6 +2,9 @@ type Packet = Record<string, unknown>;
 interface Candidate { id: number; volunteer: boolean; consent: boolean; health: number }
 type Plan = { id: number; mode: "mesh" | "desk" | "leaf"; local: number[]; buses: number[] };
 interface Seat extends Candidate {
+  probe: boolean;
+  checks: Map<number, number>;
+  lastDiagnostic?: number;
   resumeId?: string;
   membership?: () => boolean;
   parkedUntil?: number;
@@ -65,6 +68,7 @@ export class VoiceRoom {
   private readonly size: number;
 
   private readonly preferSmallGroups: boolean;
+  private readonly diagnosticId = crypto.randomUUID().slice(0, 12);
 
   constructor(size = 10, preferSmallGroups = false) {
     this.preferSmallGroups = preferSmallGroups;
@@ -115,12 +119,24 @@ export class VoiceRoom {
       const seat = seats.get(plan.id)!;
       seat.desk = plan.mode === "desk";
       seat.weakSamples = 0;
+      seat.checks.clear();
+      // Only the endpoints of a known failed edge can probe it. Limit the
+      // experimental mesh upgrade to rooms that could actually go direct.
+      if (!direct && seat.probe && plans.length <= this.size &&
+          (!this.preferSmallGroups || plans.length <= 5 || plans.filter(p => p.mode === "desk").length < 2)) {
+        for (const edge of this.failed) {
+          if (!edge.includes(seat.id)) continue;
+          const other = edge[0] === seat.id ? edge[1]! : edge[0]!;
+          if (seats.get(other)?.probe) seat.checks.set(other, 0);
+        }
+      }
       seat.neighbors = new Set([...plan.local, ...plan.buses]);
       // Only identify authenticated neighbors for local, per-link voice protection.
       const users = Object.fromEntries([...seat.neighbors].map(id => [id, seats.get(id)?.userId]));
       if (!direct || !seat.neighbors.has(seat.partner ?? -1)) seat.partner = undefined;
       if (!seat.live() || seat.parkedUntil) continue;
       seat.send({ type: "plan", revision: this.revision, ...plan, users, prepare, removed,
+        ...(seat.checks.size && { checks: [...seat.checks.keys()] }),
         ...(seat.partner && { bundlePeer: seat.partner }) });
       if (direct && this.failed.some(edge => edge.includes(seat.id))) {
         seat.send({ type: "unreachable", reason: "请切换网络后重试，或等待另一台参会设备协助。" });
@@ -169,6 +185,7 @@ export class VoiceRoom {
         this.remove(existing.key);
       }
       const member: Seat = {
+        probe: data.probe === true && data.handoff === true && data.consent === true, checks: new Map(),
         membership, resumeId, bundle: this.preferSmallGroups && data.bundle === true,
         id: ++this.sequence, key, send, live, userId, neighbors: new Set(), handoff: data.handoff === true,
         desk: false, weakSamples: 0,
@@ -223,9 +240,56 @@ export class VoiceRoom {
       }
       return;
     }
-    if (typeof data.to !== "number" || !seat.neighbors.has(data.to)) return;
+    if (typeof data.to !== "number") return;
     const target = [...this.seats.values()].find(s => s.id === data.to);
     if (!target || target.parkedUntil || !target.live()) return;
+    if (data.check === true || data.type === "verified") {
+      if (this.mesh || this.waiting || !seat.checks.has(target.id) || !target.checks.has(seat.id) ||
+          typeof data.generation !== "number" || !Number.isSafeInteger(data.generation) || data.generation < 1) return;
+      if (data.type === "verified") {
+        if ((seat.checks.get(target.id) ?? 0) > data.generation) return;
+        seat.checks.set(target.id, data.generation);
+        if (target.checks.get(seat.id) !== data.generation) return;
+        this.failed = this.failed.filter(edge => !(edge.includes(seat.id) && edge.includes(target.id)));
+        seat.checks.delete(target.id);
+        target.checks.delete(seat.id);
+        // Keep the current mix until all missing direct edges are usable.
+        if (!this.failed.length) this.publish(this.layout([...this.seats.values()]));
+      } else if (data.type === "signal") {
+        const sdp = data.sdp as {sdp?: unknown; type?: unknown} | undefined;
+        const ice = data.ice as {candidate?: unknown} | undefined;
+        if (sdp && !ice && typeof sdp.sdp === "string" && /^m=application /m.test(sdp.sdp) &&
+            !/^m=(?!application )/im.test(sdp.sdp) && !/\btyp\s+relay\b/i.test(sdp.sdp) &&
+            sdp.type === (seat.id < target.id ? "offer" : "answer")) {
+          target.send({type:"signal", check:true, revision:this.revision, from:seat.id, generation:data.generation,
+            sdp:{type:sdp.type, sdp:sdp.sdp}});
+        } else if (ice && !sdp && typeof ice.candidate === "string" && !/\btyp\s+relay\b/i.test(ice.candidate)) {
+          target.send({type:"signal", check:true, revision:this.revision, from:seat.id, generation:data.generation, ice});
+        }
+      }
+      return;
+    }
+    if (!seat.neighbors.has(target.id)) return;
+    if (data.type === "diagnostic") {
+      if (seat.lastDiagnostic !== undefined && Date.now() - seat.lastDiagnostic < 3000) return;
+      // Treat client observations as untrusted. No free text, addresses,
+      // SDP, credentials, meeting identifiers or user identifiers in logs.
+      const field = (value:unknown, allowed:string[]) =>
+        typeof value === "string" && allowed.includes(value) ? value : "unknown";
+      const count = (value:unknown) => typeof value === "number" && Number.isSafeInteger(value)
+        ? Math.max(0, Math.min(9999, value)) : 0;
+      seat.lastDiagnostic = Date.now();
+      console.warn(JSON.stringify({event:"meeting.rtc.path", session_id:this.diagnosticId, revision:this.revision,
+        seat:seat.id, peer:target.id, generation:count(data.generation), mesh:this.mesh,
+        reason:field(data.reason, ["no_remote_sdp","no_local_candidate","no_remote_candidate","ice_rejected",
+          "host_only","no_selected_pair","transport_pending","audio_stalled","negotiation_failed","audio_suspended","recovered"]),
+        ice:field(data.ice, ["new","checking","connected","completed","disconnected","failed","closed"]),
+        state:field(data.state, ["new","connecting","connected","disconnected","failed","closed"]),
+        gathering:field(data.gathering, ["new","gathering","complete"]),
+        local:count(data.local),remote:count(data.remote),stunCode:count(data.stunCode),rejected:count(data.rejected),
+        error:field(data.error, ["OperationError","InvalidStateError","TypeError","NotSupportedError","InvalidAccessError"])}));
+      return;
+    }
     if (data.type === "retry" && seat.id > target.id) {
       target.send({ type: "retry", from: seat.id, revision: this.revision });
     } else if (data.type === "recovered" && this.mesh) {
