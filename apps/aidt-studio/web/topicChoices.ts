@@ -1,4 +1,6 @@
 import { t, tField } from './i18n';
+import { insertDraft } from './stepRevision';
+import { STEP_META } from './templates';
 import { showConfirmDialog, showToast } from './ui';
 import type { StepState } from './types';
 import './topicChoices.css';
@@ -33,19 +35,6 @@ function text<K extends keyof HTMLElementTagNameMap>(tag: K, value: string) {
   return element;
 }
 
-function insertDraft(value: string, start: number, end = start) {
-  const input = document.querySelector<HTMLTextAreaElement>('#chat-input[data-step="0"]');
-  if (!input || input.disabled) return;
-  if (input.value.trim()) {
-    showToast(t('讨论框已有内容，请先发送或清空。', 'Send or clear your current draft first.'), 'warn');
-  } else {
-    input.value = value;
-    input.setSelectionRange(start, end);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  }
-  input.focus();
-}
-
 export function topicChoices(step: StepState, options: {
   id: string;
   busy: boolean;
@@ -58,6 +47,10 @@ export function topicChoices(step: StepState, options: {
 }) {
   const box = document.createElement('div');
   box.className = 'card-box topic-choices';
+  const draft = (value: string, start: number, end = start) => {
+    if (!box.isConnected || options.current() !== step) return;
+    insertDraft(document.querySelector('#chat-input[data-step="0"]'), value, start, end);
+  };
   const button = (label: string, run: () => void, style = 'ghost') => {
     const action = text('button', label);
     action.type = 'button';
@@ -95,8 +88,9 @@ export function topicChoices(step: StepState, options: {
     return box;
   }
   if (step.confirmed || step.ready) return null;
+  const topicFields = STEP_META[0].required;
   if (!choices.length) {
-    const fields = ['目标用户', '具体场景', '遇到的问题'].filter(key => !step.fields[key]?.trim());
+    const fields = topicFields.filter(key => !step.fields[key]?.trim());
     if (!fields.length) return null;
     const labels = fields.map(tField);
     box.append(text('strong', t('可以边聊边补充', 'Details to explore together')), text('p', labels.join(' · ')));
@@ -106,13 +100,13 @@ export function topicChoices(step: StepState, options: {
     )));
     box.append(button(t('将待填项放入讨论框', 'Insert missing fields'), () => {
       const lines = labels.map(label => label + t('：', ': '));
-      insertDraft(lines.join('\n'), lines[0].length);
+      draft(lines.join('\n'), lines[0].length);
     }));
     const description = options.description?.trim();
     if (description && fields.includes('遇到的问题')) {
       const cite = button(t('引用为问题', 'Use as the problem'), () => {
         const lines = fields.map(key => tField(key) + t('：', ': ') + (key === '遇到的问题' ? description : ''));
-        insertDraft(lines.join('\n'), fields.length === 1 ? lines[0].length : labels[0].length + t('：', ': ').length);
+        draft(lines.join('\n'), fields.length === 1 ? lines[0].length : labels[0].length + t('：', ': ').length);
       });
       cite.dataset.citeDescription = '';
       box.append(text('p', t('小组描述 · ', 'Group description · ') + description), cite);
@@ -130,7 +124,7 @@ export function topicChoices(step: StepState, options: {
     const row = document.createElement('section');
     const n = index + 1;
     const name = index === 3 ? t('小组自拟', 'Custom') : t('命题 ' + n, 'Option ' + n);
-    const focus = ['目标用户', '具体场景', '遇到的问题'].reduce(
+    const focus = topicFields.reduce(
       (text, key) => step.fields[key] ? text.replaceAll(step.fields[key], '') : text, value);
     const perspective = /替代办法|替代方式|替代方案|alternatives?|workarounds?/i.test(focus) ? t('替代办法', 'Alternatives')
       : /协作|合作|配合|协同|协调|先后|collaborat|coordinat/i.test(focus) ? t('协作顺序', 'Coordination')
@@ -156,7 +150,7 @@ export function topicChoices(step: StepState, options: {
       // The group and local stores accept different English prefixes.
       const prefix = t('自拟命题：', options.group ? 'Custom topic: ' : 'Custom proposition: ');
       const message = prefix + value.replace(/[\r\n]+/g, ' ');
-      insertDraft(message, prefix.length, message.length);
+      draft(message, prefix.length, message.length);
     });
     const copyButton = copy(value, content);
     for (const control of [copyButton, adapt]) control.setAttribute('aria-label', control.textContent + ' · ' + name);
@@ -193,10 +187,22 @@ export function topicChoices(step: StepState, options: {
   const header = document.createElement('div');
   header.className = 'topic-summary';
   header.append(heading, summary, filter);
-  const common = [step.fields['目标用户'], step.fields['具体场景']].filter(Boolean).join(' · ');
-  box.append(header);
-  if (common) box.append(text('small', common));
-  box.append(...listed.map(item => item.row));
+  const brief = document.createElement('div');
+  brief.className = 'topic-brief';
+  const details = document.createElement('dl');
+  const separator = t('：', ': ');
+  const lines = topicFields.map(key => {
+    const label = tField(key);
+    const value = step.fields[key]?.trim() ?? '';
+    details.append(text('dt', label), text('dd', value || t('未填写', 'Not specified')));
+    return label + separator + value;
+  });
+  const edit = button(t('修改研究信息', 'Edit research details'), () => {
+    draft(lines.join('\n'), tField(topicFields[0]).length + separator.length, lines[0].length);
+  });
+  brief.append(details);
+  if (topicFields.some(key => step.fields[key]?.trim())) brief.append(edit);
+  box.append(header, brief, ...listed.map(item => item.row));
   if (choices.length > 3) {
     box.append(text('small', t('再次自拟会替换小组自拟命题。', 'Submitting another custom proposition replaces the current one.')));
   }

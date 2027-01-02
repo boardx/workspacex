@@ -105,3 +105,107 @@ describe("workshop facilitator turns", () => {
     }
   });
 });
+
+describe("revising a workshop one turn at a time", () => {
+  it("revises the interview brief, then records only the active participant's own evidence", () => {
+    const { ws, say } = setup();
+    const s = ws.steps[1]!;
+    say(1, "访谈对象：老师");
+    expect(say(1, "访谈目标改为备课流程")).toContain("备课流程");
+    say(1, "访谈对象改为初中老师");
+    say(1, "你上次备课时先做了什么？");
+    say(1, "第一个");
+    say(1, "请确认提纲");
+    expect(s.fields).toMatchObject({ 访谈对象: "初中老师", 想了解什么: "备课流程" });
+    expect(s.studentQuestion).toBe("你上次备课时先做了什么？");
+    expect(s.guideDraft?.主要问题).toContain("你上次备课时先做了什么");
+    const store = new CloudAidtWorkshopStore(ws);
+    store.applyStepAction(ws.id, 1, { action: "confirm_guide" });
+    store.applyStepAction(ws.id, 1, { action: "add_interview" });
+    const first = structuredClone(s.interviews[0]);
+    Object.assign(s.interviews[1]!, { transcript: "我先找教材。", context: "在教室" });
+    expect(say(1, "一句原话：我先找教案")).toContain("没有找到");
+    expect(s.interviews[1]!.selectedQuote).toBe("");
+    say(1, "一句原话：我先找教材");
+    expect(store.addStepMessage(ws.id, 1, "观察到的行为改为翻书")?.generateDiscoveryCard).toBe(true);
+    expect(s.interviews[0]).toEqual(first);
+    expect(s.interviews[1]).toMatchObject({ selectedQuote: "我先找教材", behavior: "翻书", context: "在教室" });
+    expect(s.fields["一句原话"]).toBe("");
+  });
+
+  it("updates the active persona, then requires a new choice only after the HMW changes", () => {
+    const { ws, say } = setup();
+    const s = ws.steps[2]!;
+    const draft = { id: "1", name: "王老师", role: "老师", scene: "办公室", coreNeed: "找课件",
+      outcome: "准时下课", barrier: "资源少", summary: "教师", details: { 目标和需求: ["找课件", "准时下课"] } };
+    s.personaCandidates = [draft, { ...structuredClone(draft), id: "2" }];
+    s.activePersonaId = draft.id;
+    say(2, "核心需求改为快速找到合适的教材");
+    expect(s.personaDetails?.["目标和需求"]).toEqual(["快速找到合适的教材", "准时下课"]);
+    expect(s.personaCandidates[1]!.coreNeed).toBe("找课件");
+    Object.assign(s, { personaConfirmed: true, personaChosen: "王老师", hmwChoice: "如何找到教材？", canConfirm: true });
+    s.fields["HMW问题"] = s.hmwChoice!;
+    say(2, "设计问题改为如何找到教材？");
+    expect(s.canConfirm).toBe(true);
+    say(2, "设计问题改为我们如何帮助老师更快备课？");
+    say(2, "第二个");
+    expect(s).toMatchObject({ hmwChoice: null, canConfirm: false, hmwOriginal: "我们如何帮助老师更快备课？" });
+    expect(s.fields["HMW问题"]).toBeUndefined();
+    expect(new Set(s.hmwRewrites).size).toBe(3);
+    expect(s.hmwRewrites.every(q => q.includes("老师更快备课"))).toBe(true);
+  });
+
+  it("distinguishes replacement from a new idea and leaves existing votes alone", () => {
+    const { ws, say } = setup();
+    say(3, "备课日历");
+    say(3, "教材夹");
+    say(3, "上一个点子改为共享教案夹");
+    expect(ws.steps[3]!.ideas.sketches).toEqual(["备课日历", "共享教案夹"]);
+    say(3, "Change the last idea to Shared notes", "en");
+    const ideas = ws.steps[3]!.ideas;
+    expect(ideas.sketches).toEqual(["备课日历", "Shared notes"]);
+    ideas.phase = "scamper";
+    ideas.method = "S";
+    say(3, "替换提醒渠道");
+    say(3, "加入提醒");
+    say(3, "上一个点子改为提醒备课");
+    expect(ideas.variants).toEqual([{ method: "S", detail: "替换提醒渠道" }, { method: "S", detail: "提醒备课" }]);
+    ideas.votes = { "Shared notes": 1 };
+    expect(say(3, "上一个点子改为错题本")).toContain("投票");
+    expect(ideas.sketches).toEqual(["备课日历", "Shared notes"]);
+    expect(ideas.votes).toEqual({ "Shared notes": 1 });
+  });
+
+  it("keeps prototype edits on target and doesn't replay obsolete versions to a model", () => {
+    const { ws, say } = setup();
+    say(4, "看课表");
+    say(4, "展示图说明：页面右上角有搜索框");
+    const message = "原型用途改为搜索教案";
+    expect(say(4, message)).toContain("搜索教案");
+    expect(managedTask(ws, 4, "message", { message })!.prompt).not.toContain("看课表");
+    for (const question of ["这个怎么改？", "能帮我吗？", "什么是目标用户？", "帮我看看行吗？",
+      "第一步是什么意思？", "测试目标改为检查备课", "原型用途改为老师备课可以吗？"]) {
+      say(4, question);
+      expect(ws.steps[4]!.notes.at(-1)?.guideOnly).toBe(true);
+    }
+    expect(ws.steps[4]!.fields).toEqual({ 原型用途: "搜索教案", 展示图说明: "页面右上角有搜索框" });
+  });
+
+  it.each(["问题", "△ 操作卡点", "Friction"])("classifies observations as %s and keeps the goal and improvement separate", label => {
+    const { ws, say } = setup();
+    const s = ws.steps[5]!;
+    say(5, "看课表");
+    say(5, "测试目标改为能否独立查找教案");
+    expect(s.fields["现场反馈"]).toBeUndefined();
+    say(5, "老师反复查看菜单");
+    expect(s.canConfirm).toBe(false);
+    expect(say(5, label)).toContain("老师反复查看菜单");
+    expect(s.feedbackGrid?.negative).toBe("老师反复查看菜单");
+    say(5, "本轮改进：突出搜索框");
+    say(5, "本轮改进改为把搜索框移到首屏");
+    expect(say(5, "现场反馈改为猜测")).toContain("格子");
+    expect(s.canConfirm).toBe(true);
+    expect(s.fields).toMatchObject({ 测试目标: "能否独立查找教案", 现场反馈: "老师反复查看菜单", 本轮改进: "把搜索框移到首屏" });
+    expect(s.feedbackGrid?.negative).toBe("老师反复查看菜单");
+  });
+});

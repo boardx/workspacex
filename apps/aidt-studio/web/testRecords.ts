@@ -2,12 +2,12 @@ import { t } from './i18n';
 import type { testView } from './testWorkflow';
 import type { StepState, Workshop } from './types';
 
-export function feedbackLabels() {
+export function feedbackLabels(translate: (zh: string, en: string) => string = t) {
   return {
-    positive: t('+ 有效亮点', '+ Worked well'),
-    negative: t('△ 操作卡点', '△ Friction'),
-    question: t('? 用户疑问', '? Questions'),
-    newIdea: t('✦ 新点子', '✦ Ideas'),
+    positive: translate('+ 有效亮点', '+ Worked well'),
+    negative: translate('△ 操作卡点', '△ Friction'),
+    question: translate('? 用户疑问', '? Questions'),
+    newIdea: translate('✦ 新点子', '✦ Ideas'),
   };
 }
 

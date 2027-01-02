@@ -4,6 +4,7 @@ use serde_json::{json, Map, Value};
 
 pub(crate) mod definition;
 mod explicit_fields;
+mod workshop_dialogue;
 pub(crate) mod topic_guide;
 pub(crate) mod test_preparation;
 pub(crate) mod persona_evidence;
@@ -1129,6 +1130,15 @@ pub async fn process_step_message(
         None => model,
     };
 
+    if (1..6).contains(&step_index) {
+        return workshop_dialogue::turn(ws, step_index, value, is_en, model, port).await;
+    }
+    process_submission(ws, step_index, value, is_en, model, port).await
+}
+
+async fn process_submission(
+    ws: &mut Value, step_index: usize, value: &str, is_en: bool, model: &str, port: u16,
+) -> Result<Value, String> {
     // Step 04 custom Crazy 8s / SCAMPER / Usage / Test flow
     if step_index == 3 {
         let st = ws
@@ -1265,7 +1275,7 @@ pub async fn process_step_message(
     // Special commands
     let confirmed = ws.pointer(&format!("/steps/{step_index}/confirmed")).and_then(|v| v.as_bool()).unwrap_or(false);
     if !confirmed {
-        if step_index == 0 {
+        if step_index == 0 && !ws["steps"][0]["chosen"].as_str().is_some_and(|s| !s.trim().is_empty()) {
             // Support both "修改命题 1/2/3：..." / "Modify Proposition 1/2/3: ..." and "自拟命题：..." / "Custom Proposition: ..."
             let mut modified_idx: Option<(usize, String)> = None;
             let lower_val = value.to_ascii_lowercase();
@@ -1353,7 +1363,7 @@ pub async fn process_step_message(
             }
         }
         if step_index == 2 {
-            let persona_chosen = ws.pointer("/steps/2/personaChosen").and_then(|v| v.as_str()).is_some();
+            let persona_chosen = workshop_dialogue::persona_ready(&ws["steps"][2]);
             if persona_chosen {
                 let lower_v = value.to_lowercase();
                 let explicit_hmw = value
@@ -1370,23 +1380,17 @@ pub async fn process_step_message(
                         None
                     })
                     .map(str::trim);
-                let looks_like_natural_hmw = !matches!(
-                    value,
-                    "确认" | "生成" | "确认生成产物" | "confirm" | "Confirm" | "generate" | "Generate"
-                ) && (value.contains("如何")
-                    || value.contains("怎样")
-                    || value.contains("怎么")
-                    || lower_v.contains("hmw")
-                    || lower_v.contains("how might we")
-                    || lower_v.contains("how can we")
-                    || lower_v.contains("how could we")
-                    || lower_v.contains("how do we"));
-                let hmw_candidate = explicit_hmw.or(if looks_like_natural_hmw { Some(value) } else { None });
+                let hmw_candidate = explicit_hmw.or_else(|| workshop_dialogue::is_draft(value).then_some(value));
                 if let Some(orig) = hmw_candidate.filter(|s| !s.is_empty()) {
                     let (rewrites, ai) = definition::hmw_rewrites(ws, orig, "", is_en, model, port).await;
                     let st = ws.pointer_mut("/steps/2").unwrap();
                     persona_evidence::set_draft(st, orig);
                     st["hmwChoice"] = Value::Null;
+                    if let Some(fields) = st["fields"].as_object_mut() {
+                        fields.remove("HMW问题");
+                    }
+                    st["ready"] = json!(false);
+                    st["canConfirm"] = json!(false);
                     st["hmwRewrites"] = json!(rewrites);
                     let reply = if is_en {
                         if ai {

@@ -12,6 +12,151 @@ async fn send(ws: &mut Value, text: &str) -> Value {
     process_step_message(ws, 0, text, "", 0).await.unwrap()
 }
 
+fn old_draft() -> Value {
+    let mut ws = workshop();
+    let step = &mut ws["steps"][0];
+    step["fields"] =
+        json!({"目标用户":"你哈后","具体场景":"未来的教学","遇到的问题":"如何更好的做贝壳"});
+    step["notes"] = json!([{"value":"你哈后"},{"value":"未来的教学"},{"value":"如何更好的做贝壳"}]);
+    step["candidates"] = json!([
+        "你哈后做贝壳？",
+        "你哈后如何做贝壳？",
+        "你哈后上次怎么做贝壳？"
+    ]);
+    ws
+}
+
+fn check_corrected(step: &Value) {
+    assert_eq!(
+        step["fields"],
+        json!({"目标用户":"老师","具体场景":"未来的教学","遇到的问题":"备课"})
+    );
+    let questions = step["candidates"].as_array().unwrap();
+    assert_eq!(questions.len(), 3);
+    for question in questions {
+        let text = question.as_str().unwrap();
+        assert!(text.contains("老师") && text.contains("备课"), "{text}");
+        assert!(!text.contains("你哈后") && !text.contains("贝壳"), "{text}");
+    }
+    assert!(step["chosen"].is_null());
+    assert_eq!(step["ready"], false);
+}
+
+#[tokio::test]
+async fn a_theme_and_a_goal_are_not_people_and_an_immediate_task_can_correct_the_goal() {
+    let mut ws = workshop();
+    guide(&mut ws, "你哈后", "你好").await;
+    let context = send(&mut ws, "未来的教学").await;
+    assert!(context["reply"].as_str().unwrap().contains("未来的教学"));
+    assert_eq!(ws["steps"][0]["fields"], json!({"具体场景":"未来的教学"}));
+    let task = send(&mut ws, "如何更好的做贝壳").await;
+    assert!(task["reply"].as_str().unwrap().contains("目标用户"));
+    let revision = send(&mut ws, "备课").await;
+    assert!(revision["reply"].as_str().unwrap().contains("备课"));
+    assert!(ws["steps"][0]["candidates"].is_null());
+    let mut direct = ws.clone();
+    send(&mut direct, "老师").await;
+    check_corrected(&direct["steps"][0]);
+    for input in ["是老师的用户", "不是“你哈后”，用户是老师"] {
+        let result = send(&mut ws, input).await;
+        assert!(result["reply"].as_str().unwrap().contains("老师"));
+        let step = &ws["steps"][0];
+        check_corrected(step);
+        let note = step["notes"].as_array().unwrap().last().unwrap();
+        assert_eq!(note["value"], input);
+        assert_ne!(note["guideOnly"], true);
+    }
+}
+
+#[tokio::test]
+async fn old_unselected_drafts_accept_corrections_in_chat_and_iteration_feedback() {
+    let mut ws = old_draft();
+    send(&mut ws, "备课").await;
+    send(&mut ws, "不是“你哈后”，用户是老师").await;
+    check_corrected(&ws["steps"][0]);
+    send(&mut ws, "场景改为教研会，问题改为时间不够").await;
+    let step = &ws["steps"][0];
+    assert_eq!(
+        step["fields"],
+        json!({"目标用户":"老师","具体场景":"教研会","遇到的问题":"时间不够"})
+    );
+    assert!(!step["candidates"].to_string().contains("备课"));
+
+    let mut ws = old_draft();
+    let step = &mut ws["steps"][0];
+    for feedback in ["不是贝壳，是备课", "用户是老师", ""] {
+        super::regenerate(step, feedback, false, "", 0).await;
+    }
+    check_corrected(step);
+    assert_eq!(step["notes"][0]["value"], "你哈后");
+}
+
+#[tokio::test]
+async fn field_editor_and_context_last_input_refresh_all_three_options() {
+    let mut ws = old_draft();
+    ws["steps"][0]["fields"]["来源"] = json!("一线观察");
+    send(
+        &mut ws,
+        "目标用户：老师\n具体场景：\n遇到的问题：备课前，怎样找到合适的案例？",
+    )
+    .await;
+    assert_eq!(
+        ws["steps"][0]["fields"],
+        json!({
+            "目标用户":"老师","具体场景":"未来的教学",
+            "遇到的问题":"备课前，怎样找到合适的案例？","来源":"一线观察"
+        })
+    );
+    let mut ws = old_draft();
+    send(
+        &mut ws,
+        "目标用户：老师\n具体场景：未来的教学\n遇到的问题：备课",
+    )
+    .await;
+    check_corrected(&ws["steps"][0]);
+    ws["engine"] = json!({"lang":"en"});
+    let result = send(
+        &mut ws,
+        "Target User: Teachers\nSpecific Context: School\nCore Problem: Planning lessons",
+    )
+    .await;
+    assert!(result["reply"].as_str().unwrap().contains("Teachers"));
+    let step = &ws["steps"][0];
+    assert!(step["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|q| q.as_str().unwrap().contains("Teachers")));
+
+    let mut ws = workshop();
+    send(&mut ws, "用户是老师").await;
+    send(&mut ws, "如何更好地做贝壳？").await;
+    send(&mut ws, "备课").await;
+    send(&mut ws, "未来的教学").await;
+    check_corrected(&ws["steps"][0]);
+}
+
+#[tokio::test]
+async fn do_not_guess_corrections_or_overwrite_a_selected_or_confirmed_card() {
+    let mut ws = old_draft();
+    guide(&mut ws, "不太对", "调整").await;
+    guide(&mut ws, "备课", "调整").await;
+    guide(&mut ws, "用户是老师吗？", "候选命题").await;
+    guide(&mut ws, "不是排队，是上课", "调整").await;
+    guide(&mut ws, "换一个", "调整").await;
+    ws["steps"][0]["chosen"] = ws["steps"][0]["candidates"][0].clone();
+    for confirmed in [false, true] {
+        ws["steps"][0]["confirmed"] = json!(confirmed);
+        for text in ["目标用户：老师", "不是“你哈后”，用户是老师", "问题是备课"]
+        {
+            guide(&mut ws, text, "问题方向卡").await;
+        }
+        let prior = ws["steps"][0]["fields"].clone();
+        super::regenerate(&mut ws["steps"][0], "用户是老师", false, "", 0).await;
+        assert_eq!(ws["steps"][0]["fields"], prior);
+    }
+}
+
 #[tokio::test]
 async fn distinguish_spoken_questions_from_a_reported_difficulty() {
     let mut ws = workshop();

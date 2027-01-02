@@ -151,12 +151,13 @@ export function researchSubtasks(idx: number, st: StepState, id: string, unlocke
   return [];
 }
 
-export function researchHistory(slot: HTMLElement, step: StepState) {
+export function researchHistory(slot: HTMLElement, step: StepState, showLatest = false) {
   const details = document.createElement('details');
   const title = document.createElement('summary');
   title.textContent = t('查看画像与设计提问讨论记录', 'View persona and question history');
-  details.append(title, ...Array.from(slot.children));
-  if (details.childElementCount > 1) slot.append(details);
+  const turns = Array.from(slot.children);
+  details.append(title, ...(!step.confirmed && showLatest ? turns.slice(0, -2) : turns));
+  if (details.childElementCount > 1) slot.prepend(details);
   if (!step.confirmed || !step.hmwChoice) return;
   const final = document.createElement('p');
   final.textContent = (step.hmwChoice === step.hmwOriginal ? t('采用原稿 · ', 'Original · ') : t('定稿 · ', 'Final · ')) + step.hmwChoice;

@@ -12,6 +12,28 @@
   margin-left: auto;
   color: var(--muted);
 }
+.topic-brief {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.topic-brief dl {
+  display: grid;
+  flex: 1 1 250px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+.topic-brief dt {
+  color: var(--muted);
+}
+.topic-brief dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
 .topic-choices section {
   padding: 12px 10px;
   border-top: 1px solid var(--border);
