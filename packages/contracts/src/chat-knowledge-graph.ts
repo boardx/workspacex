@@ -19,8 +19,9 @@
  * - `ClaimStatus` 五值。直接复用 `context-pack.ts` 的 `ClaimStatus`，**不建第二份**。
  */
 import { z } from "zod";
+import { ProjectKind, ProjectStatus } from "./project";
 import { ProjectEvidenceSourceKind } from "./project-evidence";
-import { ClaimStatus, FilterAction, RetrievalChannel } from "./context-pack";
+import { ClaimStatus, FilterAction, Omission, RetrievalChannel } from "./context-pack";
 
 /** The editable decision draft puts its question in the opening paragraph. */
 export const CHAT_DECISION_QUESTION_PREFIX = { "zh-CN": "我需要决定：", en: "I need to decide: " } as const;
@@ -784,6 +785,174 @@ export const KgBriefingEvent = z.enum(["shown", "accepted", "dismissed"]);
 export type KgBriefingEvent = z.infer<typeof KgBriefingEvent>;
 
 /* ────────────────────────────────────────────────────────────────────── *
+ * 二·六、本人授权项目集合与跨项目周会简报（PB13 / PB16 / PB17，D-PB-02 = Option A）
+ * ────────────────────────────────────────────────────────────────────── */
+
+export const KG_PERSONAL_PROJECT_SCOPE_MAX_PROJECTS = 200;
+
+export const KgPersonalProjectScopeItem = z
+  .object({
+    projectId: z.string().min(1),
+    name: z.string().min(1),
+    kind: ProjectKind,
+    status: ProjectStatus,
+    selected: z.boolean(),
+    needsAuthorizationConfirm: z.boolean(),
+    chatAiSourceEnabled: z.boolean(),
+    eligibleForRetrieval: z.boolean(),
+  })
+  .strict();
+export type KgPersonalProjectScopeItem = z.infer<typeof KgPersonalProjectScopeItem>;
+
+export const KgPersonalProjectScope = z
+  .object({
+    projects: z.array(KgPersonalProjectScopeItem),
+    selectedProjectIds: z.array(z.string()),
+    eligibleProjectIds: z.array(z.string()),
+    excludedByAiSourceProjectIds: z.array(z.string()),
+    updatedAt: z.string().nullable(),
+  })
+  .strict();
+export type KgPersonalProjectScope = z.infer<typeof KgPersonalProjectScope>;
+
+export const PersonalProjectScopeWriteMode = z.enum([
+  "explicit",
+  "select_all_current_readable",
+]);
+export type PersonalProjectScopeWriteMode = z.infer<typeof PersonalProjectScopeWriteMode>;
+
+export const SetPersonalProjectScopeInput = z
+  .object({
+    mode: PersonalProjectScopeWriteMode,
+    selectedProjectIds: z
+      .array(z.string().min(1))
+      .max(KG_PERSONAL_PROJECT_SCOPE_MAX_PROJECTS)
+      .optional(),
+  })
+  .strict();
+export type SetPersonalProjectScopeInput = z.infer<typeof SetPersonalProjectScopeInput>;
+
+export const PersonalBriefPurpose = z.enum(["personal_brief", "project_preview"]);
+export type PersonalBriefPurpose = z.infer<typeof PersonalBriefPurpose>;
+
+export const BriefCitationRef = z
+  .object({
+    refCode: z.string().min(1),
+    kind: z.enum(["claim", "project_evidence", "board_task"]),
+    id: z.string().min(1),
+    projectId: z.string().nullable(),
+    projectName: z.string().nullable(),
+    statement: z.string().min(1),
+    triState: KgTriState.nullable(),
+    claimKind: KgClaimKind.nullable(),
+    anchor: KgEvidenceAnchor.nullable(),
+  })
+  .strict();
+export type BriefCitationRef = z.infer<typeof BriefCitationRef>;
+
+export const BriefTimeConflict = z
+  .object({
+    overlapStartAt: z.string().datetime({ offset: true }),
+    overlapEndAt: z.string().datetime({ offset: true }),
+    overlapMinutes: z.number().int().positive(),
+    ownerUserId: z.string().min(1),
+    leftRefCode: z.string().min(1),
+    rightRefCode: z.string().min(1),
+    goalRefCode: z.string().nullable(),
+    recommendedOption: z.string().min(1),
+    alternativeOption: z.string().min(1),
+    missingConfirmation: z.string().min(1),
+  })
+  .strict();
+export type BriefTimeConflict = z.infer<typeof BriefTimeConflict>;
+
+export const BriefUnverifiedReason = z.enum([
+  "DATE_ONLY_NO_INTERVAL",
+  "OWNER_UNSPECIFIED",
+  "RESCHEDULE_PENDING_CONFIRMATION",
+  "CONTRADICTING_EVIDENCE",
+]);
+export type BriefUnverifiedReason = z.infer<typeof BriefUnverifiedReason>;
+
+export const BriefUnverifiedItem = z
+  .object({
+    refCode: z.string().min(1),
+    reason: BriefUnverifiedReason,
+    promptToVerify: z.string().min(1),
+  })
+  .strict();
+export type BriefUnverifiedItem = z.infer<typeof BriefUnverifiedItem>;
+
+export const BriefTopAction = z
+  .object({
+    rank: z.number().int().min(1).max(3),
+    category: z.enum(["verified_conflict", "due_commitment", "needs_verification"]),
+    summary: z.string().min(1),
+    isSuggestion: z.boolean(),
+    citationRefCodes: z.array(z.string().min(1)).min(1),
+  })
+  .strict();
+export type BriefTopAction = z.infer<typeof BriefTopAction>;
+
+export const BriefCompletedTask = z
+  .object({
+    refCode: z.string().min(1),
+    taskId: z.string().min(1),
+    projectId: z.string().min(1),
+    title: z.string().min(1),
+  })
+  .strict();
+export type BriefCompletedTask = z.infer<typeof BriefCompletedTask>;
+
+export const BuildPersonalProjectBriefIn = z
+  .object({
+    purpose: PersonalBriefPurpose,
+    selectedProjectIds: z.array(z.string().min(1)).max(50),
+    targetProjectId: z.string().min(1).nullable(),
+    query: z.string().max(2000).optional(),
+    windowStartAt: z.string().datetime({ offset: true }),
+    windowEndAt: z.string().datetime({ offset: true }),
+    timezone: z.string().min(1).default("Asia/Shanghai"),
+    maxProjectsPerCall: z.number().int().min(1).max(50).default(10),
+  })
+  .strict();
+export type BuildPersonalProjectBriefIn = z.infer<typeof BuildPersonalProjectBriefIn>;
+
+export const BuildPersonalProjectBriefOut = z
+  .object({
+    purpose: PersonalBriefPurpose,
+    targetProjectId: z.string().nullable(),
+    dataAsOf: z.string().datetime({ offset: true }),
+    inferenceLocation: z
+      .object({
+        mode: z.enum(["local", "self_hosted", "cloud"]),
+        modelId: z.string().nullable(),
+        degradedReason: z.enum(["LOCAL_MODEL_UNAVAILABLE"]).nullable(),
+      })
+      .strict(),
+    coveredProjectIds: z.array(z.string()),
+    unprocessedProjectIds: z.array(z.string()),
+    excludedScopes: z.array(
+      z
+        .object({
+          scopeLabel: z.string(),
+          reason: z.enum(["AI_SOURCE_DISABLED", "MEMORY_PAUSED", "PROJECT_ARCHIVED"]),
+        })
+        .strict(),
+    ),
+    degradedChannels: z.array(RetrievalChannel),
+    omissions: z.array(Omission),
+    topActions: z.array(BriefTopAction).max(3),
+    timeConflicts: z.array(BriefTimeConflict),
+    unverifiedItems: z.array(BriefUnverifiedItem),
+    completedTasks: z.array(BriefCompletedTask),
+    previewDraftText: z.string().nullable(),
+    citations: z.array(BriefCitationRef),
+  })
+  .strict();
+export type BuildPersonalProjectBriefOut = z.infer<typeof BuildPersonalProjectBriefOut>;
+
+/* ────────────────────────────────────────────────────────────────────── *
  * 三、封闭错误码（usecases.md 各 UC 的 err 行）
  * ────────────────────────────────────────────────────────────────────── */
 
@@ -817,6 +986,8 @@ export const KgErrorCode = z.enum([
   "KG_CONSOLIDATION_RUN_NOT_FOUND",
   /** S8：部署的记忆整合开关关着（默认关），「现在整合一次」不跑。 */
   "KG_CONSOLIDATION_DISABLED",
+  /** PB16（#8976）：`purpose === "project_preview"` 必须指定唯一 `targetProjectId` 且不夹带其他项目。 */
+  "KG_BRIEF_PREVIEW_REQUIRES_SINGLE_PROJECT",
 ]);
 export type KgErrorCode = z.infer<typeof KgErrorCode>;
 

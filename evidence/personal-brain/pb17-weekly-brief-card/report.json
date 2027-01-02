@@ -1,0 +1,53 @@
+{
+  "issue": "#9030",
+  "item": "PB17",
+  "title": "在大脑页打开周会准备卡",
+  "startedAt": "2027-01-02T11:41:11.920Z",
+  "completedAt": "2027-01-02T11:41:15.064Z",
+  "sandboxKernelOffline": [
+    {
+      "target": "https://1.1.1.1",
+      "blocked": true,
+      "elapsedMs": 3,
+      "error": "[EPERM] fetch failed"
+    },
+    {
+      "target": "https://files.workspacex.cn",
+      "blocked": true,
+      "elapsedMs": 388,
+      "error": "[EPERM] fetch failed"
+    }
+  ],
+  "nonLoopbackSocketCount": 0,
+  "contractRoundtrip": {
+    "scopeProjectsLoaded": 2,
+    "briefRequestsValidated": 2,
+    "personalBriefTopActions": 1,
+    "completedTasksFolded": 1,
+    "previewSingleProjectOnly": true,
+    "previewZeroOtherProjectLeak": true,
+    "previewContainsSuggestionTag": true
+  },
+  "offlineUiTestSuite": {
+    "spec": "apps/web/tests/brain/pb17-weekly-brief-card.test.tsx",
+    "exitCode": 0,
+    "verifiedAnchors": [
+      "home-prepare-weekly-btn",
+      "brain-tab-my-projects",
+      "brief-scope-selector",
+      "brief-reauth-badge",
+      "brief-inference-location",
+      "brief-memory-paused-badge",
+      "brief-channel-status",
+      "brief-collapse-toggle",
+      "brief-top-actions",
+      "brief-completed-tasks",
+      "brief-citation-A2",
+      "brief-audience-switch",
+      "brief-mode-personal",
+      "brief-mode-project-preview",
+      "brief-preview-lock-banner",
+      "brief-copy-preview-btn"
+    ]
+  }
+}
