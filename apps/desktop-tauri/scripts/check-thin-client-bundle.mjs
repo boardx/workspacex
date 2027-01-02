@@ -41,11 +41,25 @@ export const DEFAULT_TARGET_DIR = join(REPO_ROOT, "apps", "desktop-tauri", "src-
 export const DEFAULT_TAURI_CONF = join(REPO_ROOT, "apps", "desktop-tauri", "src-tauri", "tauri.conf.json");
 export const DEFAULT_AIDT_STUDIO_DIST = join(REPO_ROOT, "apps", "aidt-studio", "dist");
 export const DEFAULT_AIDT_STUDIO_PUBLIC = join(REPO_ROOT, "apps", "aidt-studio", "public");
+export const DEFAULT_WEB_PUBLIC = join(REPO_ROOT, "apps", "web", "public");
 
 export const DEFAULT_MAX_MB = 600;
 export const DEFAULT_MAX_SINGLE_BLOB_MB = 30;
 export const DEFAULT_MAX_ARCHIVE_MB = 5;
 export const MAX_ALLOWLISTED_RUNTIME_BINARY_MB = 180;
+
+/**
+ * Cryptographically pinned in-browser WebAssembly MediaPipe assets served under
+ * same-origin CSP (`connect-src 'self'`, see `apps/web/public/meeting-background/README.md`).
+ * Any size mismatch, SHA-256 mismatch, or path deviation is rejected fail-closed.
+ */
+export const ALLOWLISTED_BROWSER_WASM_ASSETS = Object.freeze([
+  Object.freeze({
+    pathSuffix: "meeting-background/selfie_landscape.tflite",
+    sha256: "490e9ea734313e0de10fa0cd9e3c6133e36ea4db2b7a49bde9ef019f72796b8e",
+    sizeBytes: 250177,
+  }),
+]);
 
 export const FORBIDDEN_WEIGHT_EXTENSIONS = Object.freeze([
   ".gguf", ".ggml", ".onnx", ".onnx_data", ".safetensors", ".bin",
@@ -698,6 +712,26 @@ function streamSha256File(filePath) {
   return hash.digest("hex");
 }
 
+function matchAllowlistedBrowserWasmAssetPath(relPath) {
+  if (typeof relPath !== "string" || relPath === "") return null;
+  const normalized = relPath.replace(/\\/g, "/");
+  return (
+    ALLOWLISTED_BROWSER_WASM_ASSETS.find(
+      (entry) => normalized === entry.pathSuffix || normalized.endsWith(`/${entry.pathSuffix}`),
+    ) ?? null
+  );
+}
+
+function isAllowlistedBrowserWasmAssetOnDisk(fullPath, relPath, fileSize) {
+  const entry = matchAllowlistedBrowserWasmAssetPath(relPath);
+  if (!entry || fileSize !== entry.sizeBytes) return false;
+  try {
+    return streamSha256File(fullPath).toLowerCase() === entry.sha256;
+  } catch {
+    return false;
+  }
+}
+
 function parsePositiveNumberFlag(flagName, rawVal) {
   if (rawVal === undefined || rawVal === null || String(rawVal).trim() === "") {
     throw new CliUsageError(`Missing value for ${flagName}`);
@@ -813,6 +847,9 @@ export function checkThinClientBundle({
   const stack = [{ dirPath: rootAbs, ancestorRealDirs: new Set([canonicalRoot]) }];
 
   const scanRegularFile = (fullPath, relPath, lowerName, fileSize) => {
+    if (isAllowlistedBrowserWasmAssetOnDisk(fullPath, relPath, fileSize)) {
+      return;
+    }
     const weightExt = matchWeightExtension(lowerName);
     if (weightExt) {
       violations.push({ type: "forbidden_weight_extension", path: relPath, extension: weightExt, sizeBytes: fileSize });
@@ -1103,13 +1140,15 @@ export function checkTauriConfig({
       const subScan = checkThinClientBundle({ dir: canonicalTarget, maxMb, maxSingleBlobMb, maxArchiveMb });
       for (const v of subScan.violations) violations.push({ ...v, resourceSpec: srcSpec });
     } else if (targetStat.isFile()) {
-      const lowerBase = basename(canonicalTarget).toLowerCase();
-      const { violations: fv, head } = inspectFileContent(
-        canonicalTarget, srcSpec, lowerBase, targetStat.size, { maxSingleBlobBytes, maxArchiveBytes },
-      );
-      for (const v of fv) violations.push({ ...v, resourceSpec: srcSpec });
-      if (targetStat.size > maxSingleBlobBytes && !isAllowlistedBinary(lowerBase, targetStat.size, head)) {
-        violations.push({ type: "oversized_opaque_blob", path: srcSpec, sizeBytes: targetStat.size, maxSingleBlobMb });
+      if (!isAllowlistedBrowserWasmAssetOnDisk(canonicalTarget, srcSpec, targetStat.size)) {
+        const lowerBase = basename(canonicalTarget).toLowerCase();
+        const { violations: fv, head } = inspectFileContent(
+          canonicalTarget, srcSpec, lowerBase, targetStat.size, { maxSingleBlobBytes, maxArchiveBytes },
+        );
+        for (const v of fv) violations.push({ ...v, resourceSpec: srcSpec });
+        if (targetStat.size > maxSingleBlobBytes && !isAllowlistedBinary(lowerBase, targetStat.size, head)) {
+          violations.push({ type: "oversized_opaque_blob", path: srcSpec, sizeBytes: targetStat.size, maxSingleBlobMb });
+        }
       }
     }
   }
@@ -1358,8 +1397,14 @@ export function checkThinClientManifest({
     }
 
     const base = basename(normalized).toLowerCase();
+    const allowBrowserAsset = matchAllowlistedBrowserWasmAssetPath(normalized);
+    const isVerifiedManifestBrowserAsset =
+      allowBrowserAsset !== null &&
+      entry.size === allowBrowserAsset.sizeBytes &&
+      typeof entry.sha256 === "string" &&
+      entry.sha256.toLowerCase() === allowBrowserAsset.sha256;
     if (FORBIDDEN_DIR_SET.has(base)) violations.push({ type: "forbidden_model_dir", path: entry.path, match: base });
-    const weightExt = matchWeightExtension(base);
+    const weightExt = isVerifiedManifestBrowserAsset ? null : matchWeightExtension(base);
     if (weightExt) violations.push({ type: "forbidden_weight_extension", path: entry.path, extension: weightExt, sizeBytes: entry.size });
     const uncondArchExt = matchUnconditionalForbiddenArchiveExtension(base);
     if (uncondArchExt) violations.push({ type: "forbidden_archive_extension", path: entry.path, extension: uncondArchExt, sizeBytes: entry.size });
@@ -1466,12 +1511,19 @@ export function checkDefaultWorkspaceThinClient({
     ? checkThinClientBundle({ dir: upstreamAidtDir, maxMb, maxSingleBlobMb, maxArchiveMb })
     : null;
 
+  const webPublicAlreadyStaged = existsSync(join(DEFAULT_TARGET_DIR, "web-standalone", "apps", "web", "public"));
+  const webPublicCheck =
+    !webPublicAlreadyStaged && existsSync(DEFAULT_WEB_PUBLIC)
+      ? checkThinClientBundle({ dir: DEFAULT_WEB_PUBLIC, maxMb, maxSingleBlobMb, maxArchiveMb })
+      : null;
+
   const seenViolationKeys = new Set();
   const violations = [];
   for (const v of [
     ...tauriConfCheck.violations,
     ...resourcesCheck.violations,
     ...(aidtStudioCheck ? aidtStudioCheck.violations : []),
+    ...(webPublicCheck ? webPublicCheck.violations : []),
   ]) {
     const key = JSON.stringify([v.type, v.path ?? v.spec ?? "", v.extension ?? v.match ?? ""]);
     if (!seenViolationKeys.has(key)) {
@@ -1481,13 +1533,13 @@ export function checkDefaultWorkspaceThinClient({
   }
 
   const effectiveBytes =
-    aidtAlreadyStaged || !aidtStudioCheck
-      ? resourcesCheck.totalBytes
-      : resourcesCheck.totalBytes + aidtStudioCheck.totalBytes;
+    resourcesCheck.totalBytes +
+    (!aidtAlreadyStaged && aidtStudioCheck ? aidtStudioCheck.totalBytes : 0) +
+    (!webPublicAlreadyStaged && webPublicCheck ? webPublicCheck.totalBytes : 0);
   const effectiveFileCount =
-    aidtAlreadyStaged || !aidtStudioCheck
-      ? resourcesCheck.fileCount
-      : resourcesCheck.fileCount + aidtStudioCheck.fileCount;
+    resourcesCheck.fileCount +
+    (!aidtAlreadyStaged && aidtStudioCheck ? aidtStudioCheck.fileCount : 0) +
+    (!webPublicAlreadyStaged && webPublicCheck ? webPublicCheck.fileCount : 0);
   const effectiveMb = toMb(effectiveBytes);
 
   if (effectiveBytes > maxMb * 1024 * 1024 && !violations.some((v) => v.type === "max_size_exceeded")) {
@@ -1495,7 +1547,11 @@ export function checkDefaultWorkspaceThinClient({
   }
 
   const ok =
-    tauriConfCheck.ok && resourcesCheck.ok && (aidtStudioCheck ? aidtStudioCheck.ok : true) && violations.length === 0;
+    tauriConfCheck.ok &&
+    resourcesCheck.ok &&
+    (aidtStudioCheck ? aidtStudioCheck.ok : true) &&
+    (webPublicCheck ? webPublicCheck.ok : true) &&
+    violations.length === 0;
 
   return {
     ok,
