@@ -4,13 +4,12 @@ import { t } from './i18n';
 import type { StepState } from './types';
 import { interviewRecords, isDiscoveryComplete } from './discoveryCards';
 import { transcriptDraftKey } from './interviewGuidePanel';
-import { escHtml as escapeHtml } from './activity';
 
 export function discoveryUnlocked(ids: ReadonlySet<string>, workshopId: string, participant: string) {
   return ids.has(transcriptDraftKey(workshopId, participant));
 }
 
-export function researchSubtasks(idx: number, st: StepState, id: string, unlocked: ReadonlySet<string>) {
+export function researchSubtasks(idx: number, st: StepState, id: string, unlocked: ReadonlySet<string>, confirmedEvidence = false) {
   if (idx === 0) {
     const hasPain = Boolean(
       st.candidates?.length ||
@@ -103,16 +102,16 @@ export function researchSubtasks(idx: number, st: StepState, id: string, unlocke
   if (idx === 2) {
     const candLen = (st.personaCandidates || []).length;
     const isPersonaDone = Boolean(st.personaConfirmed || st.hmwChoice || st.confirmed);
+    const needsEvidence = !confirmedEvidence && !candLen && !isPersonaDone;
     const variants = new Set([st.hmwOriginal, ...(st.hmwRewrites || [])].map(text => text?.trim()).filter(Boolean));
     return [
       {
         id: 's3-synth',
-        label: t('综合用户画像', 'Synthesize Personas'),
+        label: needsEvidence ? t('核对发现卡', 'Review discovery cards') : t('综合用户画像', 'Synthesize Personas'),
         done: candLen > 0 || isPersonaDone,
-        action: t(
-          '基于第 02 步访谈洞察，一键综合出典型用户画像卡片（本阶段专注打磨用户画像）。',
-          'Generate typical user personas from your Step 02 interview findings first.'
-        ),
+        action: needsEvidence
+          ? t('回到第 02 步，确认受访者原话和行为观察。', 'Confirm a quote and observation in Step 02.')
+          : t('根据已记录的访谈生成用户画像，区分事实与推测。', 'Build a persona from the interviews. Separate facts from assumptions.'),
       },
       {
         id: 's3-refine',
@@ -150,19 +149,6 @@ export function researchSubtasks(idx: number, st: StepState, id: string, unlocke
     ];
   }
   return [];
-}
-
-export function researchIntro(idx: number, step: StepState, task: string) {
-  if (idx === 1) {
-    const current = step.confirmed ? t('已确认', 'Confirmed') : task;
-    return `<p>${t('共情 · ', 'Empathize · ')}<strong>${escapeHtml(current)}</strong></p>
-      <small>${t('制定提纲、执行访谈、制作用户发现卡，再确认进入定义。', 'Prepare the guide, interview, save discovery cards, then confirm to continue.')}</small>`;
-  }
-  if (step.hmwOriginal) return `<p>${step.hmwChoice ? t('已选定设计问题', 'Design question chosen')
-    : t('比较原稿与改写，选定一个版本。', 'Compare the versions and choose a question.')}</p>`;
-  return `<p>${step.personaConfirmed
-    ? t('定义 2/2 · 围绕已确认的画像，写下「我们如何能够……」原稿。', 'Define 2/2 · Draft a “How might we…” question for your personas.')
-    : t('定义 1/2 · 基于访谈综合画像，核对后进入设计提问。', 'Define 1/2 · Review interview-based personas before drafting your question.')}</p>`;
 }
 
 export function researchHistory(slot: HTMLElement, step: StepState) {

@@ -42,5 +42,4 @@
   border-radius: 0;
   text-decoration: underline;
 }
-.conversation:has(.proto-studio-box) > .turn:first-child > p { display: none; }
 .conversation:has(.proto-studio-box) > .turn:first-child { padding-block: 5px; }

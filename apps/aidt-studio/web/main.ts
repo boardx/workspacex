@@ -2,7 +2,7 @@ import { questionPanel } from './personaQuestion';
 import { appendQuestionPreview, collapsePersonaBlanks, personaSource, sharedPersonaContext } from './personaCards';
 import { workshopProgress } from './workshopProgress';
 import { revealTopicAnswer, topicChoices, topicFeedbackKey } from './topicChoices';
-import { researchSubtasks, researchIntro, discoveryUnlocked, researchHistory } from './researchGuidance';
+import { researchSubtasks, discoveryUnlocked, researchHistory } from './researchGuidance';
 import { bindComposerDictation, pttState } from './composerDictation';
 import { appendSpeech, InlineTranscript } from './inlineTranscript';
 import { attachRecordingControl, setRecordingState } from './recordingControl';
@@ -14,7 +14,10 @@ import { createWorkspacePrototypes, hasWorkspacePrototypes, openWorkspaceModel }
 import { printWorkshop } from './browserPrint';
 import './style.css';
 import './workshopActions.css';
-import { completedWorkshopSteps } from './groupProgress';
+import { renderWorkshopOverview } from './workshopOverview';
+import { workshopGuide } from './workshopGuide';
+import { guideQuestion, previousWork, emptyOutputs, collapseEarlierTurns } from './stageGuide';
+import './stageGuide.css';
 import { defaultCoverDataUri, renderWorkshopProgress } from './groupArtwork';
 import { DT_STEP_COLORS, hashString } from './localProjectArtwork';
 import { createLocalProjectLobby, showDirectoryRetry } from './localProjectLobby';
@@ -882,9 +885,6 @@ let sdParams: SdParams = loadSdParams();
 function stepTitleByIdx(idx: number): string {
   return isEn() && STEP_META_EN[idx] ? STEP_META_EN[idx].title : STEP_META[idx]?.title || '';
 }
-function stepSubtitleByIdx(idx: number): string {
-  return isEn() && STEP_META_EN[idx] ? STEP_META_EN[idx].subtitle : STEP_META[idx]?.subtitle || '';
-}
 
 let autoSpeakReplies = true;
 let autoIntroVoice = false;
@@ -893,6 +893,7 @@ let imageTestPromptDraft = '';
 let busy = false;
 let page = -2; // -2: lobby, -1: overview, 0..5: steps 01..06, 6: review, 7: step 07 report, 8: local models
 let renderedPage: number | null = null;
+let priorNoteCount = 0;
 let selectedCard = 0;
 let editingCard = false;
 let dirtyCard = false;
@@ -1537,7 +1538,7 @@ const voiceController = new FacilitatorVoiceController({
         }
       );
       workshop = res.workshop;
-      if (res.generateDiscoveryCard) {
+      if (!workshop.steps[page]?.notes?.at(-1)?.guideOnly && res.generateDiscoveryCard) {
         await syncMaterializedArtifacts(1, [2]);
       }
       render();
@@ -1573,7 +1574,7 @@ const voiceController = new FacilitatorVoiceController({
       }
     );
     workshop = res.workshop;
-    if (res.generateDiscoveryCard) {
+    if (!workshop.steps[page]?.notes?.at(-1)?.guideOnly && res.generateDiscoveryCard) {
       await syncMaterializedArtifacts(1, [2]);
     }
     render();
@@ -1878,7 +1879,7 @@ function maybeAutoTriggerTimerFromReply(stepIdx: number, reply: string) {
     !st ||
     st.confirmed ||
     st.ready ||
-    (stepIdx === 0 && (st.notes?.at(-1)?.guideOnly || st.candidates?.length)) ||
+    st.notes?.at(-1)?.guideOnly || (stepIdx === 0 && st.candidates?.length) ||
     (st.boardPhotos?.length || 0) > 0 ||
     (st.activityLogs?.length || 0) > 0
   ) {
@@ -2129,6 +2130,10 @@ function getStepOpeningTexts(): string[] {
 }
 
 function getStepOpeningText(zeroBasedIdx: number): string {
+  if (workshop && zeroBasedIdx >= 0 && zeroBasedIdx < STEP_META.length) {
+    const activity = zeroBasedIdx === 5 ? testView(workshop, fieldDrafts).card : step4Stage;
+    return guideQuestion(workshopGuide(workshop, zeroBasedIdx, isEn(), activity), zeroBasedIdx);
+  }
   return getStepOpeningTexts()[zeroBasedIdx] || '';
 }
 
@@ -3003,7 +3008,7 @@ function renderStep4RightWorkbenchHtml(): string {
     logs.length > 0 ||
     (st.crazy8Sheets?.length || 0) > 0 ||
     (st.ideas?.sketches?.length || 0) > 0 ||
-    (st.notes?.length || 0) > 0;
+    st.notes?.some(note => !note.guideOnly);
   const hasStickyPhoto =
     (st.boardPhotos?.length || 0) > 0 ||
     (st.crazy8Sheets || []).some((s) => Boolean(s.dataUrl));
@@ -3053,7 +3058,7 @@ function renderStep4RightWorkbenchHtml(): string {
     ${reportsHtml}
     <section class="s4-right-section ${canGenerateTop3 ? '' : 'is-empty'}">
       <div class="s4-right-head">
-        <strong>🎯 ${t('三个候选创意原型（选 1 个进入第 05 步）', 'Top 3 Idea Prototypes (Pick 1 for Step 05)')}</strong>
+        <strong>🎯 ${t('候选点子 · 选定后生成点子描述单', 'Choose an idea for the idea sheet')}</strong>
         ${
           canGenerateTop3 && !voteUi.locked(st)
             ? `<button type="button" class="primary s4-btn-gen-protos" id="btn-s4-right-gen-protos" ${busy ? 'disabled' : ''}>
@@ -3069,23 +3074,12 @@ function renderStep4RightWorkbenchHtml(): string {
 
 function renderArtifactPanelHtml(indexes: number[], stepIdx?: number): string {
   const step4Workbench = stepIdx === 3 ? renderStep4RightWorkbenchHtml() : '';
-  if (!indexes.length && !step4Workbench) {
-    return `
-      <section class="panel artifact-panel">
-        <div class="artifactbar"><span>${t('◇ 产物模板', '◇ Artifact Templates')}</span></div>
-        <div class="artifact-empty-blueprint">
-          <div class="aeb-icon">◇</div>
-          <strong>${stepIdx === 0 ? t('本步将产出：1-1 问题方向卡', 'Output: Card 1-1 Problem Direction') : stepIdx === 1 ? t('本步将产出：2-1 访谈提纲 + 2-2 用户发现卡', 'Outputs: 2-1 Guide + 2-2 Discovery Cards') : stepIdx === 2 ? t('本步将产出：3-1 用户画像卡 + 3-2 HMW 问题卡', 'Outputs: 3-1 Personas + 3-2 HMW Card') : stepIdx === 4 ? t('本步将产出：5-1 多形态原型展示板', 'Output: 5-1 Prototype Board') : stepIdx === 5 ? t('本步将产出：6-1 测试清单 + 6-2 四象限反馈表', 'Outputs: 6-1 Checklist + 6-2 Feedback Grid') : t('本步标准卡片预览区', 'Standard Artifact Card Area')}</strong>
-          <p>${t('按左侧「下一步」引导完成讨论或生成后，可编辑与可导出 PDF 的标准卡片将实时同步到这里。', 'Follow the Next-Step guide on the left — your editable, print-ready PDF cards will appear here automatically.')}</p>
-        </div>
-      </section>
-    `;
-  }
+  if (!indexes.length && !step4Workbench && stepIdx !== undefined) return emptyOutputs(stepIdx);
   return `
     <section class="panel artifact-panel">
       <div class="artifactbar">
-        <span>${stepIdx === 3 ? t('◇ 头脑风暴报告与 3 个候选创意原型', '◇ Brainstorming Reports & 3 Idea Prototypes') : t('◇ 产物模板', '◇ Artifact Templates')}</span>
-        <small style="color:var(--muted);font-weight:400">${stepIdx === 3 ? t('每轮自动总结 · 右侧直接挑选 1 个原型继续', 'Per-round reports · Pick 1 prototype to continue') : t('支持在线微调与 A4/A1 印刷级导出', 'Inline editable · A4/A1 print-ready PDF')}</small>
+        <span>${stepIdx === 3 ? t('讨论记录与候选点子', 'Discussion and ideas') : t('本步成果', 'Step outputs')}</span>
+        <small style="color:var(--muted);font-weight:400">${stepIdx === 3 ? t('选定一个点子后进入原型制作', 'Choose an idea to prototype') : t('可编辑和导出 PDF', 'Edit or export PDF')}</small>
       </div>
       ${step4Workbench}
       ${indexes
@@ -4113,155 +4107,8 @@ function renderLobby() {
 // --- Overview Page ---
 function renderOverview() {
   if (!workshop) return;
-  const icons = [
-    '<circle cx="12" cy="12" r="9"/><path d="m15 9-2 5-5 2 2-5z"/>',
-    '<circle cx="10" cy="7" r="4"/><path d="M2 21v-2a8 8 0 0 1 16 0v2M17 4a4 4 0 0 1 0 8m2 2a7 7 0 0 1 3 6"/>',
-    '<path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4M7 12h10"/>',
-    '<path d="M9 18h6m-5 4h4m3-7a7 7 0 1 0-10 0l2 2h6z"/>',
-    '<path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
-    '<path d="M21 4v5h-5M3 20v-5h5M4 10a8 8 0 0 1 14-5l3 4M3 15l3 4a8 8 0 0 0 14-5"/>',
-  ];
-
-  const confirmedCount = workshop.steps.filter((s) => s.confirmed).length;
-  const reportDone = reportState(workshop.report, reportDirty).confirmed;
-  const completedTotalSteps = completedWorkshopSteps(confirmedCount, reportDone);
-  const teamLabel = workshop.teamName?.trim() || workshop.title;
-  const showProjectSub = Boolean(workshop.teamName?.trim() && workshop.title && workshop.title !== workshop.teamName.trim());
-
-  const firstUnconfirmed = workshop.steps.findIndex((s, i) => !s.confirmed && isUnlocked(i));
-  const nextStepTarget = firstUnconfirmed !== -1 ? firstUnconfirmed : 7;
-  const nextStepNum = firstUnconfirmed !== -1 ? firstUnconfirmed + 1 : 7;
-  const nextStepLabel =
-    firstUnconfirmed !== -1
-      ? t(`继续第 0${nextStepNum} 步 →`, `Continue Step 0${nextStepNum} →`)
-      : reportDone
-        ? t('查看已确认报告 →', 'View confirmed report →')
-        : t('继续第 07 步 →', 'Continue Step 07 →');
-
-  const stepperNodes = STEP_META.map((_meta, i) => {
-    const st = workshop!.steps[i];
-    const open = isUnlocked(i);
-    const stateCls = st.confirmed
-      ? 'done'
-      : st.needsReview
-        ? 'warn'
-        : i === nextStepTarget
-          ? 'active'
-          : '';
-    return `<button type="button" class="stepper-node ${stateCls}" data-step="${i}" ${!open ? 'disabled' : ''}><span>0${i + 1}</span><span>${escapeHtml(stepTitleByIdx(i))}</span></button>`;
-  });
-  const step7Open = isUnlocked(7);
-  const step7Cls = reportDone
-    ? 'done'
-    : step7Open && workshop.report.markdown
-      ? 'warn'
-      : nextStepTarget === 7
-        ? 'active'
-        : '';
-  stepperNodes.push(
-    `<button type="button" class="stepper-node ${step7Cls}" data-step="7" ${!step7Open ? 'disabled' : ''}><span>07</span><span>${t('生成项目报告', 'Project Report')}</span></button>`
-  );
-
-  const DT_HEX_STAGES = [
-    { en: 'Understand', zh: t('理解', 'Understand'), cls: 'hex-understand' },
-    { en: 'Empathize', zh: t('共情', 'Empathize'), cls: 'hex-empathize' },
-    { en: 'Define', zh: t('定义', 'Define'), cls: 'hex-define' },
-    { en: 'Ideate', zh: t('创意', 'Ideate'), cls: 'hex-ideate' },
-    { en: 'Prototype', zh: t('原型', 'Prototype'), cls: 'hex-prototype' },
-    { en: 'Test', zh: t('测试', 'Test'), cls: 'hex-test' },
-  ];
-
-  const activeWhisperIdx = nextStepTarget >= 0 && nextStepTarget <= 5 ? nextStepTarget : 5;
-  const nextStepTitle =
-    nextStepTarget <= 5
-      ? `0${nextStepTarget + 1} · ${DT_HEX_STAGES[nextStepTarget].zh}（${DT_HEX_STAGES[nextStepTarget].en}）`
-      : reportDone ? t('07 · 报告已确认', '07 · Report confirmed')
-        : t('07 · 生成完整图文项目报告', '07 · Illustrated Project Report');
-  const nextStepActionDesc = (() => {
-    if (nextStepTarget === 0) return t('梳理目标用户、具体场景与核心痛点，选定 1 个设计命题并确认命题卡。', 'Frame target user, context & pain point, pick 1 proposition and confirm.');
-    if (nextStepTarget === 1) return t('先确定访谈大纲，再执行用户访谈并完成用户发现卡。', 'Confirm interview guide, conduct user interviews, and complete Discovery Cards.');
-    if (nextStepTarget === 2) return t('基于访谈综合用户画像并迭代完善，再定义开放式 HMW 设计挑战。', 'Synthesize & refine user personas, then define your HMW challenge.');
-    if (nextStepTarget === 3) return t('依次完成 Crazy 8s、白板风暴与 SCAMPER，拍照投票选出最佳方案。', 'Run Crazy 8s, Brainstorm & SCAMPER, upload board photos and pick top idea.');
-    if (nextStepTarget === 4 && hasWorkspacePrototypes(projectGroup) && workspaceImages) return t('使用提示词生成故事板、UI 界面或 3D 模型，也可以上传草图。', 'Prompt storyboard frames, UI screens or 3D models, or upload sketches.');
-    if (nextStepTarget === 4 && hasWorkspacePrototypes(projectGroup)) return t('输入提示词生成 UI 或 3D 模型，也可以上传草图。', 'Prompt a UI or 3D model, or upload a sketch.');
-    if (nextStepTarget === 4 && workspaceImages) return t('在故事板中使用 AI 生图或上传草图，也可以上传 UI 原型图。', 'Generate storyboard frames with AI or upload sketches and UI mockups.');
-    if (nextStepTarget === 4 && prototypeRequiresUpload()) return t('创建故事板并上传草图，或上传 UI 原型图，再核对展示板。', 'Create a storyboard and upload sketches, or upload a UI prototype and review the board.');
-    if (nextStepTarget === 4) return t('选择故事板、UI 界面或 3D 实体形态，生成可验证原型并同步至展示板。', 'Build a Storyboard, UI, or 3D prototype for real user testing.');
-    if (nextStepTarget === 5) return t('设定测试目标，邀请真实用户试用原型并记录四象限反馈与改进项。', 'Set test goal, observe real users, and log 4-quadrant feedback & improvements.');
-    if (reportDone) return [confirmationTime(workshop!.report), deliveryText(workshop!) || t('可在报告页重新导出。', 'Export again from the report.')].filter(Boolean).join(' · ');
-    return t('核验前 6 步全部产物，一键整合生成六章图文项目报告并导出 PDF。', 'Synthesize Steps 01–06 into a complete 6-chapter illustrated PDF report.');
-  })();
-
-  appEl.className = 'overview overview-apple';
-  appEl.innerHTML = `
-    <header class="apple-overview-head">
-      <div class="apple-overview-title">
-        <h1>${escapeHtml(showProjectSub ? workshop.title : teamLabel)}</h1>
-        <p>${escapeHtml(teamLabel)}${workshop.members ? ` · ${escapeHtml(workshop.members)}` : ''} · ${t(`已完成 ${completedTotalSteps} / 7 步`, `${completedTotalSteps} / 7 completed`)}</p>
-        <div class="ov-progress-track" aria-hidden="true"><div class="ov-progress-fill" style="width:${Math.round((completedTotalSteps / 7) * 100)}%"></div></div>
-      </div>
-    </header>
-
-    <section class="dt-apple-canvas" aria-label="${t('设计思维六步可视化流程', 'Design Thinking Visual Flow')}">
-      <div class="dt-honeycomb-flow is-flat">
-        ${STEP_META.map((_meta, i) => {
-          const st = workshop!.steps[i];
-          const open = isUnlocked(i);
-          const hex = DT_HEX_STAGES[i] || DT_HEX_STAGES[0];
-          const isCurNext = i === nextStepTarget;
-          const stateCls = st.confirmed
-            ? 'is-done'
-            : st.needsReview
-              ? 'is-warn'
-              : isCurNext
-                ? 'is-next'
-                : !open
-                  ? 'is-locked'
-                  : '';
-          const badgeText = st.confirmed
-            ? `0${i + 1} ✓`
-            : isCurNext
-              ? t(`0${i + 1} · 当前`, `0${i + 1} · Now`)
-              : st.needsReview
-                ? `0${i + 1} !`
-                : `0${i + 1}`;
-          return `
-            <div class="dt-hex-slot ${i % 2 === 1 ? 'is-low' : 'is-high'} ${stateCls}">
-              <button type="button" class="dt-hex-btn ${hex.cls} ${stateCls}" data-step="${i}" ${!open ? `disabled` : ''}>
-                <span class="dt-hex-num">${badgeText}</span>
-                <span class="dt-hex-en">${hex.en}</span>
-                <span class="dt-hex-zh">${hex.zh}</span>
-              </button>
-            </div>
-          `;
-        }).join('')}
-      </div>
-
-      <div class="ov-next-card">
-        <div class="ov-next-info">
-          <div class="ov-next-eyebrow">${t('当前进度 · 下一步动作', 'CURRENT STEP · WHAT TO DO NEXT')}</div>
-          <div class="ov-next-title">${escapeHtml(nextStepTitle)}</div>
-          <p class="ov-next-desc">${escapeHtml(nextStepActionDesc)}</p>
-        </div>
-        <button type="button" class="primary ov-next-btn" id="ov-next-go">${nextStepLabel}</button>
-      </div>
-    </section>
-
-    <div class="dt-apple-report-row" ${nextStepTarget === 7 ? 'hidden' : ''}>
-      <button type="button" class="dt-apple-report-pill ${reportDone ? 'is-done' : ''}" data-step="7" ${!isUnlocked(7) ? 'disabled' : ''}>
-        <span class="dt-apple-report-dot">07</span>
-        <span>${reportDone ? t('查看并导出项目报告（PDF）', 'View & Export Project Report (PDF)') : t(`预览报告结构 · 还有 ${6 - confirmedCount} 步未确认`, `Preview report outline · ${6 - confirmedCount} unconfirmed steps`)}</span>
-        <span class="dt-apple-report-arrow">→</span>
-      </button>
-    </div>
-  `;
-
-  appEl.querySelector('#hero-switch-team')?.addEventListener('click', () => go(-2));
-  appEl.querySelector('#hero-continue')?.addEventListener('click', () => go(nextStepTarget));
-  appEl.querySelector('#ov-next-go')?.addEventListener('click', () => go(nextStepTarget));
-  appEl.querySelector('#hero-review')?.addEventListener('click', () => go(6));
-  appEl.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((btn) => {
-    btn.addEventListener('click', () => go(Number(btn.dataset.step)));
+  renderWorkshopOverview(appEl, workshop, {
+    title: stepTitleByIdx, unlocked: isUnlocked, go, reportDirty, delivery: deliveryText(workshop),
   });
 }
 
@@ -4393,10 +4240,15 @@ function renderStage() {
   const meta = STEP_META[idx];
   const metaEn = STEP_META_EN[idx];
   const stepTitle = isEn() && metaEn ? metaEn.title : meta.title;
-  const stepSubtitle = isEn() && metaEn ? metaEn.subtitle : meta.subtitle;
-  const stepPrompt = isEn() && metaEn ? metaEn.prompt : meta.prompt;
-  const stepTableAction = isEn() && metaEn ? metaEn.tableAction : meta.tableAction;
   const st = workshop.steps[idx];
+  if (idx === 3 && renderedPage !== idx) {
+    const { r1Done, r2Done, r3Done, convDone } = step4Progress(st);
+    if (convDone || st.top3Cards?.length || st.ideas.phase === 'vote' || r2Done || r3Done) step4Stage = 'converge';
+    else if (r1Done) step4Stage = 'brainstorm';
+  }
+  const test = idx === 5 ? testView(workshop, fieldDrafts) : null;
+  const guidance = workshopGuide(workshop, idx, isEn(), test?.card ?? step4Stage);
+  if (renderedPage !== idx) priorNoteCount = st.notes.length;
 
   const hasStep5ProtoContent =
     idx === 4 &&
@@ -4409,7 +4261,6 @@ function renderStage() {
 
   // Auto-materialize live preview cards whenever step materials are ready so right panel never stays blank!
   // Step 05 stays intentionally empty on entry until the user generates or uploads a prototype.
-  const test = idx === 5 ? testView(workshop, fieldDrafts) : null;
   const shouldPreviewCards =
     idx === 4
       ? hasStep5ProtoContent
@@ -4427,26 +4278,6 @@ function renderStage() {
       ? []
       : previewCardIndexes(workshop, idx, shouldPreviewCards);
 
-  const ideaPhaseLabels: Record<string, string> = {
-    sketch: t('速写点子', 'Sketch Ideas'),
-    scamper: t('改造点子', 'SCAMPER Variants'),
-    usage: t('用户怎么一步步使用', 'How Users Use It Step-by-Step'),
-    test: t('最想验证什么', 'Key Hypothesis to Test'),
-  };
-  const nextFieldRaw =
-    idx === 3
-      ? ideaPhaseLabels[st.ideas.phase] || t('按卡片提示操作', 'Follow card instructions')
-      : (idx === 1 && st.ready ? ['一句原话', '当时情境'] : meta.required).find((k) => !st.fields[k]) ||
-        '';
-  const nextField =
-    idx === 3
-      ? nextFieldRaw
-      : nextFieldRaw
-        ? tField(nextFieldRaw)
-        : t('核对本轮内容', 'Review step details');
-
-  const voiceLive = voiceController.isActive();
-
   interface StepSubtaskItem {
     id: string;
     stage?: Step4Stage;
@@ -4458,7 +4289,7 @@ function renderStage() {
   }
 
   const buildStepSubtasks = (): StepSubtaskItem[] => {
-    if (idx <= 2) return researchSubtasks(idx, st, workshop!.id, step2DiscoveryUnlockedIds);
+    if (idx <= 2) return researchSubtasks(idx, st, workshop!.id, step2DiscoveryUnlockedIds, Boolean(guidance.source));
     if (idx === 3) return step4Subtasks(st);
     if (idx === 4) {
       const uploadOnly = prototypeRequiresUpload();
@@ -4472,7 +4303,7 @@ function renderStage() {
   const activeSubtask = idx === 3
     ? subtasks.find(task => task.stage === step4Stage)
     : test ? subtasks[test.card - 7] : subtasks.find(task => !task.done);
-  const showPinByDefault = Boolean(activeSubtask && !st.confirmed);
+  const showPinByDefault = !st.confirmed;
   const initialPinTask = activeSubtask || subtasks[subtasks.length - 1];
   let focusedSubtask = showPinByDefault ? initialPinTask : undefined;
 
@@ -4493,14 +4324,12 @@ function renderStage() {
             </button>${chevron}`;
           })
           .join('')}
-        <span class="academy-inline-chips" title="${t('边做边学：点开即看一分钟方法短视频', 'Learn as you go: 1-minute method videos')}">${renderAcademyConceptChipsHtml(idx, 3)}</span>
       </div>
       <div class="linked-pin-card" id="step-table-action-card" ${showPinByDefault ? '' : 'hidden'} data-pin-subtask="${escapeHtml(initialPinTask?.id || '')}">
         <span class="linked-pin-arrow" aria-hidden="true"></span>
         <div class="linked-pin-head">
           <div class="linked-pin-text" id="linked-pin-text">
-            <span class="linked-pin-tag">${initialPinTask?.done ? t('✓ 已完成', '✓ Done') : t('📌 下一步', '📌 Next')} · ${escapeHtml(initialPinTask?.label || '')}</span>
-            <span class="linked-pin-desc">${escapeHtml(initialPinTask?.action || '')}</span>
+            <span class="linked-pin-tag">${escapeHtml(guidance.action)}</span>
           </div>
           <button type="button" class="linked-pin-close" id="btn-close-linked-pin" title="${t('收起提示', 'Hide tip')}" aria-label="${t('收起提示', 'Hide tip')}">✕</button>
         </div>
@@ -4508,9 +4337,13 @@ function renderStage() {
           <button type="button" class="table-act-btn primary-soft" id="btn-step-activity-timer" ${initialPinTask?.showTimer ? '' : 'hidden'}>
             ${escapeHtml(initialPinTask?.timerLabel || t('⏱ 开始小组讨论计时', '⏱ Start Team Timer'))}${st.boardPhotos?.length ? ` · 📷 ${st.boardPhotos.length}` : ''}
           </button>
-          <button type="button" class="table-act-btn subtle-guide" id="btn-step-method-guide">
-            ${t('💡 本步方法微课', '💡 Method Guide')}
-          </button>
+          <details class="stage-methods">
+            <summary>${t('方法与示例', 'Methods and examples')}</summary>
+            <div class="academy-inline-chips">
+              <button type="button" class="table-act-btn subtle-guide" id="btn-step-method-guide">${t('本步方法微课', 'Method guide')}</button>
+              ${renderAcademyConceptChipsHtml(idx)}
+            </div>
+          </details>
         </div>
         ${
           st.boardPhotos?.length
@@ -4536,7 +4369,7 @@ function renderStage() {
           <div class="facilitator-apple-left">
             <div class="voice-meter ${isSpeakingOrPtt ? 'is-live' : ''}" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
             <div class="facilitator-apple-title">
-              <strong>${t('现场引导师', 'Facilitator')}</strong>
+              <strong>0${idx + 1} · ${escapeHtml(stepTitle)}</strong>
               <span id="voice-state-text" class="facilitator-apple-sub">${escapeHtml(formatVoiceState())}</span>
             </div>
           </div>
@@ -4561,31 +4394,20 @@ function renderStage() {
         </div>
         ${taskFlowDockHtml}
         <div class="conversation" id="conversation">
-          <div class="turn">
+          <div class="turn stage-question">
             <div class="turn-head">
               <span class="avatar">AI</span>
-              <strong>AIDT · ${escapeHtml(stepTitle)}</strong>
+              <strong>${t('设计引导师', 'Facilitator')}</strong>
               <span class="ai-badge">${getActiveAidtCloudPayload() ? t('已选择云模型', 'Cloud selected') : engineStatus.mode === 'cloud-web' ? t('工作坊模板引导', 'Guided templates') : engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模板模式', 'Offline Template Mode')}</span>
             </div>
-            ${
-              idx === 1 || idx === 2
-                ? researchIntro(idx, st, initialPinTask?.label ?? '')
-                  : test ? `<p>${escapeHtml(activeSubtask?.action || stepPrompt)}</p>`
-                  : `<p>${escapeHtml(stepSubtitle)}<br>${t('最终产出：', 'Deliverables: ')}${meta.cardIndexes.map(researchCardLabel).join(isEn() ? ', ' : '、')}</p>
-            <p>${escapeHtml(stepPrompt)}</p>
-            ${
-              idx === 3
-                ? `<small style="color:var(--muted)">${t('按下方 ① → ② → (③) → ④ 顺序推进，每轮结束自动在右侧沉淀核心点子总结报告。', 'Follow ① → ② → (③) → ④ below; each round’s core ideas summary is saved automatically on the right.')}</small>`
-                : ''
-            }`
-            }
+            <p>${escapeHtml(guideQuestion(guidance, idx))}</p>
           </div>
           ${
             st.needsReview && !st.confirmed
-              ? `<div class="card-box warn-box"><strong>${t('⚠ 上游成果已修改', '⚠ Upstream Output Changed')}</strong><p>${t('本步旧稿已保留。请复核右侧产物与对话记录，确认无误后点击「确认本步成果」重新解锁后续步骤。', 'Your previous draft is preserved. Please review the cards and conversation, then click "Confirm Step Output" to unlock subsequent steps.')}</p></div>`
+              ? `<div class="card-box warn-box"><strong>${t('⚠ 上游成果已修改', '⚠ Upstream Output Changed')}</strong><p>${t('请对照上一步的新成果检查本步旧稿，核对后重新确认。', 'Compare the saved draft with the updated work, then confirm it again.')}</p></div>`
               : ''
           }
-          <div id="handoff-slot"></div>
+          <div id="handoff-slot">${previousWork(workshop, idx, guidance)}</div>
           <div id="notes-slot"></div>
           <div id="guide-slot"></div>
           ${busy && !pendingUserMessage ? `<div class="ai-thinking-bar">✦ ${generation.thinking}</div>` : ''}
@@ -4623,7 +4445,7 @@ function renderStage() {
                 .join('')}
             </div>`;
           })()}
-          <textarea id="chat-input" data-step="${idx}" aria-label="${t('发送消息给 AIDT', 'Send message to AIDT')}" placeholder="${t('输入小组讨论内容或粘贴图片…（Enter 发送，Shift+Enter 换行）', 'Type discussion or paste images… (Enter to send)')}" ${busy ? 'disabled' : ''}></textarea>
+          <textarea id="chat-input" data-step="${idx}" aria-label="${t('发送消息给 AIDT', 'Send message to AIDT')}" placeholder="${escapeHtml(guidance.placeholder)}" ${busy ? 'disabled' : ''}></textarea>
           ${composerToolbar({
             busy, audioBusy: composerAudioBusy,
             status: busy ? generation.calling : `AIDT · ${stepTitle}`,
@@ -4775,33 +4597,6 @@ function renderStage() {
     });
   });
 
-  // 1. Previous-step reference handoff
-  const handoffSlot = appEl.querySelector('#handoff-slot') as HTMLElement;
-  if (idx > 0) {
-    const prevFields = workshop.steps[idx - 1].fields;
-    const entries = Object.entries(prevFields).filter(([, v]) => Boolean(v));
-    const details = document.createElement('details');
-    details.className = 'card-box handoff-ref-details';
-    details.open = false;
-    details.innerHTML = `<summary>${t(`上一步参考资料 · 第 0${idx} 步`, `Previous Step Reference · Step 0${idx}`)} ${escapeHtml(stepTitleByIdx(idx - 1))} <span style="font-weight:400;color:var(--muted);font-size:11.5px">${t('（点击展开）', '(Click to expand)')}</span></summary>${entries
-      .map(([k, v]) => `<p><strong>${escapeHtml(tField(k))}${t('：', ': ')}</strong>${escapeHtml(v)}</p>`)
-      .join('')}`;
-    handoffSlot.append(details);
-  }
-  if (idx === 1 && workshop.steps[0].chosen) {
-    const p = document.createElement('div');
-    p.className = 'card-box';
-    p.innerHTML = `<strong>${t('本轮命题', 'Chosen Proposition')}</strong><p>${escapeHtml(workshop.steps[0].chosen)}</p>`;
-    p.dataset.topicHandoff = '';
-    handoffSlot.append(p);
-  }
-  if (idx === 3 && workshop.steps[2].hmwChoice) {
-    const p = document.createElement('div');
-    p.className = 'card-box';
-    p.innerHTML = `<strong>${t('本轮固定 HMW', 'Locked HMW Statement')}</strong><p style="color:var(--accent);font-weight:600">${escapeHtml(workshop.steps[2].hmwChoice)}</p>`;
-    handoffSlot.append(p);
-  }
-
   // 2. Chat history (+ optimistic sent bubble & AI typing indicator when sending)
   const notesSlot = appEl.querySelector('#notes-slot') as HTMLElement;
   const stepBoardPhotos = st.boardPhotos || [];
@@ -4826,14 +4621,15 @@ function renderStage() {
     aiDiv.innerHTML = `
       <div class="turn-head">
         <strong>AIDT · ${escapeHtml(stepTitle)}</strong>
-        ${n.guideOnly ? `<span class="ai-badge" data-guide-only>${t('仅对话 · 未计入命题', 'Conversation only · Not used for the topic')}</span>` : ''}
+        ${n.guideOnly ? `<span class="ai-badge" data-guide-only>${idx === 0 ? t('仅对话 · 未计入命题', 'Conversation only · Not used for the topic') : t('仅对话 · 未写入成果卡', 'Conversation only · Not added to cards')}</span>` : ''}
         ${n.aiPowered ? `<span class="ai-badge">${t('模型生成', 'AI generated')}</span>` : ''}
       </div>
       <p>${escapeHtml(n.reply)}</p>
     `;
     notesSlot.append(aiDiv);
   }
-  if (idx === 2 && st.hmwOriginal) researchHistory(notesSlot, st);
+  if (idx === 2 && st.hmwOriginal && !st.notes.at(-1)?.guideOnly) researchHistory(notesSlot, st);
+  else if (priorNoteCount && idx !== 0) collapseEarlierTurns(notesSlot, priorNoteCount);
   if (pendingUserMessage && pendingUserMessage.stepIndex === idx) {
     const optBubble = document.createElement('p');
     optBubble.className = 'bubble is-optimistic';
@@ -4865,7 +4661,7 @@ function renderStage() {
 
   // 3. Step-specific interactive Skill cards
   const guideSlot = appEl.querySelector('#guide-slot') as HTMLElement;
-  renderStepGuideCards(guideSlot, idx, st);
+  renderStepGuideCards(guideSlot, idx, st, Boolean(guidance.source));
 
   // 4. Bind Apple facilitator voice controls, interactive task guide pills & composer events
   const facSettingsBtn = appEl.querySelector('#btn-fac-settings') as HTMLButtonElement | null;
@@ -4935,9 +4731,11 @@ function renderStage() {
     pill.addEventListener('click', () => {
       const id = pill.dataset.subtaskId || '';
       const stage = subtasks[Number(pill.dataset.subtaskIdx)]?.stage;
-      if (stage && stage !== step4Stage && !busy) {
-        step4Stage = stage;
-        render();
+      if (stage && (stage !== step4Stage || stage === 'converge') && !busy) {
+        if (stage !== step4Stage) {
+          step4Stage = stage;
+          render();
+        }
         if (stage === 'converge') voteUi.focus(appEl);
         return;
       }
@@ -5162,11 +4960,6 @@ function renderStage() {
   } else if (idx === 3 && !['start', 'sketch', 'scamper', 'usage', 'test'].includes(st.ideas.phase)) {
     input.disabled = true;
     sendBtn.disabled = true;
-  } else if (idx === 3 && st.ideas.phase === 'start') {
-    input.placeholder = t(
-      '直接输入第 1 个创意点子即可开始 Crazy 8s，或点击上方「开始限时速写」…',
-      'Type your first idea to start Crazy 8s, or click "Start Timer" above…'
-    );
   }
 
   const releaseToolbar = bindComposerToolbar(appEl);
@@ -5265,8 +5058,7 @@ function renderStage() {
   } else if (shouldScrollConvToBottom) {
     conv.scrollTop = conv.scrollHeight;
   } else if (!prevScroll) {
-    // On first entry to a step: stay at top for Prototype Studio or when there are no chat replies yet so headers are never clipped
-    conv.scrollTop = idx === 4 || (st.notes?.length || 0) === 0 ? 0 : conv.scrollHeight;
+    conv.scrollTop = 0;
   } else {
     conv.scrollTop = prevScroll.top;
   }
@@ -5438,7 +5230,7 @@ function canReopenGuide() {
   return !warning;
 }
 
-function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState) {
+function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState, confirmedEvidence: boolean) {
   if (!workshop) return;
 
   if (idx === 0) {
@@ -6107,7 +5899,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       multiBox.className = 'card-box';
       multiBox.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-          <strong>${t('定义 1/2 · 综合画像', 'Define 1/2 · Synthesize personas')} · ${candidates.length ? t(`当前 ${candidates.length} 位`, `${candidates.length} personas`) : t('先生成画像', 'Generate personas first')}</strong>
+          <strong>${t('定义 1/2 · 综合画像', 'Define 1/2 · Synthesize personas')} · ${candidates.length ? t(`当前 ${candidates.length} 位`, `${candidates.length} personas`) : t('核对访谈材料', 'Review interview evidence')}</strong>
           <button type="button" class="ghost" data-discovery-progress ${busy ? 'disabled' : ''}>${t(`查看共情发现卡 · 已完成 ${progress} →`, `View discovery cards · ${progress} →`)}</button>
         </div>
         <p style="margin-bottom:10px;font-size:12.5px;color:var(--muted)">${t('下列画像为待验证的假设。生成数量超过访谈样本时，额外画像不代表新的受访者。', 'Personas are hypotheses. Additional personas do not represent extra participants.')}</p>
@@ -6117,7 +5909,12 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const genRow = document.createElement('div');
       genRow.className = 'actions';
       genRow.style.margin = '0 0 12px';
-      personaGeneration.render(multiBox, genRow);
+      if (confirmedEvidence || candidates.length) personaGeneration.render(multiBox, genRow);
+      else {
+        const tip = multiBox.querySelector('p')!;
+        tip.textContent = t('先在第 02 步为同一位受访者记录原话和观察，确认发现卡后再生成画像。', 'Save a quote and observation from the same participant and confirm Step 02 before generating a persona.');
+        multiBox.querySelector('[data-discovery-progress]')!.className = 'primary';
+      }
 
       if (candidates.length > 0) {
         const grid = document.createElement('div');
@@ -6370,18 +6167,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
       const nextRow = document.createElement('div');
       nextRow.className = 'actions';
-      if (!r1Done) {
-        const recRound1 = document.createElement('button');
-        recRound1.type = 'button';
-        recRound1.className = 'accent';
-        recRound1.style.cssText = 'width:100%;padding:12px 16px;font-size:14px';
-        recRound1.textContent = t('🎙 开始第 1 轮 Crazy 8s（8 分钟静默速写 + 10 分钟分享录音）', '🎙 Start Round 1 Crazy 8s (8m Sketch + 10m Share)');
-        recRound1.onclick = () => {
-          const cfg = getStep4RoundConfig('crazy8');
-          launchStepActivityTimer(3, cfg.seconds, false, cfg);
-        };
-        nextRow.append(recRound1);
-      } else {
+      if (r1Done) {
         const toRound2 = document.createElement('button');
         toRound2.type = 'button';
         toRound2.className = 'primary';
@@ -6431,18 +6217,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       `;
       const actRow = document.createElement('div');
       actRow.className = 'actions';
-      if (!r2Done) {
-        const start30Btn = document.createElement('button');
-        start30Btn.type = 'button';
-        start30Btn.className = 'accent';
-        start30Btn.style.cssText = 'width:100%;padding:12px 16px;font-size:14px';
-        start30Btn.textContent = t('🎙 开始第 2 轮（30 分钟白板便利贴风暴）', '🎙 Start Round 2 Whiteboard Brainstorm (30 min)');
-        start30Btn.onclick = () => {
-          const cfg = getStep4RoundConfig('brainstorm');
-          launchStepActivityTimer(3, cfg.seconds, false, cfg);
-        };
-        actRow.append(start30Btn);
-      } else {
+      if (r2Done) {
         const toTop3Btn = document.createElement('button');
         toTop3Btn.type = 'button';
         toTop3Btn.className = 'primary';
@@ -6478,15 +6253,6 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const skipRow = document.createElement('div');
       skipRow.className = 'actions';
       if (!r3Done) {
-        const recRound3 = document.createElement('button');
-        recRound3.type = 'button';
-        recRound3.className = 'accent';
-        recRound3.style.cssText = 'flex:1;padding:12px 16px;font-size:14px';
-        recRound3.textContent = t('🎙 开始第 3 轮 SCAMPER 拓展（10 分钟）', '🎙 Start Round 3 SCAMPER (10 min)');
-        recRound3.onclick = () => {
-          const cfg = getStep4RoundConfig('scamper');
-          launchStepActivityTimer(3, cfg.seconds, false, cfg);
-        };
         const goConv = document.createElement('button');
         goConv.type = 'button';
         goConv.className = 'ghost';
@@ -6498,7 +6264,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           }
           render();
         };
-        skipRow.append(recRound3, goConv);
+        skipRow.append(goConv);
       } else {
         const goConv = document.createElement('button');
         goConv.type = 'button';
@@ -8336,7 +8102,8 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     if (workshop?.id !== ownerId) return;
     workshop = res.workshop;
     succeeded = true;
-    if (stepIndex === 5 && !workshop.steps[5].confirmed) {
+    const guideOnly = workshop.steps[stepIndex].notes?.at(-1)?.guideOnly;
+    if (!guideOnly && stepIndex === 5 && !workshop.steps[5].confirmed) {
       const st = workshop.steps[5];
       if (testProgress(st).complete && !iterationMatches(st, workshop.artifacts.saved[9])) {
         // Chat has already saved the improvement. Keep that receipt intact if the card sync fails.
@@ -8348,7 +8115,7 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
         workshop = synced;
       }
     }
-    if (res.generateDiscoveryCard) {
+    if (!guideOnly && res.generateDiscoveryCard) {
       await syncMaterializedArtifacts(1, [2]);
     }
     if (canNarrate() && res.reply && (opts?.fromVoice || autoSpeakReplies) && !document.getElementById('activity-timer-overlay')) {

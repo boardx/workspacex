@@ -1,5 +1,5 @@
 import type { Workshop } from './types';
-import { displayAssignments, feedbackLabels, suggestedQuestions } from './testRecords';
+import { checklistFields, displayAssignments, feedbackLabels, prototypeVersions } from './testRecords';
 import { completedInterviews, savedDiscoveryPages } from './discoveryCards';
 import { personaPhoto } from './personaCards';
 import { isEn, t, tArtifactTitle, tField, topicOpening } from './i18n';
@@ -130,7 +130,7 @@ function buildCardTemplates(): string[] {
       .join('');
 
   return [
-    `<article id="card1" data-title="${t('问题方向卡', 'Problem Direction Card')}"><header>${brand}<div><h1>${researchCardLabel(0)}</h1><p>Problem Direction</p></div></header><div class="rule"></div><main class="problem"><label class="field hero"><span>${tField('目标用户')}</span><div contenteditable="true" role="textbox" data-field="目标用户" aria-label="${tField('目标用户')}" aria-multiline="true"></div></label><label class="field hero"><span>${tField('具体场景')}</span><div contenteditable="true" role="textbox" data-field="具体场景" aria-label="${tField('具体场景')}" aria-multiline="true"></div></label><label class="field hero"><span>${tField('遇到的问题')}</span><div contenteditable="true" role="textbox" data-field="遇到的问题" aria-label="${tField('遇到的问题')}" aria-multiline="true"></div></label><label class="field note"><span>${tField('为什么值得研究')}</span><div contenteditable="true" role="textbox" data-field="为什么值得研究" aria-label="${tField('为什么值得研究')}" aria-multiline="true">${t('围绕本轮选定命题，探索可落地的用户价值与体验改善。', 'Explore actionable user value and experience improvements around the chosen proposition.')}</div></label><label class="field note"><span>${tField('仍需了解什么')}</span><div contenteditable="true" role="textbox" data-field="仍需了解什么" aria-label="${tField('仍需了解什么')}" aria-multiline="true">${t('真实用户现场经历、关键决策依据与制约条件（待访谈核实）。', 'Real user field experiences, key decision criteria, and constraints (to be verified in interviews).')}</div></label></main>${cardFooterHtml('1-1')}</article>`,
+    `<article id="card1" data-title="${t('问题方向卡', 'Problem Direction Card')}"><header>${brand}<div><h1>${researchCardLabel(0)}</h1><p>Problem Direction</p></div></header><div class="rule"></div><main class="problem"><label class="field hero"><span>${tField('目标用户')}</span><div contenteditable="true" role="textbox" data-field="目标用户" aria-label="${tField('目标用户')}" aria-multiline="true"></div></label><label class="field hero"><span>${tField('具体场景')}</span><div contenteditable="true" role="textbox" data-field="具体场景" aria-label="${tField('具体场景')}" aria-multiline="true"></div></label><label class="field hero"><span>${tField('遇到的问题')}</span><div contenteditable="true" role="textbox" data-field="遇到的问题" aria-label="${tField('遇到的问题')}" aria-multiline="true"></div></label><label class="field note"><span>${tField('为什么值得研究')}</span><div contenteditable="true" role="textbox" data-field="为什么值得研究" aria-label="${tField('为什么值得研究')}" aria-multiline="true"></div></label><label class="field note"><span>${tField('仍需了解什么')}</span><div contenteditable="true" role="textbox" data-field="仍需了解什么" aria-label="${tField('仍需了解什么')}" aria-multiline="true"></div></label></main>${cardFooterHtml('1-1')}</article>`,
 
     `<article id="card2" data-title="${t('访谈提纲', 'Interview Guide')}"><header>${brand}<div><h1>${t('访谈提纲', 'Interview Guide')}</h1><p>Interview Guide</p></div></header><div class="rule"></div><main class="guide guide-columns"><label class="field primary"><span>${tField('主要问题')}</span><div contenteditable="true" role="textbox" data-field="主要问题" aria-label="${tField('主要问题')}"></div></label><label class="field secondary"><span>${tField('扩展问题')}</span><div contenteditable="true" role="textbox" data-field="扩展问题" aria-label="${tField('扩展问题')}"></div></label></main>${cardFooterHtml('2-1')}</article>`,
 
@@ -711,16 +711,11 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
 
   // Card 4-1: Idea Concept Card + auto-drawn sketch
   if (cardIndex === 5) {
-    const fitEl = getFieldEl('如何回应本轮 HMW');
-    if (fitEl && !fitEl.textContent?.trim()) {
-      fitEl.textContent = ws.steps[2]?.hmwChoice
-        ? `${t('直接回应：', 'Directly addresses: ')}${ws.steps[2].hmwChoice}`
-        : t('围绕本轮核心痛点提供可验证的新流程。', 'Addresses the core pain point with a testable new workflow.');
-    }
     const slot = doc.querySelector('.sketch [role=textbox]');
-    if (slot) {
+    const sketch = st.fields['一句话点子']?.trim() && !slot?.textContent?.trim() && drawIdeaSketch(st.fields);
+    if (slot && sketch) {
       const img = doc.createElement('img');
-      img.src = drawIdeaSketch(st.fields);
+      img.src = sketch;
       img.alt = t('点子概念草图', 'Idea Concept Sketch');
       img.style.cssText = 'display:block;width:100%;height:100%;max-height:360px;object-fit:contain;border-radius:6px';
       slot.replaceChildren(img);
@@ -729,11 +724,6 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
 
   // Card 5-1: Multi-Type Prototype Board (supports multiple Storyboards, PPTs, UIs, and 3D models simultaneously!)
   if (cardIndex === 6) {
-    const purposeEl = getFieldEl('原型用途');
-    if (purposeEl && !purposeEl.textContent?.trim()) {
-      const s4Idea = ws.steps[3]?.fields['一句话点子']?.trim() || ws.title?.trim();
-      if (s4Idea) purposeEl.textContent = t(`围绕「${s4Idea}」构建多类型可验证原型`, `Multi-type prototype validating "${s4Idea}"`);
-    }
     const gallery = doc.querySelector('.gallery-images');
     if (gallery) {
 
@@ -945,18 +935,10 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
   // Card 6-1: Test Checklist (dynamic prototype version label across all 4 prototype types)
   if (cardIndex === 7) {
     const st5 = ws.steps[4];
-    const sbDecks = Array.isArray(st5?.storyboardGallery) ? st5.storyboardGallery.length : (Array.isArray(st5?.storyboardFrames) && st5.storyboardFrames.length > 0 ? 1 : 0);
-    const pptDecks = Array.isArray(st5?.pptGallery) ? st5.pptGallery.length : (Array.isArray(st5?.pptSlides) && st5.pptSlides.length > 0 ? 1 : 0);
-    const uiCount = Array.isArray(st5?.prototypeGallery) ? st5.prototypeGallery.length : (st5?.customPrototypeImage ? 1 : 0);
-    const formaList = Array.isArray(st5?.forma3dGallery) ? st5.forma3dGallery : [];
-    const parts: string[] = [];
-    if (sbDecks > 0) parts.push(t(`🎬 故事板 (${sbDecks})`, `🎬 Storyboard (${sbDecks})`));
-    if (pptDecks > 0) parts.push(t(`📊 PPT (${pptDecks})`, `📊 PPT (${pptDecks})`));
-    if (uiCount > 0) parts.push(t(`📱 UI (${uiCount})`, `📱 UI (${uiCount})`));
-    if (formaList.length > 0) parts.push(t(`🧊 3D (${formaList.length})`, `🧊 3D (${formaList.length})`));
+    const parts = prototypeVersions(st5);
     const srcEl = getFieldEl('使用的原型版本');
     if (srcEl) {
-      const version = st.testChecklist?.['使用的原型版本'] || st.fields['使用的原型版本'];
+      const version = st.testChecklist?.['使用的原型版本']?.trim() || st.fields['使用的原型版本']?.trim();
       if (version) {
         srcEl.textContent = version;
       } else if (parts.length > 0) {
@@ -965,18 +947,10 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
         srcEl.textContent = st5?.confirmed ? t('本轮已确认原型', 'Confirmed Prototype') : '';
       }
     }
-    const taskEl = getFieldEl('要请参与者做什么');
-    if (taskEl)
-      taskEl.textContent =
-        st.testChecklist?.['要请参与者做什么'] ||
-        st.fields['要请参与者做什么'] ||
-        ws.steps[3]?.fields['使用过程'] ||
-        t('请参与者按原型流程完成主要任务。', 'Ask the participant to walk through the primary task using the prototype.');
-    const qEl = getFieldEl('要问的问题');
-    if (qEl)
-      qEl.textContent = st.testChecklist?.['要问的问题'] || st.fields['要问的问题'] || suggestedQuestions(ws);
-    const obsEl = getFieldEl('现场观察重点');
-    if (obsEl) obsEl.textContent = st.testChecklist?.['现场观察重点'] || st.fields['现场观察重点'] || st.fields['测试目标'] || '';
+    for (const [field, value] of Object.entries(checklistFields(ws))) {
+      const el = getFieldEl(field);
+      if (el) el.textContent = value;
+    }
     const qBox = getFieldEl('要问的问题')?.parentElement;
     if (qBox) {
       const tb = qBox.querySelector('[role=textbox]') as HTMLElement | null;
