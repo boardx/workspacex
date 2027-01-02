@@ -15,6 +15,9 @@ import { createArtifactIndexProducer } from "../infrastructure/retrieval/artifac
 import { createArtifactIndexingService } from "../infrastructure/retrieval/artifact-indexing-service";
 import { DATABASE_PORT } from "../application/ports/database.port";
 import { LOGGER_PORT, type LoggerPort } from "../application/ports/logger.port";
+import { TASK_REPOSITORY as BOARD_TASK_REPOSITORY, type TaskRepository as BoardTaskRepository } from "../application/board/ports";
+import { KG_COMMITMENT_TASK_ALIGNMENT_PORT } from "../application/knowledge-graph/align-personal-commitments";
+import { PgCommitmentTaskAlignment } from "../infrastructure/knowledge-graph/pg-commitment-task-alignment";
 import { OBJECT_STORE, type ObjectStore } from "../application/artifact/ports";
 import type { DatabasePort } from "../application/ports/database.port";
 import { MODEL_CALL_PORT, type ModelCallPort } from "../application/agent-run/ports";
@@ -166,7 +169,12 @@ export const kernelKnowledgeRetrievalProviders: Provider[] = [
       inject: [DATABASE_PORT],
     },
   // F10：人工编辑动作（只经 kg_apply_human_action 落表）。
-    { provide: HUMAN_ACTION_PORT, useFactory: (db: DatabasePort) => new PgHumanAction(db), inject: [DATABASE_PORT] },
+    {
+    provide: KG_COMMITMENT_TASK_ALIGNMENT_PORT,
+    useFactory: (db: DatabasePort, tasks: BoardTaskRepository) => new PgCommitmentTaskAlignment(db, tasks),
+    inject: [DATABASE_PORT, BOARD_TASK_REPOSITORY],
+  },
+  { provide: HUMAN_ACTION_PORT, useFactory: (db: DatabasePort) => new PgHumanAction(db), inject: [DATABASE_PORT] },
   // F11：晋升到个人空间（只经 kg_promote_claim 落表）。
     { provide: PROMOTION_PORT, useFactory: (db: DatabasePort) => new PgPromotion(db), inject: [DATABASE_PORT] },
   // S10（#4367）：「分享到项目…」（只经 kg_share_claim_to_project / kg_unshare_claim_from_project 落表）。

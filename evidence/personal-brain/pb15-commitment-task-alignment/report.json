@@ -1,0 +1,38 @@
+{
+  "pbItem": "PB15",
+  "issue": "#8965",
+  "verifiedAt": "2026-12-31T06:39:45.362Z",
+  "startedAt": "2026-12-31T06:39:19.643Z",
+  "environment": {
+    "platform": "darwin-arm64",
+    "cpuModel": "Apple M5",
+    "totalMemoryGb": 16,
+    "sandboxProfile": "macOS sandbox-exec (deny network-outbound remote ip; allow localhost:*)"
+  },
+  "preflightChecks": [
+    {
+      "target": "https://1.1.1.1",
+      "blocked": true,
+      "elapsedMs": 17,
+      "error": "[EPERM] fetch failed"
+    },
+    {
+      "target": "https://files.workspacex.cn",
+      "blocked": true,
+      "elapsedMs": 458,
+      "error": "[EPERM] fetch failed"
+    }
+  ],
+  "outboundNonLoopbackSocketCount": 0,
+  "checks": {
+    "myTodaySingleSourceVerified": true,
+    "completedTaskSuppressedFromReminder": true,
+    "activeLinkedTaskLiveStatus": "in_progress",
+    "unlinkedCommitmentReminderOnly": true,
+    "rescheduleIntervalInheritedOnCopy": true,
+    "taskCountBeforeReschedule": 2,
+    "taskCountAfterReschedule": 2,
+    "zeroTaskCreatedOrMutatedOnReschedule": true,
+    "coldRestartPersisted": true
+  }
+}

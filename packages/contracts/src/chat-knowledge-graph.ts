@@ -23,6 +23,8 @@ import { ProjectKind, ProjectStatus } from "./project";
 import { ProjectEvidenceSourceKind } from "./project-evidence";
 import { ClaimStatus, FilterAction, Omission, RetrievalChannel } from "./context-pack";
 
+import { TaskStatus } from "./board";
+
 /** The editable decision draft puts its question in the opening paragraph. */
 export const CHAT_DECISION_QUESTION_PREFIX = { "zh-CN": "我需要决定：", en: "I need to decide: " } as const;
 
@@ -743,6 +745,111 @@ export const KG_BRIEFING_SECTION_LABEL_ZH: Record<KgBriefingSection, string> = {
 export const KG_BRIEFING_MAX_ITEMS = 6;
 export const KG_BRIEFING_STATEMENT_MAX_CHARS = 80;
 export const KG_BRIEFING_PROMPT_MAX_CHARS = 240;
+
+/* ────────────────────────────────────────────────────────────────────── *
+ * 二·六、承诺持续时段与真实看板任务对齐（PB15，issue #8965，D-PB-02/03 = Option A）
+ * ────────────────────────────────────────────────────────────────────── */
+
+export const SetClaimEventIntervalInput = z
+  .object({
+    claimId: z.string().min(1),
+    eventStartAt: z.string().datetime({ offset: true }).nullable(),
+    eventEndAt: z.string().datetime({ offset: true }).nullable(),
+    dueAt: z.string().datetime({ offset: true }).nullable().optional(),
+  })
+  .strict()
+  .refine(
+    (v) =>
+      (v.eventStartAt === null && v.eventEndAt === null) ||
+      (v.eventStartAt !== null &&
+        v.eventEndAt !== null &&
+        Date.parse(v.eventStartAt) < Date.parse(v.eventEndAt)),
+    "eventStartAt and eventEndAt must both be null or form a valid [start, end) interval",
+  );
+export type SetClaimEventIntervalInput = z.infer<typeof SetClaimEventIntervalInput>;
+
+export const KgClaimEventIntervalResult = z
+  .object({
+    claimId: z.string().min(1),
+    eventStartAt: z.string().nullable(),
+    eventEndAt: z.string().nullable(),
+    dueAt: z.string().nullable(),
+  })
+  .strict();
+export type KgClaimEventIntervalResult = z.infer<typeof KgClaimEventIntervalResult>;
+
+export const SetPersonalCommitmentTaskLinkInput = z
+  .object({
+    claimId: z.string().min(1),
+    taskId: z.string().min(1).nullable(),
+  })
+  .strict();
+export type SetPersonalCommitmentTaskLinkInput = z.infer<
+  typeof SetPersonalCommitmentTaskLinkInput
+>;
+
+export const KgCommitmentTaskLinkResult = z
+  .object({
+    claimId: z.string().min(1),
+    taskId: z.string().nullable(),
+    projectId: z.string().nullable(),
+  })
+  .strict();
+export type KgCommitmentTaskLinkResult = z.infer<typeof KgCommitmentTaskLinkResult>;
+
+export const AlignPersonalCommitmentsInput = z
+  .object({
+    selectedProjectIds: z.array(z.string().min(1)).max(50),
+  })
+  .strict();
+export type AlignPersonalCommitmentsInput = z.infer<
+  typeof AlignPersonalCommitmentsInput
+>;
+
+export const KgAlignedTaskSnapshot = z
+  .object({
+    taskId: z.string().min(1),
+    projectId: z.string().min(1),
+    title: z.string().min(1),
+    status: TaskStatus,
+    ownerUserId: z.string().nullable(),
+    dueAt: z.string().nullable(),
+  })
+  .strict();
+export type KgAlignedTaskSnapshot = z.infer<typeof KgAlignedTaskSnapshot>;
+
+export const KgAlignedCommitmentItem = z
+  .object({
+    claimId: z.string().min(1),
+    projectId: z.string().nullable(),
+    projectName: z.string().nullable(),
+    kind: z.enum(["todo", "decision"]),
+    statement: z.string().min(1),
+    triState: KgTriState,
+    dueAt: z.string().nullable(),
+    eventStartAt: z.string().nullable(),
+    eventEndAt: z.string().nullable(),
+    linkedTask: KgAlignedTaskSnapshot.nullable(),
+    /** 未关联看板任务时恒为 true（「只作提醒，不自动生成新任务」）。 */
+    unlinkedReminder: z.boolean(),
+    /** 关联看板任务已 done 时为 true（移入 completedCommitments，不再重复催办）。 */
+    suppressedFromReminder: z.boolean(),
+  })
+  .strict();
+export type KgAlignedCommitmentItem = z.infer<typeof KgAlignedCommitmentItem>;
+
+export const KgPersonalCommitmentAlignment = z
+  .object({
+    dataAsOf: z.string().datetime({ offset: true }),
+    coveredProjectIds: z.array(z.string()),
+    activeCommitments: z.array(KgAlignedCommitmentItem),
+    completedCommitments: z.array(KgAlignedCommitmentItem),
+    unlinkedVisibleTasks: z.array(KgAlignedTaskSnapshot),
+  })
+  .strict();
+export type KgPersonalCommitmentAlignment = z.infer<
+  typeof KgPersonalCommitmentAlignment
+>;
 
 export const KgBriefingItem = z.object({
   /** 稳定 id（埋点用）：`<section>:<claimId 或 promptId>` */
@@ -1705,6 +1812,37 @@ export const knowledgeGraph = {
     }).strict(),
     out: z.object({ recorded: z.literal(true) }).strict(),
     err: ["KG_NOT_VISIBLE"] as const,
+  },
+
+  /**
+   * PB15（issue #8965，D-PB-03 = Option A）：确认或改期承诺/决定的持续时段（eventStartAt / eventEndAt），
+   * 与单点截止 dueAt 严格区分，且绝不自动创建或修改看板 tasks（I-PB-4）。
+   */
+  setClaimEventInterval: {
+    method: "PUT", path: "/knowledge-graph/claims/:claimId/event-interval",
+    in: SetClaimEventIntervalInput,
+    out: KgClaimEventIntervalResult,
+    err: ["KG_NOT_VISIBLE", "KG_CLAIM_NOT_FOUND", "KG_ACTOR_NOT_HUMAN"] as const,
+  },
+  /**
+   * PB15（issue #8965）：本人将一条承诺/决定关联（或解除关联）到「我的今天」可见看板任务 ID。
+   * 只存本人私有弱引用，绝不在知识图谱复制任务状态。
+   */
+  setPersonalCommitmentTaskLink: {
+    method: "PUT", path: "/knowledge-graph/personal/claims/:claimId/task-link",
+    in: SetPersonalCommitmentTaskLinkInput,
+    out: KgCommitmentTaskLinkResult,
+    err: ["KG_NOT_VISIBLE", "KG_CLAIM_NOT_FOUND", "KG_ACTOR_NOT_HUMAN"] as const,
+  },
+  /**
+   * PB15（issue #8965）：对齐本人与授权项目的承诺及「我的今天」实时看板任务状态。
+   * 已完成任务移入 completedCommitments 不再催办；未关联承诺保持 unlinkedReminder = true。
+   */
+  alignPersonalCommitmentsWithTasks: {
+    method: "POST", path: "/knowledge-graph/personal/commitments/align",
+    in: AlignPersonalCommitmentsInput,
+    out: KgPersonalCommitmentAlignment,
+    err: ["KG_NOT_VISIBLE", "KG_ACTOR_NOT_HUMAN"] as const,
   },
 
   /** S8（#4365）：记忆抽取 SLO（p95 延迟、失败率、卡住的租约 + 门控省下的调用）。平台运营准入。 */

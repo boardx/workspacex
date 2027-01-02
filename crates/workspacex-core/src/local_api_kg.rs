@@ -26,6 +26,264 @@ use crate::local_kg_governor::{
     run_sleep_consolidation, scan_watched_folder, AddWatchedFolderInput,
 };
 
+fn build_local_commitment_alignment(
+    state: &GatewayState,
+    org_id: &str,
+    body: &Value,
+) -> Result<Value, (StatusCode, &'static str, &'static str)> {
+    let Some(selected_arr) = body.get("selectedProjectIds").and_then(|v| v.as_array()) else {
+        return Err((StatusCode::BAD_REQUEST, "KG_INVALID_REQUEST", "selectedProjectIds is required"));
+    };
+    if selected_arr.len() > 50 {
+        return Err((StatusCode::BAD_REQUEST, "KG_INVALID_REQUEST", "selectedProjectIds exceeds limit"));
+    }
+
+    let mut requested_order = Vec::new();
+    let mut seen_req = std::collections::HashSet::new();
+    for item in selected_arr {
+        if let Some(pid) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+            if seen_req.insert(pid.to_string()) {
+                requested_order.push(pid.to_string());
+            }
+        }
+    }
+
+    let Ok(conn) = state.local_workspace.conn.lock() else {
+        return Err((StatusCode::INTERNAL_SERVER_ERROR, "DB_LOCK", "sqlite lock failed"));
+    };
+
+    let mut proj_map: std::collections::HashMap<String, (String, String, String)> =
+        std::collections::HashMap::new();
+    if let Ok(mut stmt) = conn.prepare(
+        "SELECT project_id, name, status, allowed_sources_json
+           FROM local_projects
+          WHERE org_id = ?1",
+    ) {
+        if let Ok(rows) = stmt.query_map(params![org_id], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        }) {
+            for (pid, name, status, allowed) in rows.flatten() {
+                proj_map.insert(pid, (name, status, allowed));
+            }
+        }
+    }
+
+    let mut covered: Vec<(String, String)> = Vec::new();
+    for pid in requested_order {
+        let Some((pname, status, allowed_raw)) = proj_map.get(&pid) else {
+            continue;
+        };
+        if status != "active" {
+            continue;
+        }
+        let allowed_sources: Vec<String> = serde_json::from_str(allowed_raw).unwrap_or_default();
+        if !allowed_sources.iter().any(|s| s == "chat") {
+            continue;
+        }
+        covered.push((pid, pname.clone()));
+    }
+    let covered_name_map: std::collections::HashMap<String, String> =
+        covered.iter().cloned().collect();
+
+    // 1. 读取已覆盖项目内的真实本地看板任务
+    let mut tasks_by_id: std::collections::HashMap<String, Value> = std::collections::HashMap::new();
+    for (pid, _) in &covered {
+        if let Ok(mut tstmt) = conn.prepare(
+            "SELECT id, project_id, title, status, owner_user_id, due_at
+               FROM local_tasks
+              WHERE org_id = ?1 AND project_id = ?2
+              ORDER BY created_at ASC",
+        ) {
+            if let Ok(trows) = tstmt.query_map(params![org_id, pid], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                    r.get::<_, Option<String>>(5)?,
+                ))
+            }) {
+                for (tid, tpid, title, st, owner, due_at) in trows.flatten() {
+                    let norm_st = match st.as_str() {
+                        "inbox" | "todo" | "in_progress" | "review" | "done" => st,
+                        _ => "todo".to_string(),
+                    };
+                    tasks_by_id.insert(
+                        tid.clone(),
+                        json!({
+                            "taskId": tid,
+                            "projectId": tpid,
+                            "title": title,
+                            "status": norm_st,
+                            "ownerUserId": owner,
+                            "dueAt": due_at,
+                        }),
+                    );
+                }
+            }
+        }
+    }
+
+    // 2. 读取本人承诺—任务弱引用
+    let mut links_by_claim: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
+    if let Ok(mut lstmt) = conn.prepare(
+        "SELECT claim_id, task_id
+           FROM local_kg_commitment_task_links
+          WHERE org_id = ?1 AND user_id = ?2",
+    ) {
+        if let Ok(lrows) = lstmt.query_map(params![org_id, LOCAL_PERSONAL_SCOPE_ID], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        }) {
+            for (cid, tid) in lrows.flatten() {
+                links_by_claim.insert(cid, tid);
+            }
+        }
+    }
+
+    // 3. 读取获准项目的 todo/decision 与本人 personal todo/decision
+    let mut raw_commitments: Vec<(
+        String,
+        Option<String>,
+        String,
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    )> = Vec::new();
+
+    for (pid, _) in &covered {
+        if let Ok(mut cstmt) = conn.prepare(
+            "SELECT id, claim_kind, statement, status, due_at, event_start_at, event_end_at
+               FROM local_kg_claims
+              WHERE org_id = ?1
+                AND status != 'superseded'
+                AND COALESCE(todo_status, 'open') != 'dropped'
+                AND claim_kind IN ('todo', 'decision')
+                AND ((scope_kind = 'project' AND scope_id = ?2)
+                  OR (scope_kind = 'chat_session' AND scope_id IN (
+                      SELECT thread_id FROM local_chat_threads WHERE project_id = ?2
+                  )))
+              ORDER BY created_at ASC",
+        ) {
+            if let Ok(crows) = cstmt.query_map(params![org_id, pid], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    Some(pid.clone()),
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                    r.get::<_, Option<String>>(5)?,
+                    r.get::<_, Option<String>>(6)?,
+                ))
+            }) {
+                raw_commitments.extend(crows.flatten());
+            }
+        }
+    }
+
+    if let Ok(mut pstmt) = conn.prepare(
+        "SELECT id, claim_kind, statement, status, due_at, event_start_at, event_end_at
+           FROM local_kg_claims
+          WHERE org_id = ?1
+            AND scope_kind = 'personal'
+            AND scope_id = ?2
+            AND status != 'superseded'
+            AND COALESCE(todo_status, 'open') != 'dropped'
+            AND claim_kind IN ('todo', 'decision')
+          ORDER BY created_at ASC",
+    ) {
+        if let Ok(prows) = pstmt.query_map(params![org_id, LOCAL_PERSONAL_SCOPE_ID], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                None,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, Option<String>>(4)?,
+                r.get::<_, Option<String>>(5)?,
+                r.get::<_, Option<String>>(6)?,
+            ))
+        }) {
+            raw_commitments.extend(prows.flatten());
+        }
+    }
+
+    let mut active_commitments = Vec::new();
+    let mut completed_commitments = Vec::new();
+    let mut linked_task_ids = std::collections::HashSet::new();
+
+    for (cid, pid_opt, kind, statement, status, due_at, start_at, end_at) in raw_commitments {
+        let tri_state = match status.as_str() {
+            "accepted" => "confirmed",
+            "contested" => "conflict",
+            _ => "pending",
+        };
+        let linked_task = links_by_claim
+            .get(&cid)
+            .and_then(|tid| tasks_by_id.get(tid))
+            .cloned();
+        if let Some(ref lt) = linked_task {
+            if let Some(tid) = lt.get("taskId").and_then(|v| v.as_str()) {
+                linked_task_ids.insert(tid.to_string());
+            }
+        }
+        let is_done = linked_task
+            .as_ref()
+            .and_then(|t| t.get("status"))
+            .and_then(|v| v.as_str())
+            == Some("done");
+        let pname_val = pid_opt
+            .as_ref()
+            .and_then(|pid| covered_name_map.get(pid))
+            .map(|s| json!(s))
+            .unwrap_or(Value::Null);
+
+        let item = json!({
+            "claimId": cid,
+            "projectId": pid_opt,
+            "projectName": pname_val,
+            "kind": if kind == "decision" { "decision" } else { "todo" },
+            "statement": statement,
+            "triState": tri_state,
+            "dueAt": due_at,
+            "eventStartAt": start_at,
+            "eventEndAt": end_at,
+            "linkedTask": linked_task.clone().unwrap_or(Value::Null),
+            "unlinkedReminder": linked_task.is_none(),
+            "suppressedFromReminder": is_done,
+        });
+
+        if is_done {
+            completed_commitments.push(item);
+        } else {
+            active_commitments.push(item);
+        }
+    }
+
+    let unlinked_visible_tasks: Vec<Value> = tasks_by_id
+        .into_iter()
+        .filter(|(tid, _)| !linked_task_ids.contains(tid))
+        .map(|(_, v)| v)
+        .collect();
+
+    Ok(json!({
+        "dataAsOf": now_iso8601(),
+        "coveredProjectIds": covered.into_iter().map(|(id, _)| id).collect::<Vec<_>>(),
+        "activeCommitments": active_commitments,
+        "completedCommitments": completed_commitments,
+        "unlinkedVisibleTasks": unlinked_visible_tasks,
+    }))
+}
+
 fn thread_project_id(state: &GatewayState, thread_id: &str) -> Option<String> {
     state
         .local_workspace
@@ -774,6 +1032,77 @@ pub(crate) async fn handle_knowledge_graph_routes(
                         }
                         return Some(Json(json!({ "claimId": claim_id, "goalClaimId": goal })).into_response());
                     }
+                    (&Method::PUT, "task-link") => {
+                        let active_org = active_local_org_id(req.headers());
+                        let body = match read_json_body(req).await {
+                            Ok(b) => b,
+                            Err(r) => return Some(r),
+                        };
+                        let task_id_opt = body.get("taskId").and_then(|v| v.as_str()).map(str::trim);
+                        let Ok(conn) = state.local_workspace.conn.lock() else {
+                            return Some(json_err(StatusCode::INTERNAL_SERVER_ERROR, "DB_LOCK", "sqlite lock failed"));
+                        };
+                        let claim_exists: bool = conn
+                            .query_row(
+                                "SELECT 1 FROM local_kg_claims
+                                  WHERE org_id = ?1 AND id = ?2 AND status != 'superseded'
+                                    AND claim_kind IN ('todo', 'decision')",
+                                params![&active_org, claim_id],
+                                |_| Ok(true),
+                            )
+                            .optional()
+                            .ok()
+                            .flatten()
+                            .unwrap_or(false);
+                        if !claim_exists {
+                            return Some(json_err(StatusCode::NOT_FOUND, "KG_CLAIM_NOT_FOUND", "claim not found"));
+                        }
+                        let Some(tid) = task_id_opt else {
+                            let _ = conn.execute(
+                                "DELETE FROM local_kg_commitment_task_links
+                                  WHERE org_id = ?1 AND user_id = ?2 AND claim_id = ?3",
+                                params![&active_org, LOCAL_PERSONAL_SCOPE_ID, claim_id],
+                            );
+                            return Some(
+                                Json(json!({
+                                    "claimId": claim_id,
+                                    "taskId": Value::Null,
+                                    "projectId": Value::Null,
+                                }))
+                                .into_response(),
+                            );
+                        };
+                        let found_proj: Option<String> = conn
+                            .query_row(
+                                "SELECT t.project_id
+                                   FROM local_tasks t
+                                   JOIN local_projects p ON p.project_id = t.project_id AND p.org_id = t.org_id
+                                  WHERE t.org_id = ?1 AND t.id = ?2 AND p.status = 'active'",
+                                params![&active_org, tid],
+                                |r| r.get::<_, String>(0),
+                            )
+                            .optional()
+                            .ok()
+                            .flatten();
+                        let Some(proj_id) = found_proj else {
+                            return Some(json_err(StatusCode::NOT_FOUND, "KG_CLAIM_NOT_FOUND", "task not visible"));
+                        };
+                        let _ = conn.execute(
+                            "INSERT INTO local_kg_commitment_task_links (org_id, user_id, claim_id, project_id, task_id, updated_at)
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                             ON CONFLICT (org_id, user_id, claim_id)
+                             DO UPDATE SET project_id = excluded.project_id, task_id = excluded.task_id, updated_at = excluded.updated_at",
+                            params![&active_org, LOCAL_PERSONAL_SCOPE_ID, claim_id, &proj_id, tid, now_iso8601()],
+                        );
+                        return Some(
+                            Json(json!({
+                                "claimId": claim_id,
+                                "taskId": tid,
+                                "projectId": proj_id,
+                            }))
+                            .into_response(),
+                        );
+                    }
                     (&Method::POST, "revise") => {
                         let body = match read_json_body(req).await {
                             Ok(b) => b,
@@ -793,6 +1122,21 @@ pub(crate) async fn handle_knowledge_graph_routes(
                     }
                     _ => return None,
                 }
+            }
+            if *method == Method::POST
+                && segs.len() == 4
+                && segs[2] == "commitments"
+                && segs[3] == "align"
+            {
+                let active_org = active_local_org_id(req.headers());
+                let body = match read_json_body(req).await {
+                    Ok(b) => b,
+                    Err(r) => return Some(r),
+                };
+                return match build_local_commitment_alignment(state, &active_org, &body) {
+                    Ok(out) => Some(Json(out).into_response()),
+                    Err((code, reason, msg)) => Some(json_err(code, reason, msg)),
+                };
             }
             None
         }
@@ -1509,6 +1853,59 @@ pub(crate) async fn handle_knowledge_graph_routes(
                         "claimId": claim_id,
                         "status": status,
                         "claimIds": [claim_id]
+                    }))
+                    .into_response(),
+                );
+            }
+            if *method == Method::PUT && segs[3] == "event-interval" {
+                let active_org = active_local_org_id(req.headers());
+                let body = match read_json_body(req).await {
+                    Ok(b) => b,
+                    Err(r) => return Some(r),
+                };
+                let start_opt = body.get("eventStartAt").and_then(|v| v.as_str()).map(str::to_string);
+                let end_opt = body.get("eventEndAt").and_then(|v| v.as_str()).map(str::to_string);
+                if start_opt.is_some() != end_opt.is_some() {
+                    return Some(json_err(StatusCode::BAD_REQUEST, "KG_INVALID_REQUEST", "both start and end required"));
+                }
+                if let (Some(ref s), Some(ref e)) = (&start_opt, &end_opt) {
+                    if s >= e {
+                        return Some(json_err(StatusCode::BAD_REQUEST, "KG_INVALID_REQUEST", "eventStartAt must precede eventEndAt"));
+                    }
+                }
+                let has_due = body.get("dueAt").is_some();
+                let due_in = body.get("dueAt").and_then(|v| v.as_str()).map(str::to_string);
+                let Ok(conn) = state.local_workspace.conn.lock() else {
+                    return Some(json_err(StatusCode::INTERNAL_SERVER_ERROR, "DB_LOCK", "sqlite lock failed"));
+                };
+                let existing_due: Option<Option<String>> = conn
+                    .query_row(
+                        "SELECT due_at FROM local_kg_claims
+                          WHERE org_id = ?1 AND id = ?2 AND status != 'superseded'
+                            AND claim_kind IN ('todo', 'decision')",
+                        params![&active_org, claim_id],
+                        |r| r.get::<_, Option<String>>(0),
+                    )
+                    .optional()
+                    .ok()
+                    .flatten();
+                let Some(prev_due) = existing_due else {
+                    return Some(json_err(StatusCode::NOT_FOUND, "KG_CLAIM_NOT_FOUND", "claim not found"));
+                };
+                let final_due = if has_due { due_in } else { prev_due };
+                // 仅更新 local_kg_claims 时间区间，绝不创建或修改 local_tasks（I-PB-4）
+                let _ = conn.execute(
+                    "UPDATE local_kg_claims
+                        SET event_start_at = ?1, event_end_at = ?2, due_at = ?3, updated_at = ?4
+                      WHERE org_id = ?5 AND id = ?6",
+                    params![start_opt, end_opt, final_due, now_iso8601(), &active_org, claim_id],
+                );
+                return Some(
+                    Json(json!({
+                        "claimId": claim_id,
+                        "eventStartAt": start_opt,
+                        "eventEndAt": end_opt,
+                        "dueAt": final_due,
                     }))
                     .into_response(),
                 );
