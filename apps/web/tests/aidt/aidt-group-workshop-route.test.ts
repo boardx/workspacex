@@ -437,6 +437,36 @@ describe("project group AIDT workshop bridge", () => {
     expect(saved.workshop.steps[1]?.guideDraft).toEqual(guide);
   });
 
+  it.each([1, 2])("answers a method question without regenerating the current card at index %i", async index => {
+    const workshop = { ...createStarterWorkshop(), id };
+    const stage = workshop.steps[index]!;
+    Object.assign(stage, {
+      guideDraft: { 主要问题: "上次怎么走的？", 扩展问题: "后来呢？" }, guideVersion: 2,
+      personaConfirmed: true, hmwOriginal: "如何帮乘客找路？", hmwRewrites: ["先看哪条路？"],
+      interviewTranscript: "完整转录",
+    });
+    workshop.steps[5]!.fields["测试目标"] = "尚未开始的任务";
+    const text = "Use a concrete action from the last trip.";
+    fetchApi.mockResolvedValueOnce(Response.json({ ...initial, workshop }))
+      .mockResolvedValueOnce(Response.json({ text, model: "org-model" }))
+      .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+    const message = "Can you give me an example?";
+    const result = await request("POST", path + "/steps/" + index + "/message", cloudHeaders, {
+      message, engine: { lang: "en" }, cloud,
+    });
+    expect(result.status).toBe(200);
+    const { reply } = await result.json();
+    expect(reply).toContain(text);
+    const { instruction, prompt } = operations.generate.in.parse(JSON.parse(String(fetchApi.mock.calls[1]![1]?.body)));
+    expect(instruction).toContain("English");
+    expect(prompt).toContain(message);
+    expect(prompt).not.toMatch(/完整转录|尚未开始的任务|member-token/);
+    const saved = operations.save.in.parse(JSON.parse(String(fetchApi.mock.calls[2]![1]?.body)));
+    expect(saved.workshop.steps[index]).toEqual({
+      ...stage, notes: [expect.objectContaining({ guideOnly: true, aiPowered: true, value: message, reply })],
+    });
+  });
+
   it("keeps a completed step locked and does not send interviews for a new guide", async () => {
     const snapshot = { ...createStarterWorkshop(), id };
     Object.assign(snapshot.steps[1]!, { confirmed: true, ready: true, guideVersion: 2,

@@ -158,6 +158,9 @@ test('a hosted group can revise one story or generate exactly one, six and nine 
   type('#sb-ed-desc', '确认前最后一次修改');
   button('#btn-confirm-step').click();
   await wait(() => expect(confirmed).toContain('确认前最后一次修改'));
+  // The request can reach the mock before the confirmation redraws the card.
+  // Keep the frame's sandbox stub until that redraw has actually finished.
+  await wait(() => expect(document.body.dataset.aidtBusy).toBe('0'));
   expect(confirmed).toContain('共 9 格分镜');
   expect(confirmed).not.toContain('故事板 V1（6 格）');
 }, 40_000);

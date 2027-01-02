@@ -1,0 +1,117 @@
+/* The prompt is the primary action. Timers and method lessons are optional. */
+.stage .facilitator-bar.is-apple {
+  border: 0 !important;
+  box-shadow: none;
+  padding: 6px 10px !important;
+  margin-bottom: 4px !important;
+}
+.stage .facilitator-apple-title strong { font-size: 17px; }
+.stage .facilitator-bar:not(.is-live) .facilitator-apple-sub { display: none; }
+.stage .task-flow-dock { margin: 0 0 8px; }
+.stage .task-strip-wrap .field-pills {
+  padding: 6px 8px;
+  background: none;
+  border: none;
+  gap: 5px;
+}
+.stage .task-strip-badge {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 12px;
+  padding-inline: 0 5px;
+}
+.stage .task-flow-dock .field-pill {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none;
+  color: var(--muted) !important;
+  padding: 5px 8px !important;
+}
+.stage .task-flow-dock .field-pill:is(.current, .is-pin-target, :hover) {
+  color: var(--ink) !important;
+  background: var(--accent-soft) !important;
+}
+.stage .task-flow-dock .field-pill.done { color: var(--ok) !important; }
+.stage .linked-pin-card:not([hidden]) {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  padding: 8px 36px 8px 14px;
+  margin: 0;
+  gap: 5px 12px;
+  background: var(--accent-soft);
+  border: 0;
+  box-shadow: none;
+  border-radius: 10px;
+}
+.stage .linked-pin-arrow { display: none; }
+.stage .linked-pin-head { flex: 1 1 auto; }
+.stage .linked-pin-tag { color: var(--ink); font-size: 15px; }
+.stage .linked-pin-desc { color: var(--muted); }
+.stage .linked-pin-close { position: absolute; right: 6px; top: 8px; color: var(--muted); }
+.stage .linked-pin-actions { align-items: center; gap: 12px; }
+.stage .linked-pin-actions .table-act-btn {
+  font-size: 12px;
+  background: white;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  color: var(--ink);
+  box-shadow: none;
+}
+.stage .linked-pin-actions .table-act-btn:hover { background: var(--surface); color: var(--ink); }
+.stage-methods summary, .stage-reference summary { cursor: pointer; color: var(--muted); }
+.stage-methods summary { font-size: 13px; padding: 4px; }
+.stage-methods[open] .academy-inline-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+  max-width: 500px;
+}
+.stage .stage-question { margin: 0 0 12px; }
+.stage .conversation > .stage-question.turn > p { display: block; font-size: 17px; font-weight: 550; }
+.stage-source, .stage-reference {
+  padding-inline: 12px;
+  margin: 10px 0;
+  border-inline-start: 3px solid var(--accent);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.stage-source p, .stage-reference p { margin: 4px 0; }
+.stage-reference { border-color: var(--border-strong); }
+.stage-outputs { list-style: none; margin: 0; padding: 0 20px; }
+.stage-outputs li { padding: 20px 0; border-bottom: 1px solid var(--border); }
+.stage-outputs p { color: var(--muted); margin: 6px 0 0; font-size: 14px; }
+@media (max-width: 900px) {
+  .stage .stage-work { overflow-y: auto; display: block; }
+  .stage .chat-panel { min-height: 580px; }
+  .stage .artifact-panel { min-height: 200px; height: auto; }
+}
+
+/* The left back button already leads to the overview from the workshop. */
+#topbar:has(#bc-back) #btn-overview { display: none; }
+@media (max-width: 1000px) {
+  #topbar:has(#bc-back) {
+    flex-wrap: wrap !important;
+    gap: 5px 10px !important;
+    padding: 7px 12px !important;
+  }
+  #topbar:has(#bc-back) .topbar-right { margin-left: auto; }
+  #topbar #bc-back { white-space: nowrap; flex: none; }
+  #topbar:has(#bc-back) .dt-topbar-hex-dock {
+    order: 3;
+    flex: 1 1 100%;
+    min-width: 0;
+    justify-content: space-between;
+    overflow-x: auto;
+  }
+}
+@media (max-width: 600px) {
+  #topbar:has(#bc-back) .brand-lockup { display: none; }
+  #topbar:has(#bc-back) .topbar-right { flex-wrap: wrap; flex-shrink: 1; }
+  .stage .facilitator-bar .voice-meter:not(.is-live) { display: none; }
+  .stage .facilitator-apple-title strong { white-space: normal; font-size: 14px; }
+  .stage .facilitator-apple-actions { gap: 3px; }
+  .stage .facilitator-apple-actions .fac-primary-btn { padding-inline: 8px; }
+}

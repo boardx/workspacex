@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { GET, POST } from "@/app/api/aidt-cloud/[[...path]]/route";
+import { managedTask } from "@/lib/aidt/group-managed-task";
 import { getCloudAidtStore } from "@/lib/aidt/cloud-aidt-store";
 
 function act(id: string, body: Record<string, unknown>, step = "2") {
@@ -86,6 +87,47 @@ describe("Studio step 03 persona actions in cloud web", () => {
     await act(workshop.id, { action: "save_interview_transcript", transcript: "Waiting for the bus" }, "1");
     const english = await act(workshop.id, { ...body, engine: { lang: "en" } });
     expect((await english.json()).workshop.steps[2].personaCandidates[0].summary).toContain("Waiting for the bus");
+  });
+
+  it("confirms and hands off a legacy discovery card using the Studio field names", async () => {
+    const { workshop } = getCloudAidtStore().create({ title: "老项目" });
+    const step = workshop.steps[1]!;
+    step.ready = true;
+    step.fields = { 用户原话: quote, 主要行为: observation };
+    await act(workshop.id, { action: "confirm_step" }, "1");
+    expect(step.confirmed).toBe(true);
+    const result = await act(workshop.id, { action: "synthesize_personas", count: 1 });
+    expect(result.status).toBe(200);
+    const person = workshop.steps[2]!.personaCandidates![0]!;
+    expect(person.summary).toContain(quote);
+    expect(person.scene).toBe(observation);
+  });
+
+  it("uses the complete participant's evidence, never a stale mirror or unselected transcript", async () => {
+    const { workshop } = getCloudAidtStore().create({ title: "多位受访者" });
+    const step = workshop.steps[1]!;
+    step.ready = true;
+    step.fields = { 一句原话: "旧原话", 当时情境: "旧情境" };
+    step.interviews = [
+      { id: "a", index: 1, interviewee: "甲", transcript: "未选引言", quoteOptions: [], selectedQuote: "", context: "甲的动作" },
+      { id: "b", index: 2, interviewee: "乙", transcript: "", quoteOptions: [], selectedQuote: quote, context: "" },
+    ];
+    await act(workshop.id, { action: "confirm_step" }, "1");
+    expect(step.confirmed).toBe(false);
+    step.interviews[1]!.context = observation;
+    await act(workshop.id, { action: "confirm_step" }, "1");
+    expect(step.confirmed).toBe(true);
+    await act(workshop.id, { action: "synthesize_personas", count: 2 });
+    const prompt = managedTask(workshop, 2, "synthesize_personas", { count: 2 })!.prompt;
+    expect(prompt).toContain(quote);
+    expect(prompt).toContain(observation);
+    expect(prompt).not.toMatch(/甲的动作|未选引言|旧原话|旧情境/u);
+    const people = workshop.steps[2]!.personaCandidates!;
+    expect(people).toHaveLength(2);
+    for (const person of people) {
+      expect(person.summary).toContain(`访谈 2「${quote}」`);
+      expect(person.scene).toBe(observation);
+    }
   });
 
   it("preserves existing results when a request is invalid or unsupported", async () => {

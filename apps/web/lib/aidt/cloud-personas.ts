@@ -1,3 +1,4 @@
+import { legacyInterviewEvidence } from "../../../aidt-studio/web/legacyInterview";
 import type { CloudStepState, CloudWorkshop } from "./cloud-aidt-store";
 
 export { CloudActionError as PersonaActionError };
@@ -47,17 +48,26 @@ function excerpt(text?: string | null) {
 }
 
 function discoveryEvidence(step: CloudStepState) {
-  const sources = step.interviews.map((item, index) => ({
-    index: index + 1,
-    quote: excerpt(item.selectedQuote) || excerpt(item.transcript),
-    behavior: excerpt(item.behavior) || excerpt(item.context),
-  })).filter((item) => item.quote || item.behavior);
-  if (!sources.length) {
-    const quote = excerpt(step.fields["一句原话"]);
-    const behavior = excerpt(step.fields["观察到的行为"]) || excerpt(step.fields["当时情境"]);
-    if (quote || behavior) sources.push({ index: 1, quote, behavior });
-  }
-  return sources;
+  // Step-level fields mirror the first interview in newer workshops. They
+  // are an independent source only for older workshops without participants.
+  const rows = step.interviews?.length ? step.interviews : [legacyInterviewEvidence(step)];
+  return rows.map((item, index) => {
+    const selected = excerpt(item.selectedQuote);
+    const behavior = excerpt(item.behavior) || excerpt(item.context);
+    return { index: index + 1, quote: selected || excerpt(item.transcript), behavior, complete: Boolean(selected && behavior) };
+  }).filter(item => item.quote || item.behavior);
+}
+
+export function hasCompletedDiscoveryCard(step: CloudStepState) {
+  return discoveryEvidence(step).some(item => item.complete);
+}
+
+export function personaEvidence(discovery: CloudStepState) {
+  const sources = discoveryEvidence(discovery);
+  const completed = sources.filter(item => item.complete);
+  // Keep the draft workflow for transcript-only workshops. Once discovery
+  // is confirmed, use the same complete cards shown in the handoff.
+  return discovery.confirmed && completed.length ? completed : sources;
 }
 
 export function synthesizePersonas(ws: CloudWorkshop, payload: Record<string, unknown>) {
@@ -70,7 +80,7 @@ export function synthesizePersonas(ws: CloudWorkshop, payload: Record<string, un
   if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 6) {
     throw new CloudActionError(400, "INVALID_PERSONA_COUNT", en ? "Choose 1–6 personas." : "请选择 1 至 6 个画像。");
   }
-  const evidence = discoveryEvidence(discovery);
+  const evidence = personaEvidence(discovery);
   if (!evidence.length) {
     throw new CloudActionError(422, "PERSONA_EVIDENCE_REQUIRED", en
       ? "Save an interview quote or observation in Step 02, then retry."

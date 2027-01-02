@@ -33,7 +33,6 @@
   .dschool-test-studio .dschool-quad-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-.conversation:has(.dschool-test-studio) > .turn:first-child > p { display: none; }
 .conversation:has(.dschool-test-studio) > .turn:first-child { padding-block: 5px; }
 .card-box.dschool-test-studio { gap: 8px; padding: 10px 12px; }
 .dschool-test-studio .test-prototype-context { padding: 6px 10px; }
