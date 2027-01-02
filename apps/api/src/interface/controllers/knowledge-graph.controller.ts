@@ -47,6 +47,13 @@ import {
   setPersonalProjectScope,
   type PersonalProjectScopePort,
 } from "../../application/knowledge-graph/personal-project-scope";
+import {
+  KG_PERSONAL_PROJECT_BRIEF_STORE_PORT,
+  KG_PERSONAL_PROJECT_BRIEF_SYNTHESIZER_PORT,
+  buildPersonalProjectBrief,
+  type PersonalProjectBriefStorePort,
+  type PersonalProjectBriefSynthesizerPort,
+} from "../../application/knowledge-graph/build-personal-project-brief";
 import { PROJECT_LIST_REPOSITORY, type ProjectListRepository } from "../../application/project/ports";
 import {
   PROJECT_AI_SETTINGS_REPOSITORY,
@@ -89,6 +96,9 @@ export class KnowledgeGraphController {
     @Inject(CLAIM_EXPIRY_PORT) private readonly expiry?: ClaimExpiryPort,
     /** PB13（#8958）本人授权的项目集合。生产合成必定注入；只测别的接口的构造点不给时回 503。 */
     @Optional() @Inject(KG_PERSONAL_PROJECT_SCOPE_PORT) private readonly projectScope?: PersonalProjectScopePort,
+    /** PB16（#8976）目标驱动冲突解释与跨项目备会简报。生产合成必定注入；只测别的接口的构造点不给时回 503。 */
+    @Optional() @Inject(KG_PERSONAL_PROJECT_BRIEF_STORE_PORT) private readonly briefStore?: PersonalProjectBriefStorePort,
+    @Optional() @Inject(KG_PERSONAL_PROJECT_BRIEF_SYNTHESIZER_PORT) private readonly briefSynthesizer?: PersonalProjectBriefSynthesizerPort,
     @Optional() @Inject(PROJECT_LIST_REPOSITORY) private readonly projectList?: ProjectListRepository,
     @Optional() @Inject(PROJECT_AI_SETTINGS_REPOSITORY) private readonly projectAiSettings?: ProjectAiSettingsRepository,
   ) {}
@@ -112,7 +122,7 @@ export class KnowledgeGraphController {
         const body = { reasonCode: e.code };
         if (e.code === "KG_NOT_OWNER" || e.code === "KG_ACTOR_NOT_HUMAN" || e.code === "KG_SCOPE_NOT_PERSONAL" || e.code === "KG_SCOPE_NOT_PROJECT"
           || e.code === "KG_SCOPE_NOT_ENABLED" || e.code === "KG_ORG_FROZEN" || e.code === "KG_NOT_VISIBLE") throw new ForbiddenException(body);
-        if (e.code === "KG_PROMOTE_BATCH_TOO_LARGE" || e.code === "KG_INVALID_REQUEST") throw new BadRequestException(body);
+        if (e.code === "KG_PROMOTE_BATCH_TOO_LARGE" || e.code === "KG_INVALID_REQUEST" || e.code === "KG_BRIEF_PREVIEW_REQUIRES_SINGLE_PROJECT") throw new BadRequestException(body);
         if (
           e.code === "KG_REVISION_CHANGED" || e.code === "KG_CONTESTED_NEEDS_RESOLUTION" || e.code === "KG_CARD_STALE"
           || e.code === "KG_REINDEX_ALREADY_RUNNING"
@@ -197,6 +207,36 @@ export class KnowledgeGraphController {
     };
     return this.run(principal, (v) =>
       setPersonalProjectScope(scopeDeps, {
+        ...v,
+        actorKind: "human",
+        input: parsed.data,
+      }),
+    );
+  }
+
+  /** PB16（#8976）buildPersonalProjectBrief —— 只读生成本人跨项目备会简报或单项目零私密可分享预览 */
+  @Post("/knowledge-graph/personal/project-brief")
+  @HttpCode(200)
+  personalProjectBrief(@CurrentPrincipal() principal: Principal, @Body() body: unknown) {
+    const parsed = KG.knowledgeGraph.buildPersonalProjectBrief.in.safeParse(body ?? {});
+    if (!parsed.success) throw new BadRequestException({ reasonCode: "KG_INVALID_REQUEST" });
+    if (
+      !this.briefStore ||
+      !this.briefSynthesizer ||
+      !this.projectList ||
+      !this.projectAiSettings
+    ) {
+      throw new ServiceUnavailableException("personal_project_brief_unavailable");
+    }
+    const briefDeps = {
+      ...this.deps,
+      briefStore: this.briefStore,
+      briefSynthesizer: this.briefSynthesizer,
+      projectList: this.projectList,
+      projectAiSettings: this.projectAiSettings,
+    };
+    return this.run(principal, (v) =>
+      buildPersonalProjectBrief(briefDeps, {
         ...v,
         actorKind: "human",
         input: parsed.data,

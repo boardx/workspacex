@@ -348,7 +348,8 @@ export type KgHumanActionErrorCode =
   | "KG_REINDEX_ALREADY_RUNNING"
   // #4494 review L1：数据库函数的两道闸（「关于我」挂目标 / 改写）。KG_SCOPE_NOT_ENABLED 是契约码；KG_ORG_FROZEN 不是契约码——
   // 组织已冻结（只读）时 HTTP 层通常先拦下，这里是数据库那道兜底被触发时的结构化出口（403），不再当成 500 往外抛。
-  | "KG_SCOPE_NOT_ENABLED" | "KG_ORG_FROZEN";
+  | "KG_SCOPE_NOT_ENABLED" | "KG_ORG_FROZEN"
+  | "KG_BRIEF_PREVIEW_REQUIRES_SINGLE_PROJECT";
 
 export interface HumanActionPort {
   /** 数据库复核所有者 / 版本 / 作用域后执行；被拒时抛 `KgHumanActionError`。 */

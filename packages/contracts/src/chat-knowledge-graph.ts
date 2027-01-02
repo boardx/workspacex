@@ -831,7 +831,6 @@ export const SetPersonalProjectScopeInput = z
   })
   .strict();
 export type SetPersonalProjectScopeInput = z.infer<typeof SetPersonalProjectScopeInput>;
-
 export const PersonalBriefPurpose = z.enum(["personal_brief", "project_preview"]);
 export type PersonalBriefPurpose = z.infer<typeof PersonalBriefPurpose>;
 
@@ -1745,5 +1744,19 @@ export const knowledgeGraph = {
     in: SetPersonalProjectScopeInput,
     out: KgPersonalProjectScope,
     err: ["KG_NOT_VISIBLE", "KG_ACTOR_NOT_HUMAN"] as const,
+  },
+  /**
+   * PB16（issue #8976，D-PB-02 = Option A）：只读生成本人跨项目备会卡（personal_brief）或单项目可分享预览（project_preview）。
+   * 同一负责人确有持续时段重叠才标冲突；仅有同日截止则提示核实；结合个人目标输出两个选项与缺失信息；未确认零写回。
+   */
+  buildPersonalProjectBrief: {
+    method: "POST", path: "/knowledge-graph/personal/project-brief",
+    in: BuildPersonalProjectBriefIn,
+    out: BuildPersonalProjectBriefOut,
+    err: [
+      "KG_NOT_VISIBLE",
+      "KG_ACTOR_NOT_HUMAN",
+      "KG_BRIEF_PREVIEW_REQUIRES_SINGLE_PROJECT",
+    ] as const,
   },
 } as const;
