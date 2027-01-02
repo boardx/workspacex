@@ -1,5 +1,7 @@
 import { adapt, stunServers, candidateQueue, wireIce } from "./topology.mjs";
 
+import { inspectIce, checkPath, discoveryWindow } from "./paths.mjs";
+
 export async function prepareDesk(context) {
   const [module] = await Promise.all([
     WebAssembly.compileStreaming(fetch(new URL("./voice.wasm", import.meta.url))),
@@ -44,6 +46,13 @@ export function join({context, microphone, monitor, module, consent, token, noti
   // injects the authenticated seat channel it already owns.
   const socket = signaling ? null : new WebSocket(new URL("/signal", location.href.replace(/^http/, "ws")), token);
   let peers = new Map();
+  const checks = new Map();
+  function endChecks() {
+    for (const check of checks.values()) check.close();
+    checks.clear();
+  }
+  const servers = attempt => signaling && discovery
+    ? discoveryWindow(discovery,attempt).flatMap(stunServers) : stunServers(signaling ? stun : plan.stun);
   let resumeId = signaling ? crypto.randomUUID() : undefined;
   let hold, offline = false;
   const source = track => context.createMediaStreamSource(new MediaStream([track]));
@@ -69,7 +78,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
     if (!plan?.prepare || primed || !peers.size) return;
     clearTimeout(probe);
     const preparing = peers;
-    const usable = p => p.pc.connectionState === "connected" &&
+    const usable = p => p.connected() &&
       p.track?.readyState === "live" && !p.track.muted;
     if (![...peers.values()].every(usable)) return;
     // Track events can precede actual RTP. Do not require nonzero volume:
@@ -114,6 +123,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
     peer.pc.close();
   }
   function clear(keep = false) {
+    endChecks();
     clearTimeout(deadline);
     clearTimeout(probe);
     const current = {peers, graph, micSource, bus};
@@ -137,17 +147,35 @@ export function join({context, microphone, monitor, module, consent, token, noti
   function link(id) {
     // Discovery URLs come only from the local application. The loopback
     // harness accepts exactly one validated endpoint and never a URL list.
-    const iceServers = signaling && discovery ? discovery.slice(0,3).flatMap(stunServers)
-      : stunServers(signaling ? stun : plan.stun);
+    const iceServers = servers(0);
     const user = plan.users?.[id];
     const combined = !!(bundle && user && plan.bundlePeer === id && plan.mode === "mesh");
     const pc = new RTCPeerConnection({iceServers, ...(combined && {bundlePolicy:"max-bundle"})});
-    const candidates = candidateQueue(pc);
+    const diagnostic = inspectIce(pc);
+    const candidates = candidateQueue(pc,diagnostic.reject);
+    pc.onicecandidateerror = event => diagnostic.error(event.errorCode);
     let generation = 0;
     const peer = {id, pc, queue: Promise.resolve(), quality: {}, attempts: 0};
     peers.set(id, peer);
     const alive = () => !closed && peers.get(id) === peer;
     const caller = plan.id < id;
+    function report(reason, error) {
+      if (!alive() || !signaling) return;
+      const trace = diagnostic.snapshot(reason);
+      if (trace.reason === peer.lastReason && performance.now() < peer.lastLog + 15000) return;
+      peer.lastReason = trace.reason;
+      peer.lastLog = performance.now();
+      const event = {...trace, generation, ...(error && {error: error instanceof DOMException ? error.name : "unknown"})};
+      console.warn("[meeting.rtc]", event);
+      send({type:"diagnostic",to:id,...event});
+    }
+    function beginAttempt() {
+      diagnostic.reset();
+      if (generation > 1 && discovery?.length > 3) {
+        try { pc.setConfiguration({...pc.getConfiguration(),iceServers:servers(generation-1)}); }
+        catch { /* WebViews may not allow updating STUN while active. */ }
+      }
+    }
     const signal = data => { if (alive()) send({type: "signal", to: id, generation, ...data}); };
     const track = graph ? graph.track(id) : microphone;
     const sender = pc.addTrack(track, new MediaStream([track]));
@@ -160,15 +188,26 @@ export function join({context, microphone, monitor, module, consent, token, noti
     }
     const enqueue = job => {
       peer.queue = peer.queue.then(async () => { if (alive()) await job(); })
-        .catch(() => { if (alive()) status("音频协商失败，请重新入会"); });
+        .catch(error => {
+          if (alive()) {
+            report("negotiation_failed",error);
+            status("本机正在重新协商音频连接");
+          }
+        });
     };
     const offer = restart => enqueue(async () => {
       if (offline) return;
       generation++;
+      beginAttempt();
       await pc.setLocalDescription(await pc.createOffer({iceRestart: restart}));
       signal({sdp: pc.localDescription});
     });
-    pc.onicecandidate = ({candidate}) => { if (candidate) signal({ice: wireIce(candidate)}); };
+    pc.onicecandidate = ({candidate}) => {
+      if (candidate) {
+        diagnostic.candidate(candidate);
+        signal({ice: wireIce(candidate)});
+      }
+    };
     pc.ontrack = ({track}) => {
       if (!alive() || track.kind !== "audio") return;
       peer.source?.disconnect();
@@ -191,16 +230,40 @@ export function join({context, microphone, monitor, module, consent, token, noti
     const connected = peer.connected = () => (pc.connectionState === "connected" ||
       (!pc.connectionState && ["connected","completed"].includes(pc.iceConnectionState))) &&
       !["disconnected","failed"].includes(pc.iceConnectionState);
+    peer.failed = () => {
+      if (peer.reported || !caller || !alive() || offline) return;
+      peer.reported = true;
+      peer.nextScan = performance.now() + 15000;
+      send({type:"failed", to:id});
+    };
     const retry = () => {
       if (!alive() || offline || connected()) return;
+      report();
       if (peer.attempts++ === 0) {
         offer(true);
         peer.retry = setTimeout(retry, 5000);
-      } else if (!peer.reported) {
-        peer.reported = true;
-        send({type: "failed", to: id});
+      } else peer.failed();
+    };
+    // Once a direct attempt has failed, a new route may appear even when
+    // neither browser receives an "online" event. Only the offerer retries.
+    peer.tick = now => {
+      if (!alive() || offline) return;
+      if (connected()) {
+        if (context.state !== "running") report("audio_suspended");
+        return;
+      }
+      if (!caller && now >= peer.nextWatch) {
+        report();
+        peer.nextWatch = now + 30000;
+        if (!pc.remoteDescription) peer.recover();
+      }
+      if (caller && peer.reported && now >= peer.nextScan) {
+        peer.scan = Math.min(2,(peer.scan ?? 0)+1);
+        peer.nextScan = now + 15000 * 2 ** peer.scan;
+        peer.recover();
       }
     };
+    peer.nextWatch = performance.now() + 8000;
     peer.recover = (requested = false) => {
       if (!alive() || offline || (!requested && connected()) || (peer.nextRetry ?? 0) > performance.now()) return;
       peer.nextRetry = performance.now() + 4000;
@@ -215,11 +278,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
       if (!alive()) return;
       if (connected()) {
         checkReady();
-        if (peer.reported) {
-          peer.reported = false;
-          send({type:"recovered", to:id});
-        }
-        if ([...peers.values()].every(p => p.pc.connectionState === "connected")) unreachable = undefined;
+        peer.scan = 0;
         peer.attempts = 0;
         clearTimeout(peer.retry);
       } else if ([pc.connectionState, pc.iceConnectionState].some(s => ["disconnected", "failed"].includes(s)) && !peer.attempts) {
@@ -236,7 +295,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
         if (caller && (pc.signalingState !== "have-local-offer" ||
             (incoming !== undefined && incoming !== generation))) return;
         if (!caller && incoming !== undefined && incoming === generation && pc.remoteDescription) return;
-        if (!caller) generation = incoming ?? 0;
+        if (!caller) { generation = incoming ?? 0; beginAttempt(); }
         await pc.setRemoteDescription(sdp);
         if (!alive()) return;
         await candidates.applied(incoming ?? 0);
@@ -250,9 +309,11 @@ export function join({context, microphone, monitor, module, consent, token, noti
           signal({sdp: pc.localDescription});
         }
       } else if (ice) {
+        diagnostic.candidate(ice,true);
         await candidates.add(ice, incoming ?? 0);
       }
     });
+    peer.diagnose = report;
     if (caller) {
       // A new mesh seat can receive nine offers at once. Spread ICE gathering
       // by caller rank, without delaying the first link or any mixer links.
@@ -303,6 +364,15 @@ export function join({context, microphone, monitor, module, consent, token, noti
     }
     unreachable = undefined;
     plan = next;
+    endChecks();
+    for (const id of plan.checks ?? []) {
+      const checking = plan;
+      checks.set(id, checkPath({
+        caller:plan.id < id, servers, queue:candidateQueue, wire:wireIce,
+        live:() => !closed && !offline && plan === checking && !checking.prepare,
+        send:packet => send({...packet,to:id}),
+      }));
+    }
     if (plan.mode === "desk") {
       if (!module) throw new Error("设备未开启混音");
       graph = deskGraph(context, plan, module, bus, stop);
@@ -335,6 +405,19 @@ export function join({context, microphone, monitor, module, consent, token, noti
     const packets = inbound?.packetsReceived ?? 0;
     const receiving = packets > (peer.lastPackets ?? 0);
     peer.lastPackets = packets;
+    if (receiving && peer.connected() && !offline) {
+      // ICE can reconnect with a silent receiver. Do not declare recovery
+      // until packets actually advance on the replacement path.
+      if (peer.lastReason && peer.lastReason !== "recovered" && context.state === "running") peer.diagnose("recovered");
+      if (peer.reported) {
+        peer.reported = false;
+        send({type:"recovered",to:peer.id});
+      }
+      if (unreachable && [...peers.values()].every(p => p.connected() && (p === peer || p.receiving))) {
+        unreachable = undefined;
+        status();
+      }
+    }
     if (!!peer.receiving !== receiving) {
       peer.receiving = receiving;
       status();
@@ -344,9 +427,11 @@ export function join({context, microphone, monitor, module, consent, token, noti
     peer.dry = !receiving && peer.connected() && !offline && context.state === "running"
       ? (peer.dry ?? 0) + 1 : 0;
     if (peer.dry >= 3 && (peer.nextProbe ?? 0) <= performance.now()) {
+      peer.diagnose("audio_stalled");
       peer.nextProbe = performance.now() + 15000;
       peer.recover(true);
     }
+    if (peer.dry >= 6) peer.failed();
     if (!inbound) return;
     peer.quality = adapt(peer.quality, {received: inbound.packetsReceived, lost: inbound.packetsLost,
       jitter: inbound.jitter ?? 0, rtt: rtt ?? 0}, plan.mode === "desk");
@@ -362,6 +447,9 @@ export function join({context, microphone, monitor, module, consent, token, noti
     if (sampling || !peers.size) return;
     sampling = true;
     try {
+      const now = performance.now();
+      for (const check of checks.values()) check.tick(now);
+      for (const peer of peers.values()) peer.tick(now);
       // Some browsers do not allow sender rate overrides.
       await Promise.allSettled([...peers.values()].map(sample));
       const scores = [...peers.values()].map(p => p.quality.health).filter(Number.isFinite);
@@ -386,7 +474,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
   }
   function ready() {
     if (closed) return;
-    const packet = {type: "join", consent, volunteer: Boolean(module), handoff:true, health:capacity,
+    const packet = {type: "join", consent, volunteer: Boolean(module), handoff:true, probe:!!signaling, health:capacity,
       ...(signaling && {resumeId, bundle: !!bundle})};
     if (signaling) signaling(packet);
     else send(packet);
@@ -401,7 +489,10 @@ export function join({context, microphone, monitor, module, consent, token, noti
         plan = null;
       }
       try { configure(msg); } catch (err) { stop(err.message); }
-    } else if (msg.type === "signal" && plan?.revision === msg.revision) peers.get(msg.from)?.receive(msg);
+    } else if (msg.type === "signal" && plan?.revision === msg.revision) {
+      if (msg.check) checks.get(msg.from)?.receive(msg);
+      else peers.get(msg.from)?.receive(msg);
+    }
     else if (msg.type === "activate" && plan?.revision === msg.revision && primed) activate();
     else if (msg.type === "retry" && plan?.revision === msg.revision && plan.id < msg.from) peers.get(msg.from)?.recover(true);
     else if (msg.type === "paused") { clear(); plan = null; status(msg.reason); }
@@ -416,6 +507,9 @@ export function join({context, microphone, monitor, module, consent, token, noti
     socket.onmessage = event => receive(JSON.parse(event.data));
     socket.onclose = () => stop("信令已断开，请重新入会");
   }
-  function retry() { for (const peer of peers.values()) peer.recover(peer.dry >= 2); }
+  function retry() {
+    for (const peer of peers.values()) peer.recover(peer.dry >= 2);
+    for (const check of checks.values()) check.tick(performance.now(),true);
+  }
   return {ready, suspend, receive, retry, leave: () => stop(), mute: muted => { microphone.enabled = !muted; }};
 }

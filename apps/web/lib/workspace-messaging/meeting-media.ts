@@ -71,6 +71,9 @@ interface Peer {
   assistedStream?: MediaStream;
   cameraWatchdog?: number;
   cameraDelayed?: boolean;
+  visualProbe?: number;
+  visualRetryAt?: number;
+  directFrames?: Set<MediaStreamTrack>;
   cameraNotice?: ShareNotice;
   cameraRoute?: SharePlan;
   assistedCamera?: MediaStream;
@@ -331,7 +334,7 @@ export class MeetingMedia {
       if (!peer) return;
       // Serialize SDP/ICE handling: applying a remote description is asynchronous.
       peer.pending = peer.pending.then(() => this.receive(peer, event.payload))
-        .catch(() => this.retry(peer, 2000));
+        .catch(() => { this.visualFailure(peer,"negotiation"); this.retry(peer, 2000); });
     });
     let offline = client.connectionState !== "connected";
     const ready = () => {
@@ -549,13 +552,16 @@ export class MeetingMedia {
       const direct = peer.video ? camera?.receiver.track : undefined;
       return {
         screen: {
-          id: peer.id, connected, interrupted, constrained: constrained || !!peer.remoteScreenPaused,
+          id: peer.id, connected, interrupted,
+          restored: !!screen && !!peer.directFrames?.has(screen.receiver.track), constrained: constrained || !!peer.remoteScreenPaused,
           remote: peer.avoidTicket && peer.avoidTicket === peer.notice?.ticket ? { ...peer.notice, helper: undefined } : peer.notice,
           direct: peer.screen ? screen?.receiver.track : undefined, forwarded: forwarded?.receiver.track,
         },
         camera: {
           id: peer.id, connected, remote: peer.cameraNotice, direct, forwarded: assisted?.receiver.track,
-          interrupted: interrupted || !!peer.cameraDelayed || (!!peer.cameraRoute?.watch && (!connected || !direct || direct.muted)),
+          restored: !!direct && !!peer.directFrames?.has(direct),
+          interrupted: interrupted || !!peer.cameraDelayed || (!!peer.cameraRoute?.watch &&
+            (!connected || !direct || direct.muted || (!!peer.visualProbe && !peer.directFrames?.has(direct)))),
           constrained: constrained || !!(peer.remoteCameraPaused || peer.skipCamera || this.hiddenCameras.has(peer.id)),
         },
       };
@@ -843,7 +849,7 @@ export class MeetingMedia {
     return Promise.all([
       !this.distributed && voice && this.replaceAudio(peer, pc, voice.sender),
       camera && this.replaceVideo(camera.sender, peer.pauseCamera || peer.skipCamera ? null : first ?? null),
-      screen && this.replaceVideo(screen.sender, peer.pauseScreen || peer.route?.skip ? null : this.devices.screen ?? null),
+      screen && this.replaceVideo(screen.sender, peer.pauseScreen || (peer.route?.skip && !peer.visualProbe) ? null : this.devices.screen ?? null),
       forwarding && this.distributed && this.replaceVideo(forwarding.sender, peer.route?.send ?? null),
       backup && this.distributed && this.replaceVideo(backup.sender, peer.cameraRoute?.send ?? null),
     ]);
@@ -887,6 +893,7 @@ export class MeetingMedia {
     peer.route = peer.notice = peer.assistedStream = undefined;
     window.clearTimeout(peer.cameraWatchdog);
     peer.cameraDelayed = false;
+    peer.visualProbe = peer.visualRetryAt = peer.directFrames = undefined;
     peer.cameraRoute = peer.cameraNotice = peer.assistedCamera = undefined;
     peer.waking = false;
     peer.pauseCamera = peer.pauseScreen = peer.remoteCameraPaused = peer.remoteScreenPaused = false;
@@ -897,6 +904,56 @@ export class MeetingMedia {
     peer.ice = [];
     this.remote.delete(peer.id);
     this.remoteScreens.delete(peer.id);
+  }
+
+  // A new handshake revokes the forwarding ticket. Restart ICE in place
+  // on the same visual PC so the helper can keep playing meanwhile.
+  private probeVisual(peer: Peer) {
+    const pc = peer.pc;
+    if (!pc || peer.bundled || this.options.selfId >= peer.id || !this.distributed ||
+        this.options.client.connectionState !== "connected" ||
+        performance.now() < (peer.visualRetryAt ?? 0)) return;
+    peer.visualRetryAt = performance.now() + 15000;
+    peer.pending = peer.pending.then(async () => {
+      if (peer.pc !== pc || connectionState(pc) === "connected") return;
+      peer.visualProbe = (peer.visualProbe ?? 0) + 1;
+      peer.directFrames = new Set();
+      await pc.setLocalDescription(await pc.createOffer({iceRestart:true}));
+      if (peer.pc === pc) this.send(peer, "offer", {sdp:pc.localDescription?.sdp, visualProbe:peer.visualProbe});
+    }).catch(() => this.visualFailure(peer, "restart"));
+  }
+
+  private visualFailure(peer: Peer, stage: string) {
+    if (!this.distributed || this.peers.get(peer.id) !== peer) return;
+    console.warn("[meeting.rtc]", {reason:"visual_" + stage, state:connectionState(peer.pc),
+      ice:peer.pc?.iceConnectionState, gathering:peer.pc?.iceGatheringState,
+      camera:peer.video, screen:peer.screen, assisted:!!(peer.route?.watch || peer.cameraRoute?.watch)});
+  }
+
+  private async verifyVisual(peer: Peer, pc: RTCPeerConnection, track: MediaStreamTrack) {
+    const verified = peer.directFrames;
+    if (!verified || verified.has(track) || track.muted || connectionState(pc) !== "connected") return;
+    try {
+      const receiver = pc.getReceivers().find(r => r.track === track);
+      if (!receiver) return;
+      const decoded = async () => {
+        const stats = await receiver.getStats();
+        let count = 0;
+        stats.forEach(s => { if (s.type === "inbound-rtp") count += s.framesDecoded ?? 0; });
+        return count;
+      };
+      const before = await decoded();
+      for (let n = 0; n < 6; n++) {
+        await new Promise(resolve => window.setTimeout(resolve, 450));
+        if (peer.pc !== pc || verified !== peer.directFrames || track.muted || verified.has(track)) return;
+        if (await decoded() > before && peer.pc === pc && peer.directFrames === verified) {
+          verified.add(track);
+          this.emit();
+          return;
+        }
+      }
+      this.visualFailure(peer,"decode_stalled");
+    } catch { this.visualFailure(peer,"stats_unavailable"); }
   }
 
   private retry(peer: Peer, delay: number, watchConnection = false) {
@@ -913,6 +970,7 @@ export class MeetingMedia {
       if (this.distributed && (peer.route?.watch || peer.route?.skip || peer.cameraRoute?.watch ||
           (this.cameraTicket && peer.cameraNotice?.watching === this.cameraTicket &&
            peer.cameraNotice.via && peer.cameraNotice.via === peer.cameraRoute?.notice.helper))) {
+        this.probeVisual(peer);
         this.retry(peer, 4000, true);
         return;
       }
@@ -933,6 +991,10 @@ export class MeetingMedia {
   private connected(peer: Peer) {
     window.clearTimeout(peer.retry);
     window.clearTimeout(peer.cameraWatchdog);
+    if (peer.visualProbe && peer.pc) {
+      void this.publishPeer(peer);
+      for (const {track} of peer.pc.getReceivers()) void this.verifyVisual(peer, peer.pc, track);
+    }
     peer.cameraDelayed = false;
     const recovering = peer.retries > 0;
     peer.retries = 0;
@@ -1033,6 +1095,7 @@ export class MeetingMedia {
       // camera slot still needs to request assistance.
       peer.cameraWatchdog = window.setTimeout(() => {
         if (peer.pc !== pc || connectionState(pc) === "connected") return;
+        this.visualFailure(peer, "no_connection");
         peer.cameraDelayed = true;
         this.emit();
       }, 3000);
@@ -1042,6 +1105,7 @@ export class MeetingMedia {
       const refresh = () => {
         if (peer.pc !== pc) return;
         this.updateRemote(peer);
+        if (peer.visualProbe) void this.verifyVisual(peer, pc, track);
         if (this.distributed) this.emit();
       };
       track.onunmute = refresh;
@@ -1059,6 +1123,8 @@ export class MeetingMedia {
       const status = connectionState(pc);
       if (status === "connected") this.connected(peer);
       else if (status === "failed" || status === "disconnected") {
+        peer.directFrames?.clear();
+        this.visualFailure(peer, "disconnected");
         this.retry(peer, 4000, true);
         if (this.distributed) this.emit();
       }
@@ -1150,7 +1216,17 @@ export class MeetingMedia {
       return;
     }
     if (typeof sdp !== "string") return;
-    if (action === "offer" && !offerer && !peer.pc) {
+    if (this.distributed && action === "answer" && peer.visualProbe && payload.visualProbe !== peer.visualProbe) return;
+    if (action === "offer" && !offerer && peer.pc && this.distributed && typeof payload.visualProbe === "number" &&
+        Number.isSafeInteger(payload.visualProbe) && payload.visualProbe > (peer.visualProbe ?? 0)) {
+      const pc = peer.pc;
+      peer.visualProbe = payload.visualProbe;
+      peer.directFrames = new Set();
+      await pc.setRemoteDescription({type:"offer",sdp});
+      await this.replaceTracks(peer,pc);
+      await pc.setLocalDescription(await pc.createAnswer());
+      if (peer.pc === pc) this.send(peer,"answer",{sdp:pc.localDescription?.sdp,visualProbe:peer.visualProbe});
+    } else if (action === "offer" && !offerer && !peer.pc) {
       const pc = await this.createConnection(peer);
       if (!pc || this.peers.get(peer.id) !== peer) return;
       await pc.setRemoteDescription({ type: "offer", sdp });

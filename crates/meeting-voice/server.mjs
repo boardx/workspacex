@@ -10,6 +10,7 @@ import { stunServers } from "./topology.mjs";
 const { WebSocketServer } = createRequire(new URL("../../apps/api/package.json", import.meta.url))("ws");
 const files = new Map([
   ["/", "index.html"], ["/voice.mjs", "../../apps/web/public/meeting-voice/voice.mjs"], ["/topology.mjs", "../../apps/web/public/meeting-voice/topology.mjs"],
+  ["/paths.mjs", "../../apps/web/public/meeting-voice/paths.mjs"],
   ["/processor.mjs", "../../apps/web/public/meeting-voice/processor.mjs"], ["/app.mjs", "app.mjs"],
   ["/voice.wasm", "target/wasm32-unknown-unknown/release/meeting_voice.wasm"],
 ]);

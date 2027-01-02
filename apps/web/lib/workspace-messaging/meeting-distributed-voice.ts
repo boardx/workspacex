@@ -2,7 +2,7 @@ import type { WorkspaceYjsClient } from "./yjs-client";
 import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
 
 // Never pass deployment-specific TURN URLs or credentials to either transport.
-export function directIceServers(): RTCIceServer[] {
+export function directIceServers(limit = 3): RTCIceServer[] {
   const urls = resolveDefaultIceServers().flatMap(server => server?.urls)
     .filter(value => {
       if (typeof value !== "string") return false;
@@ -20,7 +20,7 @@ export function directIceServers(): RTCIceServer[] {
   const v4 = unique.find(url => /^stun:\d+\./i.test(url));
   const dns = unique.find(url => !url.includes("[") && !/^stun:\d+\./i.test(url));
   return [...new Set([dns, v6, v4, ...unique])].filter((url): url is string => !!url)
-    .slice(0, 3).map(url => ({ urls: url }));
+    .slice(0, limit).map(url => ({ urls: url }));
 }
 
 // Prefer unmetered, capable devices. Never send a model, network name or address.
@@ -161,9 +161,9 @@ export class DistributedVoice {
       const transport = await this.loader();
       if (this.closed) return;
       // A device that cannot run a Worklet can still listen and speak.
-      const mixerModule = this.seat.volunteer ? await transport.prepareDesk(ctx).catch(() => undefined) : undefined;
+      const mixerModule = this.seat.volunteer && deviceCapacity() > 0 ? await transport.prepareDesk(ctx).catch(() => undefined) : undefined;
       if (this.closed) return;
-      const discovery = directIceServers().flatMap(s => s.urls);
+      const discovery = directIceServers(6).flatMap(s => s.urls);
       this.engine = transport.join({
         context: ctx, microphone: sink.stream.getAudioTracks()[0]!, monitor,
         consent: true, signaling: this.send, stun: discovery[0], discovery, module: mixerModule,
@@ -184,7 +184,8 @@ export class DistributedVoice {
       this.release = () => this.send({ type: "leave" });
       if (this.client?.connectionState === "connected") this.engine.ready();
       this.update();
-    } catch {
+    } catch (error) {
+      console.warn("[meeting.rtc]", {reason:"voice_start_failed", error:error instanceof DOMException ? error.name : "unknown"});
       this.update({ error: "本机语音组件加载失败，请退出并重新加入。" });
     }
   }

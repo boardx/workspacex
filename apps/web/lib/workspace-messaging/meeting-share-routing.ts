@@ -17,6 +17,7 @@ export interface ShareLink {
   remote?: ShareNotice;
   connected: boolean;
   interrupted?: boolean;
+  restored?: boolean;
   constrained: boolean;
   direct?: MediaStreamTrack;
   forwarded?: MediaStreamTrack;
@@ -94,7 +95,8 @@ export function routeShares(self: string, ticket: string | undefined, volunteer:
       }
     }
     const helper = available.find(link => link.id === source.helper);
-    if ((!camera || origin.interrupted) && helper && helper.id !== origin.id && helper.id !== self && helper.remote?.carrying === source.ticket &&
+    const restored = origin.restored && origin.connected && live(origin.direct);
+    if (!restored && (!camera || origin.interrupted) && helper && helper.id !== origin.id && helper.id !== self && helper.remote?.carrying === source.ticket &&
         live(helper.forwarded)) {
       const plan = plans.get(origin.id)!;
       plan.watch = helper.forwarded;

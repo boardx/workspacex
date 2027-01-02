@@ -50,7 +50,7 @@ async function meetingDb(t, extras) {
 const scenarios = [{visuals:true,pair:true,isolate:true},{visuals:true,pair:true},{visuals:false},{visuals:true},{visuals:true,isolate:true}];
 if (process.env.MEETING_TEN === "1") scenarios.push({visuals:true,ten:true});
 for (const {visuals,ten,isolate,pair} of scenarios) test(
-  pair && isolate ? "answerer can restore an isolated pair with voice and both video tracks" :
+  pair && isolate ? "a failed pair automatically restores voice and both video tracks without a click" :
   pair ? "two seats bundle voice, camera and screen through a temporary socket loss" :
   isolate ? "three devices carry speech, screen and camera when one pair has no candidates" :
   ten ? "ten-seat presentation with voice, screen and camera" : "WorkspaceX seats receive real " + (visuals ? "speech, screen and camera" : "audio") + " without a relay", async t => {
@@ -89,7 +89,7 @@ for (const {visuals,ten,isolate,pair} of scenarios) test(
   assert.deepEqual(await rows(org),names.map(()=>({recording_allowed:false})));
   assert.deepEqual(await rows("outside"),[]);
   const files = new Map([["/",["text/html","<!doctype html><title>Voice transport test</title>"]]]);
-  for (const name of ["voice.wasm","topology.mjs","voice.mjs","processor.mjs"]) {
+  for (const name of ["voice.wasm","topology.mjs","paths.mjs","voice.mjs","processor.mjs"]) {
     const asset = await readFile(new URL("public/meeting-voice/" + name,web));
     files.set("/meeting-voice/" + name,[name.endsWith(".wasm") ? "application/wasm" : "text/javascript",asset]);
   }
@@ -149,10 +149,13 @@ for (const {visuals,ten,isolate,pair} of scenarios) test(
   const browser = await chromium.launch({args:["--autoplay-policy=no-user-gesture-required","--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"]});
   t.after(() => browser.close());
   const pages = [];
-  const errors = [];
+  const errors = [], traces = [];
   for (const [index,name] of names.entries()) {
     const page = await browser.newPage();
     page.on("pageerror", err => errors.push(String(err)));
+    page.on("console", entry => {
+      if (entry.text().startsWith("[meeting.rtc]")) traces.push(entry.text());
+    });
     await page.goto(base);
     page.setDefaultTimeout(7000);
     if (index < 2) {
@@ -241,6 +244,11 @@ for (const {visuals,ten,isolate,pair} of scenarios) test(
           window.state = s;
           // As in Stage, the element follows the active stream when a
           // volunteer takes over or the presentation returns to direct.
+          const camera = s.remote.get("a");
+          if (camera && window.cameraView && window.cameraView.srcObject !== camera) {
+            window.cameraView.srcObject = camera;
+            void window.cameraView.play().catch(()=>{});
+          }
           const slide = s.remoteScreens?.get("a");
           if (slide && window.slideView && window.slideView.srcObject !== slide) {
             window.slideView.srcObject = slide;
@@ -267,7 +275,8 @@ for (const {visuals,ten,isolate,pair} of scenarios) test(
     if (pair && isolate) {
       await Promise.all(pages.map(p=>wait(p,()=>window.filtered>0 && !!window.state.voiceStatus?.error)));
       await Promise.all(pages.map(p=>p.evaluate(()=>window.restoreRoute())));
-      await pages[1].evaluate(()=>window.media.retryConnections());
+      assert.ok(traces.length);
+      await Promise.all(pages.map(p=>wait(p,()=>window.state.voiceStatus?.receiving)));
     }
     if (pair) await checkPair(pages,wait);
     else if (ten) await checkTen(pages,wait);
@@ -348,6 +357,23 @@ async function checkIsolated([host, guest, helper],wait) {
     assert.ok(sample.frames.every((n,i)=>n>last[i]), JSON.stringify(sample));
     last = sample.frames;
   }
+  // No user retry and no synthetic "online" event. While the same speaker
+  // keeps talking, restore the route and require a verified mesh handoff.
+  await Promise.all([host,guest].map(p=>p.evaluate(()=>window.restoreRoute())));
+  await guest.waitForFunction(()=>window.state.voiceStatus?.role === "mesh" &&
+    window.state.voiceStatus.receiving && window.power()>0.003,null,{timeout:62000});
+  await wait(guest,()=>{
+    const peer=window.media.peers.get("a");
+    return peer.pc?.connectionState==="connected" && !peer.cameraRoute?.watch &&
+      !peer.route?.watch && window.cameraView?.srcObject === window.state.remote.get("a") &&
+      window.slideView?.srcObject === window.state.remoteScreens.get("a") &&
+      window.cameraView?.videoWidth>0 && window.slideView?.videoWidth>0;
+  });
+  const frames = () => guest.evaluate(()=>[window.cameraView,window.slideView].map(v=>v.getVideoPlaybackQuality().totalVideoFrames));
+  const base=await frames();
+  await guest.waitForTimeout(1600);
+  assert.ok((await frames()).every((n,i)=>n>base[i]));
+  await wait(guest,()=>window.power()>0.003);
 }
 
 async function checkThree(pages,wait,visuals) {

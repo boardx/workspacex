@@ -39,7 +39,7 @@ export function wireIce({candidate, sdpMid, sdpMLineIndex, usernameFragment}) {
 
 // Candidates can overtake the SDP during an ICE restart. A previous remote
 // description on the PC is not enough to identify the active generation.
-export function candidateQueue(pc) {
+export function candidateQueue(pc, rejected) {
   let current = 0;
   const pending = new Map(), seen = new Set();
   const add = async (ice, generation = current) => {
@@ -53,7 +53,7 @@ export function candidateQueue(pc) {
     if (ice.usernameFragment && !pc.remoteDescription.sdp.split(/\r?\n/).includes("a=ice-ufrag:" + ice.usernameFragment)) return;
     if (seen.has(key) || seen.size >= 128) return;
     seen.add(key);
-    try { await pc.addIceCandidate(ice); } catch { /* Other families may still succeed. */ }
+    try { await pc.addIceCandidate(ice); } catch { rejected?.(); }
   };
   return { add, async applied(generation = 0) {
     if (generation !== current) seen.clear();
