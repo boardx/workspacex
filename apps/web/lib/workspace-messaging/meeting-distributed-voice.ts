@@ -38,9 +38,11 @@ interface Engine {
   ready(): void;
   suspend(): void;
   retry?(): void;
+  setDirectMic?(track?: MediaStreamTrack): void;
   receive(packet: Packet): void;
   leave(): void;
 }
+type Frames = (id: string, pc: RTCPeerConnection, tracks: Set<MediaStreamTrack>) => void;
 type Bundle = (id: string, pc: RTCPeerConnection) => () => void;
 interface Transport {
   prepareDesk(context: AudioContext): Promise<WebAssembly.Module>;
@@ -55,6 +57,10 @@ interface Transport {
     discovery: string[];
     capacity: number;
     bundle?: Bundle;
+    directMic?: MediaStreamTrack;
+    nativePlayback?: boolean;
+    onFrames?: Frames;
+    expectsAudio?: (id: string) => boolean;
     onVoicePressure: (id: string, rtt: number, loss?: number) => void;
     notify: (state: { mode?: string; reason?: string; receiving?: boolean }) => void;
     ended: (reason?: string) => void;
@@ -77,6 +83,7 @@ export class DistributedVoice {
   private monitor?: AnalyserNode;
   private readonly samples = new Float32Array(512);
   private current?: MediaStreamTrack;
+  private directMic?: MediaStreamTrack;
   private engine?: Engine;
   private off?: () => void;
   private release?: () => void;
@@ -99,6 +106,8 @@ export class DistributedVoice {
     private readonly changed: (state: VoiceStatus) => void,
     private readonly loader = load,
     private readonly bundle?: Bundle,
+    private readonly onFrames?: Frames,
+    private readonly expectsAudio?: (id: string) => boolean,
   ) {}
 
   private update(status: VoiceStatus = this.status) {
@@ -168,6 +177,9 @@ export class DistributedVoice {
         context: ctx, microphone: sink.stream.getAudioTracks()[0]!, monitor,
         consent: true, signaling: this.send, stun: discovery[0], discovery, module: mixerModule,
         capacity: deviceCapacity(), bundle: this.seat.visuals ? this.bundle : undefined,
+        directMic: this.directMic, onFrames: this.onFrames, expectsAudio: this.expectsAudio,
+        nativePlayback: /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
         onVoicePressure: (id, rtt, loss = 0) => {
           if (rtt >= 0.32 || loss >= 0.04) {
             this.pressure.set(id, { until: performance.now() + 4500, severe: rtt >= 0.65 || loss >= 0.12 });
@@ -192,8 +204,14 @@ export class DistributedVoice {
 
   // A stable silent track lets a muted listener negotiate immediately.
   // Disconnecting the local mic never silences a forwarded group bus.
-  setMic(track?: MediaStreamTrack) {
-    if (track === this.current || this.closed) return;
+  setMic(track?: MediaStreamTrack, native?: MediaStreamTrack) {
+    if (this.closed) return;
+    if (native !== this.directMic) {
+      this.directMic = native;
+      if (native && this.ctx?.state !== "running") void this.ctx?.resume().catch(() => this.update());
+      this.engine?.setDirectMic?.(native);
+    }
+    if (track === this.current) return;
     this.current = track;
     this.connectMic();
   }

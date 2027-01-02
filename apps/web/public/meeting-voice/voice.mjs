@@ -41,7 +41,7 @@ function deskGraph(ctx, plan, module, monitor, error) {
 }
 
 // Every seat uses the same session code. The caller owns capture and playback.
-export function join({context, microphone, monitor, module, consent, token, notify, ended, signaling, stun, discovery, capacity = 60, onVoicePressure, bundle}) {
+export function join({context, microphone, monitor, module, consent, token, notify, ended, signaling, stun, discovery, capacity = 60, onVoicePressure, bundle, directMic, nativePlayback, onFrames, expectsAudio}) {
   // Only the standalone loopback lab creates its own WebSocket. WorkspaceX
   // injects the authenticated seat channel it already owns.
   const socket = signaling ? null : new WebSocket(new URL("/signal", location.href.replace(/^http/, "ws")), token);
@@ -118,7 +118,11 @@ export function join({context, microphone, monitor, module, consent, token, noti
     clearTimeout(peer.initial);
     clearTimeout(peer.retry);
     peer.source?.disconnect();
-    if (peer.sink) peer.sink.srcObject = null;
+    if (peer.sink) {
+      peer.sink.muted = true;
+      peer.sink.onpause = null;
+      peer.sink.srcObject = null;
+    }
     peer.detach?.();
     peer.pc.close();
   }
@@ -177,9 +181,32 @@ export function join({context, microphone, monitor, module, consent, token, noti
       }
     }
     const signal = data => { if (alive()) send({type: "signal", to: id, generation, ...data}); };
-    const track = graph ? graph.track(id) : microphone;
+    // A paired seat can use the browser AEC microphone directly, even
+    // if a WebView has interrupted its Web Audio renderer. Keep the silent
+    // destination for mute and the processed mix for grouped topologies.
+    const input = () => combined && directMic?.readyState === "live" && directMic.enabled ? directMic : microphone;
+    const track = graph ? graph.track(id) : input();
     const sender = pc.addTrack(track, new MediaStream([track]));
     peer.sender = sender;
+    if (combined) {
+      let change = Promise.resolve();
+      peer.refresh = (repair = false) => {
+        change = change.then(async () => {
+          if (!alive()) return;
+          if (repair) {
+            if (context.state !== "running") void context.resume().catch(() => report("audio_suspended"));
+            if (sender.track) await sender.replaceTrack(null);
+          }
+          // Read after every await. A remote request cannot reopen a muted,
+          // stopped or superseded microphone, even mid-repair.
+          if (alive() && sender.track !== input()) await sender.replaceTrack(input());
+        }).catch(async error => {
+          if (!alive()) return;
+          report("audio_sender_failed",error);
+          try { await sender.replaceTrack(microphone); } catch { /* Log above, retry on the next fresh request. */ }
+        });
+      };
+    }
     if (combined) {
       // The offerer reserves camera, display and two single-hop slots. The
       // answerer uses those same transceivers after applying the offer.
@@ -211,16 +238,31 @@ export function join({context, microphone, monitor, module, consent, token, noti
     pc.ontrack = ({track}) => {
       if (!alive() || track.kind !== "audio") return;
       peer.source?.disconnect();
-      // WebViews may not pull WebRTC audio into Web Audio until a media
-      // element consumes the remote track. Keep that sink muted. Only the
-      // monitor feeds the speakers and it must never play the stream twice.
-      peer.sink ??= new Audio();
-      peer.sink.muted = true;
-      peer.sink.srcObject = new MediaStream([track]);
-      void peer.sink.play().catch(() => {});
-      peer.source = source(track);
-      if (graph) graph.wire(id, peer.source);
-      else peer.source.connect(bus);
+      // Exactly one audible output. On iOS use the WebRTC media element
+      // for a direct pair. A warming topology must still respect bus gain.
+      const native = combined && nativePlayback && !plan.prepare && !previous;
+      const sink = peer.sink ??= new Audio();
+      sink.onpause = null;
+      sink.muted = !native;
+      sink.srcObject = new MediaStream([track]);
+      const output = bus;
+      const fallback = error => {
+        if (!alive() || peer.track !== track || sink.muted) return;
+        report("audio_play_blocked",error);
+        sink.onpause = null;
+        sink.muted = true;
+        // A muted consumer can still be required to pull the remote stream.
+        void sink.play().catch(() => {});
+        peer.source = source(track);
+        peer.source.connect(output);
+        if (context.state !== "running") status();
+      };
+      if (!native) {
+        peer.source = source(track);
+        if (graph) graph.wire(id, peer.source);
+        else peer.source.connect(output);
+      } else sink.onpause = () => { if (sink.paused) fallback(); };
+      void sink.play().catch(fallback);
       peer.track = track;
       track.onunmute = () => { if (alive()) checkReady(); };
       checkReady();
@@ -250,6 +292,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
       if (!alive() || offline) return;
       if (connected()) {
         if (context.state !== "running") report("audio_suspended");
+        else if (combined && directMic?.muted) report("audio_input_muted");
         return;
       }
       if (!caller && now >= peer.nextWatch) {
@@ -392,13 +435,25 @@ export function join({context, microphone, monitor, module, consent, token, noti
   async function sample(peer) {
     const stats = await peer.pc.getStats();
     let inbound, rtt, remote;
+    const frames = new Set();
+    const visuals = peer.refresh && peer.pc.getTransceivers().filter(t => t.receiver.track.kind === "video");
     stats.forEach(s => {
       if (s.type === "remote-inbound-rtp" && s.kind === "audio") remote = s;
-      if (s.type === "inbound-rtp" && s.kind === "audio") inbound = s;
+      if (s.type === "inbound-rtp" && (s.kind ?? s.mediaType) === "audio" &&
+          (!inbound || (s.lastPacketReceivedTimestamp ?? 0) >= (inbound.lastPacketReceivedTimestamp ?? 0))) inbound = s;
+      if (visuals && s.type === "inbound-rtp" && (s.kind ?? s.mediaType) === "video") {
+        const slot = visuals.find(t => s.trackIdentifier === t.receiver.track.id ||
+          (s.mid != null && s.mid === t.mid));
+        if (!slot || !Number.isFinite(s.framesDecoded)) return;
+        const old = peer.frames?.get(slot);
+        if (old && old.id === s.id && s.framesDecoded > old.count) frames.add(slot.receiver.track);
+        (peer.frames ??= new Map()).set(slot,{id:s.id,count:s.framesDecoded});
+      }
       if (s.type === "candidate-pair" && s.nominated) rtt = s.currentRoundTripTime;
     });
     if (peers.get(peer.id) !== peer) return;
     const user = plan?.users?.[peer.id];
+    if (user && frames.size) onFrames?.(user,peer.pc,frames);
     if (user && onVoicePressure) {
       const fresh = remote && remote.timestamp !== peer.feedback;
       if (fresh) peer.feedback = remote.timestamp;
@@ -406,16 +461,33 @@ export function join({context, microphone, monitor, module, consent, token, noti
         fresh ? remote.fractionLost : undefined);
     }
     const packets = inbound?.packetsReceived ?? 0;
-    const receiving = packets > (peer.lastPackets ?? 0);
+    const receiving = packets > (inbound?.id === peer.audioReport ? peer.lastPackets ?? 0 : 0);
+    peer.audioReport = inbound?.id;
     peer.lastPackets = packets;
     if (receiving && peer.connected() && !offline) {
       // ICE can reconnect with a silent receiver. Do not declare recovery
       // until packets actually advance on the replacement path.
-      if (peer.lastReason && peer.lastReason !== "recovered" && context.state === "running") peer.diagnose("recovered");
+      if (peer.lastReason && !["recovered","audio_silent","audio_resumed","audio_play_blocked",
+          "audio_input_muted","audio_sender_failed"].includes(peer.lastReason) && context.state === "running") peer.diagnose("recovered");
       if (peer.reported) {
         peer.reported = false;
         send({type:"recovered",to:peer.id});
       }
+    }
+    // No samples or volume values are reported. A silent interval is a
+    // diagnostic observation, not a reason to restart ICE or open a mic.
+    if (peer.refresh && receiving && expectsAudio?.(user) && Number.isFinite(inbound?.totalAudioEnergy)) {
+      if (inbound.totalAudioEnergy > peer.energy) {
+        if (peer.quiet >= 5) peer.diagnose("audio_resumed");
+        peer.quiet = 0;
+      } else if (inbound.totalAudioEnergy === peer.energy) {
+        peer.quiet = (peer.quiet ?? 0) + 1;
+        if (peer.quiet === 5) peer.diagnose("audio_silent");
+      }
+      peer.energy = inbound.totalAudioEnergy;
+    } else {
+      peer.energy = undefined;
+      peer.quiet = 0;
     }
     if (!!peer.receiving !== receiving) {
       peer.receiving = receiving;
@@ -425,12 +497,20 @@ export function join({context, microphone, monitor, module, consent, token, noti
     // black-holed. The source emits digital silence for a muted seat.
     peer.dry = !receiving && peer.connected() && !offline && context.state === "running"
       ? (peer.dry ?? 0) + 1 : 0;
+    if (receiving) peer.nextProbe = undefined;
+    if (frames.size) peer.videoUntil = performance.now() + 5000;
+    const liveVideo = performance.now() < (peer.videoUntil ?? 0);
     if (peer.dry >= 3 && (peer.nextProbe ?? 0) <= performance.now()) {
-      peer.diagnose("audio_stalled");
       peer.nextProbe = performance.now() + 15000;
-      peer.recover(true);
+      if (liveVideo) {
+        peer.diagnose("audio_refresh");
+        send({type:"refresh-audio",to:peer.id});
+      } else {
+        peer.diagnose("audio_stalled");
+        peer.recover(true);
+      }
     }
-    if (peer.dry >= 6) peer.failed();
+    if (peer.dry >= 6 && !liveVideo) peer.failed();
     if (!inbound) return;
     peer.quality = adapt(peer.quality, {received: inbound.packetsReceived, lost: inbound.packetsLost,
       jitter: inbound.jitter ?? 0, rtt: rtt ?? 0}, plan.mode === "desk");
@@ -502,6 +582,9 @@ export function join({context, microphone, monitor, module, consent, token, noti
       else peers.get(msg.from)?.receive(msg);
     }
     else if (msg.type === "activate" && plan?.revision === msg.revision && primed) activate();
+    else if (msg.type === "refresh-audio" && !offline && plan?.revision === msg.revision) {
+      peers.get(msg.from)?.refresh?.(true);
+    }
     else if (msg.type === "retry" && plan?.revision === msg.revision && plan.id < msg.from) peers.get(msg.from)?.recover(true);
     else if (msg.type === "paused") { clear(); plan = null; status(msg.reason); }
     else if (msg.type === "denied") stop(msg.reason);
@@ -519,5 +602,9 @@ export function join({context, microphone, monitor, module, consent, token, noti
     for (const peer of peers.values()) peer.recover(peer.dry >= 2);
     for (const check of checks.values()) check.tick(performance.now(),true);
   }
-  return {ready, suspend, receive, retry, leave: () => stop(), mute: muted => { microphone.enabled = !muted; }};
+  function setDirectMic(track) {
+    directMic = track;
+    for (const peer of peers.values()) peer.refresh?.();
+  }
+  return {ready, suspend, receive, retry, setDirectMic, leave: () => stop(), mute: muted => { microphone.enabled = !muted; }};
 }

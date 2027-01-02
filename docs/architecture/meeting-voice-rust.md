@@ -120,6 +120,13 @@ flowchart LR
 - `no_remote_sdp` 先查信令和协商是否完成，`no_local_candidate` 与 `no_remote_candidate` 区分本地收集与对端候选缺失，`ice_rejected` 检查候选应用，`host_only` 表示仅观察到非 IPv6 主机候选，`no_selected_pair` 表示尚未完成连通检查。local 和 remote 为候选类别位掩码，1 为主机或 mDNS、2 为 srflx、4 为 prflx、8 为 IPv6 主机。单次 STUN 701 不证明所有接口失败。不能从这些数据推断具体 NAT 类型。
 - `transport_pending` 检查 ICE 后续传输握手，`audio_stalled` 查音频包增量，`audio_suspended` 查本机 AudioContext，`visual_decode_stalled` 查解码。只有音频收包继续增长才报告 `recovered`。另需确认设备确实播放了声音、摄像头和共享分别显示了变化中的画面。
 
+双人音视频共用连接时，按不同的故障分别恢复。
+
+- 开麦后，直连发送器使用浏览器原生麦克风轨道，关闭麦克风后恢复静音轨。分组混音继续使用处理后的音频。iPhone 和 iPad 上的直连优先使用原生播放器，播放被拒或暂停时先将播放器静音，再接入 Web Audio。两条输出不能同时放音。
+- 视频仍在解码、语音连续三次采样未收到新包时，`audio_refresh` 表示请求对方重新绑定当前音频发送器。只有当前互配的两个席位可发送这项请求，服务端丢弃附带数据并限频。请求不会获取麦克风权限。两路视频都没有新帧时仍保留 ICE 恢复机制。
+- `audio_input_muted` 表示采集源暂时不可用，`audio_sender_failed` 表示发送器换轨失败，`audio_play_blocked` 表示本机播放受阻。对端显示已开麦且持续收包时，`audio_silent` 仅表示未检测到音频能量增长，可能是自然安静。`audio_resumed` 表示能量恢复增长。日志不上传音量值或采样。
+- 成员状态显示正在发送、独立画面消息缺失时，只在当前连接对应的摄像头或共享接收槽持续解码新帧后恢复显示。本机记录 `visual_camera_rebound` 或 `visual_screen_rebound`。补绑仅用于播放，不能据此取得设备转发权限。
+
 参考 [WebRTC 的连接协商](https://webrtc.org/getting-started/peer-connections)、[TURN 的适用范围](https://webrtc.org/getting-started/turn-server)、[RTP 拓扑](https://www.rfc-editor.org/rfc/rfc7667.html) 和 [Opus RTP 封装](https://www.rfc-editor.org/rfc/rfc7587.html)。
 
 ## 本地运行

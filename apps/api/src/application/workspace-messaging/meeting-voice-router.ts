@@ -5,6 +5,7 @@ interface Seat extends Candidate {
   probe: boolean;
   checks: Map<number, number>;
   lastDiagnostic?: number;
+  lastAudioRefresh?: number;
   resumeId?: string;
   membership?: () => boolean;
   parkedUntil?: number;
@@ -270,6 +271,15 @@ export class VoiceRoom {
       return;
     }
     if (!seat.neighbors.has(target.id)) return;
+    // A repair can reattach the current sender, never open a device.
+    // Do not accept any payload, stale revisions, parked or unrelated seats.
+    if (data.type === "refresh-audio") {
+      if (!this.mesh || seat.partner !== target.id || target.partner !== seat.id ||
+          (seat.lastAudioRefresh !== undefined && Date.now() - seat.lastAudioRefresh < 10000)) return;
+      seat.lastAudioRefresh = Date.now();
+      target.send({ type: "refresh-audio", from: seat.id, revision: this.revision });
+      return;
+    }
     if (data.type === "diagnostic") {
       if (seat.lastDiagnostic !== undefined && Date.now() - seat.lastDiagnostic < 3000) return;
       // Treat client observations as untrusted. No free text, addresses,
@@ -282,12 +292,13 @@ export class VoiceRoom {
       console.warn(JSON.stringify({event:"meeting.rtc.path", session_id:this.diagnosticId, revision:this.revision,
         seat:seat.id, peer:target.id, generation:count(data.generation), mesh:this.mesh,
         reason:field(data.reason, ["no_remote_sdp","no_local_candidate","no_remote_candidate","ice_rejected",
-          "host_only","no_selected_pair","transport_pending","audio_stalled","negotiation_failed","audio_suspended","recovered"]),
+          "host_only","no_selected_pair","transport_pending","audio_stalled","negotiation_failed","audio_suspended","recovered",
+          "audio_refresh","audio_sender_failed","audio_play_blocked","audio_silent","audio_input_muted","audio_resumed"]),
         ice:field(data.ice, ["new","checking","connected","completed","disconnected","failed","closed"]),
         state:field(data.state, ["new","connecting","connected","disconnected","failed","closed"]),
         gathering:field(data.gathering, ["new","gathering","complete"]),
         local:count(data.local),remote:count(data.remote),stunCode:count(data.stunCode),rejected:count(data.rejected),
-        error:field(data.error, ["OperationError","InvalidStateError","TypeError","NotSupportedError","InvalidAccessError"])}));
+        error:field(data.error, ["OperationError","InvalidStateError","TypeError","NotSupportedError","InvalidAccessError","NotAllowedError","AbortError"])}));
       return;
     }
     if (data.type === "retry" && seat.id > target.id) {
