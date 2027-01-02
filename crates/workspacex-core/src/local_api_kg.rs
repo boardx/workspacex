@@ -659,6 +659,24 @@ pub(crate) async fn handle_knowledge_graph_routes(
                     return Some(Json(build_local_personal_project_scope(state, &active_org)).into_response());
                 }
             }
+            if *method == Method::POST && segs.len() == 3 && segs[2] == "project-brief" {
+                let active_org =
+                    crate::local_personal_project_brief::active_local_org_id(req.headers());
+                let body = match read_json_body(req).await {
+                    Ok(b) => b,
+                    Err(r) => return Some(r),
+                };
+                return match crate::local_personal_project_brief::build_local_personal_project_brief(
+                    state,
+                    &active_org,
+                    &body,
+                )
+                .await
+                {
+                    Ok(out) => Some(Json(out).into_response()),
+                    Err((st, code, msg)) => Some(json_err(st, code, msg)),
+                };
+            }
             if segs.len() == 5 && segs[2] == "claims" {
                 let claim_id = segs[3];
                 match (method, segs[4]) {

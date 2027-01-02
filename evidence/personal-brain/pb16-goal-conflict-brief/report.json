@@ -1,0 +1,66 @@
+{
+  "issue": "#8976",
+  "item": "PB16",
+  "title": "用目标解释冲突与下一步",
+  "startedAt": "2027-01-02T11:22:08.595Z",
+  "completedAt": "2027-01-02T11:22:46.749Z",
+  "sandboxKernelOffline": [
+    {
+      "target": "https://1.1.1.1",
+      "blocked": true,
+      "elapsedMs": 9,
+      "error": "[EPERM] fetch failed"
+    },
+    {
+      "target": "https://files.workspacex.cn",
+      "blocked": true,
+      "elapsedMs": 10,
+      "error": "[EPERM] fetch failed"
+    }
+  ],
+  "nonLoopbackSocketCount": 0,
+  "liveLocalModelBrief": {
+    "modelId": "qwen3.5:4b-mlx",
+    "mode": "local",
+    "degradedReason": null,
+    "overlapCount": 1,
+    "overlapStartAt": "2027-01-07T15:30:00+08:00",
+    "overlapEndAt": "2027-01-07T16:00:00+08:00",
+    "overlapMinutes": 30,
+    "goalRefCode": "P1",
+    "recommendedOption": "优先于 15:00–15:30 进行杉木访谈或改期，以便在 15:00–16:00 专注星河客户验收",
+    "alternativeOption": "若无法协调杉木访谈时间，则将杉木访谈推迟至周五进行，但需在会议前与主持人确认是否可执行",
+    "missingConfirmation": "向杉木项目负责人确认：B1、B2、B3 事项的改期意向、具体耗时及主持/执行人",
+    "completedTasksFolded": 1,
+    "doneTaskExcludedFromTopActions": true,
+    "unverifiedReasons": [
+      "RESCHEDULE_PENDING_CONFIRMATION",
+      "DATE_ONLY_NO_INTERVAL",
+      "OWNER_UNSPECIFIED"
+    ],
+    "verifiedClaimBacklinks": 5
+  },
+  "singleProjectPreview": {
+    "multiProjectRejectedStatus": 400,
+    "multiProjectReasonCode": "KG_BRIEF_PREVIEW_REQUIRES_SINGLE_PROJECT",
+    "targetProjectName": "星河项目",
+    "citationCount": 3,
+    "allCitationsTargetProjectOnly": true,
+    "zeroShanmuLeak": true,
+    "zeroPersonalGoalLeak": true,
+    "containsSuggestionLabel": true,
+    "previewDraftText": "【星河项目周会预览】本周已完成：提交验收清单（T1）。待议事项：1. 星河客户确认验收改至周四 15:00–16:00，由我主持；2. 安排内部预演（建议），时间周四 14:00–15:00，同样由我主持。"
+  },
+  "sideEffectInvariants": {
+    "tasksBefore": 1,
+    "tasksAfter": 1,
+    "newExtractionQueueEntriesFromBrief": 0
+  },
+  "missingModelOfflineFallback": {
+    "status": 200,
+    "mode": "local",
+    "degradedReason": "LOCAL_MODEL_UNAVAILABLE",
+    "preservedOverlapMinutes": 30,
+    "preservedGoalRefCode": "P1"
+  }
+}

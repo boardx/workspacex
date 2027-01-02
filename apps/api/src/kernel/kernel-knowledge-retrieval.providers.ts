@@ -44,6 +44,15 @@ import { PgKgProfile } from "../infrastructure/knowledge-graph/pg-kg-profile";
 import { PgSessionBriefing } from "../infrastructure/knowledge-graph/pg-session-briefing";
 import { PgPersonalProjectScope } from "../infrastructure/knowledge-graph/pg-personal-project-scope";
 import { KG_PERSONAL_PROJECT_SCOPE_PORT } from "../application/knowledge-graph/personal-project-scope";
+import { TASK_REPOSITORY, type TaskRepository } from "../application/board/ports";
+import {
+  KG_PERSONAL_PROJECT_BRIEF_STORE_PORT,
+  KG_PERSONAL_PROJECT_BRIEF_SYNTHESIZER_PORT,
+} from "../application/knowledge-graph/build-personal-project-brief";
+import {
+  ModelPersonalProjectBriefSynthesizer,
+  PgPersonalProjectBriefStore,
+} from "../infrastructure/knowledge-graph/pg-personal-project-brief";
 import { ModelGoalLinker } from "../infrastructure/knowledge-graph/model-goal-linker";
 import { KG_GOAL_LINK_PORT, KG_GOAL_LINK_PROPOSER_PORT, KG_SESSION_BRIEFING_PORT } from "../application/knowledge-graph/profile-ports";
 import { PgMemoryCard } from "../infrastructure/knowledge-graph/pg-memory-card";
@@ -115,6 +124,17 @@ export const kernelKnowledgeRetrievalProviders: Provider[] = [
     },
   { provide: KG_SESSION_BRIEFING_PORT, useFactory: (db: DatabasePort) => new PgSessionBriefing(db), inject: [DATABASE_PORT] },
   { provide: KG_PERSONAL_PROJECT_SCOPE_PORT, useFactory: (db: DatabasePort) => new PgPersonalProjectScope(db), inject: [DATABASE_PORT] },
+  {
+    provide: KG_PERSONAL_PROJECT_BRIEF_STORE_PORT,
+    useFactory: (db: DatabasePort, tasks: TaskRepository) => new PgPersonalProjectBriefStore(db, tasks),
+    inject: [DATABASE_PORT, TASK_REPOSITORY],
+  },
+  {
+    provide: KG_PERSONAL_PROJECT_BRIEF_SYNTHESIZER_PORT,
+    useFactory: (model: ModelCallPort, config: KgExtractionModelConfig) =>
+      new ModelPersonalProjectBriefSynthesizer(model, config),
+    inject: [MODEL_CALL_PORT, KG_EXTRACTION_MODEL_CONFIG],
+  },
   // S8（#4365）：抽取 SLO（进程内窗口 + 全库队列现数 + 阈值）、可选的便宜模型门控（默认关）、记忆整合（默认关）。
     { provide: KG_EXTRACTION_SLO_RECORDER, useValue: new ExtractionSloRecorder() },
   { provide: KG_EXTRACTION_SLO_THRESHOLDS, useFactory: () => readExtractionSloThresholds() },

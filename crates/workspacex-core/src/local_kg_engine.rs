@@ -170,9 +170,37 @@ pub fn init_kg_schema(conn: &Connection) -> Result<(), String> {
             duration_ms INTEGER NOT NULL DEFAULT 0,
             summary TEXT NOT NULL,
             created_at TEXT NOT NULL
+         );
+
+         CREATE TABLE IF NOT EXISTS local_tasks (
+            id TEXT PRIMARY KEY,
+            org_id TEXT NOT NULL,
+            project_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'todo',
+            owner_user_id TEXT,
+            due_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_local_tasks_org_project
+            ON local_tasks(org_id, project_id);
+
+         CREATE TABLE IF NOT EXISTS local_kg_commitment_task_links (
+            org_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            claim_id TEXT NOT NULL,
+            project_id TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (org_id, user_id, claim_id)
          );",
     )
-    .map_err(|e| format!("init_kg_schema failed: {e}"))
+    .map_err(|e| format!("init_kg_schema failed: {e}"))?;
+
+    let _ = conn.execute("ALTER TABLE local_kg_claims ADD COLUMN event_start_at TEXT", []);
+    let _ = conn.execute("ALTER TABLE local_kg_claims ADD COLUMN event_end_at TEXT", []);
+    Ok(())
 }
 
 pub fn claim_tri_state(status: &str) -> Option<&'static str> {
