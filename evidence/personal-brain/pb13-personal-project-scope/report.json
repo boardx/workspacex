@@ -1,0 +1,64 @@
+{
+  "pbItem": "PB13",
+  "milestone": "M2",
+  "issueRef": "#8958",
+  "startedAt": "2026-12-31T05:17:03.237Z",
+  "completedAt": "2026-12-31T05:17:25.904Z",
+  "offlineEnforcement": {
+    "mechanism": "macOS sandbox-exec (deny network-outbound (remote ip)) + allow localhost:*",
+    "preflightChecks": [
+      {
+        "target": "https://1.1.1.1",
+        "blocked": true,
+        "elapsedMs": 19,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://files.workspacex.cn",
+        "blocked": true,
+        "elapsedMs": 7,
+        "error": "[EPERM] fetch failed"
+      }
+    ],
+    "nonLoopbackSockets": []
+  },
+  "verifiedAssertions": {
+    "initialDefaultUnselectedAndNeedsConfirm": true,
+    "adminWithoutContentRoleExcludedZeroOracle": true,
+    "crossOrgProjectExcludedZeroOracle": true,
+    "explicitSelectionDropsUnauthorizedIds": true,
+    "selectAllCurrentReadableWorks": true,
+    "newlyCreatedProjectAfterSelectAllRequiresReauth": true,
+    "disabledChatAiSourceExcludedFromRetrieval": true,
+    "persistedAcrossColdRestart": true
+  },
+  "snapshots": {
+    "userAId": "u-64ea3e4495400f06f05052f0b626662a",
+    "orgAlphaId": "org-a6455c45a3fc7a83",
+    "orgBetaId": "org-942ccc9c1290bc8691aeda4a303ad2978be6f6f66bb18518",
+    "initialProjectCountInAlpha": 2,
+    "afterExplicitEligibleIds": [
+      "prj-2a902da0-5cca-4053-93e0-19861ca1c00b"
+    ],
+    "afterSelectAllEligibleIds": [
+      "prj-2a902da0-5cca-4053-93e0-19861ca1c00b",
+      "prj-e271a128-9e21-45f4-bf90-2c5e960cd963"
+    ],
+    "newbornStateAfterSelectAll": {
+      "selected": false,
+      "needsAuthorizationConfirm": true,
+      "eligibleForRetrieval": false
+    },
+    "afterDisableChatAiSource": {
+      "eligibleProjectIds": [
+        "prj-2a902da0-5cca-4053-93e0-19861ca1c00b"
+      ],
+      "excludedByAiSourceProjectIds": [
+        "prj-e271a128-9e21-45f4-bf90-2c5e960cd963"
+      ]
+    },
+    "afterColdRestartEligibleIds": [
+      "prj-2a902da0-5cca-4053-93e0-19861ca1c00b"
+    ]
+  }
+}

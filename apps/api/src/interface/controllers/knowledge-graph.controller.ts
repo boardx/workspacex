@@ -41,6 +41,17 @@ import {
 import {
   getSessionBriefing, recordSessionBriefingEvent, setSessionBriefingPreference,
 } from "../../application/knowledge-graph/session-briefing";
+import {
+  KG_PERSONAL_PROJECT_SCOPE_PORT,
+  getPersonalProjectScope,
+  setPersonalProjectScope,
+  type PersonalProjectScopePort,
+} from "../../application/knowledge-graph/personal-project-scope";
+import { PROJECT_LIST_REPOSITORY, type ProjectListRepository } from "../../application/project/ports";
+import {
+  PROJECT_AI_SETTINGS_REPOSITORY,
+  type ProjectAiSettingsRepository,
+} from "../../application/project/project-ai-settings-ports";
 import { getBrainOverview, getPersonalKnowledge } from "../../application/knowledge-graph/read-personal-knowledge";
 import {
   KgReadError, getClaimSources, getMessageExtraction, getThreadKnowledge, getTurnMemory, type KnowledgeReadDeps,
@@ -76,6 +87,10 @@ export class KnowledgeGraphController {
     /** S7（#4364）引用纠正与纠正率。生产合成必定注入；只测别的接口的构造点可以不给（此时这两条接口回 503）。 */
     @Inject(CITATION_CORRECTION_PORT) private readonly citations?: CitationCorrectionPort,
     @Inject(CLAIM_EXPIRY_PORT) private readonly expiry?: ClaimExpiryPort,
+    /** PB13（#8958）本人授权的项目集合。生产合成必定注入；只测别的接口的构造点不给时回 503。 */
+    @Optional() @Inject(KG_PERSONAL_PROJECT_SCOPE_PORT) private readonly projectScope?: PersonalProjectScopePort,
+    @Optional() @Inject(PROJECT_LIST_REPOSITORY) private readonly projectList?: ProjectListRepository,
+    @Optional() @Inject(PROJECT_AI_SETTINGS_REPOSITORY) private readonly projectAiSettings?: ProjectAiSettingsRepository,
   ) {}
 
   private get deps(): KnowledgeReadDeps {
@@ -147,6 +162,46 @@ export class KnowledgeGraphController {
   @Get("/knowledge-graph/personal")
   personalKnowledge(@CurrentPrincipal() principal: Principal) {
     return this.run(principal, (v) => getPersonalKnowledge(this.deps, v));
+  }
+
+  /** PB13（#8958）getPersonalProjectScope —— 读取本人当前组织可读项目及授权纳入状态 */
+  @Get("/knowledge-graph/personal/project-scope")
+  personalProjectScope(@CurrentPrincipal() principal: Principal) {
+    if (!this.projectScope || !this.projectList || !this.projectAiSettings) {
+      throw new ServiceUnavailableException("personal_project_scope_unavailable");
+    }
+    const scopeDeps = {
+      ...this.deps,
+      projectScope: this.projectScope,
+      projectList: this.projectList,
+      projectAiSettings: this.projectAiSettings,
+    };
+    return this.run(principal, (v) =>
+      getPersonalProjectScope(scopeDeps, { ...v, actorKind: "human" }),
+    );
+  }
+
+  /** PB13（#8958）setPersonalProjectScope —— 逐项勾选或全选当前可读项目（新增项目需再授权） */
+  @Put("/knowledge-graph/personal/project-scope")
+  updatePersonalProjectScope(@CurrentPrincipal() principal: Principal, @Body() body: unknown) {
+    const parsed = KG.knowledgeGraph.setPersonalProjectScope.in.safeParse(body ?? {});
+    if (!parsed.success) throw new BadRequestException({ reasonCode: "KG_INVALID_REQUEST" });
+    if (!this.projectScope || !this.projectList || !this.projectAiSettings) {
+      throw new ServiceUnavailableException("personal_project_scope_unavailable");
+    }
+    const scopeDeps = {
+      ...this.deps,
+      projectScope: this.projectScope,
+      projectList: this.projectList,
+      projectAiSettings: this.projectAiSettings,
+    };
+    return this.run(principal, (v) =>
+      setPersonalProjectScope(scopeDeps, {
+        ...v,
+        actorKind: "human",
+        input: parsed.data,
+      }),
+    );
   }
 
   /** getBrainOverview —— 大脑页：本人各会话的记忆计数 + 个人结论的来源会话 */

@@ -42,6 +42,8 @@ import { PgKgConflict } from "../infrastructure/knowledge-graph/pg-kg-conflict";
 import { PgKgAutoCopy } from "../infrastructure/knowledge-graph/pg-kg-auto-copy";
 import { PgKgProfile } from "../infrastructure/knowledge-graph/pg-kg-profile";
 import { PgSessionBriefing } from "../infrastructure/knowledge-graph/pg-session-briefing";
+import { PgPersonalProjectScope } from "../infrastructure/knowledge-graph/pg-personal-project-scope";
+import { KG_PERSONAL_PROJECT_SCOPE_PORT } from "../application/knowledge-graph/personal-project-scope";
 import { ModelGoalLinker } from "../infrastructure/knowledge-graph/model-goal-linker";
 import { KG_GOAL_LINK_PORT, KG_GOAL_LINK_PROPOSER_PORT, KG_SESSION_BRIEFING_PORT } from "../application/knowledge-graph/profile-ports";
 import { PgMemoryCard } from "../infrastructure/knowledge-graph/pg-memory-card";
@@ -112,6 +114,7 @@ export const kernelKnowledgeRetrievalProviders: Provider[] = [
       inject: [MODEL_CALL_PORT, KG_EXTRACTION_MODEL_CONFIG, LOGGER_PORT],
     },
   { provide: KG_SESSION_BRIEFING_PORT, useFactory: (db: DatabasePort) => new PgSessionBriefing(db), inject: [DATABASE_PORT] },
+  { provide: KG_PERSONAL_PROJECT_SCOPE_PORT, useFactory: (db: DatabasePort) => new PgPersonalProjectScope(db), inject: [DATABASE_PORT] },
   // S8（#4365）：抽取 SLO（进程内窗口 + 全库队列现数 + 阈值）、可选的便宜模型门控（默认关）、记忆整合（默认关）。
     { provide: KG_EXTRACTION_SLO_RECORDER, useValue: new ExtractionSloRecorder() },
   { provide: KG_EXTRACTION_SLO_THRESHOLDS, useFactory: () => readExtractionSloThresholds() },
