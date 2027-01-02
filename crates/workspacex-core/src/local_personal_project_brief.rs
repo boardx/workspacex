@@ -229,6 +229,12 @@ async fn try_synthesize_brief_with_local_ollama(
     )
 }
 
+fn sanitize_overbroad_free_claim(text: &str) -> String {
+    text.replace("全天空闲", "在当前可用资料内未发现时段重叠")
+        .replace("完全空闲", "在当前可用资料内未发现时段重叠")
+        .replace("没有任何其他安排", "在当前可用资料内未发现时段重叠")
+}
+
 pub(crate) async fn build_local_personal_project_brief(
     state: &GatewayState,
     org_id: &str,
@@ -823,9 +829,9 @@ pub(crate) async fn build_local_personal_project_brief(
                 "leftRefCode": a.ref_code,
                 "rightRefCode": b.ref_code,
                 "goalRefCode": primary_goal_ref,
-                "recommendedOption": model_rec.unwrap_or(&def_rec),
-                "alternativeOption": model_alt.unwrap_or(&def_alt),
-                "missingConfirmation": model_missing.unwrap_or(&def_missing),
+                "recommendedOption": sanitize_overbroad_free_claim(model_rec.unwrap_or(&def_rec)),
+                "alternativeOption": sanitize_overbroad_free_claim(model_alt.unwrap_or(&def_alt)),
+                "missingConfirmation": sanitize_overbroad_free_claim(model_missing.unwrap_or(&def_missing)),
             }));
         }
     }
@@ -906,10 +912,11 @@ pub(crate) async fn build_local_personal_project_brief(
             .map(str::trim)
             .filter(|s| !s.is_empty());
         if let Some(d) = from_model {
-            if d.contains("建议") {
-                Some(d.to_string())
+            let clean = sanitize_overbroad_free_claim(d);
+            if clean.contains("建议") {
+                Some(clean)
             } else {
-                Some(format!("{d}（建议会上确认责任人与下一步记录方式）"))
+                Some(format!("{clean}（建议会上确认责任人与下一步记录方式）"))
             }
         } else {
             let mut parts: Vec<String> = indexed_claims
@@ -949,6 +956,12 @@ pub(crate) async fn build_local_personal_project_brief(
         }));
     }
 
+    let availability_notice = if time_conflicts.is_empty() {
+        "在当前可用资料内未发现时段重叠（仅反映本次已授权纳入的项目与有效证据，不代表其他时段或未纳入项目空闲）。"
+    } else {
+        "已在当前授权纳入的可用资料内识别出上述时段重叠，请结合原文核实。"
+    };
+
     Ok(json!({
         "purpose": purpose,
         "targetProjectId": if purpose == "project_preview" { json!(target_project_id) } else { Value::Null },
@@ -969,5 +982,7 @@ pub(crate) async fn build_local_personal_project_brief(
         "completedTasks": completed_tasks,
         "previewDraftText": preview_draft,
         "citations": citations,
+        "revocationRecomputed": false,
+        "availabilityNotice": availability_notice,
     }))
 }

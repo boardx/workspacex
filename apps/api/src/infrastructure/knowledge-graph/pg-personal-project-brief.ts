@@ -237,6 +237,7 @@ export class PgPersonalProjectBriefStore implements PersonalProjectBriefStorePor
         todo_state: KG.KgTodoStatus | null;
         msg_id: string | null;
         excerpt: string | null;
+        sup_link_cnt: string;
         contra_cnt: string;
       }>(
         `WITH plenary_threads AS (
@@ -265,6 +266,9 @@ export class PgPersonalProjectBriefStore implements PersonalProjectBriefStorePor
                   WHERE e.org_id = c.org_id AND e.claim_id = c.id AND e.stance = 'supporting'
                     AND cm.visibility_scope IS NULL
                   ORDER BY e.created_at ASC LIMIT 1) AS excerpt,
+                (SELECT count(*)
+                   FROM claim_message_evidence e
+                  WHERE e.org_id = c.org_id AND e.claim_id = c.id AND e.stance = 'supporting') AS sup_link_cnt,
                 (SELECT count(*)
                    FROM claim_message_evidence e
                   WHERE e.org_id = c.org_id AND e.claim_id = c.id AND e.stance = 'contradicting') AS contra_cnt
@@ -296,6 +300,7 @@ export class PgPersonalProjectBriefStore implements PersonalProjectBriefStorePor
       for (const r of claimRows.rows) {
         if (
           r.todo_state === "dropped" ||
+          (Number(r.sup_link_cnt) > 0 && r.msg_id === null) ||
           claimNotYetEffective(r.valid_from?.toISOString(), now) ||
           claimExpired(r.valid_to?.toISOString(), now)
         ) {

@@ -947,6 +947,8 @@ export const BuildPersonalProjectBriefOut = z
     completedTasks: z.array(BriefCompletedTask),
     previewDraftText: z.string().nullable(),
     citations: z.array(BriefCitationRef),
+    revocationRecomputed: z.boolean().optional(),
+    availabilityNotice: z.string().optional(),
   })
   .strict();
 export type BuildPersonalProjectBriefOut = z.infer<typeof BuildPersonalProjectBriefOut>;
