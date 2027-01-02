@@ -1,0 +1,20 @@
+<svg width="720" height="480" viewBox="0 0 720 480" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs><linearGradient id="heat" x1="0%" y1="44%" x2="100%" y2="56%"><stop stop-color="#F69E46"/><stop offset=".52" stop-color="#FF0A7C"/><stop offset="1" stop-color="#F02AA8"/></linearGradient>
+<linearGradient id="melt" x1="0%" y1="0%" x2="70%" y2="85%"><stop stop-color="#FFB359"/><stop offset="0.4" stop-color="#FF774F"/><stop offset=".79" stop-color="#FF0A7C"/><stop offset="1" stop-color="#F61D94"/></linearGradient>
+<linearGradient id="kiss" x1="0%" y1="85%" x2="100%" y2="0%"><stop stop-color="#FF407B"/><stop offset=".38" stop-color="#FA0068"/><stop offset=".74" stop-color="#FF474A"/><stop offset="1" stop-color="#FFA54D"/></linearGradient>
+<linearGradient id="room" x1="10%" y1="0%" x2="95%" y2="50%"><stop stop-color="#FFF8EC"/><stop offset="1" stop-color="#F9E9D9"/></linearGradient>
+<linearGradient id="coral" x1="0%" y1="0%" x2="93%" y2="99%"><stop stop-color="#FF9E4B"/><stop offset="1" stop-color="#FF2469"/></linearGradient>
+<linearGradient id="cherry" x1="2%" y1="4%" x2="95%" y2="88%"><stop stop-color="#FFBFC6"/><stop offset="1" stop-color="#FFF4E5"/></linearGradient></defs>
+<g transform="translate(0,0) scale(1) rotate(0)" >
+<path d="M-50 250 C111 250 155 382 333 325 C514 267 488 23 778 44" fill="none" stroke="url(#heat)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<path d="M-50 260 C111 260 155 392 333 335 C514 277 488 33 778 54" fill="none" stroke="url(#heat)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<path d="M-50 270 C111 270 155 402 333 345 C514 287 488 43 778 64" fill="none" stroke="url(#heat)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<path d="M-50 280 C111 280 155 412 333 355 C514 297 488 53 778 74" fill="none" stroke="url(#heat)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<path d="M-50 290 C111 290 155 422 333 365 C514 307 488 63 778 84" fill="none" stroke="url(#heat)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<path d="M-50 300 C111 300 155 432 333 375 C514 317 488 73 778 94" fill="none" stroke="url(#heat)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<path d="M-50 310 C111 310 155 442 333 385 C514 327 488 83 778 104" fill="none" stroke="url(#heat)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<path d="M-50 320 C111 320 155 452 333 395 C514 337 488 93 778 114" fill="none" stroke="url(#heat)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<path d="M-50 330 C111 330 155 462 333 405 C514 347 488 103 778 124" fill="none" stroke="url(#heat)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<path d="M-50 340 C111 340 155 472 333 415 C514 357 488 113 778 134" fill="none" stroke="url(#heat)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<path d="M-50 350 C111 350 155 482 333 425 C514 367 488 123 778 144" fill="none" stroke="url(#heat)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</g>
+</svg>
