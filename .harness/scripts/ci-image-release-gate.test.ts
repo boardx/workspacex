@@ -16,17 +16,26 @@ it('rejects stale or failing release workers before the privileged call',()=>{
  const {deploy}=parse(readFileSync('.github/workflows/image-release.yml','utf8')).jobs;
  const check=deploy.steps.at(-2).run;
  expect(check).not.toMatch(/\bsudo\b/);
- const probe='/usr/local/bin/workspacex-image-release --check-livekit-support';
+ const probe='/usr/local/bin/workspacex-image-release --check-release-support';
  expect(check).toContain(probe);
  for(const [command,success] of [
-   ['printf wsx-unified-livekit-v1',true],
-   ['printf wsx-unified-livekit-v1-fake',false],
-   ['printf wsx-unified-livekit-v1 && exit 1',false],
+   ['printf wsx-unified-release-v2',true],
+   ['printf wsx-unified-release-v2-fake',false],
+   ['printf wsx-unified-release-v2 && exit 1',false],
+   ['printf wsx-unified-livekit-v1',false],
    ['false',false],
  ] as const){
    const result=spawnSync('bash',['-c',check.replace(probe,command)]);
    expect(result.status===0).toBe(success);
  }
+});
+
+it('packages the common worker after its contracts without a media service',()=>{
+ const workflow=readFileSync('.github/workflows/unified-release-tests.yml','utf8');
+ const {jobs}=parse(workflow);
+ expect(jobs.package.needs).toBe('contracts');
+ expect(workflow).not.toMatch(/livekit/i);
+ expect(readFileSync('.github/workflows/image-release.yml','utf8')).not.toMatch(/livekit/i);
 });
 
 import {assertReleaseSource} from './ci-devapp-integration-gate.mjs';
