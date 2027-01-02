@@ -1,0 +1,1345 @@
+.ws-studio {
+  --ink: #222d27;
+  --dim: #6d766e;
+  --line: #e6e7e0;
+  --pine: #174c3b;
+  --mint: #e7f0eb;
+  --hot: #e57340;
+  --paper: #fff;
+  --ground: #f3f2ed;
+  --shadow: 0 2px 5px #24312008, 0 8px 26px #3f362209;
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  color: var(--ink);
+  font:
+    14px/1.55 Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Noto Sans CJK SC",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: light;
+  isolation: isolate;
+}
+.ws-studio * {
+  box-sizing: border-box;
+}
+.ws-studio :is(p, h1, h2, button, input, nav, dialog, small, aside, header) {
+  font-family: inherit;
+  letter-spacing: normal;
+}
+.ws-studio :is(h1, h2, p) {
+  margin: 0;
+}
+.ws-studio :is(button, input) {
+  font: inherit;
+  color: inherit;
+  outline-offset: 3px;
+}
+.ws-studio :is(button, input, canvas):focus-visible {
+  outline: 2px solid var(--hot);
+}
+.ws-studio button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    color 0.18s,
+    background-color 0.18s,
+    box-shadow 0.18s,
+    transform 0.18s;
+  padding: 0;
+}
+.ws-studio button:active:not(:disabled) {
+  scale: 0.98;
+}
+.ws-studio button:disabled {
+  background: #eeefea;
+  color: #8d948d;
+  cursor: default;
+}
+.ws-studio [hidden] {
+  display: none !important;
+}
+.ws-studio svg {
+  flex-shrink: 0;
+  stroke-width: 1.85;
+}
+.ws-studio small {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--dim);
+}
+.ws-studio .studio-header {
+  height: 70px;
+  flex: none;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  padding: 0 25px;
+  gap: 21px;
+  z-index: 6;
+}
+.ws-studio .brand {
+  width: 138px;
+  height: auto;
+  flex-shrink: 0;
+}
+.ws-studio .divider {
+  background: #dcdfd8;
+  width: 1px;
+  height: 23px;
+  display: inline-block;
+}
+.ws-studio h1 {
+  font-weight: 650;
+  font-size: 17px;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+.ws-studio .top-actions,
+.ws-studio .faces,
+.ws-studio .ai-count,
+.ws-studio .person,
+.ws-studio .prompt,
+.ws-studio .progress-meta div,
+.ws-studio .scene-instruction,
+.ws-studio .flex-row,
+.ws-studio .action-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ws-studio .top-actions {
+  margin-left: auto;
+  gap: 17px;
+}
+.ws-studio .face {
+  width: 34px;
+  height: 34px;
+  object-fit: cover;
+  border-radius: 50%;
+  background: #ebeee7;
+}
+.ws-studio .faces {
+  gap: 0;
+}
+.ws-studio .faces .face {
+  border: 2px solid white;
+  width: 36px;
+  height: 36px;
+  margin-left: -9px;
+}
+.ws-studio .team-btn:hover .face {
+  border-color: var(--mint);
+}
+.ws-studio .ai-count {
+  font-size: 12px;
+  font-weight: 650;
+  color: #5b5398;
+  background: #f0eefa;
+  padding: 6px 10px;
+  gap: 5px;
+  border-radius: 20px;
+}
+.ws-studio .play-btn {
+  background: var(--pine);
+  color: white;
+  padding: 0 17px;
+  height: 37px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.ws-studio .playing {
+  color: var(--pine);
+  background: var(--mint);
+}
+.ws-studio .speed {
+  font-variant-numeric: tabular-nums;
+  width: 26px;
+  font-weight: bold;
+}
+.ws-studio .menu-btn,
+.ws-studio .fold,
+.ws-studio .close {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.ws-studio .menu-btn:hover,
+.ws-studio .fold:hover,
+.ws-studio .close:hover {
+  background: var(--ground);
+}
+.ws-studio .workspace-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(338px, 27vw, 402px);
+  padding: 18px 18px 18px 0;
+  gap: 6px;
+}
+.ws-studio .map-column {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  align-items: center;
+  min-height: 0;
+  justify-content: center;
+}
+.ws-studio .scene-root {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+}
+.ws-studio canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.ws-studio canvas.marking {
+  cursor: crosshair;
+}
+.ws-studio .surface,
+.ws-studio .popup {
+  background: #fffffff5;
+  border: 1px solid #27352a17;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  position: absolute;
+  padding: 5px;
+  display: flex;
+  align-items: center;
+}
+.ws-studio .anchors {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ws-studio .place {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 23px));
+  white-space: nowrap;
+  padding: 8px 13px;
+  background: #fffffff7;
+  color: #243a30;
+  box-shadow:
+    0 2px 5px #37281918,
+    0 5px 17px #33221721;
+  border: 1px solid #fff;
+  border-radius: 11px;
+  pointer-events: auto;
+  font-size: 13px;
+  font-weight: 650;
+  gap: 6px;
+  line-height: 1.4;
+}
+.ws-studio .place:before,
+.ws-studio .place:after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  background: white;
+  pointer-events: none;
+}
+.ws-studio .place:before {
+  width: 2px;
+  height: 23px;
+  box-shadow: 0 1px 3px #201a173d;
+}
+.ws-studio .place:after {
+  width: 8px;
+  height: 8px;
+  margin-left: -5px;
+  margin-top: 19px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #fdfbf7;
+  box-shadow: 0 1px 4px #251a0c4a;
+}
+.ws-studio .place.here,
+.ws-studio .place:hover {
+  background: var(--pine);
+  color: white;
+  border-color: var(--pine);
+}
+.ws-studio .place.here:after {
+  background: #ff9158;
+  box-shadow:
+    0 0 0 5px #fffc,
+    0 0 0 10px #ff924848;
+}
+.ws-studio .place.pin {
+  background: #fce6c6;
+  color: #6d360b;
+  z-index: 4;
+}
+.ws-studio .view-options {
+  left: 24px;
+  top: 0;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+}
+.ws-studio .view-options button {
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 550;
+  gap: 7px;
+  color: var(--dim);
+}
+.ws-studio .toolbox,
+.ws-studio .zoom-tools {
+  flex-direction: column;
+  gap: 5px;
+  left: 24px;
+}
+.ws-studio .toolbox {
+  top: 42%;
+  transform: translateY(-50%);
+}
+.ws-studio .zoom-tools {
+  bottom: 15px;
+}
+.ws-studio :is(.toolbox, .zoom-tools) button {
+  width: 35px;
+  height: 35px;
+  border-radius: 9px;
+  color: #435249;
+}
+.ws-studio :is(.view-options, .toolbox, .zoom-tools) button:hover {
+  background: #f3f5f1;
+  color: var(--pine);
+}
+.ws-studio :is(.view-options, .toolbox) button.pressed {
+  color: var(--pine);
+  background: var(--mint);
+  font-weight: 650;
+}
+.ws-studio .scene-instruction,
+.ws-studio .scene-tip {
+  position: absolute;
+  bottom: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  gap: 8px;
+  color: #6d726a;
+  white-space: nowrap;
+}
+.ws-studio .scene-instruction {
+  pointer-events: none;
+}
+.ws-studio .scene-tip {
+  display: flex;
+  padding: 8px 15px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  color: var(--pine);
+  box-shadow: var(--shadow);
+  align-items: center;
+  font-weight: 600;
+}
+.ws-studio .scene-tip span {
+  border-left: 1px solid var(--line);
+  padding-left: 10px;
+}
+.ws-studio .area-info {
+  right: 16px;
+  top: 0;
+  display: block;
+  padding: 13px 16px;
+  max-width: 210px;
+}
+.ws-studio .area-info button {
+  float: right;
+}
+.ws-studio .area-info small {
+  display: block;
+  margin-top: 6px;
+}
+.ws-studio .layers {
+  display: block;
+  padding: 12px;
+  top: 42%;
+  left: 82px;
+  transform: translateY(-50%);
+  width: 206px;
+  z-index: 3;
+}
+.ws-studio .menu-item {
+  width: 100%;
+  justify-content: space-between;
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  margin-top: 3px;
+}
+.ws-studio .menu-item:hover {
+  background: var(--mint);
+}
+.ws-studio .menu-item[aria-pressed="true"] {
+  color: var(--pine);
+}
+.ws-studio .stepper {
+  position: relative;
+  padding: 8px 12px;
+  gap: 23px;
+  justify-content: center;
+  border-radius: 19px;
+  margin: 10px 0 1px;
+}
+.ws-studio .stepper button {
+  position: relative;
+  border-radius: 12px;
+  min-width: 93px;
+  padding: 8px 12px;
+  gap: 9px;
+  color: #6b736c;
+  font-weight: 550;
+}
+.ws-studio .stepper button:not(:last-child):after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  height: 1px;
+  width: 19px;
+  background: #d3d7d0;
+  right: -21px;
+}
+.ws-studio .stepper span {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 9px;
+  background: #f2f3ef;
+}
+.ws-studio .stepper button:hover,
+.ws-studio .stepper button.chosen {
+  background: var(--mint);
+  color: var(--pine);
+}
+.ws-studio .stepper .chosen span {
+  background: var(--pine);
+  color: white;
+}
+.ws-studio .stepper .past span {
+  color: var(--pine);
+  background: var(--mint);
+}
+.ws-studio .side {
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  background: white;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  border: 1px solid #323d2c14;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  --gutter: clamp(18px, 1.75vw, 28px);
+}
+.ws-studio .tabs {
+  flex: none;
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  padding: 0 var(--gutter);
+  gap: 27px;
+  align-items: center;
+}
+.ws-studio .tabs button:not(.fold) {
+  height: 59px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--dim);
+  margin-bottom: -1px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.ws-studio .tabs button.on:not(.fold) {
+  color: var(--pine);
+  border-color: var(--pine);
+  font-weight: 700;
+}
+.ws-studio .fold {
+  margin-left: auto;
+  display: none;
+}
+.ws-studio .panel-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 25px var(--gutter) 16px;
+  scrollbar-width: thin;
+  scrollbar-color: #deded9 transparent;
+  overscroll-behavior: contain;
+}
+.ws-studio .transition-in {
+  animation: studio-in 0.3s ease both;
+}
+@keyframes studio-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ws-studio .phase-line,
+.ws-studio .progress-meta,
+.ws-studio .flex-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ws-studio .phase-line {
+  font-size: 12px;
+  color: #b95222;
+  margin-bottom: 13px;
+}
+.ws-studio .phase-line b {
+  border-radius: 7px;
+  padding: 4px 9px;
+  background: #fcece0;
+  line-height: 1.6;
+}
+.ws-studio .phase-line .where {
+  color: #626b63;
+  gap: 4px;
+}
+.ws-studio .where:hover {
+  color: var(--pine);
+  text-decoration: underline;
+}
+.ws-studio h2 {
+  font-size: clamp(21px, 1.64vw, 26px);
+  line-height: 1.45;
+  letter-spacing: -0.6px;
+  font-weight: 700;
+  margin: 0 0 20px;
+}
+.ws-studio .quote,
+.ws-studio .machine,
+.ws-studio .geometry,
+.ws-studio .own,
+.ws-studio .result,
+.ws-studio .flow-detail {
+  background: #f6f5f0;
+  padding: 16px;
+  border-radius: 13px;
+  margin: 12px 0 17px;
+}
+.ws-studio .person {
+  font-size: 14px;
+}
+.ws-studio .person small {
+  padding-left: 1px;
+}
+.ws-studio :is(.quote, .machine, .result) p {
+  line-height: 1.75;
+  margin: 10px 0 0;
+  color: #39423b;
+  overflow-wrap: anywhere;
+}
+.ws-studio .prompt {
+  font-weight: 650;
+  margin: 22px 0 12px;
+  font-size: 14px;
+}
+.ws-studio .choices {
+  display: grid;
+  gap: 9px;
+}
+.ws-studio .option,
+.ws-studio .freeform,
+.ws-studio .back {
+  width: 100%;
+  display: flex;
+  gap: 11px;
+  justify-content: flex-start;
+  text-align: left;
+  line-height: 1.55;
+  padding: 13px 14px;
+  border-radius: 11px;
+  border: 1px solid #dfe3dd;
+  font-size: 14px;
+}
+.ws-studio .option:hover,
+.ws-studio .back:hover,
+.ws-studio .freeform:focus-within {
+  border-color: #60907b;
+  background: #f8faf6;
+}
+.ws-studio .option.selected {
+  border-color: var(--pine);
+  background: #f0f6f1;
+  color: var(--pine);
+  font-weight: 600;
+}
+.ws-studio .option small {
+  display: block;
+  color: #677369;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.ws-studio .radio {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1px solid #bdc6bc;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.ws-studio .selected .radio {
+  background: var(--pine);
+  color: white;
+  border-color: var(--pine);
+}
+.ws-studio .freeform {
+  border-style: dashed;
+  align-items: center;
+  margin: 10px 0 0;
+  color: var(--dim);
+}
+.ws-studio .freeform input {
+  background: none;
+  border: 0;
+  padding: 0;
+  outline: 0;
+  min-width: 0;
+  width: 100%;
+  color: var(--ink);
+  line-height: 1.5;
+}
+.ws-studio .freeform input::placeholder {
+  color: #7a8179;
+}
+.ws-studio .hint {
+  display: flex;
+  align-items: center;
+  color: var(--dim);
+  font-size: 12px;
+  margin: 14px 0 0;
+  gap: 6px;
+}
+.ws-studio .panel-actions {
+  padding: 15px var(--gutter) 22px;
+  background: white;
+  border-top: 1px solid var(--line);
+}
+.ws-studio .progress-meta {
+  margin-bottom: 13px;
+  color: var(--dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ws-studio .progress-meta div {
+  gap: 6px;
+  color: var(--pine);
+  font-weight: 550;
+}
+.ws-studio .progress-meta small {
+  font-weight: 400;
+}
+.ws-studio .pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #599773;
+  margin-right: 1px;
+}
+.ws-studio .primary {
+  width: 100%;
+  height: 46px;
+  background: var(--pine);
+  color: #fff;
+  border-radius: 12px;
+  gap: 10px;
+  font-weight: 600;
+}
+.ws-studio .primary:hover:not(:disabled),
+.ws-studio .play-btn:hover:not(:disabled) {
+  background: #21644e;
+  color: white;
+  box-shadow: 0 4px 10px #18473221;
+}
+.ws-studio .back {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+.ws-studio .own {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  background: var(--mint);
+  color: var(--pine);
+  overflow-wrap: anywhere;
+}
+.ws-studio .own b {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.ws-studio .check-row {
+  padding: 10px 12px;
+}
+.ws-studio .check-row .radio {
+  border-radius: 4px;
+}
+.ws-studio .copy,
+.ws-studio .compact,
+.ws-studio .paper p,
+.ws-studio .evidence,
+.ws-studio .modal-content > p {
+  color: #49574f;
+  line-height: 1.75;
+  margin: 12px 0 16px;
+}
+.ws-studio .compact,
+.ws-studio .paper p,
+.ws-studio .evidence {
+  font-size: 13px;
+}
+.ws-studio .evidence {
+  border-left: 3px solid #e4b486;
+  padding: 0 12px;
+}
+.ws-studio .evidence b {
+  display: block;
+  color: #494a40;
+}
+.ws-studio .tiny {
+  font-size: 13px;
+}
+.ws-studio .machine {
+  background: #f3f1fa;
+  color: #595099;
+}
+.ws-studio .second {
+  background: #ecf3f7;
+  color: #35617c;
+}
+.ws-studio .machine p {
+  font-size: 14px;
+}
+.ws-studio .transfer {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.ws-studio .text-btn {
+  font-size: 13px;
+  color: var(--pine);
+  font-weight: 600;
+  gap: 5px;
+  padding: 7px 5px;
+}
+.ws-studio .text-btn:hover {
+  background: var(--mint);
+  border-radius: 7px;
+}
+.ws-studio .geometry strong,
+.ws-studio .result strong {
+  font-size: 24px;
+  font-weight: 650;
+}
+.ws-studio input[type="range"] {
+  width: 100%;
+  accent-color: var(--pine);
+  margin: 21px 0 11px;
+  cursor: pointer;
+}
+.ws-studio .result {
+  color: var(--pine);
+  background: var(--mint);
+}
+.ws-studio .fail,
+.ws-studio .warn {
+  color: #a04416;
+  background: #fff0dd;
+}
+.ws-studio .result strong {
+  display: block;
+}
+.ws-studio .running {
+  display: flex;
+  align-items: center;
+  color: var(--pine);
+  gap: 15px;
+}
+.ws-studio .running svg {
+  animation: studio-turn 1.2s linear infinite;
+}
+@keyframes studio-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ws-studio .flow-detail > div {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 34px 1fr;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.ws-studio .flow-detail small {
+  padding-top: 3px;
+}
+.ws-studio .history-row {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  line-height: 1.5;
+}
+.ws-studio .history-row:hover,
+.ws-studio .history-row.current {
+  background: var(--mint);
+}
+.ws-studio .history-row > span {
+  font-size: 12px;
+  line-height: 1.9;
+  color: var(--dim);
+}
+.ws-studio .history-row small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ws-studio dialog {
+  width: min(410px, 94vw);
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  border: 0;
+  border-radius: 20px;
+  box-shadow: 0 19px 80px #1f2a1d25;
+  background: white;
+  color: var(--ink);
+  padding: 0;
+}
+.ws-studio dialog::backdrop {
+  background: #17271f52;
+  backdrop-filter: blur(3px);
+}
+.ws-studio .modal-content {
+  padding: 28px;
+  position: relative;
+}
+.ws-studio .modal-content .person {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.ws-studio .close {
+  position: absolute;
+  right: 17px;
+  top: 19px;
+}
+.ws-studio .flat {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: white;
+  padding: 20px;
+  border-radius: 15px;
+  min-width: min(380px, 86%);
+  max-height: 95%;
+  overflow: auto;
+}
+.ws-studio .flat p {
+  margin: 9px 0 14px;
+}
+
+@media (max-height: 850px) {
+  .ws-studio .studio-header {
+    height: 62px;
+  }
+  .ws-studio .workspace-body {
+    padding: 12px 12px 12px 0;
+  }
+  .ws-studio .panel-scroll {
+    padding-top: 18px;
+    padding-bottom: 10px;
+  }
+  .ws-studio .tabs button:not(.fold) {
+    height: 51px;
+  }
+  .ws-studio .panel-actions {
+    padding: 12px var(--gutter) 14px;
+  }
+  .ws-studio .progress-meta {
+    margin-bottom: 8px;
+  }
+  .ws-studio .option,
+  .ws-studio .freeform {
+    padding: 11px 12px;
+  }
+  .ws-studio .prompt {
+    margin: 17px 0 10px;
+  }
+  .ws-studio .phase-line {
+    margin-bottom: 10px;
+  }
+  .ws-studio h2 {
+    margin-bottom: 15px;
+  }
+  .ws-studio .quote,
+  .ws-studio .machine,
+  .ws-studio .geometry,
+  .ws-studio .own {
+    padding: 13px;
+    margin: 10px 0 13px;
+  }
+  .ws-studio .stepper {
+    padding: 6px 10px;
+  }
+  .ws-studio .stepper button {
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 1080px) {
+  .ws-studio .stepper {
+    gap: 7px;
+  }
+  .ws-studio .stepper button {
+    min-width: 75px;
+    padding: 6px;
+    gap: 5px;
+  }
+  .ws-studio .stepper button:not(:last-child):after {
+    display: none;
+  }
+  .ws-studio .place {
+    font-size: 12px;
+    padding: 6px 9px;
+    gap: 4px;
+  }
+  .ws-studio .view-options,
+  .ws-studio .toolbox,
+  .ws-studio .zoom-tools {
+    left: 12px;
+  }
+  .ws-studio .scene-instruction {
+    bottom: 12px;
+  }
+}
+@media (max-height: 750px) {
+  .ws-studio .quote,
+  .ws-studio .machine,
+  .ws-studio .own {
+    padding: 11px 13px;
+    margin: 6px 0 9px;
+  }
+  .ws-studio .quote p,
+  .ws-studio .machine p {
+    margin-top: 6px;
+    line-height: 1.55;
+  }
+  .ws-studio .option,
+  .ws-studio .freeform {
+    padding: 9px 11px;
+  }
+  .ws-studio .choices {
+    gap: 7px;
+  }
+  .ws-studio .prompt {
+    margin-top: 14px;
+  }
+  .ws-studio .stepper {
+    margin-top: 5px;
+  }
+  .ws-studio .scene-instruction {
+    bottom: 0;
+  }
+  .ws-studio .panel-scroll {
+    padding-top: 13px;
+  }
+  .ws-studio .primary {
+    height: 42px;
+  }
+  .ws-studio .zoom-tools {
+    bottom: 5px;
+  }
+}
+@media (max-width: 840px) and (orientation: portrait), (max-width: 680px) {
+  .ws-studio .studio-header {
+    height: 55px;
+    gap: 12px;
+    padding: 0 13px;
+  }
+  .ws-studio .brand {
+    width: 104px;
+    margin-left: -5px;
+  }
+  .ws-studio h1 {
+    font-size: 14px;
+  }
+  .ws-studio .play-btn {
+    padding: 0 10px;
+    height: 32px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .ws-studio .speed {
+    font-size: 12px;
+    width: 20px;
+  }
+  .ws-studio .top-actions {
+    gap: 7px;
+  }
+  .ws-studio .divider,
+  .ws-studio .team-btn {
+    display: none;
+  }
+  .ws-studio .menu-btn {
+    width: 24px;
+  }
+  .ws-studio .workspace-body {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    padding: 0;
+  }
+  .ws-studio .map-column {
+    height: min(43vh, 76vw + 75px);
+    flex-shrink: 0;
+  }
+  .ws-studio .folded .map-column {
+    height: auto;
+    flex: 1;
+  }
+  .ws-studio .side {
+    flex: 1;
+    --gutter: 18px;
+    border-radius: 20px 20px 0 0;
+  }
+  .ws-studio .folded .side {
+    flex: none;
+  }
+  .ws-studio .folded :is(.panel-actions, .panel-scroll) {
+    display: none;
+  }
+  .ws-studio .fold {
+    display: inline-flex;
+  }
+  .ws-studio .folded .fold {
+    transform: rotate(180deg);
+  }
+  .ws-studio .tabs {
+    gap: 20px;
+  }
+  .ws-studio .tabs button:not(.fold) {
+    height: 44px;
+    font-size: 13px;
+  }
+  .ws-studio .side h2 {
+    font-size: 19px;
+    margin-bottom: 11px;
+  }
+  .ws-studio .panel-scroll {
+    padding: 14px var(--gutter);
+  }
+  .ws-studio .panel-actions {
+    padding: 10px var(--gutter) max(10px, env(safe-area-inset-bottom));
+  }
+  .ws-studio .primary,
+  .ws-studio .back {
+    height: 40px;
+  }
+  .ws-studio .progress-meta {
+    display: none;
+  }
+  .ws-studio .stepper {
+    margin: 0;
+    padding: 4px;
+    gap: 1px;
+    border-radius: 14px;
+  }
+  .ws-studio .stepper button {
+    font-size: 12px;
+    min-width: 0;
+    padding: 6px 8px;
+  }
+  .ws-studio .stepper span {
+    height: 22px;
+    width: 22px;
+    border-radius: 6px;
+  }
+  .ws-studio .stepper svg {
+    width: 15px;
+  }
+  .ws-studio .scene-instruction {
+    display: none;
+  }
+  .ws-studio .scene-tip {
+    font-size: 11px;
+    padding: 5px 10px;
+  }
+  .ws-studio .view-options {
+    top: 7px;
+    left: 8px;
+    padding: 2px;
+    gap: 0;
+  }
+  .ws-studio .view-options button {
+    font-size: 10px;
+    gap: 3px;
+    min-height: 27px;
+    padding: 3px 6px;
+  }
+  .ws-studio .view-options svg {
+    width: 13px;
+  }
+  .ws-studio .toolbox,
+  .ws-studio .zoom-tools {
+    bottom: 6px;
+    top: auto;
+    flex-direction: row;
+    transform: none;
+    gap: 2px;
+    left: 8px;
+    padding: 3px;
+    border-radius: 10px;
+  }
+  .ws-studio .zoom-tools {
+    right: 8px;
+    left: auto;
+  }
+  .ws-studio :is(.toolbox, .zoom-tools) button {
+    width: 27px;
+    height: 27px;
+  }
+  .ws-studio :is(.toolbox, .zoom-tools) svg {
+    width: 15px;
+  }
+  .ws-studio .toolbox button:first-child,
+  .ws-studio .scene-tip span {
+    display: none;
+  }
+  .ws-studio .scene-tip {
+    bottom: 44px;
+  }
+  .ws-studio .area-info {
+    top: 8px;
+    right: 8px;
+    max-width: 180px;
+    font-size: 12px;
+    padding: 8px 12px;
+  }
+  .ws-studio .area-info small {
+    font-size: 10px;
+  }
+  .ws-studio .place {
+    font-size: 11px;
+    padding: 5px 8px;
+    gap: 3px;
+    border-radius: 8px;
+    transform: translate(-50%, calc(-100% - 9px));
+  }
+  .ws-studio .place svg {
+    width: 12px;
+  }
+  .ws-studio .place:before {
+    height: 8px;
+  }
+  .ws-studio .place:after {
+    margin-top: 6px;
+    width: 5px;
+    height: 5px;
+    margin-left: -3px;
+  }
+  .ws-studio .layers {
+    top: auto;
+    left: 8px;
+    bottom: 50px;
+    transform: none;
+  }
+  .ws-studio .phase-line {
+    margin-bottom: 7px;
+  }
+  .ws-studio .quote,
+  .ws-studio .machine {
+    font-size: 13px;
+    padding: 12px;
+  }
+  .ws-studio .freeform input {
+    font-size: 16px;
+  }
+  .ws-studio .flat {
+    width: 94%;
+    min-width: 0;
+    padding: 10px 14px;
+  }
+  .ws-studio .flat .option {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 380px) {
+  .ws-studio .stepper button {
+    padding: 6px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .ws-studio h1 {
+    font-size: 12px;
+  }
+  .ws-studio .brand {
+    width: 85px;
+  }
+}
+@media (max-height: 540px) and (min-width: 681px) {
+  .ws-studio .workspace-body {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  .ws-studio .studio-header {
+    height: 49px;
+  }
+  .ws-studio .toolbox,
+  .ws-studio .zoom-tools {
+    flex-direction: row;
+    top: auto;
+    bottom: 0;
+    transform: none;
+  }
+  .ws-studio .zoom-tools {
+    left: auto;
+    right: 10px;
+  }
+  .ws-studio .scene-instruction,
+  .ws-studio .area-info {
+    display: none;
+  }
+  .ws-studio .scene-tip {
+    bottom: 52px;
+  }
+  .ws-studio .stepper span,
+  .ws-studio .progress-meta {
+    display: none;
+  }
+  .ws-studio .stepper button {
+    min-width: 0;
+    padding: 4px 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-studio * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.ws-studio .work-surface {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+.ws-studio .spatial-label,
+.ws-studio .idea-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ws-studio .spatial-label,
+.ws-studio .idea-tags button {
+  padding: 11px 14px;
+  border-radius: 12px;
+  box-shadow:
+    0 4px 16px #44331b2b,
+    0 1px 2px #44331b19;
+  background: #fff;
+  max-width: 280px;
+}
+.ws-studio .spatial-label span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ws-studio .spatial-label.agents {
+  color: #504584;
+  max-width: none;
+}
+.ws-studio .parcel {
+  background: #ecebfa;
+  padding: 4px 8px;
+  border-radius: 6px;
+  animation: studio-in 0.6s ease;
+}
+.ws-studio .idea-tags button {
+  color: #373f35;
+  border: 2px solid transparent;
+  white-space: nowrap;
+  font-weight: 600;
+  border-radius: 4px;
+  min-height: 64px;
+  min-width: 90px;
+  padding: 12px;
+  background: #ffdf86;
+  transform: rotate(-4deg);
+}
+.ws-studio .idea-tags button:nth-child(2) {
+  background: #ffd3bd;
+  transform: rotate(2deg);
+}
+.ws-studio .idea-tags button:nth-child(3) {
+  background: #cce4d1;
+  transform: rotate(5deg);
+}
+.ws-studio .idea-tags button[aria-pressed="true"],
+.ws-studio .idea-tags button:hover {
+  transform: translateY(-7px);
+  border-color: var(--pine);
+}
+.ws-studio .spatial-label {
+  pointer-events: none;
+}
+@media (max-width: 730px) {
+  .ws-studio .spatial-label,
+  .ws-studio .idea-tags button {
+    font-size: 11px;
+    gap: 4px;
+    padding: 7px;
+    min-height: 30px;
+    min-width: 0;
+  }
+  .ws-studio .idea-tags {
+    gap: 4px;
+  }
+  .ws-studio .spatial-label span {
+    max-width: 160px;
+  }
+}
