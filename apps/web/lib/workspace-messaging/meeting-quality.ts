@@ -275,7 +275,8 @@ export class MeetingQuality {
       limit.set(encoding(source, sender.track, split ? Math.floor(budget / 2) : budget,
         !!screen?.track, !!(camera?.track || assisted?.track), !!this.backoff));
     };
-    configure("voice", voice);
+    // The distributed engine owns Opus adaptation on a shared transport.
+    if (!this.backoff) configure("voice", voice);
     configure("screen", screen);
     configure("camera", camera);
     configure("camera", assisted);

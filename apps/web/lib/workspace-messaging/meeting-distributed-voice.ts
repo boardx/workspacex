@@ -4,9 +4,23 @@ import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
 // Never pass deployment-specific TURN URLs or credentials to either transport.
 export function directIceServers(): RTCIceServer[] {
   const urls = resolveDefaultIceServers().flatMap(server => server?.urls)
-    .filter(value => typeof value === "string" && /^stun:[a-z0-9.-]+(?::[1-9]\d{0,4})?$/i.test(value) &&
-      Number(value.split(":")[2] ?? 3478) <= 65535);
-  return [...new Set(urls)].slice(0, 3).map(url => ({ urls: url }));
+    .filter(value => {
+      if (typeof value !== "string") return false;
+      const match = /^stun:([a-z0-9.-]+|\[[a-f0-9:.]+\])(?::([1-9]\d{0,4}))?$/i.exec(value);
+      if (!match || Number(match[2]) > 65535) return false;
+      if (match[1]!.startsWith("[")) {
+        try { new URL("https://" + match[1]); } catch { return false; }
+      }
+      return true;
+    });
+  // Hostnames retain native dual-stack resolution. Reserve room for explicit
+  // v6/v4 discovery if an installation supplies both after the first entries.
+  const unique = [...new Set(urls)];
+  const v6 = unique.find(url => url.includes("["));
+  const v4 = unique.find(url => /^stun:\d+\./i.test(url));
+  const dns = unique.find(url => !url.includes("[") && !/^stun:\d+\./i.test(url));
+  return [...new Set([dns, v6, v4, ...unique])].filter((url): url is string => !!url)
+    .slice(0, 3).map(url => ({ urls: url }));
 }
 
 // Prefer unmetered, capable devices. Never send a model, network name or address.
@@ -27,6 +41,7 @@ interface Engine {
   receive(packet: Packet): void;
   leave(): void;
 }
+type Bundle = (id: string, pc: RTCPeerConnection) => () => void;
 interface Transport {
   prepareDesk(context: AudioContext): Promise<WebAssembly.Module>;
   join(options: {
@@ -39,8 +54,9 @@ interface Transport {
     stun?: string;
     discovery: string[];
     capacity: number;
+    bundle?: Bundle;
     onVoicePressure: (id: string, rtt: number, loss?: number) => void;
-    notify: (state: { mode?: string; reason?: string }) => void;
+    notify: (state: { mode?: string; reason?: string; receiving?: boolean }) => void;
     ended: (reason?: string) => void;
   }): Engine;
 }
@@ -51,7 +67,7 @@ const entry = "/meeting-voice/voice.mjs";
 const load = (): Promise<Transport> => import(/* webpackIgnore: true */ /* @vite-ignore */ entry);
 
 export type VoiceSeat = { joinedAt: string; volunteer: boolean; visuals?: boolean };
-export interface VoiceStatus { role?: string; error?: string; suspended?: boolean }
+export interface VoiceStatus { receiving?: boolean; role?: string; error?: string; suspended?: boolean }
 
 export class DistributedVoice {
   private ctx?: AudioContext;
@@ -82,6 +98,7 @@ export class DistributedVoice {
     private readonly self: string,
     private readonly changed: (state: VoiceStatus) => void,
     private readonly loader = load,
+    private readonly bundle?: Bundle,
   ) {}
 
   private update(status: VoiceStatus = this.status) {
@@ -150,13 +167,13 @@ export class DistributedVoice {
       this.engine = transport.join({
         context: ctx, microphone: sink.stream.getAudioTracks()[0]!, monitor,
         consent: true, signaling: this.send, stun: discovery[0], discovery, module: mixerModule,
-        capacity: deviceCapacity(),
+        capacity: deviceCapacity(), bundle: this.seat.visuals ? this.bundle : undefined,
         onVoicePressure: (id, rtt, loss = 0) => {
           if (rtt >= 0.32 || loss >= 0.04) {
             this.pressure.set(id, { until: performance.now() + 4500, severe: rtt >= 0.65 || loss >= 0.12 });
           }
         },
-        notify: ({ mode, reason }) => this.update({ role: mode, error: reason }),
+        notify: ({ mode, reason, receiving }) => this.update({ role: mode, error: reason, receiving }),
         ended: reason => {
           if (reason) {
             this.release?.();

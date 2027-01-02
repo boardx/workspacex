@@ -44,8 +44,9 @@ function setup() {
   const rename = vi.fn().mockResolvedValue(undefined);
   const moderate = vi.fn().mockResolvedValue(undefined);
   const retryConnections = vi.fn();
+  const retryService = vi.fn();
   const call = {
-    rename, moderate,
+    rename, moderate, retryService, serviceReconnecting: false,
     media: { retryConnections }, selfId: "a", subscribe: () => vi.fn(), snapshot: () => state,
   } as unknown as MeetingCall;
   const view = (mini = false) => (
@@ -53,7 +54,7 @@ function setup() {
       mirror mini={mini} minimize={vi.fn()} />
   );
   const { rerender, container, unmount } = render(view());
-  return { state, rename, moderate, retryConnections, container, unmount, update: (mini = false) => rerender(view(mini)) };
+  return { state, rename, moderate, retryConnections, retryService, call, container, unmount, update: (mini = false) => rerender(view(mini)) };
 }
 
 it("V2 没有可接任成员时不显示仅我离开，保留结束和取消", () => {
@@ -209,6 +210,19 @@ it("浏览器禁止创建分析上下文时保留远端原生音频播放", () =
   expect(container.querySelector("audio")?.srcObject).toBeTruthy();
   expect(vi.getTimerCount()).toBe(before);
   unmount();
+});
+
+it("分布式会议服务与媒体同时异常时一起恢复，不把计划显示为已直连", () => {
+  const { state, update, call, retryConnections, retryService } = setup();
+  state.session.distributedVoice = true;
+  state.media.voiceStatus = { role: "mesh", error: "本机无法连接" };
+  state.notice = "正在重连会议服务，成员和设备状态可能延迟更新。";
+  Object.assign(call, { serviceReconnecting: true });
+  update();
+  expect(screen.queryByText(/语音直连/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "重新连接" }));
+  expect(retryService).toHaveBeenCalledOnce();
+  expect(retryConnections).toHaveBeenCalledOnce();
 });
 
 it("V2 信令正常但所有媒体中断时可单独重连，恢复后提示消失", () => {

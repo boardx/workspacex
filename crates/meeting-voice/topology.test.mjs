@@ -163,3 +163,76 @@ test("a sustained weak mixer yields to a healthier seat without oscillating", ()
   for (let i=0;i<4;i++) signal(3,"quality",15);
   assert.equal(plans.get(3).mode,"desk");
 });
+
+test("trickle ICE handles dual stack, late candidates and end markers without relay", async () => {
+  const {candidateQueue,wireIce}=await import("../../apps/web/public/meeting-voice/topology.mjs");
+  const added=[];
+  const pc={addIceCandidate:async ice=>added.push(ice.candidate)};
+  const queue=candidateQueue(pc);
+  const ice=(candidate,ufrag="new")=>wireIce({candidate,sdpMid:"0",sdpMLineIndex:0,usernameFragment:ufrag});
+  const v4="candidate:1 1 udp 200 192.0.2.4 4123 typ srflx";
+  const v6="candidate:2 1 udp 201 2001:db8::4 4124 typ host";
+  const tcp="candidate:3 1 tcp 100 2001:db8::5 9 typ host tcptype active";
+  await queue.add(ice(v4,"old"),1);
+  pc.remoteDescription={sdp:"a=ice-ufrag:old\r\n"};
+  await queue.applied(1);
+  await queue.add(ice(v6),2);
+  assert.deepEqual(added,[v4]);
+  pc.remoteDescription={sdp:"a=ice-ufrag:new\r\n"};
+  await queue.applied(2);
+  for (const value of [v6,tcp,v4,"candidate:4 1 udp 50 192.0.2.5 5000 typ relay",""]) await queue.add(ice(value),2);
+  await queue.add(ice(tcp,"old"),2);
+  await queue.add(ice("stale"),1);
+  assert.deepEqual(added,[v4,v6,tcp,v4,""]);
+  assert.deepEqual(stunServers("stun:[2001:db8::5]:3478"),[{urls:"stun:[2001:db8::5]:3478"}]);
+  assert.throws(()=>stunServers("stun:[::::]"));
+});
+
+test("only the same attached seat can resume a held direct link; revoked seats disappear", () => {
+  const room=new VoiceRoom(10,true);
+  const log=new Map();
+  let valid=true, attached=true;
+  const a="abcdef01-1234-4321-8abc-abcdef123456";
+  const enter=(key,user,bundle=true)=>room.handle(key,{type:"join",resumeId:a,bundle},
+    p=>log.set(key,p),()=>user!=="a" || (valid && attached),user,()=>user!=="a" || valid,true);
+  enter("A","a");
+  enter("B","b");
+  assert.equal(log.get("B").bundlePeer,1);
+  assert.equal(room.park("A"),true);
+  attached=false;
+  room.remove();
+  const current=log.get("A");
+  room.handle("B",{type:"signal",revision:current.revision,to:1,ice:{candidate:"pending"}},()=>{},()=>true);
+  assert.equal(log.get("A"),current);
+  attached=true;
+  enter("A2","a");
+  assert.equal(log.get("A2").id,1);
+  assert.equal(log.get("A2").bundlePeer,2);
+  assert.equal(room.park("A2"),true);
+  valid=false;
+  room.remove();
+  assert.deepEqual(log.get("B").local,[]);
+  enter("C","c",false);
+  assert.equal(log.get("B").bundlePeer,undefined);
+  assert.equal(log.get("C").bundlePeer,undefined);
+});
+
+test("a held direct seat expires even with no traffic and cannot be revived by a reused token", t => {
+  const room = new VoiceRoom(10,true);
+  let now = 10000;
+  t.mock.method(Date,"now",()=>now);
+  const plans = new Map();
+  const enter = (key,user) => room.handle(key,{type:"join",bundle:true,resumeId:"abcdef01-1234-4321-8abc-abcdef123456"},
+    p=>plans.set(key,p),()=>true,user,()=>true,true);
+  enter("A","a");
+  enter("B","b");
+  assert.equal(room.park("A"),true);
+  now += 7999;
+  room.remove();
+  assert.deepEqual(plans.get("B").local,[1]);
+  now += 1;
+  room.remove();
+  assert.deepEqual(plans.get("B").local,[]);
+  enter("A2","a");
+  assert.notEqual(plans.get("A2").id,plans.get("A").id);
+});

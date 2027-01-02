@@ -47,9 +47,11 @@ async function meetingDb(t, extras) {
   })};
 }
 
-const scenarios = [{visuals:false},{visuals:true},{visuals:true,isolate:true}];
+const scenarios = [{visuals:true,pair:true,isolate:true},{visuals:true,pair:true},{visuals:false},{visuals:true},{visuals:true,isolate:true}];
 if (process.env.MEETING_TEN === "1") scenarios.push({visuals:true,ten:true});
-for (const {visuals,ten,isolate} of scenarios) test(
+for (const {visuals,ten,isolate,pair} of scenarios) test(
+  pair && isolate ? "answerer can restore an isolated pair with voice and both video tracks" :
+  pair ? "two seats bundle voice, camera and screen through a temporary socket loss" :
   isolate ? "three devices carry speech, screen and camera when one pair has no candidates" :
   ten ? "ten-seat presentation with voice, screen and camera" : "WorkspaceX seats receive real " + (visuals ? "speech, screen and camera" : "audio") + " without a relay", async t => {
   const presence = new WorkspacePresenceRegistry();
@@ -69,10 +71,10 @@ for (const {visuals,ten,isolate} of scenarios) test(
   assert.ok(actor);
   await meetings.startOrJoinHuddle(actor,{...admission,...policy});
   await assert.rejects(meetings.startOrJoinHuddle(other,{...admission,...policy,mode:visuals?"audio":"video"}),/ROOM_NOT_FOUND/);
-  let session = await meetings.startOrJoinHuddle(other,{...admission,...policy});
+  let session = pair ? presence.findMeeting(id).session : await meetings.startOrJoinHuddle(other,{...admission,...policy});
   for (const extra of extras) session = await meetings.startOrJoinHuddle(extra,{...admission,...policy});
   const names = session.participants.map(p => p.userId);
-  assert.deepEqual(names,["a",guest.userId,"c",...extras.map(p=>p.userId)]);
+  assert.deepEqual(names,["a",guest.userId,...(pair ? [] : ["c"]),...extras.map(p=>p.userId)]);
   await assert.rejects(meetings.meetingIceServers(host,{huddleId:id,joinedAt:session.participants[0].joinedAt}),/ROOM_NOT_FOUND/);
   if (visuals) {
     const changed = await meetings.updateHuddleParticipant(actor,{roomId:id,expectedId:id,cameraOn:true,screenSharing:true});
@@ -179,6 +181,7 @@ for (const {visuals,ten,isolate} of scenarios) test(
       // with no usable route between host and guest in either direction.
       const send = client.sendHuddleSignal.bind(client);
       window.filtered = 0;
+      window.restoreRoute = () => { isolate = false; };
       client.sendHuddleSignal = (room,kind,data,target) => {
         if(isolate && index < 2 && kind === "media") {
           if(data.packet?.type === "signal" && data.packet.to <= 2) {
@@ -261,7 +264,13 @@ for (const {visuals,ten,isolate} of scenarios) test(
   }
   const wait = (page,fn) => page.waitForFunction(fn,null,{timeout:23000,polling:120});
   try {
-    if (ten) await checkTen(pages,wait);
+    if (pair && isolate) {
+      await Promise.all(pages.map(p=>wait(p,()=>window.filtered>0 && !!window.state.voiceStatus?.error)));
+      await Promise.all(pages.map(p=>p.evaluate(()=>window.restoreRoute())));
+      await pages[1].evaluate(()=>window.media.retryConnections());
+    }
+    if (pair) await checkPair(pages,wait);
+    else if (ten) await checkTen(pages,wait);
     else if (isolate) await checkIsolated(pages,wait);
     else await checkThree(pages,wait,visuals);
     for (const page of pages) {
@@ -278,11 +287,43 @@ for (const {visuals,ten,isolate} of scenarios) test(
       camera:window.cameraView?.videoWidth, slide:window.slideView?.videoWidth,
       paused:window.state?.pausedVisuals?.get("a"),
       cameraActive:window.cameraView?.srcObject === window.state.remote.get("a"),
+      slideActive:window.slideView?.srcObject === window.state.remoteScreens?.get("a"),
+      times:[window.cameraView?.currentTime,window.slideView?.currentTime],
+      frames:[window.cameraView,window.slideView].map(v=>v?.getVideoPlaybackQuality().totalVideoFrames),
       voice:window.state?.voiceStatus,pcs:window.pcs.map(p=>p.connectionState),power:window.power(),
     })))));
     throw err;
   }
 });
+
+async function checkPair([host,guest],wait) {
+  await Promise.all([host,guest].map(p=>p.evaluate(()=>window.media.setMic(true))));
+  for (const p of [host,guest]) await wait(p,()=>window.power()>0.003);
+  await startPresentation(host,[guest],wait);
+  const sample = p=>p.evaluate(async ()=>{
+    const pc=window.pcs[0];
+    const stats=[...(await pc.getStats()).values()].filter(s=>s.type==="inbound-rtp");
+    return {
+      total:window.pcs.length, connected:pc.connectionState,
+      transports:new Set(stats.map(s=>s.transportId)).size,
+      audio:stats.find(s=>s.kind==="audio")?.packetsReceived,
+      video:stats.filter(s=>s.kind==="video").map(s=>s.framesDecoded),
+    };
+  });
+  const before=await sample(guest);
+  assert.equal(before.total,1);
+  assert.equal(before.transports,1);
+  assert.equal(before.video.length,2);
+  await guest.evaluate(()=>window.client.ws.close());
+  await wait(guest,()=>window.client.connectionState!=="connected");
+  await wait(guest,()=>window.client.connectionState==="connected");
+  await guest.waitForTimeout(1300);
+  const after=await sample(guest);
+  assert.equal(after.total,1);
+  assert.equal(after.connected,"connected");
+  assert.ok(after.audio>before.audio && after.video.length===2 && after.video.every((v,i)=>v>before.video[i]));
+  for (const p of [host,guest]) await wait(p,()=>window.power()>0.003 && window.pcs.length===1);
+}
 
 async function checkIsolated([host, guest, helper],wait) {
   await host.evaluate(()=>window.media.setMic(true));

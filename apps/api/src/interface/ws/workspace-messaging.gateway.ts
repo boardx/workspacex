@@ -461,7 +461,10 @@ export function attachWorkspaceMessagingGateway(
                         fromUserId: principal.userId,
                         payload: { action: "voice-v1", meetingId, joinedAt, packet: response },
                       });
-                    }, () => !!currentRoom(), principal.userId);
+                    }, () => !!currentRoom(), principal.userId,
+                    () => !!deps.presence.findMeeting(meetingId)?.session.participants.some(
+                      p => p.userId === principal.userId && p.joinedAt === joinedAt),
+                    live.session.participants.length === 2);
                   }
                   if (room?.empty) voiceRooms.delete(meetingId);
                   break;
@@ -515,7 +518,11 @@ export function attachWorkspaceMessagingGateway(
         ws.on("close", () => {
           const prevRooms = Array.from(peer.subscribedRooms);
           peers.delete(peer);
-          for (const id of voiceRooms.keys()) pruneVoiceRoom(id, connId);
+          for (const [id, room] of voiceRooms) {
+            if (room.park(connId)) {
+              setTimeout(() => { if (voiceRooms.get(id) === room) pruneVoiceRoom(id); }, 8100).unref();
+            } else pruneVoiceRoom(id, connId);
+          }
           deps.presence.disconnect(principal.orgId, principal.userId, connId);
           if (prevRooms.length > 0) {
             evictIdleDocs(principal.orgId, prevRooms);

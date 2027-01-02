@@ -2,8 +2,9 @@
 // TURN transports or paid relay retries in this transport.
 export function stunServers(url) {
   if (!url) return [];
-  if (typeof url !== "string" || !/^stun:[a-z0-9.-]+(?::[1-9]\d{0,4})?$/i.test(url)
-      || Number(url.split(":")[2]) > 65535) throw new Error("仅支持单个 STUN 地址");
+  const match = typeof url === "string" && /^stun:([a-z0-9.-]+|\[[a-f0-9:.]+\])(?::([1-9]\d{0,4}))?$/i.exec(url);
+  if (!match || Number(match[2]) > 65535) throw new Error("仅支持单个 STUN 地址");
+  if (match[1].startsWith("[")) new URL("https://" + match[1]);
   return [{urls: url}];
 }
 
@@ -27,4 +28,40 @@ export function adapt(previous, sample, mixed = false) {
   if (streak >= 4) { kbps = kbps === 12 ? 16 : kbps === 16 ? 24 : ceiling; streak = 0; }
   const health = Math.max(0, 100 - 250 * loss - 100 * jitter - 50 * rtt);
   return {...sample, kbps, streak, health};
+}
+
+// Keep the address family and transport chosen by the browser, including
+// IPv6, mDNS, TCP and the empty end-of-generation candidate. Some WebViews
+// do not implement toJSON on RTCIceCandidate.
+export function wireIce({candidate, sdpMid, sdpMLineIndex, usernameFragment}) {
+  return {candidate, sdpMid, sdpMLineIndex, usernameFragment};
+}
+
+// Candidates can overtake the SDP during an ICE restart. A previous remote
+// description on the PC is not enough to identify the active generation.
+export function candidateQueue(pc) {
+  let current = 0;
+  const pending = new Map(), seen = new Set();
+  const add = async (ice, generation = current) => {
+    if (typeof ice?.candidate !== "string" || /\btyp\s+relay\b/i.test(ice.candidate) ||
+        !Number.isSafeInteger(generation) || generation < current) return;
+    const key = JSON.stringify(wireIce(ice));
+    if (!pc.remoteDescription || generation > current) {
+      if (pending.size < 128) pending.set(generation + ":" + key, {ice, generation});
+      return;
+    }
+    if (ice.usernameFragment && !pc.remoteDescription.sdp.split(/\r?\n/).includes("a=ice-ufrag:" + ice.usernameFragment)) return;
+    if (seen.has(key) || seen.size >= 128) return;
+    seen.add(key);
+    try { await pc.addIceCandidate(ice); } catch { /* Other families may still succeed. */ }
+  };
+  return { add, async applied(generation = 0) {
+    if (generation !== current) seen.clear();
+    current = generation;
+    for (const [key, item] of pending) {
+      if (item.generation > current) continue;
+      pending.delete(key);
+      if (item.generation === current || !item.generation) await add(item.ice, current);
+    }
+  }};
 }

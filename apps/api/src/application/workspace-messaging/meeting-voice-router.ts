@@ -2,6 +2,11 @@ type Packet = Record<string, unknown>;
 interface Candidate { id: number; volunteer: boolean; consent: boolean; health: number }
 type Plan = { id: number; mode: "mesh" | "desk" | "leaf"; local: number[]; buses: number[] };
 interface Seat extends Candidate {
+  resumeId?: string;
+  membership?: () => boolean;
+  parkedUntil?: number;
+  bundle: boolean;
+  partner?: number;
   userId?: string;
   handoff: boolean;
   desk: boolean;
@@ -86,6 +91,15 @@ export class VoiceRoom {
     }
   }
 
+  // Only a live, authenticated direct session can hold a seat through a
+  // transient socket loss. No signaling is accepted or queued while parked.
+  park(key: string) {
+    const seat = this.seats.get(key);
+    if (!seat?.resumeId || !this.mesh || !seat.membership?.() || !seat.live()) return false;
+    seat.parkedUntil = Date.now() + 8000;
+    return true;
+  }
+
   private publish(plans: Plan[], removed: number[] = []) {
     const direct = plans.every(p => p.mode === "mesh");
     // Established direct links survive unrelated arrivals. Seat numbers
@@ -104,7 +118,10 @@ export class VoiceRoom {
       seat.neighbors = new Set([...plan.local, ...plan.buses]);
       // Only identify authenticated neighbors for local, per-link voice protection.
       const users = Object.fromEntries([...seat.neighbors].map(id => [id, seats.get(id)?.userId]));
-      seat.send({ type: "plan", revision: this.revision, ...plan, users, prepare, removed });
+      if (!direct || !seat.neighbors.has(seat.partner ?? -1)) seat.partner = undefined;
+      if (!seat.live() || seat.parkedUntil) continue;
+      seat.send({ type: "plan", revision: this.revision, ...plan, users, prepare, removed,
+        ...(seat.partner && { bundlePeer: seat.partner }) });
       if (direct && this.failed.some(edge => edge.includes(seat.id))) {
         seat.send({ type: "unreachable", reason: "请切换网络后重试，或等待另一台参会设备协助。" });
       }
@@ -114,7 +131,8 @@ export class VoiceRoom {
   remove(key?: string) {
     const removed = new Set<number>();
     for (const seat of this.seats.values()) {
-      if (key !== seat.key && seat.live()) continue;
+      if (key !== seat.key && (seat.parkedUntil
+        ? seat.parkedUntil > Date.now() && seat.membership?.() : seat.live())) continue;
       this.seats.delete(seat.key);
       removed.add(seat.id);
     }
@@ -132,12 +150,26 @@ export class VoiceRoom {
     }
   }
 
-  handle(key: string, data: Packet, send: Seat["send"], live: Seat["live"], userId?: string) {
+  handle(key: string, data: Packet, send: Seat["send"], live: Seat["live"], userId?: string,
+    membership?: () => boolean, pairEligible = false) {
     this.remove();
     if (!live()) return;
     const seat = this.seats.get(key);
     if (data.type === "join" && !seat) {
+      const resumeId = membership && userId && typeof data.resumeId === "string" &&
+        /^[a-f0-9-]{36}$/i.test(data.resumeId) ? data.resumeId : undefined;
+      const existing = userId && [...this.seats.values()].find(s => s.userId === userId && s.parkedUntil);
+      if (existing) {
+        if (resumeId && existing.resumeId === resumeId && this.mesh && existing.membership?.()) {
+          this.seats.delete(existing.key);
+          this.seats.set(key, { ...existing, key, send, live, membership, parkedUntil: undefined });
+          this.publish(this.layout([...this.seats.values()]));
+          return;
+        }
+        this.remove(existing.key);
+      }
       const member: Seat = {
+        membership, resumeId, bundle: this.preferSmallGroups && data.bundle === true,
         id: ++this.sequence, key, send, live, userId, neighbors: new Set(), handoff: data.handoff === true,
         desk: false, weakSamples: 0,
         health: typeof data.health === "number" && Number.isFinite(data.health) ? Math.max(0, Math.min(70, data.health)) : 0,
@@ -149,11 +181,20 @@ export class VoiceRoom {
         send({ type: "denied", reason: err instanceof Error ? err.message : "无法加入语音" });
         return;
       }
+      // Negotiate once on creation. A third arrival never renegotiates
+      // a running pair. Legacy clients retain separate video connections.
+      if (pairEligible && member.bundle && this.seats.size === 1 && plans.every(p => p.mode === "mesh")) {
+        const other = [...this.seats.values()][0]!;
+        if (other.bundle && !other.parkedUntil) {
+          member.partner = other.id;
+          other.partner = member.id;
+        }
+      }
       this.seats.set(key, member);
       this.publish(plans);
       return;
     }
-    if (!seat || data.revision !== this.revision) return;
+    if (!seat || seat.parkedUntil || data.revision !== this.revision) return;
     // Coordinate the normal cutover across all live seats. A client has a
     // bounded wait if another device cannot acknowledge the replacement.
     if (data.type === "primed") {
@@ -184,7 +225,7 @@ export class VoiceRoom {
     }
     if (typeof data.to !== "number" || !seat.neighbors.has(data.to)) return;
     const target = [...this.seats.values()].find(s => s.id === data.to);
-    if (!target || !target.live()) return;
+    if (!target || target.parkedUntil || !target.live()) return;
     if (data.type === "retry" && seat.id > target.id) {
       target.send({ type: "retry", from: seat.id, revision: this.revision });
     } else if (data.type === "recovered" && this.mesh) {
@@ -203,7 +244,8 @@ export class VoiceRoom {
         }
       }
     } else if (data.type === "signal" && (data.sdp || data.ice)) {
-      target.send({ type: "signal", from: seat.id, revision: this.revision, sdp: data.sdp, ice: data.ice });
+      target.send({ type: "signal", from: seat.id, revision: this.revision, sdp: data.sdp, ice: data.ice,
+        ...(Number.isSafeInteger(data.generation) && { generation: data.generation }) });
     }
   }
 }
