@@ -33,10 +33,23 @@ async function setup(t, size, options) {
     await p.goto(room.url);
     return p;
   }
-  async function add(volunteer = false) {
+  async function add(volunteer = false, isolatePair = false) {
     const p = await page();
     const index = seats.length;
-    await p.evaluate(async ({volunteer, index}) => {
+    await p.evaluate(async ({volunteer, index, isolatePair}) => {
+      if (isolatePair) {
+        // Drop discovery in both directions only for seats 1 and 2. There
+        // is no fake connection state, mocked player or server media path.
+        const send = WebSocket.prototype.send;
+        window.isolated = true;
+        WebSocket.prototype.send = function(value) {
+          const msg = JSON.parse(value);
+          if (!window.isolated || msg.type !== "signal" || msg.to > 2) return send.call(this,value);
+          if (msg.ice) return;
+          if (msg.sdp) msg.sdp.sdp = msg.sdp.sdp.replace(/^a=candidate:.*\r?\n/gm,"");
+          return send.call(this,JSON.stringify(msg));
+        };
+      }
       const {join, prepareDesk} = await import("./voice.mjs");
       const context = new AudioContext({sampleRate: 48000});
       await context.resume();
@@ -70,7 +83,7 @@ async function setup(t, size, options) {
       window.call = join({context, microphone: stream.stream.getAudioTracks()[0], monitor,
         module: volunteer ? await prepareDesk(context) : null, consent: true, token: location.hash.slice(1),
         notify: state => {window.info = state;}, ended: reason => {window.info = {reason: reason ?? "left"};}});
-    }, {volunteer, index});
+    }, {volunteer, index, isolatePair});
     seats.push(p);
     await p.waitForFunction(() => window.info?.id, null, {timeout: 5000});
     return p;
@@ -214,4 +227,56 @@ test("ten seats using two Rust mixers hear the nine other sources across both gr
   // Muting a mixing participant must not mute any forwarded streams.
   await seats[0].evaluate(() => window.call.mute(true));
   await check(ids, ids.slice(1));
+});
+
+test("a delayed mixer handoff preserves the healthy path until the new receivers are primed", async t => {
+  const {add, check, seats} = await setup(t, 10);
+  for (let i=0;i<3;i++) await add(true);
+  await check([0,1,2]);
+  await seats[2].evaluate(() => {
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function(value) {
+      if (JSON.parse(value).type !== "primed") return send.call(this,value);
+      window.releasePlan = () => send.call(this,value);
+    };
+  });
+  await seats[0].evaluate(() => {
+    const edge = window.connections[0];
+    Object.defineProperty(edge,"connectionState",{get:()=>edge.signalingState==="closed"?"closed":"failed"});
+    edge.dispatchEvent(new Event("connectionstatechange"));
+  });
+  await seats[2].waitForFunction(()=>!!window.releasePlan,null,{timeout:15000});
+  for (const i of [0,1,2]) {
+    const state = await seats[i].evaluate(i=>({
+      old:window.connections.slice(0,2).every(pc=>pc.signalingState!=="closed"),
+      audible: window.tone(i===2?0:2)>-58,
+      noSelf:window.tone(i)<-64,
+    }),i);
+    assert.deepEqual(state,{old:true,audible:true,noSelf:true});
+  }
+  await seats[2].evaluate(()=>window.releasePlan());
+  for (const p of seats) await p.waitForFunction(()=>window.connections.slice(0,2).every(pc=>pc.signalingState==="closed"));
+  await check([0,1,2]);
+});
+
+test("two isolated seats can hear each other through an automatically selected third device", async t => {
+  const {add, check, seats} = await setup(t, 10);
+  await add(true,true);
+  await add(true,true);
+  await seats[0].waitForFunction(()=>!!window.info.reason,null,{timeout:18000});
+  for (const p of seats) assert.equal(await p.evaluate(()=>window.info.connected),0);
+  await add(true);
+  await check([0,1,2]);
+  assert.equal(await seats[2].evaluate(()=>window.info.mode),"desk");
+});
+
+test("the answering device can restore the direct route after a network change", async t => {
+  const {add, check, seats} = await setup(t, 10);
+  await add(true,true);
+  await add(true,true);
+  await seats[1].waitForFunction(()=>!!window.info.reason,null,{timeout:18000});
+  for (const p of seats) await p.evaluate(()=>{window.isolated = false;});
+  await seats[1].evaluate(()=>window.call.retry());
+  await check([0,1]);
+  for (const p of seats) assert.equal(await p.evaluate(()=>window.info.reason),undefined);
 });

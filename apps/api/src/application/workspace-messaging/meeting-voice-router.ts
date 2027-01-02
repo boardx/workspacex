@@ -3,6 +3,9 @@ interface Candidate { id: number; volunteer: boolean; consent: boolean; health: 
 type Plan = { id: number; mode: "mesh" | "desk" | "leaf"; local: number[]; buses: number[] };
 interface Seat extends Candidate {
   userId?: string;
+  handoff: boolean;
+  desk: boolean;
+  weakSamples: number;
   key: string;
   neighbors: Set<number>;
   send: (packet: Packet) => void;
@@ -52,6 +55,8 @@ export class VoiceRoom {
   private sequence = 0;
   private revision = 0;
   private mesh = false;
+  private waiting?: Set<number>;
+  private lastRebalance = 0;
   private readonly size: number;
 
   private readonly preferSmallGroups: boolean;
@@ -81,21 +86,27 @@ export class VoiceRoom {
     }
   }
 
-  private publish(plans: Plan[]) {
+  private publish(plans: Plan[], removed: number[] = []) {
     const direct = plans.every(p => p.mode === "mesh");
     // Established direct links survive unrelated arrivals. Seat numbers
     // are never recycled. A mixer change invalidates every old group bus.
-    if (!direct || !this.mesh) this.revision++;
+    const change = !direct || !this.mesh;
+    const prepare = change && this.revision > 0 && plans.length > 1 &&
+      [...this.seats.values()].every(s => s.handoff);
+    if (change) this.revision++;
+    this.waiting = prepare ? new Set(plans.map(p => p.id)) : undefined;
     this.mesh = direct;
     const seats = new Map(Array.from(this.seats.values(), seat => [seat.id, seat]));
     for (const plan of plans) {
       const seat = seats.get(plan.id)!;
+      seat.desk = plan.mode === "desk";
+      seat.weakSamples = 0;
       seat.neighbors = new Set([...plan.local, ...plan.buses]);
       // Only identify authenticated neighbors for local, per-link voice protection.
       const users = Object.fromEntries([...seat.neighbors].map(id => [id, seats.get(id)?.userId]));
-      seat.send({ type: "plan", revision: this.revision, ...plan, users });
+      seat.send({ type: "plan", revision: this.revision, ...plan, users, prepare, removed });
       if (direct && this.failed.some(edge => edge.includes(seat.id))) {
-        seat.send({ type: "unreachable", reason: "等候双方可达且已授权的混音设备" });
+        seat.send({ type: "unreachable", reason: "请切换网络后重试，或等待另一台参会设备协助。" });
       }
     }
   }
@@ -109,12 +120,14 @@ export class VoiceRoom {
     }
     if (!removed.size) return;
     this.failed = this.failed.filter(edge => !edge.some(id => removed.has(id)));
-    try { this.publish(this.layout([...this.seats.values()])); }
+    try { this.publish(this.layout([...this.seats.values()]), [...removed]); }
     catch {
       this.revision++;
+      this.waiting = undefined;
       for (const m of this.seats.values()) {
+        m.desk = false;
         m.neighbors.clear();
-        m.send({ type: "paused", reason: "混音设备不足，等待有意愿的设备加入" });
+        m.send({ type: "paused", reason: "混音设备不足，等待其他可用设备加入" });
       }
     }
   }
@@ -125,7 +138,9 @@ export class VoiceRoom {
     const seat = this.seats.get(key);
     if (data.type === "join" && !seat) {
       const member: Seat = {
-        id: ++this.sequence, key, send, live, userId, neighbors: new Set(), health: 0,
+        id: ++this.sequence, key, send, live, userId, neighbors: new Set(), handoff: data.handoff === true,
+        desk: false, weakSamples: 0,
+        health: typeof data.health === "number" && Number.isFinite(data.health) ? Math.max(0, Math.min(70, data.health)) : 0,
         consent: data.consent === true, volunteer: data.consent === true && data.volunteer === true,
       };
       let plans;
@@ -139,14 +154,40 @@ export class VoiceRoom {
       return;
     }
     if (!seat || data.revision !== this.revision) return;
+    // Coordinate the normal cutover across all live seats. A client has a
+    // bounded wait if another device cannot acknowledge the replacement.
+    if (data.type === "primed") {
+      if (this.waiting?.delete(seat.id) && !this.waiting.size) {
+        this.waiting = undefined;
+        for (const member of this.seats.values()) member.send({ type: "activate", revision: this.revision });
+      }
+      return;
+    }
     if (data.type === "quality" && typeof data.health === "number" && Number.isFinite(data.health)) {
       seat.health = Math.min(100, Math.max(0, data.health));
+      if (seat.desk && !this.waiting) {
+        seat.weakSamples = seat.health < 45 ? seat.weakSamples + 1 : 0;
+        // Avoid chasing noisy scores or moving an equally weak link.
+        if (seat.weakSamples >= 3 && Date.now() - this.lastRebalance >= 30000) {
+          seat.weakSamples = 0;
+          const members = [...this.seats.values()];
+          if (!members.every(m => m.handoff)) return;
+          const plans = this.layout(members);
+          const desks = plans.filter(p => p.mode === "desk");
+          if (desks.some(p => p.id === seat.id) || !desks.some(p =>
+            members.some(m => m.id === p.id && !m.desk && m.health >= 70))) return;
+          this.lastRebalance = Date.now();
+          this.publish(plans);
+        }
+      }
       return;
     }
     if (typeof data.to !== "number" || !seat.neighbors.has(data.to)) return;
     const target = [...this.seats.values()].find(s => s.id === data.to);
     if (!target || !target.live()) return;
-    if (data.type === "recovered" && this.mesh) {
+    if (data.type === "retry" && seat.id > target.id) {
+      target.send({ type: "retry", from: seat.id, revision: this.revision });
+    } else if (data.type === "recovered" && this.mesh) {
       this.failed = this.failed.filter(edge => !(edge.includes(seat.id) && edge.includes(target.id)));
     } else if (data.type === "failed") {
       if (this.failed.some(edge => edge.includes(seat.id) && edge.includes(target.id))) return;
@@ -158,7 +199,7 @@ export class VoiceRoom {
       } catch {
         if (this.mesh) this.failed = failed;
         for (const endpoint of [seat, target]) {
-          endpoint.send({ type: "unreachable", reason: "没有双方可达且已授权的混音设备" });
+          endpoint.send({ type: "unreachable", reason: "请切换网络后重试，或等待另一台参会设备协助。" });
         }
       }
     } else if (data.type === "signal" && (data.sdp || data.ice)) {

@@ -161,13 +161,15 @@ for (const {visuals,ten} of scenarios) test(
         assert.equal(await useVoice.isChecked(),false);
         await useVoice.check();
       }
-      assert.equal(await page.getByTestId("join-meeting").isDisabled(),true);
-      assert.equal(await page.getByTestId("voice-volunteer").isDisabled(),true);
-      await page.getByTestId("voice-consent").check();
+      assert.equal(await page.getByTestId("join-meeting").isEnabled(),true);
+      assert.equal(await page.getByTestId("voice-consent").count(),0);
+      const assist = page.getByTestId("voice-volunteer");
+      assert.equal(await assist.isChecked(),true);
+      if (index) await assist.uncheck();
       assert.equal(await page.getByTestId("lobby-cam").count(),Number(visuals));
       await page.getByTestId("join-meeting").click();
       await page.waitForFunction(()=>window.entry);
-      assert.deepEqual(await page.evaluate(()=>window.entry),{record:false,voice:true,desk:false});
+      assert.deepEqual(await page.evaluate(()=>window.entry),{record:false,voice:true,desk:!index});
     }
     await page.evaluate(async ({id,name,token,names,index,joinedAt,visuals}) => {
       const {MeetingMedia,WorkspaceYjsClient} = await import("/client.mjs");
@@ -212,7 +214,7 @@ for (const {visuals,ten} of scenarios) test(
         return Math.max(...samples.map(Math.abs));
       };
       const media = window.media = new MeetingMedia({
-        voiceSeat:{joinedAt,volunteer:index === 2 || (names.length===10 && index===3),visuals},client,selfId:name,meetingId:id,roomId:id,
+        voiceSeat:{joinedAt,volunteer:names.length===10 || index === 2,visuals},client,selfId:name,meetingId:id,roomId:id,
         iceServers:async () => {window.turn++;return [];},
         onChange:s => {
           window.state = s;
@@ -345,6 +347,38 @@ async function checkVisuals([host,guest,other],wait) {
   await wait(guest,()=>!!window.media.peers.get("a")?.route?.watch);
   await wait(guest,()=>window.slideView.srcObject === window.state.remoteScreens.get("a") &&
     window.slideView.videoWidth > 0 && window.slideView.currentTime>0.25 && window.power()>0.003);
+  // A broken viewer edge may reuse the helper for a separate camera track.
+  // Keep the same real decoder and ensure the screen is not mislabelled as a camera.
+  await guest.evaluate(() => {
+    const pc = window.media.peers.get("a").pc;
+    Object.defineProperty(pc,"connectionState",{get:()=>"failed",configurable:true});
+    pc.dispatchEvent(new Event("connectionstatechange"));
+    window.resumeVideo = () => {
+      delete pc.connectionState;
+      pc.dispatchEvent(new Event("connectionstatechange"));
+    };
+  });
+  await wait(guest,()=>!!window.media.peers.get("a").cameraRoute?.watch);
+  await guest.evaluate(async () => {
+    const peer = window.media.peers.get("a");
+    const camera = window.state.remote.get("a");
+    if (camera.getVideoTracks()[0] !== peer.cameraRoute.watch ||
+        peer.cameraRoute.watch === peer.route.watch) throw Error("wrong camera route");
+    window.cameraView.srcObject = camera;
+    await window.cameraView.play();
+  });
+  await wait(guest,()=>window.cameraView.videoWidth && window.cameraView.currentTime>0.2 &&
+    window.slideView.videoWidth && window.power()>0.003);
+  // Cross the automatic direct retry deadline while the backup is live.
+  await guest.waitForTimeout(4500);
+  await wait(guest,()=>!!window.media.peers.get("a").cameraRoute?.watch && window.cameraView.currentTime>4);
+  await guest.evaluate(()=>window.resumeVideo());
+  await wait(guest,()=>!window.media.peers.get("a").cameraRoute?.watch &&
+    !window.state.remote.get("a").getVideoTracks()[0].muted);
+  await guest.evaluate(async ()=>{
+    window.cameraView.srcObject = window.state.remote.get("a");
+    await window.cameraView.play();
+  });
   // Lose the assisting visual connection. Audio travels on a separate PC.
   await other.evaluate(()=>{
     const peer = [...window.media.peers.values()].find(p=>p.id!=="a");
@@ -396,12 +430,15 @@ async function checkVisuals([host,guest,other],wait) {
 async function checkTen(pages,wait) {
   const [host,...viewers] = pages;
   assert.equal(viewers.length,9);
-  await Promise.all(pages.map((p,i) => p.waitForFunction(desk => {
+  await Promise.all(pages.map(p => p.waitForFunction(() => {
     const connected = window.pcs.filter(pc=>pc.connectionState === "connected");
-    return window.state.voiceStatus?.role === (desk ? "desk" : "leaf") &&
-      connected.length === (desk ? 5 : 1) &&
+    const role = window.state.voiceStatus?.role;
+    return (role === "desk" || role === "leaf") && !window.state.voiceStatus.error &&
+      connected.length === (role === "desk" ? 5 : 1) &&
       connected.every(pc=>pc.getTransceivers().every(t=>t.receiver.track.kind==="audio"));
-  },i===2 || i===3,{timeout:25000})));
+  },null,{timeout:25000})));
+  const roles = await Promise.all(pages.map(p=>p.evaluate(()=>window.state.voiceStatus.role)));
+  assert.equal(roles.filter(r=>r==="desk").length,2);
   await host.evaluate(()=>window.media.setMic(true));
   await Promise.all(viewers.map(p=>wait(p,()=>window.power()>0.003)));
   await startPresentation(host,viewers,wait);

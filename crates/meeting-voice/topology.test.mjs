@@ -108,3 +108,58 @@ test("video uses two willing desks at ten seats and falls back if one leaves", (
   assert.equal(current.get(1).mode, "mesh");
   assert.equal(current.get(1).local.length, 8);
 });
+
+test("only current seats can release a prepared route after every receiver is ready", () => {
+  const room = new VoiceRoom();
+  const events = new Map();
+  for (const key of ["a","b","c","d"]) {
+    room.handle(key, {type:"join",consent:true,volunteer:true,handoff:true}, p => events.set(key,p), () => true);
+  }
+  const send = (key,data) => room.handle(key, data, ()=>{}, ()=>true);
+  const old = events.get("a").revision;
+  send("d",{type:"quality",health:95,revision:old});
+  send("a",{type:"failed",to:2,revision:old});
+  const {revision,prepare} = events.get("a");
+  assert.equal(prepare,true);
+  assert.equal(events.get("d").mode,"desk");
+  for (const key of ["a","a","b","d","x"]) send(key,{type:"primed",revision});
+  send("c",{type:"primed",revision:old});
+  assert.equal(events.get("a").type,"plan");
+  send("c",{type:"primed",revision});
+  for (const event of events.values()) assert.deepEqual(event,{type:"activate",revision});
+});
+
+test("retry requests are addressed only to the current offerer on the same link", () => {
+  const room = new VoiceRoom();
+  const events = new Map();
+  for (const key of ["a","b"]) room.handle(key,{type:"join"},p=>events.set(key,p),()=>true);
+  const {revision} = events.get("a");
+  for (const rev of [revision-1,revision]) {
+    room.handle("b",{type:"retry",to:1,revision:rev},()=>{},()=>true);
+    assert.equal(events.get("a").type,rev===revision?"retry":"plan");
+    assert.equal(events.get("b").type,"plan");
+  }
+});
+
+test("a sustained weak mixer yields to a healthier seat without oscillating", () => {
+  const room = new VoiceRoom(10,true);
+  const plans = new Map();
+  for (let i=1;i<=6;i++) {
+    room.handle(String(i),{type:"join",consent:true,volunteer:true,handoff:true},
+      p=>{if (p.type==="plan") plans.set(i,p);},()=>true);
+  }
+  const signal = (i,type,health) => room.handle(String(i),{type,health,revision:plans.get(i).revision},()=>{},()=>true);
+  const activate = () => {for (let i=1;i<=6;i++) signal(i,"primed");};
+  activate();
+  signal(2,"quality",95);
+  signal(3,"quality",90);
+  for (const health of [20,20,60,15,10]) signal(1,"quality",health);
+  assert.equal(plans.get(1).mode,"desk");
+  signal(1,"quality",20);
+  assert.equal(plans.get(1).mode,"leaf");
+  assert.equal(plans.get(3).mode,"desk");
+  activate();
+  signal(1,"quality",98);
+  for (let i=0;i<4;i++) signal(3,"quality",15);
+  assert.equal(plans.get(3).mode,"desk");
+});
