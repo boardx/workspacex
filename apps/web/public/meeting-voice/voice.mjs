@@ -450,7 +450,16 @@ export function join({context, microphone, monitor, module, consent, token, noti
       for (const check of checks.values()) check.tick(now);
       for (const peer of peers.values()) peer.tick(now);
       // Some browsers do not allow sender rate overrides.
-      await Promise.allSettled([...peers.values()].map(sample));
+      const batch = [...peers.values()];
+      const sampled = await Promise.allSettled(batch.map(sample));
+      // RTP can resume without an ICE transition, including on the answerer
+      // that never sent "failed". Require fresh samples on all current links.
+      if (unreachable && !offline && plan?.mode === "mesh" && peers.size && batch.length === peers.size &&
+          batch.every((p, i) => sampled[i].status === "fulfilled" && peers.get(p.id) === p &&
+            p.connected() && p.receiving)) {
+        unreachable = undefined;
+        status();
+      }
       const scores = [...peers.values()].map(p => p.quality.health).filter(Number.isFinite);
       if (scores.length) send({type: "quality", health: Math.min(...scores) * 0.8 + capacity * 0.2});
     } finally { sampling = false; }
