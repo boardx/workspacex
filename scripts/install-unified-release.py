@@ -20,11 +20,11 @@ import tempfile
 HOST = 'unified-release-host.py'
 FILES = (
     HOST, 'unified-release.py', 'unified-release-config.py', 'unified-release-process.py',
-    'unified-release-livekit.py', 'unified-release-backup.py', 'unified-migration-driver.mjs',
+    'unified-release-backup.py', 'unified-migration-driver.mjs',
     'deploy-registry-images.py', 'registry-images.py', 'minimal-docker-release.py',
     'tag-schema-plan.py', 'schema-release-handoff.py', 'hosted-release.py', 'canonical_control.py',
 )
-CAPABILITY = 'wsx-unified-livekit-v1'
+CAPABILITY = 'wsx-unified-release-v2'
 
 
 def need(value, code):
@@ -61,8 +61,8 @@ def wrapper(environment, target):
     # Do not forward arbitrary options to the worker's internal --execute mode.
     return f'''#!/bin/sh
 set -eu
-if [ "$#" -eq 1 ] && [ "$1" = --check-livekit-support ]; then
-  test -r {shlex.quote(str(target / 'unified-release-livekit.py'))}
+if [ "$#" -eq 1 ] && [ "$1" = --check-release-support ]; then
+  test -r {shlex.quote(str(target / HOST))}
   printf '%s\\n' '{CAPABILITY}'
   exit 0
 fi
@@ -80,7 +80,7 @@ def publish(root, entry, environment, target):
             if item == root:
                 break
             need(item.stat().st_mode & stat.S_IXOTH, 'CAPABILITY_PATH_PRIVATE')
-    need((target / 'unified-release-livekit.py').stat().st_mode & stat.S_IROTH,
+    need((target / HOST).stat().st_mode & stat.S_IROTH,
          'CAPABILITY_PATH_PRIVATE')
     with tempfile.NamedTemporaryFile(mode='w', dir=entry.parent, delete=False) as stream:
         name = Path(stream.name)
@@ -89,7 +89,7 @@ def publish(root, entry, environment, target):
         os.fchmod(stream.fileno(), 0o755)
         os.fsync(stream.fileno())
     try:
-        result = subprocess.run([str(name), '--check-livekit-support'], env={'PATH': '/usr/bin:/bin'},
+        result = subprocess.run([str(name), '--check-release-support'], env={'PATH': '/usr/bin:/bin'},
                                 capture_output=True, timeout=10, check=True, text=True)
         need(result.stdout.strip() == CAPABILITY, 'CAPABILITY_CHECK_FAILED')
         verify_previous(root, entry)
@@ -126,8 +126,8 @@ def install(environment, root=Path('/'), source=Path(__file__).absolute().parent
                 compile(data, name, 'exec')
         # Load only the reviewed, closed package. Importing the worker has no release side effects.
         host = runpy.run_path(str(stage / HOST))
-        need(callable(getattr(host['Host'], 'ensure_livekit', None)) and
-             callable(getattr(host['livekit'], 'Service', None)), 'LIVEKIT_SUPPORT_REQUIRED')
+        need(callable(host.get('main')) and callable(getattr(host['core'], 'release', None)),
+             'UNIFIED_RELEASE_REQUIRED')
         lock_path = host['CANONICAL_LOCKS'][environment]
         need(config['lockFile'] == lock_path, 'CANONICAL_LOCK_REQUIRED')
         with trusted(root, root / lock_path.lstrip('/'), private=True).open() as lock:

@@ -267,12 +267,12 @@ jobs:
           IMAGE_TAG: ${{ needs.plan.outputs.tag }}
         run: |
           printf '### Requested deployment\n\nEnvironment: `%s`\n\nImage tag: `%s`\n\nThis is the requested tag; deployment outcome is recorded below in the job log.\n' "$TARGET_ENVIRONMENT" "$IMAGE_TAG" >> "$GITHUB_STEP_SUMMARY"
-      - name: Verify installed worker supports local LiveKit before requesting deployment
+      - name: Verify the installed release worker before requesting deployment
         run: |
           set -eu
-          if ! support=$(/usr/local/bin/workspacex-image-release --check-livekit-support) ||
-              [ "$support" != "wsx-unified-livekit-v1" ]; then
-            echo "::error::LiveKit preflight unavailable. Upgrade the installed worker as described in docs/modules/deployment-release.md before deploying."
+          if ! support=$(/usr/local/bin/workspacex-image-release --check-release-support) ||
+              [ "$support" != "wsx-unified-release-v2" ]; then
+            echo "::error::Incompatible release worker. Upgrade the installed worker as described in docs/modules/deployment-release.md before deploying."
             exit 1
           fi
       - name: Preflight schema, route release, verify and recover on failure

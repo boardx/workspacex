@@ -5,19 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  livekit:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Verify LiveKit startup, authenticated readiness and recovery on disposable Docker
-        run: |
-          sudo -n env WSX_RUN_LIVEKIT_TEST=1 /usr/bin/python3 -I -B -m unittest discover -s tests -p 'test_unified_livekit_docker.py' -v
   package:
     if: github.event_name == 'workflow_dispatch'
-    needs: [contracts, livekit]
+    needs: contracts
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

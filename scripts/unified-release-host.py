@@ -17,21 +17,9 @@ configuration=module('unified-release-config');process=module('unified-release-p
 def need(ok,code):
  if not ok:raise ValueError(code)
 
-livekit=module('unified-release-livekit')
-
 class Host:
  def __init__(self,config,root,docker_config):
   self.c=config;self.root=Path(root);self.auth=Path(docker_config);self.docker=config.get('docker','/usr/bin/docker');self.d=engine.Docker(self.docker);self.attempt=None
- def ensure_livekit(self):
-  mirror=self.c.get('livekitMirrorRepository')
-  if mirror is not None:
-   need(isinstance(mirror,str) and re.fullmatch(r'[a-z0-9]+(?:[._-][a-z0-9]+)*',mirror)
-        and registry.PREFIX.fullmatch(self.c['registryPrefix']),'LIVEKIT_INVALID_MIRROR')
-   mirror=self.c['registryPrefix']+'/'+mirror
-  self.livekit=livekit.Service(self.root,self.docker,process.run,consumer.trusted,mirror,self.auth)
-  return self.livekit.ensure()
- def check_livekit(self):
-  self.livekit.check()
  def run(self,args,timeout=120,output=False,allow_failure=False):
   # Command output is private: SQL errors and Compose diagnostics may contain secrets.
   if output:

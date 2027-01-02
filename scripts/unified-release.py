@@ -65,12 +65,6 @@ def release(root,tag,adapter):
   stage='baseline';progress(stage);baseline=adapter.baseline(attempt)
   stage='plan';progress(stage);plan=adapter.plan(candidate,attempt)
   if plan.get('status') not in ('PENDING','COMPLETE'):raise ValueError('MIGRATION_PLAN_FAILED')
-  # Pull/create only while the old application is still serving. Recovery
-  # never depends on the availability of a new infrastructure component.
-  stage='livekit';progress(stage)
-  action=adapter.ensure_livekit()
-  atomic(attempt/'livekit.json',{'action':action})
-  progress(stage,'completed')
   if plan['status']=='PENDING':
    stage='stop';mutated=True;record();adapter.stop(baseline)
    stage='backup';record();adapter.backup(attempt)
@@ -78,7 +72,6 @@ def release(root,tag,adapter):
    result=adapter.migrate(candidate,attempt)
    if result.get('status')!='COMPLETE':raise ValueError('MIGRATION_NOT_COMPLETE')
    database='COMPLETE';record()
-   stage='livekit-recheck';progress(stage);adapter.check_livekit();progress(stage,'completed')
   else:database='COMPLETE'
   stage='start';mutated=True;record();adapter.start(candidate)
   stage='verify';record();adapter.verify(candidate)

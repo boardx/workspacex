@@ -56,19 +56,26 @@ class UpgradeTests(unittest.TestCase):
         target = self.install()
         self.assertIn(str(target / installer.HOST), self.entry.read_text())
         self.assertEqual({p.name for p in target.iterdir()}, set(installer.FILES))
-        self.assertEqual(subprocess.check_output([self.entry, '--check-livekit-support'], text=True),
-                         'wsx-unified-livekit-v1\n')
+        self.assertEqual(subprocess.check_output([self.entry, '--check-release-support'], text=True),
+                         'wsx-unified-release-v2\n')
         before = self.entry.stat().st_ino
         self.assertEqual(target, self.install())
         self.assertEqual(self.entry.stat().st_ino, before)
         self.assertEqual(self.config.read_bytes(), config)
         self.assertTrue(self.old.is_file())
         self.assertFalse((self.root / 'etc/sudoers.d').exists())
-        self.assertFalse((self.config.parent / 'livekit').exists())
+        self.assertEqual(list(self.config.parent.iterdir()), [self.config])
         for args in ([], ['cn', '123-1'], ['devapp', '--execute'], ['devapp', '123-1', '--execute'],
-                     ['devapp', '123-1 --execute'], ['--check-livekit-support', '123-1']):
+                     ['devapp', '123-1 --execute'], ['--check-release-support', '123-1']):
             with self.subTest(args=args):
                 self.assertEqual(subprocess.run([self.entry, *args]).returncode, 2)
+
+    def test_probe_fails_without_installed_host_module(self):
+        target = self.install()
+        (target / installer.HOST).unlink()
+        result = subprocess.run([self.entry, '--check-release-support'], capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b'')
 
     def test_legacy_wrong_environment_and_busy_hosts_are_untouched(self):
         with self.assertRaisesRegex(ValueError, 'WRONG_HOST_ENVIRONMENT'):
@@ -102,7 +109,7 @@ class UpgradeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'UNTRUSTED_PATH'):
             self.install()
         (self.source / installer.HOST).chmod(0o644)
-        (self.source / 'unified-release-livekit.py').unlink()
+        (self.source / 'unified-release.py').unlink()
         with self.assertRaises(FileNotFoundError):
             self.install()
         self.assertEqual(self.entry.read_text(), self.before)
@@ -116,7 +123,7 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(self.entry.stat().st_mode & 0o007, 0o005)
         self.assertTrue(target.parent.stat().st_mode & 0o001)
         self.assertTrue(target.stat().st_mode & 0o001)
-        self.assertTrue((target / 'unified-release-livekit.py').stat().st_mode & 0o004)
+        self.assertTrue((target / installer.HOST).stat().st_mode & 0o004)
 
     def test_rejects_symlinks_and_inaccessible_existing_parents(self):
         path = self.root / 'usr/local/lib/workspacex-image-release'
@@ -131,7 +138,7 @@ class UpgradeTests(unittest.TestCase):
 
     def test_previous_bundle_and_entry_preserved_on_upgrade(self):
         original = self.install()
-        name = 'unified-release-livekit.py'
+        name = installer.HOST
         data = (original / name).read_bytes()
         (self.source / name).write_bytes(data + b'\n# updated\n')
         latest = self.install()
