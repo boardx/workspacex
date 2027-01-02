@@ -279,6 +279,9 @@ export function join({context, microphone, monitor, module, consent, token, noti
       if (connected()) {
         checkReady();
         peer.scan = 0;
+        // Clear the transport warning immediately. The recovered report
+        // and receiving flag below still require advancing inbound RTP.
+        if ([...peers.values()].every(p => p.connected())) unreachable = undefined;
         peer.attempts = 0;
         clearTimeout(peer.retry);
       } else if ([pc.connectionState, pc.iceConnectionState].some(s => ["disconnected", "failed"].includes(s)) && !peer.attempts) {
@@ -412,10 +415,6 @@ export function join({context, microphone, monitor, module, consent, token, noti
       if (peer.reported) {
         peer.reported = false;
         send({type:"recovered",to:peer.id});
-      }
-      if (unreachable && [...peers.values()].every(p => p.connected() && (p === peer || p.receiving))) {
-        unreachable = undefined;
-        status();
       }
     }
     if (!!peer.receiving !== receiving) {
