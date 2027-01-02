@@ -1,4 +1,4 @@
-import { adapt, stunServers } from "./topology.mjs";
+import { adapt, stunServers, candidateQueue, wireIce } from "./topology.mjs";
 
 export async function prepareDesk(context) {
   const [module] = await Promise.all([
@@ -39,11 +39,13 @@ function deskGraph(ctx, plan, module, monitor, error) {
 }
 
 // Every seat uses the same session code. The caller owns capture and playback.
-export function join({context, microphone, monitor, module, consent, token, notify, ended, signaling, stun, discovery, capacity = 60, onVoicePressure}) {
+export function join({context, microphone, monitor, module, consent, token, notify, ended, signaling, stun, discovery, capacity = 60, onVoicePressure, bundle}) {
   // Only the standalone loopback lab creates its own WebSocket. WorkspaceX
   // injects the authenticated seat channel it already owns.
   const socket = signaling ? null : new WebSocket(new URL("/signal", location.href.replace(/^http/, "ws")), token);
   let peers = new Map();
+  let resumeId = signaling ? crypto.randomUUID() : undefined;
+  let hold, offline = false;
   const source = track => context.createMediaStreamSource(new MediaStream([track]));
   let micSource, bus, previous, deadline, probe, primed, unreachable;
   // A warming graph sends normally but its monitor is silent. Keep at most
@@ -89,7 +91,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
   }
   let plan, graph, closed = false, sampling = false;
   function send(message) {
-    if (closed) return;
+    if (closed || offline) return;
     const packet = {...message, revision: plan?.revision};
     if (signaling) signaling(packet);
     else if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(packet));
@@ -97,6 +99,8 @@ export function join({context, microphone, monitor, module, consent, token, noti
   function status(reason) {
     if (closed) return;
     notify({id: plan?.id, revision: plan?.revision, mode: plan?.mode, count: peers.size, reason: reason ?? unreachable,
+      receiving: !reason && !unreachable && plan?.mode === "mesh" && peers.size > 0 &&
+        [...peers.values()].every(p => p.receiving && p.connected()),
       connected: [...peers.values()].filter(p => p.pc.connectionState === "connected").length});
   }
   function drop(peer, links = peers) {
@@ -106,6 +110,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
     clearTimeout(peer.retry);
     peer.source?.disconnect();
     if (peer.sink) peer.sink.srcObject = null;
+    peer.detach?.();
     peer.pc.close();
   }
   function clear(keep = false) {
@@ -122,6 +127,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
   function stop(reason) {
     if (closed) return;
     closed = true;
+    clearTimeout(hold);
     clearInterval(timer);
     clear();
     socket?.close();
@@ -133,24 +139,36 @@ export function join({context, microphone, monitor, module, consent, token, noti
     // harness accepts exactly one validated endpoint and never a URL list.
     const iceServers = signaling && discovery ? discovery.slice(0,3).flatMap(stunServers)
       : stunServers(signaling ? stun : plan.stun);
-    const pc = new RTCPeerConnection({iceServers});
-    const peer = {id, pc, queue: Promise.resolve(), early: [], quality: {}, attempts: 0};
+    const user = plan.users?.[id];
+    const combined = !!(bundle && user && plan.bundlePeer === id && plan.mode === "mesh");
+    const pc = new RTCPeerConnection({iceServers, ...(combined && {bundlePolicy:"max-bundle"})});
+    const candidates = candidateQueue(pc);
+    let generation = 0;
+    const peer = {id, pc, queue: Promise.resolve(), quality: {}, attempts: 0};
     peers.set(id, peer);
     const alive = () => !closed && peers.get(id) === peer;
     const caller = plan.id < id;
-    const signal = data => { if (alive()) send({type: "signal", to: id, ...data}); };
+    const signal = data => { if (alive()) send({type: "signal", to: id, generation, ...data}); };
     const track = graph ? graph.track(id) : microphone;
     const sender = pc.addTrack(track, new MediaStream([track]));
     peer.sender = sender;
+    if (combined) {
+      // The offerer reserves camera, display and two single-hop slots. The
+      // answerer uses those same transceivers after applying the offer.
+      if (caller) for (let i = 0; i < 4; i++) pc.addTransceiver("video", {direction:"sendrecv"});
+      peer.detach = bundle(user, pc);
+    }
     const enqueue = job => {
       peer.queue = peer.queue.then(async () => { if (alive()) await job(); })
         .catch(() => { if (alive()) status("音频协商失败，请重新入会"); });
     };
     const offer = restart => enqueue(async () => {
+      if (offline) return;
+      generation++;
       await pc.setLocalDescription(await pc.createOffer({iceRestart: restart}));
       signal({sdp: pc.localDescription});
     });
-    pc.onicecandidate = ({candidate}) => { if (candidate) signal({ice: candidate}); };
+    pc.onicecandidate = ({candidate}) => { if (candidate) signal({ice: wireIce(candidate)}); };
     pc.ontrack = ({track}) => {
       if (!alive() || track.kind !== "audio") return;
       peer.source?.disconnect();
@@ -170,10 +188,11 @@ export function join({context, microphone, monitor, module, consent, token, noti
     };
     // Only one end makes offers. The other end can request an ICE restart
     // after a network change, without disrupting its healthy neighbors.
-    const connected = () => pc.connectionState === "connected" &&
+    const connected = peer.connected = () => (pc.connectionState === "connected" ||
+      (!pc.connectionState && ["connected","completed"].includes(pc.iceConnectionState))) &&
       !["disconnected","failed"].includes(pc.iceConnectionState);
     const retry = () => {
-      if (!alive() || connected()) return;
+      if (!alive() || offline || connected()) return;
       if (peer.attempts++ === 0) {
         offer(true);
         peer.retry = setTimeout(retry, 5000);
@@ -183,7 +202,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
       }
     };
     peer.recover = (requested = false) => {
-      if (!alive() || (!requested && connected()) || (peer.nextRetry ?? 0) > performance.now()) return;
+      if (!alive() || offline || (!requested && connected()) || (peer.nextRetry ?? 0) > performance.now()) return;
       peer.nextRetry = performance.now() + 4000;
       if (!caller) { send({type:"retry",to:id}); return; }
       clearTimeout(peer.initial);
@@ -209,19 +228,29 @@ export function join({context, microphone, monitor, module, consent, token, noti
       }
       status();
     };
-    peer.receive = ({sdp, ice}) => enqueue(async () => {
+    peer.receive = ({sdp, ice, generation: incoming}) => enqueue(async () => {
+      if (incoming !== undefined && (!Number.isSafeInteger(incoming) || incoming < generation)) return;
       if (/\btyp\s+relay\b/i.test(sdp?.sdp ?? "") || /\btyp\s+relay\b/i.test(ice?.candidate ?? "")) return;
       if (sdp) {
         if (sdp.type !== (caller ? "answer" : "offer")) return;
+        if (caller && (pc.signalingState !== "have-local-offer" ||
+            (incoming !== undefined && incoming !== generation))) return;
+        if (!caller && incoming !== undefined && incoming === generation && pc.remoteDescription) return;
+        if (!caller) generation = incoming ?? 0;
         await pc.setRemoteDescription(sdp);
-        for (const c of peer.early.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+        if (!alive()) return;
+        await candidates.applied(incoming ?? 0);
         if (!caller) {
+          if (combined) {
+            for (const slot of pc.getTransceivers()) {
+              if (slot.receiver.track.kind === "video") slot.direction = "sendrecv";
+            }
+          }
           await pc.setLocalDescription(await pc.createAnswer());
           signal({sdp: pc.localDescription});
         }
       } else if (ice) {
-        if (pc.remoteDescription) await pc.addIceCandidate(ice).catch(() => {});
-        else if (peer.early.length < 64) peer.early.push(ice);
+        await candidates.add(ice, incoming ?? 0);
       }
     });
     if (caller) {
@@ -244,6 +273,9 @@ export function join({context, microphone, monitor, module, consent, token, noti
     // Mesh seats keep existing connections. Rebuild group buses together
     // on an epoch change so that an old mix cannot leak into a new group.
     if (plan && next.revision < plan.revision) return;
+    clearTimeout(hold);
+    const resumed = offline;
+    offline = false;
     if (next.mode === "mesh" && plan?.mode === "mesh" && plan.revision === next.revision) {
       if (previous) activate();
       for (const peer of peers.values()) if (!next.local.includes(peer.id)) drop(peer);
@@ -277,7 +309,10 @@ export function join({context, microphone, monitor, module, consent, token, noti
       micSource = source(microphone);
       graph.wire(plan.id, micSource);
     }
-    for (const id of [...plan.local, ...plan.buses]) if (!peers.has(id)) link(id);
+    for (const id of [...plan.local, ...plan.buses]) {
+      if (!peers.has(id)) link(id);
+      else if (resumed && !peers.get(id).connected()) peers.get(id).recover();
+    }
     status();
   }
 
@@ -296,6 +331,21 @@ export function join({context, microphone, monitor, module, consent, token, noti
       if (fresh) peer.feedback = remote.timestamp;
       if (fresh || rtt != null) onVoicePressure(user, Math.max(rtt ?? 0, fresh ? remote.roundTripTime ?? 0 : 0),
         fresh ? remote.fractionLost : undefined);
+    }
+    const packets = inbound?.packetsReceived ?? 0;
+    const receiving = packets > (peer.lastPackets ?? 0);
+    peer.lastPackets = packets;
+    if (!!peer.receiving !== receiving) {
+      peer.receiving = receiving;
+      status();
+    }
+    // ICE can remain connected after a network change even when RTP is
+    // black-holed. The source emits digital silence for a muted seat.
+    peer.dry = !receiving && peer.connected() && !offline && context.state === "running"
+      ? (peer.dry ?? 0) + 1 : 0;
+    if (peer.dry >= 3 && (peer.nextProbe ?? 0) <= performance.now()) {
+      peer.nextProbe = performance.now() + 15000;
+      peer.recover(true);
     }
     if (!inbound) return;
     peer.quality = adapt(peer.quality, {received: inbound.packetsReceived, lost: inbound.packetsLost,
@@ -319,17 +369,37 @@ export function join({context, microphone, monitor, module, consent, token, noti
     } finally { sampling = false; }
   }, 2000);
 
-  // Media links are scoped to the currently authenticated signaling socket.
+  // Only an already established direct path survives a short control outage.
+  // Repeated reconnect attempts must not renew the grace period.
   function suspend() {
-    if (closed) return;
-    clear();
-    plan = null;
-    status("本机语音连接已暂停，正在重新连接");
+    if (closed || offline) return;
+    offline = true;
+    const expire = () => {
+      clear();
+      plan = null;
+      if (signaling) resumeId = crypto.randomUUID();
+      status("本机语音连接已暂停，正在重新连接");
+    };
+    if (plan?.mode === "mesh" && !previous && [...peers.values()].some(p => p.connected())) {
+      hold = setTimeout(expire, 8000);
+    } else expire();
   }
-  const ready = () => send({type: "join", consent, volunteer: Boolean(module), handoff:true, health:capacity});
+  function ready() {
+    if (closed) return;
+    const packet = {type: "join", consent, volunteer: Boolean(module), handoff:true, health:capacity,
+      ...(signaling && {resumeId, bundle: !!bundle})};
+    if (signaling) signaling(packet);
+    else send(packet);
+  }
   function receive(msg) {
     if (closed) return;
     if (msg.type === "plan") {
+      // A gateway restart may reset the room counter. Drop the stale local
+      // graph if this authenticated rejoin got a different seat or revision.
+      if (offline && plan && (msg.id !== plan.id || msg.revision !== plan.revision)) {
+        clear();
+        plan = null;
+      }
       try { configure(msg); } catch (err) { stop(err.message); }
     } else if (msg.type === "signal" && plan?.revision === msg.revision) peers.get(msg.from)?.receive(msg);
     else if (msg.type === "activate" && plan?.revision === msg.revision && primed) activate();
@@ -346,6 +416,6 @@ export function join({context, microphone, monitor, module, consent, token, noti
     socket.onmessage = event => receive(JSON.parse(event.data));
     socket.onclose = () => stop("信令已断开，请重新入会");
   }
-  function retry() { for (const peer of peers.values()) peer.recover(); }
+  function retry() { for (const peer of peers.values()) peer.recover(peer.dry >= 2); }
   return {ready, suspend, receive, retry, leave: () => stop(), mute: muted => { microphone.enabled = !muted; }};
 }

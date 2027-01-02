@@ -5,12 +5,15 @@ import { directIceServers } from "@/lib/workspace-messaging/meeting-distributed-
 vi.mock("@/lib/workspace-messaging/webrtc-voice-mesh", () => ({
   resolveDefaultIceServers: () => [
     { urls: "turns:test.example.org", username: "ignore" },
+    { urls: ["stun:[2001:db8::1]:3478", "stun:[:::1]", "stun:192.0.2.1:3478"] },
     { urls: ["stun:bad:67000", "stun:ok.example.org:3478", "turn:bad.example.org"], credential: "ignore" },
   ],
 }));
 
 it("never imports mixed TURN credentials or invalid ports into device meetings", () => {
-  expect(directIceServers()).toEqual([{ urls: "stun:ok.example.org:3478" }]);
+  expect(directIceServers()).toEqual([
+    { urls: "stun:ok.example.org:3478" }, { urls: "stun:[2001:db8::1]:3478" }, { urls: "stun:192.0.2.1:3478" },
+  ]);
 });
 
 const link = (id: string, volunteer = false): ShareLink => ({

@@ -540,7 +540,7 @@ export function Stage({
                 </button>}
                 {session.distributedVoice && <span data-testid="voice-route" role="status">
                   {visuals && "分布式视频 · "}{media.voiceStatus?.role === "desk" ? "本机正在混音" : media.voiceStatus?.role === "leaf"
-                    ? "分组语音" : media.voiceStatus?.role === "mesh" ? "语音直连" : "分布式语音"}
+                    ? "分组语音" : media.voiceStatus?.receiving ? "语音直连" : "分布式语音"}
                 </span>}
                 <b title={session.title}>{session.title}</b>
                 {host && <RenameButton open={() => setDialog("rename")} />}
@@ -606,10 +606,12 @@ export function Stage({
                 {error && (
                   <div className="mp-status" role="alert">
                     {error}{" "}
-                    {session.distributedVoice && media.voiceStatus?.error && connected && (
+                    {session.distributedVoice && (media.voiceStatus?.error || call.serviceReconnecting || !connected) && (
                       <button type="button" disabled={now < retryAt} onClick={() => {
                         setRetryAt(Date.now() + 5000);
-                        call.media.retryConnections();
+                        if (call.serviceReconnecting) call.retryService();
+                        else if (!connected) client.reconnectNow();
+                        if (media.voiceStatus?.error || media.allPeersInterrupted) call.media.retryConnections();
                       }}>{now < retryAt ? "正在重试…" : "重新连接"}</button>
                     )}
                     {session.avatarV2 && (!connected || call.serviceReconnecting || mediaInterrupted) && (
