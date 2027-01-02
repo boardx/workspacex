@@ -213,3 +213,189 @@ def test_audio_callback_through_native_graph_preserves_credit_boundary(monkeypat
         assert requests[0].url.path.endswith("/audio-transcribe")
     finally:
         adapter._client.close()
+
+
+@pytest.mark.parametrize(
+    "label,args,status,expected_snippet,should_dispatch",
+    [
+        (
+            "egress_denied_403",
+            {"query": "考证 规范", "mode": "free-multi-engine"},
+            403,
+            "not allowed to fetch from the web",
+            True,
+        ),
+        (
+            "gateway_400",
+            {"query": "考证 规范", "mode": "free-multi-engine"},
+            400,
+            "rejected this request as invalid",
+            True,
+        ),
+        (
+            "unsupported_time_range",
+            {"query": "考证 规范", "mode": "free-multi-engine", "timeRange": "year"},
+            200,
+            "Invalid arguments for web_search",
+            False,
+        ),
+    ],
+)
+def test_non_retryable_web_errors_return_error_tool_message_instead_of_crashing_native_graph(
+    monkeypatch, label, args, status, expected_snippet, should_dispatch
+):
+    """#8935 反证：web_search 抛 StandardWebError(retryable=False) 时既不自动重放，
+    也不得穿透 _ReportToolOutcomeFailures 掀翻整张图造成 tool_call_unresolved。"""
+    import asyncio
+    import httpx
+    from deep_agent_service import standard_web_tools as web
+    from deep_agent_service.native_graph import _never_retry, _tool_outcome_errors
+    from deep_agent_service.standard_aidt_tools import StandardAidtError
+
+    assert web.StandardWebError in _tool_outcome_errors()
+    assert web.StandardWebError not in _never_retry()
+    assert StandardAidtError in _never_retry()
+    assert StandardAidtError in _tool_outcome_errors()
+
+    dispatched = []
+
+    def respond(request):
+        if request.url.path.endswith("/interjections/poll"):
+            return httpx.Response(200, json={"interjections": [], "cancelRequested": False, "pauseRequested": False})
+        dispatched.append(request)
+        return httpx.Response(status, text="refused")
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(
+        web.httpx,
+        "AsyncClient",
+        lambda **kwargs: original(transport=httpx.MockTransport(respond), **kwargs),
+    )
+
+    adapter = sandbox()
+    try:
+        graph = create_native_graph(
+            model(
+                AIMessage(content="", tool_calls=[{"id": f"web-{label}", "name": "web_search", "args": args}]),
+                AIMessage(content="收到搜索工具错误，改用现有逐字稿材料作答。"),
+            ),
+            sandbox=adapter,
+            pinned_skills=[],
+            tool_authority=FakeAuthority(),
+            interrupt_on={},
+            tools=web.standard_web_tools(),
+        )
+        result = asyncio.run(
+            graph.ainvoke(
+                {"messages": [{"role": "user", "content": "search"}]},
+                {
+                    "configurable": {
+                        "disable_task_auto_classify": True,
+                        "run_control_callback": {
+                            "base_url": "http://gateway",
+                            "key": "k",
+                            "org_id": "o",
+                            "run_id": "r",
+                            "attempt_id": "a",
+                            "lease_epoch": 1,
+                        },
+                    }
+                },
+            )
+        )
+        tool_messages = [m for m in result["messages"] if isinstance(m, ToolMessage) and m.tool_call_id == f"web-{label}"]
+        assert len(tool_messages) == 1, f"{label} 必须返回一条 error ToolMessage 而不是整图崩溃"
+        assert tool_messages[0].status == "error"
+        assert expected_snippet in str(tool_messages[0].content)
+        assert len(dispatched) == (1 if should_dispatch else 0)
+        assert result["messages"][-1].content == "收到搜索工具错误，改用现有逐字稿材料作答。"
+    finally:
+        adapter._client.close()
+
+
+def test_web_search_strips_optional_null_args_and_normalizes_domain_urls(monkeypatch):
+    """#8935：模型传入 domains/limit/timeRange=None 或 URL 形态 domain 时，应在本地归一化后正常派发。"""
+    import asyncio
+    import json
+    import httpx
+    from deep_agent_service import standard_web_tools as web
+
+    seen_payloads = []
+    valid_output = {
+        "results": [],
+        "truncated": False,
+        "provider": "builtin-free",
+        "candidateLimit": 5,
+        "domainFilter": "post-filter-provider-candidates",
+        "contentKind": "search-snippet",
+    }
+
+    def respond(request):
+        if request.url.path.endswith("/interjections/poll"):
+            return httpx.Response(200, json={"interjections": [], "cancelRequested": False, "pauseRequested": False})
+        seen_payloads.append(json.loads(request.content))
+        return httpx.Response(200, stream=httpx.ByteStream(json.dumps(valid_output).encode("utf-8")))
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(
+        web.httpx,
+        "AsyncClient",
+        lambda **kwargs: original(transport=httpx.MockTransport(respond), **kwargs),
+    )
+
+    adapter = sandbox()
+    try:
+        graph = create_native_graph(
+            model(
+                AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "id": "web-nulls",
+                            "name": "web_search",
+                            "args": {
+                                "query": "职业资格证 规范",
+                                "mode": "free-multi-engine",
+                                "domains": ["https://WWW.Mohrss.gov.cn/"],
+                                "limit": None,
+                                "timeRange": None,
+                            },
+                        }
+                    ],
+                ),
+                AIMessage(content="搜索完成"),
+            ),
+            sandbox=adapter,
+            pinned_skills=[],
+            tool_authority=FakeAuthority(),
+            interrupt_on={},
+            tools=web.standard_web_tools(),
+        )
+        result = asyncio.run(
+            graph.ainvoke(
+                {"messages": [{"role": "user", "content": "search"}]},
+                {
+                    "configurable": {
+                        "disable_task_auto_classify": True,
+                        "run_control_callback": {
+                            "base_url": "http://gateway",
+                            "key": "k",
+                            "org_id": "o",
+                            "run_id": "r",
+                            "attempt_id": "a",
+                            "lease_epoch": 1,
+                        },
+                    }
+                },
+            )
+        )
+        assert len(seen_payloads) == 1
+        assert seen_payloads[0]["toolArgs"] == {
+            "query": "职业资格证 规范",
+            "mode": "free-multi-engine",
+            "domains": ["www.mohrss.gov.cn"],
+        }
+        tool_messages = [m for m in result["messages"] if isinstance(m, ToolMessage) and m.tool_call_id == "web-nulls"]
+        assert len(tool_messages) == 1 and tool_messages[0].status == "success"
+    finally:
+        adapter._client.close()

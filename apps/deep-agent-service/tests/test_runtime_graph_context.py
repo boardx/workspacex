@@ -106,7 +106,10 @@ def test_http_snapshot_exception_still_closes_context():
         app = create_app(runtime)
         app.state.runtime = runtime
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://local") as client:
-            assert (await client.get("/threads/t/state")).status_code == 404
+            response = await client.get("/threads/t/state")
+            assert response.status_code == 500
+            assert response.json() == {"detail": "state_unavailable: RuntimeError"}
+            assert (await client.get("/threads/missing/state")).status_code == 404
         assert session.entered == session.exited == 1
     asyncio.run(exercise())
 

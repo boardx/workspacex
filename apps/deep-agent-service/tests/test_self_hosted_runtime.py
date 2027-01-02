@@ -464,3 +464,50 @@ def test_credit_projection_requires_real_type_and_only_decodes_allowlisted_durab
     assert public_run_error(encoded) == {'error': 'CreditRuntimeUsageError', 'message': 'credit_required'}
     invalid = json.dumps({'error': 'ValueError', 'message': 'credit_required'})
     assert public_run_error(invalid) == invalid
+
+
+@pytest.mark.anyio
+async def test_errored_native_run_persists_snapshot_projection_without_reloading_closed_session():
+    """#8935：原生图以异常终止并释放 active_graph 后，GET /threads/:id/state 应直接消费持久化的
+    NATIVE_SNAPSHOT_EVENT，而不是二次调用 graph_loader 重挂载已关闭的沙箱会话。"""
+    from contextlib import asynccontextmanager
+    from deep_agent_service.native_factory import native_config_key
+
+    loads, closed = [], []
+
+    class ErroredNativeGraph(FakeGraph):
+        def __init__(self):
+            self.values = {'messages': [{'type': 'ai', 'content': '', 'tool_calls': [{'id': 'tc-1', 'name': 'execute', 'args': {}}]}]}
+
+        async def astream(self, payload, config, stream_mode):
+            if False:
+                yield
+            raise RuntimeError('invariant failure')
+
+    @asynccontextmanager
+    async def loader(*_):
+        if loads:
+            raise AssertionError('terminal state read after native error must not reload native session')
+        loads.append(1)
+        try:
+            yield ErroredNativeGraph()
+        finally:
+            closed.append(True)
+
+    runtime = Runtime(MemoryLedger(), loader)
+    app = create_app(runtime)
+    config = {'configurable': {native_config_key(): {'bindingId': '12345678-1234-4234-8234-123456789012', 'profile': 'native-v1', 'policy': 'native-v1'}}}
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://runtime') as client:
+            await client.post('/threads', json={'thread_id': 'errored-native'})
+            created = await client.post('/threads/errored-native/runs', json={'input': {}, 'config': config})
+            run_id = created.json()['run_id']
+            await asyncio.gather(*list(runtime.tasks.values()))
+            assert closed == [True]
+            assert runtime.active_graph(run_id) is None
+            run = (await client.get(f'/threads/errored-native/runs/{run_id}')).json()
+            assert run['status'] == 'error'
+            state = await client.get('/threads/errored-native/state')
+            assert state.status_code == 200
+            assert len(state.json()['values']['messages']) == 1
+            assert len(loads) == 1

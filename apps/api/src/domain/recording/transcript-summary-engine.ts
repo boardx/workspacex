@@ -54,7 +54,7 @@ export function formatTimestampLabel(ms: number): string {
   return hrs > 0 ? `[${pad(hrs)}:${pad(mins)}:${pad(secs)}]` : `[${pad(mins)}:${pad(secs)}]`;
 }
 
-const TS_PREFIX_RE = /^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*(.*)$/;
+const TS_PREFIX_RE = /^\[(\d{1,4}:\d{2}(?::\d{2})?)\]\s*(.*)$/;
 const NON_SPEAKER_LABEL_RE =
   /^(?:https?|decision|decided|agreed|action|action item|todo|next step|risk|blocker|concern|pain point|issue|dependency|assumption|question|结论|决策|决议|待办|行动项|风险|风险提示|阻塞|当前阻塞问题|外部依赖|前提假设|痛点|问题)(?:\s*[（(][^）)]*[）)])?$/i;
 const SPEAKER_RE = /^([A-Za-z0-9\u4e00-\u9fa5][A-Za-z0-9\u4e00-\u9fa5 .·_'()（）/-]{0,36}?)[:：]\s*(.+)$/;

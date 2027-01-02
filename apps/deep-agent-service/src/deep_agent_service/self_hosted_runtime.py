@@ -11,7 +11,7 @@ import json
 import logging
 import os
 import time
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, suppress
 from dataclasses import asdict, dataclass, is_dataclass
 from functools import lru_cache
 from datetime import datetime, timezone
@@ -425,6 +425,10 @@ class Runtime:
             return
         except Exception as error:
             log_private_run_failure(logging.getLogger(__name__), error, run_id)
+            if is_native_config(config):
+                with suppress(Exception):
+                    snapshot = await graph.aget_state(config)
+                    await self.ledger.append_event(run_id, NATIVE_SNAPSHOT_EVENT, snapshot_projection(snapshot))
             failure = credit_failure_projection(error)
             # Durable polling and replaying SSE expose the same safe failure after restart.
             await self.ledger.update_run(run_id, "error", json.dumps(failure) if failure else type(error).__name__)

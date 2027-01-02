@@ -158,8 +158,8 @@ export function normalizeFinalizedSegments(input: {
 
   const parsedLines = parseTranscriptSegments(trimmed);
   const rawTotalChars = parsedLines.reduce((acc, s) => acc + s.charCount, 0);
-  // Guard against multi-day wall-clock `durationMs` on resumed sessions (e.g. 25 days = 2.2e9 ms)
-  const maxPlausibleSpokenMs = Math.max(14_400_000, rawTotalChars * 2_500);
+  // Guard against multi-day wall-clock `durationMs` on resumed sessions (#8852, #8935: 5m floor, ~40 chars/min, 4h ceiling)
+  const maxPlausibleSpokenMs = Math.min(14_400_000, Math.max(300_000, rawTotalChars * 1_500));
   const totalDuration =
     input.durationMs && input.durationMs > 0 && input.durationMs <= maxPlausibleSpokenMs
       ? input.durationMs
@@ -199,8 +199,10 @@ export function normalizeFinalizedSegments(input: {
     }
   }
 
+  const maxExplicitTs = parsedLines.reduce((max, s) => Math.max(max, s.timestampMs), 0);
+  const implausibleExplicitTs = maxExplicitTs > maxPlausibleSpokenMs;
   const fallbackStepMs =
-    parsedLines.every((s) => s.timestampMs === 0) && parsedLines.length > 1
+    (parsedLines.every((s) => s.timestampMs === 0) || implausibleExplicitTs) && parsedLines.length > 1
       ? Math.max(
           5_000,
           Math.floor((totalDuration > 0 ? totalDuration : parsedLines.length * 15_000) / parsedLines.length),
@@ -208,8 +210,9 @@ export function normalizeFinalizedSegments(input: {
       : 0;
 
   const contractSegments: ContractSegment[] = parsedLines.map((seg, idx) => {
-    const startMs = seg.timestampMs > 0 ? seg.timestampMs : idx * fallbackStepMs;
-    const nextStart = parsedLines[idx + 1]?.timestampMs;
+    const validExplicit = seg.timestampMs > 0 && !implausibleExplicitTs;
+    const startMs = validExplicit ? seg.timestampMs : idx * fallbackStepMs;
+    const nextStart = !implausibleExplicitTs ? parsedLines[idx + 1]?.timestampMs : undefined;
     const endMs =
       nextStart && nextStart > startMs
         ? nextStart
