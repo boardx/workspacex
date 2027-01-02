@@ -226,6 +226,8 @@ export interface KnowledgeReadPort {
   personalClaimOrigins(orgId: OrgId, userId: string): Promise<readonly {
     readonly threadId: string; readonly origin: Guarded<PersonalClaimOriginRow>;
   }[]>;
+  /** PB07 (#8937)：大脑页顶部三道抽取开关与向量/图索引实时状态（按本人个人空间 guard ref 守卫）。 */
+  memoryPipelineStatus?(orgId: OrgId, userId: string): Promise<Guarded<KG.KgMemoryPipelineStatus>>;
 }
 
 export type PersonalKnowledgeData = Omit<z.infer<typeof KG.knowledgeGraph.getPersonalKnowledge.out>, "scope">;

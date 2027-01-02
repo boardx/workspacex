@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isScopeOpen, ORGANIZATION_BRAIN_HREF, sessionTotals } from "@/lib/brain-view";
 import type { PersonalKnowledge } from "@/lib/knowledge-graph-api";
+import type { KgMemoryPipelineStatus } from "@repo/contracts/chat-knowledge-graph";
+import { Badge } from "@/components/ui/badge";
 import { useEdition } from "@/lib/edition";
 import { AboutMe } from "./about-me";
 import { ConsolidationHistory } from "./consolidation-history";
@@ -65,6 +67,72 @@ export function BrainScreen({
       openWeeklyBrief={openWeeklyBrief}
       orgId={session.currentOrgId}
     />
+  );
+}
+
+function BrainMemoryPipelineStatus({
+  status,
+  locale,
+}: {
+  status: KgMemoryPipelineStatus;
+  locale: string;
+}) {
+  const isZh = locale === "zh-CN";
+  const ext = status.extraction;
+  const vec = status.vector;
+  const extReason = !ext.providerConfigured
+    ? (isZh ? "模型提供方未配置" : "Provider not configured")
+    : !ext.deploymentEnabled
+      ? (isZh ? "部署开关已关闭" : "Deployment switch disabled")
+      : !ext.orgEnabled
+        ? (isZh ? "组织开关已关闭" : "Organization switch disabled")
+        : (isZh ? "抽取已开启" : "Extraction active");
+
+  return (
+    <section
+      aria-label={isZh ? "记忆处理与索引状态" : "Memory pipeline & index status"}
+      data-testid="brain-memory-pipeline-status"
+      className="flex flex-wrap items-center gap-2 rounded-card border border-border-subtle bg-card px-3 py-2 text-12"
+    >
+      <div className="flex flex-wrap items-center gap-1.5" data-testid="brain-extraction-status">
+        <Badge tone={ext.active ? "ai" : "warning"}>
+          {extReason}
+        </Badge>
+        {ext.modelId ? (
+          <span className="text-muted-foreground">{ext.modelId}</span>
+        ) : null}
+      </div>
+      <span aria-hidden className="text-muted-foreground">·</span>
+      <div className="flex flex-wrap items-center gap-1.5" data-testid="brain-vector-status">
+        {vec.configured && vec.model ? (
+          <span className="text-background-foreground">
+            {isZh
+              ? `向量索引：${vec.model}（${vec.modelVersion ?? "default"} · ${String(vec.dims ?? "—")} 维 · 已索引 ${String(vec.indexedClaims)} 条${vec.pendingOutbox > 0 ? ` · 待处理 ${String(vec.pendingOutbox)} 条` : ""}）`
+              : `Vector index: ${vec.model} (${vec.modelVersion ?? "default"} · ${String(vec.dims ?? "—")}d · ${String(vec.indexedClaims)} indexed)`}
+          </span>
+        ) : (
+          <span className="text-warning">
+            {isZh ? "仅文字检索（向量索引未启用）" : "Text search only (vector index disabled)"}
+          </span>
+        )}
+      </div>
+      <span aria-hidden className="text-muted-foreground">·</span>
+      <div className="flex flex-wrap items-center gap-1.5" data-testid="brain-graph-status">
+        <span className={status.graph.available ? "text-background-foreground" : "text-muted-foreground"}>
+          {status.graph.available
+            ? (isZh ? "图检索可用" : "Graph search available")
+            : (isZh ? "图检索不可用" : "Graph search unavailable")}
+        </span>
+      </div>
+      {!status.cloudFallbackAllowed ? (
+        <>
+          <span aria-hidden className="text-muted-foreground">·</span>
+          <Badge tone="neutral" data-testid="brain-cloud-fallback-status">
+            {isZh ? "已禁云端回退" : "No cloud fallback"}
+          </Badge>
+        </>
+      ) : null}
+    </section>
   );
 }
 
@@ -131,6 +199,10 @@ export function BrainView({
       ) : null}
 
       {state.status === "ready" ? (
+        <>
+        {state.overview.pipelineStatus ? (
+          <BrainMemoryPipelineStatus status={state.overview.pipelineStatus} locale={locale} />
+        ) : null}
         <Tabs value={tab} onValueChange={setTab} className="flex flex-col gap-4">
           <TabsList data-testid="brain-tabs">
             <TabsTrigger value="personal" data-testid="brain-tab-personal">
@@ -212,6 +284,7 @@ export function BrainView({
             </TabsContent>
           ) : null}
         </Tabs>
+        </>
       ) : null}
     </div>
   );

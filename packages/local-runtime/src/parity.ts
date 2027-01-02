@@ -255,6 +255,26 @@ export const LOCAL_ENV_PARITY: readonly ParityGroup[] = [
       "本地用户服务不能继承父进程的验收开关；不设时沿用正常回忆策略。专用 seed runner 仍可显式传入。",
     names: ["KG_EVAL_FIXTURE", "KG_EVAL_RECALL_MODE"],
   },
+  {
+    status: "unavailable-locally",
+    reason:
+      "阿里云邮件推送（DirectMail）仅供云端事务邮件使用，本地版零出网且不配置外部发信凭据；" +
+      "缺失时发信端口保持未配置状态，本地工作区免邮件验证码即可离线使用。",
+    names: [
+      "MAIL_PROVIDER",
+      "ALIBABA_CLOUD_ACCESS_KEY_ID",
+      "ALIBABA_CLOUD_ACCESS_KEY_SECRET",
+      "ALIYUN_DM_ACCESS_KEY_ID",
+      "ALIYUN_DM_ACCESS_KEY_SECRET",
+      "ALIYUN_DM_ACCOUNT_NAME",
+      "ALIYUN_DM_ADDRESS_TYPE",
+      "ALIYUN_DM_API_BASE_URL",
+      "ALIYUN_DM_FROM_ALIAS",
+      "ALIYUN_DM_REGION_ID",
+      "ALIYUN_DM_REPLY_TO_ADDRESS",
+      "ALIYUN_DM_TAG_NAME",
+    ],
+  },
 ];
 
 /** Lookup map of `name -> disposition`. Duplicate names are caught by `parityDuplicates`. */

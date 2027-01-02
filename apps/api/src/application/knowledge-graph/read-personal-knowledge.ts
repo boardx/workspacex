@@ -123,5 +123,12 @@ export async function getBrainOverview(deps: KnowledgeReadDeps, input: Viewer): 
     if (r === null) continue;
     personalOrigins.push({ ...r.row, threadTitle: r.title });
   }
+  if (deps.knowledge.memoryPipelineStatus !== undefined) {
+    const guardedStatus = await deps.knowledge.memoryPipelineStatus(input.orgId, input.userId);
+    const disclosed = discloseDecided(guardedStatus, await decidePersonalSpace(deps, input, guardedStatus));
+    if (isDisclosed(disclosed)) {
+      return { threads, personalOrigins, pipelineStatus: disclosed.payload };
+    }
+  }
   return { threads, personalOrigins };
 }

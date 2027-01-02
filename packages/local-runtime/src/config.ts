@@ -99,6 +99,10 @@ export function preferredChatModel(input: {
 export const MLX_SUFFIX = "-mlx";
 /** Ollama embedding model used by the deep-agent retrieval endpoints (`/v1/embeddings`). */
 export const DEFAULT_EMBEDDING_MODEL = "qwen3-embedding:0.6b";
+/** Verified output dimensions of `qwen3-embedding:0.6b` on Ollama (`<= 2000` pgvector HNSW limit). */
+export const DEFAULT_EMBEDDING_DIMS = 1024;
+/** Local vector recall deadline (ms) allowing cold/warm Ollama embedding + HNSW query without dropping to text-only. */
+export const LOCAL_KG_VECTOR_RECALL_TIMEOUT_MS = 3000;
 
 export const LOCAL_ADMIN_EMAIL = "me@local.workspacex";
 export const LOCAL_ADMIN_NAME = "本地用户";
@@ -314,6 +318,8 @@ export function modelEnv(c: LocalConfig): Env {
     KERNEL_MODEL_BAILIAN_EXTENSIONS: "0",
     KERNEL_EMBEDDING_MODEL_ID: c.embeddingModel,
     KERNEL_EMBEDDING_MODEL_VERSION: "local-1",
+    KERNEL_EMBEDDING_DIMS: String(DEFAULT_EMBEDDING_DIMS),
+    KG_VECTOR_RECALL_TIMEOUT_MS: String(LOCAL_KG_VECTOR_RECALL_TIMEOUT_MS),
     KERNEL_RERANK_MODEL_ID: c.chatModel,
     KERNEL_RERANK_MODEL_VERSION: "local-1",
     // personal-local organizations (F16) probe this native Ollama endpoint; must be loopback.

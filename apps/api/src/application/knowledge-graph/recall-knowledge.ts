@@ -72,6 +72,14 @@ export async function recallThreadKnowledge(
  */
 export const KG_VECTOR_RECALL_TIMEOUT_MS = 1200;
 
+export function readVectorRecallTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = (env.KG_VECTOR_RECALL_TIMEOUT_MS ?? "").trim();
+  if (!raw) return KG_VECTOR_RECALL_TIMEOUT_MS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 100) return KG_VECTOR_RECALL_TIMEOUT_MS;
+  return Math.min(15_000, Math.floor(parsed));
+}
+
 /**
  * S9（#4366）向量通道：没实现 / 没配置 ⇒ undefined（未启用，不提醒）；成功 ⇒ 命中；失败或超时 ⇒ null（故障，降级）。
  * 失败只记固定形状的原因码，不记问题原文。
@@ -85,9 +93,10 @@ async function vectorChannel(
   if (port.vectorNeighbors === undefined) return undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let settled = false;
+  const timeoutMs = readVectorRecallTimeoutMs();
   // 时限从候选集读完算起（向量通道比字面 / 图多出来的等待不超过它）；读候选集本身的时间不算在向量头上。
   const timeout = claimIds.then(() => new Promise<never>((_, reject) => {
-    if (!settled) timer = setTimeout(() => reject(new Error("kg_vector_recall_timeout")), KG_VECTOR_RECALL_TIMEOUT_MS);
+    if (!settled) timer = setTimeout(() => reject(new Error("kg_vector_recall_timeout")), timeoutMs);
   }));
   timeout.catch(() => undefined);
   try {
