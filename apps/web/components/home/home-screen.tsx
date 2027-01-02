@@ -5,7 +5,7 @@ import { describeHomeConfigFailure } from "@/lib/home-config-failure";
 import * as React from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, CalendarClock } from "lucide-react";
 import { useSession } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { getHomeConfig, type HomeConfig } from "@/lib/live-home-config";
@@ -55,7 +55,7 @@ export function HomeView({
   displayName: string | null;
   useDefaultBannerCopy?: boolean;
 }): JSX.Element {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [hasSkillError, setHasSkillError] = React.useState(false);
   const showRecent = c.sections.recentWork;
   const showTasks = c.sections.currentTasks;
@@ -105,8 +105,16 @@ export function HomeView({
         >
           {greeting}
         </h1>
-        {headerQuickActions.length > 0 ? (
+        {headerQuickActions.length > 0 || orgId !== null ? (
           <div className="flex flex-wrap items-center gap-2" data-testid="home-header-actions">
+            {orgId !== null ? (
+              <Button asChild variant="outline" size="md" className="border-control-outline">
+                <Link href="/brain?tab=my-projects&brief=1" data-testid="home-prepare-weekly-btn">
+                  <CalendarClock aria-hidden="true" className="h-4 w-4 text-brand-ink" />
+                  <span>{locale === "zh-CN" ? "准备周会" : "Prepare Weekly"}</span>
+                </Link>
+              </Button>
+            ) : null}
             {headerQuickActions.map(({ key, item }) => {
               const Icon = item.icon;
               return (

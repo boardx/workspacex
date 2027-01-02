@@ -24,7 +24,19 @@
  * 本文件（F13），不为了让按钮"看起来能点"先造一个调不通的调用。
  */
 import type { z } from "zod";
-import { knowledgeGraph, KgErrorCode, type KgHumanAction } from "@repo/contracts/chat-knowledge-graph";
+import {
+  knowledgeGraph,
+  KgErrorCode,
+  KgPersonalProjectScope,
+  SetPersonalProjectScopeInput,
+  BuildPersonalProjectBriefIn,
+  BuildPersonalProjectBriefOut,
+  type KgHumanAction,
+  type KgPersonalProjectScope as PersonalProjectScopeData,
+  type SetPersonalProjectScopeInput as SetPersonalProjectScopePayload,
+  type BuildPersonalProjectBriefIn as PersonalProjectBriefInput,
+  type BuildPersonalProjectBriefOut as PersonalProjectBriefOutput,
+} from "@repo/contracts/chat-knowledge-graph";
 import { ApiError, apiRequest } from "@/lib/api-client";
 
 export type ThreadKnowledge = z.infer<typeof knowledgeGraph.getThreadKnowledge.out>;
@@ -419,4 +431,39 @@ export function correctCitation(
 /** 本人的引用纠正率（质量信号）。 */
 export function fetchCitationMetrics(signal?: AbortSignal): Promise<CitationMetrics> {
   return getParsed("/knowledge-graph/me/citation-metrics", knowledgeGraph.getCitationMetrics.out, signal);
+}
+
+/* ── PB13 / PB16 / PB17：本人授权项目范围与周会准备卡简报 ────────────────────────── */
+
+export type {
+  PersonalProjectScopeData,
+  SetPersonalProjectScopePayload,
+  PersonalProjectBriefInput,
+  PersonalProjectBriefOutput,
+};
+
+export function fetchPersonalProjectScope(signal?: AbortSignal): Promise<PersonalProjectScopeData> {
+  return getParsed("/knowledge-graph/personal/project-scope", KgPersonalProjectScope, signal);
+}
+
+export function updatePersonalProjectScope(
+  payload: SetPersonalProjectScopePayload,
+  signal?: AbortSignal,
+): Promise<PersonalProjectScopeData> {
+  const input = SetPersonalProjectScopeInput.parse(payload);
+  return getParsed("/knowledge-graph/personal/project-scope", KgPersonalProjectScope, signal, {
+    method: "PUT",
+    body: input,
+  });
+}
+
+export function fetchPersonalProjectBrief(
+  payload: z.input<typeof BuildPersonalProjectBriefIn>,
+  signal?: AbortSignal,
+): Promise<PersonalProjectBriefOutput> {
+  const input = BuildPersonalProjectBriefIn.parse(payload);
+  return getParsed("/knowledge-graph/personal/project-brief", BuildPersonalProjectBriefOut, signal, {
+    method: "POST",
+    body: input,
+  });
 }

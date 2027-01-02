@@ -16,6 +16,7 @@ import { MyProjectsQuickStart } from "./my-projects-quick-start";
 import { PersonalMemory } from "./personal-memory";
 import { SessionMemory } from "./session-memory";
 import { SharedLayers } from "./shared-layers";
+import { WeeklyBriefCard } from "./weekly-brief-card";
 import { useBrainData, type BrainData } from "./use-brain-data";
 import { isGuestWorkspaceSession, loadGuestPersonalBrain } from "@/lib/guest-workspace-store";
 
@@ -33,8 +34,10 @@ import { isGuestWorkspaceSession, loadGuestPersonalBrain } from "@/lib/guest-wor
  */
 export function BrainScreen({
   initialTab = "personal",
+  openWeeklyBrief = false,
 }: {
   initialTab?: "personal" | "sessions" | "my-projects" | "shared" | "edge";
+  openWeeklyBrief?: boolean;
 } = {}) {
   const { session } = useSession();
   if (!session) throw new Error("BrainScreen requires an authenticated session");
@@ -59,6 +62,7 @@ export function BrainScreen({
       reload={reload}
       refresh={effectiveRefresh}
       initialTab={initialTab}
+      openWeeklyBrief={openWeeklyBrief}
       orgId={session.currentOrgId}
     />
   );
@@ -70,18 +74,22 @@ export function BrainView({
   reload,
   refresh,
   initialTab = "personal",
+  openWeeklyBrief = false,
   orgId = "",
 }: {
   state: BrainData;
   reload: () => void;
   refresh: () => Promise<PersonalKnowledge>;
   initialTab?: "personal" | "sessions" | "my-projects" | "shared" | "edge";
+  openWeeklyBrief?: boolean;
   orgId?: string;
 }) {
   const { t, locale } = useI18n();
   const edition = useEdition();
   const isLocalDesktop = edition === "local";
   const [tab, setTab] = React.useState<string>(initialTab === "edge" && !isLocalDesktop ? "personal" : initialTab);
+  const hasRecordedThreads = state.status === "ready" && state.overview.threads.length > 0;
+  const [briefExpanded, setBriefExpanded] = React.useState<boolean>(openWeeklyBrief);
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-5" data-testid="brain-screen">
@@ -162,15 +170,37 @@ export function BrainView({
           <TabsContent value="sessions">
             <SessionMemory threads={state.overview.threads} />
           </TabsContent>
-          <TabsContent value="my-projects">
+          <TabsContent value="my-projects" className="flex flex-col gap-4">
             {tab === "my-projects" ? (
-              <MyProjectsQuickStart
-                orgId={orgId}
-                threads={state.overview.threads}
-                onSaved={() => {
-                  void refresh().catch(() => undefined);
-                }}
-              />
+              <>
+                {briefExpanded || hasRecordedThreads ? (
+                  <WeeklyBriefCard orgId={orgId} />
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-card p-3.5">
+                    <span className="text-12 text-muted-foreground">
+                      {locale === "zh-CN"
+                        ? "已有跨项目会议或承诺记录？打开周会准备卡核查时段重叠与单项目预览。"
+                        : "Open Weekly Preparation Card to check cross-project overlaps and single-project previews."}
+                    </span>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => setBriefExpanded(true)}
+                      data-testid="open-weekly-brief-btn"
+                    >
+                      {locale === "zh-CN" ? "打开周会准备卡" : "Open Weekly Brief"}
+                    </Button>
+                  </div>
+                )}
+                <MyProjectsQuickStart
+                  orgId={orgId}
+                  threads={state.overview.threads}
+                  onSaved={() => {
+                    setBriefExpanded(true);
+                    void refresh().catch(() => undefined);
+                  }}
+                />
+              </>
             ) : null}
           </TabsContent>
           <TabsContent value="shared">

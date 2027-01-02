@@ -35,6 +35,7 @@ const HUMAN_ACTION_FAILURE_KEYS: Record<KnowledgeGraphErrorCode, MessageKey> = {
   KG_CONSOLIDATION_DISABLED: "aboutMemory.humanError.KG_CONSOLIDATION_DISABLED",
   KG_PROJECT_NOT_FOUND: "aboutMemory.humanError.KG_PROJECT_NOT_FOUND",
   KG_PROJECT_READ_ONLY: "aboutMemory.humanError.KG_PROJECT_READ_ONLY",
+  KG_BRIEF_PREVIEW_REQUIRES_SINGLE_PROJECT: "aboutMemory.humanError.KG_BRIEF_PREVIEW_REQUIRES_SINGLE_PROJECT",
 };
 
 /** 失败后应当重读面板的码：服务端状态已与界面不一致。 */
