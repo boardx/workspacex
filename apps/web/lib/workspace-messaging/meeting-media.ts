@@ -57,6 +57,9 @@ interface Peer {
   remoteKey?: string;
   pc?: RTCPeerConnection;
   bundled?: boolean;
+  snapshot?: DeviceSnapshot;
+  recoveredCamera?: MediaStreamTrack;
+  recoveredScreen?: MediaStreamTrack;
   waitingForVoice?: number;
   quality?: MeetingQuality;
   relayOnly: boolean;
@@ -220,9 +223,34 @@ export class MeetingMedia {
       this.distributed = new DistributedVoice(seat, options.meetingId, options.selfId, state => {
         this.voiceStatus = state;
         this.emit();
-      }, undefined, (id, pc) => this.attachBundle(id, pc));
+      }, undefined, (id, pc) => this.attachBundle(id, pc),
+        (id, pc, tracks) => this.recoverBundle(id, pc, tracks),
+        id => this.peers.get(id)?.snapshot?.muted === false);
     }
     if (options.avatarV2) this.avatar = new AvatarMotion(options.selfId, options.avatarPreset ?? "architect");
+  }
+
+  // A dropped directVideo update must not strand an already decoding
+  // receiver. The roster alone is insufficient. Only display fresh frames
+  // from this live pair's own slots, never generate a forwarding grant.
+  private recoverBundle(id: string, pc: RTCPeerConnection, frames: Set<MediaStreamTrack>) {
+    const peer = this.peers.get(id);
+    if (this.disposed || !peer?.bundled || peer.pc !== pc || !peer.snapshot ||
+        connectionState(pc) !== "connected" || this.options.client.connectionState !== "connected") return;
+    const [camera, screen] = videoSlots(pc);
+    const fresh = (slot?: RTCRtpTransceiver) => {
+      const t = slot?.receiver.track;
+      return t?.readyState === "live" && !t.muted && frames.has(t) ? t : undefined;
+    };
+    if (peer.snapshot.cameraOn && !peer.video && !peer.recoveredCamera && !peer.remoteCameraPaused) {
+      peer.recoveredCamera = fresh(camera);
+      if (peer.recoveredCamera) this.visualFailure(peer, "camera_rebound");
+    }
+    if (peer.snapshot.screenSharing && !peer.screen && !peer.recoveredScreen && !peer.remoteScreenPaused) {
+      peer.recoveredScreen = fresh(screen);
+      if (peer.recoveredScreen) this.visualFailure(peer, "screen_rebound");
+    }
+    this.updateRemote(peer);
   }
 
   // The audio engine owns SDP, ICE and the lifetime of the shared PC.
@@ -246,8 +274,14 @@ export class MeetingMedia {
     const video = (event: RTCTrackEvent) => {
       if (event.track.kind === "video") {
         event.track.onmute = event.track.onunmute = () => {
-          if (peer.pc === pc) this.updateRemote(peer);
+          if (peer.pc !== pc) return;
+          if (event.track.muted) {
+            if (peer.recoveredCamera === event.track) peer.recoveredCamera = undefined;
+            if (peer.recoveredScreen === event.track) peer.recoveredScreen = undefined;
+          }
+          this.updateRemote(peer);
         };
+        if (peer.pc === pc) this.updateRemote(peer);
       }
     };
     pc.addEventListener("connectionstatechange", refresh);
@@ -414,7 +448,14 @@ export class MeetingMedia {
     // confirmation instead of opening a mic or camera based on a snapshot.
     for (const member of roster ?? []) {
       const peer = this.peers.get(member.userId);
-      if (!peer || !peer.remoteKey || connectionState(peer.pc) !== "connected") continue;
+      if (!peer) continue;
+      peer.snapshot = member;
+      if (peer.bundled) {
+        if (!member.cameraOn) peer.recoveredCamera = undefined;
+        if (!member.screenSharing) peer.recoveredScreen = undefined;
+        this.updateRemote(peer);
+      }
+      if (!peer.remoteKey || connectionState(peer.pc) !== "connected") continue;
       const camera = !this.avatar && member.cameraOn;
       const matches = (this.distributed || peer.audio === !member.muted) && (peer.screen === undefined
         ? peer.video === (camera || member.screenSharing)
@@ -773,7 +814,7 @@ export class MeetingMedia {
 
   private updateLocal() {
     const { mic, screen } = this.devices;
-    this.distributed?.setMic(this.voice ?? mic);
+    this.distributed?.setMic(this.voice ?? mic, mic);
     if (!this.outboundCamera) this.cameraTicket = undefined;
     else if (this.options.voiceSeat?.visuals && this.outboundCamera !== this.local.getVideoTracks()[0]) {
       this.cameraTicket = shareTicket(this.options.selfId);
@@ -900,6 +941,7 @@ export class MeetingMedia {
     this.avatar?.disconnect(peer.id);
     if (!peer.bundled) peer.pc?.close();
     peer.bundled = false;
+    peer.recoveredCamera = peer.recoveredScreen = undefined;
     peer.pc = undefined;
     peer.ice = [];
     this.remote.delete(peer.id);
@@ -1069,8 +1111,9 @@ export class MeetingMedia {
     const [camera, screen] = videoSlots(peer.pc);
     const legacyShare = peer.screen === undefined && this.sharingIds.has(peer.id);
     const tracks = peer.audio ? peer.pc.getReceivers().map((r) => r.track).filter((t) => t.kind === "audio") : [];
-    if (!this.avatar && peer.video && camera && !legacyShare) tracks.push(camera.receiver.track);
-    const share = legacyShare && peer.video ? camera?.receiver.track : peer.screen ? screen?.receiver.track : undefined;
+    if (!this.avatar && camera && !legacyShare &&
+        (peer.video || peer.recoveredCamera === camera.receiver.track)) tracks.push(camera.receiver.track);
+    const share = legacyShare && peer.video ? camera?.receiver.track : peer.screen ? screen?.receiver.track : peer.recoveredScreen;
     const previous = this.remoteScreens.get(peer.id);
     const unchanged = sameTracks(this.remote.get(peer.id), tracks);
     if (unchanged && previous?.getVideoTracks()[0] === share) {
@@ -1154,6 +1197,7 @@ export class MeetingMedia {
       if (!peer.bundled) this.retry(peer, 12000, true);
     }
     if (peer.remoteKey !== key) return;
+    peer.recoveredCamera = peer.recoveredScreen = undefined;
     peer.audio = !this.distributed && payload.audio === true;
     peer.screen = typeof payload.screen === "boolean" ? payload.screen : undefined;
     peer.video = peer.screen === undefined ? payload.video === true : payload.camera === true;

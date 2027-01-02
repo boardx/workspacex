@@ -307,3 +307,20 @@ test("V3 bounds and redacts device reports without relaying them to another seat
   assert.doesNotMatch(logs[0],/private-address|password|SECRET/);
   assert.equal(JSON.parse(logs[0]).reason,"no_selected_pair");
 });
+
+test("a bundled peer can request only a bounded sender refresh within the same live pair", () => {
+  const room = new VoiceRoom(10,true);
+  const observed = [];
+  for (const user of ["a","b","c"]) room.handle(user,{type:"join",bundle:true},
+    p=>{ if(user==="b") observed.push(p); },()=>true,user,()=>true,true);
+  const { revision } = observed.at(-1);
+  observed.length=0;
+  const send = (from, rev) => room.handle(from,{type:"refresh-audio",revision:rev,to:2,
+    enabled:true,sdp:"private"},()=>{},()=>true);
+  send("c",revision);
+  send("a",revision-1);
+  assert.equal(observed.length,0);
+  send("a",revision);
+  send("a",revision);
+  assert.deepEqual(observed,[{type:"refresh-audio",revision,from:1}]);
+});

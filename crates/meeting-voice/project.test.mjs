@@ -156,6 +156,15 @@ for (const {visuals,ten,isolate,pair} of scenarios) test(
     page.on("console", entry => {
       if (entry.text().startsWith("[meeting.rtc]")) traces.push(entry.text());
     });
+    if (pair && index === 1) await page.addInitScript(() => {
+      // Exercise both the mobile output path and the single-output fallback
+      // with a real Chromium audio element. This is not WebKit validation.
+      Object.defineProperty(navigator,"userAgent",{value:"iPhone"});
+      const Native = window.Audio;
+      window.Audio = class extends Native {
+        constructor() { super(); window.nativeSink = this; }
+      };
+    });
     await page.goto(base);
     page.setDefaultTimeout(7000);
     if (index < 2) {
@@ -196,6 +205,8 @@ for (const {visuals,ten,isolate,pair} of scenarios) test(
             if(data.sdp)data.sdp=data.sdp.replace(/^a=candidate:.*\r?\n/gm,"");
           }
         }
+        if (window.blockProbe && data.packet?.check) return;
+        if (window.omitVisualState && data.directVideo) return;
         send(room,kind,data,target);
       };
       window.pcs = [];
@@ -307,8 +318,42 @@ for (const {visuals,ten,isolate,pair} of scenarios) test(
 
 async function checkPair([host,guest],wait) {
   await Promise.all([host,guest].map(p=>p.evaluate(()=>window.media.setMic(true))));
+  await wait(guest,()=>window.nativeSink && !window.nativeSink.muted &&
+    !window.nativeSink.paused && window.nativeSink.currentTime>0.2);
+  assert.equal(await guest.evaluate(()=>window.power()),0);
+  await guest.evaluate(()=>window.nativeSink.pause());
+  await wait(guest,()=>window.nativeSink.muted);
   for (const p of [host,guest]) await wait(p,()=>window.power()>0.003);
+  // Drop the separate video flags during a rejoin. Only the authenticated
+  // roster and the camera/display slots on the working pair remain.
+  await host.evaluate(()=>{window.omitVisualState=true;});
+  await guest.evaluate(()=>{
+    window.roster = on => window.media.syncPeers(["a"],on ? ["a"] : [],
+      [{userId:"a",muted:false,cameraOn:on,screenSharing:on}]);
+    window.roster(true);
+  });
   await startPresentation(host,[guest],wait);
+  await guest.evaluate(()=>window.roster(false));
+  assert.equal(await guest.evaluate(()=>!!(window.state.remote.get("a")?.getVideoTracks().length ||
+    window.state.remoteScreens?.has("a"))),false);
+  await host.evaluate(()=>{window.omitVisualState=false;});
+  await guest.evaluate(()=>{window.roster(true); window.media.requestVideoState("a");});
+  await wait(guest,()=>window.state.remote.get("a")?.getVideoTracks().length &&
+    window.state.remoteScreens?.has("a"));
+  // Drop audio at the actual sender, retaining both working video tracks.
+  // Sender recovery must leave the selected transport and user mute intact.
+  await host.evaluate(async ()=>{
+    window.audioSender = window.pcs[0].getSenders().find(s=>s.track?.kind==="audio");
+    window.localIce = window.pcs[0].localDescription.sdp.match(/a=ice-ufrag:.*/)[0];
+    await window.audioSender.replaceTrack(null);
+  });
+  await wait(host,()=>window.audioSender.track === window.state.local.getAudioTracks()[0]);
+  await wait(guest,()=>window.power()>0.003);
+  assert.ok(await host.evaluate(()=>window.pcs[0].localDescription.sdp.includes(window.localIce)));
+  await host.evaluate(()=>window.media.setMic(false));
+  await wait(host,()=>window.audioSender.track?.readyState==="live" && !window.state.mic);
+  await host.evaluate(()=>window.media.setMic(true));
+  await wait(host,()=>window.audioSender.track===window.state.local.getAudioTracks()[0]);
   const sample = p=>p.evaluate(async ()=>{
     const pc=window.pcs[0];
     const stats=[...(await pc.getStats()).values()].filter(s=>s.type==="inbound-rtp");
@@ -384,6 +429,10 @@ async function checkThree(pages,wait,visuals) {
     await Promise.all(pages.slice(1).map(p=>wait(p,()=>window.media.remoteSpeechLevel() > 0)));
     if (visuals) await checkVisuals(pages,wait);
     await pages[0].evaluate(() => {
+      // Hold the failing edge until the grouped socket is disconnected.
+      // A working V3 probe can otherwise restore mesh before this assertion.
+      // checkIsolated exercises the complementary automatic recovery case.
+      window.blockProbe = true;
       const failed = window.pcs.find(pc=>pc.getSenders().some(s=>s.track?.kind==="audio"));
       Object.defineProperty(failed,"connectionState",{get:()=>failed.signalingState === "closed" ? "closed" : "failed"});
       failed.dispatchEvent(new Event("connectionstatechange"));
@@ -397,6 +446,8 @@ async function checkThree(pages,wait,visuals) {
     await wait(pages[0],()=>window.power() > 0.003);
     // A new socket must reattach its own seat before negotiating fresh audio.
     assert.equal(await pages[0].evaluate(() => {
+      if (window.state.voiceStatus?.role !== "leaf") throw Error("Expected an active group before reconnect");
+      window.blockProbe = false;
       window.client.reconnectNow();
       return window.pcs.filter(pc=>pc.getTransceivers().some(t=>t.receiver.track.kind==="audio")).every(pc => pc.connectionState === "closed");
     }), true);

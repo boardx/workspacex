@@ -5,6 +5,7 @@ const upload = 6_000_000;
 const voiceAllowance = 64_000;
 const maxVideo = 2_500_000;
 const headroom = 0.1;
+const lowRate = 260_000;
 const sampleMs = 2_000;
 type Pressure = 0 | 1 | 2 | 3;
 type Source = "voice" | "camera" | "screen";
@@ -113,7 +114,7 @@ function pressureOf(report: RTCStatsReport, receivers: Map<string, ReceiverSampl
   const pressureNow = Math.max(transportPressure, cpu ? 1 : 0);
   const probe = budget < maxVideo && target >= budget * 0.9 &&
     !pressureNow && rtt > 0 && lastBytes !== undefined && videoBytes > lastBytes;
-  const limits = probe ? 0 : below(3, 260_000) ? 3 : below(2, 400_000) ? 2 : 0;
+  const limits = probe ? 0 : below(3, lowRate) ? 3 : below(2, 400_000) ? 2 : 0;
   const current = Math.max(pressureNow, limits);
   // RTCP feedback can be slower than polling. A weaker signal must not
   // reset a recent, stronger one, nor count it as a second bad sample.
@@ -150,7 +151,10 @@ class VisualBackoff {
     const rate = reading?.rate ?? Infinity;
     const pressure = reading?.transportPressure ?? 0;
     const critical = voice === 2 || pressure >= 3 || rate < 145_000;
-    const constrained = voice > 0 || pressure > 0 || rate < 400_000;
+    // The 260–400 kbps band already limits both encoders to a small
+    // aggregate budget. Keep the thumbnail unless speech, loss or RTT
+    // requires the bandwidth. A paused sender can freeze the estimate.
+    const constrained = voice > 0 || pressure > 0 || rate < lowRate;
     // Without video a browser can freeze its estimate at the last low rate.
     // Allow one low-rate probe, starting with slides, only if speech is healthy.
     const probe = !sendingVideo && this.paused && !voice && !pressure && this.pausedFor >= 6;
