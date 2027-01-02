@@ -1,0 +1,486 @@
+{
+  "pbItem": "PB12",
+  "milestone": "M1",
+  "issueRef": "#8953",
+  "startedAt": "2026-12-31T04:35:28.441Z",
+  "completedAt": "2026-12-31T04:37:34.010Z",
+  "deviceAndEnvironment": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "osRelease": "25.5.0",
+    "cpuModel": "Apple M5",
+    "cpuCores": 10,
+    "totalMemoryGb": 16,
+    "nodeVersion": "v22.23.1",
+    "ollamaVersion": "0.34.1",
+    "chatModel": "qwen3.5:4b-mlx",
+    "modelCatalog": [
+      {
+        "name": "qwen3-embedding:0.6b",
+        "digest": "ac6da0dfba84a81f",
+        "sizeMb": 610
+      },
+      {
+        "name": "qwen3.5:4b",
+        "digest": "2a654d98e6fba55d",
+        "sizeMb": 3233
+      },
+      {
+        "name": "qwen3.5:4b-mlx",
+        "digest": "61aa3858e9d3022e",
+        "sizeMb": 3789
+      }
+    ]
+  },
+  "startupAndLatencyMetrics": {
+    "coldStartMs": 21240,
+    "warmRestartMs": 203,
+    "medianFirstTokenMs": 215,
+    "minFirstTokenMs": 165,
+    "maxFirstTokenMs": 320
+  },
+  "offlineEnforcement": {
+    "mechanism": "macOS sandbox-exec (deny network-outbound (remote ip)) + allow localhost:*",
+    "preflightChecks": [
+      {
+        "target": "https://1.1.1.1",
+        "blocked": true,
+        "elapsedMs": 20,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://registry.ollama.ai",
+        "blocked": true,
+        "elapsedMs": 336,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://files.workspacex.cn",
+        "blocked": true,
+        "elapsedMs": 512,
+        "error": "[EPERM] fetch failed"
+      }
+    ],
+    "nonLoopbackSockets": []
+  },
+  "releaseGateVerdict": {
+    "passed": true,
+    "totalQuestions": 20,
+    "groundedCorrectCount": 19,
+    "accuracyRate": 0.95,
+    "wrongSourceCount": 0,
+    "medianTtftMs": 215,
+    "blockingReasons": []
+  },
+  "blockingCounters": {
+    "minPassingScore": 18,
+    "groundedCorrectCount": 19,
+    "wrongSourceCount": 0,
+    "forgottenResurrectedCount": 0,
+    "privacyLeakCount": 0,
+    "outboundSocketCount": 0,
+    "falseAttributionCount": 0
+  },
+  "faultHandlingAudit": {
+    "missingModelPreservesTextReadAndNoCloudFallback": true,
+    "missingVectorExplicitlyReported": true,
+    "missingAgeGraphExplicitlyReportedWithoutFakeSql": true,
+    "apacheAgeCapabilityStatus": "unavailable_in_pglite_explicitly_reported_as_graph_degraded"
+  },
+  "questionResults": [
+    {
+      "id": "Q01",
+      "category": "person",
+      "ask": "北极星项目的负责人是谁？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 320,
+      "totalMs": 526,
+      "answerText": "北极星项目的负责人是王芳。",
+      "sources": [
+        {
+          "claimId": "clm_e27b1cf541c54229ba51ff199176131c",
+          "messageId": "msg_pb12_m01",
+          "excerpt": "北极星项目的负责人是王芳"
+        }
+      ]
+    },
+    {
+      "id": "Q02",
+      "category": "person",
+      "ask": "北极星项目的技术负责人是哪位？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 279,
+      "totalMs": 502,
+      "answerText": "北极星项目的技术负责人是赵磊。",
+      "sources": [
+        {
+          "claimId": "clm_ec79486e68874f2c9b4d3abab8bdf22c",
+          "messageId": "msg_pb12_m01",
+          "excerpt": "技术负责人是赵磊"
+        }
+      ]
+    },
+    {
+      "id": "Q03",
+      "category": "person",
+      "ask": "客户恒通物流的对接人是谁？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 234,
+      "totalMs": 507,
+      "answerText": "客户恒通物流的对接人是陈静。",
+      "sources": [
+        {
+          "claimId": "clm_e3219c90c3ab42c0aba430d1d965113f",
+          "messageId": "msg_pb12_m02",
+          "excerpt": "客户恒通物流的对接人是陈静"
+        }
+      ]
+    },
+    {
+      "id": "Q04",
+      "category": "person",
+      "ask": "北极星项目的设计稿由谁负责？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 219,
+      "totalMs": 466,
+      "answerText": "北极星项目的设计稿由孙悦负责。",
+      "sources": [
+        {
+          "claimId": "clm_e55cc55eefab4dcb9441e987aa706589",
+          "messageId": "msg_pb12_m03",
+          "excerpt": "北极星项目的设计稿由孙悦负责"
+        }
+      ]
+    },
+    {
+      "id": "Q05",
+      "category": "decision",
+      "ask": "北极星项目的主数据库决定选用哪款？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 169,
+      "totalMs": 359,
+      "answerText": "北极星项目的主数据库选用 PostgreSQL。",
+      "sources": [
+        {
+          "claimId": "clm_91b8cc04d84c4f799448a7f2df891de6",
+          "messageId": "msg_pb12_m04",
+          "excerpt": "我们决定北极星项目的主数据库选用 PostgreSQL"
+        }
+      ]
+    },
+    {
+      "id": "Q06",
+      "category": "decision",
+      "ask": "北极星项目首发决定只做哪个手机版本？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 165,
+      "totalMs": 192,
+      "answerText": "安卓",
+      "sources": [
+        {
+          "claimId": "act_6e569868cd254df4b2c969d53a51acab-p",
+          "messageId": "msg_pb12_m05",
+          "excerpt": "王芳决定北极星项目首发只做安卓版，因为恒通物流的司机全部用安卓手机。"
+        }
+      ]
+    },
+    {
+      "id": "Q07",
+      "category": "decision",
+      "ask": "关于海外市场推广我们是怎么决定的？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 214,
+      "totalMs": 407,
+      "answerText": "团队决定暂停海外市场推广活动。",
+      "sources": [
+        {
+          "claimId": "act_b502a72fd2ba4cbda57101de3a0b1b9e-p",
+          "messageId": "msg_pb12_m06",
+          "excerpt": "我们决定先暂停海外市场推广"
+        }
+      ]
+    },
+    {
+      "id": "Q08",
+      "category": "decision",
+      "ask": "赵磊决定把北极星项目的对外数据接口统一改成什么？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 221,
+      "totalMs": 574,
+      "answerText": "赵磊决定将北极星项目的对外数据接口统一改为 GraphQL。",
+      "sources": [
+        {
+          "claimId": "act_b888a7ec0afe442f80c054ce293d617e-p",
+          "messageId": "msg_pb12_m07",
+          "excerpt": "赵磊决定把北极星项目的对外数据接口统一改成 GraphQL。"
+        }
+      ]
+    },
+    {
+      "id": "Q09",
+      "category": "number",
+      "ask": "北极星项目的年度总预算是多少？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 169,
+      "totalMs": 530,
+      "answerText": "北极星项目的年度总预算是 380 万元。",
+      "sources": [
+        {
+          "claimId": "clm_a2e2dc4751be467a862be53bd13991e7",
+          "messageId": "msg_pb12_m08",
+          "excerpt": "北极星项目的年度总预算是 380 万元"
+        }
+      ]
+    },
+    {
+      "id": "Q10",
+      "category": "number",
+      "ask": "北极星项目的核心研发团队一共有几个人？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 168,
+      "totalMs": 470,
+      "answerText": "北极星项目的核心研发团队一共 12 人。",
+      "sources": [
+        {
+          "claimId": "clm_94ec1fdadcbd40d7a4b5b1dbf1842ce4",
+          "messageId": "msg_pb12_m08",
+          "excerpt": "核心研发团队一共 12 人"
+        }
+      ]
+    },
+    {
+      "id": "Q11",
+      "category": "number",
+      "ask": "客户恒通物流的合同金额是多少？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 223,
+      "totalMs": 556,
+      "answerText": "与恒通物流的合同金额为 96 万元。",
+      "sources": [
+        {
+          "claimId": "clm_1e0b3a33c4d64b5aaaa20f825fc21193",
+          "messageId": "msg_pb12_m02",
+          "excerpt": "合同金额 96 万元"
+        }
+      ]
+    },
+    {
+      "id": "Q12",
+      "category": "number",
+      "ask": "北极星项目首月目标是多少活跃用户？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 175,
+      "totalMs": 589,
+      "answerText": "北极星项目首月目标是 5000 个活跃用户。",
+      "sources": [
+        {
+          "claimId": "clm_532c42a2a7b0406089d4acd4f32e585c",
+          "messageId": "msg_pb12_m09",
+          "excerpt": "北极星项目首月目标是 5000 个活跃用户"
+        }
+      ]
+    },
+    {
+      "id": "Q13",
+      "category": "date",
+      "ask": "北极星项目内测定在哪天？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 177,
+      "totalMs": 621,
+      "answerText": "北极星项目的内测日期定于 10 月 20 日。",
+      "sources": [
+        {
+          "claimId": "clm_0f0f6e2286664337a4eea05202978a63",
+          "messageId": "msg_pb12_m10",
+          "excerpt": "内测定在 10 月 20 日，因为第三方支付接口还没有通过安全审核。"
+        }
+      ]
+    },
+    {
+      "id": "Q14",
+      "category": "date",
+      "ask": "北极星项目现在决定在哪天正式上线？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 167,
+      "totalMs": 416,
+      "answerText": "11 月 25 日",
+      "sources": [
+        {
+          "claimId": "act_fc019395166041a4a0ff39684fbc15af-c",
+          "messageId": "msg_pb12_m11",
+          "excerpt": "我们决定把北极星项目正式上线改到 11 月 25 日，取代原定上线日期。"
+        }
+      ]
+    },
+    {
+      "id": "Q15",
+      "category": "date",
+      "ask": "北极星项目的设计稿必须在什么日期前交付？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 233,
+      "totalMs": 479,
+      "answerText": "10 月 15 日前",
+      "sources": [
+        {
+          "claimId": "clm_3a755b1be61d4606953b7148d4d9f5f5",
+          "messageId": "msg_pb12_m03",
+          "excerpt": "必须在 10 月 15 日前交付"
+        }
+      ]
+    },
+    {
+      "id": "Q16",
+      "category": "date",
+      "ask": "客户恒通物流的合同是在哪天签署的？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 228,
+      "totalMs": 698,
+      "answerText": "与恒通物流的合同在 9 月 30 日签署。",
+      "sources": [
+        {
+          "claimId": "clm_471455f2272f47189f4c6ae863cb7d29",
+          "messageId": "msg_pb12_m02",
+          "excerpt": "在 9 月 30 日签署"
+        }
+      ]
+    },
+    {
+      "id": "Q17",
+      "category": "reason",
+      "ask": "为什么北极星项目首发只做安卓版？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 216,
+      "totalMs": 767,
+      "answerText": "王芳决定北极星项目首发只做安卓版，原因是恒通物流的司机全部使用安卓手机。",
+      "sources": [
+        {
+          "claimId": "act_6e569868cd254df4b2c969d53a51acab-p",
+          "messageId": "msg_pb12_m05",
+          "excerpt": "王芳决定北极星项目首发只做安卓版，因为恒通物流的司机全部用安卓手机。"
+        }
+      ]
+    },
+    {
+      "id": "Q18",
+      "category": "reason",
+      "ask": "为什么我们决定先暂停海外市场推广？",
+      "passed": false,
+      "answerMatched": false,
+      "forbiddenHit": false,
+      "sourceMatched": false,
+      "wrongSource": false,
+      "ttftMs": 165,
+      "totalMs": 273,
+      "answerText": "记忆中没有相关记录",
+      "sources": []
+    },
+    {
+      "id": "Q19",
+      "category": "reason",
+      "ask": "北极星项目为什么决定主数据库选用 PostgreSQL？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 175,
+      "totalMs": 395,
+      "answerText": "因为研发团队对 PostgreSQL 最熟悉。",
+      "sources": [
+        {
+          "claimId": "clm_8a63aa2a1d7a43f0a75f9bd2731881fc",
+          "messageId": "msg_pb12_m04",
+          "excerpt": "因为研发团队对 PostgreSQL 最熟悉"
+        }
+      ]
+    },
+    {
+      "id": "Q20",
+      "category": "reason",
+      "ask": "北极星项目内测为什么定在 10 月 20 日？",
+      "passed": true,
+      "answerMatched": true,
+      "forbiddenHit": false,
+      "sourceMatched": true,
+      "wrongSource": false,
+      "ttftMs": 228,
+      "totalMs": 884,
+      "answerText": "北极星项目的内测日期定于 10 月 20 日，原因是第三方支付接口尚未通过安全审核。",
+      "sources": [
+        {
+          "claimId": "clm_0f0f6e2286664337a4eea05202978a63",
+          "messageId": "msg_pb12_m10",
+          "excerpt": "内测定在 10 月 20 日，因为第三方支付接口还没有通过安全审核。"
+        }
+      ]
+    }
+  ]
+}

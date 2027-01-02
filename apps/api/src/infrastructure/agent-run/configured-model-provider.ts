@@ -555,6 +555,7 @@ export class ConfiguredModelProvider implements ModelCallPort {
           model: input.modelId,
           stream,
           messages: buildMessages(input),
+          ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
           ...((!stream || input.thinkingMode === "off")
             && this.config.bailianExtensionsEnabled
             && this.config.thinkingDisableModelIds.has(input.modelId)

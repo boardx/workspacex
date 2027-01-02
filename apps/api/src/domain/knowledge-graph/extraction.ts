@@ -17,7 +17,8 @@ import type { OntologyBatch, OntologyClaimInput, OntologyEdgeInput, OntologyEvid
 /** 幂等键的一半（I-7）。抽取逻辑（prompt / 解析 / 实体解析）改了就升版本：同一消息会按新版本重跑一次。 */
 /** kg-extract@2（issue #4343）：prompt 与 schema 加了 goal / preference 两类。 */
 /** kg-extract@3（issue #4363 S6）：结论带时间说法（timeExpr）⇒ 有效期（待办则是截止日期）。 */
-export const KG_EXTRACTION_PIPELINE_VERSION = "kg-extract@3";
+/** kg-extract@4（PB12 #8953）：明确客观职责/合同/原因事实写入 fact claims，并建立同源 decision --supported_by--> fact 关联。 */
+export const KG_EXTRACTION_PIPELINE_VERSION = "kg-extract@4";
 
 export interface ExtractedEntity {
   readonly name: string;
@@ -254,6 +255,8 @@ export function buildCandidateBatch(input: BuildCandidateBatchInput): OntologyBa
 
   const claims: OntologyClaimInput[] = [];
   const edges: OntologyEdgeInput[] = [];
+  const decisionClaimIds: string[] = [];
+  const supportingFactIds: string[] = [];
   // 模型给的原话不在原文里时，退回原文开头：它不一定就是支撑这条结论的那句，但一定是原话（执行器也会再核一遍）。
   const fallbackExcerpt = clip(input.sourceText, MAX_EXCERPT);
   for (const c of result.claims) {
@@ -264,12 +267,30 @@ export function buildCandidateBatch(input: BuildCandidateBatchInput): OntologyBa
       evidence: [input.evidenceFor(quote)],
       ...claimTime(c, input.sourceAt),
     });
+    if (c.kind === "decision") decisionClaimIds.push(id);
+    if (c.kind === "fact" || c.kind === "hypothesis") supportingFactIds.push(id);
     const decider = c.kind === "decision" && c.decidedBy !== null ? matchName(c.decidedBy, byName) : undefined;
     for (const target of aboutTargets(c.about, c.statement, byName, decider?.id)) {
       edges.push({ id: input.newId("edg"), srcKind: "claim", srcId: id, dstKind: "object", dstId: target.id, relation: "about" });
     }
     if (decider !== undefined && decider.kind === "person") {
       edges.push({ id: input.newId("edg"), srcKind: "claim", srcId: id, dstKind: "object", dstId: decider.id, relation: "decided_by" });
+    }
+  }
+
+  // D-PB-04 = Option A（GAP-PB04-02 / I-PB-6）：同一条原话共同抽出的 decision 与支撑原因 fact 建立 supported_by 关联
+  if (decisionClaimIds.length > 0 && supportingFactIds.length > 0) {
+    for (const decId of decisionClaimIds) {
+      for (const factId of supportingFactIds) {
+        edges.push({
+          id: input.newId("edg"),
+          srcKind: "claim",
+          srcId: decId,
+          dstKind: "claim",
+          dstId: factId,
+          relation: "supported_by",
+        });
+      }
     }
   }
 
