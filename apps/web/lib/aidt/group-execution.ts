@@ -156,9 +156,18 @@ async function generate(op: Operation, action: string) {
   const topic = segments[3] === "0" && segments[4] === "message" ? managedTopicTask(workshop, body) : null;
   const prototype = isPrototypeGeneration(segments, action);
   const previousGuide = workshop.steps[1]?.guideDraft;
+  const previousCandidates = workshop.steps[0]?.candidates;
   if (!topic && !report && !prototype && !revisionActions.has(action)) {
     const draft = await op.edit();
     if (!draft.ok) return draft;
+    // A correction to an existing brief is a direct edit. Keep the updated
+    // candidates (or unchanged selection) and the precise acknowledgement.
+    if (segments[3] === "0" && action === "message" && previousCandidates?.length &&
+        !workshop.steps[0]?.notes.at(-1)?.guideOnly) return draft;
+    // Recording a quote / observation never requires a model or sending
+    // participants' material to a general-purpose conversation prompt.
+    if (segments[3] === "1" && action === "message" && workshop.steps[1]?.ready &&
+        !workshop.steps[1]?.notes.at(-1)?.guideOnly) return draft;
     // A locked or unchanged guide already has a reply. Don't send the
     // interview records through the general-purpose conversation task.
     if (segments[3] === "1" && action === "message" && previousGuide === workshop.steps[1]?.guideDraft &&

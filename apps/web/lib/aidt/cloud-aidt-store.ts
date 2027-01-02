@@ -7,7 +7,8 @@
  * `/_aidt/api/*` before Next.js is reached.
  */
 
-import { coachingReply, fieldAnswer, isGuidance } from "./workshop-dialogue";
+import { coachingReply } from "./workshop-dialogue";
+import { workshopTurn } from "./workshop-turn";
 import { renderCloudReport } from "./cloud-report-template";
 import { legacyInterviewEvidence } from "../../../aidt-studio/web/legacyInterview";
 import { buildTailoredCandidates, captureTopic, saveGrid } from "./cloud-workshop-input";
@@ -643,7 +644,7 @@ export class CloudAidtWorkshopStore {
     stepIndex: number,
     message: string,
     lang?: string,
-  ): { workshop: CloudWorkshop; reply: string; aiPowered: boolean } | null {
+  ): { workshop: CloudWorkshop; reply: string; aiPowered: boolean; generateDiscoveryCard?: boolean } | null {
     const ws = this.workshops.get(id);
     if (!ws) return null;
     const step = ws.steps[stepIndex];
@@ -654,6 +655,8 @@ export class CloudAidtWorkshopStore {
 
     let prompt = "";
     let guideOnly = false;
+    let update: string | undefined;
+    let discovery = false;
     if (stepIndex === 0) {
       const guidance = topicGuidance(step, trimmed, en);
       if (guidance || !trimmed || step.confirmed) {
@@ -663,59 +666,26 @@ export class CloudAidtWorkshopStore {
         const topic = captureTopic(step, withoutSalutation(trimmed), en);
         prompt = topic.prompt;
         if (topic.unchanged) guideOnly = true;
-        else step.candidates = topic.brief ? buildTailoredCandidates(step.fields, "", false, en) : null;
+        else if (!topic.retained) step.candidates = topic.brief ? buildTailoredCandidates(step, "", false, en) : null;
         if (!prompt && step.chosen) prompt = nextPrompt(step, en);
         if (!prompt && step.candidates?.length) {
           prompt = comparePrompt(step.fields["遇到的问题"] ?? "", en);
+        } else if (prompt && topic.brief) {
+          prompt += en ? " Which question would you ask first?" : " 你想先用哪一题了解真实经历？";
         }
       }
-    } else if (isGuidance(stepIndex, trimmed)) {
-      guideOnly = true;
-    } else if (stepIndex === 1 && trimmed) {
-      prompt = draftInterview(ws, trimmed, en) ?? "";
-    } else if (step.confirmed) {
-      guideOnly = true;
-    } else if (stepIndex === 2 && trimmed) {
-      if (!step.personaConfirmed) {
-        // The prompt asks for a need inferred from interview evidence. Never
-        // turn that same sentence into a person's name and a pain point.
-        const { key, value } = fieldAnswer(stepIndex, trimmed);
-        if (value && (key || !step.personaCandidates?.length)) step.fields[key || "核心需求"] = value;
-      } else {
-        step.hmwOriginal = trimmed;
-        step.hmwRewrites = [
-          `我们如何能够让目标用户在「${ws.title}」中更轻松地跨过「${trimmed.slice(0, 24)}」的卡点？`,
-          `我们如何能够重新设计「${ws.title}」的关键触点，使「${trimmed.slice(0, 24)}」不再成为障碍？`,
-          `我们如何能够用最低成本的透明引导，帮助用户在「${ws.title}」中自信完成任务？`,
-        ];
-      }
-    } else if (stepIndex === 3 && trimmed) {
-      step.ideas.sketches = [...(step.ideas.sketches || []), trimmed];
-      if (step.ideas.phase === "start") {
-        step.ideas.phase = "sketch";
-      }
-    } else if (stepIndex === 4 && trimmed) {
-      const { key, value } = fieldAnswer(stepIndex, trimmed);
-      const field = key || (step.fields["原型用途"]?.trim() ? "展示图说明" : "原型用途");
-      if (value) step.fields[field] = value;
-    } else if (stepIndex === 5 && trimmed) {
-      const { key, value } = fieldAnswer(stepIndex, trimmed);
-      const hasFeedback = Object.values(step.feedbackGrid || {}).some(v => v?.trim());
-      const field = key || (!step.fields["测试目标"]?.trim() ? "测试目标" :
-        hasFeedback && !step.canConfirm ? "本轮改进" : "现场反馈");
-      if (value && field === "测试目标") step.fields["测试目标"] = value;
-      else if (value && field === "本轮改进") step.fields["本轮改进"] = step.fields["优先改进项"] = value;
-      else if (value) {
-        step.fields["测试发现"] = value;
-        step.fields["现场反馈"] = value;
-        // Free-form observations are unclassified. Never invent endorsements or questions.
-        step.feedbackGrid ??= { positive: "", negative: "", question: "", newIdea: "" };
-      }
+    } else {
+      const turn = workshopTurn(ws, stepIndex, trimmed, en);
+      guideOnly = Boolean(turn.guideOnly);
+      prompt = turn.prompt ?? "";
+      update = turn.update;
+      discovery = Boolean(turn.discovery);
+      if (discovery) syncFirstInterview(step);
     }
 
     checkReport();
     if (!guideOnly) recomputeCloudStepGate(stepIndex, step);
-    const reply = prompt || (stepIndex === 0 ? nextPrompt(step, en) : coachingReply(ws, stepIndex, trimmed, en, guideOnly));
+    const reply = prompt || (stepIndex === 0 ? nextPrompt(step, en) : coachingReply(ws, stepIndex, trimmed, en, guideOnly, update));
     step.notes.push({
       value: message,
       ...(guideOnly ? { guideOnly: true } : {}),
@@ -724,7 +694,7 @@ export class CloudAidtWorkshopStore {
       timestamp: new Date().toISOString(),
     });
     ws.updatedAt = new Date().toISOString();
-    return { workshop: ws, reply, aiPowered: false };
+    return { workshop: ws, reply, aiPowered: false, ...(discovery && step.canConfirm && { generateDiscoveryCard: true }) };
   }
 
   applyStepAction(
@@ -785,8 +755,9 @@ export class CloudAidtWorkshopStore {
       step.ready = false;
       step.confirmed = false;
     } else if (action === "regenerate_candidates") {
+      if (step.confirmed || step.chosen) throw new CloudActionError(409, "TOPIC_SELECTED", "请先重新选择命题。");
       const feedback = typeof payload.feedback === "string" ? payload.feedback : "";
-      step.candidates = step.fields["遇到的问题"] ? buildTailoredCandidates(step.fields, feedback, true) : null;
+      step.candidates = step.fields["遇到的问题"] ? buildTailoredCandidates(step, feedback, true, ws.engine.lang?.startsWith("en")) : null;
       step.chosen = null;
       step.ready = false;
     } else if (action === "confirm_guide") {

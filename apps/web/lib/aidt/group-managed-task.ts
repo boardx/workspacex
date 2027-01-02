@@ -7,6 +7,7 @@ import { captureTestEvidence, recomputeCloudStepGate, type CloudWorkshop } from 
 import { sameGuide } from "./cloud-interview-guide";
 import { CloudActionError, personaEvidence } from "./cloud-personas";
 import { saveGrid } from "./cloud-workshop-input";
+import { topicChange } from "./topic-corrections";
 import { storyboardIteration } from "./cloud-prototype";
 import { candidateInstruction, comparePrompt, facilitator, isLabelledTopic, nextPrompt, topicDialogue, topicFields, withoutSalutation } from "./topic-guide";
 
@@ -54,7 +55,8 @@ export function managedTopicTask(workshop: CloudWorkshop, body: Record<string, u
   const message = excerpt(value, 4000).trim();
   // Labelled edits, existing choices and recognised questions have explicit handling.
   if (!step || step.confirmed || step.chosen || step.candidates?.length || typeof value !== "string" ||
-      !message || isLabelledTopic(withoutSalutation(message)) || topicDialogue(step, message, en)) return null;
+      !message || isLabelledTopic(withoutSalutation(message)) || topicDialogue(step, message, en) ||
+      topicChange(step, withoutSalutation(message))) return null;
   return {
     instruction: (en ? facilitator.en : facilitator.zh) + "用" + (en ? "英语" : "简体中文") +
       "简短回应学生，先回答问题。不要编造细节或给出解决方案。学生可能会用一个词回答刚才的追问。" +
@@ -204,16 +206,21 @@ export function managedTask(
     fields: Object.entries(stage.fields).slice(0, 10).map(([k, v]) => [excerpt(k, 40), excerpt(v, 160)]),
     chosen: excerpt(stage.chosen), hmw: excerpt(stage.hmwChoice || stage.hmwOriginal),
     sketches: stage.ideas?.sketches?.slice(-8).map(s => excerpt(s, 120)),
+    variants: stage.ideas?.variants?.slice(-4).map(v => [excerpt(v.method, 40), excerpt(v.detail, 120)]),
     evidence: stage.interviews?.slice(-6).map(item => [excerpt(item.selectedQuote, 200), excerpt(item.behavior, 200)]),
     ideas: stage.top3Cards?.slice(0, 3).map(item => excerpt(item.rawInput, 200)),
     observations: stage.activityLogs?.slice(-2).map(item => excerpt(item.summary, 240)),
     feedback: stage.feedbackGrid ? Object.entries(stage.feedbackGrid).slice(0, 4).map(([k, v]) => [excerpt(k, 32), excerpt(v, 220)]) : undefined,
   }));
+  // The normalized brief already includes edits. Replaying the original
+  // wording (including "not X, use Y") can bring discarded details back.
+  const topic = index === 0 && step && (action === "message" || action === "regenerate_candidates");
+  const feedback = excerpt(body.feedback);
   const prompt = JSON.stringify({
     task: action, step: step ? index + 1 : undefined, project: excerpt(workshop.title, 180),
-    message: excerpt(body.message ?? body.text, 4000), feedback: excerpt(body.feedback),
+    message: topic ? undefined : excerpt(body.message ?? body.text, 4000),
+    feedback: topic && (isLabelledTopic(feedback) || topicChange(step, feedback) || /^不是/.test(feedback)) ? undefined : feedback,
     transcript: excerpt(body.transcript, 7000),
-    recentInputs: step?.notes.filter(note => !note.guideOnly).slice(-4).map(note => excerpt(note.value, 300)),
     coaching: next && { confirmedSource: excerpt(next.source), currentAction: next.action, question: next.question },
     facts: action === "report" ? Object.entries(workshop.report.facts).map(([k, v]) => [excerpt(k, 60), excerpt(v, 240)]) : undefined,
     stages: context,
@@ -275,7 +282,7 @@ export function managedTask(
         apply(raw) {
           const reply = text.parse(raw);
           if (/^(?:[\[{]|`{3})/.test(reply)) throw new Error("Expected a conversational reply");
-          return answer(reply + "\n\n" + (dialog?.follow ?? nextPrompt(step, en)));
+          return answer(reply + "\n\n" + (dialog?.follow ?? note!.reply));
         },
       };
     }

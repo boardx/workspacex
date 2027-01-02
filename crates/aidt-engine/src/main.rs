@@ -7351,42 +7351,8 @@ async fn api_step_action_inner(
             }
         }
         ("regenerate_candidates", 0) => {
-            let mut fields = ws.pointer("/steps/0/fields").cloned().unwrap_or_else(|| json!({}));
-            fields["__lang"] = json!(active_ws_lang.clone());
             let feedback = body.get("feedback").and_then(|v| v.as_str()).unwrap_or("").trim();
-            let extra = collect_step_iteration_context(&ws, 0, feedback);
-            let (cands, ai) = workflow::generate_step1_candidates_with_context(&fields, &extra, &model, port).await;
-            ws["steps"][0]["candidates"] = json!(cands);
-            if let Some(notes) = ws.pointer_mut("/steps/0/notes").and_then(|v| v.as_array_mut()) {
-                let user_label = if is_en {
-                    if feedback.is_empty() {
-                        "🔄 Regenerate 3 candidate propositions".to_string()
-                    } else {
-                        format!("🔄 Iterate 3 candidate propositions: {feedback}")
-                    }
-                } else if feedback.is_empty() {
-                    "🔄 重新生成三个候选命题".to_string()
-                } else {
-                    format!("🔄 结合新想法迭代三个候选命题：{feedback}")
-                };
-                let reply = if is_en {
-                    if ai {
-                        "Regenerated 3 candidate propositions based on your latest context and feedback — select one below or iterate further."
-                    } else {
-                        "Regenerated 3 candidate propositions from your current inputs — select one below or enter your own custom proposition."
-                    }
-                } else if ai {
-                    "已结合最新上下文与你的想法重新生成 3 个候选命题，请从下方挑选或继续迭代。"
-                } else {
-                    "已根据当前信息重新生成 3 个候选命题，请从下方重新挑选或继续补充自拟命题。"
-                };
-                notes.push(json!({
-                    "value": user_label,
-                    "reply": reply,
-                    "aiPowered": ai,
-                    "timestamp": chrono::Utc::now().to_rfc3339()
-                }));
-            }
+            workflow::topic_guide::regenerate(&mut ws["steps"][0], feedback, is_en, &model, port).await;
         }
         ("update_storyboard_panels", 4) => {
             let Some(arr) = body.get("panels").and_then(|v| v.as_array()) else {

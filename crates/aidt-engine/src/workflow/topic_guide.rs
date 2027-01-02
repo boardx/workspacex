@@ -9,7 +9,9 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::HashMap, sync::OnceLock};
 
+mod revision;
 mod spoken;
+pub(crate) use revision::regenerate;
 #[cfg(test)]
 mod tests;
 
@@ -49,6 +51,13 @@ struct Guide {
     #[serde(rename = "candidateInstruction")]
     candidate_instruction: Wording,
     rules: Vec<Rule>,
+    #[serde(rename = "contextPrefixes")]
+    context_prefixes: Vec<String>,
+    #[serde(rename = "contextTopics")]
+    context_topics: Vec<String>,
+    #[serde(rename = "shortTaskVerbs")]
+    short_task_verbs: Vec<String>,
+    updated: Wording,
     follow: HashMap<String, Wording>,
     complete: Wording,
     candidates: HashMap<String, [String; 3]>,
@@ -99,6 +108,9 @@ fn follow(step: &Value, en: bool, rule: Option<&Rule>) -> String {
     if key == "user" {
         if let Some(opening) = rule.and_then(|r| r.opening.as_ref()) {
             return opening.text(en).to_owned();
+        }
+        if !field(step, 1).is_empty() && field(step, 2).is_empty() {
+            return render(guide().follow["context"].text(en), "", field(step, 1), "");
         }
     }
     render(
@@ -177,7 +189,9 @@ fn match_rule(input: &str) -> Option<&'static Rule> {
         .unwrap_or(query);
     let rules = &guide().rules;
     for rule in rules {
-        if rule.id == "question" && spoken::describes_task(input) {
+        if rule.id == "question"
+            && (spoken::describes_task(input) || revision::goal(input).is_some())
+        {
             return None;
         }
         if rule.exact.iter().any(|s| s == query || s == &normalized)
@@ -205,6 +219,17 @@ pub(crate) fn is_question(input: &str) -> bool {
     intent(input).is_some()
 }
 
+// Share conversational help across steps, not the broad Step 01 question
+// rule: an interview or an HMW is legitimately worded as a question.
+pub(super) fn conversational_intent(input: &str) -> Option<&'static str> {
+    let id = intent(input)?.id.as_str();
+    matches!(
+        id,
+        "greeting" | "ack" | "start" | "finding" | "capability" | "example" | "method"
+    )
+    .then_some(id)
+}
+
 // Users may phrase a real observation as a question. Constrain any model
 // extraction to explicit evidence in this turn, and don't infer missing facts.
 pub(super) fn extraction_prompt(value: &str, existing: &Value, en: bool) -> String {
@@ -227,7 +252,7 @@ pub(super) fn extraction_prompt(value: &str, existing: &Value, en: bool) -> Stri
     )
 }
 
-fn record_guide(step: &mut Value, input: &str, reply: &str, ai: bool) -> Value {
+pub(super) fn record_guide(step: &mut Value, input: &str, reply: &str, ai: bool) -> Value {
     push_note(step, input, reply, ai);
     if let Some(note) = step["notes"].as_array_mut().and_then(|a| a.last_mut()) {
         note["guideOnly"] = json!(true);
@@ -306,10 +331,22 @@ pub(super) async fn turn(
     if let Some(rule) = intent(input) {
         return explain(step, input, rule, en, model, port).await;
     }
-    if step["confirmed"] == true {
+    if matches!(stage(step), "chosen" | "confirmed") {
         return Ok(record_guide(step, input, &follow(step, en, None), false));
     }
     let value = spoken::without_greeting(input);
+    if let Some(reply) = revision::apply(step, value, en) {
+        push_note(step, input, &reply, false);
+        return Ok(json!({"reply":reply,"aiPowered":false}));
+    }
+    if stage(step) == "compare" || revision::unclear(value) {
+        return Ok(record_guide(
+            step,
+            input,
+            guide().follow["clarify"].text(en),
+            false,
+        ));
+    }
     let mut existing = step["fields"].clone();
     if en {
         existing["__lang"] = json!("en");

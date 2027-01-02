@@ -13,7 +13,8 @@ export function nextPrompt(step: CloudStepState, en: boolean, missing?: number) 
     step.confirmed ? "confirmed" : step.chosen ? "chosen" : step.candidates?.length ? "compare" :
     !fields["目标用户"]?.trim() ? "user" : !fields["具体场景"]?.trim() ? "scene" :
     !fields["遇到的问题"]?.trim() ? "problem" : "compare";
-  return guide.follow[stage][en ? "en" : "zh"].replace(/\{(user|scene)\}/g, (_, key) =>
+  const key = stage === "user" && fields["具体场景"] && !fields["遇到的问题"] ? "context" : stage;
+  return guide.follow[key][en ? "en" : "zh"].replace(/\{(user|scene)\}/g, (_, key) =>
     fields[key === "user" ? "目标用户" : "具体场景"]?.trim() ?? "");
 }
 
@@ -58,7 +59,8 @@ export function topicDialogue(step: CloudStepState, message: string, en: boolean
   const whole = input === message ? undefined : intent(message);
   const rule = whole?.id === "greeting" ? whole : intent(input);
   if (!rule) return;
-  if (rule.id === "question" && (/^在.+(?:时|中|场景).*(?:如何|怎样|怎么)(?:能|才能)?(?:帮助|让|帮)/u.test(input) ||
+  if (rule.id === "question" && (/^(?:如何|怎样|怎么)更好[的地]?.+/u.test(input) ||
+    /^在.+(?:时|中|场景).*(?:如何|怎样|怎么)(?:能|才能)?(?:帮助|让|帮)/u.test(input) ||
     /^.{1,16}在.{1,50}(?:时|过程中|期间)[，,\s]*(?:不知道|找不到|无法|分不清|不清楚)/u.test(input) ||
     /^(?:不知道|看不出|不确定|不清楚|分不清)(?:还要|怎么|谁|是否|能不能|要等|去哪里|什么时候)/u.test(input))) return;
   const lang = en ? "en" : "zh";

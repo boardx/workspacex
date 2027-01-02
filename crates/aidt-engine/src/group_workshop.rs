@@ -454,6 +454,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn step_one_chat_and_candidate_feedback_share_the_same_saved_brief() {
+        let app = Fixture::start().await;
+        let mut ws = app.workshop();
+        ws["steps"][0]["fields"] =
+            json!({"目标用户":"你哈后", "具体场景":"未来的教学", "遇到的问题":"如何更好的做贝壳"});
+        ws["steps"][0]["candidates"] = json!(["旧命题一", "旧命题二", "旧命题三"]);
+        let (status, chat) = app
+            .post(
+                &ws,
+                "group-1/steps/0/message",
+                json!({"message":"不是“你哈后”，用户是老师"}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_ne!(chat["result"]["guideOnly"], true);
+        let (status, iteration) = app
+            .post(
+                &chat["workshop"],
+                "group-1/steps/0/action",
+                json!({"action":"regenerate_candidates","feedback":"不是贝壳，是备课"}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let step = &iteration["workshop"]["steps"][0];
+        assert_eq!(
+            step["fields"],
+            json!({"目标用户":"老师","具体场景":"未来的教学","遇到的问题":"备课"})
+        );
+        assert_eq!(step["notes"].as_array().unwrap().len(), 2);
+        assert_eq!(step["candidates"].as_array().unwrap().len(), 3);
+        assert!(!step["candidates"].to_string().contains("贝壳"));
+    }
+
+    #[tokio::test]
     async fn distinguishes_requested_template_from_unavailable_model() {
         let app = Fixture::start().await;
         let ws = app.workshop();
