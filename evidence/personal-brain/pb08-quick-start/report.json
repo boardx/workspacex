@@ -1,0 +1,61 @@
+{
+  "pbItem": "PB08",
+  "issueRef": "#8940",
+  "startedAt": "2026-12-31T01:06:58.832Z",
+  "completedAt": "2026-12-31T01:07:45.976Z",
+  "offlineEnforcement": {
+    "mechanism": "macOS sandbox-exec (deny network-outbound (remote ip)) + allow localhost:*",
+    "preflightChecks": [
+      {
+        "target": "https://1.1.1.1",
+        "blocked": true,
+        "elapsedMs": 30,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://registry.ollama.ai",
+        "blocked": true,
+        "elapsedMs": 9,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://files.workspacex.cn",
+        "blocked": true,
+        "elapsedMs": 2,
+        "error": "[EPERM] fetch failed"
+      }
+    ],
+    "nonLoopbackSockets": []
+  },
+  "model": "qwen3.5:4b-mlx",
+  "unselectedProjectIsolation": {
+    "unselectedProjectId": "prj-7c74efdc-04da-4607-b99b-9998a81e9243",
+    "unselectedThreadId": "thr-047c0335-ff0a-4c70-9e34-417e24027e4f",
+    "touchesDuringQuickStart": 0
+  },
+  "emptyAndCancelChecks": {
+    "xingheInitialSavedThreads": 0,
+    "shanmuInitialSavedThreads": 0,
+    "threadsWrittenOnCancel": 0
+  },
+  "quickStartWrites": [
+    {
+      "projectId": "prj-7915527e-0bdf-45cc-80da-244336896c12",
+      "projectName": "星河",
+      "threadId": "thr-a1d1f935-f881-462c-a138-59da769dcfdf",
+      "messageId": "cd43b86c-3e6e-49e8-be3c-a47fdb6b5b99",
+      "backlink": "/chat/thr-a1d1f935-f881-462c-a138-59da769dcfdf?projectId=prj-7915527e-0bdf-45cc-80da-244336896c12",
+      "visibilityScope": "plenary",
+      "extractedClaims": 1
+    },
+    {
+      "projectId": "prj-5660ae7f-9334-497e-bd5e-482b20e7ebfe",
+      "projectName": "杉木",
+      "threadId": "thr-c53afe21-a080-4c9e-afa3-38ee4d22851a",
+      "messageId": "7dcc4b5d-9f96-4cf7-8a2e-b33e0dacd33d",
+      "backlink": "/chat/thr-c53afe21-a080-4c9e-afa3-38ee4d22851a?projectId=prj-5660ae7f-9334-497e-bd5e-482b20e7ebfe",
+      "visibilityScope": "plenary",
+      "extractedClaims": 2
+    }
+  ]
+}

@@ -247,8 +247,22 @@ pub(super) fn detail(
     let thread = lookup(conn, id, owner)?.ok_or(AccessError::Hidden)?;
     // A real project needs its own role check. Never offer personal write
     // capabilities for it, including through a request that omits projectId.
-    if project.is_some() || thread.project.is_some() {
+    if thread.project.as_deref() != project {
         return Err(AccessError::Hidden);
+    }
+    let mut project_archived = false;
+    if let Some(pid) = project {
+        let p_status: Option<String> = conn
+            .query_row(
+                "SELECT status FROM local_projects WHERE project_id = ?1",
+                [pid],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(status) = p_status else {
+            return Err(AccessError::Hidden);
+        };
+        project_archived = status == "archived";
     }
     let messages: Vec<_> = messages(conn, id)?
         .into_iter()
@@ -268,10 +282,14 @@ pub(super) fn detail(
     let right_tabs = ["transcript","execution","insight","artifact","material"].map(|tab| {
         json!({ "tab": tab, "count": if tab == "material" { materials } else { 0 }, "failed": false })
     });
-    let capabilities: &[&str] = if thread.archived { &[] } else { &CAPABILITIES };
+    let capabilities: &[&str] = if thread.archived || project_archived { &[] } else { &CAPABILITIES };
+    let project_json = match project {
+        Some(pid) => json!(pid),
+        None => Value::Null,
+    };
     Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(json!({
         "thread": {
-            "id": id, "projectId": null, "groupId": null, "phase": "research",
+            "id": id, "projectId": project_json, "groupId": null, "phase": "research",
             "visibilityScope": thread.visibility, "archived": thread.archived,
             "version": thread.version, "lastActivityAt": thread.updated_at, "createdBy": creator(owner),
         },

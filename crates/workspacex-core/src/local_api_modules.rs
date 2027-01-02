@@ -1262,7 +1262,15 @@ async fn handle_chat_and_plan_routes(
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .unwrap_or(if locale == "en" { "New Local Chat" } else { "新建本地对话" });
-                let vis = body.get("visibilityScope").and_then(|v| v.as_str()).unwrap_or("private");
+                let group_id = body.get("groupId").and_then(|v| v.as_str());
+                let vis = body
+                    .get("visibilityScope")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(if project_id.is_some() {
+                        if group_id.is_some() { "group-shared" } else { "plenary" }
+                    } else {
+                        "private"
+                    });
                 // Same private create contract as @repo/contracts/chat ATTACHMENT_DRAFT_REASON.
                 let reserved = body["reason"] == "attachment-draft"
                     && body["visibilityScope"] == "private"
@@ -1319,7 +1327,10 @@ async fn handle_chat_and_plan_routes(
                             let _ = conn.execute("UPDATE local_chat_threads SET pinned = 0, version = ?1, updated_at = ?2 WHERE thread_id = ?3", params![next_ver, now, tid]);
                         }
                         "setVisibility" => {
-                            let vis = body.get("visibilityScope").and_then(|v| v.as_str()).unwrap_or("private");
+                            let vis = body
+                                .get("visibilityScope")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or(if project.is_some() { "group-shared" } else { "private" });
                             let _ = conn.execute("UPDATE local_chat_threads SET visibility_scope = ?1, version = ?2, updated_at = ?3 WHERE thread_id = ?4", params![vis, next_ver, now, tid]);
                         }
                         _ => {}
@@ -1348,6 +1359,54 @@ async fn handle_chat_and_plan_routes(
             return Some(err.into_response());
         }
         return local_api_attachments::handle_attachment_routes(state, method, segs, req).await;
+    }
+
+    // GET /chat/threads/:id/agents
+    if *method == Method::GET && segs.len() == 4 && segs[0] == "chat" && segs[1] == "threads" && segs[3] == "agents" {
+        let thread_id = segs[2];
+        let project = query.get("projectId").map(String::as_str).filter(|v| !v.is_empty());
+        let check = state.local_workspace.conn.lock()
+            .map_err(|_| local_chat_threads::AccessError::Unavailable)
+            .and_then(|conn| {
+                let thread = local_chat_threads::lookup(&conn, thread_id, &owner_id)?
+                    .ok_or(local_chat_threads::AccessError::Hidden)?;
+                if thread.project.as_deref() != project {
+                    return Err(local_chat_threads::AccessError::Hidden);
+                }
+                if let Some(pid) = project {
+                    let exists: bool = conn
+                        .query_row(
+                            "SELECT EXISTS(SELECT 1 FROM local_projects WHERE project_id = ?1)",
+                            [pid],
+                            |r| r.get(0),
+                        )
+                        .unwrap_or(false);
+                    if !exists {
+                        return Err(local_chat_threads::AccessError::Hidden);
+                    }
+                }
+                Ok(())
+            });
+        if let Err(err) = check {
+            return Some(err.into_response());
+        }
+        return Some(
+            Json(json!({
+                "agents": [{
+                    "id": "agent-local-default",
+                    "abbr": "WX",
+                    "name": "WorkspaceX",
+                    "duty": if locale == "en" { "Local offline workspace assistant" } else { "本机离线工作区助手" },
+                    "roleLabel": if locale == "en" { "Assistant" } else { "通用助手" },
+                    "presence": "online"
+                }],
+                "presentCount": 1,
+                "rosterCount": 1,
+                "marketEntry": null,
+                "rosterVersion": 1
+            }))
+            .into_response(),
+        );
     }
 
     // GET /chat/threads/:id/artifacts
@@ -1412,6 +1471,67 @@ async fn handle_chat_and_plan_routes(
                 });
             if let Err(err) = saved {
                 return Some(err.into_response());
+            }
+            let extraction_on = {
+                let dep_on = state
+                    .local_workspace
+                    .get_kv("kg.deployment_extraction_enabled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let org_on = state
+                    .local_workspace
+                    .get_kv("kg.org_extraction_enabled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let project_chat_allowed = state
+                    .local_workspace
+                    .conn
+                    .lock()
+                    .ok()
+                    .and_then(|conn| {
+                        let pid: Option<String> = conn
+                            .query_row(
+                                "SELECT project_id FROM local_chat_threads WHERE thread_id = ?1",
+                                [thread_id],
+                                |r| r.get(0),
+                            )
+                            .optional()
+                            .ok()
+                            .flatten()?;
+                        let raw: String = conn
+                            .query_row(
+                                "SELECT allowed_sources_json FROM local_projects WHERE project_id = ?1",
+                                [pid],
+                                |r| r.get(0),
+                            )
+                            .optional()
+                            .ok()
+                            .flatten()?;
+                        let sources: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
+                        Some(sources.iter().any(|s| s == "chat"))
+                    })
+                    .unwrap_or(true);
+                dep_on && org_on && project_chat_allowed
+            };
+            if extraction_on {
+                let kg_state = state.clone();
+                let kg_tid = thread_id.to_string();
+                let kg_mid = msg_id.clone();
+                let kg_text = text.to_string();
+                tokio::spawn(async move {
+                    let _ = crate::local_kg_governor::ingest_text_into_local_kg(
+                        &kg_state,
+                        "chat_session",
+                        &kg_tid,
+                        "chat_message",
+                        &kg_mid,
+                        "",
+                        &kg_text,
+                        false,
+                        false,
+                    )
+                    .await;
+                });
             }
             return Some(
                 (StatusCode::CREATED, Json(json!({ "message": message, "agentRunId": run_id, "runStatus": "queued" })))
