@@ -15,7 +15,7 @@ impl StreamFailure {
         let (code, message) = match self {
             Self::ModelUnavailable => (
                 "LOCAL_CHAT_MODEL_UNAVAILABLE",
-                "本地引擎无法加载所选模型，请检查模型安装或重启本地服务。".to_owned(),
+                "本机模型尚未安装或无法加载。请打开「本机模型管理」导入离线模型包后重试；当前仍可正常离线查阅已有对话、项目与大脑资料。".to_owned(),
             ),
             Self::Interrupted => (
                 "LOCAL_STREAM_INTERRUPTED",

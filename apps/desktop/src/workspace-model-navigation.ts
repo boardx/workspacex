@@ -12,6 +12,8 @@ export const CANCEL_DESKTOP_UPDATE = "workspaceX:cancel-desktop-update";
 export const SWITCH_TO_ONLINE_WORKSPACE = "workspaceX:switch-to-online-workspace";
 export const SWITCH_TO_LOCAL_WORKSPACE = "workspaceX:switch-to-local-workspace";
 export const GET_WORKSPACE_MODE = "workspaceX:get-workspace-mode";
+export const CONSUME_LOCAL_SESSION = "workspaceX:consume-local-session";
+export const SIGN_IN_LOCAL_WORKSPACE = "workspaceX:sign-in-local-workspace";
 
 export function isLocalModelWindowOrigin(senderUrl: string, localWebUrl: string): boolean {
   if (!URL.canParse(senderUrl) || !URL.canParse(localWebUrl)) return false;

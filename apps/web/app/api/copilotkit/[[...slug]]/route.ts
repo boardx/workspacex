@@ -1739,6 +1739,10 @@ const agents: AgentsFactory = ({ request }) => {
   };
 };
 
+if (readDeploymentEdition() === "local" && !process.env.COPILOTKIT_TELEMETRY_DISABLED) {
+  process.env.COPILOTKIT_TELEMETRY_DISABLED = "1";
+}
+
 const runtime = new CopilotRuntime({ agents });
 
 const handler = createCopilotRuntimeHandler({

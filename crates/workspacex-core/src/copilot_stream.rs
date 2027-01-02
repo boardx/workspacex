@@ -298,6 +298,15 @@ async fn resolve_route_target(
         };
     }
 
+    if state.is_strict_offline() {
+        return StreamRouteTarget::CloudUnavailableNotice {
+            message: "当前处于严格离线模式，已禁止外发及云端模型回退。请切回套餐 A 使用本机模型，或打开「本机模型管理」导入离线模型包。".to_string(),
+            provider: "strict-offline".to_string(),
+            model: active_preset.default_cloud_model().to_string(),
+            preset: active_preset,
+        };
+    }
+
     let effective_byok = if policy.byok.api_key.as_deref().map(str::trim).is_some_and(|s| !s.is_empty()) {
         Some(&policy.byok)
     } else {
@@ -644,13 +653,37 @@ async fn stream_from_ollama(
         "think": false,
         "options": { "num_ctx": local_chat_context(), "num_predict": 4096 }
     });
-    let resp = tokio::select! {
+    let mut resp = tokio::select! {
         biased;
         _ = tx.closed() => return Err(StreamFailure::Interrupted),
         response = crate::gateway::ollama_chat::post(
             state, &ollama_base, &payload, LOCAL_CHAT_IDLE_TIMEOUT,
         ) => response?,
     };
+
+    if resp.status() == StatusCode::NOT_FOUND
+        && cfg!(all(target_os = "macos", target_arch = "aarch64"))
+        && !model.ends_with("-mlx")
+    {
+        let mlx_payload = json!({
+            "model": format!("{model}-mlx"),
+            "messages": messages,
+            "stream": true,
+            "think": false,
+            "options": { "num_ctx": local_chat_context(), "num_predict": 4096 }
+        });
+        if let Ok(mlx_resp) = tokio::select! {
+            biased;
+            _ = tx.closed() => return Err(StreamFailure::Interrupted),
+            response = crate::gateway::ollama_chat::post(
+                state, &ollama_base, &mlx_payload, LOCAL_CHAT_IDLE_TIMEOUT,
+            ) => response,
+        } {
+            if mlx_resp.status().is_success() {
+                resp = mlx_resp;
+            }
+        }
+    }
 
     if resp.status() == StatusCode::NOT_FOUND {
         return Err(StreamFailure::ModelUnavailable);

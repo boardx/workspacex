@@ -62,7 +62,7 @@ import {
   type SessionStore,
 } from "../../application/identity/ports";
 import type { ReadPurpose } from "../../domain/identity/admin-boundary";
-import { toOrgId } from "../../domain/org-id";
+import { isOrgId, toOrgId } from "../../domain/org-id";
 import type { Principal } from "../../domain/principal";
 import { assertPrincipal } from "../../domain/principal";
 import { CurrentPrincipal } from "../current-principal.decorator";
@@ -231,15 +231,20 @@ export class IdentityController {
   @Get("/identity/me")
   async me(
     @CurrentPrincipal() principal: Principal,
-    @Query("orgId") orgId: string,
+    @Query("orgId") orgId?: string,
     @Query("projectId") projectId?: string,
     @Query("includeSessionOrg") includeSessionOrg?: string,
   ) {
     assertPrincipal(principal);
+    const trimmedOrg = typeof orgId === "string" ? orgId.trim() : "";
+    if (trimmedOrg !== "" && !isOrgId(trimmedOrg)) {
+      throw new BadRequestException();
+    }
+    const effectiveOrgId = trimmedOrg !== "" ? toOrgId(trimmedOrg) : principal.orgId;
     try {
       const r = await resolveIdentity(this.repo, this.credentials, {
         userId: principal.userId,
-        orgId: toOrgId(orgId),
+        orgId: effectiveOrgId,
         projectId,
       });
       return includeSessionOrg === "true" ? { ...r, sessionOrgId: principal.orgId } : r;

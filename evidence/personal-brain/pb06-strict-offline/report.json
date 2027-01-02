@@ -1,0 +1,187 @@
+{
+  "pbItem": "PB06",
+  "issueRef": "#8896",
+  "startedAt": "2026-12-30T14:41:56.039Z",
+  "completedAt": "2026-12-30T14:47:19.633Z",
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "nodeVersion": "v22.23.1"
+  },
+  "offlineEnforcement": {
+    "mechanism": "macOS sandbox-exec (deny network-outbound (remote ip)) + allow localhost:*",
+    "preflightChecks": [
+      {
+        "target": "https://1.1.1.1",
+        "blocked": true,
+        "elapsedMs": 33,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://registry.ollama.ai",
+        "blocked": true,
+        "elapsedMs": 9,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://files.workspacex.cn",
+        "blocked": true,
+        "elapsedMs": 2,
+        "error": "[EPERM] fetch failed"
+      }
+    ]
+  },
+  "results": {
+    "missingWeights": {
+      "mode": "missing",
+      "coldStartReadyMs": 58837,
+      "coldStartLandingUrl": "http://127.0.0.1:3100/home",
+      "autoSignInSucceeded": true,
+      "activeOrg": {
+        "id": "org-8f05f834e0e57431",
+        "name": "我的本地工作区",
+        "kind": "organization",
+        "team": null,
+        "modelPolicy": "any",
+        "avatarUrl": null
+      },
+      "parameterlessIdentityChecks": {
+        "identityMeStatus": 200,
+        "localOrgRuntimeStatus": 200,
+        "localOrgRuntimeAvailable": true
+      },
+      "egressLedger": {
+        "edition": "local",
+        "since": "2026-12-30T14:42:50.103Z",
+        "counts": {
+          "onRequest": 0,
+          "refused": 0,
+          "export": 0,
+          "unexpected": 0
+        },
+        "recent": []
+      },
+      "ollamaPort": 11435,
+      "installedModels": [],
+      "diskNote": null,
+      "nativeModelPanel": {
+        "active": "当前配置的模型未安装",
+        "recommendationNote": "当前处于严格离线模式，不联网下载模型。请点击下方「导入离线模型包」从本机目录导入。",
+        "canImportOfflinePackage": true,
+        "installed": [
+          "还没有可用的本机模型。"
+        ],
+        "recommended": [
+          "Qwen3.5 4B\n未安装（离线可导入）\n\n约 3.4 GB · 日常工作"
+        ],
+        "downloadLinksCount": 0
+      },
+      "chatVerification": {
+        "ok": false,
+        "errorBannerText": "执行计划\n执行遇到问题\n这次任务执行失败\n模型这次没能返回可用结果：任务执行服务未能完成本次请求。请稍后重试；若仍失败，请反馈此对话\n\n下一步：若尚未安装或未启用本机聊天模型，请打开「本机模型管理」导入离线模型包后重试；若模型已就绪仍失败，可重发一次或查看 logs/deep-agent.log。\n重试任务\n修改输入\n打开本机模型管理 / 导入离线模型包",
+        "openLocalModelsButtonWorked": true,
+        "existingMessageReadable": true,
+        "offlineReadablePages": {
+          "projectsReadable": true,
+          "projectsExcerpt": "跳到主要内容\n我\n首页\n对话\n消息\n会议\n白板\n研究\n访谈\n录音转写\n全部\n1\n1 条未读\n本\n本地版\nv0.3.36\n出网 0 次\n云端/网页版\n已登录\n项目\n\n将对话、白板、研究与产出收在同一处团队工作空间。\n\n新建项目\n活跃项目\n已归档项目\n刷新\n卡片视图\n列表视图\n\n这里还没有项目。\n\n一个项目是一处团队工作空间：对话、白板、访谈、问卷、研究、设计都收在一起，AI 在项目大脑里帮你推演结论。\n也可以先不建项目，直接去「对话」里交一件事给 AI。\n\n新建项目\n先去对话",
+          "brainReadable": true,
+          "brainExcerpt": "大脑\n\n你在对话里让我记下的东西都在这里。长期记忆只有你自己看得到。\n\n组织大脑\n加载中…\n加载中"
+        }
+      },
+      "warmRestart": null,
+      "outboundAudit": {
+        "totalExternalAttempts": 0,
+        "auditEvents": [],
+        "rendererExternalRequests": [],
+        "nonLoopbackSockets": []
+      }
+    },
+    "fullBundle": {
+      "mode": "full",
+      "coldStartReadyMs": 139767,
+      "coldStartLandingUrl": "http://127.0.0.1:3100/home",
+      "autoSignInSucceeded": true,
+      "activeOrg": {
+        "id": "org-45028f4e8bcbf064",
+        "name": "我的本地工作区",
+        "kind": "organization",
+        "team": null,
+        "modelPolicy": "any",
+        "avatarUrl": null
+      },
+      "parameterlessIdentityChecks": {
+        "identityMeStatus": 200,
+        "localOrgRuntimeStatus": 200,
+        "localOrgRuntimeAvailable": true
+      },
+      "egressLedger": {
+        "edition": "local",
+        "since": "2026-12-30T14:45:30.882Z",
+        "counts": {
+          "onRequest": 0,
+          "refused": 0,
+          "export": 0,
+          "unexpected": 0
+        },
+        "recent": []
+      },
+      "ollamaPort": 11435,
+      "installedModels": [
+        {
+          "name": "qwen3.5:4b-mlx",
+          "size": 3973305013
+        },
+        {
+          "name": "qwen3-embedding:0.6b",
+          "size": 639150858
+        }
+      ],
+      "diskNote": {
+        "freeBytesBefore": 28869840896,
+        "precloneLargeBlobs": true,
+        "preclonedBlobs": [
+          {
+            "model": "qwen3.5:4b-mlx",
+            "blob": "sha256-fcc29a2e2d4cc348d94a77cc8a8cfd8206da54e34c626a7503e52fb885e1e665",
+            "bytes": 1271398528
+          },
+          {
+            "model": "qwen3-embedding:0.6b",
+            "blob": "sha256-06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439",
+            "bytes": 639150592
+          }
+        ]
+      },
+      "nativeModelPanel": {
+        "active": "qwen3.5:4b-mlx",
+        "recommendationNote": "这款模型适合这台电脑，可从下方状态查看是否已启用。",
+        "canImportOfflinePackage": true,
+        "installed": [
+          "qwen3.5:4b-mlx\n当前使用中\n\n3.7 GB",
+          "qwen3-embedding:0.6b\n已安装\n\n向量模型 · 用于语义检索 · 610 MB"
+        ],
+        "recommended": [
+          "Qwen3.5 4B MLX\n当前使用中\n\n约 4 GB · Apple Silicon"
+        ],
+        "downloadLinksCount": 0
+      },
+      "chatVerification": {
+        "ok": true,
+        "prompt": "请只用一句话中文回答：二加三等于几？",
+        "replyText": "二加三等于五。",
+        "elapsedMs": 22804
+      },
+      "warmRestart": {
+        "ok": true,
+        "warmStartReadyMs": 31198,
+        "landingUrl": "http://127.0.0.1:3100/home"
+      },
+      "outboundAudit": {
+        "totalExternalAttempts": 0,
+        "auditEvents": [],
+        "rendererExternalRequests": [],
+        "nonLoopbackSockets": []
+      }
+    }
+  }
+}

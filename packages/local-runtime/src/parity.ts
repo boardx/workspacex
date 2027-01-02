@@ -143,6 +143,7 @@ export const LOCAL_ENV_PARITY: readonly ParityGroup[] = [
       // to KERNEL_MODEL_ID; the rest are intervals/flags/SLO thresholds whose defaults are right for Local.
       "KERNEL_OMNI_REALTIME_VOICE", "KERNEL_OMNI_REALTIME_VOICE_MAP", "KERNEL_OMNI_REALTIME_TRANSCRIPTION_MODEL",
       "KERNEL_SURVEY_MODEL_ID",
+      "KERNEL_TRANSCRIPT_SYNTHESIS_MODEL_ID",
       "KERNEL_WORKFLOW_SSE_REPLAY_WINDOW", "KG_CONSOLIDATION_INTERVAL_MS", "KG_CONSOLIDATION_WORKER",
       "KG_EXTRACTION_GATE_MODEL", "KG_EXTRACTION_SLO_FAILURE_RATE", "KG_EXTRACTION_SLO_P95_MS",
       "KG_EXTRACTION_SLO_STUCK_LEASES",
@@ -201,6 +202,8 @@ export const LOCAL_ENV_PARITY: readonly ParityGroup[] = [
       "WORKSPACEX_BOARD_DOWNLOAD_SIGNING_KEY",
       // WeChat QR login OAuth credentials (cloud online login only; single-user Local desktop has no WeChat login)
       "WECHAT_APP_ID", "WECHAT_APP_SECRET",
+      // DashScope cloud model fallback credentials for transcript synthesis (cloud-only; Local strips these via baseEnv and uses loopback KERNEL_MODEL_BASE_URL)
+      "DASHSCOPE_API_KEY", "DASHSCOPE_BASE_URL", "DASHSCOPE_MODEL",
       // Extra reverse-proxy IPs trusted for X-Real-IP rate limiting (cloud ingress topologies only; Local trusts loopback by default)
       "TRUSTED_PROXY_IPS",
     ],

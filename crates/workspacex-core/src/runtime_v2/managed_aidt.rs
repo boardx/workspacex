@@ -201,7 +201,7 @@ pub(super) async fn invoke(
     let _turn = TURN.lock().await;
     check_budget(&state.policy.get_policy().await.budget, prompt_bytes)?;
     let account = state.runtime_mode.read().await;
-    if state.is_isolated()
+    if state.is_strict_offline()
         || !account.is_official_cloud_origin()
         || !has_real_cloud_bearer_token(headers)
         || !account.permits_session(headers)

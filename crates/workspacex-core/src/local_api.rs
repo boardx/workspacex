@@ -945,6 +945,20 @@ pub(crate) async fn handle_local_api_request(
     if method == Method::GET && path == "/healthz" {
         return Json(json!({ "ok": true, "status": "ok", "mode": "local-core" })).into_response();
     }
+    if method == Method::POST && path == "/auth/login" {
+        let _ = read_json_body(req).await;
+        return Json(json!({
+            "sessionToken": format!("wsx-offline-{}", Uuid::new_v4().simple()),
+            "userId": "u-local-workspace",
+            "orgs": ["org-local-workspace"],
+            "expiresAt": iso8601_after_secs(30 * 86_400),
+        }))
+        .into_response();
+    }
+    if method == Method::POST && path == "/auth/logout" {
+        let _ = read_json_body(req).await;
+        return StatusCode::NO_CONTENT.into_response();
+    }
     if method == Method::GET && path == "/platform/access" {
         return Json(json!({ "platformSuperuser": false, "platformAdmin": false, "platformOperator": false })).into_response();
     }
@@ -1047,12 +1061,43 @@ pub(crate) async fn handle_local_api_request(
             )
                 .into_response();
         }
-        let org_id = query.get("orgId").filter(|s| !s.trim().is_empty()).map(String::as_str).unwrap_or(DEFAULT_LOCAL_ORG_ID);
-        let def_disp = if locale == "en" { "Local User" } else { "本地访客" };
-        let display_name = state.local_workspace.get_kv("identity.displayName").and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| def_disp.to_string());
-        let org_name = if locale == "en" { "Local Guest Workspace" } else { "本地访客空间" };
+        let is_offline_workspace_token = token.starts_with("wsx-offline-");
+        let default_org_id = if is_offline_workspace_token {
+            "org-local-workspace"
+        } else {
+            DEFAULT_LOCAL_ORG_ID
+        };
+        let org_id = query
+            .get("orgId")
+            .filter(|s| !s.trim().is_empty())
+            .map(String::as_str)
+            .unwrap_or(default_org_id);
+        let is_standard_local_workspace = org_id == "org-local-workspace";
+        let def_disp = if is_standard_local_workspace {
+            if locale == "en" { "Local User" } else { "本地用户" }
+        } else if locale == "en" {
+            "Local User"
+        } else {
+            "本地访客"
+        };
+        let display_name = state
+            .local_workspace
+            .get_kv("identity.displayName")
+            .and_then(|v| v.as_str().map(String::from))
+            .unwrap_or_else(|| def_disp.to_string());
+        let (org_name, org_kind) = if is_standard_local_workspace {
+            (
+                if locale == "en" { "My Local Workspace" } else { "我的本地工作区" },
+                "team",
+            )
+        } else {
+            (
+                if locale == "en" { "Local Guest Workspace" } else { "本地访客空间" },
+                "personal-local",
+            )
+        };
         let mut out = json!({
-            "org": { "id": org_id, "name": org_name, "kind": "personal-local", "team": null, "modelPolicy": "self-hosted-only", "avatarUrl": null },
+            "org": { "id": org_id, "name": org_name, "kind": org_kind, "team": null, "modelPolicy": "self-hosted-only", "avatarUrl": null },
             "orgRole": "admin", "teamId": null, "projectRole": null, "groupId": null, "displayName": display_name, "avatarUrl": null
         });
         if query.get("includeSessionOrg").map(String::as_str) == Some("true") {

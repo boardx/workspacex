@@ -19,7 +19,7 @@ import { parseOnlineWorkspaceUrl } from "./workspace-model-navigation";
 
 export const ONLINE_SESSION_PARTITION = "persist:online";
 export const ONLINE_BAR_HEIGHT = 40;
-export const ONLINE_MODE_ACTION_ORIGIN = "https://workspacex-mode.invalid";
+export const ONLINE_MODE_ACTION_ORIGIN = "https://workspacex-mode.invalid"; // egress-allowed: RFC 2606 .invalid 合成动作源，由主进程 will-navigate 拦截，绝不出网
 
 export type WorkspaceMode = "local" | "online";
 export type OnlineWorkspaceStatus = "idle" | "loading" | "ready" | "offline";

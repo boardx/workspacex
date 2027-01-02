@@ -74,7 +74,18 @@ export async function readFreeDiskBytes(store: string): Promise<number | null> {
   return null;
 }
 
-export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack, dataDir: string, speechEngine: SpeechEngineStatus) {
+export interface WorkspaceModelsOptions {
+  readonly strictOffline?: boolean;
+}
+
+export function createWorkspaceModels(
+  parent: BrowserWindow,
+  stack: RunningStack,
+  dataDir: string,
+  speechEngine: SpeechEngineStatus,
+  options?: WorkspaceModelsOptions,
+) {
+  const strictOffline = options?.strictOffline ?? false;
   const settings = readModelSettings(dataDir);
   const ollama = stack.urls.ollama;
   const store = stack.managedOllamaStore;
@@ -151,6 +162,9 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
       const capability = installed?.find(({ name: installedRef }) => installedRef === ref)?.capability;
       return { name, detail: [detail, modelPurpose(capability)].filter(Boolean).join(" · "), ...installedActions(ref, capability) };
     }
+    if (strictOffline) {
+      return { name, detail, state: "未安装（离线可导入）" };
+    }
     const phase = settings.transfers[ref];
     if (phase === "downloading" && download) {
       return { name, detail, state: "下载中", action: { path: "pause", label: "暂停" } };
@@ -170,6 +184,7 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
     const recommendationNote = !ollama ? "本机 Ollama 就绪后可以下载。"
       : inventoryPending() ? (installed === null && status ? "暂时无法确认已安装模型，请刷新重试。" : "正在检查已安装模型及其用途…")
       : recommended?.installed ? "这款模型适合这台电脑，可从下方状态查看是否已启用。"
+      : strictOffline ? "当前处于严格离线模式，不联网下载模型。请点击下方「导入离线模型包」从本机目录导入。"
         : recommended && freeDiskBytes !== null
           ? (tightStorage
             ? `当前模型盘空间较紧，优先推荐更轻量的模型以适配 ${memory} 内存。下载后模型盘预计剩余 ${humanImportBytes(freeDiskBytes - recommended.model.downloadBytes)}。`
@@ -343,6 +358,10 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
         });
         report(`已导入 ${imported.imported.join("、")}。`);
       } else if (/^download\/[0-9]+$/.test(action)) {
+        if (strictOffline) {
+          report("当前处于严格离线模式，已禁止联网拉取模型，请点击「导入离线模型包」。");
+          return;
+        }
         const entry = recommendations().models.find(row => row.index === Number(action.slice("download/".length)));
         const choice = entry?.model;
         if (!choice || installed?.some(({ name }) => name === choice.ref)) return;

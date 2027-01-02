@@ -154,6 +154,10 @@ fn env_flag_enabled(var: &str) -> bool {
         .unwrap_or(false)
 }
 
+pub fn is_strict_offline_env() -> bool {
+    env_flag_enabled("WORKSPACEX_STRICT_OFFLINE")
+}
+
 pub const SHARED_MODEL_BUNDLE_IDS: &[&str] = &[
     "com.workspacex.local",
     "us.workspacex.desktop",
@@ -440,6 +444,18 @@ impl CoreConfig {
             cfg.cloud_base_url = None;
             cfg.cloud_api_key = None;
             cfg.private_ai_base_url = None;
+            cfg.hf_mirror = None;
+            cfg.update_manifest_url.clear();
+        } else if is_strict_offline_env() {
+            cfg.cloud_base_url = None;
+            cfg.cloud_api_key = None;
+            if cfg
+                .private_ai_base_url
+                .as_deref()
+                .is_some_and(|u| normalize_isolated_http_loopback_origin(u).is_err())
+            {
+                cfg.private_ai_base_url = None;
+            }
             cfg.hf_mirror = None;
             cfg.update_manifest_url.clear();
         }

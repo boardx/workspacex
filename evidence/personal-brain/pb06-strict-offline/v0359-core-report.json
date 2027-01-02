@@ -1,0 +1,86 @@
+{
+  "pbItem": "PB06",
+  "desktopStack": "apps/desktop-tauri + crates/workspacex-core v0.3.59",
+  "issueRef": "#8896",
+  "startedAt": "2026-12-30T16:13:24.350Z",
+  "completedAt": "2026-12-30T16:15:17.155Z",
+  "offlineEnforcement": {
+    "mechanism": "macOS sandbox-exec (deny network-outbound (remote ip)) + allow localhost:*",
+    "preflightChecks": [
+      {
+        "target": "https://1.1.1.1",
+        "blocked": true,
+        "elapsedMs": 42,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://registry.ollama.ai",
+        "blocked": true,
+        "elapsedMs": 11,
+        "error": "[EPERM] fetch failed"
+      },
+      {
+        "target": "https://files.workspacex.cn",
+        "blocked": true,
+        "elapsedMs": 440,
+        "error": "[EPERM] fetch failed"
+      }
+    ]
+  },
+  "results": {
+    "missingWeights": {
+      "mode": "missing",
+      "coreVersion": "0.3.59",
+      "elapsedMs": 30584,
+      "strictOfflineMode": true,
+      "cloudRegionSelectable": false,
+      "updateCheckBlocked": true,
+      "modelPullStatus": 403,
+      "activeOrg": {
+        "avatarUrl": null,
+        "id": "org-local-workspace",
+        "kind": "team",
+        "modelPolicy": "self-hosted-only",
+        "name": "我的本地工作区",
+        "team": null
+      },
+      "installedModels": [],
+      "chatVerification": {
+        "ok": false,
+        "code": "LOCAL_CHAT_MODEL_UNAVAILABLE",
+        "hasImportGuidance": true,
+        "projectsStatus": 200,
+        "personalBrainStatus": 200
+      },
+      "nonLoopbackSockets": []
+    },
+    "fullBundle": {
+      "mode": "full",
+      "coreVersion": "0.3.59",
+      "elapsedMs": 81175,
+      "strictOfflineMode": true,
+      "cloudRegionSelectable": false,
+      "updateCheckBlocked": true,
+      "modelPullStatus": 403,
+      "activeOrg": {
+        "avatarUrl": null,
+        "id": "org-local-workspace",
+        "kind": "team",
+        "modelPolicy": "self-hosted-only",
+        "name": "我的本地工作区",
+        "team": null
+      },
+      "installedModels": [
+        "qwen3-embedding:0.6b",
+        "qwen3.5:4b",
+        "qwen3.5:4b-mlx"
+      ],
+      "chatVerification": {
+        "ok": true,
+        "chatModel": "qwen3.5:4b",
+        "replyText": "严格离线就绪"
+      },
+      "nonLoopbackSockets": []
+    }
+  }
+}

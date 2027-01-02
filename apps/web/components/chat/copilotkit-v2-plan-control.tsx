@@ -17,6 +17,7 @@ import { usePlanLedgerPolling } from "@/lib/use-plan-ledger-polling";
 import { CHAT_RUN_PAUSE_ENTRY_ENABLED } from "@/lib/chat-run-pause-entry";
 import { describePlanFailureReason } from "@/lib/plan-control-copy";
 import { useEdition } from "@/lib/edition";
+import { canOpenLocalModelManager, openLocalModelManager } from "@/lib/open-local-model-manager";
 import { NO_LIVE_PLAN, type LivePlan } from "@/lib/chat-workbench/live-plan-context";
 import type { PlanTodo } from "@/components/chat/agent-plan-panel";
 import { planAllDoneButFailedNote } from "@/lib/chat-workbench/plan-failure-shape";
@@ -676,6 +677,7 @@ function PlanControlSession(
           note={planAllDoneButFailedNote(ledger.steps, ledger.phase === "failed", locale)}
           onRetryStep={() => handleRetryStep(failedStep?.planStepId ?? null)}
           onEditInput={handleEditInput}
+          onOpenLocalModels={canOpenLocalModelManager(edition) ? openLocalModelManager : undefined}
         />
       )}
 

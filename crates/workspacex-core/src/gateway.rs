@@ -113,6 +113,7 @@ pub(crate) struct GatewayState {
     updater: Arc<UpdateManager>,
     templates: Arc<dyn CanvasTemplateReadPort>,
     isolated_mode: Arc<AtomicBool>,
+    strict_offline: Arc<AtomicBool>,
     default_api_probe_at_ms: AtomicU64,
     default_api_probe_ok: AtomicBool,
     model_pulls: Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
@@ -125,6 +126,7 @@ impl GatewayState {
             && self.config.api_upstream.trim().is_empty()
             && self.config.web_upstream.is_some()
             && !self.is_isolated()
+            && !self.is_strict_offline()
     }
 
     pub(crate) async fn chat_auth_error(&self, headers: &HeaderMap) -> Option<Response> {
@@ -141,6 +143,12 @@ impl GatewayState {
         self.config.isolated_mode
             || self.isolated_mode.load(AtomicOrdering::SeqCst)
             || voice::is_isolated_mode()
+    }
+
+    pub(crate) fn is_strict_offline(&self) -> bool {
+        self.is_isolated()
+            || self.strict_offline.load(AtomicOrdering::SeqCst)
+            || crate::config::is_strict_offline_env()
     }
 
     pub(crate) fn resolve_ollama_base_url(&self) -> Result<String, &'static str> {
@@ -179,6 +187,7 @@ pub struct GatewayHandle {
     pub initial_cloud_origin: String,
     updater: Arc<UpdateManager>,
     isolated_mode: Arc<AtomicBool>,
+    strict_offline: Arc<AtomicBool>,
     model_pulls: Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
     model_pull_tasks: Arc<StdMutex<HashMap<String, tokio::task::JoinHandle<()>>>>,
     shutdown_tx: Option<oneshot::Sender<()>>,
@@ -200,6 +209,10 @@ impl GatewayHandle {
 
     pub fn set_isolated_mode(&self, isolated: bool) {
         self.isolated_mode.store(isolated, AtomicOrdering::SeqCst);
+    }
+
+    pub fn set_strict_offline(&self, strict: bool) {
+        self.strict_offline.store(strict, AtomicOrdering::SeqCst);
     }
 
     pub async fn shutdown(mut self) {
@@ -648,6 +661,18 @@ async fn core_models_install_sd_cli(State(state): State<Arc<GatewayState>>) -> i
                 "isolated_mode": true,
                 "errorCode": "ISOLATED_MODE_BLOCKED",
                 "error": "sd-cli runtime download is disabled in isolated preview mode",
+            })),
+        )
+            .into_response();
+    }
+    if state.is_strict_offline() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "strict_offline": true,
+                "errorCode": "STRICT_OFFLINE_BLOCKED",
+                "error": "严格离线模式下已禁止联网下载 sd-cli 运行时，请离线导入组件。",
             })),
         )
             .into_response();
@@ -1222,6 +1247,10 @@ pub async fn ensure_ollama_installed_and_running_silent(
         Err(_) => {}
     }
 
+    if crate::config::is_strict_offline_env() {
+        return Err("OLLAMA_NOT_INSTALLED".to_string());
+    }
+
     #[cfg(target_os = "windows")]
     {
         use futures_util::StreamExt;
@@ -1497,6 +1526,18 @@ async fn core_models_pull(
         )
             .into_response();
     }
+    if state.is_strict_offline() && !state.is_isolated() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "strict_offline": true,
+                "errorCode": "STRICT_OFFLINE_BLOCKED",
+                "error": "当前处于严格离线模式，已禁止联网拉取模型，请导入离线模型包到本机模型目录。",
+            })),
+        )
+            .into_response();
+    }
 
     let ollama_base = match state.resolve_ollama_base_url() {
         Ok(base) => base,
@@ -1723,15 +1764,16 @@ async fn core_models_chat(
         .unwrap_or_else(|| RECOMMENDED_LOCAL_MODEL.to_string());
 
     let isolated = state.is_isolated();
+    let strict_offline = state.is_strict_offline();
     let slot_target = slot_cfg
         .as_ref()
         .map(|s| s.target.as_str())
         .unwrap_or("local");
-    let wants_private = !isolated
+    let wants_private = !strict_offline
         && !privacy_locked
         && policy.preset != "local-only"
         && slot_target == "private";
-    let wants_cloud = !isolated
+    let wants_cloud = !strict_offline
         && !privacy_locked
         && policy.preset != "local-only"
         && slot_target == "cloud";
@@ -1752,6 +1794,21 @@ async fn core_models_chat(
                 "isolated_mode": true,
                 "errorCode": "ISOLATED_CLOUD_BLOCKED",
                 "error": "remote cloud/private AI calls are disabled in isolated mode",
+            })),
+        )
+            .into_response();
+    }
+    if strict_offline
+        && !isolated
+        && (slot_target == "private" || slot_target == "cloud")
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "strict_offline": true,
+                "errorCode": "STRICT_OFFLINE_CLOUD_BLOCKED",
+                "error": "严格离线模式下已禁止云端模型调用与外网回退，请切换到本机模型。",
             })),
         )
             .into_response();
@@ -2927,6 +2984,17 @@ async fn core_update_check(State(state): State<Arc<GatewayState>>) -> impl IntoR
         )
             .into_response();
     }
+    if state.is_strict_offline() {
+        return Json(json!({
+            "ok": true,
+            "current_version": state.config.app_version,
+            "latest_version": state.config.app_version,
+            "update_available": false,
+            "strict_offline": true,
+            "download_state": state.updater.download_state(),
+        }))
+        .into_response();
+    }
     let mut result = check_for_update(
         &state.updater_client,
         &state.config.update_manifest_url,
@@ -2951,6 +3019,18 @@ async fn core_update_download(
             Json(json!({
                 "ok": false,
                 "error": "update downloads are disabled in isolated preview mode",
+            })),
+        )
+            .into_response();
+    }
+    if state.is_strict_offline() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "strict_offline": true,
+                "errorCode": "STRICT_OFFLINE_BLOCKED",
+                "error": "严格离线模式下已禁用在线更新下载，请使用离线安装包升级。",
             })),
         )
             .into_response();
@@ -3002,6 +3082,18 @@ async fn core_web_hotfix_status(State(state): State<Arc<GatewayState>>) -> impl 
 }
 
 async fn core_web_hotfix_apply(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    if state.is_strict_offline() && !state.is_isolated() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "strict_offline": true,
+                "errorCode": "STRICT_OFFLINE_BLOCKED",
+                "error": "严格离线模式下已禁用在线热修复下载。",
+            })),
+        )
+            .into_response();
+    }
     if state.is_isolated() {
         return (
             StatusCode::FORBIDDEN,
@@ -3648,7 +3740,7 @@ async fn dispatch_fallback(
         // /organizations/*, /billing/*) must reach the configured cloud_origin so signed-in desktop
         // users immediately see their real profile & organizations instead of "本地访客" (UB-28).
         let has_cloud_origin =
-            !state.config.isolated_mode && !mode_snapshot.cloud_origin.trim().is_empty();
+            !state.is_strict_offline() && !mode_snapshot.cloud_origin.trim().is_empty();
         let is_identity_or_org_route = api_subpath == "/identity/me"
             || api_subpath.starts_with("/identity/")
             || api_subpath == "/organizations"
@@ -3819,7 +3911,9 @@ pub async fn start_gateway_with_template_store(
     let data_root_dir = resolve_workspacex_root_dir(&models_dir);
 
     let is_isolated_boot = config.isolated_mode || voice::is_isolated_mode();
+    let is_strict_offline_boot = is_isolated_boot || crate::config::is_strict_offline_env();
     let isolated_mode = Arc::new(AtomicBool::new(is_isolated_boot));
+    let strict_offline = Arc::new(AtomicBool::new(is_strict_offline_boot));
 
     let use_in_memory_workspace = is_isolated_boot
         || (config.models_dir.is_none()
@@ -3838,7 +3932,7 @@ pub async fn start_gateway_with_template_store(
     );
 
     let initial_mode_state = cloud_account::initial_mode(
-        is_isolated_boot, (!use_in_memory_workspace).then_some(data_root_dir.as_path()), fresh_desktop,
+        is_strict_offline_boot, (!use_in_memory_workspace).then_some(data_root_dir.as_path()), fresh_desktop,
     );
     let initial_cloud_origin = initial_mode_state.cloud_origin.clone();
 
@@ -3863,6 +3957,7 @@ pub async fn start_gateway_with_template_store(
         updater: Arc::clone(&updater),
         templates,
         isolated_mode: Arc::clone(&isolated_mode),
+        strict_offline: Arc::clone(&strict_offline),
         default_api_probe_at_ms: AtomicU64::new(0),
         default_api_probe_ok: AtomicBool::new(false),
         model_pulls: Arc::new(StdMutex::new(HashMap::new())),
@@ -4005,6 +4100,7 @@ pub async fn start_gateway_with_template_store(
         initial_cloud_origin,
         updater,
         isolated_mode,
+        strict_offline,
         model_pulls: handle_model_pulls,
         model_pull_tasks: handle_model_pull_tasks,
         shutdown_tx: Some(shutdown_tx),

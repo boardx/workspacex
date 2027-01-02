@@ -7,6 +7,8 @@ import { ChatNetworkNotice } from "./chat-network-notice";
 import { OrganizationSwitchContext } from "@/components/shell/organization-switch-context";
 import { isCloudWebRuntime, readCachedModelRoutingPolicy, subscribeModelPolicyChange, type ModelRoutingPolicy } from "@/lib/model-routing-policy";
 import { renderChatDisplayText, renderChatPhase } from "@/lib/chat-runtime-display";
+import { canOpenLocalModelManager, openLocalModelManager } from "@/lib/open-local-model-manager";
+import { useEdition } from "@/lib/edition";
 import { useI18n } from "@/lib/i18n/provider";
 import { ApiError } from "@/lib/api-client";
 import { describeMessageFailure } from "@/lib/live-chat";
@@ -134,6 +136,8 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
     visibleAttachmentOptions,
   } = props;
   const { t, locale } = useI18n();
+  const edition = useEdition();
+  const hasDesktopModelManager = canOpenLocalModelManager(edition);
   const entryLayout = useChatEntryLayout();
   const centered = Boolean(entryLayout && isEmptyThread && !historyError && !historyLoading && isRegisteredAgentReady && !props.workshopGuide && !archived);
   const prefill = (goal: string) => {
@@ -548,7 +552,19 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
             className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-12 text-destructive"
           >
             <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span className="min-w-0 flex-1">{renderChatDisplayText(error, locale)}</span>
+            <span className="min-w-0 flex-1">{renderChatDisplayText(error, locale, edition)}</span>
+            {hasDesktopModelManager ? (
+              <button
+                type="button"
+                data-testid="copilotkit-v2-open-local-models"
+                onClick={() => {
+                  openLocalModelManager();
+                }}
+                className="shrink-0 rounded border border-destructive/30 px-2 py-0.5 text-11 transition-colors duration-fast hover:bg-destructive/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {t("chatPlanControl.openLocalModels")}
+              </button>
+            ) : null}
             {/* CK-P4（issue #2054）—— 失败重试入口。旧轨道有（`retryFailedRun`），v2
                 此前只有一条横幅，用户唯一的出路是自己把刚才那句话重新打一遍。
                 ⚠ 重发的是「已发出的那一句」（`lastSentRef`），不是 composer 里的当前

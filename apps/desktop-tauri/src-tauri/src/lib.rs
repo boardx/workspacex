@@ -183,6 +183,25 @@ async fn check_for_update(state: State<'_, AppCoreState>) -> Result<UpdateCheckR
     if state.isolated_mode {
         return Err("isolated-preview: update check is disabled in isolated-preview mode".to_string());
     }
+    if workspacex_core::is_strict_offline_env() {
+        return Ok(UpdateCheckResult {
+            ok: true,
+            current_version: env!("CARGO_PKG_VERSION").to_string(),
+            latest_version: Some(env!("CARGO_PKG_VERSION").to_string()),
+            update_available: false,
+            platform: Some(workspacex_core::current_platform_key().to_string()),
+            arch: Some(workspacex_core::current_arch_key().to_string()),
+            download_url: None,
+            filename: None,
+            sha256: None,
+            size: None,
+            notes: None,
+            release_date: None,
+            web_bundle: None,
+            error: None,
+            download_state: Some(state.updater.download_state()),
+        });
+    }
     let mut res = workspacex_core::check_for_update(
         &state.http_client,
         &state.manifest_url,
@@ -210,6 +229,9 @@ async fn download_update(
         return Err(
             "isolated-preview: update download is disabled in isolated-preview mode".to_string(),
         );
+    }
+    if workspacex_core::is_strict_offline_env() {
+        return Err("严格离线模式下已禁用在线更新下载，请使用离线安装包升级。".to_string());
     }
     state.updater.start_download(
         state.http_client.clone(),
@@ -1154,10 +1176,19 @@ where
         ("NEXT_TELEMETRY_DISABLED".to_string(), "1".to_string()),
     ];
     let has_override = |key: &str| get_env(key).is_some_and(|v| !v.trim().is_empty());
+    let strict_offline = get_env("WORKSPACEX_STRICT_OFFLINE").is_some_and(|v| {
+        matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
+    });
+    if !has_override("COPILOTKIT_TELEMETRY_DISABLED") {
+        web_env.push(("COPILOTKIT_TELEMETRY_DISABLED".to_string(), "1".to_string()));
+    }
+    if strict_offline {
+        web_env.push(("WORKSPACEX_STRICT_OFFLINE".to_string(), "1".to_string()));
+    }
     if !has_override("WORKSPACEX_EDITION") {
         web_env.push(("WORKSPACEX_EDITION".to_string(), "local".to_string()));
     }
-    if isolated_profile.is_none() && !has_override("WORKSPACEX_CLOUD_URL") {
+    if isolated_profile.is_none() && !strict_offline && !has_override("WORKSPACEX_CLOUD_URL") {
         web_env.push((
             "WORKSPACEX_CLOUD_URL".to_string(),
             cloud_origin.to_string(),

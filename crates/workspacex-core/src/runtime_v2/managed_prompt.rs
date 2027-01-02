@@ -73,7 +73,7 @@ pub(super) async fn ask(
 
 async fn owner(state: &GatewayState, headers: &HeaderMap) -> Result<String, StatusCode> {
     let account = state.runtime_mode.read().await;
-    if state.is_isolated()
+    if state.is_strict_offline()
         || !account.is_official_cloud_origin()
         || !has_real_cloud_bearer_token(headers)
         || !account.permits_session(headers)

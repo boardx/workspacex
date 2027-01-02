@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import {
-  checkWebBuild, dataDirAdvice, dataDirAdviceBody, diagnoseStartupFailure, localSessionUrl,
+  checkWebBuild, dataDirAdvice, dataDirAdviceBody, diagnoseStartupFailure,
   resolveLocalConfig, restoreIntoDataDir, runDoctor, signInLocal, stopListenerOnPort, up,
   verifyBackup, inspectUpdate, readBundleVersion, applyUpdate, rollbackBundle,
   type RunningStack,
@@ -28,6 +28,7 @@ import {
   CANCEL_LOCAL_SPEECH,
   CHECK_DESKTOP_UPDATE,
   CHECK_LOCAL_VOICE,
+  CONSUME_LOCAL_SESSION,
   DOWNLOAD_DESKTOP_UPDATE,
   GET_DESKTOP_UPDATE_STATUS,
   GET_DESKTOP_VERSION,
@@ -36,6 +37,7 @@ import {
   isLocalModelWindowOrigin,
   OPEN_EXTERNAL_URL,
   OPEN_LOCAL_MODELS,
+  SIGN_IN_LOCAL_WORKSPACE,
   SPEAK_LOCALLY,
   SWITCH_TO_LOCAL_WORKSPACE,
   SWITCH_TO_ONLINE_WORKSPACE,
@@ -49,6 +51,7 @@ import {
   type DesktopUpdateCheckResult,
   ElectronDesktopUpdater,
   isNewerDesktopVersion,
+  isStrictOfflineDesktopEnv,
   normalizeDesktopHostArch,
   normalizeDesktopHostPlatform,
   parseTrustedUpdateUrl,
@@ -142,6 +145,22 @@ async function checkOnlineUpdate(desktopUpdater?: ElectronDesktopUpdater): Promi
   }
   const platform = normalizeDesktopHostPlatform(process.platform) ?? "macos";
   const arch = normalizeDesktopHostArch(process.arch) ?? "x64";
+  if (isStrictOfflineDesktopEnv(process.env)) {
+    return {
+      currentVersion,
+      label,
+      platform,
+      arch,
+      latestVersion: currentVersion,
+      hasUpdate: false,
+      notes: "",
+      releaseDate: "",
+      downloadUrl: "",
+      filename: "",
+      sha256: "",
+      offlineMode: true,
+    };
+  }
   const strictPlatform = normalizeDesktopHostPlatform(process.platform);
   const strictArch = normalizeDesktopHostArch(process.arch);
   if (!strictPlatform || !strictArch) {
@@ -241,6 +260,15 @@ async function checkOnlineUpdate(desktopUpdater?: ElectronDesktopUpdater): Promi
 }
 
 async function runCheckOnlineUpdateDialog(desktopUpdater?: ElectronDesktopUpdater): Promise<void> {
+  if (isStrictOfflineDesktopEnv(process.env)) {
+    await dialog.showMessageBox({
+      type: "info",
+      title: "当前处于严格离线模式",
+      message: `WorkspaceX v${buildLabel()} 严格离线保护已开启`,
+      detail: "严格离线模式下不会连接在线更新服务器。请使用「帮助 → 安装离线更新包…」离线升级，或在允许联网环境将 WORKSPACEX_STRICT_OFFLINE 设为 0 后再检查在线更新。",
+    });
+    return;
+  }
   const result = await checkOnlineUpdate(desktopUpdater);
   if (result.cancelled) return;
   if (result.error) {
@@ -558,11 +586,14 @@ async function boot(): Promise<void> {
   showingApp = true;
   if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
   // Single-user desktop: sign in with the account the runtime generated and hand the session
-  // to the login page (人类决策 2026-09-17: 本地版不该还要登录). If that fails for any
-  // reason the plain login page is the fallback -- never a blank window.
+  // over trusted preload IPC (D-PB-01 Option A: never embed bearer tokens in URL fragments,
+  // and default into the standard local workspace org `我的本地工作区`).
+  const strictOffline = isStrictOfflineDesktopEnv(process.env);
+  let pendingLocalSession: unknown | null = null;
   let target = stack.urls.web;
   try {
-    target = localSessionUrl(stack.urls.web, await signInLocal(stack.urls.api, stack.login));
+    pendingLocalSession = await signInLocal(stack.urls.api, stack.login);
+    target = `${stack.urls.web}/login`;
   } catch (e) {
     log(`自动登录失败，改为显示登录页: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -593,7 +624,7 @@ async function boot(): Promise<void> {
   const openModels = createWorkspaceModels(localWindow, stack, dataDir, {
     available: speechEngine !== null,
     label: speechEngine?.label,
-  });
+  }, { strictOffline });
   const modeController = createWorkspaceModeController(localWindow, {
     defaultOnlineUrl: process.env.WORKSPACEX_CLOUD_URL,
   });
@@ -767,8 +798,25 @@ async function boot(): Promise<void> {
     platform: process.platform,
     arch: process.arch,
     currentVersion: resolveDesktopAppVersion(),
+    strictOffline,
     openInstallerPath: (filePath) => shell.openPath(filePath),
     revealInFolder: (filePath) => shell.showItemInFolder(filePath),
+  });
+  const activeStack = stack;
+  ipcMain.handle(CONSUME_LOCAL_SESSION, (event) => {
+    if (!trustedLocalPage(event)) return null;
+    const nextSession = pendingLocalSession;
+    pendingLocalSession = null;
+    return nextSession;
+  });
+  ipcMain.handle(SIGN_IN_LOCAL_WORKSPACE, async (event) => {
+    if (!trustedLocalPage(event)) return null;
+    try {
+      return await signInLocal(activeStack.urls.api, activeStack.login);
+    } catch (e) {
+      log(`手动本地登录失败: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    }
   });
   ipcMain.handle(GET_DESKTOP_VERSION, (event) => {
     if (!trustedLocalPage(event)) return null;
@@ -791,7 +839,7 @@ async function boot(): Promise<void> {
     return { action: "deny" };
   });
   ipcMain.handle(OPEN_EXTERNAL_URL, async (event, rawUrl?: unknown) => {
-    if (!trustedLocalPage(event)) return false;
+    if (!trustedLocalPage(event) || strictOffline) return false;
     const trusted = parseTrustedUpdateUrl(rawUrl);
     if (!trusted) return false;
     await shell.openExternal(trusted);
@@ -873,6 +921,8 @@ async function boot(): Promise<void> {
     ipcMain.removeHandler(SWITCH_TO_ONLINE_WORKSPACE);
     ipcMain.removeHandler(SWITCH_TO_LOCAL_WORKSPACE);
     ipcMain.removeHandler(GET_WORKSPACE_MODE);
+    ipcMain.removeHandler(CONSUME_LOCAL_SESSION);
+    ipcMain.removeHandler(SIGN_IN_LOCAL_WORKSPACE);
   });
   installMenu(openModels, modeController, desktopUpdater);
   // 自动登录失败时 target 退回登录页；那种情况下先给用户看账号密码屏，否则他无从登录。

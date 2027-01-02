@@ -115,7 +115,7 @@ pub(super) async fn update_policy(
     state
         .policy
         .update_policy_with(req, |updated| {
-            if !state.is_isolated() {
+            if !state.is_isolated() && !state.is_strict_offline() {
                 let mut next = guard.clone();
                 next.mode = if updated.preset == "local-only" {
                     "local-only"
@@ -159,7 +159,8 @@ fn is_temporary_loopback(origin: &str, deployment: Option<&str>) -> bool {
 pub(super) async fn core_get_mode(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
     let current = state.runtime_mode.read().await;
     let available = regions();
-    let selectable = !state.is_isolated()
+    let strict_offline = state.is_strict_offline();
+    let selectable = !strict_offline
         && state.config.api_upstream.trim().is_empty()
         && available.get(current.cloud_region.as_str()).copied()
             == Some(current.cloud_origin.as_str());
@@ -169,15 +170,21 @@ pub(super) async fn core_get_mode(State(state): State<Arc<GatewayState>>) -> imp
             &current.cloud_origin,
             std::env::var("WORKSPACEX_CLOUD_URL").ok().as_deref(),
         );
+    let effective_mode = if strict_offline {
+        "local-only"
+    } else {
+        current.mode.as_str()
+    };
     Json(json!({
         "ok": true,
-        "mode": current.mode,
+        "mode": effective_mode,
+        "strict_offline": strict_offline,
         "cloud_region": current.cloud_region,
         "cloud_origin": current.cloud_origin,
         "regions": available,
         "cloud_region_selectable": selectable,
         "cloud_region_recoverable": recoverable,
-        "aidt_legacy_import": desktop && current.mode == "local-only",
+        "aidt_legacy_import": desktop && effective_mode == "local-only",
     }))
 }
 
