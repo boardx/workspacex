@@ -70,6 +70,32 @@ class UpgradeTests(unittest.TestCase):
             with self.subTest(args=args):
                 self.assertEqual(subprocess.run([self.entry, *args]).returncode, 2)
 
+    def test_upgrade_previous_probe_on_each_environment_with_its_release_lock(self):
+        for environment, lock in (
+            ('devapp', '/run/workspacex-devapp-deploy.lock'),
+            ('cn', '/var/lib/workspacex-cn/runtime/release.lock'),
+            ('us', '/run/workspacex-selfhost-deploy.lock'),
+        ):
+            with self.subTest(environment=environment):
+                path = self.root / lock.lstrip('/')
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch(mode=0o600)
+                self.config.write_text(json.dumps({'environment': environment, 'lockFile': lock}))
+                previous = self.before.replace('exec ', 'if [ "$1" = --check-livekit-support ]; then exit 0; fi\nexec ')
+                self.entry.write_text(previous)
+                with path.open() as handle:
+                    fcntl.flock(handle, fcntl.LOCK_EX)
+                    with self.assertRaises(BlockingIOError):
+                        installer.install(environment, self.root, self.source)
+                self.assertEqual(self.entry.read_text(), previous)
+                target = installer.install(environment, self.root, self.source)
+                self.assertFalse(any('livekit' in p.name.lower() for p in target.iterdir()))
+                self.assertEqual(subprocess.run([self.entry, '--check-livekit-support']).returncode, 2)
+                self.assertEqual(subprocess.check_output([self.entry, '--check-release-support'], text=True),
+                                 'wsx-unified-release-v2\n')
+                other = 'cn' if environment == 'devapp' else 'devapp'
+                self.assertEqual(subprocess.run([self.entry, other, '123-1']).returncode, 2)
+
     def test_probe_fails_without_installed_host_module(self):
         target = self.install()
         (target / installer.HOST).unlink()
