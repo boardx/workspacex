@@ -606,6 +606,12 @@ export function Stage({
                 {error && (
                   <div className="mp-status" role="alert">
                     {error}{" "}
+                    {session.distributedVoice && media.voiceStatus?.error && connected && (
+                      <button type="button" disabled={now < retryAt} onClick={() => {
+                        setRetryAt(Date.now() + 5000);
+                        call.media.retryConnections();
+                      }}>{now < retryAt ? "正在重试…" : "重新连接"}</button>
+                    )}
                     {session.avatarV2 && (!connected || call.serviceReconnecting || mediaInterrupted) && (
                       <button type="button" disabled={now < retryAt} onClick={() => {
                         setRetryAt(Date.now() + 5000);

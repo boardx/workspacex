@@ -62,3 +62,29 @@ it("requires a matching live track and drops it on mute, supersession or withdra
   helper.connected = false;
   expect(watch()).toBeUndefined();
 });
+
+it("keeps a viewer when every device assists and prefers the better equipped helper", () => {
+  const peers = [link("phone",true),link("desktop",true)];
+  peers[0]!.remote = readNotice({volunteer:true,capacity:30});
+  peers[1]!.remote = readNotice({volunteer:true,capacity:70});
+  const plan = routeShares("host",shareTicket("host"),true,peers);
+  expect(plan.get("desktop")?.notice.targets).toEqual(["phone"]);
+});
+
+it("camera assistance is one hop and only requested for interrupted direct video", () => {
+  const t = shareTicket("a");
+  const helper = link("b",true);
+  const viewer = link("c",true);
+  const plan = () => routeShares("a",t,true,[helper,viewer],"camera");
+  expect(plan().get("c")?.notice.helper).toBeUndefined();
+  viewer.interrupted = true;
+  viewer.connected = false;
+  expect(plan().get("c")?.notice.helper).toBe("b");
+  const origin = {...link("a"),remote:plan().get("b")!.notice,forwarded:video};
+  const forward = (direct?: MediaStreamTrack) =>
+    routeShares("b",undefined,true,[{...origin,direct},link("c")],"camera").get("c");
+  expect(forward()?.send).toBeUndefined();
+  expect(forward(video)?.send).toBe(video);
+  viewer.constrained = true;
+  expect(plan().get("c")?.notice.helper).toBeUndefined();
+});

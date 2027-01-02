@@ -39,14 +39,54 @@ function deskGraph(ctx, plan, module, monitor, error) {
 }
 
 // Every seat uses the same session code. The caller owns capture and playback.
-export function join({context, microphone, monitor, module, consent, token, notify, ended, signaling, stun, onVoicePressure}) {
+export function join({context, microphone, monitor, module, consent, token, notify, ended, signaling, stun, discovery, capacity = 60, onVoicePressure}) {
   // Only the standalone loopback lab creates its own WebSocket. WorkspaceX
   // injects the authenticated seat channel it already owns.
   const socket = signaling ? null : new WebSocket(new URL("/signal", location.href.replace(/^http/, "ws")), token);
-  const peers = new Map();
+  let peers = new Map();
   const source = track => context.createMediaStreamSource(new MediaStream([track]));
-  const micSource = source(microphone);
-  let unreachable;
+  let micSource, bus, previous, deadline, probe, primed, unreachable;
+  // A warming graph sends normally but its monitor is silent. Keep at most
+  // one audible graph, even during a burst of plan revisions.
+  function closeLane(lane) {
+    if (!lane) return;
+    for (const peer of lane.peers.values()) drop(peer, lane.peers);
+    lane.micSource?.disconnect();
+    lane.graph?.close();
+    lane.bus?.disconnect();
+  }
+  function activate() {
+    clearTimeout(deadline);
+    clearTimeout(probe);
+    if (plan) plan.prepare = false;
+    closeLane(previous);
+    previous = undefined;
+    if (bus) bus.gain.value = 1;
+  }
+  function checkReady() {
+    if (!plan?.prepare || primed || !peers.size) return;
+    clearTimeout(probe);
+    const preparing = peers;
+    const usable = p => p.pc.connectionState === "connected" &&
+      p.track?.readyState === "live" && !p.track.muted;
+    if (![...peers.values()].every(usable)) return;
+    // Track events can precede actual RTP. Do not require nonzero volume:
+    // a muted microphone still sends silence to keep its path ready.
+    probe = setTimeout(async () => {
+      const ready = await Promise.all([...preparing.values()].map(async p => {
+        if (!p.pc.getStats) return usable(p);
+        try {
+          const stats = await p.pc.getStats();
+          return [...stats.values()].some(s => s.type === "inbound-rtp" &&
+            (s.kind ?? s.mediaType) === "audio" && s.packetsReceived > 0);
+        } catch { return usable(p); }
+      }));
+      if (closed || peers !== preparing || !plan?.prepare || primed) return;
+      if (!ready.every(Boolean) || ![...peers.values()].every(usable)) return checkReady();
+      primed = true;
+      send({type:"primed"});
+    }, 120);
+  }
   let plan, graph, closed = false, sampling = false;
   function send(message) {
     if (closed) return;
@@ -59,19 +99,24 @@ export function join({context, microphone, monitor, module, consent, token, noti
     notify({id: plan?.id, revision: plan?.revision, mode: plan?.mode, count: peers.size, reason: reason ?? unreachable,
       connected: [...peers.values()].filter(p => p.pc.connectionState === "connected").length});
   }
-  function drop(peer) {
-    peers.delete(peer.id);
+  function drop(peer, links = peers) {
+    links.delete(peer.id);
+    if (peer.track) peer.track.onunmute = null;
     clearTimeout(peer.initial);
     clearTimeout(peer.retry);
     peer.source?.disconnect();
     if (peer.sink) peer.sink.srcObject = null;
     peer.pc.close();
   }
-  function clear() {
-    for (const peer of peers.values()) drop(peer);
-    micSource.disconnect();
-    graph?.close();
-    graph = null;
+  function clear(keep = false) {
+    clearTimeout(deadline);
+    clearTimeout(probe);
+    const current = {peers, graph, micSource, bus};
+    if (keep && !previous && peers.size) previous = current;
+    else closeLane(current);
+    if (!keep) { closeLane(previous); previous = undefined; }
+    peers = new Map();
+    graph = micSource = bus = null;
     unreachable = undefined;
   }
   function stop(reason) {
@@ -84,7 +129,11 @@ export function join({context, microphone, monitor, module, consent, token, noti
   }
 
   function link(id) {
-    const pc = new RTCPeerConnection({iceServers: stunServers(signaling ? stun : plan.stun)});
+    // Discovery URLs come only from the local application. The loopback
+    // harness accepts exactly one validated endpoint and never a URL list.
+    const iceServers = signaling && discovery ? discovery.slice(0,3).flatMap(stunServers)
+      : stunServers(signaling ? stun : plan.stun);
+    const pc = new RTCPeerConnection({iceServers});
     const peer = {id, pc, queue: Promise.resolve(), early: [], quality: {}, attempts: 0};
     peers.set(id, peer);
     const alive = () => !closed && peers.get(id) === peer;
@@ -114,21 +163,39 @@ export function join({context, microphone, monitor, module, consent, token, noti
       void peer.sink.play().catch(() => {});
       peer.source = source(track);
       if (graph) graph.wire(id, peer.source);
-      else peer.source.connect(monitor);
+      else peer.source.connect(bus);
+      peer.track = track;
+      track.onunmute = () => { if (alive()) checkReady(); };
+      checkReady();
     };
+    // Only one end makes offers. The other end can request an ICE restart
+    // after a network change, without disrupting its healthy neighbors.
+    const connected = () => pc.connectionState === "connected" &&
+      !["disconnected","failed"].includes(pc.iceConnectionState);
     const retry = () => {
-      if (!alive() || pc.connectionState === "connected") return;
+      if (!alive() || connected()) return;
       if (peer.attempts++ === 0) {
         offer(true);
-        peer.retry = setTimeout(retry, 8000);
-      } else {
+        peer.retry = setTimeout(retry, 5000);
+      } else if (!peer.reported) {
         peer.reported = true;
         send({type: "failed", to: id});
       }
     };
-    pc.onconnectionstatechange = () => {
+    peer.recover = (requested = false) => {
+      if (!alive() || (!requested && connected()) || (peer.nextRetry ?? 0) > performance.now()) return;
+      peer.nextRetry = performance.now() + 4000;
+      if (!caller) { send({type:"retry",to:id}); return; }
+      clearTimeout(peer.initial);
+      clearTimeout(peer.retry);
+      peer.attempts = 1;
+      offer(true);
+      peer.retry = setTimeout(retry, 5000);
+    };
+    pc.oniceconnectionstatechange = pc.onconnectionstatechange = () => {
       if (!alive()) return;
-      if (pc.connectionState === "connected") {
+      if (connected()) {
+        checkReady();
         if (peer.reported) {
           peer.reported = false;
           send({type:"recovered", to:id});
@@ -136,9 +203,9 @@ export function join({context, microphone, monitor, module, consent, token, noti
         if ([...peers.values()].every(p => p.pc.connectionState === "connected")) unreachable = undefined;
         peer.attempts = 0;
         clearTimeout(peer.retry);
-      } else if (caller && ["disconnected", "failed"].includes(pc.connectionState) && !peer.attempts) {
+      } else if ([pc.connectionState, pc.iceConnectionState].some(s => ["disconnected", "failed"].includes(s)) && !peer.attempts) {
         clearTimeout(peer.retry);
-        peer.retry = setTimeout(retry, 2000);
+        peer.retry = setTimeout(caller ? retry : () => peer.recover(), 1500);
       }
       status();
     };
@@ -147,13 +214,13 @@ export function join({context, microphone, monitor, module, consent, token, noti
       if (sdp) {
         if (sdp.type !== (caller ? "answer" : "offer")) return;
         await pc.setRemoteDescription(sdp);
-        for (const c of peer.early.splice(0)) await pc.addIceCandidate(c);
+        for (const c of peer.early.splice(0)) await pc.addIceCandidate(c).catch(() => {});
         if (!caller) {
           await pc.setLocalDescription(await pc.createAnswer());
           signal({sdp: pc.localDescription});
         }
       } else if (ice) {
-        if (pc.remoteDescription) await pc.addIceCandidate(ice);
+        if (pc.remoteDescription) await pc.addIceCandidate(ice).catch(() => {});
         else if (peer.early.length < 64) peer.early.push(ice);
       }
     });
@@ -165,7 +232,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
       const start = () => {
         if (!alive()) return;
         offer(false);
-        peer.retry = setTimeout(retry, 12000);
+        peer.retry = setTimeout(retry, 7000);
       };
       if (rank) peer.initial = setTimeout(start, 180 * rank);
       else start();
@@ -176,14 +243,38 @@ export function join({context, microphone, monitor, module, consent, token, noti
     if (next.mode !== "mesh" && !consent) throw new Error("未授权分组");
     // Mesh seats keep existing connections. Rebuild group buses together
     // on an epoch change so that an old mix cannot leak into a new group.
-    if (next.mode === "mesh" && plan?.mode === "mesh") {
+    if (plan && next.revision < plan.revision) return;
+    if (next.mode === "mesh" && plan?.mode === "mesh" && plan.revision === next.revision) {
+      if (previous) activate();
       for (const peer of peers.values()) if (!next.local.includes(peer.id)) drop(peer);
-    } else clear();
+    } else {
+      clear(next.prepare);
+      for (const id of next.removed ?? []) {
+        const old = previous?.peers.get(id);
+        if (old) drop(old, previous.peers);
+      }
+      bus = context.createGain();
+      bus.gain.value = previous ? 0 : 1;
+      bus.connect(monitor);
+      primed = false;
+      if (next.prepare) {
+        // Bound the overlap when one seat can never acknowledge. Only
+        // promote a usable local replacement or keep listening on the old one.
+        deadline = setTimeout(() => {
+          if (primed) activate();
+          else {
+            clearTimeout(probe);
+            status("语音切换尚未完成，请检查网络后重试。");
+          }
+        }, 13000);
+      }
+    }
     unreachable = undefined;
     plan = next;
     if (plan.mode === "desk") {
       if (!module) throw new Error("设备未开启混音");
-      graph = deskGraph(context, plan, module, monitor, stop);
+      graph = deskGraph(context, plan, module, bus, stop);
+      micSource = source(microphone);
       graph.wire(plan.id, micSource);
     }
     for (const id of [...plan.local, ...plan.buses]) if (!peers.has(id)) link(id);
@@ -224,7 +315,7 @@ export function join({context, microphone, monitor, module, consent, token, noti
       // Some browsers do not allow sender rate overrides.
       await Promise.allSettled([...peers.values()].map(sample));
       const scores = [...peers.values()].map(p => p.quality.health).filter(Number.isFinite);
-      if (scores.length) send({type: "quality", health: Math.min(...scores)});
+      if (scores.length) send({type: "quality", health: Math.min(...scores) * 0.8 + capacity * 0.2});
     } finally { sampling = false; }
   }, 2000);
 
@@ -235,12 +326,14 @@ export function join({context, microphone, monitor, module, consent, token, noti
     plan = null;
     status("本机语音连接已暂停，正在重新连接");
   }
-  const ready = () => send({type: "join", consent, volunteer: Boolean(module)});
+  const ready = () => send({type: "join", consent, volunteer: Boolean(module), handoff:true, health:capacity});
   function receive(msg) {
     if (closed) return;
     if (msg.type === "plan") {
       try { configure(msg); } catch (err) { stop(err.message); }
     } else if (msg.type === "signal" && plan?.revision === msg.revision) peers.get(msg.from)?.receive(msg);
+    else if (msg.type === "activate" && plan?.revision === msg.revision && primed) activate();
+    else if (msg.type === "retry" && plan?.revision === msg.revision && plan.id < msg.from) peers.get(msg.from)?.recover(true);
     else if (msg.type === "paused") { clear(); plan = null; status(msg.reason); }
     else if (msg.type === "denied") stop(msg.reason);
     else if (msg.type === "unreachable") {
@@ -253,5 +346,6 @@ export function join({context, microphone, monitor, module, consent, token, noti
     socket.onmessage = event => receive(JSON.parse(event.data));
     socket.onclose = () => stop("信令已断开，请重新入会");
   }
-  return {ready, suspend, receive, leave: () => stop(), mute: muted => { microphone.enabled = !muted; }};
+  function retry() { for (const peer of peers.values()) peer.recover(); }
+  return {ready, suspend, receive, retry, leave: () => stop(), mute: muted => { microphone.enabled = !muted; }};
 }

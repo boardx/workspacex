@@ -258,23 +258,27 @@ export class MeetingQuality {
     this.refreshIn = 5;
     const slots = this.pc.getTransceivers();
     const videos = slots.filter((slot) => slot.receiver.track.kind === "video");
-    const [first, second, forwarding] = videos;
+    const [first, second, forwarding, backup] = videos;
     const legacy = !second && !!first && this.legacySharing;
     const camera = legacy ? undefined : first?.sender;
     // A volunteer stops assisting before publishing their own share.
     const screen = legacy ? first.sender : this.backoff && forwarding?.sender.track ? forwarding.sender : second?.sender;
-    this.sendingVideo = !!(camera?.track || screen?.track);
+    const assisted = this.backoff ? backup?.sender : undefined;
+    this.sendingVideo = !!(camera?.track || screen?.track || assisted?.track);
     const voice = slots.find((slot) => slot.receiver.track.kind === "audio")?.sender;
     const budget = Math.min(this.ceiling, videoBudget(this.destinations, this.level));
     const configure = (source: Source, sender?: RTCRtpSender) => {
       if (!sender?.track || !sender.getParameters || !sender.setParameters) return;
       let limit = this.limits.get(sender);
       if (!limit) this.limits.set(sender, limit = new SenderLimit(sender, () => { this.refreshIn = 0; }));
-      limit.set(encoding(source, sender.track, budget, !!screen?.track, !!camera?.track, !!this.backoff));
+      const split = source === "camera" && camera?.track && assisted?.track;
+      limit.set(encoding(source, sender.track, split ? Math.floor(budget / 2) : budget,
+        !!screen?.track, !!(camera?.track || assisted?.track), !!this.backoff));
     };
     configure("voice", voice);
     configure("screen", screen);
     configure("camera", camera);
+    configure("camera", assisted);
     if (this.timer === undefined && typeof this.pc.getStats === "function") {
       this.timer = window.setInterval(() => void this.sample(), sampleMs);
     }

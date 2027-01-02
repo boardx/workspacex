@@ -47,9 +47,10 @@ async function meetingDb(t, extras) {
   })};
 }
 
-const scenarios = [{visuals:false},{visuals:true}];
+const scenarios = [{visuals:false},{visuals:true},{visuals:true,isolate:true}];
 if (process.env.MEETING_TEN === "1") scenarios.push({visuals:true,ten:true});
-for (const {visuals,ten} of scenarios) test(
+for (const {visuals,ten,isolate} of scenarios) test(
+  isolate ? "three devices carry speech, screen and camera when one pair has no candidates" :
   ten ? "ten-seat presentation with voice, screen and camera" : "WorkspaceX seats receive real " + (visuals ? "speech, screen and camera" : "audio") + " without a relay", async t => {
   const presence = new WorkspacePresenceRegistry();
   const extras = Array.from({length:ten ? 7 : 0},(_,i)=>({userId:"viewer"+i,orgId:"outside"}));
@@ -161,17 +162,36 @@ for (const {visuals,ten} of scenarios) test(
         assert.equal(await useVoice.isChecked(),false);
         await useVoice.check();
       }
-      assert.equal(await page.getByTestId("join-meeting").isDisabled(),true);
-      assert.equal(await page.getByTestId("voice-volunteer").isDisabled(),true);
-      await page.getByTestId("voice-consent").check();
+      assert.equal(await page.getByTestId("join-meeting").isEnabled(),true);
+      assert.equal(await page.getByTestId("voice-consent").count(),0);
+      const assist = page.getByTestId("voice-volunteer");
+      assert.equal(await assist.isChecked(),true);
+      if (index) await assist.uncheck();
       assert.equal(await page.getByTestId("lobby-cam").count(),Number(visuals));
       await page.getByTestId("join-meeting").click();
       await page.waitForFunction(()=>window.entry);
-      assert.deepEqual(await page.evaluate(()=>window.entry),{record:false,voice:true,desk:false});
+      assert.deepEqual(await page.evaluate(()=>window.entry),{record:false,voice:true,desk:!index});
     }
-    await page.evaluate(async ({id,name,token,names,index,joinedAt,visuals}) => {
+    await page.evaluate(async ({id,name,token,names,index,joinedAt,visuals,isolate}) => {
       const {MeetingMedia,WorkspaceYjsClient} = await import("/client.mjs");
       const client = window.client = new WorkspaceYjsClient(token);
+      // Keep the real application signaling and media. Simulate two networks
+      // with no usable route between host and guest in either direction.
+      const send = client.sendHuddleSignal.bind(client);
+      window.filtered = 0;
+      client.sendHuddleSignal = (room,kind,data,target) => {
+        if(isolate && index < 2 && kind === "media") {
+          if(data.packet?.type === "signal" && data.packet.to <= 2) {
+            if(data.packet.ice){window.filtered++;return;}
+            if(data.packet.sdp) data.packet.sdp={type:data.packet.sdp.type,sdp:data.packet.sdp.sdp.replace(/^a=candidate:.*\r?\n/gm,"")};
+          }
+          if(data.directVideo && target === names[1-index]) {
+            if(data.action==="ice"){window.filtered++;return;}
+            if(data.sdp)data.sdp=data.sdp.replace(/^a=candidate:.*\r?\n/gm,"");
+          }
+        }
+        send(room,kind,data,target);
+      };
       window.pcs = [];
       window.turn = 0;
       const Native = RTCPeerConnection;
@@ -212,7 +232,7 @@ for (const {visuals,ten} of scenarios) test(
         return Math.max(...samples.map(Math.abs));
       };
       const media = window.media = new MeetingMedia({
-        voiceSeat:{joinedAt,volunteer:index === 2 || (names.length===10 && index===3),visuals},client,selfId:name,meetingId:id,roomId:id,
+        voiceSeat:{joinedAt,volunteer:!!isolate || names.length===10 || index === 2,visuals},client,selfId:name,meetingId:id,roomId:id,
         iceServers:async () => {window.turn++;return [];},
         onChange:s => {
           window.state = s;
@@ -236,12 +256,13 @@ for (const {visuals,ten} of scenarios) test(
         client.connect();
       });
       await media.start(new MediaStream(),names);
-    }, {id,name,visuals,token:index === 1 ? guest.token : name,names,index,joinedAt:session.participants[index].joinedAt});
+    }, {id,name,visuals,isolate,token:index === 1 ? guest.token : name,names,index,joinedAt:session.participants[index].joinedAt});
     pages.push(page);
   }
   const wait = (page,fn) => page.waitForFunction(fn,null,{timeout:23000,polling:120});
   try {
     if (ten) await checkTen(pages,wait);
+    else if (isolate) await checkIsolated(pages,wait);
     else await checkThree(pages,wait,visuals);
     for (const page of pages) {
       assert.deepEqual(await page.evaluate(() => {
@@ -262,6 +283,31 @@ for (const {visuals,ten} of scenarios) test(
     throw err;
   }
 });
+
+async function checkIsolated([host, guest, helper],wait) {
+  await host.evaluate(()=>window.media.setMic(true));
+  await Promise.all([guest,helper].map(p=>wait(p,()=>window.power()>0.003)));
+  await startPresentation(host,[guest,helper],wait);
+  assert.equal(await helper.evaluate(()=>window.state.voiceStatus.role),"desk");
+  // Cross the direct retry deadline. Both distinct decoders must continue
+  // presenting new frames while the direct PC has no candidate pair.
+  let last = [0,0];
+  for (let i=0;i<4;i++) {
+    await guest.waitForTimeout(3000);
+    await wait(guest,()=>window.power()>0.003);
+    const sample = await guest.evaluate(()=>{
+      const peer = window.media.peers.get("a");
+      return {
+        filtered:window.filtered, direct:peer.pc?.connectionState,
+        via:!!peer.route?.watch && !!peer.cameraRoute?.watch,
+        frames:[window.slideView,window.cameraView].map(v=>v.getVideoPlaybackQuality().totalVideoFrames),
+      };
+    });
+    assert.ok(sample.filtered>0 && sample.direct!=="connected" && sample.via, JSON.stringify(sample));
+    assert.ok(sample.frames.every((n,i)=>n>last[i]), JSON.stringify(sample));
+    last = sample.frames;
+  }
+}
 
 async function checkThree(pages,wait,visuals) {
     await Promise.all(pages.map(p => wait(p,() => window.state.voiceStatus?.role === "mesh" &&
@@ -345,6 +391,38 @@ async function checkVisuals([host,guest,other],wait) {
   await wait(guest,()=>!!window.media.peers.get("a")?.route?.watch);
   await wait(guest,()=>window.slideView.srcObject === window.state.remoteScreens.get("a") &&
     window.slideView.videoWidth > 0 && window.slideView.currentTime>0.25 && window.power()>0.003);
+  // A broken viewer edge may reuse the helper for a separate camera track.
+  // Keep the same real decoder and ensure the screen is not mislabelled as a camera.
+  await guest.evaluate(() => {
+    const pc = window.media.peers.get("a").pc;
+    Object.defineProperty(pc,"connectionState",{get:()=>"failed",configurable:true});
+    pc.dispatchEvent(new Event("connectionstatechange"));
+    window.resumeVideo = () => {
+      delete pc.connectionState;
+      pc.dispatchEvent(new Event("connectionstatechange"));
+    };
+  });
+  await wait(guest,()=>!!window.media.peers.get("a").cameraRoute?.watch);
+  await guest.evaluate(async () => {
+    const peer = window.media.peers.get("a");
+    const camera = window.state.remote.get("a");
+    if (camera.getVideoTracks()[0] !== peer.cameraRoute.watch ||
+        peer.cameraRoute.watch === peer.route.watch) throw Error("wrong camera route");
+    window.cameraView.srcObject = camera;
+    await window.cameraView.play();
+  });
+  await wait(guest,()=>window.cameraView.videoWidth && window.cameraView.currentTime>0.2 &&
+    window.slideView.videoWidth && window.power()>0.003);
+  // Cross the automatic direct retry deadline while the backup is live.
+  await guest.waitForTimeout(4500);
+  await wait(guest,()=>!!window.media.peers.get("a").cameraRoute?.watch && window.cameraView.currentTime>4);
+  await guest.evaluate(()=>window.resumeVideo());
+  await wait(guest,()=>!window.media.peers.get("a").cameraRoute?.watch &&
+    !window.state.remote.get("a").getVideoTracks()[0].muted);
+  await guest.evaluate(async ()=>{
+    window.cameraView.srcObject = window.state.remote.get("a");
+    await window.cameraView.play();
+  });
   // Lose the assisting visual connection. Audio travels on a separate PC.
   await other.evaluate(()=>{
     const peer = [...window.media.peers.values()].find(p=>p.id!=="a");
@@ -396,12 +474,15 @@ async function checkVisuals([host,guest,other],wait) {
 async function checkTen(pages,wait) {
   const [host,...viewers] = pages;
   assert.equal(viewers.length,9);
-  await Promise.all(pages.map((p,i) => p.waitForFunction(desk => {
+  await Promise.all(pages.map(p => p.waitForFunction(() => {
     const connected = window.pcs.filter(pc=>pc.connectionState === "connected");
-    return window.state.voiceStatus?.role === (desk ? "desk" : "leaf") &&
-      connected.length === (desk ? 5 : 1) &&
+    const role = window.state.voiceStatus?.role;
+    return (role === "desk" || role === "leaf") && !window.state.voiceStatus.error &&
+      connected.length === (role === "desk" ? 5 : 1) &&
       connected.every(pc=>pc.getTransceivers().every(t=>t.receiver.track.kind==="audio"));
-  },i===2 || i===3,{timeout:25000})));
+  },null,{timeout:25000})));
+  const roles = await Promise.all(pages.map(p=>p.evaluate(()=>window.state.voiceStatus.role)));
+  assert.equal(roles.filter(r=>r==="desk").length,2);
   await host.evaluate(()=>window.media.setMic(true));
   await Promise.all(viewers.map(p=>wait(p,()=>window.power()>0.003)));
   await startPresentation(host,viewers,wait);

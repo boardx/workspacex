@@ -3,10 +3,19 @@ import { resolveDefaultIceServers } from "./webrtc-voice-mesh";
 
 // Never pass deployment-specific TURN URLs or credentials to either transport.
 export function directIceServers(): RTCIceServer[] {
-  const url = resolveDefaultIceServers().flatMap(server => server?.urls)
-    .find(value => typeof value === "string" && /^stun:[a-z0-9.-]+(?::[1-9]\d{0,4})?$/i.test(value) &&
+  const urls = resolveDefaultIceServers().flatMap(server => server?.urls)
+    .filter(value => typeof value === "string" && /^stun:[a-z0-9.-]+(?::[1-9]\d{0,4})?$/i.test(value) &&
       Number(value.split(":")[2] ?? 3478) <= 65535);
-  return url ? [{ urls: url }] : [];
+  return [...new Set(urls)].slice(0, 3).map(url => ({ urls: url }));
+}
+
+// Prefer unmetered, capable devices. Never send a model, network name or address.
+export function deviceCapacity() {
+  if (typeof navigator === "undefined") return 50;
+  const network = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (network?.saveData || ["slow-2g", "2g"].includes(network?.effectiveType ?? "")) return 0;
+  const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  return mobile || network?.effectiveType === "3g" ? 30 : (navigator.hardwareConcurrency ?? 4) >= 4 ? 70 : 50;
 }
 
 type Client = Pick<WorkspaceYjsClient, "onState" | "onEvent" | "sendHuddleSignal" | "connectionState">;
@@ -14,6 +23,7 @@ type Packet = Record<string, unknown>;
 interface Engine {
   ready(): void;
   suspend(): void;
+  retry?(): void;
   receive(packet: Packet): void;
   leave(): void;
 }
@@ -27,6 +37,8 @@ interface Transport {
     consent: true;
     signaling: (packet: Packet) => void;
     stun?: string;
+    discovery: string[];
+    capacity: number;
     onVoicePressure: (id: string, rtt: number, loss?: number) => void;
     notify: (state: { mode?: string; reason?: string }) => void;
     ended: (reason?: string) => void;
@@ -45,6 +57,7 @@ export class DistributedVoice {
   private ctx?: AudioContext;
   private output?: MediaStreamAudioDestinationNode;
   private source?: MediaStreamAudioSourceNode;
+  private silence?: ConstantSourceNode;
   private monitor?: AnalyserNode;
   private readonly samples = new Float32Array(512);
   private current?: MediaStreamTrack;
@@ -118,16 +131,26 @@ export class DistributedVoice {
       monitor.connect(ctx.destination);
       const sink = this.output = ctx.createMediaStreamDestination();
       sink.channelCount = 1;
+      // An unconnected destination can be live yet never emit RTP. Drive
+      // it with digital silence so a muted listener can prime a new path
+      // without opening the microphone or leaking any captured samples.
+      if (ctx.createConstantSource) {
+        this.silence = ctx.createConstantSource();
+        this.silence.offset.value = 0;
+        this.silence.connect(sink);
+        this.silence.start();
+      }
       this.connectMic();
       const transport = await this.loader();
       if (this.closed) return;
       // A device that cannot run a Worklet can still listen and speak.
       const mixerModule = this.seat.volunteer ? await transport.prepareDesk(ctx).catch(() => undefined) : undefined;
       if (this.closed) return;
-      const stun = directIceServers()[0]?.urls;
+      const discovery = directIceServers().flatMap(s => s.urls);
       this.engine = transport.join({
         context: ctx, microphone: sink.stream.getAudioTracks()[0]!, monitor,
-        consent: true, signaling: this.send, stun: typeof stun === "string" ? stun : undefined, module: mixerModule,
+        consent: true, signaling: this.send, stun: discovery[0], discovery, module: mixerModule,
+        capacity: deviceCapacity(),
         onVoicePressure: (id, rtt, loss = 0) => {
           if (rtt >= 0.32 || loss >= 0.04) {
             this.pressure.set(id, { until: performance.now() + 4500, severe: rtt >= 0.65 || loss >= 0.12 });
@@ -173,7 +196,10 @@ export class DistributedVoice {
     const rms = Math.sqrt(sum / this.samples.length);
     return rms > 0.02 ? rms : 0;
   }
-  resume() { void this.ctx?.resume().catch(() => this.update()); }
+  resume() {
+    void this.ctx?.resume().catch(() => this.update());
+    this.engine?.retry?.();
+  }
   dispose() {
     if (this.closed) return;
     this.closed = true;
@@ -181,6 +207,8 @@ export class DistributedVoice {
     this.release?.();
     this.engine?.leave();
     this.source?.disconnect();
+    this.silence?.stop();
+    this.silence?.disconnect();
     this.monitor?.disconnect();
     this.output?.stream.getTracks().forEach(track => track.stop());
     if (this.ctx) {

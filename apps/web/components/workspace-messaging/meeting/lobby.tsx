@@ -69,8 +69,7 @@ export function Lobby({
   const id = React.useId();
   const quick = !source.roomId && !source.planId;
   const [useVoice, setUseVoice] = React.useState(false);
-  const [consent, setConsent] = React.useState(false);
-  const [volunteer, setVolunteer] = React.useState(false);
+  const [volunteer, setVolunteer] = React.useState(true);
   const [quickMode, setMode] = React.useState(source.mode);
   const { inviteRoomId, ...base } = source;
   const [inviting, setInviting] = React.useState(false);
@@ -214,7 +213,7 @@ export function Lobby({
       setCopyStatus("请手动复制");
     }
   };
-  const blocked = (distributed && !consent) || busy || !ready || invalid || invalidName || requesting || adjusting || password.blocked;
+  const blocked = busy || !ready || invalid || invalidName || requesting || adjusting || password.blocked;
   const enter = async (asGuest = false) => {
     if (blocked) return;
     if (typeof RTCPeerConnection === "undefined") {
@@ -390,7 +389,6 @@ export function Lobby({
                   data-testid={"quick-" + kind}
                   aria-pressed={quickMode === kind}
                   onClick={() => {
-                    setConsent(false); setVolunteer(false);
                     setMode(kind);
                     if (kind === "audio" && cam) void toggle("video");
                   }}
@@ -403,20 +401,17 @@ export function Lobby({
           {eligible && <label className="mp-setting-line">
             <input type="checkbox" data-testid="lobby-distributed-voice" checked={useVoice}
               disabled={busy || requesting || (quickMode === "audio" && !!cam)} onChange={e => {
-                setUseVoice(e.target.checked); setRecord(false); setConsent(false); setVolunteer(false);
+                setUseVoice(e.target.checked); setRecord(false);
               }} />
             {quickMode === "video" ? "分布式视频（实验） · 不使用服务器中继" : "分布式语音（实验）"}
           </label>}
           {distributed && <fieldset disabled={busy} className="mp-voice-consent">
             <legend>{voiceOnly ? "仅语音 · 不使用服务器中继" : "优先保障语音，其次是共享画面和摄像头"}</legend>
-            {!voiceOnly && <p>摄像头直连。共享可由其他参会设备协助转发。网络拥堵时会降低画质或暂停画面，恢复后自动继续。</p>}
-            <p>优先直连。需要分组时，混音设备可以听到并转发你的语音。没有可用路径时可能无法通话。</p>
-            <label><input type="checkbox" data-testid="voice-consent" checked={consent}
-              onChange={e => { setConsent(e.target.checked); setVolunteer(false); }} />
-              {voiceOnly ? "同意由参会设备处理我的语音" : "同意由参会设备处理我的语音和共享画面"}</label>
+            {!voiceOnly && <p>优先直连，其他参会设备可协助转发共享画面和视频。网络拥堵时会降低画质或暂停画面，恢复后自动继续。</p>}
+            <p>加入后，同场参会设备可能听到并混合转发你的语音。没有可用路径时可能无法通话。</p>
             <label><input type="checkbox" data-testid="voice-volunteer" checked={volunteer}
-              disabled={!consent} onChange={e => setVolunteer(e.target.checked)} />
-              允许本机承担混音{!voiceOnly && "和共享转发"}（会增加带宽和耗电）</label>
+              onChange={e => setVolunteer(e.target.checked)} />
+              自动使用本机协助混音{!voiceOnly && "、共享和视频转发"}（仅本次会议，可能增加流量和耗电）</label>
           </fieldset>}
           {intent.avatarV2 && readOnly ? <div className="ax-guest-title">
             <span>会议主题</span>
